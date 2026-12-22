@@ -1,0 +1,347 @@
+//! What a review found: ways for a step to run twice, and their neighbours.
+
+use std::os::unix::fs::PermissionsExt as _;
+use std::os::unix::process::ExitStatusExt as _;
+use std::sync::Arc;
+use std::time::Duration;
+
+use serde_json::{Map, Value, json};
+use talia_kernel::Env;
+use talia_kernel::testing::CountingUuids;
+use talia_prims::ManualClock;
+use talia_store::{Options, StateDir, Store};
+use tempfile::TempDir;
+use tokio::sync::broadcast;
+use tokio::task::JoinHandle;
+
+use crate::definitions::Definitions;
+use crate::engine::{ASK_LIMIT, Engine, RunError};
+use crate::exec::{Exec, Folder};
+use crate::host::{Host, HostError};
+use crate::{runs, store};
+
+/// A step that holds the whole host until the file `gate` is there.
+const BLOCKS: &str = r#"Effect.sync(() => {
+  appendFileSync(dir + "/log", "x");
+  execFileSync("sh", ["-c", 'while [ ! -e "$0" ]; do sleep 0.02; done', dir + "/gate"]);
+})"#;
+
+/// A step that waits for the file `gate` and can be interrupted meanwhile.
+const WAITS: &str = r#"Effect.gen(function* () {
+  appendFileSync(dir + "/log", "x");
+  while (!existsSync(dir + "/gate")) yield* Effect.sleep("20 millis");
+})"#;
+
+fn env(clock: &ManualClock) -> Arc<Env> {
+    Arc::new(Env {
+        clock: Arc::new(clock.clone()),
+        uuids: Arc::new(CountingUuids::default()),
+    })
+}
+
+/// A program in `home` that runs `script` where `node` is started.
+fn program(home: &TempDir, script: &str) -> Exec {
+    let path = home.path().join("node");
+    let answers = "[ \"$1\" = -p ] && echo '22.18.0 true' && exit";
+    std::fs::write(&path, format!("#!/bin/sh\n{answers}\n{script}\n")).unwrap();
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700)).unwrap();
+    Exec::new(Some(path.into()), home.path())
+}
+
+/// Waits for what another process does.
+async fn until(what: &str, mut done: impl FnMut() -> bool) {
+    for _ in 0..1000 {
+        if done() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("{what} never came");
+}
+
+struct World {
+    home: TempDir,
+    clock: ManualClock,
+    host: Arc<Host>,
+    definitions: Arc<Definitions>,
+    engine: Arc<Engine>,
+}
+
+/// One workflow `t` of `version` whose one step is `step`, loaded. `None`
+/// where no Node.js can run it: CI installs one, and there it must be.
+async fn world(step: &str, version: &str) -> Option<World> {
+    let home = tempfile::tempdir().unwrap();
+    let exec = Exec::new(std::env::var_os("TALIA_NODE"), home.path());
+    if let Err(unfit) = exec.check().await {
+        assert!(std::env::var_os("CI").is_none(), "no Node.js: {unfit:?}");
+        eprintln!("skipped: no Node.js runs definitions here");
+        return None;
+    }
+    let source = format!(
+        r#"import {{ appendFileSync, existsSync }} from "node:fs";
+import {{ execFileSync }} from "node:child_process";
+const {{ workflow, step }} = T3;
+export default workflow(
+  "t",
+  {{ version: {version}, payload: Schema.Struct({{ dir: Schema.String }}) }},
+  Effect.fn(function* ({{ dir }}) {{
+    yield* step("held", {{ returns: Schema.Void }}, {step});
+  }}),
+);
+"#
+    );
+    let workflows = home.path().join("workflows");
+    std::fs::create_dir(&workflows).unwrap();
+    std::fs::write(workflows.join("t.ts"), source).unwrap();
+
+    let clock = ManualClock::at(0);
+    let env = env(&clock);
+    let host = Arc::new(Host::new(exec, env.clone()));
+    let state = StateDir::new(home.path().join("userdata"));
+    let store = Store::open(Options::new(state)).await.unwrap();
+    runs::prepare(&store).await.unwrap();
+    let folder = Folder::new(&workflows);
+    let definitions = Arc::new(Definitions::new(folder, host.clone(), store.clone()));
+    let engine = Engine::new(
+        store,
+        env,
+        host.clone(),
+        definitions.clone(),
+        broadcast::channel(16).0,
+    );
+    definitions.reload().await;
+    assert!(engine.registered().latest("t").is_some(), "t is not loaded");
+    Some(World {
+        home,
+        clock,
+        host,
+        definitions,
+        engine,
+    })
+}
+
+impl World {
+    fn input(&self) -> Value {
+        json!({ "dir": self.home.path().to_str().unwrap() })
+    }
+
+    async fn start(&self, key: &str) -> String {
+        self.engine.start("t", self.input(), key).await.unwrap()
+    }
+
+    /// What the steps wrote: an `x` for each time one ran.
+    fn log(&self) -> String {
+        std::fs::read_to_string(self.home.path().join("log")).unwrap_or_default()
+    }
+
+    async fn logged(&self, text: &str) {
+        until(text, || self.log().len() >= text.len()).await;
+    }
+
+    fn open(&self) {
+        std::fs::write(self.home.path().join("gate"), "").unwrap();
+    }
+
+    async fn status(&self, run_id: &str) -> String {
+        let run_id = run_id.to_owned();
+        self.engine
+            .store
+            .read(move |conn| store::run(conn, &run_id))
+            .await
+            .unwrap()
+            .unwrap()
+            .status
+    }
+
+    async fn reaches(&self, run_id: &str, status: &str) {
+        for _ in 0..1000 {
+            if self.status(run_id).await == status {
+                return;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("{status} never came: {}", self.status(run_id).await);
+    }
+
+    /// Asks the host something larger than its pipe holds.
+    fn ask_much(&self) -> JoinHandle<Result<Value, HostError>> {
+        let engine = self.engine.clone();
+        let definition = engine.registered().latest("t").unwrap().clone();
+        let much = json!({ "input": { "dir": "x".repeat(1 << 20) } });
+        tokio::spawn(async move {
+            engine
+                .ask(&definition, "validate", much, Some(ASK_LIMIT))
+                .await
+        })
+    }
+
+    /// Lets the server's time pass until `task` is over.
+    async fn advancing<T>(&self, task: JoinHandle<T>) -> T {
+        for _ in 0..500 {
+            if task.is_finished() {
+                return task.await.unwrap();
+            }
+            self.clock.advance(ASK_LIMIT).await;
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        panic!("it never ended");
+    }
+}
+
+#[tokio::test]
+async fn a_late_answer_is_refused_and_the_step_goes_on() {
+    let Some(world) = world(BLOCKS, "1").await else {
+        return;
+    };
+    let run = world.start("k").await;
+    world.logged("x").await;
+
+    let answer = world.advancing(world.ask_much()).await;
+    assert!(matches!(answer, Err(HostError::Late(_))), "{answer:?}");
+
+    world.open();
+    world.reaches(&run, "completed").await;
+    world.engine.sweep().await.unwrap();
+    assert_eq!(world.log(), "x");
+    assert_eq!(world.host.started(), 1);
+}
+
+#[tokio::test]
+async fn stopping_does_not_wait_for_a_blocked_host() {
+    let Some(world) = world(BLOCKS, "1").await else {
+        return;
+    };
+    world.start("k").await;
+    world.logged("x").await;
+    let asked = world.ask_much();
+
+    let engine = world.engine.clone();
+    let stopped = tokio::spawn(async move { engine.stop().await });
+    world.advancing(stopped).await;
+    assert!(world.advancing(asked).await.is_err());
+
+    // What still asks, as a webhook on its way does, starts no other host.
+    let late = world.engine.start("t", world.input(), "late").await;
+    assert!(
+        matches!(late, Err(RunError::Host(HostError::Closed))),
+        "{late:?}"
+    );
+    assert_eq!(world.host.started(), 1);
+    // The step ends with its host: let what it started end too.
+    world.open();
+}
+
+#[tokio::test]
+async fn after_the_host_dies_a_step_is_tried_once_more_and_not_twice() {
+    let Some(world) = world(WAITS, "1").await else {
+        return;
+    };
+    let first = world.start("one").await;
+    let second = world.start("two").await;
+    world.logged("xx").await;
+
+    world.host.crash().await;
+    for _ in 0..200 {
+        world.engine.sweep().await.unwrap();
+        if world.log().len() >= 4 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // What the new loads lead to, once the steps are under way again.
+    world.engine.reloaded().await.unwrap();
+    // Long enough for a pass that was wrongly ended to be started again.
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    world.open();
+    world.reaches(&first, "completed").await;
+    world.reaches(&second, "completed").await;
+    assert_eq!(world.log(), "xxxx");
+    // One load when it was turned on, and one for the new host.
+    assert_eq!(world.engine.registered().latest("t").unwrap().load, 2);
+}
+
+#[tokio::test]
+async fn a_step_that_inherits_stdio_cannot_read_the_requests() {
+    // Its stdin is empty, and the requests' descriptor is not passed on.
+    let inherits = r#"Effect.sync(() => {
+  execFileSync("sh", ["-c", "cat; cat <&3; :"], { stdio: "inherit" });
+})"#;
+    let Some(world) = world(inherits, "1").await else {
+        return;
+    };
+    let run = world.start("k").await;
+    world.reaches(&run, "completed").await;
+}
+
+#[tokio::test]
+async fn a_version_that_is_no_integer_is_read_and_keeps_its_file() {
+    let fails = r#"Effect.die(new Error("not yet"))"#;
+    let Some(world) = world(fails, "1.5").await else {
+        return;
+    };
+    let run = world.start("k").await;
+    world.reaches(&run, "paused").await;
+    world.engine.sweep().await.unwrap();
+
+    let removed = world.definitions.remove("t.ts").await;
+    assert!(!removed.changed);
+    let said = &removed.problems[0].message;
+    assert!(
+        said.starts_with("t@1.5 is no longer defined, and 1 of its runs has not ended"),
+        "{said}"
+    );
+
+    // Runs that cannot be read keep every file.
+    world
+        .engine
+        .store
+        .write(|tx| -> talia_store::Result<()> {
+            tx.execute_batch("UPDATE workflow_runs SET version = 'unreadable'")?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+    let removed = world.definitions.remove("t.ts").await;
+    assert!(!removed.changed);
+    let said = &removed.problems[0].message;
+    assert!(said.contains("could not be read"), "{said}");
+}
+
+#[tokio::test]
+async fn a_new_host_ends_what_a_dead_server_left() {
+    let home = tempfile::tempdir().unwrap();
+    let exec = program(&home, "exec sleep 30");
+    // The host of a server that died, which nothing else ends.
+    let mut left = exec.start("marker", "its-mark").unwrap();
+
+    let host = Arc::new(Host::new(exec, env(&ManualClock::at(0))));
+    let asking = host.clone();
+    let asked = tokio::spawn(async move { asking.request("x", Map::new(), None).await });
+    let status = tokio::time::timeout(Duration::from_secs(5), left.wait())
+        .await
+        .expect("the old host still runs")
+        .unwrap();
+    assert_eq!(status.signal(), Some(9));
+    host.close().await;
+    assert!(asked.await.unwrap().is_err());
+}
+
+#[tokio::test]
+async fn a_group_without_the_mark_is_left_alone() {
+    let home = tempfile::tempdir().unwrap();
+    let exec = program(&home, "exit 0");
+    let mut other = tokio::process::Command::new("sleep")
+        .arg("30")
+        .process_group(0)
+        .kill_on_drop(true)
+        .spawn()
+        .unwrap();
+    let record = home.path().join("workflow-host");
+    std::fs::create_dir(&record).unwrap();
+    let group = other.id().unwrap();
+    std::fs::write(record.join("group"), format!("{group} its-mark")).unwrap();
+
+    exec.end_left();
+    let ended = tokio::time::timeout(Duration::from_millis(300), other.wait()).await;
+    assert!(ended.is_err(), "it was not ours to end: {ended:?}");
+}

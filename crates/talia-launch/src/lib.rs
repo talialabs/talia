@@ -22,7 +22,8 @@ use std::sync::{Arc, OnceLock};
 
 use talia_app::{EnvironmentCapabilities, Feature, Registry};
 use talia_kernel::{
-    CommandGate, DriverList, OrchestrationRegistry, RunPreparations, ScratchFolders, ServerLaunches,
+    CommandGate, DriverList, OrchestrationRegistry, ProjectClones, RunPreparations, ScratchFolders,
+    ServerLaunches,
 };
 
 pub use error::{LaunchError, Underlying};
@@ -66,8 +67,9 @@ impl Feature for LaunchFeature {
             writers: OnceLock::new(),
         };
         app.provides::<dyn BranchNames>(Arc::new(namer));
-        let launcher =
-            Launcher::new(services.clone()).with_scratch(app.wants::<dyn ScratchFolders>());
+        let launcher = Launcher::new(services.clone())
+            .with_scratch(app.wants::<dyn ScratchFolders>())
+            .with_clones(app.wants::<dyn ProjectClones>());
         app.provides::<dyn ServerLaunches>(Arc::new(launcher.clone()));
         app.provides::<dyn RunPreparations>(Arc::new(launcher.clone()));
         let gate = app.wants::<dyn CommandGate>();

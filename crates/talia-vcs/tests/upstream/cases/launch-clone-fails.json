@@ -1,0 +1,208 @@
+{
+ "setup": [
+  "git init -q -b main work; cd work; mkdir sub; echo one > a.txt; echo two > sub/b.txt; git add -A; git commit -qm first; git clone -q --bare . ../source.git",
+  "mkdir -p bin; printf '#!/bin/sh\\nexec sleep 120\\n' > bin/ssh; chmod +x bin/ssh; git config --global core.sshCommand $ROOT/bin/ssh"
+ ],
+ "steps": [
+  {
+   "open": "clones",
+   "method": "subscribeProjectClones",
+   "payload": {}
+  },
+  {
+   "settle": "clones"
+  },
+  {
+   "call": "projectClone.start",
+   "payload": {
+    "projectId": "f1",
+    "title": "f1",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "remoteUrl": "file://$ROOT/nowhere",
+    "destinationPath": "$ROOT/made/nothing"
+   }
+  },
+  {
+   "settle": "clones"
+  },
+  {
+   "out": "ls -A made/nothing"
+  },
+  {
+   "call": "orchestration.launchThread",
+   "payload": {
+    "commandId": "c1:",
+    "creationSource": "web",
+    "threadId": "t1",
+    "projectId": "f1",
+    "title": "t1",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "workspaceStrategy": {
+     "type": "root"
+    },
+    "initialMessage": {
+     "text": "hello",
+     "attachments": []
+    }
+   }
+  },
+  {
+   "sh": "git clone -q --bare work nowhere"
+  },
+  {
+   "call": "projectClone.retry",
+   "payload": {
+    "projectId": "f1"
+   }
+  },
+  {
+   "settle": "clones"
+  },
+  {
+   "out": "ls -A made/nothing | LC_ALL=C sort"
+  },
+  {
+   "call": "projectClone.cancel",
+   "payload": {
+    "projectId": "f1"
+   }
+  },
+  {
+   "call": "projectClone.cancel",
+   "payload": {
+    "projectId": "unknown"
+   }
+  },
+  {
+   "call": "projectClone.retry",
+   "payload": {
+    "projectId": "unknown"
+   }
+  },
+  {
+   "call": "projectClone.start",
+   "payload": {
+    "projectId": "h1",
+    "title": "h1",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "remoteUrl": "ssh://host.test/app.git",
+    "destinationPath": "$ROOT/made/hung",
+    "protocol": "ssh"
+   }
+  },
+  {
+   "settle": "clones"
+  },
+  {
+   "call": "orchestration.launchThread",
+   "payload": {
+    "commandId": "c2:",
+    "creationSource": "web",
+    "threadId": "t2",
+    "projectId": "h1",
+    "title": "t2",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "workspaceStrategy": {
+     "type": "root"
+    },
+    "initialMessage": {
+     "text": "hello",
+     "attachments": []
+    }
+   }
+  },
+  {
+   "call": "projectClone.start",
+   "payload": {
+    "projectId": "h2",
+    "title": "h2",
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "remoteUrl": "file://$ROOT/source.git",
+    "destinationPath": "$ROOT/made/hung"
+   }
+  },
+  {
+   "call": "projectClone.retry",
+   "payload": {
+    "projectId": "h1"
+   }
+  },
+  {
+   "call": "projectClone.cancel",
+   "payload": {
+    "projectId": "h1"
+   }
+  },
+  {
+   "settle": "clones"
+  },
+  {
+   "out": "ls -A made/hung"
+  },
+  {
+   "call": "projectClone.cancel",
+   "payload": {
+    "projectId": "h1"
+   }
+  },
+  {
+   "sh": "echo mine > made/hung/notes"
+  },
+  {
+   "call": "projectClone.retry",
+   "payload": {
+    "projectId": "h1"
+   }
+  },
+  {
+   "out": "ls -A made/hung"
+  },
+  {
+   "sh": "rm made/hung/notes"
+  },
+  {
+   "call": "projectClone.retry",
+   "payload": {
+    "projectId": "h1"
+   }
+  },
+  {
+   "settle": "clones"
+  },
+  {
+   "call": "projects.mutate",
+   "payload": {
+    "type": "project.delete",
+    "commandId": "delete-h1",
+    "projectId": "h1"
+   }
+  },
+  {
+   "settle": "clones"
+  },
+  {
+   "out": "ls -A made/hung"
+  },
+  {
+   "call": "projects.mutate",
+   "payload": {
+    "type": "project.delete",
+    "commandId": "delete-f1",
+    "projectId": "f1"
+   }
+  },
+  {
+   "settle": "clones"
+  }
+ ]
+}

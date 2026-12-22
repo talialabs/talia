@@ -1,14 +1,19 @@
 # talia-cmd-thread
 
-The thread commands. `CmdThread` registers one handler for 22 types: `thread.create`, `visit`,
+The thread commands. `CmdThread` registers one handler for 23 types: `thread.create`, `visit`,
 `metadata.update`, `model-selection.set`, `runtime-mode.set`, `interaction-mode.set`, `archive`,
 `unarchive`, `settle`, `unsettle`, `snooze`, `unsnooze`, `auto-settle.set`, `pin`, `unpin`,
-`pin.reorder`, `active.reorder`, `mark-unread`, `tag.set`, `title.regeneration.complete`, `delete`
-and `created.record`. Since the move of a thread also the server's own `thread.workspace.move`
+`pin.reorder`, `active.reorder`, `mark-unread`, `tag.set`, `title.regeneration.complete`,
+`tool-overrides.set`, `delete` and `created.record`. Since the move of a thread also the server's own `thread.workspace.move`
 (`moves.rs`): only the thread changes (project, folder, the branch is forgotten) and its sessions
 end. No file and no branch is touched, so uncommitted work stays where it is. It is refused while
 a run or a request is open or a checkpoint is being saved, for a folder that is not there, and
 while the agent has background work.
+
+`thread.tool-overrides.set` (`tools.rs`) stores a thread's switches for MCP servers and skills.
+Switches that say the same as before change nothing; a change is refused while the thread has
+unfinished work, and it ends the thread's sessions, so that the next message starts one with the
+new tools.
 
 `metadata.update` with a `continuation` (`continuation.rs`) is how an agent moves its own thread:
 the update and the follow-up message are decided in one plan, the message queued behind the run.
@@ -29,8 +34,7 @@ threads, thread groups turned on, and a run held `waiting` for its checkpoint wh
 
 ## Not built
 
-- `thread.auto-settle`, `provider.switch`,
-  `thread.tool-overrides.set`, pull request and issue links, guest shares. Of the groups,
+- `thread.auto-settle`, `provider.switch`, pull request and issue links, guest shares. Of the groups,
   `thread.group.set` is built (`group.rs`, compared with upstream in `tests/expected/`).
 - `metadata.update` with `linkedPullRequest`, and archiving a thread with a guest share, are
   refused as not available.

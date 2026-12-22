@@ -152,6 +152,9 @@ pub(crate) fn apply(
             }
             thread.tags = Some(Some(tags));
         }
+        ClientCommand::ThreadToolOverridesSet(command) => {
+            thread.tool_overrides = Some(Some(command.tool_overrides.clone()));
+        }
         ClientCommand::ThreadGroupSet(command) => {
             thread.group = Some(command.group.clone());
             if let Some(until) = computed.group_snoozed_until {

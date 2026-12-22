@@ -53,12 +53,14 @@ Also on Rune. Not usable as a dependency: its views are tied to its own HTTP cli
 
 ## Against the web app
 
-`native/looks/looks` draws the redesigned web app and this one from the same server and invented threads, lists what differs and writes pages (see `native/looks/README.md`). `native/looks/numbers.json` holds, per scene, the share of differing pixels outside text and the number of texts more than 1 point off; a run that makes one worse fails. The web app is right wherever they differ. Its largest differences today:
+`native/looks/looks` draws the redesigned web app and this one from the same server and invented threads, lists what differs and writes pages (see `native/looks/README.md`). `native/looks/numbers.json` holds, per scene, the share of differing pixels outside text and the number of texts more than 1 point off; a run that makes one worse fails. The web app is right wherever they differ. What still differs:
 
-- No details panel on the right, so the conversation column stands 134 to 148 points further right.
-- The sidebar has no buttons or search at its top, lists working and settled threads inline where the web folds them away, and lays its cards out differently.
-- No "Run failed" strip. Tool calls are not grouped.
+- The sidebar has no folder or new-thread button and none of the pages at its bottom (settings, pull requests, usage). Its search looks in titles and project names, not in messages.
+- The details panel has no Limits or project actions, and cannot compact the context. Its Changes row counts from `subscribeVcsStatus` alone: on a branch where the web app asks `review.getDiffPreview` and says "vs main", this one can say "Uncommitted", because it does not ask for that.
+- A code block has a copy button but no wrap switch (it always wraps) and no sign of its language. A table has no copy button, and under an answer there is no row with copy, fork, reply and the time.
+- No "Run failed" strip. Tool calls are not grouped, and the message field is plainer.
 - Approvals, questions and the output of an open row are there, with these differences: what the web keeps under "More" stands in the row of buttons; struck-through text in output is not drawn; a changed file's diff opens in its row, the web opens its panel; the approval of a push hook, "Why am I being asked this?" and previews of a question's choices are not built; output cannot be dragged larger.
+- Code is highlighted by Rune, which knows fewer kinds of words than the web app's highlighter: `self` and constants take the colour of numbers.
 
 ## Missing, in pieces for one worker each
 
@@ -66,7 +68,7 @@ Also on Rune. Not usable as a dependency: its views are tied to its own HTTP cli
 2. Model, effort and access in the message field (`subscribeServerConfig`), kept per thread.
 3. Pictures and files: paste, drop, show; links to files open in the editor.
 4. Changed files and diffs per turn, with Rune's `DiffView`.
-5. The sidebar's rest: search, settle, rename, archive, groups, keyboard.
+5. The sidebar's rest: settle, rename, archive, snooze, pins, groups, keyboard.
 6. Several servers and TLS, the session in the Keychain, a list of paired machines.
 7. What makes it a Mac app: menu, notifications, badge, signing, updates.
 

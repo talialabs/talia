@@ -241,6 +241,7 @@ mod tests {
 
     fn thread(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
         ThreadView {
+            context: None,
             id: "t".into(),
             items: items.into(),
             runs: runs
