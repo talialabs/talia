@@ -45,6 +45,23 @@ fn by_stream(run: &mut Value) {
     run["items"] = json!({ "events": events, "stdout": stdout, "stderr": stderr });
 }
 
+/// The name of a worktree's folder ends in 16 digits made of where its
+/// repository is, which is another temporary folder each time.
+fn without_place(text: &str) -> String {
+    let mut parts = text.split("$BASE/worktrees/");
+    let mut whole = parts.next().unwrap_or_default().to_owned();
+    for part in parts {
+        let end = part.find(char::is_whitespace).unwrap_or(part.len());
+        let (path, rest) = part.split_at(end);
+        let path = match path.rsplit_once('-') {
+            Some((path, digits)) if digits.len() == 16 => format!("{path}-some"),
+            _ => path.to_owned(),
+        };
+        whole.push_str(&format!("$BASE/worktrees/{path}{rest}"));
+    }
+    whole
+}
+
 /// Without what differs for good reasons: times and tokens differ each time,
 /// the length of git's messages depends on the temporary paths, and causes hold
 /// what each server says of its own insides.
@@ -78,6 +95,7 @@ fn comparable(value: &mut Value) {
         // A newer git writes a `%cI` time in UTC with `Z`, an older one with
         // `+00:00`; upstream and talia both pass on what theirs says.
         Value::String(text) => {
+            *text = without_place(text);
             let time = text.strip_suffix("+00:00").filter(|time| {
                 time.len() == "2026-01-01T00:00:00".len() && time.as_bytes()[10] == b'T'
             });
@@ -93,8 +111,8 @@ async fn play(name: &str) -> Result<()> {
     let upstream = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/upstream");
     let case = std::fs::read_to_string(upstream.join(format!("cases/{name}.json")))?;
     let expected = std::fs::read_to_string(upstream.join(format!("expected/{name}.json")))?;
-    let has_gh = serde_json::from_str::<Value>(&case)?["github"] == true;
-    let server = Server::scripted(has_gh).await?;
+    let wants: Value = serde_json::from_str(&case)?;
+    let server = Server::scripted(wants["github"] == true, wants["vcs"] == true).await?;
     let case: Value = serde_json::from_str(
         &case
             .replace("$ROOT", &server.root)
@@ -198,6 +216,14 @@ macro_rules! cases {
 cases!(changes, limits, states, conversions, workspaces);
 cases!(commit, branches, push, hooks, merges, requests, writing);
 cases!(pulls, pulls_signed_out);
+cases!(
+    pr_names,
+    pr_local,
+    pr_worktree,
+    pr_reuse,
+    pr_signed_out,
+    pr_no_gh
+);
 
 #[tokio::test(flavor = "multi_thread")]
 async fn reading_leaves_no_trace() -> Result<()> {

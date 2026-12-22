@@ -1,0 +1,54 @@
+{
+ "github": true,
+ "vcs": true,
+ "setup": [
+  "mkdir -p hub\ncat > ssh-hub <<'END'\n#!/bin/sh\nfor last; do :; done\npath=${last#*\\'}\nexec ${last%% *} \"$ROOT/hub/${path%\\'*}\"\nEND\nchmod +x ssh-hub\ncat > lib.sh <<'END'\n# A repository of acme with a first commit, cloned over the ssh above.\nrepo() {\n  git init -q --bare \"hub/acme/$1.git\"\n  git init -q \"$1\" && cd \"$1\"\n  git config core.sshCommand \"$ROOT/ssh-hub\"\n  git config ssh.variant simple\n  printf 'a\\n' > a.txt && git add -A && git commit -qm Start\n  git remote add origin \"git@github.com:acme/$1.git\"\n  git push -qu origin main\n  git remote set-head origin main\n}\n# A commit on a branch made at the current one: branch, file, subject.\nwork() { git switch -qC \"$1\" && printf '%s\\n' \"$3\" >> \"$2\" && git add -A && git commit -qm \"$3\"; }\n# Publishes the current commit as a branch of owner/name and as pull request\n# number of acme's: number, branch, owner/name, more fields for the fake GitHub.\nopened() {\n  here=$(basename \"$PWD\")\n  [ -d \"$ROOT/hub/$3.git\" ] || git init -q --bare \"$ROOT/hub/$3.git\"\n  git push -qf \"$ROOT/hub/$3.git\" \"HEAD:refs/heads/$2\"\n  git push -qf \"$ROOT/hub/acme/$here.git\" \"HEAD:refs/pull/$1/head\"\n  noted \"$@\"\n}\nnoted() {\n  here=$(basename \"$PWD\")\n  grep -v \"\\\"number\\\":$1,\" \"$ROOT/pulls\" > \"$ROOT/pulls.new\" || true\n  mv \"$ROOT/pulls.new\" \"$ROOT/pulls\"\n  echo \"{\\\"number\\\":$1,\\\"repo\\\":\\\"acme/$here\\\",\\\"title\\\":\\\"Pull $1\\\",\\\"head\\\":\\\"$2\\\",\\\"base\\\":\\\"main\\\",\\\"sha\\\":\\\"$(git rev-parse HEAD)\\\"${4:-}}\" >> \"$ROOT/pulls\"\n  echo \"{\\\"pulls\\\":[$(paste -sd, \"$ROOT/pulls\")]}\" > \"$ROOT/github.json\"\n}\n# Forgets what was made locally.\nback() { git switch -q main && git branch -qD \"$@\"; }\nEND\ntouch pulls",
+  ". ./lib.sh; repo named; work feat/one b.txt One; back feat/one; [ ! -e \"$ROOT/github.json\" ]",
+  "touch signed-out"
+ ],
+ "steps": [
+  {
+   "call": "git.resolvePullRequest",
+   "payload": {
+    "cwd": "$ROOT/named",
+    "reference": "1"
+   }
+  },
+  {
+   "call": "git.resolvePullRequest",
+   "payload": {
+    "cwd": "$ROOT/named",
+    "reference": "feat/one"
+   }
+  },
+  {
+   "call": "git.resolvePullRequest",
+   "payload": {
+    "cwd": "$ROOT/named",
+    "reference": "https://github.com/acme/named/pull/1"
+   }
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/named",
+    "reference": "1",
+    "mode": "local"
+   }
+  },
+  {
+   "show": "cd named; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/named",
+    "reference": "1",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd named; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  }
+ ]
+}

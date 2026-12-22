@@ -1,0 +1,285 @@
+{
+ "github": true,
+ "vcs": true,
+ "setup": [
+  "mkdir -p hub\ncat > ssh-hub <<'END'\n#!/bin/sh\nfor last; do :; done\npath=${last#*\\'}\nexec ${last%% *} \"$ROOT/hub/${path%\\'*}\"\nEND\nchmod +x ssh-hub\ncat > lib.sh <<'END'\n# A repository of acme with a first commit, cloned over the ssh above.\nrepo() {\n  git init -q --bare \"hub/acme/$1.git\"\n  git init -q \"$1\" && cd \"$1\"\n  git config core.sshCommand \"$ROOT/ssh-hub\"\n  git config ssh.variant simple\n  printf 'a\\n' > a.txt && git add -A && git commit -qm Start\n  git remote add origin \"git@github.com:acme/$1.git\"\n  git push -qu origin main\n  git remote set-head origin main\n}\n# A commit on a branch made at the current one: branch, file, subject.\nwork() { git switch -qC \"$1\" && printf '%s\\n' \"$3\" >> \"$2\" && git add -A && git commit -qm \"$3\"; }\n# Publishes the current commit as a branch of owner/name and as pull request\n# number of acme's: number, branch, owner/name, more fields for the fake GitHub.\nopened() {\n  here=$(basename \"$PWD\")\n  [ -d \"$ROOT/hub/$3.git\" ] || git init -q --bare \"$ROOT/hub/$3.git\"\n  git push -qf \"$ROOT/hub/$3.git\" \"HEAD:refs/heads/$2\"\n  git push -qf \"$ROOT/hub/acme/$here.git\" \"HEAD:refs/pull/$1/head\"\n  noted \"$@\"\n}\nnoted() {\n  here=$(basename \"$PWD\")\n  grep -v \"\\\"number\\\":$1,\" \"$ROOT/pulls\" > \"$ROOT/pulls.new\" || true\n  mv \"$ROOT/pulls.new\" \"$ROOT/pulls\"\n  echo \"{\\\"number\\\":$1,\\\"repo\\\":\\\"acme/$here\\\",\\\"title\\\":\\\"Pull $1\\\",\\\"head\\\":\\\"$2\\\",\\\"base\\\":\\\"main\\\",\\\"sha\\\":\\\"$(git rev-parse HEAD)\\\"${4:-}}\" >> \"$ROOT/pulls\"\n  echo \"{\\\"pulls\\\":[$(paste -sd, \"$ROOT/pulls\")]}\" > \"$ROOT/github.json\"\n}\n# Forgets what was made locally.\nback() { git switch -q main && git branch -qD \"$@\"; }\nEND\ntouch pulls",
+  ". ./lib.sh; repo fresh; work feat/one b.txt One; opened 1 feat/one acme/fresh; back feat/one",
+  ". ./lib.sh; repo current; work topic b.txt One; opened 2 topic acme/current",
+  ". ./lib.sh; repo behind; work topic b.txt One; git push -qu origin topic; work topic b.txt Two; opened 3 topic acme/behind; git reset -q --hard HEAD~; git switch -q main",
+  ". ./lib.sh; repo ahead; work topic b.txt One; opened 4 topic acme/ahead; work topic c.txt Mine; git switch -q main",
+  ". ./lib.sh; repo rewritten; work topic b.txt One; opened 5 topic acme/rewritten; git fetch -q; git branch -q -u origin/topic; git commit -q --amend -m Rewritten; opened 5 topic acme/rewritten; git reset -q --hard HEAD@{1}; git switch -q main",
+  ". ./lib.sh; repo unpublished; work topic b.txt Mine; git switch -q main; work other c.txt Theirs; opened 6 topic acme/unpublished; back other",
+  ". ./lib.sh; repo forked; work Fix/It b.txt One; opened 7 Fix/It octo/forked ',\"fork\":\"octo/forked\"'; back Fix/It",
+  ". ./lib.sh; repo blocked; work patch b.txt One; opened 8 patch octo/blocked ',\"fork\":\"octo/blocked\"'; back patch; git branch t3code",
+  ". ./lib.sh; repo forkgone; work patch b.txt One; opened 9 patch acme/forkgone ',\"fork\":null'; git push -q origin :patch; back patch",
+  ". ./lib.sh; repo merged; work topic b.txt One; opened 10 topic acme/merged ',\"state\":\"MERGED\"'; git push -q origin :topic; back topic; git reflog expire --expire=now --all; git gc -q --prune=now",
+  ". ./lib.sh; repo movedon; work topic b.txt One; opened 11 topic acme/movedon ',\"state\":\"CLOSED\"'; work topic b.txt Later; git push -q \"$ROOT/hub/acme/movedon.git\" topic :refs/pull/11/head; back topic; git reflog expire --expire=now --all; git gc -q --prune=now",
+  ". ./lib.sh; repo lost; work topic b.txt One; noted 12 topic x/x ',\"state\":\"CLOSED\"'; back topic; git reflog expire --expire=now --all; git gc -q --prune=now",
+  ". ./lib.sh; repo allgone; work topic b.txt One; noted 13 topic; back topic",
+  ". ./lib.sh; repo nested; mkdir app; echo x > app/x; git add -A; git commit -qm App; git push -q; work topic b.txt One; opened 14 topic acme/nested; back topic",
+  ". ./lib.sh; repo dirty; work topic b.txt One; opened 15 topic acme/dirty; back topic; echo mine >> a.txt",
+  ". ./lib.sh; repo refonly; work topic b.txt One; opened 16 topic acme/refonly; git push -q origin :topic; back topic",
+  ". ./lib.sh; repo settled; work topic b.txt One; opened 17 topic acme/settled ',\"state\":\"MERGED\"'; git switch -q main",
+  ". ./lib.sh; repo foreign; work topic b.txt One; opened 18 topic acme/foreign; back topic; git remote set-url origin git@gitlab.com:acme/foreign.git; git config url.git@github.com:.insteadOf https://github.com/",
+  ". ./lib.sh; repo foreigngone; work patch b.txt One; opened 20 patch acme/foreigngone ',\"fork\":null'; git push -q origin :patch; back patch; git remote set-url origin git@gitlab.com:acme/foreigngone.git; git config url.git@github.com:.insteadOf https://github.com/",
+  ". ./lib.sh; repo overhttps; work patch b.txt One; opened 19 patch octo/overhttps ',\"fork\":\"octo/overhttps\"'; back patch; git remote set-url origin https://github.com/acme/overhttps.git; git config url.git@github.com:.insteadOf https://github.com/"
+ ],
+ "steps": [
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/fresh",
+    "reference": "1",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd fresh; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/fresh",
+    "reference": "1",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd fresh; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/current",
+    "reference": "2",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd current; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/behind",
+    "reference": "3",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd behind; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/ahead",
+    "reference": "4",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd ahead; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/rewritten",
+    "reference": "5",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd rewritten; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/unpublished",
+    "reference": "6",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd unpublished; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/forked",
+    "reference": "7",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd forked; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/forked",
+    "reference": "#7",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd forked; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/blocked",
+    "reference": "8",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd blocked; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/forkgone",
+    "reference": "9",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd forkgone; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/merged",
+    "reference": "10",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd merged; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/movedon",
+    "reference": "11",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd movedon; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/lost",
+    "reference": "12",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd lost; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/allgone",
+    "reference": "13",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd allgone; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/nested/app",
+    "reference": "14",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd nested; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/dirty",
+    "reference": "15",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd dirty; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/refonly",
+    "reference": "16",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd refonly; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/settled",
+    "reference": "17",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd settled; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/foreign",
+    "reference": "https://github.com/acme/foreign/pull/18",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd foreign; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/foreigngone",
+    "reference": "https://github.com/acme/foreigngone/pull/20",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd foreigngone; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/overhttps",
+    "reference": "19",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd overhttps; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/fresh",
+    "reference": "99",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd fresh; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  }
+ ]
+}

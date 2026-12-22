@@ -7,6 +7,7 @@ use anyhow::{Context, Result, ensure};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{Feature, Registry, RpcError, RpcSink, SinkClosed};
+use talia_git::WorktreeSettings;
 use talia_kernel::{
     DispatchError, DispatchOptions, Dispatched, Dispatcher, ModelQuestion, SourceControlModel,
     ThreadGuard,
@@ -78,6 +79,14 @@ impl GitActionHost for Heard {
     async fn refresh_status(&self, _: &str) {
         self.refreshed.notify_one();
     }
+
+    async fn invalidate_status(&self, _: &str) {}
+
+    async fn worktree_settings(&self, _: &str) -> WorktreeSettings {
+        WorktreeSettings::default()
+    }
+
+    async fn set_up_worktree(&self, _: &ThreadId, _: &str, _: &str) {}
 }
 
 struct Host {

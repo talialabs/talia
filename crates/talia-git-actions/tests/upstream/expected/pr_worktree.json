@@ -1,0 +1,407 @@
+[
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 1,
+    "title": "Pull 1",
+    "url": "https://github.com/acme/fresh/pull/1",
+    "baseBranch": "main",
+    "headBranch": "feat/one",
+    "state": "open"
+   },
+   "branch": "feat/one",
+   "worktreePath": "$BASE/worktrees/fresh/feat-one-60cb0724b5a2eac1",
+   "isOnPullRequestHead": true
+  }
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\norigin/feat/one, feat/one | One\nbranch.feat/one.merge refs/heads/feat/one\nbranch.feat/one.remote origin\nbranch.feat/one.t3-pull-request https://github.com/acme/fresh/pull/1\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/fresh.git\n$ROOT/fresh                                      09ba5b9 [main]\n$BASE/worktrees/fresh/feat-one-60cb0724b5a2eac1  ba9f3aa [feat/one]\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 1,
+    "title": "Pull 1",
+    "url": "https://github.com/acme/fresh/pull/1",
+    "baseBranch": "main",
+    "headBranch": "feat/one",
+    "state": "open"
+   },
+   "branch": "feat/one",
+   "worktreePath": "$BASE/worktrees/fresh/feat-one-60cb0724b5a2eac1",
+   "isOnPullRequestHead": true
+  }
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\norigin/feat/one, feat/one | One\nbranch.feat/one.merge refs/heads/feat/one\nbranch.feat/one.remote origin\nbranch.feat/one.t3-pull-request https://github.com/acme/fresh/pull/1\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/fresh.git\n$ROOT/fresh                                      09ba5b9 [main]\n$BASE/worktrees/fresh/feat-one-60cb0724b5a2eac1  ba9f3aa [feat/one]\n",
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitManagerError",
+     "operation": "preparePullRequestThread",
+     "cwd": "$ROOT/current",
+     "detail": "This PR branch is already checked out in the main repo. Use Local, or switch the main repo off that branch before creating a worktree thread."
+    }
+   }
+  ]
+ },
+ "HEAD -> topic | One\norigin/main, origin/HEAD, main | Start\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/current.git\n$ROOT/current  ba9f3aa [topic]\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 3,
+    "title": "Pull 3",
+    "url": "https://github.com/acme/behind/pull/3",
+    "baseBranch": "main",
+    "headBranch": "topic",
+    "state": "open"
+   },
+   "branch": "topic",
+   "worktreePath": "$BASE/worktrees/behind/topic-cd8023c8a6a0d792",
+   "isOnPullRequestHead": true
+  }
+ },
+ " | One\nHEAD -> main, origin/main, origin/HEAD | Start\norigin/topic, topic | Two\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nbranch.topic.merge refs/heads/topic\nbranch.topic.remote origin\nbranch.topic.t3-pull-request https://github.com/acme/behind/pull/3\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/behind.git\n$ROOT/behind                                   09ba5b9 [main]\n$BASE/worktrees/behind/topic-cd8023c8a6a0d792  ebc5a91 [topic]\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 4,
+    "title": "Pull 4",
+    "url": "https://github.com/acme/ahead/pull/4",
+    "baseBranch": "main",
+    "headBranch": "topic",
+    "state": "open"
+   },
+   "branch": "topic",
+   "worktreePath": "$BASE/worktrees/ahead/topic-92c4a62fffbf8d4b",
+   "isOnPullRequestHead": false
+  }
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\norigin/topic | One\ntopic | Mine\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nbranch.topic.merge refs/heads/topic\nbranch.topic.remote origin\nbranch.topic.t3-pull-request https://github.com/acme/ahead/pull/4\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/ahead.git\n$ROOT/ahead                                   09ba5b9 [main]\n$BASE/worktrees/ahead/topic-92c4a62fffbf8d4b  b12d4d3 [topic]\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 5,
+    "title": "Pull 5",
+    "url": "https://github.com/acme/rewritten/pull/5",
+    "baseBranch": "main",
+    "headBranch": "topic",
+    "state": "open"
+   },
+   "branch": "topic",
+   "worktreePath": "$BASE/worktrees/rewritten/topic-e9b990f58537f93b",
+   "isOnPullRequestHead": true
+  }
+ },
+ " | One\nHEAD -> main, origin/main, origin/HEAD | Start\norigin/topic, topic | Rewritten\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nbranch.topic.merge refs/heads/topic\nbranch.topic.remote origin\nbranch.topic.t3-pull-request https://github.com/acme/rewritten/pull/5\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/rewritten.git\n$ROOT/rewritten                                   09ba5b9 [main]\n$BASE/worktrees/rewritten/topic-e9b990f58537f93b  21a35e1 [topic]\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 6,
+    "title": "Pull 6",
+    "url": "https://github.com/acme/unpublished/pull/6",
+    "baseBranch": "main",
+    "headBranch": "topic",
+    "state": "open"
+   },
+   "branch": "topic",
+   "worktreePath": "$BASE/worktrees/unpublished/topic-64af320ed24303d1",
+   "isOnPullRequestHead": false
+  }
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\norigin/topic | Theirs\ntopic | Mine\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nbranch.topic.merge refs/heads/topic\nbranch.topic.remote origin\nbranch.topic.t3-pull-request https://github.com/acme/unpublished/pull/6\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/unpublished.git\n$ROOT/unpublished                                   09ba5b9 [main]\n$BASE/worktrees/unpublished/topic-64af320ed24303d1  8885308 [topic]\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 7,
+    "title": "Pull 7",
+    "url": "https://github.com/acme/forked/pull/7",
+    "baseBranch": "main",
+    "headBranch": "Fix/It",
+    "state": "open"
+   },
+   "branch": "t3code/pr-7/fix/it",
+   "worktreePath": "$BASE/worktrees/forked/t3code-pr-7-fix-it-4acb5a89d548646b",
+   "isOnPullRequestHead": true
+  }
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\nocto/Fix/It, t3code/pr-7/fix/it | One\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nbranch.t3code/pr-7/fix/it.merge refs/heads/Fix/It\nbranch.t3code/pr-7/fix/it.remote octo\nbranch.t3code/pr-7/fix/it.t3-pull-request https://github.com/acme/forked/pull/7\nremote.octo.fetch +refs/heads/*:refs/remotes/octo/*\nremote.octo.url git@github.com:octo/forked.git\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/forked.git\n$ROOT/forked                                                09ba5b9 [main]\n$BASE/worktrees/forked/t3code-pr-7-fix-it-4acb5a89d548646b  ba9f3aa [t3code/pr-7/fix/it]\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 7,
+    "title": "Pull 7",
+    "url": "https://github.com/acme/forked/pull/7",
+    "baseBranch": "main",
+    "headBranch": "Fix/It",
+    "state": "open"
+   },
+   "branch": "t3code/pr-7/fix/it",
+   "worktreePath": "$BASE/worktrees/forked/t3code-pr-7-fix-it-4acb5a89d548646b",
+   "isOnPullRequestHead": true
+  }
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\nocto/Fix/It, t3code/pr-7/fix/it | One\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nbranch.t3code/pr-7/fix/it.merge refs/heads/Fix/It\nbranch.t3code/pr-7/fix/it.remote octo\nbranch.t3code/pr-7/fix/it.t3-pull-request https://github.com/acme/forked/pull/7\nremote.octo.fetch +refs/heads/*:refs/remotes/octo/*\nremote.octo.url git@github.com:octo/forked.git\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/forked.git\n$ROOT/forked                                                09ba5b9 [main]\n$BASE/worktrees/forked/t3code-pr-7-fix-it-4acb5a89d548646b  ba9f3aa [t3code/pr-7/fix/it]\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 8,
+    "title": "Pull 8",
+    "url": "https://github.com/acme/blocked/pull/8",
+    "baseBranch": "main",
+    "headBranch": "patch",
+    "state": "open"
+   },
+   "branch": "t3code-pr-8-patch",
+   "worktreePath": "$BASE/worktrees/blocked/t3code-pr-8-patch-5f2ac5e7f226aa1b",
+   "isOnPullRequestHead": true
+  }
+ },
+ "HEAD -> main, origin/main, origin/HEAD, t3code | Start\nocto/patch, t3code-pr-8-patch | One\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nbranch.t3code-pr-8-patch.merge refs/heads/patch\nbranch.t3code-pr-8-patch.remote octo\nbranch.t3code-pr-8-patch.t3-pull-request https://github.com/acme/blocked/pull/8\nremote.octo.fetch +refs/heads/*:refs/remotes/octo/*\nremote.octo.url git@github.com:octo/blocked.git\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/blocked.git\n$ROOT/blocked                                               09ba5b9 [main]\n$BASE/worktrees/blocked/t3code-pr-8-patch-5f2ac5e7f226aa1b  ba9f3aa [t3code-pr-8-patch]\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 9,
+    "title": "Pull 9",
+    "url": "https://github.com/acme/forkgone/pull/9",
+    "baseBranch": "main",
+    "headBranch": "patch",
+    "state": "open"
+   },
+   "branch": "t3code/pr-9/patch",
+   "worktreePath": "$BASE/worktrees/forkgone/t3code-pr-9-patch-8b6a03fd71d2d960",
+   "isOnPullRequestHead": true
+  }
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\nt3code/pr-9/patch | One\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nbranch.t3code/pr-9/patch.t3-pull-request https://github.com/acme/forkgone/pull/9\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/forkgone.git\n$ROOT/forkgone                                               09ba5b9 [main]\n$BASE/worktrees/forkgone/t3code-pr-9-patch-8b6a03fd71d2d960  ba9f3aa [t3code/pr-9/patch]\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 10,
+    "title": "Pull 10",
+    "url": "https://github.com/acme/merged/pull/10",
+    "baseBranch": "main",
+    "headBranch": "topic",
+    "state": "merged"
+   },
+   "branch": "topic",
+   "worktreePath": "$BASE/worktrees/merged/topic-d4599a9a3b9bd40d",
+   "isOnPullRequestHead": true
+  }
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\ntopic | One\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nbranch.topic.t3-pull-request https://github.com/acme/merged/pull/10\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/merged.git\n$ROOT/merged                                   09ba5b9 [main]\n$BASE/worktrees/merged/topic-d4599a9a3b9bd40d  ba9f3aa [topic]\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 11,
+    "title": "Pull 11",
+    "url": "https://github.com/acme/movedon/pull/11",
+    "baseBranch": "main",
+    "headBranch": "topic",
+    "state": "closed"
+   },
+   "branch": "topic",
+   "worktreePath": "$BASE/worktrees/movedon/topic-2bc7732e2b200828",
+   "isOnPullRequestHead": true
+  }
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\norigin/topic | Later\ntopic | One\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nbranch.topic.merge refs/heads/topic\nbranch.topic.remote origin\nbranch.topic.t3-pull-request https://github.com/acme/movedon/pull/11\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/movedon.git\n$ROOT/movedon                                   09ba5b9 [main]\n$BASE/worktrees/movedon/topic-2bc7732e2b200828  ba9f3aa [topic]\n",
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitManagerError",
+     "operation": "preparePullRequestThread",
+     "cwd": "$ROOT/lost",
+     "detail": "Pull request #12 is no longer open, and the commit it ended on is gone from its host, so it can't be checked out.",
+     "cause": {
+      "name": "AggregateError",
+      "message": ""
+     }
+    }
+   }
+  ]
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/lost.git\n$ROOT/lost  09ba5b9 [main]\n",
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitPullRequestMaterializationError",
+     "cwd": "$ROOT/allgone",
+     "pullRequestNumber": 13,
+     "headRepository": "acme/allgone",
+     "headBranch": "topic",
+     "localBranch": "topic",
+     "cause": {
+      "name": "AggregateError",
+      "message": "Repository-head and pull-request-ref fetches both failed for pull request #13.",
+      "cause": {
+       "name": "GitCommandError",
+       "message": "Git command failed in GitVcsDriver.fetchRemoteBranch.fetch ($ROOT/allgone): Git command exited with a non-zero status."
+      }
+     }
+    }
+   }
+  ]
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/allgone.git\n$ROOT/allgone  09ba5b9 [main]\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 14,
+    "title": "Pull 14",
+    "url": "https://github.com/acme/nested/pull/14",
+    "baseBranch": "main",
+    "headBranch": "topic",
+    "state": "open"
+   },
+   "branch": "topic",
+   "worktreePath": "$BASE/worktrees/app/topic-242763747b37fea6",
+   "isOnPullRequestHead": true
+  }
+ },
+ " | Start\nHEAD -> main, origin/main, origin/HEAD | App\norigin/topic, topic | One\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nbranch.topic.merge refs/heads/topic\nbranch.topic.remote origin\nbranch.topic.t3-pull-request https://github.com/acme/nested/pull/14\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/nested.git\n$ROOT/nested                                ea5859a [main]\n$BASE/worktrees/app/topic-242763747b37fea6  b20dbf8 [topic]\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 15,
+    "title": "Pull 15",
+    "url": "https://github.com/acme/dirty/pull/15",
+    "baseBranch": "main",
+    "headBranch": "topic",
+    "state": "open"
+   },
+   "branch": "topic",
+   "worktreePath": "$BASE/worktrees/dirty/topic-786a2db0010a8349",
+   "isOnPullRequestHead": true
+  }
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\norigin/topic, topic | One\n M a.txt\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nbranch.topic.merge refs/heads/topic\nbranch.topic.remote origin\nbranch.topic.t3-pull-request https://github.com/acme/dirty/pull/15\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/dirty.git\n$ROOT/dirty                                   09ba5b9 [main]\n$BASE/worktrees/dirty/topic-786a2db0010a8349  ba9f3aa [topic]\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 16,
+    "title": "Pull 16",
+    "url": "https://github.com/acme/refonly/pull/16",
+    "baseBranch": "main",
+    "headBranch": "topic",
+    "state": "open"
+   },
+   "branch": "topic",
+   "worktreePath": "$BASE/worktrees/refonly/topic-974ecf150363217b",
+   "isOnPullRequestHead": true
+  }
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\ntopic | One\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nbranch.topic.t3-pull-request https://github.com/acme/refonly/pull/16\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/refonly.git\n$ROOT/refonly                                   09ba5b9 [main]\n$BASE/worktrees/refonly/topic-974ecf150363217b  ba9f3aa [topic]\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 17,
+    "title": "Pull 17",
+    "url": "https://github.com/acme/settled/pull/17",
+    "baseBranch": "main",
+    "headBranch": "topic",
+    "state": "merged"
+   },
+   "branch": "topic",
+   "worktreePath": "$BASE/worktrees/settled/topic-b178eb6d78d73149",
+   "isOnPullRequestHead": true
+  }
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\norigin/topic, topic | One\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nbranch.topic.merge refs/heads/topic\nbranch.topic.remote origin\nbranch.topic.t3-pull-request https://github.com/acme/settled/pull/17\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/settled.git\n$ROOT/settled                                   09ba5b9 [main]\n$BASE/worktrees/settled/topic-b178eb6d78d73149  ba9f3aa [topic]\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 18,
+    "title": "Pull 18",
+    "url": "https://github.com/acme/foreign/pull/18",
+    "baseBranch": "main",
+    "headBranch": "topic",
+    "state": "open"
+   },
+   "branch": "topic",
+   "worktreePath": "$BASE/worktrees/foreign/topic-c70595fc47ef4979",
+   "isOnPullRequestHead": true
+  }
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\nacme/topic, topic | One\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nbranch.topic.merge refs/heads/topic\nbranch.topic.remote acme\nbranch.topic.t3-pull-request https://github.com/acme/foreign/pull/18\nremote.acme.fetch +refs/heads/*:refs/remotes/acme/*\nremote.acme.url git@github.com:acme/foreign.git\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@gitlab.com:acme/foreign.git\n$ROOT/foreign                                   09ba5b9 [main]\n$BASE/worktrees/foreign/topic-c70595fc47ef4979  ba9f3aa [topic]\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 20,
+    "title": "Pull 20",
+    "url": "https://github.com/acme/foreigngone/pull/20",
+    "baseBranch": "main",
+    "headBranch": "patch",
+    "state": "open"
+   },
+   "branch": "t3code/pr-20/patch",
+   "worktreePath": "$BASE/worktrees/foreigngone/t3code-pr-20-patch-ca605a6feb5d5b53",
+   "isOnPullRequestHead": true
+  }
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\nt3code/pr-20/patch | One\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nbranch.t3code/pr-20/patch.t3-pull-request https://github.com/acme/foreigngone/pull/20\nremote.acme.fetch +refs/heads/*:refs/remotes/acme/*\nremote.acme.url https://github.com/acme/foreigngone\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@gitlab.com:acme/foreigngone.git\n$ROOT/foreigngone                                                09ba5b9 [main]\n$BASE/worktrees/foreigngone/t3code-pr-20-patch-ca605a6feb5d5b53  ba9f3aa [t3code/pr-20/patch]\n",
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 19,
+    "title": "Pull 19",
+    "url": "https://github.com/acme/overhttps/pull/19",
+    "baseBranch": "main",
+    "headBranch": "patch",
+    "state": "open"
+   },
+   "branch": "t3code/pr-19/patch",
+   "worktreePath": "$BASE/worktrees/overhttps/t3code-pr-19-patch-1298bf9f411aec3a",
+   "isOnPullRequestHead": true
+  }
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\nocto/patch, t3code/pr-19/patch | One\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nbranch.t3code/pr-19/patch.merge refs/heads/patch\nbranch.t3code/pr-19/patch.remote octo\nbranch.t3code/pr-19/patch.t3-pull-request https://github.com/acme/overhttps/pull/19\nremote.octo.fetch +refs/heads/*:refs/remotes/octo/*\nremote.octo.url https://github.com/octo/overhttps\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url https://github.com/acme/overhttps.git\n$ROOT/overhttps                                                09ba5b9 [main]\n$BASE/worktrees/overhttps/t3code-pr-19-patch-1298bf9f411aec3a  ba9f3aa [t3code/pr-19/patch]\n",
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlProviderError",
+     "provider": "github",
+     "operation": "getChangeRequest",
+     "cwd": "$ROOT/fresh",
+     "reference": "99",
+     "reason": "not-found",
+     "detail": "Pull request not found. Check the PR number or URL and try again.",
+     "cause": {
+      "name": "GitHubApiNotFoundError",
+      "message": "GitHub could not find the requested resource. GitHub said: Could not resolve to a PullRequest with the number of 99. (at repository.pullRequest)"
+     }
+    }
+   }
+  ]
+ },
+ "HEAD -> main, origin/main, origin/HEAD | Start\norigin/feat/one, feat/one | One\nbranch.feat/one.merge refs/heads/feat/one\nbranch.feat/one.remote origin\nbranch.feat/one.t3-pull-request https://github.com/acme/fresh/pull/1\nbranch.main.merge refs/heads/main\nbranch.main.remote origin\nremote.origin.fetch +refs/heads/*:refs/remotes/origin/*\nremote.origin.url git@github.com:acme/fresh.git\n$ROOT/fresh                                      09ba5b9 [main]\n$BASE/worktrees/fresh/feat-one-60cb0724b5a2eac1  ba9f3aa [feat/one]\n",
+ "graphql PullRequestByNumber {\"name\":\"fresh\",\"number\":1,\"owner\":\"acme\"}\nGET /repos/acme/fresh\nGET /repos/acme/fresh\ngraphql PullRequestByNumber {\"name\":\"fresh\",\"number\":1,\"owner\":\"acme\"}\nGET /repos/acme/fresh\ngraphql PullRequestByNumber {\"name\":\"current\",\"number\":2,\"owner\":\"acme\"}\ngraphql PullRequestByNumber {\"name\":\"behind\",\"number\":3,\"owner\":\"acme\"}\nGET /repos/acme/behind\ngraphql PullRequestByNumber {\"name\":\"ahead\",\"number\":4,\"owner\":\"acme\"}\nGET /repos/acme/ahead\ngraphql PullRequestByNumber {\"name\":\"rewritten\",\"number\":5,\"owner\":\"acme\"}\nGET /repos/acme/rewritten\ngraphql PullRequestByNumber {\"name\":\"unpublished\",\"number\":6,\"owner\":\"acme\"}\nGET /repos/acme/unpublished\ngraphql PullRequestByNumber {\"name\":\"forked\",\"number\":7,\"owner\":\"acme\"}\nGET /repos/octo/forked\nGET /repos/octo/forked\ngraphql PullRequestByNumber {\"name\":\"forked\",\"number\":7,\"owner\":\"acme\"}\nGET /repos/octo/forked\ngraphql PullRequestByNumber {\"name\":\"blocked\",\"number\":8,\"owner\":\"acme\"}\nGET /repos/octo/blocked\nGET /repos/octo/blocked\ngraphql PullRequestByNumber {\"name\":\"forkgone\",\"number\":9,\"owner\":\"acme\"}\ngraphql PullRequestByNumber {\"name\":\"merged\",\"number\":10,\"owner\":\"acme\"}\nGET /repos/acme/merged\ngraphql PullRequestByNumber {\"name\":\"movedon\",\"number\":11,\"owner\":\"acme\"}\nGET /repos/acme/movedon\nGET /repos/acme/movedon\ngraphql PullRequestByNumber {\"name\":\"lost\",\"number\":12,\"owner\":\"acme\"}\nGET /repos/acme/lost\ngraphql PullRequestByNumber {\"name\":\"allgone\",\"number\":13,\"owner\":\"acme\"}\nGET /repos/acme/allgone\ngraphql PullRequestByNumber {\"name\":\"nested\",\"number\":14,\"owner\":\"acme\"}\nGET /repos/acme/nested\nGET /repos/acme/nested\ngraphql PullRequestByNumber {\"name\":\"dirty\",\"number\":15,\"owner\":\"acme\"}\nGET /repos/acme/dirty\nGET /repos/acme/dirty\ngraphql PullRequestByNumber {\"name\":\"refonly\",\"number\":16,\"owner\":\"acme\"}\nGET /repos/acme/refonly\nGET /repos/acme/refonly\ngraphql PullRequestByNumber {\"name\":\"settled\",\"number\":17,\"owner\":\"acme\"}\nGET /repos/acme/settled\ngraphql PullRequestByNumber {\"name\":\"foreign\",\"number\":18,\"owner\":\"acme\"}\nGET /repos/acme/foreign\nGET /repos/acme/foreign\ngraphql PullRequestByNumber {\"name\":\"foreigngone\",\"number\":20,\"owner\":\"acme\"}\nGET /repos/acme/foreigngone\ngraphql PullRequestByNumber {\"name\":\"overhttps\",\"number\":19,\"owner\":\"acme\"}\nGET /repos/octo/overhttps\nGET /repos/octo/overhttps\ngraphql PullRequestByNumber {\"name\":\"fresh\",\"number\":99,\"owner\":\"acme\"}\n"
+]
