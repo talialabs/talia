@@ -36,6 +36,11 @@ export default {
       workspaceStrategy: { type: "root" },
       initialMessage: { messageId: t.id("message-titled"), text, attachments: [] },
     });
+    // Watched once the title's Muse was asked: the run is still on its way before.
+    for (let left = 600; left > 0 && !written(t).some((entry) => entry.method === "turn/start"); left--) {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    await t.settle(1500);
     const thread = await watchThread(t, threadId);
     await thread.waitFor((item) => JSON.stringify(item).includes(TITLE), "the title");
     await t.settle();
