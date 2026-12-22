@@ -352,12 +352,12 @@ impl Launch {
             ));
         }
         let project_named = id_argument(arguments, "projectId");
-        if flag("scratch") {
-            if project_named.is_some() || arguments.contains_key("workspaceStrategy") {
-                return Err(invalid(
-                    "scratch:true picks its own project and folder; omit projectId and workspaceStrategy.",
-                ));
-            }
+        if flag("scratch")
+            && (project_named.is_some() || arguments.contains_key("workspaceStrategy"))
+        {
+            return Err(invalid(
+                "scratch:true picks its own project and folder; omit projectId and workspaceStrategy.",
+            ));
         }
         // The notice waits for the delegated work too.
         let notify = flag("notifyOnCompletion")
