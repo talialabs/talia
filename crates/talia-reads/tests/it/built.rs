@@ -34,10 +34,11 @@ async fn no_read_answers_not_built() -> Result<()> {
     let item = TurnItemId::new("item:none")?;
     let provider_thread = ProviderThreadId::new("pt:none")?;
     let command = CommandId::new("command:none")?;
+    let node = NodeId::new("node:none")?;
     let message = MessageId::new("message:none")?;
 
     // Each method once, on an empty database: any answer but `NotBuilt` will do.
-    let answers: [(&str, Option<ReadError>); 20] = [
+    let answers: [(&str, Option<ReadError>); 21] = [
         ("find_thread", reads.find_thread(&thread).await.err()),
         (
             "thread_records",
@@ -54,6 +55,10 @@ async fn no_read_answers_not_built() -> Result<()> {
         (
             "app_owned_children",
             reads.app_owned_children(&thread).await.err(),
+        ),
+        (
+            "app_owned_task_thread",
+            reads.app_owned_task_thread(&node).await.err(),
         ),
         (
             "has_provider_thread",
