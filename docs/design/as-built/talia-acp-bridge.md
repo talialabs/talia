@@ -14,8 +14,10 @@ over HTTP reaches the server's tools (`apps/server/src/mcp/AcpMcpStdioBridge.ts`
 - The endpoint and the bearer come from the environment, never from the command
   line, and nothing is logged.
 
-`talia-acp` decides which agent gets it (`servers.rs`); `talia-server` runs it
-before anything else of the program.
+`talia-acp` decides which agent gets it (`servers.rs`): one that does not say it
+takes MCP over HTTP, and any whose flavor does not ask for HTTP. As upstream,
+Antigravity asks, and of the registry's agents only Copilot and Command Code.
+`talia-server` runs the two before anything else of the program.
 
 ## Proof
 

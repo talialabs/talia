@@ -5,7 +5,9 @@ use serde_json::{Value, json};
 use talia_acp_registry::configuration::{self, Configuration};
 use talia_acp_registry::flavor::capabilities;
 use talia_acp_registry::live::{self, Live};
+use talia_acp_registry::settings::Instance;
 use talia_acp_registry::snapshot::{self, Failure, Inspection, Probe, State};
+use talia_claude_cli::Env;
 
 fn fixture(name: &str) -> Value {
     let text = match name {
@@ -184,4 +186,28 @@ fn shows_an_instance_that_is_off() {
 fn has_the_capabilities_upstream_gives_the_driver() {
     let sessions = &capabilities().sessions;
     assert!(!sessions.supports_model_switch_in_session);
+}
+
+// Upstream's `isCopilot` and `prefersHttpMcpTransport`.
+#[test]
+fn only_copilot_and_command_code_get_the_tools_over_http() {
+    let wants = |config: Value| {
+        let entry = json!({ "config": config });
+        let instance = Instance::read(&entry, &Env::default(), "/home".as_ref()).unwrap();
+        instance.wants_http_mcp()
+    };
+    let local = |path: &str, arguments: &[&str]| {
+        wants(json!({"source": "local", "commandPath": path, "commandArgs": arguments}))
+    };
+    assert!(wants(json!({"agentId": "github-copilot-cli"})));
+    assert!(!wants(json!({"agentId": "claude-acp"})));
+    assert!(local("/opt/bin/Copilot", &[]));
+    assert!(local("C:\\tools\\copilot.cmd", &[]));
+    assert!(!local("copilot-helper", &[]));
+    assert!(local("/usr/bin/cmdc", &[]));
+    assert!(local("CommandCode.exe", &[]));
+    assert!(local("node", &["/x/node_modules/command-code/bin.js"]));
+    assert!(local("node", &["command-code\\dist\\cli.mjs", "--acp"]));
+    assert!(!local("node", &["/x/my-command-code/dist/cli.mjs"]));
+    assert!(!local("opencode", &["acp"]));
 }

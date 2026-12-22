@@ -97,6 +97,10 @@ impl Flavor for Registry {
         true
     }
 
+    fn mcp_over_http(&self) -> bool {
+        self.instance.wants_http_mcp()
+    }
+
     async fn start(&self, session: &OpenSession, cwd: &str) -> Result<Start, AcpError> {
         let environment = &session.runtime_policy.environment;
         let extra: Vec<(String, String)> = environment
