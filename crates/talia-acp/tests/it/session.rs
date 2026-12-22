@@ -976,3 +976,75 @@ async fn the_bridge_to_the_servers_own_tools_is_told_to_list_them_behind_tool_ca
     // Copilot's way: the server hears it over HTTP, the bridge says nothing.
     assert_eq!(told("deferred").await, [None, None]);
 }
+
+/// What a subagent says and calls in its own session is read in its thread, and
+/// not in the one that started it.
+#[tokio::test]
+async fn a_subagent_is_heard_in_its_own_thread() {
+    let agent = Agent::new(usual());
+    let input = open_input("full-access", None);
+    let mut session = Session::open(&agent, Plain::default(), input)
+        .await
+        .unwrap();
+    let turn = session.next_turn("go");
+    let parent = turn.thread_id.clone();
+    let prompt = session.start(turn).await;
+
+    let task = |status: &str| {
+        let input = json!({"subagentSession": "child-1"});
+        json!({"sessionUpdate": "tool_call", "toolCallId": "task-1", "title": "Task",
+               "status": status, "rawInput": input})
+    };
+    agent.update(0, "native-1", task("in_progress"));
+    let said = |text: &str| {
+        let content = json!({"type": "text", "text": text});
+        json!({"sessionUpdate": "agent_message_chunk", "content": content})
+    };
+    agent.update(0, "child-1", said("Hel"));
+    agent.update(0, "child-1", said("lo"));
+    let call = json!({"sessionUpdate": "tool_call", "toolCallId": "c1", "title": "Read file",
+                      "status": "in_progress", "rawInput": {"path": "a"}});
+    agent.update(0, "child-1", call);
+    agent.update(0, "native-1", task("completed"));
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+
+    // The last word of each item counts.
+    let mut items = std::collections::BTreeMap::new();
+    loop {
+        match session.event().await {
+            AdapterEvent::TurnItemUpdated { item, .. } => {
+                let item = serde_json::to_value(&item).unwrap();
+                items.insert(item["id"].to_string(), item);
+            }
+            AdapterEvent::TurnTerminal { .. } => break,
+            _ => {}
+        }
+    }
+    let parent = json!(parent);
+    let child: Vec<&Value> = items
+        .values()
+        .filter(|item| item["threadId"] != parent)
+        .collect();
+    let message = child
+        .iter()
+        .find(|item| item["type"] == "assistant_message")
+        .expect("the subagent's words");
+    assert_eq!(message["text"], "Hello", "{child:?}");
+    let call = child
+        .iter()
+        .find(|item| item["type"] == "dynamic_tool")
+        .expect("the subagent's call");
+    // Left running when the subagent ended.
+    assert_eq!(
+        (&call["title"], &call["status"]),
+        (&json!("Read file"), &json!("interrupted")),
+        "{child:?}"
+    );
+    assert!(
+        items
+            .values()
+            .filter(|item| item["threadId"] == parent)
+            .all(|item| item["text"] != "Hello" && item["title"] != "Read file"),
+        "{items:?}"
+    );
+}
