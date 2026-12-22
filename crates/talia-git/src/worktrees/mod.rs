@@ -11,7 +11,7 @@ mod remote;
 mod remove;
 mod submodules;
 
-pub(crate) use remote::parse_remote_ref;
+pub(crate) use remote::{fetch_failure_detail, is_ref_lock_failure, parse_remote_ref};
 
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};

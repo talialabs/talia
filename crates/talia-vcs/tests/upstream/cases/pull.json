@@ -1,0 +1,88 @@
+{
+ "setup": [
+  "git init -q --bare remote.git",
+  "git clone -q remote.git repo; cd repo; echo 1 > a; git add -A; git commit -qm one; git push -q origin main; git remote set-head origin main",
+  "git clone -q remote.git other; cd other; echo 2 > b; git add -A; git commit -qm two"
+ ],
+ "steps": [
+  {
+   "call": "vcs.pull",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "sh": "cd other; git push -q origin main"
+  },
+  {
+   "open": "full",
+   "method": "subscribeVcsStatus",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "call": "vcs.pull",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "call": "vcs.pull",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "sh": "cd other; echo 5 > e; git add -A; git commit -qm five; git push -q origin main; cd ../repo; echo 6 > f; git add -A; git commit -qm six"
+  },
+  {
+   "call": "vcs.pull",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "sh": "cd repo; git switch -qc topic"
+  },
+  {
+   "call": "vcs.pull",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "sh": "cd repo; git switch -q --detach"
+  },
+  {
+   "call": "vcs.pull",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "sh": "cd repo; git switch -q main; git reset -q --hard HEAD~1; echo x > e"
+  },
+  {
+   "call": "vcs.pull",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "sh": "rm -rf remote.git"
+  },
+  {
+   "call": "vcs.pull",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  }
+ ]
+}

@@ -19,7 +19,7 @@ use talia_claude_cli::{Message, Messages, Query, Transcripts};
 use talia_claude_events::{Action, ClaudeEvents, Config, ProcessExit, ProcessId, Step};
 use talia_model::*;
 use talia_provider::{AdapterError, AdapterEvent, OpenAdapterSession, OpenSession};
-use tokio::sync::{Notify, mpsc};
+use tokio::sync::{Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::adapter::{Adapter, DRIVER, capabilities, protocol};
@@ -32,6 +32,10 @@ use crate::settings::Availability;
 
 /// How long upstream waits for the CLI to do what it was told.
 const TEN_SECONDS: Duration = Duration::from_secs(10);
+/// How long an interrupted CLI has to say what the turn used. It does that right
+/// after it answered the interrupt; upstream hears it because it lists the
+/// processes of the machine before it closes a CLI (`trackDescendants`).
+const LAST_RESULT: Duration = Duration::from_millis(500);
 
 /// The running CLI (`ClaudeLiveQueryContext`).
 struct Live {
@@ -52,6 +56,8 @@ struct Live {
     initialized: bool,
     stopping: bool,
     background: Background,
+    /// How many turns it said the result of.
+    results: watch::Sender<u64>,
     /// Cancelled when it is gone and its lines are handled.
     closed: CancellationToken,
 }
@@ -164,9 +170,11 @@ pub(crate) fn open(
     })
 }
 
-/// A record of the contract from its JSON: most have many optional fields.
+/// A record of the contract from its JSON: most have many optional fields. A
+/// key left out here is left out when the record is written, as upstream does.
 fn record<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, AdapterError> {
-    serde_json::from_value(value).map_err(|error| AdapterError::Protocol {
+    let read = talia_contracts::stored::as_written(|| serde_json::from_value(value));
+    read.map_err(|error| AdapterError::Protocol {
         driver: crate::adapter::driver(),
         detail: "Failed to build a provider record".to_owned(),
         reason: None,
@@ -292,17 +300,32 @@ impl Shared {
     /// is still there after ten seconds.
     async fn stop(&self, process: ProcessId) -> Result<bool, talia_claude_cli::Error> {
         let clock = &self.adapter.host.env.clock;
-        let Some((query, closed)) = self.lock().live_of(process) else {
+        let live = {
+            let state = self.lock();
+            let live = state.live.as_ref();
+            live.filter(|live| live.process == process).map(|live| {
+                (
+                    live.query.clone(),
+                    live.closed.clone(),
+                    live.results.subscribe(),
+                )
+            })
+        };
+        let Some((query, closed, mut results)) = live else {
             return Ok(true);
         };
         if !closed.is_cancelled() {
             let answer =
                 talia_prims::clock::timeout(&**clock, TEN_SECONDS, query.interrupt(false)).await;
+            let heard = matches!(answer, Some(Ok(_)));
             // It can end between the check and the request.
             if let Some(Err(error)) = answer
                 && !closed.is_cancelled()
             {
                 return Err(error);
+            }
+            if heard {
+                talia_prims::clock::timeout(&**clock, LAST_RESULT, results.changed()).await;
             }
             query.close();
         }
@@ -326,6 +349,12 @@ impl Shared {
                     answered = true;
                     missing |= is_conversation_not_found(&message);
                     self.receive(process, &message);
+                    if message.raw.get("type").and_then(Value::as_str) == Some("result")
+                        && let Some(live) = &self.lock().live
+                        && live.process == process
+                    {
+                        live.results.send_modify(|count| *count += 1);
+                    }
                 }
                 Err(error) => failure = Some(error),
             }
@@ -396,15 +425,10 @@ impl State {
         }
     }
 
-    fn live_of(&self, process: ProcessId) -> Option<(Query, CancellationToken)> {
-        self.live
-            .as_ref()
-            .filter(|live| live.process == process)
-            .map(|live| (live.query.clone(), live.closed.clone()))
-    }
-
     fn query_of(&self, process: ProcessId) -> Option<Query> {
-        self.live_of(process).map(|(query, _)| query)
+        let live = self.live.as_ref();
+        live.filter(|live| live.process == process)
+            .map(|live| live.query.clone())
     }
 
     /// The CLI is being closed on purpose.

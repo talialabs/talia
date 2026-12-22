@@ -58,7 +58,7 @@ struct Captured {
     checkpoint: Checkpoint,
 }
 
-fn has_settled(status: RunStatus) -> bool {
+pub(crate) fn has_settled(status: RunStatus) -> bool {
     matches!(
         status,
         RunStatus::Completed | RunStatus::Interrupted | RunStatus::Cancelled | RunStatus::Failed
@@ -309,7 +309,28 @@ impl CaptureEffect {
         if cancelled.is_cancelled() {
             return Ok(());
         }
+        self.refresh(thread_id, scope_id).await?;
         self.tell_parent(thread_id, run_id).await
+    }
+
+    /// Also after a repeat with nothing to do, as upstream.
+    async fn refresh(
+        &self,
+        thread_id: &ThreadId,
+        scope_id: &CheckpointScopeId,
+    ) -> Result<(), CaptureError> {
+        let refreshes = &self.services.refreshes;
+        if !refreshes.wanted() {
+            return Ok(());
+        }
+        let reads = self.services.reads.get();
+        let fields = [RecordField::CheckpointScopes];
+        let found = reads.thread_records(thread_id, &fields, RecordFilter::default());
+        let mut scopes = found.await?.checkpoint_scopes.into_iter();
+        if let Some(scope) = scopes.find(|scope| scope.id == *scope_id) {
+            refreshes.start(scope.cwd.to_string());
+        }
+        Ok(())
     }
 
     /// The completion of a delegated task must survive that nobody saw the run

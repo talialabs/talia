@@ -292,6 +292,14 @@ impl McpCredentials for Credentials {
     fn touch(&self, thread_id: &ThreadId) {
         self.0.registry().touch(thread_id);
     }
+
+    async fn revoke_thread(&self, thread_id: &ThreadId) {
+        let _turn = self.0.preparing.lock(thread_id.clone()).await;
+        self.0.registry().revoke_thread(thread_id);
+        if let Some(session) = self.0.sessions.read(thread_id) {
+            self.0.sessions.clear(thread_id, &session.credential_id);
+        }
+    }
 }
 
 #[cfg(test)]

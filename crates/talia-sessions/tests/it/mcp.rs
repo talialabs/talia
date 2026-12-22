@@ -67,5 +67,6 @@ async fn a_long_turn_keeps_its_credential_valid() {
     world.agent(0).emit(terminal(P1, 1)).await;
     world.settle().await;
     world.clock.advance(hour).await;
-    assert!(world.credentials.take().is_empty());
+    // The process ended as idle, and nobody kept the credential.
+    assert_eq!(world.credentials.take(), ["1 revoked"]);
 }

@@ -1,0 +1,1468 @@
+[
+ {
+  "name": "a file",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "t3.json"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "t3.json",
+    "contents": "{\"scripts\": []}\n",
+    "byteLength": 16,
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "a file in a folder",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "dir/inner.txt"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "dir/inner.txt",
+    "contents": "inner\n",
+    "byteLength": 6,
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "an empty file",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "empty.txt"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "empty.txt",
+    "contents": "",
+    "byteLength": 0,
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "a name with spaces",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "name with  spaces .md "
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "name with  spaces .md ",
+    "contents": "spaces\n",
+    "byteLength": 7,
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "a roundabout path",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "dir/.././dir//inner.txt"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "dir/inner.txt",
+    "contents": "inner\n",
+    "byteLength": 6,
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "a trailing separator",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "t3.json/"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "t3.json",
+    "contents": "{\"scripts\": []}\n",
+    "byteLength": 16,
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "a missing file",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "nope.txt"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "nope.txt",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/project/nope.txt",
+      "operation": "realpath-target",
+      "operationPath": "<root>/project/nope.txt",
+      "message": "Failed to read workspace file 'nope.txt' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/project/nope.txt' for resolved path '<root>/project/nope.txt' (requested as 'nope.txt' in '<root>/project').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, realpath '<root>/project/nope.txt'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a missing file, optional",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "nope.txt",
+   "allowMissing": true
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "nope.txt",
+    "contents": "",
+    "byteLength": 0,
+    "truncated": false,
+    "exists": false
+   }
+  }
+ },
+ {
+  "name": "a missing folder, optional",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "no/such/folder.txt",
+   "allowMissing": true
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "no/such/folder.txt",
+    "contents": "",
+    "byteLength": 0,
+    "truncated": false,
+    "exists": false
+   }
+  }
+ },
+ {
+  "name": "a file as a folder",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "t3.json/x"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "t3.json/x",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/project/t3.json/x",
+      "operation": "realpath-target",
+      "operationPath": "<root>/project/t3.json/x",
+      "message": "Failed to read workspace file 't3.json/x' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/project/t3.json/x' for resolved path '<root>/project/t3.json/x' (requested as 't3.json/x' in '<root>/project').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOTDIR: not a directory, realpath '<root>/project/t3.json/x'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a file as a folder, optional",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "t3.json/x",
+   "allowMissing": true
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "t3.json/x",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/project/t3.json/x",
+      "operation": "realpath-target",
+      "operationPath": "<root>/project/t3.json/x",
+      "message": "Failed to read workspace file 't3.json/x' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/project/t3.json/x' for resolved path '<root>/project/t3.json/x' (requested as 't3.json/x' in '<root>/project').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOTDIR: not a directory, realpath '<root>/project/t3.json/x'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a folder",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "dir"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "dir",
+      "failure": "path_not_file",
+      "resolvedPath": "<root>/project/dir",
+      "message": "Failed to read workspace file 'dir' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspacePathNotFileError",
+       "message": "Workspace path 'dir' in '<root>/project' is not a file: <root>/project/dir"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a folder, optional",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "dir",
+   "allowMissing": true
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "dir",
+      "failure": "path_not_file",
+      "resolvedPath": "<root>/project/dir",
+      "message": "Failed to read workspace file 'dir' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspacePathNotFileError",
+       "message": "Workspace path 'dir' in '<root>/project' is not a file: <root>/project/dir"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a binary file",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "nul.bin"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "nul.bin",
+      "failure": "binary_file",
+      "resolvedPath": "<root>/project/nul.bin",
+      "message": "Failed to read workspace file 'nul.bin' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceBinaryFileError",
+       "message": "Workspace file 'nul.bin' in '<root>/project' is binary and cannot be previewed as text."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "not utf-8",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "latin1.txt"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "latin1.txt",
+      "failure": "binary_file",
+      "resolvedPath": "<root>/project/latin1.txt",
+      "message": "Failed to read workspace file 'latin1.txt' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceBinaryFileError",
+       "message": "Workspace file 'latin1.txt' in '<root>/project' is binary and cannot be previewed as text."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a byte order mark",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "bom.txt"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "bom.txt",
+    "contents": "with a mark\n",
+    "byteLength": 15,
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "two byte order marks",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "two-boms.txt"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "two-boms.txt",
+    "contents": "﻿x",
+    "byteLength": 7,
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "a character cut at the end of the file",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "cut.txt"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "cut.txt",
+      "failure": "binary_file",
+      "resolvedPath": "<root>/project/cut.txt",
+      "message": "Failed to read workspace file 'cut.txt' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceBinaryFileError",
+       "message": "Workspace file 'cut.txt' in '<root>/project' is binary and cannot be previewed as text."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a file that is too large",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "big.txt"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "big.txt",
+    "contents": {
+     "sha256": "7159c2cd14838aae3491560f3e981c23d98a413e2922d4ca81986e9207e74757",
+     "length": 524288
+    },
+    "byteLength": 1200001,
+    "truncated": true
+   }
+  }
+ },
+ {
+  "name": "a file of the largest size",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "exact.txt"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "exact.txt",
+    "contents": {
+     "sha256": "8f990ba0b577b51cf009ea049368c16bbda1b21e1b93be07a824758bb253c39b",
+     "length": 1048576
+    },
+    "byteLength": 1048576,
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "a large file that is binary",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "big-bad.txt"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "big-bad.txt",
+      "failure": "binary_file",
+      "resolvedPath": "<root>/project/big-bad.txt",
+      "message": "Failed to read workspace file 'big-bad.txt' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceBinaryFileError",
+       "message": "Workspace file 'big-bad.txt' in '<root>/project' is binary and cannot be previewed as text."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a NUL just past the limit",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "late-nul.txt"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "late-nul.txt",
+    "contents": {
+     "sha256": "8f990ba0b577b51cf009ea049368c16bbda1b21e1b93be07a824758bb253c39b",
+     "length": 1048576
+    },
+    "byteLength": 1048577,
+    "truncated": true
+   }
+  }
+ },
+ {
+  "name": "above the root",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "../outside/secret.txt"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "../outside/secret.txt",
+      "failure": "workspace_path_outside_root",
+      "message": "Failed to read workspace file '../outside/secret.txt' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspacePathOutsideRootError",
+       "message": "Workspace file path must be relative to the project root: ../outside/secret.txt"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "above the root, optional",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "../outside/secret.txt",
+   "allowMissing": true
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "../outside/secret.txt",
+      "failure": "workspace_path_outside_root",
+      "message": "Failed to read workspace file '../outside/secret.txt' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspacePathOutsideRootError",
+       "message": "Workspace file path must be relative to the project root: ../outside/secret.txt"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "above the root and back",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "../project/t3.json"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "t3.json",
+    "contents": "{\"scripts\": []}\n",
+    "byteLength": 16,
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "the root itself",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "."
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": ".",
+      "failure": "workspace_path_outside_root",
+      "message": "Failed to read workspace file '.' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspacePathOutsideRootError",
+       "message": "Workspace file path must be relative to the project root: ."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a name that starts with two dots",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "..dots",
+   "allowMissing": true
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "..dots",
+    "contents": "",
+    "byteLength": 0,
+    "truncated": false,
+    "exists": false
+   }
+  }
+ },
+ {
+  "name": "a link inside",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "link-inside"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "link-inside",
+    "contents": "{\"scripts\": []}\n",
+    "byteLength": 16,
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "a link outside",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "link-outside"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "link-outside",
+    "contents": "outside\n",
+    "byteLength": 8,
+    "truncated": false,
+    "readOnly": true
+   }
+  }
+ },
+ {
+  "name": "through a linked folder outside",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "link-dir-outside/secret.txt"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "link-dir-outside/secret.txt",
+    "contents": "outside\n",
+    "byteLength": 8,
+    "truncated": false,
+    "readOnly": true
+   }
+  }
+ },
+ {
+  "name": "a missing file through a linked folder outside",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "link-dir-outside/nope.txt"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "link-dir-outside/nope.txt",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/project/link-dir-outside/nope.txt",
+      "operation": "realpath-target",
+      "operationPath": "<root>/project/link-dir-outside/nope.txt",
+      "message": "Failed to read workspace file 'link-dir-outside/nope.txt' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/project/link-dir-outside/nope.txt' for resolved path '<root>/project/link-dir-outside/nope.txt' (requested as 'link-dir-outside/nope.txt' in '<root>/project').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, realpath '<root>/project/link-dir-outside/nope.txt'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a missing file through a linked folder outside, optional",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "link-dir-outside/nope.txt",
+   "allowMissing": true
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "link-dir-outside/nope.txt",
+    "contents": "",
+    "byteLength": 0,
+    "truncated": false,
+    "exists": false
+   }
+  }
+ },
+ {
+  "name": "a dangling link",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "dangling"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "dangling",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/project/dangling",
+      "operation": "realpath-target",
+      "operationPath": "<root>/project/dangling",
+      "message": "Failed to read workspace file 'dangling' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/project/dangling' for resolved path '<root>/project/dangling' (requested as 'dangling' in '<root>/project').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, realpath '<root>/project/dangling'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a dangling link, optional",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "dangling",
+   "allowMissing": true
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "dangling",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/project/dangling",
+      "operation": "realpath-target",
+      "operationPath": "<root>/project/dangling",
+      "message": "Failed to read workspace file 'dangling' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/project/dangling' for resolved path '<root>/project/dangling' (requested as 'dangling' in '<root>/project').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, realpath '<root>/project/dangling'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a dangling link outside, optional",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "dangling-outside",
+   "allowMissing": true
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "dangling-outside",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/project/dangling-outside",
+      "operation": "realpath-target",
+      "operationPath": "<root>/project/dangling-outside",
+      "message": "Failed to read workspace file 'dangling-outside' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/project/dangling-outside' for resolved path '<root>/project/dangling-outside' (requested as 'dangling-outside' in '<root>/project').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, realpath '<root>/project/dangling-outside'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a link loop",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "loop-a"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "loop-a",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/project/loop-a",
+      "operation": "realpath-target",
+      "operationPath": "<root>/project/loop-a",
+      "message": "Failed to read workspace file 'loop-a' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/project/loop-a' for resolved path '<root>/project/loop-a' (requested as 'loop-a' in '<root>/project').",
+       "cause": {
+        "name": "Error",
+        "message": "ELOOP: too many symbolic links encountered, stat '<root>/project/loop-a'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a link loop, optional",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "loop-a",
+   "allowMissing": true
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "loop-a",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/project/loop-a",
+      "operation": "realpath-target",
+      "operationPath": "<root>/project/loop-a",
+      "message": "Failed to read workspace file 'loop-a' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/project/loop-a' for resolved path '<root>/project/loop-a' (requested as 'loop-a' in '<root>/project').",
+       "cause": {
+        "name": "Error",
+        "message": "ELOOP: too many symbolic links encountered, stat '<root>/project/loop-a'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a file that cannot be opened",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "locked.txt"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "locked.txt",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/project/locked.txt",
+      "operation": "open",
+      "operationPath": "<root>/project/locked.txt",
+      "message": "Failed to read workspace file 'locked.txt' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'open' failed at '<root>/project/locked.txt' for resolved path '<root>/project/locked.txt' (requested as 'locked.txt' in '<root>/project').",
+       "cause": {
+        "name": "Error",
+        "message": "EACCES: permission denied, open '<root>/project/locked.txt'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a pipe",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "pipe"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "pipe",
+      "failure": "path_not_file",
+      "resolvedPath": "<root>/project/pipe",
+      "message": "Failed to read workspace file 'pipe' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspacePathNotFileError",
+       "message": "Workspace path 'pipe' in '<root>/project' is not a file: <root>/project/pipe"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "an absolute path inside",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "<root>/project/t3.json"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "<root>/project/t3.json",
+    "contents": "{\"scripts\": []}\n",
+    "byteLength": 16,
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "an absolute path outside",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "<root>/outside/secret.txt"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "<root>/outside/secret.txt",
+    "contents": "outside\n",
+    "byteLength": 8,
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "an absolute path through a link",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "<root>/project/link-outside"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "<root>/project/link-outside",
+    "contents": "outside\n",
+    "byteLength": 8,
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "an absolute path that is missing",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "<root>/outside/nope.txt"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "<root>/outside/nope.txt",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/outside/nope.txt",
+      "operation": "realpath-target",
+      "operationPath": "<root>/outside/nope.txt",
+      "message": "Failed to read workspace file '<root>/outside/nope.txt' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/outside/nope.txt' for resolved path '<root>/outside/nope.txt' (requested as '<root>/outside/nope.txt' in '<root>/project').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, realpath '<root>/outside/nope.txt'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "an absolute path that is missing, optional",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "<root>/outside/nope.txt",
+   "allowMissing": true
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "<root>/outside/nope.txt",
+    "contents": "",
+    "byteLength": 0,
+    "truncated": false,
+    "exists": false
+   }
+  }
+ },
+ {
+  "name": "an absolute path to a folder",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "<root>/outside"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "<root>/outside",
+      "failure": "path_not_file",
+      "resolvedPath": "<root>/outside",
+      "message": "Failed to read workspace file '<root>/outside' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspacePathNotFileError",
+       "message": "Workspace path '<root>/outside' in '<root>/project' is not a file: <root>/outside"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a path in the home folder",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "~/note.txt"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "~/note.txt",
+    "contents": "home note\n",
+    "byteLength": 10,
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "a missing path in the home folder",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "~/nope.txt"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "~/nope.txt",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/home/nope.txt",
+      "operation": "realpath-target",
+      "operationPath": "<root>/home/nope.txt",
+      "message": "Failed to read workspace file '~/nope.txt' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/home/nope.txt' for resolved path '<root>/home/nope.txt' (requested as '~/nope.txt' in '<root>/project').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, realpath '<root>/home/nope.txt'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a network path",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "//server/share/file"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "//server/share/file",
+      "failure": "workspace_path_outside_root",
+      "message": "Failed to read workspace file '//server/share/file' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspacePathOutsideRootError",
+       "message": "Workspace file path must be relative to the project root: //server/share/file"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a network path with backslashes",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "\\\\server\\share\\file"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "\\\\server\\share\\file",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/project/\\\\server\\share\\file",
+      "operation": "realpath-target",
+      "operationPath": "<root>/project/\\\\server\\share\\file",
+      "message": "Failed to read workspace file '\\\\server\\share\\file' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/project/\\\\server\\share\\file' for resolved path '<root>/project/\\\\server\\share\\file' (requested as '\\\\server\\share\\file' in '<root>/project').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, realpath '<root>/project/\\\\server\\share\\file'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a secret of the server",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "<root>/base/userdata/secrets/made-up-key"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "<root>/base/userdata/secrets/made-up-key",
+      "failure": "workspace_path_outside_root",
+      "message": "Failed to read workspace file '<root>/base/userdata/secrets/made-up-key' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspacePathOutsideRootError",
+       "message": "Workspace file path must be relative to the project root: <root>/base/userdata/secrets/made-up-key"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "the secrets folder",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "<root>/base/userdata/secrets"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "<root>/base/userdata/secrets",
+      "failure": "workspace_path_outside_root",
+      "message": "Failed to read workspace file '<root>/base/userdata/secrets' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspacePathOutsideRootError",
+       "message": "Workspace file path must be relative to the project root: <root>/base/userdata/secrets"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a link to a secret",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "link-to-secret"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "link-to-secret",
+      "failure": "workspace_path_outside_root",
+      "message": "Failed to read workspace file 'link-to-secret' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspacePathOutsideRootError",
+       "message": "Workspace file path must be relative to the project root: link-to-secret"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a database of the server",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "<root>/base/userdata/notes.sqlite-wal"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "<root>/base/userdata/notes.sqlite-wal",
+      "failure": "workspace_path_outside_root",
+      "message": "Failed to read workspace file '<root>/base/userdata/notes.sqlite-wal' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspacePathOutsideRootError",
+       "message": "Workspace file path must be relative to the project root: <root>/base/userdata/notes.sqlite-wal"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a missing secret",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "<root>/base/userdata/secrets/nope",
+   "allowMissing": true
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "<root>/base/userdata/secrets/nope",
+    "contents": "",
+    "byteLength": 0,
+    "truncated": false,
+    "exists": false
+   }
+  }
+ },
+ {
+  "name": "a missing workspace",
+  "payload": {
+   "cwd": "<root>/nope",
+   "relativePath": "t3.json"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/nope",
+      "relativePath": "t3.json",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/nope/t3.json",
+      "operation": "realpath-workspace-root",
+      "operationPath": "<root>/nope",
+      "message": "Failed to read workspace file 't3.json' in '<root>/nope'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-workspace-root' failed at '<root>/nope' for resolved path '<root>/nope/t3.json' (requested as 't3.json' in '<root>/nope').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, realpath '<root>/nope'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a missing workspace, optional",
+  "payload": {
+   "cwd": "<root>/nope",
+   "relativePath": "t3.json",
+   "allowMissing": true
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "t3.json",
+    "contents": "",
+    "byteLength": 0,
+    "truncated": false,
+    "exists": false
+   }
+  }
+ },
+ {
+  "name": "a workspace that is a file",
+  "payload": {
+   "cwd": "<root>/project/t3.json",
+   "relativePath": "x"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project/t3.json",
+      "relativePath": "x",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/project/t3.json/x",
+      "operation": "realpath-target",
+      "operationPath": "<root>/project/t3.json/x",
+      "message": "Failed to read workspace file 'x' in '<root>/project/t3.json'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/project/t3.json/x' for resolved path '<root>/project/t3.json/x' (requested as 'x' in '<root>/project/t3.json').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOTDIR: not a directory, realpath '<root>/project/t3.json/x'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a workspace that is a file, optional",
+  "payload": {
+   "cwd": "<root>/project/t3.json",
+   "relativePath": "x",
+   "allowMissing": true
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project/t3.json",
+      "relativePath": "x",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/project/t3.json/x",
+      "operation": "realpath-target",
+      "operationPath": "<root>/project/t3.json/x",
+      "message": "Failed to read workspace file 'x' in '<root>/project/t3.json'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/project/t3.json/x' for resolved path '<root>/project/t3.json/x' (requested as 'x' in '<root>/project/t3.json').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOTDIR: not a directory, realpath '<root>/project/t3.json/x'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a workspace in the home folder",
+  "payload": {
+   "cwd": "~",
+   "relativePath": "note.txt"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "~",
+      "relativePath": "note.txt",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/project/~/note.txt",
+      "operation": "realpath-workspace-root",
+      "operationPath": "~",
+      "message": "Failed to read workspace file 'note.txt' in '~'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-workspace-root' failed at '~' for resolved path '<root>/project/~/note.txt' (requested as 'note.txt' in '~').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, realpath '<root>/project/~'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a windows path",
+  "payload": {
+   "cwd": "<root>/project",
+   "relativePath": "C:\\Users\\x"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectReadFileError",
+      "cwd": "<root>/project",
+      "relativePath": "C:\\Users\\x",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/project/C:\\Users\\x",
+      "operation": "realpath-target",
+      "operationPath": "<root>/project/C:\\Users\\x",
+      "message": "Failed to read workspace file 'C:\\Users\\x' in '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/project/C:\\Users\\x' for resolved path '<root>/project/C:\\Users\\x' (requested as 'C:\\Users\\x' in '<root>/project').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, realpath '<root>/project/C:\\Users\\x'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+]

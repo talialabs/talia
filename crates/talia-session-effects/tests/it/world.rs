@@ -7,7 +7,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use talia_app::Need;
+use talia_app::{Need, Want};
 use talia_contracts::stored;
 use talia_kernel::testing::{CountingUuids, FakeSink, id};
 use talia_kernel::*;
@@ -36,6 +36,9 @@ pub struct Agent {
     /// Whether it takes a new model and title.
     pub applies: Option<bool>,
     pub apply: Option<String>,
+    pub detach: Option<String>,
+    #[serde(rename = "failRun")]
+    pub fail_run: Option<String>,
 }
 
 /// What of the turn is over how many milliseconds after the effect began.
@@ -162,6 +165,8 @@ impl World {
             sessions: Need::ready(sessions),
             dispatcher: Need::ready(self.clone()),
             settings: Need::ready(self.clone()),
+            turns: Need::ready(self.clone()),
+            credentials: Want::ready(self.clone()),
         })
     }
 
@@ -259,6 +264,29 @@ impl World {
             reason: None,
             payload: None,
             cause: None,
+        })
+    }
+
+    fn detach(
+        &self,
+        session: &ProviderSessionId,
+        thread_id: &ThreadId,
+        detail: Option<String>,
+        native: Option<&ProviderThread>,
+    ) -> Option<SessionError> {
+        let mut input = json!({ "providerSessionId": session, "threadId": thread_id });
+        if let Some(detail) = detail {
+            input["detail"] = json!(detail);
+        }
+        if let Some(native) = native {
+            input["handoffProviderThread"] = json!(native);
+        }
+        self.call("detach", input);
+        let text = self.scenario.agent.detach.clone()?;
+        Some(SessionError::Failed {
+            action: "release",
+            id: session.clone(),
+            cause: Some(cause(text)),
         })
     }
 
@@ -413,6 +441,50 @@ impl Dispatcher for World {
     }
 }
 
+#[async_trait]
+impl TurnStarter for World {
+    async fn start(&self, _: &ThreadId, _: &RunId, _: bool) -> Result<(), EffectError> {
+        unreachable!("an effect starts no turn")
+    }
+    async fn fail_starting_run(&self, run: StartingRun) -> Result<(), EffectError> {
+        self.call(
+            "failStartingRun",
+            json!({
+                "threadId": run.thread_id,
+                "runId": run.run_id,
+                "attemptId": run.attempt_id,
+                "rootNodeId": run.root_node_id,
+                "message": run.message,
+            }),
+        );
+        let failure = self.scenario.agent.fail_run.clone();
+        failure.map_or(Ok(()), |text| {
+            Err(EffectError {
+                message: "run".into(),
+                retry: true,
+                cause: Some(cause(text)),
+            })
+        })
+    }
+}
+
+/// Upstream's session manager revokes them itself, so the order says "of the
+/// call before".
+#[async_trait]
+impl McpCredentials for World {
+    async fn prepare(&self, _: &ThreadId, _: &ProviderInstanceId) -> McpLease {
+        unreachable!("no effect prepares credentials")
+    }
+    fn touch(&self, _: &ThreadId) {}
+    async fn revoke_thread(&self, thread_id: &ThreadId) {
+        let mut calls = lock(&self.calls);
+        let detach = calls.last_mut().expect("a call");
+        assert_eq!(detach["call"], "detach");
+        assert_eq!(detach["threadId"], json!(thread_id));
+        detach["revokeMcpCredential"] = json!(true);
+    }
+}
+
 /// The world as the session manager and as its one session.
 struct Live(Arc<World>);
 
@@ -436,11 +508,22 @@ impl Sessions for Live {
     }
     async fn detach(
         &self,
-        _id: &ProviderSessionId,
-        _thread_id: &ThreadId,
-        _detail: Option<String>,
+        id: &ProviderSessionId,
+        thread_id: &ThreadId,
+        detail: Option<String>,
     ) -> Result<(), SessionError> {
-        unreachable!("not built")
+        let refused = self.0.detach(id, thread_id, detail, None);
+        refused.map_or(Ok(()), Err)
+    }
+    async fn detach_for_handoff(
+        &self,
+        id: &ProviderSessionId,
+        thread_id: &ThreadId,
+        detail: Option<String>,
+        provider_thread: &ProviderThread,
+    ) -> Result<(), SessionError> {
+        let refused = self.0.detach(id, thread_id, detail, Some(provider_thread));
+        refused.map_or(Ok(()), Err)
     }
     async fn hold_for_turn(
         &self,

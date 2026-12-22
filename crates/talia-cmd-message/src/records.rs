@@ -114,56 +114,30 @@ impl NewRun<'_> {
         }
     }
 
-    /// `makeRootRunScope` (`CheckpointService.ts:327`). It touches no files.
-    /// `None` when the path is blank, which no folder is.
     pub fn checkpoint_scope(
         &self,
         provider_thread_id: &ProviderThreadId,
         cwd: String,
     ) -> Option<CheckpointScope> {
-        Some(CheckpointScope {
-            id: derive::checkpoint_scope(&self.message.thread_id, "root"),
-            thread_id: self.message.thread_id.clone(),
-            run_id: Some(self.run_id.clone()),
-            node_id: self.root_node_id.clone(),
-            parent_scope_id: None,
-            provider_thread_id: Some(provider_thread_id.clone()),
-            kind: ScopeKind::RootRun,
-            ordinal_within_parent: 0,
-            advances_app_run_count: true,
-            cwd: cwd.try_into().ok()?,
-            label: None,
-            repository_path: None,
-            created_at: self.now,
-        })
+        root_scope(
+            &self.message.thread_id,
+            &self.run_id,
+            &self.root_node_id,
+            provider_thread_id,
+            cwd,
+            self.now,
+        )
     }
 
     pub fn message(&self) -> Message {
-        let sent = self.message;
         Message {
             notification: self.notification.clone().map(Some),
-            created_by: sent.created_by,
-            creation_source: sent.creation_source,
-            scheduled_task_id: optional(&sent.scheduled_task_id),
             follows_thread_selection: { self.follows_thread_selection }
                 .then_some(Some(Default::default())),
-            sender_thread_id: optional(&sent.sender_thread_id),
-            linked_sender: optional(&sent.linked_sender),
-            idle_compaction: optional(&sent.idle_compaction),
-            workflow_script: None,
-            id: sent.message_id.clone(),
-            thread_id: sent.thread_id.clone(),
             run_id: Some(self.run_id.clone()),
             node_id: Some(self.root_node_id.clone()),
-            role: Role::User,
             text: self.text.clone(),
-            context: optional(&sent.context),
-            attachments: sent.attachments.clone(),
-            media_sizes: None,
-            streaming: false,
-            created_at: self.now,
-            updated_at: self.now,
-            delegated_completion: None,
+            ..sent_message(self.message, self.now)
         }
     }
 
@@ -209,5 +183,60 @@ impl NewRun<'_> {
     pub fn draft(&self, body: EventBody) -> EventDraft {
         EventDraft::new(self.message.thread_id.clone(), self.now, body)
             .instance(self.selection.instance_id.clone())
+    }
+}
+
+/// `makeRootRunScope` (`CheckpointService.ts:327`). It touches no files.
+/// `None` when the path is blank, which no folder is.
+pub(crate) fn root_scope(
+    thread_id: &ThreadId,
+    run_id: &RunId,
+    root_node_id: &NodeId,
+    provider_thread_id: &ProviderThreadId,
+    cwd: String,
+    now: Timestamp,
+) -> Option<CheckpointScope> {
+    Some(CheckpointScope {
+        id: derive::checkpoint_scope(thread_id, "root"),
+        thread_id: thread_id.clone(),
+        run_id: Some(run_id.clone()),
+        node_id: root_node_id.clone(),
+        parent_scope_id: None,
+        provider_thread_id: Some(provider_thread_id.clone()),
+        kind: ScopeKind::RootRun,
+        ordinal_within_parent: 0,
+        advances_app_run_count: true,
+        cwd: cwd.try_into().ok()?,
+        label: None,
+        repository_path: None,
+        created_at: now,
+    })
+}
+
+/// A message as it was sent, without a run yet.
+pub(crate) fn sent_message(sent: &MessageCommand, now: Timestamp) -> Message {
+    Message {
+        notification: None,
+        created_by: sent.created_by,
+        creation_source: sent.creation_source,
+        scheduled_task_id: optional(&sent.scheduled_task_id),
+        follows_thread_selection: None,
+        sender_thread_id: optional(&sent.sender_thread_id),
+        linked_sender: optional(&sent.linked_sender),
+        idle_compaction: optional(&sent.idle_compaction),
+        workflow_script: None,
+        id: sent.message_id.clone(),
+        thread_id: sent.thread_id.clone(),
+        run_id: None,
+        node_id: None,
+        role: Role::User,
+        text: sent.text.clone(),
+        context: optional(&sent.context),
+        attachments: sent.attachments.clone(),
+        media_sizes: None,
+        streaming: false,
+        created_at: now,
+        updated_at: now,
+        delegated_completion: None,
     }
 }

@@ -188,24 +188,27 @@ impl Reply {
     }
 }
 
-/// [`Reply::send`] for an answer already made.
+pub(crate) fn is_json(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|kind| kind.starts_with("application/json"))
+}
+
+/// [`Reply::send`] for an answer already made. One of unknown length goes out
+/// without a length.
 pub(crate) async fn around(response: Response, method: &Method, request: &HeaderMap) -> Response {
     let (parts, body) = response.into_parts();
     let streamed = body.size_hint().exact().is_none();
-    let bytes = match axum::body::to_bytes(body, usize::MAX).await {
-        Ok(bytes) => bytes,
-        Err(error) => return read_failed(&std::io::Error::other(error)),
-    };
-    let reply = Reply {
-        status: parts.status,
-        headers: parts.headers,
-        body: if bytes.is_empty() {
-            Body::Empty
-        } else {
-            Body::Bytes(bytes)
-        },
-        keep_compressed: None,
-    };
+    let mut reply = Reply::empty(parts.status);
+    reply.headers = parts.headers;
+    match axum::body::to_bytes(body, usize::MAX).await {
+        Ok(bytes) => reply.body = Body::Bytes(bytes),
+        Err(error) => {
+            tracing::error!(%error, "could not read a route's answer");
+            reply = Reply::empty(StatusCode::INTERNAL_SERVER_ERROR);
+        }
+    }
     let response = reply.send(method, request, &Kept::default()).await;
     if !streamed {
         return response;

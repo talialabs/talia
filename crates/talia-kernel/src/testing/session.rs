@@ -22,6 +22,7 @@ pub enum Call {
 pub struct FakeSession {
     session: ProviderSession,
     thread: ProviderThread,
+    features: SessionFeatures,
     calls: Mutex<Vec<Call>>,
 }
 
@@ -40,9 +41,14 @@ impl FakeSession {
         let session = Self {
             session,
             thread,
+            features: SessionFeatures::default(),
             calls,
         };
         (session, send, receive)
+    }
+
+    pub fn with_features(self, features: SessionFeatures) -> Self {
+        Self { features, ..self }
     }
 
     pub fn calls(&self) -> Vec<Call> {
@@ -66,6 +72,9 @@ impl SessionRuntime for FakeSession {
     }
     fn provider_session(&self) -> &ProviderSession {
         &self.session
+    }
+    fn features(&self) -> SessionFeatures {
+        self.features
     }
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
         self.record(Call::EnsureThread(Box::new(input)));

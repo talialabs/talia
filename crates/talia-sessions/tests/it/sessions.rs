@@ -614,9 +614,11 @@ async fn detaching_a_thread_stops_its_turn_and_keeps_the_others() {
     );
     assert!(world.is_live(S).await);
 
-    // Nobody is left to use the process.
+    // Nobody is left to use the process, but the next thread may come soon.
     let last = crate::support::id("thread:2");
     world.manager.detach(&session, &last, None).await.unwrap();
+    assert!(world.is_live(S).await);
+    world.clock.advance(Duration::from_secs(2 * 60)).await;
     assert!(!world.is_live(S).await);
     assert_eq!(world.agent(0).closes(), 1);
 }
@@ -629,8 +631,10 @@ async fn a_retry_that_goes_silent_is_stopped_and_fails_the_turn() {
         "provider-thread.updated",
         &provider_thread(P1, "thread:1", S),
     ));
-    world.open("thread:1", S).await;
+    let session = world.open("thread:1", S).await;
     let mut events = world.events(S).await;
+    let started = session.start_turn(turn("thread:1", P1, 1)).await;
+    started.unwrap();
     let retry = json!({
         "id": "item:retry", "threadId": "thread:1", "runId": "run:1", "nodeId": "node:1",
         "providerThreadId": P1, "providerTurnId": "turn:1", "nativeItemRef": null,
@@ -649,10 +653,10 @@ async fn a_retry_that_goes_silent_is_stopped_and_fails_the_turn() {
     world.agent(0).emit(retry).await;
     assert!(events.recv().await.unwrap().is_ok());
     world.clock.advance(Duration::from_secs(16 * 60 - 1)).await;
-    assert!(world.agent(0).fake.calls().is_empty());
+    assert_eq!(world.agent(0).fake.calls().len(), 1);
     world.clock.advance(Duration::from_secs(1)).await;
     let calls = world.agent(0).fake.calls();
-    assert!(matches!(&calls[..], [Call::InterruptTurn(_)]), "{calls:?}");
+    assert!(matches!(&calls[1..], [Call::InterruptTurn(_)]), "{calls:?}");
 
     let AdapterEvent::TurnTerminal {
         provider_thread,
@@ -768,4 +772,81 @@ fn the_feature_names_what_it_needs() {
     let mut missing: Vec<_> = problems.0.iter().map(ToString::to_string).collect();
     missing.sort();
     assert_eq!(missing.len(), 5, "{missing:#?}");
+}
+
+/// A turn that starts while its thread is being unloaded waits for that, or it
+/// would run on a thread the agent has just dropped.
+#[tokio::test]
+async fn a_turn_waits_for_an_unload_that_has_begun() {
+    let world = World::new();
+    world.behave(|behaviour| {
+        behaviour.features.unload_thread = true;
+        behaviour.unload_hangs = true;
+    });
+    let session = world.open("thread:1", S).await;
+    world.open("thread:2", S).await;
+    session.start_turn(turn("thread:2", P2, 1)).await.unwrap();
+    session.start_turn(turn("thread:1", P1, 1)).await.unwrap();
+    world.agent(0).emit(terminal(P1, 1)).await;
+    world.clock.advance(Duration::from_secs(2 * 60)).await;
+
+    let next = tokio::spawn(async move { session.start_turn(turn("thread:1", P1, 2)).await });
+    world.settle().await;
+    assert_eq!(world.agent(0).fake.calls().len(), 2);
+    // The agent has ten seconds.
+    world.clock.advance(Duration::from_secs(10)).await;
+    next.await.unwrap().unwrap();
+    world.behave(|behaviour| behaviour.unload_hangs = false);
+    world.clock.advance(Duration::from_secs(10 * 60)).await;
+    let mut calls = Vec::new();
+    world.behave(|behaviour| calls.append(&mut behaviour.calls));
+    assert_eq!(calls, Vec::<String>::new());
+}
+
+#[tokio::test]
+async fn no_timer_outlives_its_session() {
+    let world = World::new();
+    world.behave(|behaviour| behaviour.features.unload_thread = true);
+    for _ in 0..2 {
+        let session = world.open("thread:1", S).await;
+        session.start_turn(turn("thread:1", P1, 1)).await.unwrap();
+        world.agent(world.agents() - 1).emit(terminal(P1, 1)).await;
+        world.settle().await;
+        assert_eq!(
+            world.clock.sleepers(),
+            2,
+            "one for the process and one for the thread"
+        );
+        world.release(S, MANUAL).await;
+        world.settle().await;
+        assert_eq!(world.clock.sleepers(), 0);
+    }
+    let session = world.open("thread:1", S).await;
+    let hold = world.manager.hold_for_turn(&id(S), &id(P1), 2).await;
+    drop(session);
+    // Without a runtime, as when the server's own is going away.
+    std::thread::spawn(move || drop(hold)).join().unwrap();
+    world.settle().await;
+    assert_eq!(world.clock.sleepers(), 1);
+    world.manager.shutdown().await;
+    world.settle().await;
+    assert_eq!(world.clock.sleepers(), 0);
+}
+
+/// The process was idle when its timer looked, but the release first waits for
+/// a question that is being stored.
+#[tokio::test]
+async fn a_turn_that_starts_during_an_idle_release_keeps_the_session() {
+    let world = World::new();
+    let session = world.open("thread:1", S).await;
+    world.clock.advance(Duration::from_secs(60)).await;
+    let gate = CancellationToken::new();
+    *locked(&world.session_events.1) = Some(gate.clone());
+    world.agent(0).emit(question()).await;
+    world.clock.advance(Duration::from_secs(60)).await;
+    session.start_turn(turn("thread:1", P1, 1)).await.unwrap();
+    gate.cancel();
+    world.settle().await;
+    assert!(world.is_live(S).await);
+    assert_eq!(world.agent(0).closes(), 0);
 }

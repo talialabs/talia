@@ -22,20 +22,22 @@ a reactor on `run.updated`; `CmdQueue` is the feature.
   run releases held messages that nobody reviews (agents, schedules).
 - A completed run without a checkpoint counts as running until its `checkpoint.capture` effect ends.
   A capture that succeeds repeats `run.updated`; for one that fails the queue waits with
-  `Outbox::wait_settled`. Until `talia-checkpoints` exists every capture fails, so this is the path
-  every queued message takes.
+  `Outbox::wait_settled`. The feature's stop hook ends these waits before the log closes; what is
+  still queued is then for `talia-recovery` at the next start.
 - A start that would leave a conversation a rewind works on waits for the rewind.
 
 ## Not built
 
-- **Steer**, and with it `requeue_unread_steers` (does nothing, nothing can be unread yet), deferred
-  steers and notices about dropped ones.
+- `requeue_unread_steers` (does nothing) and `requeue_all_unread_steers`: a message that joined a turn
+  (`talia-cmd-message`) and that the agent took but never read is lost with the turn. Messages parked
+  for a turn that starts, and notices about dropped ones.
 - Commands: promote, reorder, cancel, edit, `queue.resume`, `queued-run.start`.
 - Another agent on a started conversation, and an imported thread without a native one: the queued run
   fails with "… is not available on this server yet" (needs the context handoff, T28).
 - Messages with a delegated task's result fail the same way. Stale question wakes are not cancelled.
 - The mode ceiling of a managed policy does not hold the queue.
-- Two instances of one driver never share a conversation: `AdapterCatalog` has no continuation key.
+- Two instances of one driver never share a conversation. `AdapterCatalog::metadata` has the key now,
+  `switch.rs` does not use it yet.
 - After a run: retrying a restart continuation, settling delegated deliveries, naming voice threads.
 
 ## Proof
