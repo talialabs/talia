@@ -114,6 +114,15 @@ impl ProviderSnapshots for Snapshots {
                 .await,
         )
     }
+
+    async fn rescan_folder(
+        &self,
+        instance: &ProviderInstanceId,
+        cwd: &str,
+    ) -> Vec<ProviderSnapshot> {
+        let providers = (self.0)();
+        decoded(providers.refresh_folder(instance.as_str(), cwd, true).await)
+    }
 }
 
 /// What turns report about an account's limits, for the list.

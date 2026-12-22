@@ -7,6 +7,7 @@ mod act;
 mod activity;
 mod around;
 mod branch;
+mod claim;
 mod clone;
 mod detail;
 mod diff;

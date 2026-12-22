@@ -10,6 +10,7 @@ use talia_kernel::testing::id;
 use talia_kernel::*;
 use talia_model::{ProjectId, RunAttemptId};
 use talia_turn_start::{StartTurnEffect, Starter};
+use talia_vcs::Leases;
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 
@@ -82,8 +83,29 @@ impl Drop for Place {
     }
 }
 
+/// Where the threads of these cases work.
+const TREE: &str = "/work/tree";
+
+/// The leases of the server, for a start in [`TREE`].
+#[derive(Default)]
+struct Folders(Leases);
+
+#[async_trait]
+impl FolderLeases for Folders {
+    async fn undo(&self, _: &str, _: bool) -> FolderLease {
+        unreachable!()
+    }
+    async fn start_turn(&self, _: &ProjectId, _: Option<&str>) -> Result<FolderLease, Cause> {
+        Ok(self.0.start_turn(TREE, &[TREE.to_owned()]).await)
+    }
+    async fn open_terminal(&self, _: &str) -> FolderLease {
+        unreachable!()
+    }
+}
+
 struct Case {
     world: Arc<World>,
+    folders: Arc<Folders>,
     open: Arc<Semaphore>,
     handler: StartTurnEffect,
     released: Arc<Semaphore>,
@@ -91,10 +113,6 @@ struct Case {
 
 /// The second run of a thread, asked for by `by`.
 fn case(delegated: bool, by: &str, valid: &[bool], not_ours: bool) -> Case {
-    case_in(delegated, by, valid, not_ours, false)
-}
-
-fn case_in(delegated: bool, by: &str, valid: &[bool], not_ours: bool, leased: bool) -> Case {
     let text = include_str!("../upstream/recorded/context-second-turn.json");
     let mut scenario = Scenario::read(text);
     if delegated {
@@ -114,12 +132,12 @@ fn case_in(delegated: bool, by: &str, valid: &[bool], not_ours: bool, leased: bo
     });
     let mut services = world.services();
     services.launches = Want::ready(Arc::new(Handle(slots)));
-    if leased {
-        services.leases = Want::ready(Arc::new(Folder(Arc::clone(&world))));
-    }
+    let folders = Arc::new(Folders::default());
+    services.leases = Want::ready(folders.clone());
     Case {
         handler: StartTurnEffect::new(Arc::new(Starter::new(services))),
         world,
+        folders,
         open,
         released: Arc::new(Semaphore::new(0)),
     }
@@ -194,6 +212,30 @@ async fn a_task_whose_slot_is_gone_waits_again() {
     assert_eq!(case.world.called(), expected);
 }
 
+/// It can wait for hours, and others need the folder meanwhile.
+#[tokio::test]
+async fn a_task_that_waits_for_a_slot_leaves_its_folder_to_others() {
+    let case = case(true, "agent", &[false], false);
+    let others = async {
+        for waits in ["acquire", "retry"] {
+            while case.world.called().last().map(String::as_str) != Some(waits) {
+                tokio::task::yield_now().await;
+            }
+            let undo = case.folders.0.undo(TREE, true);
+            let limit = std::time::Duration::from_secs(20);
+            let undo = tokio::time::timeout(limit, undo).await;
+            drop(undo.unwrap_or_else(|_| panic!("it holds the folder in {waits}")));
+            case.open.add_permits(1);
+        }
+    };
+    let (started, ()) = tokio::join!(case.run(CancellationToken::new()), others);
+    started.unwrap();
+    let mut expected = vec!["acquire", "valid", "retry", "valid"];
+    expected.extend(STARTS);
+    expected.push("leave");
+    assert_eq!(case.world.called(), expected);
+}
+
 #[tokio::test]
 async fn a_stop_takes_a_waiting_task_out_of_the_queue() {
     let case = case(true, "agent", &[], false);
@@ -224,50 +266,4 @@ async fn what_a_person_asks_for_never_waits() {
         case.run(CancellationToken::new()).await.unwrap();
         assert_eq!(case.world.called(), STARTS, "{delegated} {by}");
     }
-}
-
-/// The folder of a thread, held while a turn starts in it.
-struct Folder(Arc<World>);
-
-struct Held(Arc<World>);
-
-impl Drop for Held {
-    fn drop(&mut self) {
-        self.0.call("leave folder", json!({}));
-    }
-}
-
-#[async_trait]
-impl FolderLeases for Folder {
-    async fn undo(&self, _: &str) -> FolderLease {
-        unreachable!("a start undoes nothing")
-    }
-    async fn start_turn(&self, _: &ProjectId, _: Option<&str>) -> FolderLease {
-        self.0.call("take folder", json!({}));
-        FolderLease::new(Held(Arc::clone(&self.0)))
-    }
-}
-
-/// Others work in the folder while a task waits for its slot.
-#[tokio::test]
-async fn a_waiting_task_holds_no_folder() {
-    let case = case_in(true, "agent", &[false], false, true);
-    case.open.add_permits(2);
-    case.run(CancellationToken::new()).await.unwrap();
-    let expected = [
-        "acquire",
-        "take folder",
-        "valid",
-        "leave folder",
-        "retry",
-        "take folder",
-        "valid",
-        "forkBaseline",
-        "open",
-        "resumeThread",
-        "leave folder",
-        "startTurn",
-        "leave",
-    ];
-    assert_eq!(case.world.called(), expected);
 }
