@@ -248,7 +248,9 @@ the last one, with the settings of the turn before. So:
   (`talia-cmd-queue`). A Stop between two tries of such a run does not do that yet.
 
 Proof: `tests/it/goals.rs`, parity scenarios `50-codex-goals` and
-`51-codex-goal-restart`. Neither covers a goal that waits for a delegated task.
+`51-codex-goal-restart`. A goal that waits for a delegated
+task is only in `tests/it/goals.rs`. Codex tells of a changed goal right behind its
+answer; when that is handled first, a thread is shown twice, in upstream too.
 
 ## What the person may write next
 
