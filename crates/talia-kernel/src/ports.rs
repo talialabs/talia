@@ -1825,6 +1825,16 @@ pub struct RunningShell {
     pub pid: u32,
 }
 
+/// The local servers that agents started (`PortDiscovery` of
+/// `preview/PortScanner.ts`). Always `wants`: without it no thread has one.
+/// `talia-telemetry`.
+#[async_trait]
+pub trait AgentServers: Send + Sync {
+    /// Whether an agent of one of these threads started a server that listens
+    /// on a port of this machine now (`hasAgentServerForThreads`).
+    async fn listening(&self, threads: &[ThreadId]) -> bool;
+}
+
 /// Runs the settle script of a project (`ProjectSetupScriptRunner.ts`, trigger
 /// `settle`). Always `wants`: without it none runs. `talia-vcs`.
 #[async_trait]
