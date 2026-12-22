@@ -1,6 +1,7 @@
 //! The branch, the changes and the worktrees of a folder, as clients follow and
 //! change them (`vcs/` and `git/` of upstream's server).
 
+mod actions;
 mod broadcaster;
 mod changes;
 mod error;
@@ -18,6 +19,7 @@ mod setup;
 mod watch;
 mod workflow;
 
+pub use actions::GitActionHost;
 pub use broadcaster::{Broadcaster, Policy};
 pub use error::VcsError;
 pub use feature::VcsFeature;

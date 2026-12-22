@@ -2964,6 +2964,7 @@ name = "talia-git"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "futures-util",
  "icu_normalizer",
  "regex",
  "ring",
@@ -2989,6 +2990,7 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "regex",
  "serde",
  "serde_json",
  "sha2",
@@ -3000,10 +3002,12 @@ dependencies = [
  "talia-kernel",
  "talia-prims",
  "talia-store",
+ "talia-vcs",
  "tempfile",
  "tokio",
  "tokio-util",
  "tracing",
+ "unicode-segmentation",
 ]
 
 [[package]]

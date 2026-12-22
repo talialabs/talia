@@ -1,0 +1,134 @@
+{
+ "setup": [
+  "git init -q noisy && cd noisy && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start'",
+  "mkdir -p noisy/.git/hooks && printf '#!/bin/sh\\necho \"checking $(basename \"$0\")\"\\necho \"a warning\" >&2\\nprintf \"\\\\033[31mred\\\\033[0m\\\\n\\\\n   \\\\n\"\\nprintf \"10%%%%\\\\r50%%%%\\\\r100%%%%\\\\n\"\\nprintf \"%%600s|\\\\n\" x | tr \" \" y\\nprintf \"no newline\"\\n' > noisy/.git/hooks/pre-commit && chmod +x noisy/.git/hooks/pre-commit",
+  "mkdir -p noisy/.git/hooks && printf '#!/bin/sh\\necho \"message: $(head -n1 \"$1\")\"\\n' > noisy/.git/hooks/commit-msg && chmod +x noisy/.git/hooks/commit-msg",
+  "mkdir -p noisy/.git/hooks && printf '#!/bin/sh\\necho done\\n' > noisy/.git/hooks/post-commit && chmod +x noisy/.git/hooks/post-commit",
+  "git init -q refusing && cd refusing && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start'",
+  "mkdir -p refusing/.git/hooks && printf '#!/bin/sh\\necho \"lint failed: a.txt\"\\nexit 1\\n' > refusing/.git/hooks/pre-commit && chmod +x refusing/.git/hooks/pre-commit",
+  "git init -q message && cd message && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start'",
+  "mkdir -p message/.git/hooks && printf '#!/bin/sh\\necho \"bad message\" >&2\\nexit 2\\n' > message/.git/hooks/commit-msg && chmod +x message/.git/hooks/commit-msg",
+  "git init -q fixing && cd fixing && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start'",
+  "mkdir -p fixing/.git/hooks && printf '#!/bin/sh\\nprintf \"formatted\\\\n\" >> a.txt\\ngit add a.txt\\n' > fixing/.git/hooks/pre-commit && chmod +x fixing/.git/hooks/pre-commit",
+  "git init -q configured && cd configured && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git config core.hooksPath tools/hooks",
+  "mkdir -p configured/tools/hooks && printf '#!/bin/sh\\necho from tools\\n' > configured/tools/hooks/pre-commit && chmod +x configured/tools/hooks/pre-commit",
+  "git init -q after && cd after && printf 'a\\n' > a.txt && git add -A && git commit -qm 'Start' && git config core.hooksPath .git/hooks",
+  "mkdir -p after/.git/hooks && printf '#!/bin/sh\\necho late failure\\nexit 1\\n' > after/.git/hooks/post-commit && chmod +x after/.git/hooks/post-commit"
+ ],
+ "steps": [
+  {
+   "sh": "cd noisy && printf 'b\\n' >> a.txt"
+  },
+  {
+   "run": {
+    "actionId": "a51",
+    "cwd": "$ROOT/noisy",
+    "action": "commit",
+    "commitMessage": "Noisy"
+   }
+  },
+  {
+   "show": "cd noisy && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "sh": "cd refusing && printf 'b\\n' >> a.txt && printf 's\\n' > s.txt && git add s.txt && printf 'w\\n' > w.txt"
+  },
+  {
+   "run": {
+    "actionId": "a52",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "commitMessage": "Refused"
+   }
+  },
+  {
+   "show": "cd refusing && git ls-files --stage && git --no-optional-locks status --porcelain=v1 -uall"
+  },
+  {
+   "run": {
+    "actionId": "a53",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "commitMessage": "Refused",
+    "filePaths": [
+     "a.txt",
+     "w.txt"
+    ]
+   }
+  },
+  {
+   "show": "cd refusing && git ls-files --stage && git --no-optional-locks status --porcelain=v1 -uall"
+  },
+  {
+   "run": {
+    "actionId": "a54",
+    "cwd": "$ROOT/refusing",
+    "action": "commit",
+    "featureBranch": true,
+    "commitMessage": "Refused on a branch"
+   }
+  },
+  {
+   "show": "cd refusing && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "sh": "cd message && printf 'b\\n' >> a.txt"
+  },
+  {
+   "run": {
+    "actionId": "a55",
+    "cwd": "$ROOT/message",
+    "action": "commit_push",
+    "commitMessage": "Refused"
+   }
+  },
+  {
+   "show": "cd message && git ls-files --stage && git --no-optional-locks status --porcelain=v1 -uall"
+  },
+  {
+   "sh": "cd fixing && printf 'b\\n' >> a.txt && printf 'w\\n' > w.txt"
+  },
+  {
+   "run": {
+    "actionId": "a56",
+    "cwd": "$ROOT/fixing",
+    "action": "commit",
+    "commitMessage": "Formatted",
+    "filePaths": [
+     "a.txt"
+    ]
+   }
+  },
+  {
+   "show": "cd fixing && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  },
+  {
+   "show": "cd fixing && cat a.txt"
+  },
+  {
+   "sh": "cd configured && printf 'b\\n' >> a.txt"
+  },
+  {
+   "run": {
+    "actionId": "a57",
+    "cwd": "$ROOT/configured",
+    "action": "commit",
+    "commitMessage": "Configured"
+   }
+  },
+  {
+   "sh": "cd after && printf 'b\\n' >> a.txt"
+  },
+  {
+   "run": {
+    "actionId": "a58",
+    "cwd": "$ROOT/after",
+    "action": "commit",
+    "commitMessage": "After"
+   }
+  },
+  {
+   "show": "cd after && git symbolic-ref -q HEAD || git rev-parse HEAD; git log --all --format='%H %s%d%n%b' --topo-order; git --no-optional-locks status --porcelain=v1 -uall; git config --local --list | grep -E '^branch\\.' || true"
+  }
+ ]
+}
