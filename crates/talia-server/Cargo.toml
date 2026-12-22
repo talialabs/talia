@@ -43,6 +43,7 @@ talia-checkpoints = { path = "../talia-checkpoints" }
 talia-claude = { path = "../talia-claude" }
 talia-claude-cli = { path = "../talia-claude-cli" }
 talia-codex = { path = "../talia-codex" }
+talia-muse = { path = "../talia-muse" }
 talia-opencode = { path = "../talia-opencode" }
 talia-cmd-control = { path = "../talia-cmd-control" }
 talia-cmd-delegation = { path = "../talia-cmd-delegation" }

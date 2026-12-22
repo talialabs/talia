@@ -30,6 +30,7 @@ use crate::adapter::Instance;
 use crate::msp::{Connection, Incoming};
 use crate::protocol::Item;
 
+pub use finish::{is_usage_limit, reset_at};
 pub(crate) use open::open;
 
 /// A record of the contract from its JSON. A key left out here is left out when

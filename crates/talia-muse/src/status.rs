@@ -49,7 +49,7 @@ fn probe_timeout(env: &Env, default: Duration) -> Duration {
 }
 
 /// `parseMuseVersion`: `1.4.4-R2`, or any `x.y.z`.
-pub(crate) fn parse_version(output: &str) -> Option<String> {
+pub fn parse_version(output: &str) -> Option<String> {
     static MUSE: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         regex::Regex::new(r"(?-u:\b)[0-9]+\.[0-9]+\.[0-9]+-R[0-9]+(?:\.[0-9]+)?(?-u:\b)")
             .expect("the pattern is a constant")
@@ -165,15 +165,15 @@ impl Instance {
             Some(Err(_)) => return Found::without_models(true, None, "error", NOT_RUN),
             Some(Ok(output)) => output,
         };
+        let version = parse_version(&format!("{stdout}\n{stderr}"));
         if code != Some(0) {
             let message = if stderr.contains("installed binary is missing") {
                 HALF_INSTALLED
             } else {
                 FAILED
             };
-            return Found::without_models(true, None, "error", message);
+            return Found::without_models(true, version, "error", message);
         }
-        let version = parse_version(&format!("{stdout}\n{stderr}"));
         let startup = probe_timeout(&env, STARTUP_TIMEOUT);
         let listed = timeout(
             &*self.host.env.clock,

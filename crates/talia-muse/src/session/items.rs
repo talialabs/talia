@@ -238,6 +238,7 @@ impl State {
                     _ => Outcome::Failed,
                 },
                 thread: None,
+                exit_code: None,
             });
         }
         let running = self.observed.contains_key(&item.item_id);

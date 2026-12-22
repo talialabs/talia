@@ -36,7 +36,8 @@ impl<'a> End<'a> {
 }
 
 /// `isMuseUsageLimitFailure`: a proxy may leave the quota out of a 429.
-fn is_usage_limit(message: Option<&str>) -> bool {
+#[must_use]
+pub fn is_usage_limit(message: Option<&str>) -> bool {
     let Some(message) = message else {
         return false;
     };
@@ -59,7 +60,8 @@ fn iso(millis: f64) -> Option<String> {
 }
 
 /// `museUsageLimitResetAt`: only once every used-up window has reset.
-pub(crate) fn reset_at(
+#[must_use]
+pub fn reset_at(
     usage: Option<&Value>,
     now_ms: f64,
     quota_ms: Option<f64>,
