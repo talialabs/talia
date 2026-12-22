@@ -403,4 +403,11 @@ impl SessionRuntime for ClaudeSession {
             self.0.gone(&query, &closed).await;
         }
     }
+
+    async fn force_close(&self) {
+        if let Some((query, closed)) = self.0.end() {
+            query.kill();
+            self.0.gone(&query, &closed).await;
+        }
+    }
 }
