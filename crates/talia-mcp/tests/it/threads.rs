@@ -7,8 +7,9 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 use futures_util::stream::BoxStream;
 use regex::Regex;
 use serde_json::{Value, json};
@@ -133,6 +134,9 @@ impl ServerLaunches for Launches {
     async fn launch_for_agent(&self, launch: AgentLaunch) -> Result<Value, AgentLaunchError> {
         let generated = launch.input.generate_title.flatten() == Some(true);
         let mut input = json!(launch.input);
+        if let Some(review) = launch.review_pull_request {
+            input["reviewPullRequest"] = review;
+        }
         // What the launch crate adds for an agent.
         if !generated {
             input["titleRenamed"] = json!(true);
@@ -285,6 +289,19 @@ impl SessionCheck for NoClients {
     async fn authenticate(&self, _: &Parts) -> Result<ClientSession, Response> {
         unreachable!("no client connects here")
     }
+    async fn authenticate_for(
+        &self,
+        parts: &Parts,
+        scope: talia_contracts::AuthEnvironmentScope,
+    ) -> Result<ClientSession, Response> {
+        let session = self.authenticate(parts).await?;
+        if session.has_scope(scope.as_str()) {
+            Ok(session)
+        } else {
+            Err(StatusCode::FORBIDDEN.into_response())
+        }
+    }
+
     async fn authenticate_upgrade(
         &self,
         _: &Parts,
@@ -646,6 +663,11 @@ async fn what_stands_before_another_provider_is_upstreams() {
     for name in ["narrow", "refusals"] {
         replay(&format!("wire/configure-{name}.json"), json!({})).await;
     }
+}
+
+#[tokio::test]
+async fn a_thread_that_reviews_a_pull_request_is_started_as_upstream_does() {
+    replay("wire/launch-review.json", json!({})).await;
 }
 
 #[tokio::test]

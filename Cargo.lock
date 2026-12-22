@@ -2425,6 +2425,7 @@ dependencies = [
  "serde",
  "serde_json",
  "talia-acp",
+ "talia-acp-bridge",
  "talia-claude",
  "talia-claude-cli",
  "talia-contracts",
@@ -2440,6 +2441,21 @@ dependencies = [
  "tokio-util",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "talia-acp-bridge"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "serde_json",
+ "talia-json",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
@@ -3183,6 +3199,7 @@ name = "talia-host"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "jsonc-parser",
  "regex",
  "rustix",
@@ -3194,11 +3211,13 @@ dependencies = [
  "talia-contracts-rpc",
  "talia-json",
  "talia-kernel",
+ "talia-model",
  "talia-prims",
  "talia-providers",
  "talia-store",
  "tempfile",
  "tokio",
+ "tokio-util",
  "toml",
  "tracing",
 ]
@@ -3249,6 +3268,7 @@ dependencies = [
  "talia-app",
  "talia-claude",
  "talia-claude-cli",
+ "talia-codex",
  "talia-contracts",
  "talia-json",
  "talia-kernel",
@@ -3632,6 +3652,7 @@ dependencies = [
  "talia-acp-registry",
  "talia-app",
  "talia-claude",
+ "talia-claude-cli",
  "talia-claude-events",
  "talia-contracts",
  "talia-json",
@@ -3693,6 +3714,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-store",
+ "talia-web",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3832,6 +3854,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-rules",
+ "talia-schema",
  "talia-settlement",
  "talia-shell",
  "talia-store",
@@ -4046,11 +4069,14 @@ dependencies = [
  "flate2",
  "futures-util",
  "hyper",
+ "hyper-util",
  "regex",
  "rustix",
  "serde",
  "serde_json",
  "subtle",
+ "sysinfo",
+ "talia-acp-bridge",
  "talia-acp-registry",
  "talia-antigravity",
  "talia-app",

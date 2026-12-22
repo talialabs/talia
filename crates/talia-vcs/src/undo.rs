@@ -20,7 +20,7 @@ use tokio_util::sync::CancellationToken;
 use crate::feature::{Services, Shared};
 use crate::restore_tasks::Again;
 
-/// How many random characters end the name of a folder set aside.
+/// At most as many random characters end the name of a folder set aside.
 const RANDOM: usize = 8;
 /// What was set aside, within that folder.
 const FOLDER: &str = "folder";
@@ -50,8 +50,8 @@ struct Aside {
     _lease: Option<Arc<FolderLease>>,
 }
 
-/// What the names of the folders that hold `worktree` set aside start with; eight
-/// random characters follow.
+/// What the names of the folders that hold `worktree` set aside start with; random
+/// letters and digits follow. A dash there makes it another worktree's folder.
 fn aside_prefix(worktree: &Path) -> String {
     let name = worktree.file_name().unwrap_or_default();
     format!(".replaced-{}-", name.to_string_lossy())
@@ -62,10 +62,11 @@ fn aside_prefix(worktree: &Path) -> String {
 fn earlier_aside(worktree: &Path) -> Option<PathBuf> {
     let prefix = aside_prefix(worktree);
     let beside = std::fs::read_dir(worktree.parent()?).ok()?.flatten();
+    let is_random = |text: &str| !text.contains('-');
     let is_its = |entry: &std::fs::DirEntry| {
         let name = entry.file_name();
         let random = name.to_str().and_then(|name| name.strip_prefix(&prefix));
-        random.is_some_and(|random| random.len() == RANDOM) && entry.path().join(FOLDER).is_dir()
+        random.is_some_and(is_random) && entry.path().join(FOLDER).is_dir()
     };
     beside.filter(is_its).map(|entry| entry.path()).min()
 }
@@ -268,7 +269,8 @@ impl Services {
             MissingWorktree::SetAside => return Ok(take_up(&worktree, Step::Partly, lease).await),
             MissingWorktree::Leftover => {
                 let random = self.env.uuids.v4();
-                let random: String = random.chars().take(RANDOM).collect();
+                let random = random.chars().filter(|it| *it != '-');
+                let random: String = random.take(RANDOM).collect();
                 let name = aside_prefix(&worktree) + &random;
                 let folder = Aside {
                     aside: worktree.with_file_name(name),

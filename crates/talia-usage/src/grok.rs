@@ -4,7 +4,7 @@
 
 use serde_json::Value;
 
-use crate::records::{Names, Provider, Record, Totals};
+use crate::records::{Names, Provider, Record, Speed, Totals};
 
 /// `costUsdTicks` of a dollar.
 const TICKS_PER_DOLLAR: f64 = 10_000_000_000.0;
@@ -91,7 +91,7 @@ pub(crate) fn parse(line: &[u8], names: &mut Names, records: &mut Vec<Record>) {
         session: names.of(session),
         totals: usage.totals,
         cost,
-        fast: false,
+        speed: Speed::Standard,
         calls: if calls > 1 { calls } else { 0 },
         key: prompt.map(|prompt| format!("{session}:{prompt}:{at}:{part}").into()),
     };
