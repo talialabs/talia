@@ -2,6 +2,7 @@
 //! stored data, as upstream uses them, and the sources of time and chance
 //! that everything else takes as arguments.
 
+pub mod app_image;
 pub mod clock;
 pub mod collate;
 mod date_parse;

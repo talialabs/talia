@@ -24,7 +24,7 @@ use crate::private_network::{self, Rule};
 use crate::runtime_state::Published;
 use crate::serving;
 use crate::test_session::TestSession;
-use crate::tracefile::Traces;
+use crate::tracefile::{Recorder, Traces};
 use crate::ws::{self, Socket};
 use crate::{features::features, watch as intervals};
 
@@ -69,15 +69,18 @@ impl Error {
 }
 
 /// What assembling the features needs besides [`Core`].
-struct Assembled {
-    app: App,
+pub(crate) struct Assembled {
+    pub app: App,
     sessions: Arc<dyn SessionCheck>,
     /// None with a test session.
     pairing: Option<Arc<dyn StartupPairing>>,
 }
 
 /// Connects `features`. Fails with everything that is wrong at once.
-fn assemble(features: &[Box<dyn Feature>], test_session: bool) -> Result<Assembled, Error> {
+pub(crate) fn assemble(
+    features: &[Box<dyn Feature>],
+    test_session: bool,
+) -> Result<Assembled, Error> {
     struct Transport;
     impl Feature for Transport {
         fn name(&self) -> &'static str {
@@ -121,7 +124,11 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
 
     let (stage, stages) = watch::channel(Stage::Opening(None));
     let stage: StageSender = Arc::new(stage);
-    let opening = tokio::spawn(open_store(options.server.clone(), Arc::clone(&stage)));
+    let opening = tokio::spawn(open_store(
+        options.server.clone(),
+        Arc::clone(&stage),
+        Owner::Server,
+    ));
     let mut opening = std::pin::pin!(opening);
 
     // The first migration, or the open database, shows that this server owns
@@ -165,6 +172,7 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         None => joined(opening.await)?,
     };
     let running = Running {
+        recorder: options.recorder,
         server: Arc::new(server),
         store,
         env,
@@ -188,6 +196,13 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
     result
 }
 
+/// Who opens the data.
+#[derive(Clone, Copy)]
+pub(crate) enum Owner {
+    Server,
+    Command,
+}
+
 fn joined(
     opened: Result<talia_store::Result<Store>, tokio::task::JoinError>,
 ) -> Result<Store, Error> {
@@ -197,14 +212,20 @@ fn joined(
     }
 }
 
-async fn open_store(server: ServerOptions, stage: StageSender) -> talia_store::Result<Store> {
+pub(crate) async fn open_store(
+    server: ServerOptions,
+    stage: StageSender,
+    owner: Owner,
+) -> talia_store::Result<Store> {
     let mut store = talia_store::Options::new(StateDir::new(&server.state_dir));
-    store.hostname = Some(
+    // Only a server records this machine as the data's: a command holds it
+    // briefly, and others of a shared home would take it for a server.
+    store.hostname = matches!(owner, Owner::Server).then(|| {
         rustix::system::uname()
             .nodename()
             .to_string_lossy()
-            .into_owned(),
-    );
+            .into_owned()
+    });
     let copying = Arc::clone(&stage);
     store.backup = Some(Box::new(move |what| {
         tracing::info!("{what}");
@@ -278,6 +299,8 @@ struct Running {
     log: Arc<MethodLog>,
     headless: bool,
     private_network_only: bool,
+    /// The log's way into the trace file.
+    recorder: Recorder,
 }
 
 type Start = (Phase, &'static str, StartHook);
@@ -312,6 +335,9 @@ impl Running {
             .inspect_err(|error| tracing::warn!(%error, "could not open the trace file"))
             .ok()
             .map(Arc::new);
+        if let Some(traces) = &traces {
+            self.recorder.attach(traces);
+        }
         let socket = Socket {
             methods: Arc::new(
                 methods::router(rpc, Arc::clone(&sessions), Arc::clone(&self.log), traces)

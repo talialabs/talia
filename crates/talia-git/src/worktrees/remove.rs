@@ -66,6 +66,41 @@ async fn same_file(left: &Path, right: &Path) -> bool {
     }
 }
 
+/// git-annex replaces a linked worktree's `.git` file with a symlink to its
+/// admin directory, so its symlinks into `.git/annex` resolve, and git then
+/// refuses to remove the worktree. The admin directory, if it points back.
+async fn annexed_admin_dir(worktree: &Path) -> Option<PathBuf> {
+    let link = tokio::fs::read_link(worktree.join(".git")).await.ok()?;
+    let admin = resolve_path(worktree, &link.to_string_lossy());
+    let back = tokio::fs::read_to_string(admin.join("gitdir")).await.ok()?;
+    let back = resolve_path(&admin, js_trim(&back));
+    let back = tokio::fs::canonicalize(back.parent()?).await.ok()?;
+    (back == tokio::fs::canonicalize(worktree).await.ok()?).then_some(admin)
+}
+
+/// Writes the `.git` file git itself would have made.
+async fn write_git_file(git_file: &Path, admin: &Path) -> io::Result<()> {
+    let mut text = OsString::from("gitdir: ");
+    text.push(admin);
+    text.push("\n");
+    tokio::fs::write(git_file, text.into_encoded_bytes()).await
+}
+
+/// A kept worktree's annexed files resolve only through the symlink; the
+/// `.git` file stays when the link cannot be made again.
+async fn link_again(worktree: &Path, admin: &Path) {
+    if !tokio::fs::try_exists(worktree).await.unwrap_or(false) {
+        return;
+    }
+    let git_file = worktree.join(".git");
+    let _ = tokio::fs::remove_file(&git_file).await;
+    if tokio::fs::symlink(admin, &git_file).await.is_err()
+        && let Err(error) = write_git_file(&git_file, admin).await
+    {
+        tracing::warn!(%error, "could not restore the `.git` of an annexed worktree");
+    }
+}
+
 /// Moves `from` into `to`, links as links, `.git` last so that a half-moved
 /// worktree is still one.
 fn move_tree(from: &Path, to: &Path, links: &mut Vec<PathBuf>) -> io::Result<()> {
@@ -157,6 +192,7 @@ impl GitDriver {
         let cwd = request.cwd.as_path();
         // Git also matches a short name, so resolve the path once.
         let target = resolve_path(cwd, &request.path.to_string_lossy());
+        self.index_refreshes.stop(&target).await;
         let (ran, argument_count) = self.remove_linked(request, &target, unasked).await?;
         let exists = tokio::fs::try_exists(&target).await.unwrap_or(false);
         if ran.exit_code == 0 {
@@ -224,11 +260,49 @@ impl GitDriver {
         let worktree = tokio::fs::canonicalize(target)
             .await
             .unwrap_or_else(|_| target.to_owned());
+        let annexed = annexed_admin_dir(&worktree).await;
+        let Some(admin) = annexed else {
+            return self.remove_resolved(request, worktree, unasked).await;
+        };
+        let git_file = worktree.join(".git");
+        let replaced = match tokio::fs::remove_file(&git_file).await {
+            Ok(()) => write_git_file(&git_file, &admin).await,
+            Err(error) => Err(error),
+        };
+        let done = match replaced {
+            Ok(()) => {
+                self.remove_resolved(request, worktree.clone(), unasked)
+                    .await
+            }
+            Err(_) => Err(refuse(
+                cwd,
+                format!("failed to replace '{}'", git_file.display()),
+            )),
+        };
+        link_again(&worktree, &admin).await;
+        done
+    }
+
+    /// `remove_linked` for a path without links and a `.git` as git wrote it.
+    async fn remove_resolved(
+        &self,
+        request: &RemoveWorktree,
+        worktree: PathBuf,
+        unasked: Option<Unasked<'_>>,
+    ) -> Result<(Ran, usize)> {
+        let cwd = request.cwd.as_path();
         let git_file = worktree.join(".git");
         let force = request.force.then_some("--force");
         let linked = tokio::fs::metadata(&git_file)
             .await
             .is_ok_and(|m| m.is_file());
+        if !linked && unasked.is_some() {
+            // The checks below are not made for what follows.
+            return Err(refuse(
+                cwd,
+                format_args!("'{}' is not a working tree", worktree.display()),
+            ));
+        }
         if !linked {
             // Git's own check honors `status.showUntrackedFiles=no` and would
             // delete untracked files.

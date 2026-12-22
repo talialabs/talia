@@ -118,27 +118,6 @@ impl Workflow {
         }
     }
 
-    /// The pull request as it is now, asking again if there was none: a run may
-    /// just have opened it. `None` when nothing looks pull requests up.
-    pub(crate) async fn pull_request_after_run(
-        &self,
-        cwd: &str,
-    ) -> Result<Option<Option<VcsStatusRemoteResultPr>>> {
-        let Some(lookup) = self.pull_requests.get() else {
-            return Ok(None);
-        };
-        let options = RemoteStatusOptions {
-            refresh_upstream: false,
-            ..RemoteStatusOptions::default()
-        };
-        let details = self
-            .git
-            .status_details_remote(Path::new(cwd), options)
-            .await?;
-        let found = pull_request_of(lookup.as_ref(), cwd, &details, true).await;
-        Ok(Some(status_pr(found.pr)))
-    }
-
     pub(crate) async fn is_repository(&self, operation: &str, cwd: &str) -> Result<bool> {
         match self.git.detect_repository(Path::new(cwd)).await {
             Ok(found) => Ok(found.is_some()),
@@ -216,6 +195,7 @@ impl Workflow {
         cwd: &str,
         refresh_upstream: bool,
         known: Option<RemoteStatusDetails>,
+        ask_again: bool,
     ) -> Result<Option<VcsStatusRemoteResult>> {
         if !self
             .is_repository("GitWorkflowService.remoteStatus", cwd)
@@ -239,7 +219,7 @@ impl Workflow {
             return Ok(None);
         }
         let found = match self.pull_requests.get() {
-            Some(lookup) => pull_request_of(lookup.as_ref(), cwd, &details, false).await,
+            Some(lookup) => pull_request_of(lookup.as_ref(), cwd, &details, ask_again).await,
             None => BranchPullRequest::default(),
         };
         // Merged by squash or rebase, so only the fallback that counts against

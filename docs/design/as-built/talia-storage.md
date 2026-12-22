@@ -77,6 +77,7 @@ enough, in a folder that is no link and really inside the home, and the setting 
 - A submodule with a merge or rebase that is not finished, or with worktrees of its own, keeps the worktree, and so do files
   in the folder of a submodule that is not checked out under every rule (upstream deletes them with `tracked-changes`).
 - A worktree on a detached `HEAD` stays; upstream removes it when the commit is in a merged pull request.
+- A worktree whose `.git` git-annex made a link stays, as "not a linked worktree"; upstream removes it. Who asks for its removal gets it.
 - A thread that stopped at a usage limit keeps its worktree for up to 8 days, or while its retry is planned.
 - Whether commits are elsewhere is asked as upstream does (`cleanup/shipped.rs` of `talia-vcs`): the default branch is
   fetched once per sweep and repository, commits also count under other names (a rebase, a cherry-pick), and a settled
