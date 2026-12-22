@@ -4,7 +4,7 @@
 //!
 //! - [`Checkpoints`]: the snapshots. It is the kernel's `CheckpointScopes`.
 //! - [`CaptureEffect`]: the effect `checkpoint.capture`.
-//! - [`Refreshes`]: the git status clients see, read again after a capture.
+//! - [`Refreshes`]: what clients see of the folder, read again after a capture.
 //! - [`Diffs`]: what turns changed, for the web app.
 //! - [`RollbackCommands`] and [`RollbackEffect`]: going back to a checkpoint.
 //!
@@ -15,11 +15,14 @@ mod diff;
 mod isolation;
 mod records;
 mod refresh;
+mod repositories;
+mod repository_diffs;
 mod request;
 mod restore;
 mod rewind;
 mod rollback;
 mod service;
+mod undo;
 
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
@@ -28,9 +31,9 @@ use async_trait::async_trait;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    BaselineInput, Cause, CheckpointScopes, DelegationHooks, Dispatcher, Env, EventSink,
+    BaselineInput, Cause, CheckpointScopes, DelegationHooks, Dispatcher, Env, EventSink, FileIndex,
     FolderLeases, ImportedWork, OrchestrationRegistry, PolicyResolver, ProjectFolders, Reads,
-    RootScopeInput, Sessions, ThreadShells, VcsStatusRefresh, WorktreeRestore,
+    RootScopeInput, Sessions, ThreadRepositories, ThreadShells, VcsStatusRefresh, WorktreeRestore,
 };
 use talia_model::CheckpointScope;
 use talia_prims::{Clock, timeout};
@@ -39,11 +42,12 @@ use tokio_util::task::TaskTracker;
 
 pub use capture::{CaptureEffect, CaptureError};
 pub use diff::{DiffError, Diffs};
-pub use refresh::Refreshes;
+pub use refresh::{RefreshPorts, Refreshes};
 pub use request::RollbackCommands;
 pub use restore::{RestoreError, RestoreFailure};
 pub use rollback::{RollbackEffect, RollbackError, RollbackServices};
 pub use service::{CheckpointError, Checkpoints, SnapshotError};
+pub use undo::Folders;
 
 /// How long a stopping server waits for folders that are being put back.
 const RESTORES_LIMIT: Duration = Duration::from_secs(10);
@@ -74,6 +78,7 @@ impl SharedCheckpoints {
         options: Need<ServerOptions>,
         env: Need<Env>,
         imported: Want<dyn ImportedWork>,
+        repositories: Want<dyn ThreadRepositories>,
     ) -> Self {
         Self::from_fn(move || {
             let env = env.get();
@@ -84,6 +89,7 @@ impl SharedCheckpoints {
             let git = GitDriver::new(settings, Arc::clone(&env.uuids));
             Checkpoints::new(git.with_clock(Arc::clone(&env.clock)), env.as_ref().clone())
                 .with_imported(imported.get().cloned())
+                .with_repositories(repositories.get().cloned())
         })
     }
 
@@ -147,16 +153,19 @@ impl Feature for CheckpointsFeature {
             sink: app.needs::<dyn EventSink>(),
             dispatcher: app.needs::<dyn Dispatcher>(),
             delegation: app.wants::<dyn DelegationHooks>(),
-            refreshes: Refreshes::new(
-                app.wants::<dyn VcsStatusRefresh>(),
-                app.wants::<dyn ProjectFolders>(),
-            ),
+            refreshes: Refreshes::new(RefreshPorts {
+                status: app.wants::<dyn VcsStatusRefresh>(),
+                files: app.wants::<dyn FileIndex>(),
+                projects: app.wants::<dyn ProjectFolders>(),
+                shells: app.wants::<dyn ThreadShells>(),
+            }),
         };
         let options = app.needs::<ServerOptions>();
         let checkpoints = Arc::new(SharedCheckpoints::new(
             options,
             services.env.clone(),
             app.wants::<dyn ImportedWork>(),
+            app.wants::<dyn ThreadRepositories>(),
         ));
         let stopped = (services.refreshes.clone(), checkpoints.clone());
         let env = services.env.clone();
@@ -177,6 +186,7 @@ impl Feature for CheckpointsFeature {
             projects: app.wants::<dyn ProjectFolders>(),
             shells: app.wants::<dyn ThreadShells>(),
             imported: app.wants::<dyn ImportedWork>(),
+            repositories: app.wants::<dyn ThreadRepositories>(),
             leases: app.wants::<dyn FolderLeases>(),
             worktrees: app.wants::<dyn WorktreeRestore>(),
         };

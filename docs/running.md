@@ -121,7 +121,8 @@ is enough to report a problem**; the times in the log are UTC.
 ## Opening it from elsewhere
 
 - The browser stays signed in for thirty days, over restarts too. To sign in another one,
-  start talia again: each start prints a new link.
+  run `talia pair` while talia runs: it prints a new link and a QR code. For a phone or a
+  second computer start talia with `--lan`; `talia serve --lan` prints the QR code too.
 - Without `--port` it is 4773, or a free one when that is taken; the link has the real one, and
   `ssh -L` needs it too. A browser is signed in per port.
 - Only the machine itself can reach talia. `tailscale serve --https=8443 4773` in front of it
@@ -251,6 +252,11 @@ installs of the development tools.)
   Jira and Linear.
 - A **title, commit message or branch name** of a Codex, Antigravity or OpenCode thread is
   written by Claude.
+- **Going back to an earlier turn** in a thread with several repositories puts back only the
+  thread's own folder. The other repositories keep their changes, and the app names each that
+  the turns changed ("Some repositories were not rewound"); T3 Code puts them back in a task
+  folder. While files go back there, a branch switch, pull or commit in one of the other
+  repositories waits; in T3 Code it does not.
 - **Feedback reports** about talia stay on this machine: nothing is sent.
 
 ## New since the first version

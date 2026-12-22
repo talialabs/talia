@@ -20,8 +20,8 @@ use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
     BranchHead, BranchPullRequest, BranchPullRequests, Env, FolderLeases, ImportedWork,
-    SettingsReader, ThreadFolders, ThreadWorktrees, WorktreeCleanup, WorktreeLaunches,
-    WorktreeRestore,
+    SettingsReader, ThreadFolders, ThreadRepositories, ThreadWorktrees, WorktreeCleanup,
+    WorktreeLaunches, WorktreeRestore,
 };
 use talia_model::ThreadId;
 use talia_prims::clock::Sleep;
@@ -115,6 +115,7 @@ struct Around {
     restores: OnceLock<Want<dyn WorktreeRestore>>,
     cleanups: OnceLock<Want<dyn WorktreeCleanup>>,
     folders: OnceLock<Want<dyn ThreadFolders>>,
+    repositories: OnceLock<Want<dyn ThreadRepositories>>,
     launches: OnceLock<Want<dyn WorktreeLaunches>>,
     handoffs: OnceLock<Want<dyn ThreadWorktrees>>,
     leases: OnceLock<Want<dyn FolderLeases>>,
@@ -139,6 +140,7 @@ impl Feature for Around {
         let _ = self.restores.set(app.wants());
         let _ = self.cleanups.set(app.wants());
         let _ = self.folders.set(app.wants());
+        let _ = self.repositories.set(app.wants());
         let _ = self.launches.set(app.wants());
         let _ = self.handoffs.set(app.wants());
         let _ = self.leases.set(app.wants());
@@ -158,6 +160,7 @@ pub struct Server {
     pub restores: Arc<dyn WorktreeRestore>,
     pub cleanup: Arc<dyn WorktreeCleanup>,
     pub folders: Arc<dyn ThreadFolders>,
+    pub repositories: Arc<dyn ThreadRepositories>,
     pub launches: Arc<dyn WorktreeLaunches>,
     pub handoffs: Arc<dyn ThreadWorktrees>,
     pub leases: Arc<dyn FolderLeases>,
@@ -228,6 +231,7 @@ impl Server {
             restores: OnceLock::new(),
             cleanups: OnceLock::new(),
             folders: OnceLock::new(),
+            repositories: OnceLock::new(),
             launches: OnceLock::new(),
             handoffs: OnceLock::new(),
             leases: OnceLock::new(),
@@ -239,6 +243,7 @@ impl Server {
         let restores = around.restores.get().and_then(|it| it.get().cloned());
         let cleanup = around.cleanups.get().and_then(|it| it.get().cloned());
         let folders = around.folders.get().and_then(|it| it.get().cloned());
+        let repositories = around.repositories.get().and_then(|it| it.get().cloned());
         let launches = around.launches.get().and_then(|it| it.get().cloned());
         let handoffs = around.handoffs.get().and_then(|it| it.get().cloned());
         let leases = around.leases.get().and_then(|it| it.get().cloned());
@@ -253,6 +258,7 @@ impl Server {
             restores: restores.context("nothing restores worktrees")?,
             cleanup: cleanup.context("nothing cleans worktrees up")?,
             folders: folders.context("nothing knows the threads' folders")?,
+            repositories: repositories.context("nothing knows the threads' repositories")?,
             launches: launches.context("nothing makes a launch's worktree")?,
             handoffs: handoffs.context("nothing moves a thread into a worktree")?,
             leases: leases.context("nothing keeps the users of a folder apart")?,

@@ -18,6 +18,5 @@ Opening a file or folder in an editor or the file manager of the server's machin
 ## What is missing
 
 - Windows and WSL.
-- An AppImage's environment is not taken back out of what is started.
 - A client without `discoveryDeltas` is not told of a later change until it asks again
   (upstream sends it a whole snapshot).

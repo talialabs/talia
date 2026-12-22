@@ -13,8 +13,9 @@ use serde_json::Value;
 use talia_app::ClientSession;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_contracts::{
-    OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild,
-    OrchestrationV2ThreadHistoryOrigin, Project, RepositoryIdentity,
+    OrchestrationV2CommandMessageDispatch, OrchestrationV2MessageMediaSizes,
+    OrchestrationV2RemoteTaskChild, OrchestrationV2ThreadHistoryOrigin, Project,
+    RepositoryIdentity,
 };
 use talia_model::*;
 use talia_provider::{
@@ -380,6 +381,41 @@ pub trait ThreadFolders: Send + Sync {
     ) -> Result<Workspace, Cause>;
 }
 
+/// A repository a thread reaches besides its own folder.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThreadRepository {
+    pub name: String,
+    /// Where the thread has it checked out.
+    pub path: String,
+    /// The checkout of the project that `path` stands in for; `path` itself
+    /// without one. It names the same repository in every worktree.
+    pub repository_path: String,
+}
+
+/// The folder made for a thread of a project with several repositories.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThreadTaskFolder {
+    /// Else the project's folder is no repository, and only linked into it.
+    pub project_is_worktree: bool,
+    /// The worktrees of the tracked repositories.
+    pub worktrees: Vec<String>,
+}
+
+/// The tracked repositories of a thread and the submodules below them and its
+/// own folder (`WorkspaceFolders.forThread` and `submodules`). Always `wants`:
+/// without it only a thread's own folder has checkpoints. `talia-vcs`.
+#[async_trait]
+pub trait ThreadRepositories: Send + Sync {
+    async fn of_thread(
+        &self,
+        project_id: &ProjectId,
+        worktree_path: Option<&str>,
+    ) -> Result<Vec<ThreadRepository>, Cause>;
+
+    /// The task folder that is, or contains, a thread's worktree.
+    async fn task_folder(&self, worktree_path: &str) -> Result<Option<ThreadTaskFolder>, Cause>;
+}
+
 /// What the forge of a checkout adds to the environment of its agents
 /// (`AgentSourceControlEnvironment.forCheckout`). Always `wants`: without it
 /// nothing is added.
@@ -483,6 +519,33 @@ impl SignInPass {
         let tokens = self.0.iter().map(|token| Box::pin(token.cancelled()));
         futures_util::future::select_all(tokens).await;
     }
+}
+
+/// The sizes of the pictures in an answer, so that a client keeps their place
+/// while they load (`readMessageMediaSizes`). Always `wants`. `talia-files`;
+/// `talia-run` asks when an answer is finished.
+#[async_trait]
+pub trait MediaSizes: Send + Sync {
+    /// Of the files that `markdown` shows, those of this machine that can be
+    /// read. Relative paths start at `folder`. `None` when there is none.
+    async fn read(&self, markdown: &str, folder: &str) -> Option<OrchestrationV2MessageMediaSizes>;
+}
+
+/// When the accounts behind a hub can work again (`UsageLimitResetFallback`),
+/// for an agent that hit a limit there and does not say. Always `wants`.
+/// `talia-usage`; `talia-run` asks when a turn has failed.
+#[async_trait]
+pub trait HubResets: Send + Sync {
+    /// The first reset, in ISO, of the accounts that the hub at `endpoint` gives
+    /// `model` to. `None` when no such hub is known, or one of the accounts has
+    /// room left or could not be read. Must answer within seconds: the end of
+    /// the turn waits for it.
+    async fn reset_at(
+        &self,
+        driver: &ProviderDriverKind,
+        endpoint: &str,
+        model: Option<&str>,
+    ) -> Option<String>;
 }
 
 /// Where the turns of an instance report what its account has left
@@ -622,12 +685,37 @@ pub trait VcsStatusRefresh: Send + Sync {
     /// Reads the status of `cwd` again, past every cache, and publishes it to
     /// those who watch the folder. Returns when that is done. Callers run it in
     /// the background, for one folder also several at a time.
-    async fn refresh_local_status(&self, cwd: &str) -> Result<(), Cause>;
+    async fn refresh_local_status(&self, cwd: &str) -> Result<CheckedOut, Cause>;
+
+    /// Reads what the status says of the remote and of the branch's pull
+    /// request again, without a fetch, also a remembered "there is none"
+    /// (`refreshPullRequestStatus`). Only for a folder whose status was read.
+    async fn refresh_pull_request_status(&self, _cwd: &str) -> Result<(), Cause> {
+        Ok(())
+    }
+
     /// The branch checked out in `cwd` (`resolveBranchName(cwd, "HEAD")`).
     /// `None` when there is none or git cannot say.
     async fn checked_out_branch(&self, _cwd: &str) -> Option<String> {
         None
     }
+}
+
+/// What a folder had checked out when its status was read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CheckedOut {
+    /// `None` when HEAD names no branch, or the folder is no repository.
+    pub ref_name: Option<String>,
+    pub is_default_ref: bool,
+}
+
+/// The index of a folder's files, which search reads
+/// (`WorkspaceEntries.refresh`). Always `wants`. `talia-files`.
+#[async_trait]
+pub trait FileIndex: Send + Sync {
+    /// A run may have changed `cwd`: an index searched in the last minutes is
+    /// built again.
+    async fn refresh_after_run(&self, cwd: &str);
 }
 
 /// The queue of a thread. `talia-cmd-queue`.
@@ -757,8 +845,22 @@ pub enum MissingWorktree {
     /// server, left files of the folder before it set aside.
     SetAside,
     /// The thread works in the folder of a task: what is gone of its checkouts is
-    /// made again, and what is there stays.
-    OfTask,
+    /// made again, and what is there stays. That can be all of it.
+    OfTask {
+        is_own_gone: bool,
+    },
+}
+
+impl MissingWorktree {
+    /// Whether the thread's own checkout is made anew, without what an earlier
+    /// attempt of the undo did in it.
+    pub fn is_own_made_again(self) -> bool {
+        match self {
+            Self::Gone | Self::Leftover => true,
+            Self::SetAside => false,
+            Self::OfTask { is_own_gone } => is_own_gone,
+        }
+    }
 }
 
 /// The folder that was in the way of a new checkout. Dropped before
@@ -1892,6 +1994,28 @@ pub trait ProviderStatus: Send + Sync {
     async fn limits(&self, _now: i64) -> Option<serde_json::Value> {
         None
     }
+    /// [`Self::limits`] where no person asked for a new reading (`fresh` is
+    /// off): a driver may answer `None` and read in its own time.
+    async fn recent_limits(&self, now: i64) -> Option<serde_json::Value> {
+        self.limits(now).await
+    }
+    /// The periodic [`check`](Self::check) of a ready entry. A failure of it
+    /// is not shown until a check soon after has found it too, so it is not to
+    /// be recorded either (`DeferringFailedCheck`).
+    async fn check_deferring(&self, now: i64) -> serde_json::Value {
+        self.check(now).await
+    }
+    /// Whether the periodic check asks the agent again about an entry that
+    /// shows `shown` (`refreshOnInterval`).
+    fn checks_on_interval(&self, _shown: &serde_json::Value) -> bool {
+        true
+    }
+    /// Whether the periodic check reads the limits alone instead, of a ready,
+    /// signed-in entry that shows windows of them or whose last reading of them
+    /// failed (`refreshUsageOnInterval`, `recoverUsageOnInterval`).
+    fn rereads_limits(&self) -> bool {
+        false
+    }
     /// The windows of the limits that a turn's report changes, as an array of
     /// `ServerProviderUsageWindow`. The default takes the report for just that.
     fn reported(&self, info: &serde_json::Value) -> Option<serde_json::Value> {
@@ -2048,6 +2172,19 @@ pub trait AgentServers: Send + Sync {
     async fn listening(&self, threads: &[ThreadId]) -> bool;
 }
 
+/// Told of an agent command that a person stops from outside its turn
+/// (`AgentCommandStopWatcher` of `preview/PortScanner.ts`), so that its end
+/// asks for no turn. Always `wants`. `talia-codex`, the only agent that names
+/// its commands.
+pub trait CommandStops: Send + Sync {
+    /// The variable the CLI sets on each command it starts, naming that command.
+    fn variable(&self) -> &'static str;
+    /// Before the signal: the CLI can report the exit at once.
+    fn stopping(&self, command: &str);
+    /// The signal never reached it: it still runs, or ended by itself.
+    fn abandoned(&self, command: &str);
+}
+
 /// Runs the settle script of a project (`ProjectSetupScriptRunner.ts`, trigger
 /// `settle`). Always `wants`: without it none runs. `talia-vcs`.
 #[async_trait]
@@ -2072,6 +2209,49 @@ pub struct SettleRun {
     pub written: BoxFuture<'static, bool>,
     /// Ends when the script did. The terminal of one that worked is closed.
     pub ended: BoxFuture<'static, ()>,
+}
+
+/// The canonical form of the address of a file a code host may ask a login for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostMediaUrl {
+    pub fetch_url: String,
+    pub file_name: String,
+    /// The bytes at it never change.
+    pub immutable: bool,
+}
+
+/// One request for such a file.
+#[derive(Clone, Debug)]
+pub struct HostMediaRequest {
+    /// The `fetch_url`.
+    pub url: String,
+    /// The client's conditional and range headers.
+    pub headers: Vec<(String, String)>,
+    /// `owner/name` of the change request's repository, as the client said it.
+    pub repository: Option<String>,
+    /// The checkout, whose repository stands for an absent `repository`.
+    pub cwd: String,
+}
+
+/// What the host answered, after its redirects.
+pub struct HostMediaAnswer {
+    pub status: u16,
+    /// By lowercase name.
+    pub headers: BTreeMap<String, String>,
+    pub body: BoxStream<'static, std::io::Result<Vec<u8>>>,
+}
+
+/// Pictures and videos of pull requests that only a login gets
+/// (`sourceControlMedia`, `assets/sourceControlMediaResponse.ts`). Always
+/// `wants`: without it the client loads the address itself.
+/// `talia-pull-requests`.
+#[async_trait]
+pub trait HostMedia: Send + Sync {
+    /// `None` for an address no host here reads.
+    fn claim(&self, url: &str) -> Option<HostMediaUrl>;
+
+    /// `None` when the client is to load the address itself.
+    async fn fetch(&self, request: HostMediaRequest) -> Result<Option<HostMediaAnswer>, Cause>;
 }
 
 /// What automatic settlement asks about pull requests: the parts of
@@ -2695,6 +2875,10 @@ pub struct ForgeFailure {
 /// `talia-pull-requests`.
 #[async_trait]
 pub trait PullRequestCreation: Send + Sync {
+    /// A git action pushed: pull requests may have been opened or moved, so the
+    /// project's are read again, listings too (`refreshPushedPullRequests`).
+    async fn pushed(&self, _project: &str) {}
+
     /// Where `branch` is published (`resolveBranchHeadContext`).
     /// `remote_name` is read in place of the branch's configured remote.
     async fn published_head(

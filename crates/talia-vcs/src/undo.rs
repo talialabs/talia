@@ -216,16 +216,17 @@ impl Services {
         let (Some(path), Some(_)) = (&thread.worktree_path, &thread.branch) else {
             return None;
         };
-        if let Some(folder) = self.task_over(path.as_str()).await {
-            // What is gone, and whether another checkout is in its place, is seen
-            // when it is made again.
-            let is_its = self.is_managed_worktree(&folder.root).await;
-            return is_its.then_some(MissingWorktree::OfTask);
-        }
         let worktree = Path::new(path.as_str());
         // In doubt it is there.
         let there =
             |path: PathBuf| async move { tokio::fs::try_exists(path).await.unwrap_or(true) };
+        if let Some(folder) = self.task_over(path.as_str()).await {
+            // What is gone, and whether another checkout is in its place, is seen
+            // when it is made again.
+            let is_its = self.is_managed_worktree(&folder.root).await;
+            let is_own_gone = folder.project_is_worktree && !there(worktree.join(".git")).await;
+            return is_its.then_some(MissingWorktree::OfTask { is_own_gone });
+        }
         let missing = if !there(worktree.to_owned()).await {
             MissingWorktree::Gone
         } else if restores_files && !there(worktree.join(".git")).await {
@@ -251,7 +252,7 @@ impl Services {
         let (Some(path), Some(branch)) = (&thread.worktree_path, &thread.branch) else {
             return Ok(None);
         };
-        if missing == MissingWorktree::OfTask {
+        if let MissingWorktree::OfTask { .. } = missing {
             if let Some(folder) = self.task_over(path.as_str()).await {
                 let made = self.restore_checkouts(&folder, branch, git, Again::ForUndo);
                 made.await.map_err(cause)?;
@@ -263,7 +264,7 @@ impl Services {
         };
         let worktree = PathBuf::from(path.as_str());
         let replaced = match missing {
-            MissingWorktree::Gone | MissingWorktree::OfTask => {
+            MissingWorktree::Gone | MissingWorktree::OfTask { .. } => {
                 take_up(&worktree, Step::Aside, lease).await
             }
             MissingWorktree::SetAside => return Ok(take_up(&worktree, Step::Partly, lease).await),

@@ -1,18 +1,21 @@
 //! What no recording shows: failures, a cancelled rollback, and what others do
 //! while the agent goes back.
 
-use std::path::Path;
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
-use talia_app::Want;
-use talia_contracts::stored;
+use talia_app::{Feature, Registry, ServerOptions, Want, assemble};
+use talia_checkpoints::CheckpointsFeature;
+use talia_contracts::{OrchestrationV2CheckpointStatus as Status, stored};
 use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::testing::{FakeSession, id};
 use talia_kernel::{
-    Cause, FolderLease, FolderLeases, FolderUser, MissingWorktree, ReplacedFolder, SessionError,
-    WorktreeRestore,
+    Cause, Dispatcher, Env, EventSink, FolderLease, FolderLeases, FolderUser, MissingWorktree,
+    ProjectFolders, Reads, ReplacedFolder, SessionError, WorktreeRestore,
 };
 use talia_model::*;
 use talia_vcs::Leases;
@@ -27,7 +30,7 @@ const FAILED: &str = "The provider could not roll back this conversation. Try ag
 
 impl Accepted {
     /// The message of the one `checkpoint.rollback.fail` that was sent.
-    fn told(&self) -> Option<String> {
+    pub fn told(&self) -> Option<String> {
         let sent = self.commands.sent.lock().unwrap();
         assert!(sent.len() <= 1);
         let Command::Internal(command) = sent.first()? else {
@@ -263,6 +266,68 @@ async fn an_undo_that_is_cancelled_while_it_waits_for_a_turn_changes_nothing() {
     drop(folders.0.undo(repo.to_str().unwrap(), true).await);
 }
 
+/// The server stopped after the commit and before the end of the effect, which
+/// runs again when it starts. The person worked in the folder meanwhile.
+#[tokio::test]
+async fn an_undo_that_is_recorded_only_cleans_up_when_it_runs_again() {
+    let case = Accepted::new("restores-files");
+    case.run(true).await.unwrap();
+    assert_ne!(case.a_txt(), "hand\n");
+    let events = case.written().len();
+    let last = case.threads.main().checkpoints;
+    let last = { last.iter() }.find(|it| it.ordinal_within_scope == 3);
+    let name = last.unwrap().r#ref.to_string();
+    case.threads.change(|records| {
+        for run in records.runs.iter_mut().filter(|run| run.ordinal > 1) {
+            run.status = RunStatus::RolledBack;
+        }
+        for checkpoint in &mut records.checkpoints {
+            if checkpoint.ordinal_within_scope > 1 {
+                checkpoint.status = Status::Stale;
+            }
+        }
+    });
+    let work = format!("echo since > a.txt; echo new > new.txt; git update-ref {name} HEAD");
+    case.place.sh("repo", &work);
+    case.run(true).await.unwrap();
+    assert_eq!(case.a_txt(), "since\n");
+    assert!(case.place.repo().join("new.txt").exists());
+    // The next turn's baseline would be that of the discarded one.
+    assert_eq!(case.refs(), [0, 1]);
+    assert_eq!(case.agent.opened.lock().unwrap().len(), 1);
+    assert_eq!(case.written().len(), events);
+}
+
+/// An earlier attempt was killed in the middle, and this one does not come as far.
+#[tokio::test]
+async fn an_undo_that_fails_later_says_what_an_earlier_attempt_left() {
+    let case = Accepted::with(
+        "restores-files",
+        |agent| agent.on_open = Box::new(no_agent),
+        None,
+    );
+    let first = case.threads.main().checkpoints[0].r#ref.to_string();
+    let before = talia_git::pre_rewind_ref(&first);
+    let leave = format!("git update-ref {before} HEAD; git update-ref {before}-2 HEAD");
+    case.place.sh("repo", &leave);
+    case.run(false).await.unwrap_err();
+    let told = case.told().unwrap();
+    let expected = format!("{FAILED} An earlier attempt was interrupted");
+    assert!(told.starts_with(&expected), "{told}");
+    assert!(
+        told.contains(&format!(" under {before} and {before}-2, here")),
+        "{told}"
+    );
+
+    case.commands.sent.lock().unwrap().clear();
+    let done = talia_git::rewound_ref(&first, "command:rollback");
+    case.place
+        .sh("repo", &format!("git update-ref {done} HEAD"));
+    case.run(false).await.unwrap_err();
+    let expected = format!("{FAILED} The files are already back as they were then.");
+    assert_eq!(case.told().unwrap(), expected);
+}
+
 async fn until(is_so: impl Fn() -> bool) {
     while !is_so() {
         tokio::task::yield_now().await;
@@ -383,15 +448,144 @@ async fn a_worktree_that_is_gone_is_there_before_the_agent() {
     assert_eq!(*notes.lock().unwrap(), ["made", "opened"]);
 }
 
+/// The project of a thread whose folder is a real worktree of it.
+struct Project {
+    root: PathBuf,
+    worktree: PathBuf,
+    git: BTreeMap<OsString, OsString>,
+    /// What is found when the worktree has no `.git`.
+    missing: MissingWorktree,
+}
+
+impl Project {
+    fn git(&self, args: &[&str]) -> String {
+        let mut git = std::process::Command::new("git");
+        let git = git.args(args).current_dir(&self.root);
+        let done = git.env_clear().envs(&self.git).output().unwrap();
+        assert!(done.status.success(), "{args:?}: {done:?}");
+        String::from_utf8(done.stdout).unwrap()
+    }
+}
+
+#[async_trait]
+impl ProjectFolders for Project {
+    async fn workspace_root(&self, _: &ProjectId) -> Result<Option<String>, Cause> {
+        Ok(Some(self.root.to_str().unwrap().to_owned()))
+    }
+}
+
+#[async_trait]
+impl WorktreeRestore for Project {
+    async fn removed(&self, _: &Thread) -> Option<String> {
+        panic!("not for an undo")
+    }
+    async fn restore(&self, _: &Thread) -> Result<(), Cause> {
+        panic!("not for an undo")
+    }
+    async fn set_up(&self, _: &Thread) -> Result<bool, Cause> {
+        panic!("not for an undo")
+    }
+    async fn missing_for_undo(&self, _: &Thread, _: bool) -> Option<MissingWorktree> {
+        match (self.worktree.join(".git").exists(), self.missing) {
+            (false, missing) => Some(missing),
+            // Of a task it is only seen later that nothing is missing.
+            (true, MissingWorktree::OfTask { .. }) => {
+                Some(MissingWorktree::OfTask { is_own_gone: false })
+            }
+            (true, _) => None,
+        }
+    }
+    async fn make_again_for_undo(
+        &self,
+        _: &Thread,
+        _: MissingWorktree,
+        _: Option<Arc<FolderLease>>,
+    ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
+        if !self.worktree.join(".git").exists() {
+            // A server killed after this finds a worktree, and the mark would say
+            // that the files are back in it.
+            assert!(!self.git(&["for-each-ref"]).contains("-done-"));
+            let _ = std::fs::remove_dir_all(&self.worktree);
+            self.git(&["worktree", "prune"]);
+            self.git(&["worktree", "add", "-q", "../repo", "of-thread"]);
+        }
+        Ok(None)
+    }
+}
+
+/// An undo in a worktree that ended after the files were back and before that was
+/// recorded, as with the server. Also gives `a.txt` as it is then.
+async fn stopped_after_the_files(missing: MissingWorktree) -> (Accepted, String) {
+    let mut case = Accepted::new("restores-files");
+    let to_worktree = "mv repo project
+        git -C project branch of-thread
+        git -C project worktree add -q ../repo of-thread
+        echo hand > repo/a.txt; echo late > repo/late.txt";
+    case.place.sh("", to_worktree);
+    let project = Arc::new(Project {
+        root: case.place.root.join("project"),
+        worktree: case.place.repo(),
+        git: case.place.environment(),
+        missing,
+    });
+    case.rollback.projects = Want::ready(project.clone() as _);
+    case.rollback.worktrees = Want::ready(project as _);
+    let stop = case.cancel.clone();
+    *case.commands.meanwhile.lock().unwrap() = Some(Box::new(move |_| stop.cancel()));
+    case.run(true).await.unwrap_err();
+    assert!(case.written().is_empty());
+    case.cancel = CancellationToken::new();
+    let then = case.a_txt();
+    // Neither the person's nor the branch's.
+    assert!(!["hand\n", "one\n"].contains(&then.as_str()), "{then}");
+    assert!(!case.has_late_txt());
+    (case, then)
+}
+
+/// The mark that the files are back is in the repository, and outlives the
+/// worktree that they are gone with.
+#[tokio::test]
+async fn a_worktree_made_again_after_a_stop_gets_its_files_again() {
+    let ways = [
+        (MissingWorktree::Gone, "rm -r repo"),
+        (MissingWorktree::Leftover, "rm repo/.git"),
+        (MissingWorktree::OfTask { is_own_gone: true }, "rm -r repo"),
+    ];
+    for (missing, remove) in ways {
+        let (case, then) = stopped_after_the_files(missing).await;
+        case.place.sh("", remove);
+        case.run(false).await.unwrap();
+        assert_eq!(case.a_txt(), then, "{missing:?}");
+        assert!(!case.written().is_empty());
+    }
+}
+
+/// What the person did there since stays.
+#[tokio::test]
+async fn a_worktree_that_was_there_all_along_is_not_put_back_twice() {
+    for missing in [
+        MissingWorktree::Gone,
+        MissingWorktree::OfTask { is_own_gone: true },
+    ] {
+        let (case, _) = stopped_after_the_files(missing).await;
+        case.place
+            .sh("repo", "echo since > a.txt; echo new > late.txt");
+        case.run(false).await.unwrap();
+        assert_eq!(case.a_txt(), "since\n", "{missing:?}");
+        assert!(case.has_late_txt());
+        assert!(!case.written().is_empty());
+    }
+}
+
 /// Nothing is replaced in the folder of a task, so who else uses it matters only
 /// before the files are put back.
 #[tokio::test]
 async fn the_checkouts_of_a_task_are_there_before_others_are_looked_for() {
-    let (case, notes) = missing(MissingWorktree::OfTask, true, |_| {});
+    let (case, notes) = missing(MissingWorktree::OfTask { is_own_gone: true }, true, |_| {});
     case.run(false).await.unwrap();
     assert_eq!(*notes.lock().unwrap(), ["made", "opened"]);
 
-    let (mut case, notes) = missing(MissingWorktree::OfTask, true, |_| {});
+    let (mut case, notes) = missing(MissingWorktree::OfTask { is_own_gone: true }, true, |_| {});
     case.rollback.imported = Want::ready(Arc::new(All) as _);
     case.run(false).await.unwrap_err();
     assert_eq!(*notes.lock().unwrap(), ["made"]);
@@ -440,6 +634,130 @@ async fn no_folder_moves_when_the_undo_cannot_go_on() {
     case.rollback.imported = Want::ready(Arc::new(All) as _);
     case.run(false).await.unwrap_err();
     assert!(notes.lock().unwrap().is_empty());
+}
+
+/// The rest of a server around the feature.
+struct Rest(Accepted);
+
+impl Feature for Rest {
+    fn name(&self) -> &'static str {
+        "rest"
+    }
+    fn register(&self, app: &mut Registry) {
+        let case = &self.0;
+        app.provides(Arc::new(ServerOptions {
+            host: None,
+            port: 0,
+            base_dir: case.place.root.join("state"),
+            state_dir: case.place.root.join("state/userdata"),
+            cwd: case.place.repo(),
+            static_dir: None,
+            no_browser: true,
+            auto_bootstrap_project_from_cwd: false,
+        }));
+        app.provides::<Env>(Arc::new(case.env.clone()));
+        app.provides::<dyn Reads>(Arc::new(case.threads.clone()));
+        app.provides::<dyn EventSink>(Arc::new(case.sink.clone()));
+        app.provides::<dyn Dispatcher>(case.commands.clone());
+        app.provides(case.rollback.adapters.get().unwrap().clone());
+        app.provides(case.rollback.sessions.get().unwrap().clone());
+        app.provides(case.rollback.policy.get().unwrap().clone());
+        app.provides(case.rollback.projects.get().unwrap().clone());
+        app.provides(case.rollback.shells.get().unwrap().clone());
+        *case.effects.lock().unwrap() = Some(app.needs());
+    }
+}
+
+/// The server stops in the middle of an undo, and starts again after somebody has
+/// worked in the folder.
+#[tokio::test]
+async fn an_undo_in_a_server_that_stops_is_finished_and_not_done_twice() {
+    let case = Accepted::new("restores-files");
+    let (reached, go) = (case.place.root.join("reached"), case.place.root.join("go"));
+    let slow = format!(
+        "mkfifo ../go; echo 'a.txt filter=slow' > .git/info/attributes
+         git config filter.slow.smudge 'if [ -p {go} ]; then echo > {reached}; read -r _ < {go}; rm {go}; fi; cat'",
+        go = go.display(),
+        reached = reached.display()
+    );
+    case.place.sh("repo", &slow);
+    let rest = Rest(case);
+    let app = assemble(&[&CheckpointsFeature, &rest]).unwrap();
+    let case = rest.0;
+    let effects = case.effects.lock().unwrap().take().unwrap();
+    let undo = effects.get().get("provider-thread.rollback").unwrap();
+    tokio::select! {
+        biased;
+        done = undo.execute(&case.effect, true, case.cancel.clone()) => panic!("{done:?}"),
+        () = until(|| reached.exists()) => {}
+    }
+    let mut stopping: Vec<_> = app.stop.iter().map(|(_, stop)| stop()).collect();
+    let stopping = async {
+        for stop in &mut stopping {
+            stop.await.unwrap();
+        }
+    };
+    let mut stopping = std::pin::pin!(stopping);
+    for _ in 0..100 {
+        tokio::select! {
+            biased;
+            () = &mut stopping => panic!("it does not wait"),
+            () = tokio::task::yield_now() => {}
+        }
+    }
+    assert!(case.has_late_txt());
+    tokio::fs::write(&go, "\n").await.unwrap();
+    stopping.await;
+    assert_ne!(case.a_txt(), "hand\n");
+    assert!(!case.has_late_txt());
+    assert!(case.written().is_empty());
+
+    case.place.sh("repo", "echo since > a.txt");
+    case.run(true).await.unwrap();
+    assert_eq!(case.a_txt(), "since\n");
+    assert!(!case.written().is_empty());
+    // Only the mark.
+    let others = "! git for-each-ref | grep pre-rewind | grep -v -- -done-";
+    case.place.sh("repo", others);
+}
+
+/// Before: that the provider could not do it, and to look into the logs.
+#[tokio::test]
+async fn an_undo_says_which_submodule_or_file_stopped_it() {
+    let mut case = Accepted::new("restores-files");
+    let refs: Vec<_> = { case.threads.main().checkpoints.into_iter() }
+        .map(|checkpoint| checkpoint.r#ref.to_string())
+        .collect();
+    let submodule = format!(
+        "git init -q ../lib; git -C ../lib commit -q --allow-empty -m lib
+         git -c protocol.file.allow=always submodule --quiet add ../lib sub 2>/dev/null
+         for name in {}; do
+           git update-ref $name $(git commit-tree -m sub $(git write-tree))
+           git -C sub update-ref $name HEAD
+         done
+         git commit -qm sub",
+        refs.join(" ")
+    );
+    case.place.sh("repo", &submodule);
+    let answers = [
+        (
+            "case \"$* \" in *\"/repo/sub clean \"*) echo 'no room.' >&2; exit 1;; esac",
+            "The rollback failed in the submodule sub: no room. The files are only partly",
+        ),
+        (
+            "case \" $* \" in *\" add \"*) echo 'cannot read x' >&2; exit 1;; esac",
+            "The files were not rolled back, because git cannot save them as they are now: cannot read x. Nothing in the folder has changed.",
+        ),
+    ];
+    for (script, expected) in answers {
+        let git = git_that(&case.place, script);
+        let checkpoints = case.place.checkpoints(&case.env, Some(git));
+        case.checkpoints = Arc::new(checkpoints.into());
+        case.run(false).await.unwrap_err();
+        let told = case.told().unwrap();
+        assert!(told.starts_with(expected), "{told}");
+        case.commands.sent.lock().unwrap().clear();
+    }
 }
 
 /// The other server's threads are not among the users of the folder.

@@ -2,6 +2,7 @@
 //! of the turn in its session tree and how full the context is.
 
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
@@ -214,7 +215,7 @@ impl Shared {
 
     /// `finalizeTurn`: ends the running turn, once. `read_usage` is off when Pi
     /// is gone.
-    pub(super) async fn finalize(&self, state: &mut State, read_usage: bool) {
+    pub(super) async fn finalize(self: &Arc<Self>, state: &mut State, read_usage: bool) {
         let Some(mut turn) = state.take_turn() else {
             return;
         };
@@ -323,6 +324,9 @@ impl Shared {
         let session = if failure.is_some() { "error" } else { "ready" };
         state.session_status(session, message.as_deref());
 
+        if failure.is_none() && !interrupted {
+            self.suggest(state, &turn);
+        }
         let terminal = match failure {
             Some(failure) => {
                 let native = format!("terminal-failure:{}", turn.id);
@@ -345,7 +349,8 @@ impl Shared {
                     retry: retrying.as_ref().map(|it| it.retry.clone()),
                     retry_started_at: retrying.as_ref().map(|it| it.started),
                     child_turns_continue: !state.closed
-                        && state.open_tools.values().any(|owner| *owner == turn.id),
+                        && (state.subagents.runs_in(&turn.id)
+                            || state.open_tools.values().any(|owner| *owner == turn.id)),
                 }))
             }
             None if interrupted => TerminalStatus::Interrupted { reason: None },
@@ -362,6 +367,7 @@ impl Shared {
         });
         if let Some(thread) = state.thread.as_mut() {
             thread.settled = Some(turn.id.clone());
+            turn.over = true;
             state.past.push(turn);
             state.prune_past();
         }
