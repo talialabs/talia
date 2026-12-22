@@ -90,16 +90,21 @@ impl ProjectFolders for Projects {
             .map_err(talia_kernel::cause)
     }
 
-    async fn notice_repository(&self, project_id: &ProjectId) -> Result<(), Cause> {
-        if let Some(root) = self.workspace_root(project_id).await? {
-            self.identities.notice(&root).await;
-        }
-        Ok(())
-    }
-
     async fn repository_key(&self, folder: &str) -> Option<String> {
         let identity = self.identities.read(folder).await?;
         Some(identity.canonical_key.to_string())
+    }
+
+    async fn find_repository(&self, project_id: &ProjectId) {
+        match self.workspace_root(project_id).await {
+            Ok(Some(root)) => self.identities.find_missing(&root).await,
+            Ok(None) => {}
+            Err(error) => tracing::warn!(
+                %project_id,
+                %error,
+                "failed to refresh repository identity after run completion"
+            ),
+        }
     }
 }
 
@@ -270,6 +275,7 @@ impl Feature for ProjectsFeature {
             processes: std::env::vars_os().collect(),
             settings: app.wants(),
             dispatcher: app.wants(),
+            forges: app.wants(),
         });
         app.provides::<dyn ProjectFolders>(Arc::clone(&projects) as Arc<dyn ProjectFolders>);
         app.provides::<dyn ProjectShells>(Arc::clone(&projects) as Arc<dyn ProjectShells>);

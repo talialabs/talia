@@ -3,6 +3,7 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod codex;
 mod install;
 mod releases;
 mod service;

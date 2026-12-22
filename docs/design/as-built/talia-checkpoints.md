@@ -20,7 +20,7 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
 - `Refreshes` (`refresh.rs`): what `RunFinalizationService` reads again after a
   capture, also one with nothing to do. The file index (`FileIndex`) and the git
   status (`VcsStatusRefresh`) of the run's folder, then the project's repository
-  if none is known (`ProjectFolders::notice_repository`) and, if the thread is on
+  if none is known (`ProjectFolders::find_repository`) and, if the thread is on
   the branch checked out there, not the default one, and no newer run works, its
   pull request. Tracked repositories the run has a checkpoint of get their status
   read. In the background, ended by the feature's stop hook. Where upstream

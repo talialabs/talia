@@ -201,6 +201,44 @@ impl Schedules {
             .map_err(|error| error.told(Some(task_id), "Could not load schedule task."))
     }
 
+    /// The task once no run of it is in progress, so that `nextRunAt` counts
+    /// from the run's end (`findSettled`). A run's turn can finish before the
+    /// run is written down.
+    async fn find_settled(&self, task_id: &str) -> Result<Option<ScheduledTask>, TaskError> {
+        let mut changes = self.changes();
+        loop {
+            let task = self.find(task_id).await?;
+            let running = task
+                .as_ref()
+                .is_some_and(|task| task.last_run_status == ScheduledTaskRunStatus::Running);
+            if !running || changes.changed().await.is_err() {
+                return Ok(task);
+            }
+        }
+    }
+
+    /// `nextScheduledRunMs`: when the task fires again in the session of this
+    /// thread.
+    pub(crate) async fn next_run_of(
+        &self,
+        task_id: &str,
+        thread_id: &ThreadId,
+    ) -> Result<Option<i64>, TaskError> {
+        let Some(task) = self.find_settled(task_id).await? else {
+            return Ok(None);
+        };
+        let continues = task.enabled
+            && task
+                .thread_id
+                .as_ref()
+                .is_some_and(|id| id.as_str() == thread_id.as_str())
+            && rows::thread_mode(&task) == ScheduledTaskThreadMode::Continue;
+        let next = task.next_run_at.filter(|_| continues);
+        Ok(next
+            .and_then(|text| DateTimeUtc::parse_in(&text, &self.0.zone))
+            .map(DateTimeUtc::millis))
+    }
+
     /// Creates the task, or updates the one with its id (`upsert`).
     pub async fn upsert(
         &self,

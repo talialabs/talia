@@ -141,9 +141,8 @@ impl ProjectFolders for Asked {
         Ok(None)
     }
 
-    async fn notice_repository(&self, project_id: &ProjectId) -> Result<(), Cause> {
+    async fn find_repository(&self, project_id: &ProjectId) {
         self.note(format!("repository of {project_id}"));
-        Ok(())
     }
 }
 

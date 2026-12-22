@@ -209,13 +209,7 @@ impl Refreshes {
             return;
         };
         self.newest(Key::Identity(project_id.clone()), async move {
-            if let Err(error) = projects.notice_repository(&project_id).await {
-                tracing::warn!(
-                    %project_id,
-                    error = &*error as &dyn std::error::Error,
-                    "failed to refresh repository identity after run completion"
-                );
-            }
+            projects.find_repository(&project_id).await;
         });
     }
 
