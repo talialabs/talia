@@ -44,7 +44,10 @@ fn saved_host(list: impl serde::Serialize, id: Option<&str>) -> Option<Value> {
 /// The secret a credential setting holds, or the one it names. One that cannot
 /// be read is refused rather than passed over, so that no other account is used
 /// in its place (`requireSettingsSecret`).
-async fn required(secrets: Option<&dyn SecretReader>, value: &Value) -> Result<String, String> {
+pub(crate) async fn required(
+    secrets: Option<&dyn SecretReader>,
+    value: &Value,
+) -> Result<String, String> {
     let secret = require_secret(secrets, value).await;
     let secret = secret.map_err(|unread| unread.to_string())?;
     Ok(secret.reveal().to_owned())
@@ -73,7 +76,7 @@ pub(crate) async fn eas_account(
         Some(token) => required(secrets, token).await?,
         None => String::new(),
     };
-    let credential = expo::resolve(&token, env)?;
+    let credential = expo::resolve(&token, env).map_err(|none| none.message)?;
     match expo::viewer(http, api_url, &credential).await {
         Ok(viewer) => Ok(json!({
             "signedInAs": viewer.name,

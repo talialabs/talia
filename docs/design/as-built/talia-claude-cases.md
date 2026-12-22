@@ -1,0 +1,99 @@
+# Upstream's `ClaudeAdapter.test.ts` against talia
+
+One line a case, by its place in the file. **same**: the named test shows it (a
+scenario is one of `crates/talia-claude/tests/oracle/scenarios.mjs`, a fixture
+one of `crates/talia-claude-events/tests/fixtures/`, both recorded from
+upstream). **read**: looks the same in the code, no test shows it.
+**different**, **missing**, **n/a** with why.
+
+## Subagents, background tasks, Stop, retry, limits, delegation, steering (T106)
+
+| # | Case | Verdict |
+|---|---|---|
+| 42 | declines steering an installed skill | same (scenario "steer with a skill") |
+| 43 | a leading path is literal text | same ("steer with a path") |
+| 44 | steers: unread before Stop, requeued, moving a command | same ("steer that nobody read before the stop", "…comes again", "steer during a command") |
+| 45 | a foreground command stays while its batch waits | read (`has_later_call_in_batch`) |
+| 46 | a steer is pending until Claude starts it | same (fixture steers) |
+| 47 | model id Claude Code reported; alias custom models | read |
+| 48 | a running turn keeps its catalog for a steer | read |
+| 49 | live model, effort, fast beside a background shell | read; the refusal: "a change that would end a command in the background" |
+| 50 | project's repositories change beside background work | read (`differs_only_in_workspace`) |
+| 51 | model change on a steer and before a wake turn | read (`apply_before_wake`) |
+| 52 | restart after a CLI update only when the model changes | read (`started_from`) |
+| 53 | renegotiates auto after a fallback to default | read |
+| 54 | follows a refusal fallback model | same (fixture notices); the process side read |
+| 55 | follows the model the organization allows | read |
+| 68 | thinking blocks | same (reasoning_streaming) |
+| 69 | text deltas before the snapshot | same (text_streaming) |
+| 70 | withdraws abandoned attempts | same (abandoned_attempts, abandoned_tool) |
+| 71 | non-execution, WebSearch errors, patches | same (patches, tools_kinds, tape_web_search) |
+| 72 | terminal reasons with steers and exits | same (tape_message_steering, steer_new_segment); the exit read |
+| 73 | API error redaction and failure classes | same (api_error_result); redaction read |
+| 74 | expired login named | same (signed_out); with its own config folder read |
+| 75 | `/compact` stopped by the limit | read |
+| 76 | retried terminal failures: limit or not | read |
+| 77 | cooldowns from 503 and 429 | read |
+| 78 | a resumed process charges its own growth | was different, repaired: `a_later_provider_session_knows_what_the_last_one_was_told` (the ledger and the windows were per session, not per adapter, as were the notices of auto mode and bypass given once) |
+| 79 | prompt suggestions only when the query can resume | read (`same_launch`) |
+| 80 | suggestions on user-driven threads | same ("suggestion", "suggestion switched off") |
+| 81–84 | compaction | n/a here: T59 |
+| 85 | TodoWrite, ExitPlanMode, Task plans | same (plans, task_list, proposed_plan) |
+| 86 | stored tasks on the first TaskUpdate after a restart | read |
+| 87 | API retry resolves, budget cancelled | same (api_error_result and the retry scenario) |
+| 88 | retries outlast the budget | read (`fail_if_silent`, `stop`) |
+| 89 | actively retrying turn lives, fails when silent | read |
+| 90 | `blocking_limit` by rate-limit evidence | read |
+| 94 | resume after a stop | same ("resume turn", "resume turn in the same session"); buffered wake read |
+| 95 | resumes the session `/clear` selected | read; adoption: other_session |
+| 96 | roster fallback, sleep timers | same (timers_and_monitors) |
+| 97 | holds only awaited tasks | same (waiting_for_tasks) |
+| 98 | waits and interrupts after an adopted session id | read |
+| 99 | partial wake of an exited process is interrupted | same (wake_of_a_dead_process) |
+| 100 | Monitor wake tagged | same (timers_and_monitors); absorbed forms read |
+| 101 | session cron keeps the session | same (`what_claude_scheduled_keeps_the_process`, scheduled_jobs) |
+| 102 | ScheduleWakeup across turns | same (wakeup_scheduled, wakeup_taken_back); fired read |
+| 103 | early wakeup with an empty result | read |
+| 104 | wake owed after the last model request | same (notified_in_the_turn) |
+| 105 | both notices pending | read |
+| 106 | exit clears tasks; API failure then wake | same (stopped_with_work, failed_with_work) |
+| 107 | `stop:true` and Stop release the wakeup | same (wakeup_taken_back; "stop ends a command in the background") |
+| 108 | Stop acknowledged before close, bounded | same ("interrupt during a tool", `an_interrupt_that_is_not_answered`) |
+| 109 | background work blocks replacement until Stop | same ("a change that would end a command in the background") |
+| 110 | conversation gone stays gone | was different, repaired: `a_conversation_claude_lost_stays_lost_for_the_next_session` |
+| 111 | exit before init: prompt dropped, fresh | same ("dies before the first line") |
+| 112 | completed without started fails | read |
+| 113 | a quiet Claude surfaces | same (silence) |
+| 114 | a focused mod pane fails the turn | read (`ui_panes`) |
+| 115 | wake run on wake init, empty continuation | same (wake_command, wake_never_told) |
+| 116 | cancelled wake not offered again | same (wake_retired, wake_retired_before_it_opened) |
+| 117 | exited command stays listed until its wake | same (wake_command) |
+| 118 | rejected wake limit carried into the failure | read |
+| 119 | wake behind a user turn | same (wake_taken_in); late suggestion read |
+| 120 | wake a user turn absorbed | same (wake_taken_in) |
+| 121 | zero-turn notification result ignored | same (lifecycle_results) |
+| 122 | empty wake result, then the wake turn | read |
+| 123 | subagent of a process a Stop closed | read (`end_subagents_of_replaced`) |
+| 124 | background subagent streams while idle | same (subagents_that_go_on) |
+| 125 | completed subagent resumes while idle | same (resumed_subagent) |
+| 126 | nested launch in order while idle | same (tape_claude_nested_subagent_model) |
+| 127 | plain background subagent settles | same (tape_claude_background_subagent_after_root) |
+| 128 | late progress naming its tool use | read |
+| 129 | frames before `task_started` held | read |
+| 130 | stop one native subagent | missing (T86) |
+| 131 | subagent model, not the parent's | same (subagent_effort, tape_claude_nested_subagent_model) |
+| 132 | forked skill in its subagent thread | same (forked_skill) |
+| 133 | forked skill's result from the Skill call | same (forked_skill) |
+| 134 | thinking change that would kill a subagent | read ("…end a command in the background" shows the refusal) |
+| 135 | stop a live workflow | same (workflow_stopped, workflow_stop_reported); the request itself read |
+| 136 | workflow members as subagent threads | same (workflow) |
+| 137 | live workflow stopped after the root result | read |
+| 138 | settled members from transcript or excerpt | same (workflow_transcripts) |
+| 139 | running member's transcript streams | same (workflow_transcripts) |
+| 140 | resumed run's reused answer | read |
+| 141 | transcript past 512 KB, across a restart | read |
+| 142 | answers a Stop hook continued past | same (goals) |
+| 143 | `/goal` through unmet checks and clear | same (goals) |
+| 144 | `/goal` stays at the block cap | read |
+
+No case of the file is about delegated tasks: that rule is above the adapter.

@@ -9,8 +9,8 @@ use serde_json::Value;
 use talia_app::{Registry, ServerOptions, Want};
 use talia_claude::ClaudeModels;
 use talia_kernel::{
-    DriverList, Env, ModelApis, ProviderSnapshots, SecretReader, SettingsReader, TextGenerator,
-    TextQuestion, instance_references, resolve_instance, unreadable_instance,
+    DriverList, Env, ModelApis, ProviderSnapshots, SecretReader, Sessions, SettingsReader,
+    TextGenerator, TextQuestion, instance_references, resolve_instance, unreadable_instance,
 };
 use talia_prims::clock::Clock;
 
@@ -33,6 +33,7 @@ pub(crate) struct Health {
     pub secrets: Want<dyn SecretReader>,
     pub apis: Want<dyn ModelApis>,
     pub models: Want<ClaudeModels>,
+    pub sessions: Want<dyn Sessions>,
 }
 
 impl Health {
@@ -43,6 +44,7 @@ impl Health {
             secrets: app.wants(),
             apis: app.wants(),
             models: app.wants(),
+            sessions: app.wants(),
         }
     }
 }
@@ -156,6 +158,15 @@ impl TextGenerator for Writers {
         }
         let redirected = self.redirected(question).map_err(|error| error.0)?;
         let question = redirected.as_ref().unwrap_or(question);
+        // Not while the instance's program is replaced (`TextGeneration.ts`).
+        let _entered = match self.health.sessions.get() {
+            Some(sessions) => Some(
+                sessions
+                    .enter_instance(&question.selection.instance_id)
+                    .await,
+            ),
+            None => None,
+        };
         let hydrated = self.hydrated(question).await?;
         let question = hydrated.as_ref().unwrap_or(question);
         match self.of(driver(question)) {

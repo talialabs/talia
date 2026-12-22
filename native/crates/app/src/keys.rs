@@ -4,14 +4,27 @@ use rune::{Key, KeyEvent, Tx};
 use talia_native_client::requests::{Decision, Reply};
 
 use crate::app::App;
-use crate::ask;
+use crate::{ask, right_panel};
 
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if ask::key(app, event, tx) {
+    if ask::key(app, event, tx) || right_panel::key(app, event) {
+        return true;
+    }
+    let mods = event.mods;
+    // `chat.new`, wherever the keyboard is.
+    let new = |typed: &str| {
+        typed.eq_ignore_ascii_case("n") && !mods.shift
+            || typed.eq_ignore_ascii_case("o") && mods.shift
+    };
+    if mods.cmd
+        && !mods.alt
+        && matches!(&event.key, Key::Text(typed) if new(typed))
+        && let Some(main) = app.main_mut()
+    {
+        main.new_thread();
         return true;
     }
     // Only while nothing has the keyboard: in the field and on a button they mean something else.
-    let mods = event.mods;
     if tx.focused().is_some() || mods.cmd || mods.alt || mods.shift {
         return false;
     }
