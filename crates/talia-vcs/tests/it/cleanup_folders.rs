@@ -271,42 +271,55 @@ async fn a_turn_does_not_start_in_a_folder_that_goes() -> Result<()> {
     server.sh(&format!("cd repo; git worktree add -q -b a {own}"))?;
     let mut linked = due(&server, &own);
     "a".clone_into(&mut linked.branch);
-    let project = ProjectId::new("project")?;
-
-    for mut request in [linked, mine] {
-        let path = request.path.clone();
-        let (entered, is_in) = tokio::sync::oneshot::channel();
-        let (go, may_go) = tokio::sync::oneshot::channel::<()>();
-        let hold = Arc::new(std::sync::Mutex::new(Some((entered, may_go))));
-        request.kept_since = Arc::new(move || {
-            let held = hold.lock().expect("lock").take();
-            Box::pin(async move {
-                if let Some((entered, may_go)) = held {
-                    entered.send(()).ok();
-                    may_go.await.ok();
-                }
-                None
-            })
-        });
-        let cleanup = Arc::clone(&server.cleanup);
-        let removal = tokio::spawn(async move { cleanup.remove(request).await });
-        is_in.await?;
-
-        let (leases, id, folder) = (Arc::clone(&server.leases), project.clone(), path.clone());
-        let turn = tokio::spawn(async move { leases.start_turn(&id, Some(&folder)).await });
-        // As long as others take, who start in other folders.
-        for other in 0..20 {
-            let other = format!("{}/scratch/other-{other}", server.base);
-            drop(server.leases.start_turn(&project, Some(&other)).await);
-        }
-        assert!(!turn.is_finished(), "{path}");
-        go.send(()).ok();
-        let outcome = removal.await?;
+    for request in [linked, mine] {
+        let folder = request.path.clone();
+        let outcome = while_a_turn_waits(&server, request, &folder).await?;
         assert!(
             matches!(outcome, WorktreeRemoval::Removed { .. }),
             "{outcome:?}"
         );
-        drop(turn.await?);
     }
     Ok(())
+}
+
+/// Removes, and starts a turn in `folder` in the middle of it.
+pub async fn while_a_turn_waits(
+    server: &Server,
+    mut request: UnneededWorktree,
+    folder: &str,
+) -> Result<WorktreeRemoval> {
+    let project = ProjectId::new("project")?;
+    let (entered, is_in) = tokio::sync::oneshot::channel();
+    let (go, may_go) = tokio::sync::oneshot::channel::<()>();
+    let hold = Arc::new(std::sync::Mutex::new(Some((entered, may_go))));
+    request.kept_since = Arc::new(move || {
+        let held = hold.lock().expect("lock").take();
+        Box::pin(async move {
+            if let Some((entered, may_go)) = held {
+                entered.send(()).ok();
+                may_go.await.ok();
+            }
+            None
+        })
+    });
+    let cleanup = Arc::clone(&server.cleanup);
+    let removal = tokio::spawn(async move { cleanup.remove(request).await });
+    is_in.await?;
+
+    let (leases, id, inside) = (
+        Arc::clone(&server.leases),
+        project.clone(),
+        folder.to_owned(),
+    );
+    let turn = tokio::spawn(async move { leases.start_turn(&id, Some(&inside)).await });
+    // As long as others take, who start in other folders.
+    for other in 0..20 {
+        let other = format!("{}/scratch/other-{other}", server.base);
+        drop(server.leases.start_turn(&project, Some(&other)).await);
+    }
+    assert!(!turn.is_finished(), "{folder}");
+    go.send(()).ok();
+    let outcome = removal.await?;
+    drop(turn.await?);
+    Ok(outcome)
 }

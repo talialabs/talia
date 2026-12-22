@@ -13,6 +13,7 @@ use talia_model::ThreadId;
 use talia_store::Query as _;
 
 use crate::cleanup::due;
+use crate::cleanup_folders::while_a_turn_waits;
 use crate::restore::thread_at;
 use crate::task_losses::{PROJECT, REMOVE_ALL, Shop, shop};
 
@@ -299,6 +300,16 @@ async fn who_uses_any_part_of_it_keeps_all_of_it() -> Result<()> {
     let (goes, stays) = split(&shop, server.cleanup.remove(request).await);
     assert!(goes.is_empty() && stays.len() == 2, "{goes:?} {stays:?}");
     assert!(is_there(&shop, "api/late"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_turn_does_not_start_in_a_checkout_that_goes() -> Result<()> {
+    let shop = shop(false, &[]).await?;
+    let api = format!("{}/api", shop.made);
+    let outcome = while_a_turn_waits(&shop.server, of(&shop, false), &api).await?;
+    assert_eq!(split(&shop, outcome).1, Vec::new());
+    assert!(!is_there(&shop, ""));
     Ok(())
 }
 
