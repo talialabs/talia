@@ -6,9 +6,11 @@ use rune_kit::TextArea;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::Access;
 
+use talia_native_client::requests::Reply;
+
 use crate::app::{App, Main, Screen};
-use crate::icons;
 use crate::look::{COLUMN, COLUMN_PAD, Look, TINY, TINY_MEDIUM};
+use crate::{ask, icons};
 
 pub const FIELD: &str = "message";
 
@@ -17,15 +19,11 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
     let is_there = main.thread_id().is_some();
     let field = TextArea::new(&main.draft)
         .label("Message")
-        .placeholder(if main.is_running() {
-            "Add to what it is doing"
-        } else {
-            "Ask anything"
-        })
+        .placeholder(placeholder(main))
         .plain()
         .width(None)
         .auto_grow(1, 10)
-        .disabled(!is_there)
+        .disabled(!is_there || !takes_text(main))
         .on_edit(|app: &mut App| match &mut app.screen {
             Screen::Main(main) => &mut main.draft,
             Screen::Pairing(_) => &mut app.nowhere,
@@ -53,6 +51,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
             .radius(18.0)
             .fill(look.raised)
             .box_shadow(look.raised_shadow)
+            .children(ask::panel(look, main))
             .children(notice)
             .child(
                 row()
@@ -68,7 +67,35 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
     )
 }
 
+/// What the empty field says.
+fn placeholder(main: &Main) -> &'static str {
+    let asked = main.question().zip(main.ask());
+    if let Some(question) = asked.and_then(|(asked, ask)| asked.questions.get(ask.index)) {
+        return match question {
+            question if question.allow_custom_answer == Some(false) => "Choose an option above",
+            question if question.options.is_empty() => "Type your answer",
+            _ => "Type your own answer, or leave this blank to use the selected option",
+        };
+    }
+    let waiting = main
+        .approvals()
+        .find(|one| one.waiting.reply != Reply::Lost);
+    match waiting.map(|one| one.waiting.reply) {
+        Some(Reply::LiveFeedback) => "Send feedback to decline this request",
+        Some(_) => "Send a message to decline and redirect the agent",
+        None if main.is_running() => "Add to what it is doing",
+        None => "Ask anything",
+    }
+}
+
+fn takes_text(main: &Main) -> bool {
+    let asked = main.question().zip(main.ask());
+    let question = asked.and_then(|(asked, ask)| asked.questions.get(ask.index));
+    question.is_none_or(|question| question.allow_custom_answer != Some(false))
+}
+
 fn action(look: &Look, main: &Main) -> El {
+    // While a question is asked, its own buttons answer; the round one still stops the turn.
     let has_text = !main.draft.text.trim().is_empty();
     let connected = matches!(main.view.connection, Connection::Connected { .. });
     if main.is_running() && !has_text {

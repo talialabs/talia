@@ -148,6 +148,20 @@ impl Status {
         if let Some(reason) = self.instance.refused() {
             return Found::without_account(false, "error", reason.to_owned());
         }
+        let locks = match self.instance.prepare().await {
+            Ok(locks) => locks,
+            Err(error) => return Found::without_account(false, "error", error.to_string()),
+        };
+        let mut found = self.ask_codex().await;
+        if !locks.is_empty() && found.status != "error" {
+            found.status = "warning";
+            let message = found.message.into_iter().chain([own_locks(&locks)]);
+            found.message = Some(message.collect::<Vec<_>>().join(" "));
+        }
+        found
+    }
+
+    async fn ask_codex(&self) -> Found {
         let settings = &self.instance.settings;
         // The catalog is the machine's, so no project's settings may join in.
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
@@ -249,15 +263,24 @@ impl Status {
     }
 
     fn signed_out(&self) -> String {
-        if self.instance.settings.home_path.is_empty() {
+        let Some(home) = self.instance.home.effective() else {
             return "Codex CLI is not signed in. Sign in from Codex's provider settings, or run `codex login`.".to_owned();
-        }
-        let home = Value::from(self.instance.home.display().to_string());
+        };
+        let home = Value::from(home.display().to_string());
         format!(
             "Codex CLI is not signed in. Sign in from Codex's provider settings, or run `codex login` with CODEX_HOME set to {}.",
             talia_json::stringify(&home)
         )
     }
+}
+
+/// Upstream would have removed them.
+fn own_locks(locks: &[PathBuf]) -> String {
+    let locks = locks.iter().map(|path| format!("'{}'", path.display()));
+    format!(
+        "This Codex account does not share these locks with the other accounts: {}. Quit the Codex programs that use this account, then remove them. They are replaced by links.",
+        locks.collect::<Vec<_>>().join(", ")
+    )
 }
 
 /// `accountProbeStatus`.

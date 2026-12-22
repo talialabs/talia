@@ -76,6 +76,13 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   server and no plugin but the CLI's own (`…@builtin`). `init` only comes after a
   message. The driver sees an empty configuration directory with a link to the
   transcripts of the run, which are deleted at the end.
+- **Workflows Claude runs itself.** `stop_workflow.rs` answers
+  `orchestration.stopWorkflow` under the thread's lock (`not-running`,
+  `unsupported`, `unavailable`, `stop-failed` after 15 s), and goes on when the
+  client leaves. `workflow_files.rs` answers `orchestration.getWorkflowScript`:
+  it reads only a `.js` file that, with links resolved, lies under `projects` of
+  Claude's configuration directory, and at most 256 KiB of it.
+  `parity/scenarios/24-workflow-files.mjs` and `25-workflow.mjs`.
 - `session/fork.rs`: `forkThread`. The transcript is copied up to the turn that is
   forked (`Transcripts::fork_session`) and the copy is resumed like any other
   session; the CLI's own `--fork-session` is not used. A live CLI of the source
@@ -87,17 +94,39 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
 
 ## What is missing
 
-- Answered with a plain error: snapshots.
-  Elicitations are cancelled.
-- The CLI gets this server's MCP server and the user's (`mcp.rs`). The gateway, the
-  sign-in to a server and the Stop hook for delegated tasks are missing
-  (`talia-mcp.md`).
-- Not there at all: agent feedback and the hook for
-  subagents, compaction of an idle thread and beside a running one
-  (`prepareCompaction`, `applyPreparedCompaction`), the list of wakes Claude
-  scheduled (they do start a turn), Chrome, the text taken out of attachments, the downloaded
-  model manifest and cloud model ids (`withClaudeCodeModelRoutes`), the check
-  for a CLI program that was updated, usage limits.
+Against upstream's `ClaudeAdapter.ts`, both this crate and `talia-claude-events`,
+in the order of how much a person notices it. What each line says about talia
+comes from reading the code; none of it was run.
+
+1. **Scheduled wakeups and `/loop` jobs.** The idle process is ended after two
+   minutes, so "I will check again in 20 minutes" never happens, and the thread
+   does not list what is scheduled. Upstream follows `ScheduleWakeup` results and
+   the Stop hook's cron list, holds the process and shows "Scheduled wakeup" and
+   "Scheduled job (…)" as background work.
+2. **What agents did, from their transcript files.** A workflow's agent shows its
+   prompt and an excerpt of its answer, not its tool calls; a skill that forks
+   shows no work; a subagent can lack its model and effort, and one resumed after
+   a restart its earlier state.
+3. **MCP elicitations** are cancelled: a server that asks the person for
+   something is never shown, and its call fails.
+4. **Documents.** A `docx`, `xlsx`, `pptx`, OpenDocument, `rtf`, `epub` or
+   `ipynb` attachment reaches Claude as the file, not as its text.
+5. **New and cloud models.** No downloaded model manifest and no cloud model ids
+   (`withClaudeCodeModelRoutes`): a model newer than the build is not offered,
+   and Bedrock or Vertex can get an id they do not know.
+6. **Claude in Chrome** is not switched on when the extension is installed.
+7. **Compaction ahead of time** (`prepareCompaction`, `applyPreparedCompaction`,
+   "Before the cache expires"): both are beta settings and do nothing. The
+   default, "When you return", works.
+8. **MCP apps** are not captured: a tool's widget shows as its text.
+9. **Claude's own subagents** are not told to use the app's browser and device
+   tools (no `SubagentStart` hook).
+10. **MCP gateway, sign-in to a server, the Stop hook for delegated tasks**
+    (`talia-mcp.md`).
+11. **Agent feedback:** the setting does nothing for Claude.
+12. A CLI program that was updated is not noticed.
+13. After a refusal moved the thread to another model, the next one is compared
+    with the thread's selection, not with the model that runs.
 
 ## A CLI that is slow to start
 

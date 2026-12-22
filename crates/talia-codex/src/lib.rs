@@ -22,6 +22,9 @@ mod adapter;
 mod approvals;
 mod events;
 mod feature;
+pub mod home;
+#[cfg(test)]
+mod home_tests;
 mod host;
 pub mod limits;
 #[cfg(test)]

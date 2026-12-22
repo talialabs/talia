@@ -32,10 +32,6 @@ fn values() -> Vec<(&'static str, Value)> {
             json!({ "sessions": [], "serverEpoch": NO_EPOCH, "revision": 0 }),
         ),
         (
-            "issueTrackers.list",
-            json!({ "trackers": [], "accounts": [], "bindings": {}, "accountBindings": {} }),
-        ),
-        (
             "mcpGateway.servers",
             json!({ "enabled": false, "servers": [] }),
         ),
@@ -63,7 +59,7 @@ fn values() -> Vec<(&'static str, Value)> {
 }
 
 /// What each stream says before it falls silent.
-fn streams() -> [(&'static str, Value); 4] {
+fn streams() -> [(&'static str, Value); 3] {
     [
         (
             "orchestration.subscribeShell",
@@ -86,7 +82,6 @@ fn streams() -> [(&'static str, Value); 4] {
             }]),
         ),
         ("subscribeProjectClones", json!([[]])),
-        ("orchestration.subscribePromptSuggestion", json!([null])),
     ]
 }
 

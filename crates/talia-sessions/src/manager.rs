@@ -24,7 +24,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use futures_util::future::join_all;
 use indexmap::{IndexMap, IndexSet};
-use talia_app::{Need, Want};
+use talia_app::{Need, Streaming, Want};
 use talia_kernel::*;
 use talia_model::*;
 use talia_provider::*;
@@ -36,6 +36,7 @@ use crate::idle::{IdleThread, Timer};
 use crate::pump;
 use crate::released::Released;
 use crate::subscribers::{Ending, Subscribers};
+use crate::suggestions::{Subscribe, Suggestions};
 
 /// An agent that does not close in time is left closing in the background.
 const CLOSE_TIMEOUT: Duration = Duration::from_secs(30);
@@ -150,6 +151,7 @@ pub(crate) struct Inner {
     work: TaskTracker,
     /// Retries that end with the server.
     finished: CancellationToken,
+    pub suggestions: Suggestions,
 }
 
 fn includes(own: &OwnTurns, (thread, ordinal): &TurnKey) -> bool {
@@ -779,7 +781,16 @@ impl SessionManager {
             stopping: CancellationToken::new(),
             work: TaskTracker::new(),
             finished: CancellationToken::new(),
+            suggestions: Suggestions::default(),
         }))
+    }
+
+    /// `orchestration.subscribePromptSuggestion`.
+    pub fn prompt_suggestions(&self) -> impl Streaming + use<> {
+        Subscribe {
+            suggestions: self.0.suggestions.clone(),
+            reads: self.0.deps.reads.clone(),
+        }
     }
 
     /// From now on nothing an agent reports is stored or passed on. For the
@@ -814,7 +825,12 @@ impl SessionManager {
             let _attaching = inner.attach_locks.lock(key).await;
             if inner.is_current(&live) {
                 let unload = live.runtime.unload_thread(handoff, true);
-                inner.in_time(unload).await.map_err(release_failed)?;
+                if let Err(error) = inner.in_time(unload).await {
+                    // The agent may have dropped it all the same, so the next
+                    // turn here loads it again. Upstream would not.
+                    inner.forget_loaded(&live, thread_id);
+                    return Err(release_failed(error));
+                }
             }
         }
         let left = inner.entry(&live, |entry| {

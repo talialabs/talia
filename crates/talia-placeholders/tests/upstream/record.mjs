@@ -18,7 +18,6 @@ const calls = {
   "server.getSettings": {},
   "preview.reportProfiles": { profiles: [], defaultProfileId: "default", recordingFrameRate: 30 },
   "preview.list": { threadId: "thread:none" },
-  "issueTrackers.list": {},
   "mcpGateway.servers": {},
   "orchestration.getArchivedShellSnapshot": {},
   "orchestration.getOlderSettledThreads": {
@@ -34,7 +33,6 @@ const streams = {
   "orchestration.subscribeShell": { requestCompletionMarker: true },
   subscribeAuthAccess: {},
   subscribeProjectClones: {},
-  "orchestration.subscribePromptSuggestion": { threadId: "thread:none" },
 };
 // The answer depends on the agent asked about.
 const agents = ["claudeAgent", "codex", "antigravity"];

@@ -21,6 +21,12 @@
 //                  in this prompt or its transcript, and its config folder
 //   PARITY COMPACT  compact the conversation before it answers; with `PARITY
 //                  REFUSED` as well, try to and fail
+//   PARITY AGENT   have a subagent of its own look around first
+//   PARITY WORKFLOW  run a workflow of its own in the background, two agents,
+//                  which goes on after the turn until it is told to stop; with
+//                  `PARITY HOLD` the turn too goes on until then
+//   PARITY SUGGEST <text>  after the turn, predict that <text> is said next,
+//                  if it was started to predict
 //   /compact       compact the conversation, as Claude Code's own command does
 //   anything else  answer in two paragraphs
 //
@@ -85,6 +91,9 @@ const session = flag("--session-id") ?? flag("--resume") ?? randomUUID();
 let model = flag("--model") ?? "claude-sonnet-4-6";
 let permissionMode = flag("--permission-mode") ?? "default";
 let stopHooks = [];
+/** Whether the client asked for predictions, and the one for the turn that runs. */
+let suggests = false;
+let suggestion;
 let initialized = false;
 let held;
 let deaf = false;
@@ -173,7 +182,10 @@ const toolResult = (toolUseId, content, isError) => {
 };
 
 /** One assistant message with one block, streamed and then whole. */
-async function say(block, deltas, stopReason) {
+async function say(block, deltas, stopReason, apart = false) {
+  // With `apart`, a server reads each line on its own, so what it stores twice
+  // for one item never reaches a client as one.
+  const gap = () => (apart ? delay(500) : undefined);
   const id = nextId("msg");
   const empty = block.type === "text" ? { type: "text", text: "" } : { ...block, input: {} };
   stream({
@@ -181,8 +193,11 @@ async function say(block, deltas, stopReason) {
     message: { model, id, type: "message", role: "assistant", content: [], stop_reason: null, stop_sequence: null, usage },
   });
   stream({ type: "content_block_start", index: 0, content_block: empty });
+  await gap();
   for (const delta of deltas) stream({ type: "content_block_delta", index: 0, delta });
+  await gap();
   assistant(id, [block]);
+  await gap();
   stream({ type: "content_block_stop", index: 0 });
   stream({ type: "message_delta", delta: { stop_reason: stopReason, stop_sequence: null }, usage });
   stream({ type: "message_stop" });
@@ -232,6 +247,10 @@ async function finish(result, { interrupted = false, own = {} } = {}) {
     ...own,
   });
   system("session_state_changed", { state: "idle" });
+  if (suggests && suggestion && !interrupted) {
+    await beat();
+    envelope({ type: "prompt_suggestion", suggestion });
+  }
 }
 
 /** One request to the server's own MCP server; the answer is JSON or one event of a stream. */
@@ -313,6 +332,7 @@ async function turn(prompt) {
     rmSync(gate, { force: true });
   }
   remember("user", { role: "user", content: prompt });
+  suggestion = /PARITY SUGGEST ([^\n]+)/.exec(prompt)?.[1];
   // The server is still recording that it sent the prompt.
   await beat();
   system("session_state_changed", { state: "running" });
@@ -338,7 +358,7 @@ async function turn(prompt) {
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(said);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(said);
   const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(said);
-  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT)\b/.exec(said)?.[1];
+  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|WORKFLOW|AGENT)\b/.exec(said)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -365,6 +385,10 @@ async function turn(prompt) {
     const reply = !failed ? "The task is with another thread." : "The task was not taken.";
     await text(reply);
     await finish(reply);
+  } else if (word === "AGENT") {
+    await runAgent();
+  } else if (word === "WORKFLOW") {
+    await runWorkflow(/PARITY HOLD\b/.test(prompt));
   } else if (word === "RECALL") {
     const folder = basename(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"));
     const words = recalled(prompt).join(" and ") || "nothing";
@@ -458,6 +482,105 @@ async function turn(prompt) {
   }
 }
 
+/** A subagent the CLI runs itself: its lines name the call that started it. */
+async function runAgent() {
+  const id = nextId("toolu");
+  const task = nextId("task");
+  const input = { description: "Look around", prompt: "Look at the files", subagent_type: "Explore" };
+  await say({ type: "tool_use", id, name: "Agent", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
+  system("task_started", { task_id: task, tool_use_id: id, description: input.description, task_type: "local_agent", subagent_type: input.subagent_type, prompt: input.prompt });
+  await beat();
+  const found = "There is one file, a README.";
+  const message = { model, id: nextId("msg"), type: "message", role: "assistant", content: [{ type: "text", text: found }], stop_reason: "end_turn", stop_sequence: null, usage };
+  envelope({ type: "assistant", message, parent_tool_use_id: id });
+  await beat();
+  system("task_notification", { task_id: task, tool_use_id: id, status: "completed", output_file: "", summary: input.description });
+  const result = { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text: found }] }] };
+  remember("user", result);
+  envelope({ type: "user", message: result, parent_tool_use_id: null, tool_use_result: { status: "completed", prompt: input.prompt, agentId: task, agentType: input.subagent_type, content: [{ type: "text", text: found }] } });
+  await beat();
+  const reply = "The agent found one file.";
+  await text(reply);
+  await finish(reply);
+}
+
+// Turns run one after another.
+let turns = Promise.resolve();
+
+/** The workflow this process runs, until it is stopped. */
+let workflow;
+const workflowUsage = { total_tokens: 500, tool_uses: 1, duration_ms: 20 };
+const member = (index, state, more = {}) => ({
+  type: "workflow_agent",
+  index,
+  label: ["read the sources", "read the tests"][index],
+  state,
+  phaseIndex: 0,
+  phaseTitle: "Read",
+  queuedAt: Date.now(),
+  ...more,
+});
+function workflowSnapshot(members) {
+  const progress = [{ type: "workflow_phase", index: 0, title: "Read" }, ...members];
+  const fields = { task_id: workflow.task, tool_use_id: workflow.id, description: "Read", usage: workflowUsage };
+  system("task_progress", { ...fields, workflow_progress: progress });
+}
+
+async function runWorkflow(holding) {
+  const id = nextId("toolu");
+  const task = nextId("task");
+  const dir = join(transcripts, session, "workflows");
+  mkdirSync(dir, { recursive: true });
+  const scriptPath = join(dir, "parity-review.js");
+  const script = "export const meta = { name: 'parity-review' };\n";
+  writeFileSync(scriptPath, script);
+  const input = { script };
+  await say({ type: "tool_use", id, name: "Workflow", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use", true);
+  workflow = { id, task, holding };
+  const description = "Review the project";
+  system("task_started", { task_id: task, tool_use_id: id, description, task_type: "local_workflow", workflow_name: "parity-review", prompt: script });
+  const message = { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: "Workflow launched in background." }] };
+  remember("user", message);
+  envelope({
+    type: "user",
+    message,
+    parent_tool_use_id: null,
+    tool_use_result: { status: "async_launched", taskType: "local_workflow", taskId: task, runId: "wf_parity", transcriptDir: dir, scriptPath, workflowName: "parity-review" },
+  });
+  system("background_tasks_changed", { tasks: [{ task_id: task, task_type: "local_workflow", description }] });
+  await beat();
+  workflow.started = Date.now();
+  workflowSnapshot([member(0, "start", { startedAt: workflow.started, model: "claude-haiku-4-5" }), member(1, "queued")]);
+  await beat();
+  const reply = "The review runs in the background.";
+  await text(reply);
+  if (!holding) await finish(reply);
+}
+
+/** Ends the workflow as a Stop does, and takes up the news in a turn of its own. */
+async function stopWorkflow() {
+  const { id, task, started, holding } = workflow;
+  const ended = { startedAt: started, lastProgressAt: Date.now(), endedWithRun: "stopped" };
+  workflowSnapshot([member(0, "error", ended), member(1, "error", { lastProgressAt: Date.now(), endedWithRun: "stopped" })]);
+  await beat();
+  system("background_tasks_changed", { tasks: [] });
+  await beat();
+  system("task_notification", { task_id: task, tool_use_id: id, status: "stopped", output_file: "", summary: "Review the project", usage: workflowUsage });
+  workflow = undefined;
+  const reply = "The review was stopped.";
+  if (holding) {
+    await beat();
+    await text(reply);
+    await finish(reply);
+    return;
+  }
+  // Long enough for the server to have opened the turn that takes it up.
+  await delay(1500);
+  system("session_state_changed", { state: "running" });
+  await text(reply);
+  await finish(reply, { own: { origin: { kind: "task-notification" } } });
+}
+
 /** What `startClaude` of a scenario wants of the next start. */
 const start = () => {
   const file = `${process.env.PARITY_CLAUDE_LOG}.start`;
@@ -475,6 +598,7 @@ async function control(frame) {
   let response = {};
   if (subtype === "initialize") {
     stopHooks = (frame.request.hooks?.Stop ?? []).flatMap((matcher) => matcher.hookCallbackIds ?? []);
+    suggests = frame.request.promptSuggestions === true;
     response = {
       commands: [],
       agents: [],
@@ -504,6 +628,9 @@ async function control(frame) {
   }
   log({ control: subtype });
   send({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response } });
+  if (subtype === "stop_task" && workflow?.task === frame.request.task_id) {
+    turns = turns.then(stopWorkflow).catch((error) => log({ error: String(error?.stack ?? error) }));
+  }
   if (subtype === "interrupt" && held) {
     held = false;
     envelope({
@@ -516,7 +643,6 @@ async function control(frame) {
 }
 
 // Turns run one after another; control traffic is answered at any time.
-let turns = Promise.resolve();
 for await (const line of createInterface({ input: process.stdin })) {
   const frame = JSON.parse(line);
   if (deaf) continue;
