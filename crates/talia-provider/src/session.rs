@@ -263,6 +263,12 @@ pub trait AdapterCatalog: Send + Sync {
     /// `None` when no such instance is configured.
     async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>>;
     async fn list(&self) -> Vec<ProviderInstanceId>;
+    /// The instance's settings entry, secrets filled in, for telling later
+    /// whether a process was started with others. `None` when no such
+    /// instance is configured, or the registry has no settings.
+    async fn instance_settings(&self, _instance: &ProviderInstanceId) -> Option<serde_json::Value> {
+        None
+    }
     /// What a provider switch asks about an instance (`getMetadata`). `None`
     /// when no such instance is configured. The default is upstream's for a
     /// registry without instance settings.
