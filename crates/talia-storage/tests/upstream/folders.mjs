@@ -31,11 +31,15 @@ import * as ProviderSessionManager from "./src/orchestration-v2/ProviderSessionM
 import * as ThreadCommandExecutor from "./src/orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadManagement from "./src/orchestration-v2/ThreadManagementService.ts";
 import * as Sqlite from "./src/persistence/Sqlite.ts";
+import * as ManagedPolicy from "./src/policy/ManagedPolicy.ts";
 import { ServerActivation } from "./src/serverActivation.ts";
 import * as Settings from "./src/serverSettings.ts";
 import * as StorageCleanup from "./src/storageCleanup.ts";
 import * as TerminalManager from "./src/terminal/Manager.ts";
 import * as GitVcsDriver from "./src/vcs/GitVcsDriver.ts";
+import * as VcsProcess from "./src/vcs/VcsProcess.ts";
+import * as LayoutCommandApprovals from "./src/workspace/LayoutCommandApprovals.ts";
+import * as TaskFolderStore from "./src/workspace/TaskFolderStore.ts";
 import * as TaskFolders from "./src/workspace/TaskFolders.ts";
 
 const out = process.argv[2];
@@ -97,6 +101,183 @@ const CUSTOM = [
   }),
 ];
 
+/** On a branch with `commits` of its own: `a` writes the file a. `land` runs in another clone. */
+const branch = (id, { commits = [], land, more, from = "main", ...further } = {}) => ({
+  id, path: `$BASE/worktrees/repo/${id}`, days: 9, branch: id, settled: 2, ...further,
+  setup: [
+    `git -C repo worktree add -q -b ${id} $BASE/worktrees/repo/${id} ${from}`,
+    `cd $BASE/worktrees/repo/${id}`,
+    ...commits.map((name) => `echo ${id} > ${id}-${name}; git add .; git commit -q -m ${name}`),
+    ...(land ? [`cd $ROOT/other; git fetch -q local; git checkout -q main; ${land}; git push -q origin main`] : []),
+    ...(more ? [`cd $BASE/worktrees/repo/${id}`, more] : []),
+  ].join("\n"),
+});
+const merged = (further = {}) => ({ state: "merged", baseRef: "main", ...further });
+const ORIGIN = `
+  git init -q --bare origin.git; git -C repo remote add origin $ROOT/origin.git
+  git -C repo push -q -u origin main; git -C repo remote set-head origin main
+  git clone -q origin.git other; git -C other remote add local $ROOT/repo`;
+const child = (parent, further = {}) => ({ parent, settled: undefined, ...further });
+const COMMITS = [
+  branch("nothing"),
+  branch("nothing-yet", { settled: undefined }),
+  branch("own", { commits: ["one"] }),
+  branch("landed-by-merge", { commits: ["one"], land: "git merge -q --no-ff -m merge local/landed-by-merge" }),
+  branch("rebased", { commits: ["one", "two"], land: "git cherry-pick -x local/main..local/rebased > /dev/null" }),
+  branch("rebased-in-part", { commits: ["one", "two"], land: "git cherry-pick -x local/rebased-in-part > /dev/null" }),
+  branch("rebased-and-changed", {
+    commits: ["one"], land: "git cherry-pick -x local/rebased-and-changed > /dev/null", more: "echo new > new",
+  }),
+  branch("with-a-merge", {
+    commits: ["one"], land: "git cherry-pick -x local/with-a-merge > /dev/null",
+    more: "git merge -q --no-ff -m merge own",
+  }),
+  branch("empty-commit", { more: "git commit -q --allow-empty -m nothing" }),
+  branch("squashed", {
+    commits: ["one", "two"], land: "git merge -q --squash local/squashed > /dev/null; git commit -q -m squash",
+  }),
+  branch("squashed-pr", {
+    commits: ["one", "two"], land: "git merge -q --squash local/squashed-pr > /dev/null; git commit -q -m squash",
+    pr: merged(),
+  }),
+  branch("pr-open", { commits: ["one"], pr: merged({ state: "open" }) }),
+  branch("pr-closed", { commits: ["one"], pr: merged({ state: "closed" }) }),
+  branch("pr-other-base", { commits: ["one"], pr: merged({ baseRef: "release" }) }),
+  branch("pr-earlier", { commits: ["one", "two"], pr: merged({ head: "pr-earlier~1" }) }),
+  branch("pr-earlier-landed", {
+    commits: ["one", "two"], land: "git cherry-pick -x local/main..local/pr-earlier-landed > /dev/null",
+    pr: merged({ head: "pr-earlier-landed~1" }), settled: undefined,
+  }),
+  // Its subagents' commits are in its pull request.
+  branch("parent", { commits: ["one"], pr: merged(), more: "git branch first; echo x > x; git add .; git commit -q -m x" }),
+  branch("child-in-pr", child("parent", { from: "first" })),
+  branch("child-beside-pr", child("parent", { from: "first", commits: ["one"] })),
+  branch("child-on-default", child("parent")),
+  branch("child-with-own", child("parent", { commits: ["one"] })),
+  branch("child-of-child", child("child-in-pr", { from: "first" })),
+  branch("fork-in-pr", { parent: "parent", relation: "fork", from: "first", settled: 2 }),
+  branch("busy-parent", { settled: undefined, pr: merged() }),
+  branch("child-of-busy", child("busy-parent")),
+  branch("wrong-base-parent", { commits: ["one"], pr: merged({ baseRef: "release" }) }),
+  branch("child-of-wrong-base", child("wrong-base-parent", { from: "wrong-base-parent" })),
+];
+const COMMIT_RULES = { worktreeAfterDays: null, worktreeOnDelete: false };
+const FEW = COMMITS.filter((it) => ["nothing", "own", "squashed-pr", "child-on-default", "parent", "child-in-pr"].includes(it.id))
+  .map((it) => ({ ...it, setup: it.setup.replace(/\ncd \$ROOT\/other.*/g, "") }));
+
+/** A worktree with the submodule `sub`, or one named so, and what was done there then. */
+const submodule = (id, more = "", further = {}) => branch(id, {
+  settled: undefined, ...further,
+  more: `git submodule --quiet add $ROOT/${further.from_library ?? "library"} ${further.sub ?? "sub"}; git commit -q -m sub\n${more}`,
+});
+// Of no other thread: the same commit made twice in one second is one that was pushed.
+const COMMIT = "pwd > b; git add .; git commit -q -m own";
+const LIBRARIES = `
+  git config --global protocol.file.allow always
+  for it in library inner; do
+    git init -q --bare $it; git clone -q $it $it-source 2>/dev/null
+    (cd $it-source; echo ignored > .gitignore; echo l > l; git add .; git commit -q -m one; git push -q origin main)
+  done
+  git clone -q --bare library outer; git clone -q outer outer-source
+  (cd outer-source; git submodule --quiet add $ROOT/inner in; git commit -q -m in; git push -q origin main)
+  git -C repo checkout -q -b with-sub; git -C repo submodule --quiet add $ROOT/library sub
+  git -C repo commit -q -m sub; git -C repo checkout -q main; rm -rf repo/sub repo/.git/modules`;
+const SUBMODULES = [
+  submodule("clean"),
+  submodule("deleted", "", { deleted: true }),
+  submodule("deep-name", "", { sub: "vendor/lib/sub" }),
+  submodule("deep-name-commit", `cd vendor/lib/sub; ${COMMIT}; git reset -q --hard HEAD~1`, { sub: "vendor/lib/sub" }),
+  submodule("own-commit", `cd sub; ${COMMIT}; cd ..; git commit -q -a -m moved`),
+  submodule("own-commit-not-in-parent", `cd sub; ${COMMIT}`),
+  submodule("pushed", `cd sub; ${COMMIT}; git push -q origin HEAD:refs/heads/pushed; cd ..; git commit -q -a -m moved`),
+  submodule("branch-only", `cd sub; git checkout -q -b mine; ${COMMIT}; git checkout -q main`),
+  submodule("only-in-reflog", `cd sub; ${COMMIT}; git reset -q --hard HEAD~1`),
+  submodule("stash", "cd sub; echo new > l; git stash -q"),
+  submodule("tag", `cd sub; ${COMMIT}; git tag mine; git reset -q --hard HEAD~1; git reflog expire --expire=now --all`),
+  submodule("checkpoint", `cd sub; ${COMMIT}; git update-ref refs/t3/x HEAD; git reset -q --hard HEAD~1; git reflog expire --expire=now --all`),
+  submodule("checkpoint-deleted", `cd sub; ${COMMIT}; git update-ref refs/t3/x HEAD; git reset -q --hard HEAD~1; git reflog expire --expire=now --all`, { deleted: true }),
+  submodule("checkpoint-pushed", "cd sub; git update-ref refs/t3/x $(git commit-tree -p HEAD -m snapshot HEAD^{tree})"),
+  submodule("changed", "echo new > sub/l"),
+  submodule("staged", "echo new > sub/l; git -C sub add l"),
+  submodule("new-file", "echo new > sub/new"),
+  submodule("ignored-file", "echo new > sub/ignored"),
+  submodule("dependencies", "echo node_modules > sub/.git-ignore; mv sub/.git-ignore $(git -C sub rev-parse --absolute-git-dir)/info/exclude; mkdir sub/node_modules; echo x > sub/node_modules/x"),
+  submodule("unchecked", "git -C sub update-index --assume-unchanged l; echo new > sub/l"),
+  submodule("half-done", "cd sub; touch $(git rev-parse --absolute-git-dir)/MERGE_HEAD; git rev-parse HEAD > $(git rev-parse --absolute-git-dir)/MERGE_HEAD"),
+  submodule("with-worktree", "git -C sub worktree add -q -b beside $ROOT/beside"),
+  submodule("deinit", "git submodule --quiet deinit sub"),
+  submodule("deinit-commit", `(cd sub; ${COMMIT}; git reset -q --hard HEAD~1); git submodule --quiet deinit sub`),
+  submodule("deinit-file", "git submodule --quiet deinit sub; mkdir -p sub; echo new > sub/new"),
+  submodule("deinit-half-done", "echo x > $(git -C sub rev-parse --absolute-git-dir)/MERGE_HEAD; git submodule --quiet deinit sub"),
+  submodule("by-link", "mv deep $ROOT/deep-of-by-link; ln -s $ROOT/deep-of-by-link deep", { sub: "deep/sub" }),
+  submodule("removed", "git rm -q sub; git commit -q -m gone"),
+  submodule("removed-commit", `(cd sub; ${COMMIT}; git reset -q --hard HEAD~1); git rm -q sub; git commit -q -m gone`),
+  submodule("inside", "git submodule --quiet update --init --recursive", { from_library: "outer" }),
+  submodule("inside-not-filled", "", { from_library: "outer" }),
+  submodule("inside-commit", `git submodule --quiet update --init --recursive; cd sub/in; ${COMMIT}; git reset -q --hard origin/main`, { from_library: "outer" }),
+  submodule("inside-file", "git submodule --quiet update --init --recursive; echo new > sub/in/new", { from_library: "outer" }),
+  submodule("no-remote", "git -C sub remote remove origin"),
+  submodule("broken", "echo broken > $(git -C sub rev-parse --absolute-git-dir)/HEAD"),
+  // A clone that nobody declared as a submodule.
+  branch("undeclared", { settled: undefined, more: "git clone -q $ROOT/library sub; git add sub 2>/dev/null; git commit -q -m sub" }),
+  // Its repository is in the folder itself.
+  branch("embedded", { settled: undefined, more: "git clone -q $ROOT/library sub; git submodule --quiet add $ROOT/library sub; git commit -q -m sub" }),
+  branch("embedded-commit", { settled: undefined, more: `git clone -q $ROOT/library sub; git submodule --quiet add $ROOT/library sub; git commit -q -m sub; cd sub; ${COMMIT}; git reset -q --hard HEAD~1` }),
+  // Of a worktree whose submodules were never filled.
+  branch("never-filled", { settled: undefined, from: "with-sub" }),
+  branch("never-filled-gone", { settled: undefined, from: "with-sub", more: "rmdir sub" }),
+  branch("never-filled-file", { settled: undefined, from: "with-sub", more: "echo new > sub/new" }),
+  branch("never-filled-link", { settled: undefined, from: "with-sub", more: "rmdir sub; ln -s $ROOT/library-source sub" }),
+];
+
+/**
+ * The folder of a task in the project and in `repo/api` inside it, on one branch;
+ * `more` is done in it. With `plain` the project's part is a folder with a link.
+ */
+const task = (id, more = "", { plain = false, ...further } = {}) => {
+  const root = `$BASE/worktrees/repo/${id}`;
+  return {
+    id, path: root, days: 9, branch: id, task: { plain }, ...further,
+    setup: [
+      plain ? `mkdir -p ${root}; ln -s $ROOT/repo/a ${root}/a` : `git -C repo worktree add -q -b ${id} ${root}`,
+      `git -C repo/api worktree add -q -b ${id} ${root}/api`,
+      `cd ${root}`,
+      more || ":",
+    ].join("\n"),
+  };
+};
+const API = "git init -q repo/api; (cd repo/api; echo out > .gitignore; echo b > b; git add .; git commit -q -m one)";
+const OWN = "pwd > own; git add own; git commit -q -m own";
+const TASKS = [
+  task("clean"), task("gone-clean", "", { deleted: true }),
+  task("plain", "", { plain: true }), task("gone-plain", "", { plain: true, deleted: true }),
+  task("new-in-api", "echo 1 > api/new"), task("gone-new-in-api", "echo 1 > api/new", { deleted: true }),
+  task("new-in-project", "echo 1 > new"), task("gone-new-in-project", "echo 1 > new", { deleted: true }),
+  task("changed-in-api", "echo 1 > api/b"), task("changed-in-project", "echo 1 > a"),
+  task("staged-in-api", "echo 1 > api/b; git -C api add b"),
+  task("ignored-in-api", "echo 1 > api/out"),
+  task("modules-in-api", "echo node_modules >> $ROOT/repo/api/.git/info/exclude; mkdir api/node_modules; echo 1 > api/node_modules/a"),
+  task("commit-in-api", `cd api; ${OWN}`), task("commit-in-project", OWN),
+  task("detached-api", "git -C api checkout -q --detach"), task("switched-api", "git -C api checkout -q -b switched-api-2"),
+  task("switched-project", "git checkout -q -b switched-project-2"),
+  task("locked-api", "git -C $ROOT/repo/api worktree lock $PWD/api"),
+  task("cloned-in-api", "git clone -q api api/clone"),
+  task("half-done-api", "touch $(git -C api rev-parse --git-dir)/MERGE_HEAD"),
+  task("without-api", "git -C $ROOT/repo/api worktree remove $PWD/api"),
+  task("without-project", "mv api ../kept-api; rm -rf ./*  .git; mv ../kept-api api"),
+  task("plain-file", "echo 1 > notes", { plain: true }), task("plain-new-in-api", "echo 1 > api/new", { plain: true }),
+  task("gone-plain-file", "echo 1 > notes", { plain: true, deleted: true }),
+  task("used-lately", "", { days: 1 }),
+];
+const TASK_COMMITS = [
+  task("nothing"), task("plain-nothing", "", { plain: true }),
+  task("api-own", `cd api; ${OWN}`), task("project-own", OWN),
+  task("api-merged", `cd api; ${OWN}; git -C $ROOT/repo/api merge -q api-merged`),
+  task("project-merged", `${OWN}; git -C $ROOT/repo merge -q project-merged`),
+  task("api-pushed", `cd api; ${OWN}; git push -q $ROOT/api.git api-pushed; git fetch -q origin`),
+  task("new-in-api-too", "echo 1 > api/new"), task("gone-nothing", "", { deleted: true }),
+].map((it) => ({ ...it, settled: 2 }));
+
 const GROUPS = [
   { name: "folders without a project, any local file keeps", rules: { worktreeKeepWhen: "any-local-files" }, threads: FOLDERS },
   { name: "folders without a project, tracked changes keep", rules: { worktreeKeepWhen: "tracked-changes" }, threads: FOLDERS },
@@ -109,6 +290,29 @@ const GROUPS = [
     name: "folders for worktrees that the settings name",
     settings: { worktreesDirectory: "~/now", previousWorktreesDirectories: ["~/before"] },
     threads: CUSTOM,
+  },
+  { name: "commits, both rules", rules: { ...COMMIT_RULES, worktreeOnMerge: true, worktreeUnchanged: true }, setup: ORIGIN, threads: COMMITS },
+  { name: "commits, merged", rules: { ...COMMIT_RULES, worktreeOnMerge: true }, setup: ORIGIN, threads: COMMITS },
+  { name: "commits, unchanged", rules: { ...COMMIT_RULES, worktreeUnchanged: true }, setup: ORIGIN, threads: COMMITS },
+  { name: "commits, without a remote", rules: { ...COMMIT_RULES, worktreeOnMerge: true, worktreeUnchanged: true }, threads: FEW },
+  { name: "commits, without a remote, merged", rules: { ...COMMIT_RULES, worktreeOnMerge: true }, threads: FEW },
+  {
+    name: "commits, without the remote's HEAD", rules: { ...COMMIT_RULES, worktreeOnMerge: true, worktreeUnchanged: true },
+    setup: `${ORIGIN}\ngit -C repo remote set-head origin --delete`, threads: COMMITS,
+  },
+  {
+    name: "commits, with a remote that is gone", rules: { ...COMMIT_RULES, worktreeOnMerge: true, worktreeUnchanged: true },
+    setup: ORIGIN, threads: FEW, late: "rm -rf origin.git",
+  },
+  { name: "submodules, any local file keeps", rules: { worktreeKeepWhen: "any-local-files" }, setup: LIBRARIES, threads: SUBMODULES },
+  { name: "submodules, uncommitted changes keep", rules: { worktreeKeepWhen: "uncommitted-changes" }, setup: LIBRARIES, threads: SUBMODULES },
+  { name: "submodules, tracked changes keep", rules: { worktreeKeepWhen: "tracked-changes" }, setup: LIBRARIES, threads: SUBMODULES },
+  { name: "tasks, any local file keeps", rules: { worktreeKeepWhen: "any-local-files" }, setup: API, threads: TASKS },
+  { name: "tasks, uncommitted changes keep", rules: { worktreeKeepWhen: "uncommitted-changes" }, setup: API, threads: TASKS },
+  { name: "tasks, tracked changes keep", rules: { worktreeKeepWhen: "tracked-changes" }, setup: API, threads: TASKS },
+  {
+    name: "tasks, rules about commits", rules: { ...COMMIT_RULES, worktreeUnchanged: true, worktreeOnMerge: true },
+    setup: `${API}; git init -q --bare api.git; git -C repo/api remote add origin $ROOT/api.git`, threads: TASK_COMMITS,
   },
 ];
 
@@ -123,7 +327,19 @@ const run = (group) => {
   process.env.HOME = home;
   sh(`printf '[user]\n\tname = a\n\temail = a@localhost\n[init]\n\tdefaultBranch = main\n' > $HOME/.gitconfig
       git init -q repo; cd repo; echo a > a; git add .; git commit -q -m one`);
+  if (group.setup) sh(group.setup);
   for (const thread of group.threads) sh(thread.setup);
+  if (group.late) sh(group.late);
+  const commit = (name) =>
+    execFileSync("git", ["-C", join(root, "repo"), "rev-parse", name], { encoding: "utf8" }).trim();
+  const pullRequest = (name) => {
+    const { pr, id } = group.threads.find((thread) => thread.branch === name) ?? {};
+    if (!pr) return null;
+    return {
+      number: 1, url: `https://example.test/pull/${id}`, title: id, state: pr.state, baseRef: pr.baseRef,
+      headRef: name, headSha: commit(pr.head ?? name),
+    };
+  };
 
   const settings = {
     ...DEFAULT_SERVER_SETTINGS,
@@ -135,11 +351,16 @@ const run = (group) => {
   };
   const now = Date.now();
   const at = (days) => new Date(now - days * DAY).toISOString();
+  const rootOf = (thread) =>
+    thread.parent ? rootOf(group.threads.find((it) => it.id === thread.parent)) : thread.id;
   const payload = (thread) => ({
     id: thread.id, projectId: "repo", title: thread.id, providerInstanceId: "codex",
     modelSelection: { instanceId: "codex", model: "gpt-5.4" }, runtimeMode: "full-access",
     interactionMode: "default", worktreePath: real(thread.path), activeProviderThreadId: null,
-    lineage: { rootThreadId: thread.id, parentThreadId: null, relationshipToParent: null },
+    lineage: {
+      rootThreadId: rootOf(thread), parentThreadId: thread.parent ?? null,
+      relationshipToParent: thread.parent ? (thread.relation ?? "subagent") : null,
+    },
     forkedFrom: null, createdBy: "user", creationSource: "web", branch: thread.branch,
     linkedPullRequest: null, createdAt: at(thread.days), updatedAt: at(thread.days),
     archivedAt: thread.archived ? at(thread.days) : null,
@@ -192,6 +413,16 @@ const run = (group) => {
         updated_at: own.updatedAt, archived_at: own.archivedAt, deleted_at: own.deletedAt,
         payload_json: JSON.stringify(own),
       });
+      if (thread.task) {
+        yield* insert("task_folders", {
+          root: own.worktreePath, real_root: own.worktreePath, project_id: "repo", project_root: project.workspaceRoot,
+          anchor: project.workspaceRoot, project_path: own.worktreePath, project_is_worktree: Number(!thread.task.plain),
+          repositories_json: JSON.stringify([
+            { repositoryPath: join(root, "repo/api"), worktreePath: join(own.worktreePath, "api"), name: "api" },
+          ]),
+          created_at: at(99),
+        });
+      }
       if (thread.schedule !== undefined) {
         yield* insert("scheduled_tasks", {
           task_id: thread.id, thread_id: thread.id, project_id: "repo", enabled: Number(thread.schedule),
@@ -199,15 +430,27 @@ const run = (group) => {
       }
     }
     const threadCommands = yield* ThreadCommandExecutor.make;
+    const driver = yield* GitVcsDriver.GitVcsDriver;
+    const settingsService = {
+      getSettings: Effect.succeed(settings),
+      subscribeChanges: Effect.succeed(Stream.empty),
+    };
+    const projectStore = {
+      list: () => Effect.succeed([project]),
+      listShells: () => Effect.succeed([project]),
+    };
+    // Its own code, over the same database and git.
+    const taskFolders = yield* Layer.build(TaskFolders.layer.pipe(
+      Layer.provide(Layer.mergeAll(TaskFolderStore.layer, LayoutCommandApprovals.layer, VcsProcess.layer, ManagedPolicy.layerTest())),
+    )).pipe(
+      give(Settings.ServerSettingsService, settingsService),
+      give(ProjectStore.ProjectStoreV2, projectStore),
+      give(ProjectionStore.ProjectionStoreV2, {}),
+      give(GitWorkflowService.GitWorkflowService, driver),
+    );
     const context = yield* Layer.build(StorageCleanup.layer).pipe(
-      give(Settings.ServerSettingsService, {
-        getSettings: Effect.succeed(settings),
-        subscribeChanges: Effect.succeed(Stream.empty),
-      }),
-      give(ProjectStore.ProjectStoreV2, {
-        list: () => Effect.succeed([project]),
-        listShells: () => Effect.succeed([project]),
-      }),
+      give(Settings.ServerSettingsService, settingsService),
+      give(ProjectStore.ProjectStoreV2, projectStore),
       give(ProjectionStore.ProjectionStoreV2, {
         getShellSnapshot: () => Effect.succeed({
           threads: live.filter((it) => it.archivedAt === null),
@@ -228,7 +471,7 @@ const run = (group) => {
       give(Orchestrator.OrchestratorV2, { streamReactorEvents: () => Stream.empty }),
       give(GitManager.GitManager, {
         invalidateStatus: () => Effect.void,
-        branchPullRequest: () => Effect.succeed(null),
+        branchPullRequest: ({ branch }) => Effect.sync(() => pullRequest(branch)),
         commitPullRequest: () => Effect.succeed(null),
         checkedOutPullRequest: () => Effect.succeed(null),
       }),
@@ -237,16 +480,20 @@ const run = (group) => {
       give(ThreadCommandExecutor.ThreadCommandExecutor, threadCommands),
       // Never active, so that it sweeps only when asked.
       give(ServerActivation, Effect.never),
-      give(TaskFolders.TaskFolders, { find: () => Effect.succeed(null) }),
+      give(TaskFolders.TaskFolders, Context.get(taskFolders, TaskFolders.TaskFolders)),
     );
     const service = Context.get(context, StorageCleanup.StorageCleanup);
     const report = yield* service.runNow;
     const outcomes = {};
     for (const entry of report.entries) {
-      const name = entry.threadId ?? entry.path.replaceAll(root, "$ROOT").replaceAll(base, "$BASE");
+      const thread = group.threads.find((it) => it.id === entry.threadId);
+      // Of a task there is one for each checkout.
+      const within = thread?.task && entry.path ? entry.path.slice(real(thread.path).length) : "";
+      const name = thread ? thread.id + within : entry.path.replaceAll(root, "$ROOT").replaceAll(base, "$BASE");
       outcomes[name] = `${entry.outcome}: ${entry.reason}`;
     }
     const left = group.threads.filter((thread) => existsSync(real(thread.path))).map((thread) => thread.id);
+    for (const { id, path, task } of group.threads) if (task && existsSync(real(`${path}/api`))) left.push(`${id}/api`);
     if (existsSync(join(root, "repo/a")) !== true) throw new Error("the project is gone");
     return { ...group, outcomes, left };
   }).pipe(
