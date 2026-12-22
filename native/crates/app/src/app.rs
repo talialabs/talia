@@ -487,6 +487,7 @@ impl Main {
         self.view = view;
         self.forget_started();
         self.settle_requests();
+        self.load_pictures();
         self.refold();
     }
 
@@ -513,6 +514,7 @@ impl Main {
             Event::Failed { reason } => self.notice = Some(reason),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
+            Event::Fetched { number, bytes } => self.fetched(number, bytes),
             Event::NotAnswered {
                 thread,
                 request,

@@ -99,6 +99,15 @@ pub async fn environment(origin: &str) -> Result<Environment, HttpError> {
     read(&ask(origin, request, String::new()).await?)
 }
 
+/// A file of the server's by the path it gave for it, which says who may have it.
+///
+/// # Errors
+/// When the server is not there or does not give it.
+pub async fn file(origin: &str, path: &str) -> Result<Vec<u8>, HttpError> {
+    let request = Request::builder().uri(path);
+    Ok(ask(origin, request, String::new()).await?.to_vec())
+}
+
 #[derive(Deserialize)]
 struct Token {
     access_token: String,
