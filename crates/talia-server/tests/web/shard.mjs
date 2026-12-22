@@ -25,6 +25,7 @@ const SECONDS = {
   "a side chat": 31,
   "a message found by its words": 48,
   "a page that loses its connection in a turn": 26,
+  "publishing a project": 14,
   "a pull request from the git menu": 18,
   "the pull requests page": 19,
   "a pull request as a thread": 43,
