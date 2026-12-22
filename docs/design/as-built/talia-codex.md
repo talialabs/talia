@@ -44,7 +44,7 @@ Codex as a provider: `CodexDriver.ts` and `CodexAdapter.ts` on top of
   cancelled, without a card. Asynchronous agent messages with questions are shown
   as messages only. The old `execCommandApproval` and `applyPatchApproval`
   requests are answered with "method not found".
-- Usage limits and version advice in the provider list, the configured defaults
+- Usage limits and version advice in the provider list, the skills of one folder, the configured defaults
   of service tier and Cyber Access, signing in and installing (`canInstall` and
   `canAuthenticate` are false), a separate home for an account (shadow home).
 - A second try for a turn refused because Codex is overloaded, or because the
