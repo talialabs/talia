@@ -9,7 +9,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 export TALIA_UPSTREAM
 unset XDG_RUNTIME_DIR
 status=0
-for scenario in ${SCENARIOS:-links accepting threads}; do
+for scenario in ${SCENARIOS:-links accepting threads delegating}; do
   if [ "${1:-}" = "--against" ]; then
     got=$(mktemp)
     node "$here/$scenario.mjs" "$2" "$3" "$got"
