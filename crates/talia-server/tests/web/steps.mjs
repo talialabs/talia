@@ -9,6 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
+import { antigravityReleases } from "./releases.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
@@ -187,7 +188,8 @@ const LOOKS = {
       }
     },
     chooseNewWorktree: async (page) => {
-      await page.getByRole("button", { name: /^Workspace: / }).click();
+      // The one under the composer; the panel of a new project may show a second.
+      await page.getByRole("button", { name: /^Workspace: / }).first().click();
       await page.getByRole("menuitemradio", { name: /^New worktree/ }).click();
     },
     /** A terminal is a tab like the others. */
@@ -1428,6 +1430,45 @@ async function antigravity(walk) {
 }
 
 /**
+ * Antigravity installed from its settings, on a machine that has no `agy`, and
+ * removed again. The release comes from a server on this machine.
+ */
+async function installAntigravity(walk) {
+  const { open, settle, shoot, another, look } = walk;
+  const releases = await antigravityReleases();
+  try {
+    const its = await another("installer", {
+      env: { TALIA_ANTIGRAVITY_RELEASES: releases.base },
+      // Added and not turned on: the list shows no Antigravity before that.
+      settings: { providerInstances: { antigravity: { driver: "antigravity" } } },
+    });
+    const page = await open(undefined, its.origin);
+    await page.goto(`${its.origin}/pair#token=${its.token}`);
+    await page.getByRole("button", { name: "Start", exact: true }).waitFor();
+    await page.goto(`${its.origin}/settings/providers`);
+    await LOOKS[look].chooseProvider(page, "Antigravity");
+    const install = page.getByRole("button", { name: "Install Antigravity", exact: true });
+    await install.click();
+    await page.getByText(/^Installed(\.| on )/).first().waitFor({ timeout: 60_000 });
+    await page.getByRole("button", { name: "Reinstall Antigravity", exact: true }).waitFor();
+    await settle();
+    await shoot("antigravity-installed", page);
+    // Turned on, the installed program is the one that answers for the instance.
+    await page.getByRole("switch", { name: /Antigravity/ }).first().click();
+    await page.getByText(/v?1\.6\.1/).first().waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("antigravity-on", page);
+    await page.getByRole("button", { name: "Remove downloaded runtime", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button").last().click();
+    await install.waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("antigravity-removed", page);
+  } finally {
+    releases.close();
+  }
+}
+
+/**
  * Another login for Antigravity: a code that is refused, one that is taken, and
  * signing out. Google's page is never opened.
  */
@@ -1914,7 +1955,7 @@ async function webhookTask(walk) {
   await page.goto(origin);
 }
 
-/** Voice settings with nothing installed: the model to download, and no error. */
+/** Voice settings with no engine here: the page says so and offers no model, and no error. */
 async function voiceSettings(walk) {
   const { page, origin, settle, shoot } = walk;
   await page.goto(`${origin}/settings/voice`);
@@ -1922,7 +1963,8 @@ async function voiceSettings(walk) {
   await page.getByRole("combobox", { name: "Transcribe with", exact: true }).click();
   // Off comes first; this machine is the only environment.
   await page.getByRole("option").nth(1).click();
-  await page.getByText("Parakeet Unified English 0.6B · 697 MB · Not downloaded").waitFor();
+  await page.getByText("can’t transcribe audio locally. Choose another destination.").waitFor();
+  assert.equal(await page.getByText("697 MB").count(), 0, "no model is offered that nothing can run");
   await settle();
   await shoot("voice-settings");
 }
@@ -3642,6 +3684,64 @@ eval "exec $last"
   git(sandbox.dir, "config", "--global", "--unset", "core.sshCommand");
 }
 
+/**
+ * A project folder with two repositories in it: a thread in a new worktree gets
+ * a worktree of each, and takes them with it when it goes.
+ */
+async function taskFolder(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: sandbox.env, encoding: "utf8" }).trim();
+  const shop = join(sandbox.dir, "shop");
+  for (const name of ["api", "web"]) {
+    const repository = join(shop, name);
+    mkdirSync(repository, { recursive: true });
+    git(repository, "init", "--quiet");
+    writeFileSync(join(repository, `${name}.txt`), `${name}\n`);
+    git(repository, "add", "-A");
+    git(repository, "commit", "--quiet", "-m", "One");
+  }
+  // The step before may have left the app loading, which takes no keys yet.
+  await page.goto(origin);
+  await page.getByRole("combobox", { name: "Search threads" }).waitFor();
+  await settle();
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("option", { name: /^Add project/ }).click();
+  await page.getByRole("option", { name: /^Local folder/ }).click();
+  const search = page.getByRole("dialog").getByRole("combobox");
+  await search.fill(shop);
+  await settle(1_500);
+  await search.press("Enter");
+  await page.waitForURL(/\/draft\//);
+  await composer(page).waitFor();
+  await settle();
+  await LOOKS[walk.look].chooseNewWorktree(page);
+  await settle();
+  await shoot("task-folder-new");
+  await send(page, "Hello from two repositories");
+  await said(page, HELLO).waitFor();
+  await settle();
+  await shoot("task-folder");
+
+  const made = join(sandbox.base, "worktrees", "shop");
+  const folders = readdirSync(made);
+  assert.equal(folders.length, 1, "one folder for the thread");
+  const folder = join(made, folders[0]);
+  for (const name of ["api", "web"]) {
+    const checkout = join(folder, name);
+    assert.equal(readFileSync(join(checkout, `${name}.txt`), "utf8"), `${name}\n`);
+    assert.equal(git(checkout, "rev-parse", "--path-format=absolute", "--git-common-dir"), join(shop, name, ".git"));
+  }
+  const branch = git(join(folder, "api"), "branch", "--show-current");
+  assert.equal(git(join(folder, "web"), "branch", "--show-current"), branch, "one branch for both");
+
+  await deleteThread(walk);
+  await answerWorktreeToo(walk, /^(Confirm|Delete)/);
+  await waitUntil(() => !existsSync(folder), "the worktrees are gone");
+  for (const name of ["api", "web"]) {
+    assert.equal(git(join(shop, name), "worktree", "list").includes(folder), false, "for git too");
+  }
+}
+
 /** A local page that says to its server what is done to it. */
 const PREVIEWED = `<!doctype html><title>a page to preview</title>
 <body style="margin:0;height:100vh;background:#cde;font:32px sans-serif"
@@ -3673,6 +3773,8 @@ async function preview(walk) {
     await newThread(walk);
     await send(page, "A thread with a page beside it");
     await said(page, HELLO).waitFor();
+    const conversationTab = await LOOKS[walk.look].conversationTab(page);
+    const toConversation = () => LOOKS[walk.look].showConversation(page, conversationTab);
     await LOOKS[walk.look].openBrowser(page);
     const address = page.getByRole("textbox", { name: "Search or enter URL" });
     await address.fill(`127.0.0.1:${site.address().port}`);
@@ -3691,6 +3793,16 @@ async function preview(walk) {
     await waitUntil(() => heard.includes("/key?k"), "the page hears the key");
     await delay(500);
     await shoot("preview");
+    // The agent's tools drive the same browser, and its tab comes to the panel.
+    const port = site.address().port;
+    await toConversation();
+    await send(page, `PARITY CALL preview_open {"url":"127.0.0.1:${port}/agent"}`);
+    await waitUntil(() => heard.includes("/agent"), "the server's browser asks for the agent's page", 30_000);
+    await toConversation();
+    await said(page, '"available":true').waitFor();
+    await send(page, `PARITY CALL preview_evaluate {"expression":"location.pathname + ' ' + 6 * 7"}`);
+    await said(page, '"value":"/agent 42"').waitFor();
+    await shoot("preview-of-the-agent");
     await LOOKS[walk.look].closePanel(page);
   } finally {
     site.closeAllConnections();
@@ -3750,6 +3862,80 @@ async function devices(walk) {
   assert.deepEqual(calls, [], "every device call is answered");
 }
 
+/** A device hub of one booted phone, which notes who opens a socket on it. */
+const DEVICE_HUB = `import { createHash } from "node:crypto";
+import { appendFileSync } from "node:fs";
+import { createServer } from "node:http";
+const port = Number(process.argv[process.argv.indexOf("--port") + 1]);
+const log = new URL("./sockets.log", import.meta.url);
+const phone = { id: "emulator-5554", name: "Pixel_9", version: "Android 16", platform: "android", booted: true, physical: false };
+const server = createServer((request, response) => {
+  const path = request.url.split("?")[0];
+  response.writeHead(path === "/readyz" || path === "/api/devices" ? 200 : 404, { "content-type": "application/json" });
+  response.end(JSON.stringify(path === "/api/devices" ? { simulators: [], emulators: [phone] } : {}));
+});
+server.on("upgrade", (request, socket) => {
+  appendFileSync(log, request.url + " " + request.headers.authorization + "\\n");
+  const accept = createHash("sha1")
+    .update(request.headers["sec-websocket-key"] + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11")
+    .digest("base64");
+  socket.on("error", () => {});
+  socket.write("HTTP/1.1 101 Switching Protocols\\r\\nUpgrade: websocket\\r\\nConnection: Upgrade\\r\\n" +
+    "Sec-WebSocket-Accept: " + accept + "\\r\\n\\r\\n");
+});
+server.listen(port, "127.0.0.1", () => console.log("  Local: http://localhost:" + port + "/?token=hub-token"));
+`;
+
+/**
+ * A phone on a server of its own, whose device tools are scripts and whose
+ * device hub is a few lines of JavaScript: the panel is set up, lists the phone
+ * and opens it, and the app's video socket reaches the hub through this server.
+ */
+async function phone(walk) {
+  const other = await walk.another("device host");
+  const { home, base, bin, project } = other.sandbox;
+  const file = (path, text) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, text, { mode: 0o755 });
+  };
+  const sdk = join(home, "Android", "Sdk");
+  file(join(sdk, "platform-tools", "adb"), "#!/bin/sh\n");
+  file(join(sdk, "emulator", "emulator"), '#!/bin/sh\n[ "$1" = -list-avds ] && echo Tablet\nexit 0\n');
+  file(join(bin, "ffmpeg"), "#!/bin/sh\necho ' V....D libx264'\n");
+  const install = join(base, "tools", "expo-device-hub", "0.26.1");
+  const entry = join(install, "node_modules", "expo-device-hub", "dist", "server", "cli.mjs");
+  file(entry, DEVICE_HUB);
+  writeFileSync(join(install, ".install-complete"), "0.26.1\n");
+
+  const page = await walk.open(undefined, other.origin);
+  const theirs = { ...walk, page, origin: other.origin, token: other.token, sandbox: other.sandbox };
+  theirs.shoot = (name) => walk.shoot(`devices-${name}`, page);
+  await signIn(theirs);
+  await addProject({ ...theirs, sandbox: { project } });
+  await send(page, "A thread for a phone");
+  await said(page, HELLO).waitFor();
+  await LOOKS[walk.look].openDevices(page);
+  const setup = page.getByRole("dialog", { name: "Set up devices" });
+  await setup.getByRole("switch", { name: "Enable device hub" }).click();
+  await setup.getByRole("button", { name: "Continue" }).click();
+  await setup.getByRole("button", { name: "Continue" }).click();
+  await setup.getByRole("button", { name: "Done" }).click();
+  await setup.waitFor({ state: "hidden" });
+  await page.getByRole("button", { name: "Start Tablet" }).waitFor();
+  await page.getByRole("button", { name: "Open Pixel_9" }).click();
+  const sockets = join(dirname(entry), "sockets.log");
+  const video = /^\/vendor\/serve-emu\/ws\?device=emulator-5554\S* Bearer hub-token$/m;
+  const until = Date.now() + 30_000;
+  while (!(existsSync(sockets) && video.test(readFileSync(sockets, "utf8")))) {
+    assert.ok(Date.now() < until, "the video socket did not reach the hub");
+    await delay(200);
+  }
+  await theirs.shoot("open");
+  const calls = walk.calls.lines().filter((line) => /device/i.test(line) && /^(FAILS|missing)/.test(line));
+  assert.deepEqual(calls, [], "every device call is answered");
+  await page.close();
+}
+
 /**
  * `needs`: the steps before it that it cannot work without. `real`: whether the
  * real agent takes it too, or only that one. `small`: the same for a window as
@@ -3782,6 +3968,7 @@ const STEPS = [
   { name: "a terminal", run: terminal, needs: ["add a project"] },
   { name: "a page in the preview panel", run: preview, needs: ["add a project"] },
   { name: "the panel for phones and simulators", run: devices, needs: ["add a project"] },
+  { name: "a phone opened in the panel", run: phone, needs: ["sign in"] },
   { name: "a review of the changes", run: review, needs: ["add a project"] },
   { name: "a commit from the git menu", run: commit, needs: ["add a project"] },
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
@@ -3821,8 +4008,10 @@ const STEPS = [
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
   { name: "undo and a fork in Codex", run: codexUndo, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
+  { name: "Antigravity installed from its settings", run: installAntigravity, ours: true },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
-  // Late: it leaves the app in a project of its own.
+  // Late: these leave the app in a project of their own.
+  { name: "a worktree of several repositories", run: taskFolder, needs: ["add a project"] },
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
   // Late: a new thread after it would be one of the registry's agent.
   { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },

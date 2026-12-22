@@ -114,11 +114,7 @@ impl HandoffHost for Worktrees {
     }
 
     async fn start_from_origin(&self, project_id: &ProjectId) -> bool {
-        let settings = self.shared.get().settings.current();
-        let mut overrides = settings.project_settings_overrides.iter();
-        let own = overrides.find(|(id, _)| id.as_str() == project_id.as_str());
-        let own = own.and_then(|(_, own)| own.new_worktrees_start_from_origin);
-        own.unwrap_or(settings.new_worktrees_start_from_origin)
+        self.shared.get().starts_from_origin(project_id.as_str())
     }
 
     async fn worktree_settings(&self, project_folder: &str) -> WorktreeSettings {

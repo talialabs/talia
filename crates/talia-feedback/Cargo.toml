@@ -1,0 +1,39 @@
+[package]
+name = "talia-feedback"
+version = "0.0.0"
+description = "The cards of feedback reports that an agent wrote for its user"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-rules = { path = "../talia-rules" }
+talia-store = { path = "../talia-store" }
+
+[dev-dependencies]
+talia-engine = { path = "../talia-engine" }
+talia-fold = { path = "../talia-fold" }
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+talia-log = { path = "../talia-log" }
+talia-reads = { path = "../talia-reads" }
+futures-util.workspace = true
+tempfile.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

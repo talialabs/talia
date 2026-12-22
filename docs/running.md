@@ -214,9 +214,10 @@ installs of the development tools.)
 
 ## What does not work yet
 
-- **Codex accounts added with "add account"**, in T3 Code or here, are refused with a sentence,
-  because their login is kept by the server that added them; accounts that `codex` itself holds
-  work, also several with homes of their own.
+- **Codex accounts added with "add account"**, in T3 Code or here: talia keeps no login for
+  Codex that it could run with yet. The form for a new account says so, and so does a thread
+  that is set to one. Accounts that `codex` itself holds work, also several with homes of their
+  own.
 - **Cursor, OpenCode, Pi and the other built-in agents** do not run: their threads can be read,
   and go on with Claude or Codex.
 - **Claude's sessions from the terminal** are not taken over by "Find my projects", which adds
@@ -224,7 +225,8 @@ installs of the development tools.)
 - **MCP apps** show as the tool's text, not as a widget.
 - **From the app** you cannot sign in to GitHub or another host (run `gh auth login` in a
   terminal), publish a repository, or update talia or an agent.
-- **Usage** and the limits beside threads show Claude only.
+- **Usage** counts Claude's, Codex's and Pi's transcripts, no other agent's. The limits beside
+  threads show Claude only.
 - **Workflows** (Settings → Labs, Node 22.18 or newer) start only by a webhook or `t3_workflow`,
   and one that waits, asks or runs an agent fails with "not built".
 - **Pull requests and the git menu** are GitHub's only; issues also come from GitLab, Jira and

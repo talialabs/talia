@@ -19,8 +19,10 @@ mod maintenance;
 mod model;
 mod png;
 mod process;
+mod proxy;
 mod service;
 mod settings;
+mod still_frame;
 mod toolchain;
 
 pub use env::{HostEnv, Os, Ran, RunOptions};
@@ -37,6 +39,7 @@ pub use model::{
     Availability, Device, HostKind, HostSummary, LOCAL_HOST_ID, Platform, Session, State, Status,
     ToolVersion, ToolVersions,
 };
+pub use proxy::{HubProxy, ROUTE_PREFIX};
 pub use service::operations::{ActionInput, CloseInput, OpenInput, ShutdownInput, Target};
 pub use service::{Deps, DeviceService, Launchers, LocalInstaller, ReadyHost, ToolInstaller};
 pub use settings::{Flags, Settings};

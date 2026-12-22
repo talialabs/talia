@@ -12,7 +12,7 @@ use talia_codex::settings::{Instance, parse_instance};
 use talia_kernel::testing::id;
 use talia_prims::{ManualClock, SystemRandom, UuidSource, Uuids};
 use talia_sign_ins::codex::CodexSignIn;
-use talia_sign_ins::flow::{CallbackMode, Controls, Flow, Given, Owner, Refused};
+use talia_sign_ins::flow::{Callback, CallbackMode, Controls, Flow, Given, Owner, Refused};
 use tokio::sync::mpsc;
 
 const BROWSER: &str = "https://auth.openai.com/oauth/authorize?state=s";
@@ -157,9 +157,13 @@ impl World {
     }
 
     async fn start(&self, method: Option<&str>, mode: Option<CallbackMode>) {
+        let callback = Callback {
+            mode,
+            return_url: None,
+        };
         let stop = Box::pin(async { Ok(()) });
         let method = method.map(str::to_owned);
-        let started = self.flow.start("me", method, mode, stop).await;
+        let started = self.flow.start("me", method, callback, stop).await;
         self.hear(started).unwrap();
     }
 
