@@ -14,6 +14,7 @@ mod open;
 mod permissions;
 mod rollback;
 mod runtime;
+mod sign_in;
 mod steer;
 mod tails;
 
