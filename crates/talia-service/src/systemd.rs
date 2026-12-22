@@ -111,6 +111,8 @@ pub struct State {
     pub exit_status: String,
     /// When the process was started, in the machine's own time.
     pub since: String,
+    /// The same in milliseconds since 1970, if it was ever started.
+    pub since_millis: Option<i64>,
     /// How often it was started again by itself.
     pub restarts: u32,
     /// Whether it starts with the machine.
@@ -182,10 +184,17 @@ impl<'a> Manager<'a> {
 
     pub async fn state(&self) -> Result<State, Refused> {
         const ASK: &str = "--property=ActiveState,SubState,MainPID,Result,ExecMainStatus,\
-                           ExecMainStartTimestamp,NRestarts,UnitFileState";
+                           ExecMainStartTimestamp,ExecMainStartTimestampMonotonic,NRestarts,UnitFileState";
         let ran = self.tell(&["show", UNIT, ASK], SHORT).await?;
         let mut all = properties(&ran);
         let mut take = |name: &str| all.remove(name).unwrap_or_default();
+        // The text is in the machine's time zone; this counts from the boot.
+        let started = take("ExecMainStartTimestampMonotonic").parse::<u64>().ok();
+        let started = started.filter(|micros| *micros != 0);
+        let since_millis = started.and_then(|micros| {
+            let ago = (self.around.since_boot)().saturating_sub(Duration::from_micros(micros));
+            Some(self.around.clock.now_millis() - i64::try_from(ago.as_millis()).ok()?)
+        });
         Ok(State {
             active: take("ActiveState"),
             sub: take("SubState"),
@@ -193,6 +202,7 @@ impl<'a> Manager<'a> {
             result: take("Result"),
             exit_status: take("ExecMainStatus"),
             since: take("ExecMainStartTimestamp"),
+            since_millis,
             restarts: take("NRestarts").parse().unwrap_or(0),
             enabled: take("UnitFileState") == "enabled",
         })
@@ -249,24 +259,48 @@ impl<'a> Manager<'a> {
         let _ = self.tell(&["reset-failed", UNIT], SHORT).await;
     }
 
-    /// What systemd itself and a server without a log file have said last.
-    pub async fn last_words(&self) -> Vec<String> {
-        let ask = [
+    /// What the server itself has written to its output last, from `since` on:
+    /// one that ends before it has a log file says why there.
+    pub async fn last_words(&self, since: Option<i64>) -> Vec<String> {
+        // By this field, because `--unit` adds what systemd says of the unit.
+        let own = format!("_SYSTEMD_USER_UNIT={UNIT}");
+        let mut ask = vec![
             "--user",
-            "--unit",
-            UNIT,
-            "--lines=4",
+            &own,
+            "--lines=200",
             "--no-pager",
+            "--quiet",
             "--output=cat",
         ];
+        let since = since.map(|millis| format!("--since=@{}", millis.div_euclid(1000)));
+        ask.extend(since.as_deref());
         let ran = run(self.around, "journalctl", &ask, SHORT).await;
         let said = ran.ok().flatten().filter(|ran| ran.ok).map(|ran| ran.said);
-        let said = said.unwrap_or_default();
-        said.lines()
-            .filter(|line| !line.trim().is_empty() && !line.starts_with("-- "))
-            .map(str::to_owned)
-            .collect()
+        last_sentences(&said.unwrap_or_default())
     }
+}
+
+/// The last lines, without the list of options that follows a wrong one.
+fn last_sentences(said: &str) -> Vec<String> {
+    let mut lines: Vec<&str> = said
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    if let Some(usage) = lines.iter().rposition(|line| line.starts_with("Usage: ")) {
+        lines.truncate(usage);
+        // Each try says the same.
+        return lines
+            .last()
+            .map(|line| (*line).to_owned())
+            .into_iter()
+            .collect();
+    }
+    let last = lines.len().saturating_sub(3);
+    lines
+        .split_off(last)
+        .into_iter()
+        .map(str::to_owned)
+        .collect()
 }
 
 /// Whether the process with this `/proc/<pid>/cgroup` is part of the service,
@@ -290,6 +324,14 @@ mod tests {
                     /run/user/1/systemd/transient /x/cfg/systemd/user /etc/systemd/user";
         assert_eq!(units_of(said), Some("/x/cfg/systemd/user".into()));
         assert_eq!(units_of("/etc/systemd/user"), None);
+    }
+
+    #[test]
+    fn a_wrong_option_is_not_buried_under_the_list() {
+        let said = "no port\n\nUsage: talia\n  --port\nno port\n\nUsage: talia\n  --port\n";
+        assert_eq!(last_sentences(said), ["no port"]);
+        assert_eq!(last_sentences("a\nb\nc\nd\n"), ["b", "c", "d"]);
+        assert!(last_sentences("").is_empty());
     }
 
     #[test]

@@ -81,6 +81,8 @@ pub enum Command {
 /// What the commands see of the machine.
 pub struct Around {
     pub clock: Arc<dyn Clock>,
+    /// The kernel's monotonic clock, which systemd's times are of.
+    pub since_boot: fn() -> Duration,
     pub home: PathBuf,
     /// `XDG_CONFIG_HOME`, if it is a full path.
     pub config_home: Option<PathBuf>,
@@ -437,7 +439,7 @@ impl Service<'_> {
 
     /// Restarts and waits until the new server is ready.
     async fn start(&self, options: &Install, before: &State) -> Result<Started, Refused> {
-        let asked = DateTimeUtc::now(&*self.around.clock).format_iso();
+        let asked = self.around.clock.now_millis();
         let restarting = before.pid.is_some();
         if self.around.inside && restarting {
             (self.around.progress)(
@@ -458,7 +460,7 @@ impl Service<'_> {
                 || state.sub == "auto-restart"
                 || first.is_some_and(|first| state.pid.is_some_and(|pid| pid != first));
             if failed {
-                return Ok(Started::Failed(self.why(options, Some(&asked)).await));
+                return Ok(Started::Failed(self.why(options, Some(asked)).await));
             }
             first = first.or(state.pid);
             if let Some(running) = server::record(&options.base_dir)
@@ -472,10 +474,12 @@ impl Service<'_> {
     }
 
     /// What the log says of a server that ended.
-    async fn why(&self, options: &Install, since: Option<&str>) -> Vec<String> {
-        let mut why = server::last_errors(&options.base_dir, since);
+    async fn why(&self, options: &Install, since: Option<i64>) -> Vec<String> {
+        let at = since.and_then(DateTimeUtc::from_millis);
+        let at = at.map(DateTimeUtc::format_iso);
+        let mut why = server::last_errors(&options.base_dir, at.as_deref());
         if why.is_empty() {
-            why = self.manager.last_words().await;
+            why = self.manager.last_words(since).await;
         }
         if why.is_empty() {
             why.push(format!(
@@ -661,7 +665,7 @@ impl Service<'_> {
     async fn not_running(&self, options: &Install, state: &State) -> Result<String, Refused> {
         let restart = self.command("service restart");
         if state.sub == "auto-restart" {
-            let why = self.why(options, None).await;
+            let why = self.why(options, state.since_millis).await;
             return Ok(format!(
                 "talia ended and is started again in a few seconds. The last errors:{}\n",
                 indented(&why)
@@ -688,7 +692,7 @@ impl Service<'_> {
             ));
         }
         if state.active == "failed" {
-            let why = self.why(options, None).await;
+            let why = self.why(options, state.since_millis).await;
             return Ok(format!(
                 "talia does not run. It ended several times in a row, so systemd has given up \
                  starting it. The last errors:{}\nWhen that is repaired: `{restart}`.\n",

@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
+use std::time::Duration;
 
 use talia_prims::SystemClock;
 use talia_service::{Around, Command};
@@ -31,6 +32,10 @@ pub fn run(command: Command) -> ExitCode {
     let uid = rustix::process::getuid().as_raw();
     let around = Around {
         clock: Arc::new(SystemClock::new()),
+        since_boot: || {
+            let now = rustix::time::clock_gettime(rustix::time::ClockId::Monotonic);
+            Duration::try_from(now).unwrap_or_default()
+        },
         home,
         config_home: folder("XDG_CONFIG_HOME"),
         runtime_dir: folder("XDG_RUNTIME_DIR").or_else(|| {

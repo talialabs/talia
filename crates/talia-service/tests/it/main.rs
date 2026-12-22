@@ -252,6 +252,22 @@ async fn the_status_says_in_words_how_it_is() {
         let said = machine.run(Command::Status).await.unwrap();
         assert!(said.contains(words), "{words}: {said}");
     }
+    // It ended before it had a log: the error there is of another day.
+    machine.set(
+        "journal",
+        "--port: x is not a port\n\nUsage: talia\n  --port\n",
+    );
+    machine.set(
+        "state",
+        "ActiveState=failed\nExecMainStatus=1\nExecMainStartTimestampMonotonic=99000000\n",
+    );
+    machine.log(&["2000-01-01T00:00:00.000000Z ERROR talia: no luck"]);
+    let said = machine.run(Command::Status).await.unwrap();
+    assert!(
+        said.contains("The last errors:\n  --port: x is not a port\nWhen"),
+        "{said}"
+    );
+
     machine.set("state", "ActiveState=inactive\nUnitFileState=enabled\n");
     machine.set("linger", "no");
     let said = machine.run(Command::Status).await.unwrap();

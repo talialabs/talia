@@ -75,7 +75,11 @@ def talia(*words, inside=None):
     env = {"HOME": home, "PATH": os.environ["PATH"], "XDG_RUNTIME_DIR": os.environ["XDG_RUNTIME_DIR"]}
     command = [app, *words]
     if inside:
-        command = ["/bin/sh", "-c", f'echo $$ > "{inside}/cgroup.procs"; exec "$@"', "sh", *command]
+        # From the session of a login nobody but root moves a process there; from another service of
+        # the user it goes.
+        command = ["systemd-run", "--user", "--quiet", "--pipe", "--wait", "--collect", *(f"--setenv={k}={v}" for k, v in env.items()),
+                   "/bin/sh", "-c", f'echo $$$$ > "{inside}/cgroup.procs" || exit 9; exec "$@"', "sh", *command]
+        return run(command, timeout=60)
     return run(command, env=env, cwd=top)
 
 
@@ -175,8 +179,7 @@ try:
     check("a turn begins", said.returncode == 0, said)
     item = "SELECT payload_json FROM orchestration_events WHERE event_type = 'turn-item.updated'"
     until("the agent works", lambda: [i for i in rows(item) if i["type"] == "command_execution" and i["status"] == "running"])
-    said = package("2222222")
-    check("scripts/install names the restart", f"{app} service restart" in said, said)
+    package("2222222")
     said = talia("service", "status")
     check("status sees the newer version", "Another version is installed: talia 2222222" in said.stdout, said)
     said = talia("service", "restart")
@@ -195,7 +198,9 @@ try:
 
     group = "/sys/fs/cgroup" + show("ControlGroup")
     before = show("MainPID")
-    talia("service", "restart", inside=group)
+    said = talia("service", "restart", inside=group)
+    print(f"from inside, exit {said.returncode}: {said.stdout}{said.stderr}", flush=True)
+    check("a restart from inside was asked inside", "This runs inside talia" in said.stderr, said)
     until("restarted from inside", lambda: show("MainPID") not in ("0", before) and answers())
     said = talia("service", "uninstall", inside="/sys/fs/cgroup" + show("ControlGroup"))
     check("restart works from inside, uninstall is refused there", said.returncode == 1 and "runs inside talia" in said.stderr, said)

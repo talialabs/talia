@@ -26,6 +26,13 @@ case "$2 $3" in
 esac
 "#;
 
+/// Says nothing of the service, but what `journal` has.
+const JOURNALCTL: &str = r#"#!/bin/sh
+here=$(dirname "$0")
+echo "$*" >> "$here/journal-calls"
+if [ -e "$here/journal" ]; then cat "$here/journal"; fi
+"#;
+
 const LOGINCTL: &str = r#"#!/bin/sh
 echo "Linger=$(cat "$(dirname "$0")/linger")"
 "#;
@@ -80,7 +87,11 @@ impl Machine {
         }
         std::fs::write(app.join("talia"), "").unwrap();
         std::fs::write(app.join("VERSION"), "talia 1111111").unwrap();
-        for (name, script) in [("systemctl", SYSTEMCTL), ("loginctl", LOGINCTL)] {
+        for (name, script) in [
+            ("systemctl", SYSTEMCTL),
+            ("loginctl", LOGINCTL),
+            ("journalctl", JOURNALCTL),
+        ] {
             let program = bin.join(name);
             std::fs::write(&program, script).unwrap();
             std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -97,6 +108,7 @@ impl Machine {
         let machine = Self {
             around: Around {
                 clock: Arc::new(Impatient(SystemClock::new())),
+                since_boot: || Duration::from_secs(100),
                 home,
                 config_home: None,
                 runtime_dir: None,
