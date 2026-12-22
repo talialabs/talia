@@ -193,6 +193,23 @@ impl State {
         })
     }
 
+    /// The process is gone with the turn's prompt answered.
+    pub(super) fn fail_held(
+        &mut self,
+        shared: &Shared,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+    ) {
+        self.with_turn(out, now, |_, turn, emit| {
+            turn.end_tools(emit, "failed", false)
+        });
+        let failure = provider_failure(FailureInput {
+            class: Some(FailureClass::TransportError),
+            ..FailureInput::default()
+        });
+        self.finish(shared, Ending::Failed, Some(failure), out, now);
+    }
+
     fn is_running(&self, turn: &ProviderTurnId) -> bool {
         self.turn
             .as_ref()
@@ -778,7 +795,12 @@ impl Shared {
                 return None;
             }
             let ending = turn.held.settled?;
-            if holds || pending {
+            // An agent that exited right after its answer was told of before
+            // there was a turn to fail.
+            let gone = state.runtime.as_ref().is_none_or(|it| it.is_closed());
+            if (holds || pending) && gone {
+                state.fail_held(self, out, now);
+            } else if holds || pending {
                 state.hold(flavor, pending, out, now);
             } else if ending == Ending::Cancelled {
                 return Some(Next::Grace);

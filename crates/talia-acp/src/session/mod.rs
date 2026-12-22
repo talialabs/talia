@@ -24,10 +24,8 @@ use std::time::Duration;
 use indexmap::IndexMap;
 use serde_json::Value;
 use talia_claude_cli::Spawner;
-use talia_contracts::OrchestrationV2ProviderFailureClass as FailureClass;
 use talia_model::*;
 use talia_prims::Random;
-use talia_provider::failure::{FailureInput, provider_failure};
 use talia_provider::{
     AdapterError, AdapterEvent, Continuations, McpSessions, OpenAdapterSession, OpenSession,
     ProviderAdapter, SelectionTransition,
@@ -43,7 +41,7 @@ use crate::runtime::{Listener, Runtime};
 use crate::wire::Later;
 use background::{Follow, Waker};
 use emit::{Emit, Names};
-use turn::{Ending, PlanState, Turn};
+use turn::{PlanState, Turn};
 
 /// What the adapters of all instances share.
 #[derive(Clone)]
@@ -260,17 +258,11 @@ impl Listener for Ear {
                     state.restart = true;
                     let fails = Shared::fails_held(state, &shared.adapter.flavor);
                     state.cancel_requests(out, now);
-                    state.forget_background(out, now);
                     if fails {
-                        state.with_turn(out, now, |_, turn, emit| {
-                            turn.end_tools(emit, "failed", false);
-                        });
-                        let failure = provider_failure(FailureInput {
-                            class: Some(FailureClass::TransportError),
-                            ..FailureInput::default()
-                        });
-                        state.finish(&shared, Ending::Failed, Some(failure), out, now);
+                        state.fail_held(&shared, out, now);
                     }
+                    // After the turn, which keeps what it left idle.
+                    state.forget_background(out, now);
                     if state.turn.is_none() && state.session.startup_phase.is_none() {
                         state.report_phase(None, out, now);
                     }
