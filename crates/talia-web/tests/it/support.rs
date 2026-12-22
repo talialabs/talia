@@ -5,16 +5,23 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use axum::Router;
 use axum::body::Bytes;
+use axum::http::StatusCode;
+use axum::http::request::Parts;
+use axum::response::{IntoResponse as _, Response};
 use http_body_util::{BodyExt as _, Full};
 use hyper::Request;
 use hyper_util::rt::TokioIo;
-use talia_app::{App, Feature, Registry, ServerOptions};
+use serde_json::Value;
+use talia_app::{App, ClientSession, Feature, Registry, RpcError, ServerOptions};
+use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_kernel::Env;
 use talia_prims::{ManualClock, SeededRandom, Uuids};
 use talia_web::{HostFacts, WebFeature};
 use tokio::net::{TcpListener, TcpStream};
+use tokio_util::sync::CancellationToken;
 
 /// The moment every test starts at.
 pub const NOW: i64 = 1_800_000_000_000;
@@ -36,6 +43,45 @@ impl Feature for Base {
             clock,
             uuids: Arc::new(uuids),
         }));
+        app.provides::<dyn SessionCheck>(Arc::new(Cookies));
+    }
+}
+
+/// Signs in whoever sends a session cookie or says what they may do.
+struct Cookies;
+
+#[async_trait]
+impl SessionCheck for Cookies {
+    async fn authenticate(&self, parts: &Parts) -> Result<ClientSession, Response> {
+        let header = |name: &str| parts.headers.get(name)?.to_str().ok().map(str::to_owned);
+        let may: &[&str] = match header("authorization").as_deref() {
+            Some("Bearer reader") => &["orchestration:read"],
+            Some("Bearer operator") => &["orchestration:operate"],
+            None if header("cookie").is_some() => &["orchestration:operate"],
+            _ => return Err(StatusCode::UNAUTHORIZED.into_response()),
+        };
+        Ok(ClientSession {
+            session_id: "session".to_owned(),
+            client_id: "client".to_owned(),
+            scopes: may.iter().map(|&scope| scope.to_owned()).collect(),
+            query: BTreeMap::new(),
+        })
+    }
+
+    async fn authenticate_upgrade(
+        &self,
+        parts: &Parts,
+        _: TicketUse,
+    ) -> Result<ClientSession, Response> {
+        self.authenticate(parts).await
+    }
+
+    fn authorize(&self, _: &ClientSession, _: &str, _: &Value) -> Result<(), RpcError> {
+        Ok(())
+    }
+
+    async fn connected(&self, _: &ClientSession) -> Connection {
+        Connection::new(CancellationToken::new(), ())
     }
 }
 

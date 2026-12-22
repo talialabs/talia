@@ -26,6 +26,7 @@ mod serve;
 mod signer;
 mod static_files;
 mod store;
+mod traces;
 mod upload;
 #[cfg(test)]
 mod upstream_cases;
@@ -46,6 +47,7 @@ use talia_app::{
     BodyDeadline, Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcRequest,
     ServerOptions, Want, route_of,
 };
+use talia_auth::SessionCheck;
 use talia_documents::DocumentText;
 use talia_kernel::{
     AttachmentTexts, Env, FileAssets, HostMedia, ProjectFavicons, Reads, SettingsReader,
@@ -140,6 +142,7 @@ struct Web {
     files: Want<dyn FileAssets>,
     reads: Want<dyn Reads>,
     host_media: Want<dyn HostMedia>,
+    auth: Want<dyn SessionCheck>,
     documents: std::sync::OnceLock<DocumentText>,
     /// What large uploads in progress hold of the disk.
     room: room::Room,
@@ -209,6 +212,9 @@ impl Web {
         let (parts, body) = request.into_parts();
         if parts.method == Method::OPTIONS {
             return reply::preflight();
+        }
+        if parts.method == Method::POST && parts.uri.path() == traces::PATH {
+            return traces::receive(self.auth.get(), &parts).await;
         }
         let reply = self.route(&parts, body).await;
         reply.send(&parts.method, &parts.headers, &self.kept).await
@@ -340,6 +346,7 @@ impl Feature for WebFeature {
             files: app.wants::<dyn FileAssets>(),
             reads: app.wants::<dyn Reads>(),
             host_media: app.wants::<dyn HostMedia>(),
+            auth: app.wants::<dyn SessionCheck>(),
             documents: std::sync::OnceLock::new(),
             room: room::Room::new(self.free_disk.clone()),
             uploads: upload::Uploads::default(),

@@ -248,10 +248,6 @@ impl Client {
     }
 
     /// The items of the next chunk of a stream opened before.
-    #[expect(
-        dead_code,
-        reason = "for tests of streams that go on, such as a turn's"
-    )]
     pub async fn items<R: Rpc>(&mut self, id: &str) -> Vec<R::Success> {
         let message = self.next(id).await;
         Self::chunk::<R>(&message)

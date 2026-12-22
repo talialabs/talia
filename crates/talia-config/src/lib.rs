@@ -16,7 +16,7 @@ use talia_app::{
     ConfigParts, Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcError,
     RpcRequest, ServerOptions, WelcomeTargets,
 };
-use talia_kernel::Env;
+use talia_kernel::{Env, LifecycleNotices};
 use talia_prims::DateTimeUtc;
 
 pub use crate::config::default_settings;
@@ -143,6 +143,7 @@ impl Feature for ConfigFeature {
         });
 
         let lifecycle = Arc::new(Lifecycle::default());
+        app.provides::<dyn LifecycleNotices>(lifecycle.clone());
         app.stream(
             "subscribeServerLifecycle",
             LifecycleStream(lifecycle.clone()),

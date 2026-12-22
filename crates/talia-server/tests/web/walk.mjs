@@ -313,17 +313,25 @@ try {
     headlessShell: installedBrowser(),
     page: await open(), open, calls, settle, shoot: (...args) => shoot(...args), detail, running, commandRuns,
     /** Another machine: the same program with a home of its own, listening on `host`. */
-    another: async (name, { env = {}, settings = {}, prepare = () => {}, host = "127.0.0.1" } = {}) => {
+    another: async (name, { env = {}, settings = {}, prepare = () => {}, host = "127.0.0.1", start = false } = {}) => {
       const its = createSandbox(root, name.replaceAll(" ", "-"));
       Object.assign(its.env, env);
       const file = join(its.base, "userdata", "settings.json");
       const before = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
       writeFileSync(file, JSON.stringify({ ...before, ...settings, environmentName: name }));
       prepare(its);
-      const listening = command.replace("--host 127.0.0.1", `--host ${host}`);
-      const other = await startServer({ command: listening, upstream, sandbox: its, port: await freePort() });
+      // `start` is what a person types: unlike `serve` it takes up the folder it is started in.
+      const typed = start ? command.replace(" serve ", " start --no-browser ") : command;
+      const line = typed.replace("--host 127.0.0.1", `--host ${host}`);
+      const at = { command: line, upstream, sandbox: its, port: await freePort() };
+      let other = await startServer(at);
       others.push(other);
-      return { ...other, sandbox: its };
+      const restart = async () => {
+        await other.stop();
+        other = await startServer(at);
+        others.push(other);
+      };
+      return { ...other, sandbox: its, restart };
     },
     restart: async () => {
       await server.stop();
