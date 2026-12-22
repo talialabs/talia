@@ -1,0 +1,42 @@
+{
+  "approval-dark": {
+    "outside": 23.25,
+    "off": 25
+  },
+  "approval-light": {
+    "outside": 7.05,
+    "off": 25
+  },
+  "failed-dark": {
+    "outside": 22.72,
+    "off": 26
+  },
+  "failed-light": {
+    "outside": 7.49,
+    "off": 26
+  },
+  "thread-dark": {
+    "outside": 32.68,
+    "off": 44
+  },
+  "thread-light": {
+    "outside": 11.49,
+    "off": 44
+  },
+  "tools-dark": {
+    "outside": 35.01,
+    "off": 34
+  },
+  "tools-light": {
+    "outside": 10.03,
+    "off": 34
+  },
+  "working-dark": {
+    "outside": 21.61,
+    "off": 30
+  },
+  "working-light": {
+    "outside": 6.63,
+    "off": 30
+  }
+}

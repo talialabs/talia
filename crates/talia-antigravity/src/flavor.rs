@@ -6,7 +6,7 @@ use std::sync::{Arc, OnceLock};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_acp::error::{AUTH_REQUIRED, AcpError, INTERNAL_ERROR, INVALID_PARAMS};
-use talia_acp::flavor::{Card, Flavor, Form, Rewrite, Start, SteerBoundary};
+use talia_acp::flavor::{Card, Flavor, Form, Rewrite, Start, SteerBoundary, SubagentReport};
 use talia_acp::js::{Object, object, text, trimmed};
 use talia_acp::mcp::own_tool;
 use talia_acp::model::ToolCall;
@@ -24,6 +24,7 @@ use crate::catalog::{Catalog, DEFAULT_MODEL};
 use crate::launch::Instance;
 use crate::normalize::{self, Reports};
 use crate::steer::ReplyBoundary;
+use crate::subagents;
 use crate::{files, prompt, questions, session_files, version};
 
 pub const DRIVER: &str = "antigravity";
@@ -353,6 +354,14 @@ impl Flavor for Antigravity {
 
     fn normalize_call(&self, call: ToolCall) -> ToolCall {
         normalize::call(call)
+    }
+
+    fn subagent(&self, call: &ToolCall) -> Option<SubagentReport> {
+        subagents::report(call)
+    }
+
+    fn reply_ends_with_usage(&self) -> bool {
+        true
     }
 
     fn prompt_with_files(

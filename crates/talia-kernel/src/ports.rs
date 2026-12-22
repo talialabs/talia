@@ -1510,6 +1510,20 @@ pub trait TerminalActivity: Send + Sync {
     /// Closes what a settled thread has no further use for
     /// (`TerminalManager.closeOnSettle`); returns once they are closed.
     async fn close_on_settle(&self, _thread_id: &ThreadId) {}
+
+    /// The shells that have a command running, so that what the command starts
+    /// (a dev server) can be told apart from the machine's other processes.
+    fn running_shells(&self) -> Vec<RunningShell> {
+        Vec::new()
+    }
+}
+
+/// The shell of a terminal that is running a command.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunningShell {
+    pub thread_id: ThreadId,
+    pub terminal_id: String,
+    pub pid: u32,
 }
 
 /// Runs the settle script of a project (`ProjectSetupScriptRunner.ts`, trigger

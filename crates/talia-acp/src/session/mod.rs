@@ -9,6 +9,7 @@ mod emit;
 mod history;
 mod open;
 mod requests;
+mod subagents;
 mod text;
 mod turn;
 mod turns;

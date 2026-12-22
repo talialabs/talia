@@ -4,6 +4,7 @@
 use std::error::Error as StdError;
 use std::io;
 use std::sync::{Arc, OnceLock};
+use std::time::Duration;
 
 use http_body_util::{BodyExt as _, Full};
 use hyper::body::{Bytes, Incoming};
@@ -17,6 +18,7 @@ use rustls::{CertificateError, Error as TlsError};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+use talia_prims::{Clock, timeout};
 
 /// More than any answer but a thread needs.
 const MAX_BODY: usize = 64 * 1024 * 1024;
@@ -138,10 +140,35 @@ impl Transport {
     }
 }
 
+/// Reads an answer to its end, however long that takes.
 pub(crate) async fn read(response: Response<Incoming>) -> Result<Reply, Unanswered> {
+    collect(response, None).await
+}
+
+/// Reads an answer that may take long, but never says nothing for `silence`.
+pub(crate) async fn read_unless_silent(
+    response: Response<Incoming>,
+    clock: &dyn Clock,
+    silence: Duration,
+) -> Result<Reply, Unanswered> {
+    collect(response, Some((clock, silence))).await
+}
+
+async fn collect(
+    response: Response<Incoming>,
+    silence: Option<(&dyn Clock, Duration)>,
+) -> Result<Reply, Unanswered> {
     let (parts, mut incoming) = response.into_parts();
     let mut body = Vec::new();
-    while let Some(frame) = incoming.frame().await {
+    loop {
+        let next = incoming.frame();
+        let next = match silence {
+            None => next.await,
+            Some((clock, limit)) => timeout(clock, limit, next)
+                .await
+                .ok_or(Unanswered::Connection(None))?,
+        };
+        let Some(frame) = next else { break };
         let frame = frame.map_err(|error| reason(&error))?;
         if let Ok(chunk) = frame.into_data() {
             if body.len() + chunk.len() > MAX_BODY {
