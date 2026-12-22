@@ -104,6 +104,8 @@ impl Feature for Rest {
                 settings: app.wants(),
                 shells: app.wants(),
                 providers: app.wants(),
+                worktrees: app.wants(),
+                preparations: app.wants(),
             }),
         });
     }

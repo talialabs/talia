@@ -1,0 +1,356 @@
+{
+ "name": "fork-nothing-finished",
+ "now": "1970-01-01T00:00:01.000Z",
+ "settings": {
+  "threadGroupsEnabled": false
+ },
+ "providers": {
+  "claudeAgent": {
+   "driver": "claudeAgent",
+   "capabilities": {
+    "sessions": {
+     "supportsMultipleProviderThreadsPerSession": false,
+     "supportsModelSwitchInSession": true,
+     "supportsProviderSwitchingViaHandoff": true,
+     "supportsRuntimeModeSwitchInSession": false,
+     "pendingRequestsSurviveRestart": false
+    },
+    "threads": {
+     "canCreateEmptyThread": true,
+     "canReadThreadSnapshot": false,
+     "canRollbackThread": true,
+     "canForkThread": true,
+     "canForkFromTurn": true,
+     "canForkWhileSourceRunning": true,
+     "canForkFromSubagentThread": false,
+     "exposesNativeThreadId": true
+    },
+    "turns": {
+     "exposesNativeTurnId": false,
+     "emitsTurnStarted": true,
+     "emitsTurnCompleted": true,
+     "supportsInterrupt": true,
+     "supportsNativeResume": true,
+     "supportsActiveSteering": true,
+     "activeSteeringInterruptsTools": false,
+     "activeSteeringDuringCompaction": true,
+     "supportsSteeringByInterruptRestart": false,
+     "supportsQueuedMessages": true,
+     "terminalStatusQuality": "strong"
+    },
+    "streaming": {
+     "streamsAssistantText": true,
+     "streamsReasoning": true,
+     "streamsToolOutput": false,
+     "streamsPlanText": false,
+     "emitsMessageCompleted": true
+    },
+    "tools": {
+     "exposesToolItemIds": true,
+     "emitsToolStarted": true,
+     "emitsToolCompleted": true,
+     "emitsToolOutput": true,
+     "supportsMcpTools": true,
+     "supportsDynamicToolCallbacks": true,
+     "supportsBackgroundWait": true
+    },
+    "approvals": {
+     "supportsCommandApproval": true,
+     "supportsFileReadApproval": true,
+     "supportsFileChangeApproval": true,
+     "supportsApplyPatchApproval": false,
+     "approvalsHaveNativeRequestIds": true,
+     "approvalCallbacksAreLiveOnly": true,
+     "approvalsCanOriginateFromSubagents": false
+    },
+    "planning": {
+     "emitsPlanUpdated": true,
+     "emitsTodoList": true,
+     "emitsProposedPlan": true,
+     "supportsStructuredQuestions": true,
+     "planDeltasHaveItemIds": false
+    },
+    "subagents": {
+     "supportsSubagents": true,
+     "exposesSubagentThreadIds": false,
+     "emitsSubagentLifecycle": true,
+     "canWaitForSubagents": false,
+     "canCloseSubagents": false,
+     "canForkSubagentThread": false
+    },
+    "context": {
+     "acceptsSystemContext": true,
+     "acceptsDeveloperContext": true,
+     "acceptsSyntheticUserContext": true,
+     "canGenerateSummaries": true,
+     "canConsumeHandoffSummaries": true,
+     "supportsDeltaHandoff": true,
+     "supportsFullThreadHandoff": true,
+     "maxRecommendedHandoffChars": null
+    },
+    "checkpointing": {
+     "appCanCheckpointFilesystem": true,
+     "supportsNestedCheckpointScopes": true,
+     "providerCanRollbackConversation": true,
+     "providerRollbackReturnsSnapshot": true,
+     "providerCanReadConversationSnapshot": false
+    },
+    "identity": {
+     "nativeThreadIds": "strong",
+     "nativeTurnIds": "weak",
+     "nativeItemIds": "strong",
+     "nativeRequestIds": "strong"
+    },
+    "runtimePolicy": {
+     "enforcement": "native"
+    }
+   }
+  }
+ },
+ "command": {
+  "type": "thread.fork",
+  "commandId": "command:fork:thread:fork",
+  "sourceThreadId": "thread:message",
+  "targetThreadId": "thread:fork",
+  "sourcePoint": {
+   "type": "latest_stable"
+  },
+  "createdBy": "user",
+  "creationSource": "web"
+ },
+ "before": {
+  "sequence": 1,
+  "threads": {
+   "thread:message": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:message",
+     "projectId": "project:message",
+     "title": "New thread",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:message"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "runs": [],
+    "attempts": [],
+    "nodes": [],
+    "subagents": [],
+    "providerSessions": [],
+    "providerThreads": [],
+    "providerTurns": [],
+    "runtimeRequests": [],
+    "messages": [],
+    "plans": [],
+    "turnItems": [],
+    "checkpointScopes": [],
+    "checkpoints": [],
+    "contextHandoffs": [],
+    "contextTransfers": []
+   }
+  }
+ },
+ "reads": [
+  {
+   "method": "getThreadRecords",
+   "args": [
+    "thread:message",
+    [
+     "runs"
+    ]
+   ],
+   "result": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:message",
+     "projectId": "project:message",
+     "title": "New thread",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:message"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "runs": []
+   }
+  },
+  {
+   "method": "findThread",
+   "args": [
+    "thread:message"
+   ],
+   "result": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "thread:message",
+    "projectId": "project:message",
+    "title": "New thread",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "pullRequests": [],
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "thread:message"
+    },
+    "forkedFrom": null,
+    "createdAt": "1970-01-01T00:00:00.000Z",
+    "updatedAt": "1970-01-01T00:00:00.000Z",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "snoozedUntil": null,
+    "snoozedAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "method": "findThread",
+   "args": [
+    "thread:fork"
+   ],
+   "result": null
+  },
+  {
+   "method": "getThreadRecords",
+   "args": [
+    "thread:message",
+    [
+     "runs",
+     "providerThreads",
+     "providerTurns",
+     "attempts"
+    ]
+   ],
+   "result": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:message",
+     "projectId": "project:message",
+     "title": "New thread",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:message"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "runs": [],
+    "providerThreads": [],
+    "providerTurns": [],
+    "attempts": []
+   }
+  },
+  {
+   "method": "findThread",
+   "args": [
+    "thread:fork"
+   ],
+   "result": null
+  }
+ ],
+ "result": {
+  "error": {
+   "tag": "OrchestratorDispatchError",
+   "message": "Failed to dispatch orchestration command thread.fork (command:fork:thread:fork).",
+   "cause": "No stable source run was found for fork source latest_stable.",
+   "fields": {
+    "commandId": "command:fork:thread:fork",
+    "commandType": "thread.fork"
+   }
+  }
+ },
+ "plan": null,
+ "events": [],
+ "effects": [],
+ "cancelled": [],
+ "receipt": {
+  "command_id": "command:fork:thread:fork",
+  "aggregate_kind": "thread",
+  "aggregate_id": "thread:fork",
+  "accepted_at": "1970-01-01T00:00:01.000Z",
+  "result_sequence": 0,
+  "status": "rejected",
+  "error": "No stable source run was found for fork source latest_stable.",
+  "command_type": "thread.fork"
+ },
+ "later": {
+  "events": [],
+  "effects": []
+ }
+}

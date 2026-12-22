@@ -19,4 +19,4 @@ pub use ownership::{OWNER_WATCH_INTERVAL, OwnerLock, is_owner_lock_held};
 pub use row::{FromRow, Json, Query};
 pub use rusqlite;
 pub use store::{Options, Pending, RECLAIM_INTERVAL, Store, WriteTx};
-pub use text::{cjk_search_pairs, readable_search_text};
+pub use text::{cjk_search_pairs, plain_search_text, readable_search_text};

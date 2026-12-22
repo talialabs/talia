@@ -15,3 +15,4 @@ record() {
   mv "$tmp/$1.json" "$here/../$1.json"
 }
 record schedule
+record tasks

@@ -20,8 +20,9 @@ pub enum DispatchError {
         #[source]
         cause: Option<Cause>,
     },
-    /// The command is not allowed now. Recorded in the receipt, so sending the
-    /// same command id again answers `PreviouslyRejected`.
+    /// The command is not allowed now. A refusal by `decide` is recorded in the
+    /// receipt, so the same command id answers `PreviouslyRejected` afterwards;
+    /// the caller gets it as `Dispatch` unless the command may have files.
     #[error("Orchestration command {command_type} ({command_id}) was rejected before commit.")]
     Rejected {
         command_id: CommandId,

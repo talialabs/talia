@@ -6,7 +6,7 @@ use std::process::Command;
 use super::*;
 
 /// The project with one commit on `main`.
-fn make_repository(home: &Home) {
+pub(super) fn make_repository(home: &Home) {
     let script = "git init -q -b main && echo one > one.txt && git add . \
         && git -c user.name=Test -c user.email=test@localhost commit -qm One";
     let made = Command::new("/bin/sh")
@@ -19,7 +19,7 @@ fn make_repository(home: &Home) {
     assert!(made.success());
 }
 
-fn git(folder: &Path, args: &[&str]) -> String {
+pub(super) fn git(folder: &Path, args: &[&str]) -> String {
     let done = Command::new("git")
         .args(args)
         .current_dir(folder)

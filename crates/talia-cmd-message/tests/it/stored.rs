@@ -35,6 +35,15 @@ impl Stored {
         rows.as_array().map_or(&[], Vec::as_slice)
     }
 
+    /// What upstream's store answered to a read it made once per thread.
+    fn recorded(&self, method: &str, thread_id: &ThreadId) -> Value {
+        let mut reads = self.reads.iter();
+        let read =
+            reads.find(|read| read["method"] == method && read["args"][0] == json!(thread_id));
+        let read = read.unwrap_or_else(|| panic!("upstream did not ask {method} of {thread_id}"));
+        read["result"].clone()
+    }
+
     fn any_unsettled(&self, column: &str, wanted: &str) -> bool {
         self.effects().iter().any(|row| {
             row[column] == wanted && (row["status"] == "pending" || row["status"] == "running")
@@ -211,10 +220,24 @@ impl Reads for Stored {
                 "turnItems" => records.turn_items = parse(&rows),
                 "checkpointScopes" => records.checkpoint_scopes = parse(&rows),
                 "contextTransfers" => records.context_transfers = parse(&rows),
+                "checkpoints" => records.checkpoints = parse(&rows),
+                "contextHandoffs" => records.context_handoffs = parse(&rows),
                 other => panic!("this crate does not read {other}"),
             }
         }
         Ok(records)
+    }
+
+    async fn fork_source_run_ids(&self, thread_id: &ThreadId) -> Result<Vec<RunId>, ReadError> {
+        Ok(parse(&self.recorded("getForkSourceRunIds", thread_id)))
+    }
+
+    async fn is_run_shown_by_live_fork(
+        &self,
+        thread_id: &ThreadId,
+        _run_id: &RunId,
+    ) -> Result<bool, ReadError> {
+        Ok(self.recorded("isRunShownByLiveFork", thread_id) == true)
     }
 
     async fn turn_item(

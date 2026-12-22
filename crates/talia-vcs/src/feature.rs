@@ -5,10 +5,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
-use talia_app::{Feature, Need, Registry, ServerOptions};
+use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    Cause, Env, SettingsReader, VcsStatusRefresh, WorkspaceHolds, WorktreeLaunches,
+    BranchPullRequests, Cause, Env, ManagedCeiling, Reads, ScriptTerminals, SettingsReader,
+    VcsStatusRefresh, WorkspaceHolds, WorktreeLaunches,
 };
 use talia_store::Store;
 
@@ -28,6 +29,10 @@ pub(crate) struct Services {
     pub setups: Setups,
     pub env: Env,
     pub settings: Arc<dyn SettingsReader>,
+    /// Without them no setup script runs.
+    pub terminals: Want<dyn ScriptTerminals>,
+    pub reads: Want<dyn Reads>,
+    pub ceiling: Want<dyn ManagedCeiling>,
     /// Where new worktrees go unless the settings say otherwise.
     pub worktrees: PathBuf,
     pub home: PathBuf,
@@ -58,6 +63,10 @@ struct Needs {
     env: Need<Env>,
     store: Need<Store>,
     settings: Need<dyn SettingsReader>,
+    pull_requests: Want<dyn BranchPullRequests>,
+    terminals: Want<dyn ScriptTerminals>,
+    reads: Want<dyn Reads>,
+    ceiling: Want<dyn ManagedCeiling>,
 }
 
 impl Needs {
@@ -72,7 +81,8 @@ impl Needs {
         // around it, say after `git init ~`.
         git.ceiling = Some(base.clone());
         let git = GitDriver::new(git, Arc::clone(&env.uuids));
-        let workflow = Workflow::new(git.with_clock(Arc::clone(&env.clock)));
+        let workflow = Workflow::new(git.with_clock(Arc::clone(&env.clock)))
+            .with_pull_requests(self.pull_requests);
         let leases = Arc::new(Leases::default());
         let policy = ServerPolicy {
             settings: Arc::clone(self.settings.get()),
@@ -92,6 +102,9 @@ impl Needs {
             setups: Setups::new(env.as_ref().clone()),
             env: env.as_ref().clone(),
             settings: Arc::clone(self.settings.get()),
+            terminals: self.terminals,
+            reads: self.reads,
+            ceiling: self.ceiling,
             worktrees: base.join("worktrees"),
             home,
         }
@@ -130,6 +143,10 @@ impl Feature for VcsFeature {
             env: app.needs::<Env>(),
             store: app.needs::<Store>(),
             settings: app.needs::<dyn SettingsReader>(),
+            pull_requests: app.wants::<dyn BranchPullRequests>(),
+            terminals: app.wants::<dyn ScriptTerminals>(),
+            reads: app.wants::<dyn Reads>(),
+            ceiling: app.wants::<dyn ManagedCeiling>(),
         };
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn VcsStatusRefresh>(Arc::new(services.clone()));

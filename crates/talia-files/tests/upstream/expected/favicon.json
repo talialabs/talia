@@ -1,0 +1,491 @@
+[
+ {
+  "name": "none",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/none"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "project-favicon-missing"
+   }
+  },
+  "after": "404"
+ },
+ {
+  "name": "usual",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/usual"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "v9e70839a7718814a4faf9e7254f9561b4fdae2302270d15b7e34f4c86e8c9b27-favicon.svg",
+    "sourcePath": "public/favicon.svg"
+   }
+  },
+  "after": "image/svg+xml 9e70839a7718814a4faf9e7254f9561b4fdae2302270d15b7e34f4c86e8c9b27"
+ },
+ {
+  "name": "order",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/order"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "v9187c82c63d19dbbac27273c9d2bed4108b1d816cf0b09eefbf8d860e306c9fd-favicon.svg",
+    "sourcePath": "favicon.svg"
+   }
+  },
+  "after": "image/svg+xml 9187c82c63d19dbbac27273c9d2bed4108b1d816cf0b09eefbf8d860e306c9fd"
+ },
+ {
+  "name": "folder",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/folder"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "v58bd967f271be688fc5158abda2f50cb011fd0464603b45927899d82b2a04494-icon.png",
+    "sourcePath": "app/icon.png"
+   }
+  },
+  "after": "image/png 58bd967f271be688fc5158abda2f50cb011fd0464603b45927899d82b2a04494"
+ },
+ {
+  "name": "declared",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/declared"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "vf34ec5bb85c6d234c61dc8e87f8f3026a457f03120eb953a4dfe4625c701d19b-i.png",
+    "sourcePath": "public/img/i.png"
+   }
+  },
+  "after": "image/png f34ec5bb85c6d234c61dc8e87f8f3026a457f03120eb953a4dfe4625c701d19b"
+ },
+ {
+  "name": "route",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/route"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "v7c1d96bdccbbb74940d04ef39933087f9776e58051330e80241903ba0259a2f9-mark.svg",
+    "sourcePath": "public/mark.svg"
+   }
+  },
+  "after": "image/svg+xml 7c1d96bdccbbb74940d04ef39933087f9776e58051330e80241903ba0259a2f9"
+ },
+ {
+  "name": "below",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/below"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "v710ba1583df0deeea8d8662ea9d914e9e3a3692983e36a11c63e94dde56242d1-x.png",
+    "sourcePath": "web/x.png"
+   }
+  },
+  "after": "image/png 710ba1583df0deeea8d8662ea9d914e9e3a3692983e36a11c63e94dde56242d1"
+ },
+ {
+  "name": "escaped",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/escaped"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "v78205d14af9112be8381b2ea01a0154a59b138d094e9580026ff0b66903659c4-my icon.png",
+    "sourcePath": "my icon.png"
+   }
+  },
+  "after": "image/png 78205d14af9112be8381b2ea01a0154a59b138d094e9580026ff0b66903659c4"
+ },
+ {
+  "name": "remote",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/remote"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "v26dd2e64d433a44cd713d45046cb93b144d97711eef76906d9841006123c020d-favicon.png",
+    "sourcePath": "static/favicon.png"
+   }
+  },
+  "after": "image/png 26dd2e64d433a44cd713d45046cb93b144d97711eef76906d9841006123c020d"
+ },
+ {
+  "name": "t3",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/t3"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "v8402bf80da3819f973e47317cf8053505cb4a5b3f8823255e36f881a67fcee07-logo.png",
+    "sourcePath": "art/logo.png"
+   }
+  },
+  "after": "image/png 8402bf80da3819f973e47317cf8053505cb4a5b3f8823255e36f881a67fcee07"
+ },
+ {
+  "name": "t3bad",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/t3bad"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "vfa9302abc7f55c045be3e175931638b31fae6fe645397ca410b5e894b064ad5f-favicon.png",
+    "sourcePath": "favicon.png"
+   }
+  },
+  "after": "image/png fa9302abc7f55c045be3e175931638b31fae6fe645397ca410b5e894b064ad5f"
+ },
+ {
+  "name": "fallback",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/fallback"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "v29ac1dc836b42302767d923eeb6539c6a49e0064720ad2a167f4d50261dcb9a8-favicon.svg",
+    "sourcePath": "src/lib/assets/favicon.svg"
+   }
+  },
+  "after": "image/svg+xml 29ac1dc836b42302767d923eeb6539c6a49e0064720ad2a167f4d50261dcb9a8"
+ },
+ {
+  "name": "named",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/named"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "v6e5643167c359d2f0ec7a2edd0a7b06550fea0349ba9369061688f30e108f337-own.webp",
+    "sourcePath": "brand/own.webp"
+   }
+  },
+  "after": "image/webp 6e5643167c359d2f0ec7a2edd0a7b06550fea0349ba9369061688f30e108f337"
+ },
+ {
+  "name": "gone",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/gone"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "va1a250aa6daaa3241500a01e2d93f8ea5c5e35e3ae353dfaa8d32d1ab85a5731-favicon.png",
+    "sourcePath": "favicon.png"
+   }
+  },
+  "after": "image/png a1a250aa6daaa3241500a01e2d93f8ea5c5e35e3ae353dfaa8d32d1ab85a5731"
+ },
+ {
+  "name": "outsider",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/outsider"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "v95c3a7c1e5f07069d6e1e165055f53079be368f0b42f1aa18a0753681349aa01-shared.png",
+    "sourcePath": "<root>/favicon/elsewhere/shared.png"
+   }
+  },
+  "after": "image/png 95c3a7c1e5f07069d6e1e165055f53079be368f0b42f1aa18a0753681349aa01"
+ },
+ {
+  "name": "wrong",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/wrong"
+   }
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetPreviewTypeValidationError",
+      "resource": {
+       "_tag": "project-favicon",
+       "cwd": "<root>/favicon/wrong"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "leaving",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/leaving"
+   }
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetProjectFaviconNotFoundError",
+      "resource": {
+       "_tag": "project-favicon",
+       "cwd": "<root>/favicon/leaving"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "disguised",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/disguised"
+   }
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetPreviewTypeValidationError",
+      "resource": {
+       "_tag": "project-favicon",
+       "cwd": "<root>/favicon/disguised"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "mac",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/mac"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "v383e8c6ba144abaedfb06facc149e69266748b407f44952cd24b4d26959b4be1-AppIcon.icns",
+    "sourcePath": "AppIcon.icns"
+   }
+  },
+  "after": "image/png 06ab142c3bad172a564f50931dd667c07af918ed7298107b0c41f79cd761cc8f"
+ },
+ {
+  "name": "tiny",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/tiny"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "vae3699e9f538ef20e1e76ae25dc27a264ec5e3370e04b899aba01b627cbc58b8-AppIcon.icns",
+    "sourcePath": "AppIcon.icns"
+   }
+  },
+  "after": "image/png ba04f531df0c7a12124750d521add77c55b16a6432d653c5559c16680dbd9f50"
+ },
+ {
+  "name": "broken",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/broken"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "v29a556a340ad1950fc1be278e43eab18a92a72e98d405086f835a39d43d835ac-AppIcon.icns",
+    "sourcePath": "AppIcon.icns"
+   }
+  },
+  "after": "404"
+ },
+ {
+  "name": "locked",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/locked"
+   }
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetProjectFaviconResolutionError",
+      "resource": {
+       "_tag": "project-favicon",
+       "cwd": "<root>/favicon/locked"
+      },
+      "cause": {
+       "name": "ProjectFaviconResolutionError",
+       "message": "Failed to resolve project favicon during stat-candidate for workspace <root>/favicon/locked.",
+       "cause": {
+        "name": "PlatformError",
+        "message": "PermissionDenied: FileSystem.stat (<root>/favicon/locked/public/favicon.svg)",
+        "cause": {
+         "name": "Error",
+         "message": "EACCES: permission denied, stat '<root>/favicon/locked/public/favicon.svg'"
+        }
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "vanished",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/vanished"
+   }
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceRootNormalizationError",
+      "resource": {
+       "_tag": "project-favicon",
+       "cwd": "<root>/favicon/vanished"
+      },
+      "cause": {
+       "name": "WorkspaceRootNotExistsError",
+       "message": "Workspace root does not exist: <root>/favicon/vanished"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "elsewhere",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/elsewhere"
+   }
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceContextNotFoundError",
+      "resource": {
+       "_tag": "project-favicon",
+       "cwd": "<root>/favicon/elsewhere"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "nowhere",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "<root>/favicon/nowhere"
+   }
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceContextNotFoundError",
+      "resource": {
+       "_tag": "project-favicon",
+       "cwd": "<root>/favicon/nowhere"
+      }
+     }
+    }
+   ]
+  }
+ }
+]

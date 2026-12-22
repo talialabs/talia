@@ -10,7 +10,6 @@
 
 mod adapter;
 pub mod approvals;
-mod background;
 pub mod catalog;
 mod exit;
 mod feature;
