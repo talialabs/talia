@@ -49,6 +49,18 @@ pub(crate) struct Begin {
     pub(crate) input: Value,
 }
 
+/// A wait as it is opened.
+pub(crate) struct Open {
+    pub(crate) name: String,
+    pub(crate) token: String,
+    /// The channel it can also be signalled on.
+    pub(crate) key: Option<String>,
+    pub(crate) schema_json: String,
+    /// What an inbox shows a person; only a question has one.
+    pub(crate) request_json: Option<String>,
+    pub(crate) deadline: Option<String>,
+}
+
 /// The pause a resume is meant for, so that it does not resume a later one.
 #[derive(Clone)]
 pub(crate) struct Pause {
@@ -320,6 +332,133 @@ impl Writer<'_, '_> {
             "UPDATE workflow_steps SET result_json = ?1, said = NULL \
              WHERE run_id = ?2 AND name = ?3",
             params![kept, run_id, name],
+        )?;
+        Ok(())
+    }
+
+    /// Whether the run has not ended.
+    pub(crate) fn unfinished(&mut self) -> Result<bool> {
+        let run_id = self.run_id;
+        let open: Option<Text> = self.tx.first(
+            "SELECT run_id FROM workflow_runs WHERE run_id = ?1 AND ended_at IS NULL",
+            params![run_id],
+        )?;
+        Ok(open.is_some())
+    }
+
+    /// Says what the run waits for, unless it is paused or over.
+    pub(crate) fn status(&mut self, status: &str, detail: &str) -> Result<()> {
+        let (run_id, at) = (self.run_id, self.at);
+        self.run(
+            "UPDATE workflow_runs SET status = ?1, detail = ?2, updated_at = ?3 \
+             WHERE run_id = ?4 AND ended_at IS NULL AND status != 'paused'",
+            params![status, detail, at, run_id],
+        )?;
+        Ok(())
+    }
+
+    /// The run is `waiting` on the first of its waits that is still open, or
+    /// `running` when it has none.
+    pub(crate) fn resumed(&mut self) -> Result<()> {
+        let (run_id, at) = (self.run_id, self.at);
+        self.run(
+            "WITH out AS (
+               SELECT CASE
+                   WHEN kind IN ('agent', 'sleep') THEN kind || ' ' || name
+                   WHEN kind = 'queue' THEN 'queue ' || COALESCE(detail, name)
+                   ELSE name
+                 END AS detail
+               FROM workflow_steps
+               WHERE run_id = ?1 AND status = 'running'
+                 AND kind IN ('wait', 'ask', 'agent', 'sleep', 'queue')
+               ORDER BY started_at, rowid LIMIT 1
+             )
+             UPDATE workflow_runs
+             SET status = CASE WHEN EXISTS (SELECT 1 FROM out) THEN 'waiting' ELSE 'running' END,
+                 detail = (SELECT detail FROM out), updated_at = ?2
+             WHERE run_id = ?1 AND ended_at IS NULL AND status != 'paused'",
+            params![run_id, at],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn step_detail(&mut self, name: &str, detail: &str) -> Result<()> {
+        let run_id = self.run_id;
+        self.run(
+            "UPDATE workflow_steps SET detail = ?1 WHERE run_id = ?2 AND name = ?3",
+            params![cut(detail, DETAIL_KEPT), run_id, name],
+        )?;
+        Ok(())
+    }
+
+    /// The token of the open wait `name`, which names one asking.
+    pub(crate) fn token_of(&mut self, name: &str) -> Result<Option<String>> {
+        let run_id = self.run_id;
+        let held: Option<Text> = self.tx.first(
+            "SELECT token FROM workflow_waits WHERE run_id = ?1 AND name = ?2",
+            params![run_id, name],
+        )?;
+        Ok(held.map(|held| held.0))
+    }
+
+    /// Opens a wait; `false` when it is open already or the run is over.
+    pub(crate) fn wait_opened(&mut self, wait: &Open) -> Result<bool> {
+        let (run_id, at) = (self.run_id, self.at);
+        Ok(self.run(
+            "INSERT INTO workflow_waits (run_id, name, workflow, token, key, schema_json, \
+             request_json, deadline, opened_at) \
+             SELECT run_id, ?2, workflow, ?3, ?4, ?5, ?6, ?7, ?8 FROM workflow_runs \
+             WHERE run_id = ?1 AND ended_at IS NULL \
+             ON CONFLICT (run_id, name) DO NOTHING",
+            params![
+                run_id,
+                wait.name,
+                wait.token,
+                wait.key,
+                wait.schema_json,
+                wait.request_json,
+                wait.deadline,
+                at
+            ],
+        )? > 0)
+    }
+
+    /// Ends the wait with `woke`; `false` when something else did already.
+    pub(crate) fn wait_claimed(&mut self, name: &str, woke: &Value) -> Result<bool> {
+        let (run_id, at) = (self.run_id, self.at);
+        Ok(self.run(
+            "UPDATE workflow_waits SET signalled_at = ?1, woke_json = ?2 \
+             WHERE run_id = ?3 AND name = ?4 AND signalled_at IS NULL",
+            params![at, talia_json::stringify(woke), run_id, name],
+        )? > 0)
+    }
+
+    /// Takes the signal `id` as delivered, until `kept_until`.
+    pub(crate) fn signal_taken(&mut self, id: &str, kept_until: &str) -> Result<()> {
+        self.run(
+            "INSERT INTO workflow_signals (signal_id, kept_until) VALUES (?1, ?2) \
+             ON CONFLICT (signal_id) DO NOTHING",
+            params![id, kept_until],
+        )?;
+        Ok(())
+    }
+
+    /// What woke it could not be read: the wait is open again under `token`.
+    pub(crate) fn wait_reopened(&mut self, name: &str, token: &str) -> Result<()> {
+        let run_id = self.run_id;
+        self.run(
+            "UPDATE workflow_waits SET token = ?1, signalled_at = NULL, woke_json = NULL \
+             WHERE run_id = ?2 AND name = ?3",
+            params![token, run_id, name],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn wait_closed(&mut self, name: &str) -> Result<()> {
+        let run_id = self.run_id;
+        self.run(
+            "DELETE FROM workflow_waits WHERE run_id = ?1 AND name = ?2",
+            params![run_id, name],
         )?;
         Ok(())
     }

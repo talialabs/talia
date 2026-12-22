@@ -857,7 +857,7 @@ impl Viewer {
         Ok(())
     }
 
-    async fn key(&self, tab: &Tab, message: &Value) -> Result<(), CdpError> {
+    async fn key(&self, tab: &Arc<Tab>, message: &Value) -> Result<(), CdpError> {
         let key = message["key"].as_str().unwrap_or_default();
         let code = message["code"].as_str().unwrap_or_default();
         let held = if code.is_empty() { key } else { code };
@@ -887,13 +887,32 @@ impl Viewer {
             down["text"] = text.into();
             down["unmodifiedText"] = text.into();
         }
-        if let Some(command) = editing_command(key, modifiers) {
+        let command = editing_command(key, modifiers);
+        if let Some(command) = command {
             down["commands"] = json!([command]);
         }
+        let since = if matches!(command, Some("copy" | "cut")) {
+            Some(tab.copy_key_sent().await)
+        } else {
+            None
+        };
         self.call(tab, "Input.dispatchKeyEvent", down).await?;
         self.lock()
             .keys
             .insert(held.to_owned(), (key.to_owned(), code.to_owned()));
+        if let Some(since) = since {
+            let until = tab.copy_key_taken();
+            let (tab, output) = (Arc::clone(tab), self.output.clone());
+            // A busy frame answers late, which must not hold later input.
+            tokio::spawn(async move {
+                let _turn = tab.copying.reading.lock().await;
+                if let Some(text) = tab.copied(since, until).await {
+                    let message = json!({ "type": "clipboard", "text": text });
+                    // A viewer whose socket is gone is being removed.
+                    let _ = output.send(Output::Message(message));
+                }
+            });
+        }
         Ok(())
     }
 }

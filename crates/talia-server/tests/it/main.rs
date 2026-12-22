@@ -6,6 +6,7 @@ mod first_turn;
 mod install;
 mod launches;
 mod legacy;
+mod login_path;
 mod memory;
 mod server;
 mod sign_in;
