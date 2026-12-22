@@ -110,6 +110,23 @@ impl Calling {
         }
     }
 
+    /// `assertBroadestAccess`: work that picks its own modes is for a caller
+    /// with the most there is. No organisation here narrows what that is.
+    pub fn broadest_access(&self, what: &str) -> Result<(), ToolError> {
+        let (runtime, interaction) = (self.runtime_mode, self.interaction_mode);
+        if runtime == RuntimeMode::FullAccess && interaction == ProviderInteractionMode::Default {
+            return Ok(());
+        }
+        Err(ToolError::orchestrator(
+            "capability_denied",
+            format!(
+                "Only a caller with full-access/default access can {what}, because that work picks its own modes. This caller is limited to {}/{}.",
+                name(&runtime),
+                name(&interaction),
+            ),
+        ))
+    }
+
     /// `assertFullAccessNamingLink`.
     pub fn full_access(&self, message: &str, what: &str) -> Result<(), ToolError> {
         if self.runtime_mode == RuntimeMode::FullAccess
