@@ -1,0 +1,18 @@
+[
+  {"write": "base:userdata/settings.json", "text": "{\"automaticGitFetchInterval\": 5000}\n"},
+  {"args": ["environment", "name", "  Build box  "]},
+  {"args": ["environment", "name"]},
+  {"read": "base:userdata/settings.json"},
+  {"args": ["environment", "name", "   "]},
+  {"args": ["environment", "name", "0123456789012345678901234567890123456789012345678901234567890123"]},
+  {"args": ["environment", "name", "01234567890123456789012345678901234567890123456789012345678901234"]},
+  {"args": ["environment", "name", "other", "--reset"]},
+  {"args": ["environment", "name", "--reset"]},
+  {"read": "base:userdata/settings.json"},
+  {"args": ["environment", "name"]},
+  {"write": "base:userdata/settings.json", "text": "nonsense"},
+  {"args": ["environment", "name"]},
+  {"args": ["environment", "name", "x"]},
+  {"args": ["environment", "name", "--reset"]},
+  {"read": "base:userdata/settings.json"}
+]

@@ -42,10 +42,12 @@ const fn leaf(
 const THREAD: Positional = Positional {
     name: "thread",
     description: "Thread id.",
+    optional: false,
 };
 const MESSAGE: Positional = Positional {
     name: "message",
     description: "Message for the agent, or - to read it from stdin.",
+    optional: false,
 };
 const PROVIDER: Flag = Flag {
     name: "provider",
@@ -90,6 +92,7 @@ const THREAD_COMMANDS: &[Spec] = &[
             Positional {
                 name: "project",
                 description: "Project id or a path inside the project, such as .",
+                optional: false,
             },
             MESSAGE,
         ],
@@ -168,6 +171,7 @@ const THREAD_COMMANDS: &[Spec] = &[
 const PROJECT_IDENTIFIER: Positional = Positional {
     name: "project",
     description: "Project id or workspace root to remove.",
+    optional: false,
 };
 
 const PROJECT_COMMANDS: &[Spec] = &[
@@ -177,6 +181,7 @@ const PROJECT_COMMANDS: &[Spec] = &[
         &[Positional {
             name: "path",
             description: "Workspace root to add as a project.",
+            optional: false,
         }],
         &[
             BASE_DIR,
@@ -212,10 +217,12 @@ const PROJECT_COMMANDS: &[Spec] = &[
             Positional {
                 name: "project",
                 description: "Project id or workspace root to rename.",
+                optional: false,
             },
             Positional {
                 name: "title",
                 description: "New project title.",
+                optional: false,
             },
         ],
         &[BASE_DIR],
@@ -228,6 +235,7 @@ const BROWSER_COMMANDS: &[Spec] = &[leaf(
     &[Positional {
         name: "url",
         description: "The page to open.",
+        optional: false,
     }],
     &[BASE_DIR],
 )];
@@ -250,6 +258,96 @@ const TRACE_COMMANDS: &[Spec] = &[leaf(
         },
     ],
 )];
+
+const MCP_COMMANDS: &[Spec] = &[leaf(
+    "url",
+    "Print the MCP URL of the running server on this machine.",
+    &[],
+    &[BASE_DIR, JSON],
+)];
+
+const THEME_COMMANDS: &[Spec] = &[
+    leaf(
+        "set",
+        "Set the environment's theme. The web app this server serves and the desktop app on this machine switch to it; a desktop app connected from another machine does not.",
+        &[Positional {
+            name: "theme",
+            description: "A theme id (a built-in, or one this machine publishes, where themes/nightfall.json is \"nightfall\"), or a path to a theme JSON file to publish and set in one step.",
+            optional: false,
+        }],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "id",
+                kind: Kind::Text,
+                description: "Theme id to publish a file under, instead of its filename.",
+            },
+        ],
+    ),
+    leaf(
+        "clear",
+        "Remove the environment's theme; clients keep what they have.",
+        &[],
+        &[BASE_DIR],
+    ),
+    leaf(
+        "show",
+        "Show the environment's theme and its published themes.",
+        &[],
+        &[BASE_DIR],
+    ),
+];
+
+const ENVIRONMENT_COMMANDS: &[Spec] = &[leaf(
+    "name",
+    "Show or change this environment's name on every device.",
+    &[Positional {
+        name: "name",
+        description: "The new name. Leave it out to show the current one.",
+        optional: true,
+    }],
+    &[
+        BASE_DIR,
+        Flag {
+            name: "reset",
+            kind: Kind::Switch,
+            description: "Use the machine's name again.",
+        },
+    ],
+)];
+
+const SINCE: Flag = Flag {
+    name: "since",
+    kind: Kind::Day,
+    description: "Inclusive first UTC day (YYYY-MM-DD). Defaults to today.",
+};
+
+const UNTIL: Flag = Flag {
+    name: "until",
+    kind: Kind::Day,
+    description: "Inclusive last UTC day (YYYY-MM-DD). Defaults to today.",
+};
+
+const USAGE_COMMANDS: &[Spec] = &[
+    leaf(
+        "limits",
+        "Read cached subscription limits, including their checked/reset times. Never consumes resets.",
+        &[],
+        &[BASE_DIR],
+    ),
+    leaf(
+        "tokens",
+        "Read token totals and per-model daily buckets.",
+        &[],
+        &[BASE_DIR, SINCE, UNTIL],
+    ),
+    leaf(
+        "cost",
+        "Read estimated API-equivalent cost, not subscription charges.",
+        &[],
+        &[BASE_DIR, SINCE, UNTIL],
+    ),
+];
 
 const SCOPE: Flag = Flag {
     name: "scope",
@@ -282,6 +380,25 @@ const PAIR_FLAGS: &[Flag] = &[
     },
 ];
 
+const DOCTOR: Spec = leaf(
+    "doctor",
+    "Inspect this talia data directory and repair it. The server must be stopped for a repair.",
+    &[],
+    &[
+        BASE_DIR,
+        Flag {
+            name: "fix",
+            kind: Kind::Switch,
+            description: "Apply the recommended repairs without prompting.",
+        },
+        Flag {
+            name: "dry-run",
+            kind: Kind::Switch,
+            description: "Show the repairs without changing anything, even with --fix.",
+        },
+    ],
+);
+
 pub(crate) static ROOT: Spec = group(
     "talia",
     "Work with talia from a terminal or a script.",
@@ -302,6 +419,27 @@ pub(crate) static ROOT: Spec = group(
             "Inspect the local server trace file.",
             TRACE_COMMANDS,
         ),
+        group(
+            "mcp",
+            "Connect outside agents to this environment over MCP.",
+            MCP_COMMANDS,
+        ),
+        group(
+            "environment",
+            "Name this environment.",
+            ENVIRONMENT_COMMANDS,
+        ),
+        group(
+            "theme",
+            "Inspect and set environment-wide theme defaults.",
+            THEME_COMMANDS,
+        ),
+        group(
+            "usage",
+            "Read usage and subscription limits as JSON from the running local server.",
+            USAGE_COMMANDS,
+        ),
+        DOCTOR,
         leaf(
             "pair",
             "Mint a pairing token for a running talia server and print it as a QR code.",

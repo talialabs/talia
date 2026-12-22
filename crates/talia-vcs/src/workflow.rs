@@ -101,24 +101,21 @@ impl Workflow {
         }
     }
 
-    /// Whether the branch's pull request was merged, and if so, with exactly the
-    /// commit that is checked out. An error when the forge could not be asked,
-    /// whatever was seen before.
-    pub(crate) async fn merged_pull_request(
+    /// The pull request of a branch, whichever is checked out. `None` when
+    /// nothing looks pull requests up, an error when the forge could not be
+    /// asked, whatever was seen before.
+    pub(crate) async fn pull_request_of_branch(
         &self,
-        cwd: &str,
-        details: &RemoteStatusDetails,
-    ) -> std::result::Result<Option<bool>, &'static str> {
+        head: BranchHead<'_>,
+    ) -> std::result::Result<Option<BranchPullRequest>, &'static str> {
         let Some(lookup) = self.pull_requests.get() else {
             return Ok(None);
         };
-        let found = pull_request_of(lookup.as_ref(), cwd, details, true).await;
-        if found.failed {
-            return Err("the pull request of the branch could not be read");
+        let found = lookup.branch_pull_request(head, true).await;
+        match found.failed {
+            true => Err("the pull request of the branch could not be read"),
+            false => Ok(Some(found)),
         }
-        let state = found.pr.as_ref().map(|pr| &pr["state"]);
-        let merged = found.shipped || state.is_some_and(|state| state == "merged");
-        Ok(merged.then_some(found.shipped))
     }
 
     pub(crate) async fn is_repository(&self, operation: &str, cwd: &str) -> Result<bool> {

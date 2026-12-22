@@ -5,6 +5,8 @@
 mod kept;
 mod source;
 
+pub(crate) use source::decode_attribute;
+
 use std::fs::File;
 use std::io::{self, Read as _};
 use std::path::PathBuf;

@@ -11,7 +11,7 @@ use talia_kernel::testing::id;
 use talia_kernel::{BaselineInput, CheckpointScopes, CommandCommit, RootScopeInput};
 use talia_model::{Checkpoint, CheckpointScope};
 
-use crate::support::{Place, Server, env, records};
+use crate::support::{Place, Server, UNDO, env, records};
 
 /// A commit as the recorder writes it: without the ids of its events.
 fn committed(commit: &CommandCommit) -> Value {
@@ -119,7 +119,8 @@ async fn replay(name: &str) {
             let chosen: Vec<Checkpoint> =
                 serde_json::from_value(answer["checkpoints"].clone()).unwrap();
             let error = if step.get("restore").is_some() {
-                let done = checkpoints.restore(&scope, &chosen[0]).await;
+                let done = checkpoints.restore(UNDO, &scope, &chosen[0]).await;
+                checkpoints.restore_recorded(UNDO, &scope).await;
                 done.err().map(|error| messages(&error))
             } else {
                 let done = checkpoints.delete_stale_refs(&scope, &chosen).await;

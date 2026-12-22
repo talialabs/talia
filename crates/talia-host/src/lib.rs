@@ -1,6 +1,7 @@
 //! What the app asks about the machine the server runs on.
 
 mod agent_mcp;
+mod export;
 mod keep_awake;
 mod load;
 mod mounts;
@@ -57,6 +58,8 @@ impl Machine {
 }
 
 pub struct HostFeature(pub Machine);
+
+pub use export::Exports;
 
 impl Default for HostFeature {
     fn default() -> Self {
@@ -179,7 +182,8 @@ impl Feature for HostFeature {
             async move { storage.reclaim().await }
         });
         unbuilt::register(app);
-        self.keep_awake(app);
         stalls::register(app);
+        export::register(app, Arc::new(self.0.clone()));
+        self.keep_awake(app);
     }
 }

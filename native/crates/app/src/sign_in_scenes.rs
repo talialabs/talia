@@ -1,0 +1,73 @@
+//! Made-up data for pictures of signing a provider in again.
+
+use serde_json::{Value, json};
+
+use crate::app::App;
+use crate::app::settings::Page;
+use crate::settings_scenes;
+
+/// The configuration of the settings' scenes with Claude's login gone.
+#[must_use]
+pub fn config(signed_in: bool) -> Value {
+    let mut config = settings_scenes::config(46);
+    let claude = &mut config["providers"][0];
+    claude["setup"] = json!({"canAuthenticate": true});
+    if signed_in {
+        claude["auth"]["canLogout"] = true.into();
+    } else {
+        claude["status"] = "error".into();
+        claude["message"] = "Claude is not signed in.".into();
+        claude["auth"] = json!({"status": "unauthenticated"});
+        claude["usageLimits"] = Value::Null;
+    }
+    config
+}
+
+/// A state of Claude's sign-in as the server sends it.
+#[must_use]
+pub fn state(phase: &str) -> Value {
+    json!({"instanceId": "claudeAgent", "phase": phase, "flowId": null, "authorizationUrl": null,
+        "expiresAt": null, "message": null,
+        "methods": [{"id": "claudeai", "name": "Claude subscription"},
+                    {"id": "console", "name": "Anthropic Console"},
+                    {"id": "sso", "name": "Single sign-on"}]})
+}
+
+/// The state that shows the link and asks for the code.
+#[must_use]
+pub fn waiting() -> Value {
+    let mut state = state("waiting");
+    state["flowId"] = "flow-1".into();
+    state["interaction"] = json!({"type": "browser", "id": "flow-1",
+        "url": "https://claude.ai/oauth/authorize?invented=1", "requiresConsent": false,
+        "acceptsCallback": true, "callbackKind": "code"});
+    state
+}
+
+/// The thread with Claude signed out.
+pub fn signed_out(app: &mut App, dark: bool) {
+    settings_scenes::limits(app, dark, 46);
+    if let Some(main) = app.main_mut() {
+        main.set_config(&config(false));
+    }
+}
+
+/// The providers' page at Claude, signed in or not.
+pub fn account(app: &mut App, dark: bool, signed_in: bool) {
+    signed_out(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.set_config(&config(signed_in));
+        main.open_settings(Page::Providers);
+        main.show_provider("claudeAgent");
+        main.signing(&state("idle"));
+    }
+}
+
+/// The dialog at the step with the link and the code.
+pub fn dialog(app: &mut App, dark: bool) {
+    account(app, dark, false);
+    if let Some(main) = app.main_mut() {
+        main.open_sign_in("claudeAgent", false);
+        main.signing(&waiting());
+    }
+}
