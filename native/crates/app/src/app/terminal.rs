@@ -327,11 +327,20 @@ impl Main {
             }
             News::Ended(Some(refusal)) => main.terminal_failed(&of, &refusal),
             // The server does not open again what was closed.
-            News::Ended(None) => main.drop_surface(&of.0, &Surface::Terminal(of.1.clone()).id()),
+            News::Ended(None) => main.terminal_gone(&of),
         });
         if let Some(term) = self.term_mut(&id) {
             term.stream = Some(number);
         }
+    }
+
+    /// The server closed the shell itself, as it does when a thread is settled. It keeps the
+    /// history then, so it is not told to close it.
+    fn terminal_gone(&mut self, id: &Id) {
+        if let Some(term) = self.term_mut(id) {
+            term.opened = false;
+        }
+        self.drop_surface(&id.0, &Surface::Terminal(id.1.clone()).id());
     }
 
     fn terminal_failed(&mut self, id: &Id, refusal: &Refusal) {
@@ -373,8 +382,12 @@ impl Main {
             }
             Heard::Output(data) => reply = term.vt.feed(&data),
             Heard::Cleared(pending) => term.vt.restart(&pending),
+            Heard::Closed => {
+                self.terminal_gone(id);
+                return;
+            }
             // As in the web app, the tab of a shell that ended goes.
-            Heard::Exited | Heard::Closed => {
+            Heard::Exited => {
                 self.drop_surface(&id.0, &Surface::Terminal(id.1.clone()).id());
                 return;
             }

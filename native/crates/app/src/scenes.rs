@@ -27,6 +27,7 @@ use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::diff_scenes;
+use crate::scheduled_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
 use crate::terminal_scenes;
@@ -76,6 +77,15 @@ pub const ALL: &[(&str, Scene)] = &[
     ("account", |app| sign_in_scenes::account(app, false, true)),
     ("sign-in", |app| sign_in_scenes::dialog(app, false)),
     ("sign-in-dark", |app| sign_in_scenes::dialog(app, true)),
+    ("scheduled", |app| {
+        scheduled_scenes::page(app, false, &scheduled_scenes::list())
+    }),
+    ("scheduled-dark", |app| {
+        scheduled_scenes::page(app, true, &scheduled_scenes::list())
+    }),
+    ("scheduled-delete", |app| {
+        scheduled_scenes::delete(app, false)
+    }),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
@@ -113,6 +123,10 @@ pub const ALL: &[(&str, Scene)] = &[
     ("diff-scopes", |app| diff(app, false, diff_scenes::scopes)),
     ("diff-scopes-dark", |app| {
         diff(app, true, diff_scenes::scopes)
+    }),
+    ("diff-commits", |app| diff(app, false, diff_scenes::commits)),
+    ("diff-commits-dark", |app| {
+        diff(app, true, diff_scenes::commits)
     }),
     ("diff-more", |app| diff(app, false, diff_scenes::more)),
     ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),

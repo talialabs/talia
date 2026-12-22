@@ -47,6 +47,8 @@ pub mod right_panel;
 mod row_menu;
 pub mod rows;
 pub mod scenes;
+pub mod scheduled_scenes;
+mod scheduled_view;
 pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;
@@ -180,11 +182,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(right.map(|wide| right_panel::column(app, main, dark, wide)))
         .children(details.then(|| panel::column(app, main, dark)))
         .children(offered.then(|| panel::toggle(look, width, details)))
-        .children(git_actions::layers(app, main, dark))
         .children(plan::overlays(app, main, dark))
         .children(media::preview(look, main))
         .children(add_project::overlay(look, main))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(menus)
         .children(terminal_view::layers(app, main, dark))
+        .children(git_actions::layers(app, main, dark))
 }

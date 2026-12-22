@@ -10,8 +10,8 @@ use talia_native_client::commits::{Item, Stacked, Status, elapsed};
 use talia_native_client::time::Millis;
 
 use crate::app::{App, Main, Screen};
-use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM};
+use crate::{icons, keys};
 
 /// The key of the commit's message.
 pub const MESSAGE: &str = "commit-message";
@@ -115,7 +115,7 @@ pub fn editors(look: &Look, main: &Main) -> Option<El> {
 /// The web app's `editor.openFavorite`, `mod+o`.
 pub fn key(app: &mut App, event: &KeyEvent) -> bool {
     let mods = event.mods;
-    let typed = matches!(&event.key, Key::Text(typed) if typed.eq_ignore_ascii_case("o"));
+    let typed = keys::letter(event) == Some('o');
     if !typed || !(mods.cmd || mods.ctrl) || mods.alt || mods.shift {
         return false;
     }
