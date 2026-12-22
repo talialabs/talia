@@ -674,6 +674,9 @@ async function deleteWithWorktree(walk) {
   await page.goto(first);
   await said(page, HELLO).waitFor();
   await settle();
+  // Pushed nowhere: the branch keeps it.
+  git(folder, "commit", "-q", "--allow-empty", "-m", "Only on the branch");
+  const commit = git(folder, "rev-parse", "HEAD");
   await deleteThread(walk);
   await question.waitFor();
   await shoot("delete-the-worktree-too");
@@ -681,7 +684,7 @@ async function deleteWithWorktree(walk) {
   await shoot("worktree-deleted");
   assert.ok(!existsSync(folder), "the worktree is gone");
   assert.ok(!git(sandbox.project, "worktree", "list").includes(folder), "for git too");
-  git(sandbox.project, "rev-parse", "--verify", `refs/heads/${branch}`);
+  assert.equal(git(sandbox.project, "rev-parse", `refs/heads/${branch}`), commit, "the branch and its commit stay");
 
   const kept = await inNewWorktree(walk, "Hello from a worktree that stays", HELLO);
   await deleteThread(walk);

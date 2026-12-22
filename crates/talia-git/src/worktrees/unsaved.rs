@@ -20,8 +20,9 @@ pub struct UnsavedWork {
     /// Changed, staged or new files, those in submodules too. Ignored files do
     /// not count.
     pub uncommitted: bool,
-    /// Commits that are on no remote and on no other local branch.
-    pub unpushed: u64,
+    /// Commits of a detached `HEAD` that no branch, remote branch or tag has.
+    /// Those of a branch are not lost: it stays when its worktree goes.
+    pub unreachable: u64,
 }
 
 impl GitDriver {
@@ -48,23 +49,16 @@ impl GitDriver {
         .truncate()
         .timeout(TIMEOUT);
         let status = self.run_git(status).await?;
-        let branch = ["symbolic-ref", "--quiet", "--short", "HEAD"];
-        let branch = Exec::new(OPERATION, worktree, branch)
-            .env(&env)
-            .timeout(TIMEOUT)
-            .allow_failure();
-        let branch = self.run_git(branch).await?;
-        let mut args = vec![
-            "rev-list".to_owned(),
-            "--count".to_owned(),
-            "HEAD".to_owned(),
-            "--not".to_owned(),
-            "--remotes".to_owned(),
+        // Fails if the branch has no ref any more: then nothing holds its commits.
+        let args = [
+            "rev-list",
+            "--count",
+            "HEAD",
+            "--not",
+            "--branches",
+            "--remotes",
+            "--tags",
         ];
-        if branch.exit_code == 0 {
-            args.push(format!("--exclude={}", js_trim(&branch.stdout)));
-        }
-        args.push("--branches".to_owned());
         let commits = Exec::new(OPERATION, worktree, args)
             .env(&env)
             .timeout(TIMEOUT);
@@ -72,7 +66,7 @@ impl GitDriver {
         Ok(UnsavedWork {
             uncommitted: !status.stdout.is_empty() || status.stdout_truncated,
             // Whatever this is, it is not "none".
-            unpushed: js_trim(&commits).parse().unwrap_or(u64::MAX),
+            unreachable: js_trim(&commits).parse().unwrap_or(u64::MAX),
         })
     }
 }

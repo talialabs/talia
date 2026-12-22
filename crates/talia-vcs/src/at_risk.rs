@@ -78,7 +78,7 @@ pub(crate) async fn reason_to_keep(
             ));
         }
     };
-    let lost = match (unsaved.uncommitted, unsaved.unpushed) {
+    let lost = match (unsaved.uncommitted, unsaved.unreachable) {
         (false, 0) => return None,
         (true, _) if !force => return None,
         (true, 0) => "changes that are not committed".to_owned(),
@@ -93,7 +93,7 @@ pub(crate) async fn reason_to_keep(
 
 fn commits(count: u64) -> String {
     match count {
-        1 => "1 commit that was not pushed".to_owned(),
-        count => format!("{count} commits that were not pushed"),
+        1 => "1 commit that is on no branch".to_owned(),
+        count => format!("{count} commits that are on no branch"),
     }
 }
