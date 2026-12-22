@@ -55,6 +55,15 @@ pub(crate) fn refusal(version: Option<&str>) -> Option<String> {
     })
 }
 
+/// Why nothing is asked of a server of this version.
+pub(crate) fn unusable(version: &str) -> Option<String> {
+    if is_second_generation(version) {
+        Some("OpenCode 2 is not supported by this server yet. Use OpenCode 1.x.".to_owned())
+    } else {
+        refusal(Some(version))
+    }
+}
+
 /// `compatibilityAdvisory` of a snapshot.
 pub(crate) fn advisory(version: Option<&str>) -> Value {
     let (status, message) = match support(version) {

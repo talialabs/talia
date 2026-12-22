@@ -131,16 +131,13 @@ impl Configure {
         let held = Some(&thread.model_selection);
         let providers = current(&self.providers);
         refuse_agent_mode(&providers, None, calling.runtime_mode, held, &selection)?;
-        let current = json!(thread.provider_instance_id);
-        if current != json!(selection.instance_id) {
-            return Err(ToolError::orchestrator(
-                "invalid_request",
-                "Switching a thread's provider is not built on this server yet. Nothing was changed. To use another provider, start a new thread on it with t3_thread_launch."
-                    .to_owned(),
-            ));
-        }
+        // `modelSelectionCommandType`.
+        let kind = match json!(thread.provider_instance_id) == json!(selection.instance_id) {
+            true => "thread.model-selection.set",
+            false => "provider.switch",
+        };
         let command = json!({
-            "type": "thread.model-selection.set",
+            "type": kind,
             "commandId": services.new_command_id(),
             "threadId": thread.id,
             "modelSelection": selection,
