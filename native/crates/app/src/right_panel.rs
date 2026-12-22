@@ -6,7 +6,7 @@ use rune::{Cursor, Drag, El, Icon, Key, KeyEvent, Phase, Tx, col, el, icon, row,
 use crate::app::right::{SHARE, Surface};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::{diff_panel, icons, sidebar, terminal_view};
+use crate::{diff_panel, icons, keys, sidebar, terminal_view};
 
 /// The space between the thread and the panel, which drags, and at the window's edge.
 const GAP: f32 = 8.0;
@@ -301,11 +301,8 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         let open = app.main_mut().and_then(|main| main.changes.menu.take());
         return open.is_some();
     }
-    // A keyboard gives a letter with ⌘ or Ctrl as a command.
-    let typed = match &event.key {
-        Key::Text(typed) => typed.clone(),
-        Key::Command(c) => c.to_string(),
-        _ => return false,
+    let Some(typed) = keys::letter(event) else {
+        return false;
     };
     if !(mods.cmd || mods.ctrl) || mods.shift {
         return false;
@@ -313,8 +310,8 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
-    match (typed.to_ascii_lowercase().as_str(), mods.alt) {
-        ("d", false) => {
+    match (typed, mods.alt) {
+        ('d', false) => {
             if main.surface() == Some(&Surface::Diff) {
                 main.toggle_panel();
             } else {
@@ -322,15 +319,15 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             }
         }
         // Lines of the diff that are selected, while nothing else has taken the key.
-        ("c", false) => {
+        ('c', false) => {
             let shown = main.surface() == Some(&Surface::Diff);
             let Some(lines) = main.changes.diff.selected_text().filter(|_| shown) else {
                 return false;
             };
             tx.copy(lines);
         }
-        ("b", true) => main.toggle_panel(),
-        ("w", false) => {
+        ('b', true) => main.toggle_panel(),
+        ('w', false) => {
             let Some(id) = main.surface().map(Surface::id) else {
                 return false;
             };

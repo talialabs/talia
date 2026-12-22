@@ -148,7 +148,7 @@ fn a_new_project_action_is_written_and_saved() {
     let Some(Action::SaveScripts { project, scripts }) = last else {
         panic!("{last:?}");
     };
-    assert_eq!(project, "p");
+    assert_eq!(project, "p1");
     assert_eq!(scripts.len(), 1);
     assert_eq!(scripts[0]["name"], "Test");
     assert_eq!(scripts[0]["command"], "cargo test");
