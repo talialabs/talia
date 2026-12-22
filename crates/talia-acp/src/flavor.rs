@@ -169,6 +169,9 @@ pub struct ChildrenAtWork {
     pub workers: HashMap<String, Vec<String>>,
 }
 
+/// Whether the parameters of a `session/update` say that the call was cancelled.
+pub type CancelCheck = fn(&Object) -> bool;
+
 #[async_trait]
 pub trait Flavor: Send + Sync {
     fn driver(&self) -> &'static str;
@@ -264,6 +267,11 @@ pub trait Flavor: Send + Sync {
     fn steers_with_prompt(&self, _initialized: &Value) -> bool {
         false
     }
+    /// The `_meta` of a prompt sent into one that still runs
+    /// (`steerPromptMeta`).
+    fn steer_meta(&self) -> Option<Value> {
+        None
+    }
     fn steer_boundary(&self) -> Option<Box<dyn SteerBoundary>> {
         None
     }
@@ -274,6 +282,17 @@ pub trait Flavor: Send + Sync {
     /// Whether Stop starts the agent anew before the next turn.
     fn restarts_after_interrupt(&self) -> bool {
         false
+    }
+    /// Whether Stop closes the session, which ends what the agent still runs,
+    /// and starts the agent anew (`closeSessionOnStop`).
+    fn closes_session_on_stop(&self) -> bool {
+        false
+    }
+    /// How the agent says that a call which failed during Stop was stopped
+    /// (`isCancelledToolCall`). `None`: it does not say, and every such failure
+    /// is taken to be Stop's doing.
+    fn cancel_check(&self) -> Option<CancelCheck> {
+        None
     }
 
     /// Refuses a turn whose model the session no longer offers
@@ -303,6 +322,13 @@ pub trait Flavor: Send + Sync {
         _offered: &[String],
     ) -> Option<&'static str> {
         None
+    }
+    /// Puts the session into the mode of the thread's permission level.
+    async fn apply_mode(&self, runtime: &Runtime, policy: &RuntimePolicy) -> Result<(), AcpError> {
+        match self.mode_for_policy(policy, &runtime.modes()) {
+            Some(mode) => runtime.set_mode(mode).await,
+            None => Ok(()),
+        }
     }
     /// Whether a mode picked beside the model is applied: the agent's own
     /// option of the category, or the list of its session modes.

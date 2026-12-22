@@ -385,6 +385,7 @@ impl ClaudeEvents {
                     label: title,
                     outcome: report_outcome(raw),
                     thread,
+                    exit_code: None,
                 },
             );
         }
@@ -466,6 +467,7 @@ impl ClaudeEvents {
                 label: None,
                 outcome: Outcome::Updated,
                 thread: None,
+                exit_code: None,
             }])
         } else {
             notification::notification(&reports)

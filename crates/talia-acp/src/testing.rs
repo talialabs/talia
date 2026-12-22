@@ -79,6 +79,8 @@ struct Process {
     killed: CancellationToken,
     /// It has exited and something else holds its output.
     left: CancellationToken,
+    /// It was asked to end.
+    terminated: CancellationToken,
 }
 
 #[derive(Default)]
@@ -97,6 +99,8 @@ pub struct Agent {
     log: Arc<Mutex<Log>>,
     changed: Arc<Notify>,
     requests: Arc<AtomicUsize>,
+    /// Its processes go on when they are asked to end.
+    deaf: bool,
 }
 
 /// An agent that can reopen, fork and close sessions, and names new ones
@@ -127,7 +131,20 @@ impl Agent {
             log: Arc::default(),
             changed: Arc::default(),
             requests: Arc::default(),
+            deaf: false,
         }
+    }
+
+    /// The same agent, ignoring `SIGTERM`.
+    #[must_use]
+    pub fn ignoring_terminate(self) -> Self {
+        Self { deaf: true, ..self }
+    }
+
+    /// Whether the process was asked to end.
+    #[must_use]
+    pub fn is_terminated(&self, process: usize) -> bool {
+        self.log().processes[process].terminated.is_cancelled()
     }
 
     fn log(&self) -> MutexGuard<'_, Log> {
@@ -253,6 +270,8 @@ impl Agent {
 struct Control {
     killed: CancellationToken,
     left: CancellationToken,
+    terminated: CancellationToken,
+    deaf: bool,
 }
 
 #[async_trait]
@@ -262,7 +281,10 @@ impl ProcessControl for Control {
     }
 
     fn terminate(&self) {
-        self.killed.cancel();
+        self.terminated.cancel();
+        if !self.deaf {
+            self.killed.cancel();
+        }
     }
 
     fn kill(&self) {
@@ -295,6 +317,7 @@ impl Spawner for Agent {
         let (stdout, mut written) = tokio::io::duplex(1 << 16);
         let killed = CancellationToken::new();
         let left = CancellationToken::new();
+        let terminated = CancellationToken::new();
         let (out, mut bytes) = mpsc::unbounded_channel::<Vec<u8>>();
         let process = {
             let mut log = self.log();
@@ -303,6 +326,7 @@ impl Spawner for Agent {
                 out: out.clone(),
                 killed: killed.clone(),
                 left: left.clone(),
+                terminated: terminated.clone(),
             });
             log.processes.len() - 1
         };
@@ -360,7 +384,12 @@ impl Spawner for Agent {
         Ok(Connection {
             stdin: Box::new(stdin),
             stdout: Box::new(stdout),
-            control: Arc::new(Control { killed, left }),
+            control: Arc::new(Control {
+                killed,
+                left,
+                terminated,
+                deaf: self.deaf,
+            }),
         })
     }
 }

@@ -618,6 +618,7 @@ impl Events {
                     None => Outcome::Unknown,
                 },
                 thread: None,
+                exit_code: exit,
             }]);
             let told = told.map(|told| OrchestrationV2Notification {
                 detail: Some(Some(command.to_owned())),
