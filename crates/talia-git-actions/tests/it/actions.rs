@@ -1,6 +1,7 @@
 //! What the recorded cases cannot show: a written message, what is asked of the
 //! checkout, and a client that leaves.
 
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{Context, Result, ensure};
@@ -25,6 +26,10 @@ struct Heard {
     leases: Leases,
     refreshed: Notify,
     commands: Mutex<Vec<Command>>,
+    /// Refuses a checkout, as while a run works in it.
+    busy: bool,
+    worktrees: PathBuf,
+    set_up: Mutex<Vec<String>>,
 }
 
 #[async_trait]
@@ -72,8 +77,11 @@ impl GitActionHost for Heard {
         self.leases.checkout(root).await
     }
 
-    async fn assert_checkout_idle(&self, _: &str, _: &str) -> Result<(), RpcError> {
-        Ok(())
+    async fn assert_checkout_idle(&self, operation: &str, _: &str) -> Result<(), RpcError> {
+        match self.busy {
+            true => Err(RpcError::Fail(json!({ "busy": operation }))),
+            false => Ok(()),
+        }
     }
 
     async fn refresh_status(&self, _: &str) {
@@ -83,10 +91,15 @@ impl GitActionHost for Heard {
     async fn invalidate_status(&self, _: &str) {}
 
     async fn worktree_settings(&self, _: &str) -> WorktreeSettings {
-        WorktreeSettings::default()
+        WorktreeSettings {
+            default_directory: self.worktrees.clone(),
+            ..WorktreeSettings::default()
+        }
     }
 
-    async fn set_up_worktree(&self, _: &ThreadId, _: &str, _: &str) {}
+    async fn set_up_worktree(&self, thread: &ThreadId, folder: &str, worktree: &str) {
+        push(&self.set_up, format!("{thread} {folder} {worktree}"));
+    }
 }
 
 struct Host {
@@ -274,5 +287,96 @@ async fn a_thread_is_linked_to_the_pull_request_it_opened() -> Result<()> {
             "source": "created",
         })
     );
+    Ok(())
+}
+
+/// `HOSTED`, and its new branch as pull request 3, gone from here.
+fn propose(server: &Server) -> Result<()> {
+    server.sh(HOSTED)?;
+    server.sh(
+        r#"cd linked && git push -q origin topic topic:refs/pull/3/head
+printf '{"pulls":[{"number":3,"repo":"acme/linked","title":"More","head":"topic","base":"main","sha":"%s"}]}' \
+  "$(git rev-parse topic)" > ../github.json
+git switch -q main && git branch -qD topic"#,
+    )?;
+    Ok(())
+}
+
+fn prepare(server: &Server, mode: &str) -> Value {
+    json!({
+        "cwd": format!("{}/linked", server.root),
+        "reference": "3",
+        "mode": mode,
+        "threadId": "talking",
+    })
+}
+
+const PREPARE: &str = "git.preparePullRequestThread";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_with_a_run_in_it_keeps_its_branch() -> Result<()> {
+    let worktrees = tempfile::tempdir()?;
+    let heard = Arc::new(Heard {
+        busy: true,
+        worktrees: worktrees.path().canonicalize()?,
+        ..Heard::default()
+    });
+    let host = Host {
+        heard: Arc::clone(&heard),
+        writes: false,
+    };
+    let server = Server::with_github(&[&host]).await?;
+    propose(&server)?;
+    let refused = server.call(PREPARE, prepare(&server, "local")).await;
+    ensure!(
+        refused["cause"][0]["error"]["busy"] == "GitWorkflowService.preparePullRequestThread",
+        "{refused}"
+    );
+    let folder = format!("{}/linked", server.root);
+    let state = "cd linked && git branch --show-current && git branch --list topic";
+    ensure!(server.sh(state)? == "main\n");
+    let held = || {
+        let held = heard.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.clone()
+    };
+    ensure!(held() == [folder.as_str()], "{:?}", held());
+
+    // A worktree of its own is nobody else's, and the thread's script runs there.
+    let made = server.call(PREPARE, prepare(&server, "worktree")).await;
+    let path = made["value"]["worktreePath"].as_str().context("a path")?;
+    ensure!(held().len() == 1, "{:?}", held());
+    let set_up = || {
+        let set_up = heard.set_up.lock().unwrap_or_else(PoisonError::into_inner);
+        set_up.clone()
+    };
+    ensure!(
+        set_up() == [format!("talking {folder} {path}")],
+        "{:?}",
+        set_up()
+    );
+    // Nothing is new there the second time.
+    let again = server.call(PREPARE, prepare(&server, "worktree")).await;
+    ensure!(again["value"] == made["value"], "{again}");
+    ensure!(set_up().len() == 1, "{:?}", set_up());
+    Ok(())
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_checkout_ends_well_without_its_client() -> Result<()> {
+    let heard = Arc::new(Heard::default());
+    let host = Host {
+        heard: Arc::clone(&heard),
+        writes: false,
+    };
+    let server = Server::with_github(&[&host]).await?;
+    propose(&server)?;
+    tokio::select! {
+        biased;
+        ended = server.call(PREPARE, prepare(&server, "local")) => anyhow::bail!("{ended}"),
+        () = std::future::ready(()) => {}
+    }
+    heard.refreshed.notified().await;
+    let state = server.sh("cd linked && git status --porcelain --branch")?;
+    ensure!(state == "## topic...origin/topic\n", "{state}");
     Ok(())
 }
