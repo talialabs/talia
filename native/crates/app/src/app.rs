@@ -485,6 +485,7 @@ impl Main {
     /// [`Main::show`] before there is a window.
     pub fn show_at_once(&mut self, view: View) {
         self.view = view;
+        self.forget_started();
         self.settle_requests();
         self.load_pictures();
         self.refold();
@@ -513,7 +514,7 @@ impl Main {
             Event::Failed { reason } => self.notice = Some(reason),
             Event::Answered { number, answer } => self.answered(number, answer),
             Event::Streamed { number, news } => self.streamed(number, news),
-            Event::Fetched { number, bytes } => self.fetched(number, bytes),
+            Event::Fetched { number, file } => self.fetched(number, file),
             Event::NotAnswered {
                 thread,
                 request,
@@ -545,8 +546,11 @@ impl Main {
     /// The open thread as the sidebar lists it.
     #[must_use]
     pub fn thread_row(&self) -> Option<&ThreadRow> {
-        let row = self.view.shell.thread(self.thread_id()?)?;
-        Some(row)
+        let id = self.thread_id()?;
+        match self.view.shell.thread(id) {
+            Some(row) => Some(row),
+            None => self.threads.row(id),
+        }
     }
 
     /// When the open thread's running turn began, unless it waits for the user.
