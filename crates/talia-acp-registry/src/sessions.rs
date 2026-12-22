@@ -6,6 +6,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+mod providers;
+
 use regex::Regex;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
@@ -15,6 +17,7 @@ use talia_acp::runtime::{Launch, Listener, Runtime};
 use talia_acp::wire::Later;
 use talia_app::{Need, Registry as App, RpcError, RpcRequest, ServerOptions, Want};
 use talia_claude_cli::{Command, Spawner, process_env};
+use talia_contracts::OrchestrationV2ProviderSessionStatus as SessionStatus;
 use talia_contracts::ServerProvidersItemNativeSessions as Native;
 use talia_contracts_rpc::AcpRegistryOperationErrorReason as Reason;
 use talia_contracts_rpc::{
@@ -22,8 +25,8 @@ use talia_contracts_rpc::{
 };
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
-    DispatchOptions, Dispatcher, Env, NativeHistory, ProjectFolders, ProviderSnapshots,
-    SettingsReader, ThreadShells, native_history_pending,
+    DispatchOptions, Dispatcher, Env, NativeHistory, ProjectFolders, ProviderSnapshots, Reads,
+    Sessions as Running, SettingsReader, ThreadShells, native_history_pending,
 };
 use talia_model::{
     ClientCommand, ProjectId, ProviderDriverKind, ProviderInstanceId, ThreadId, derive,
@@ -34,6 +37,7 @@ use talia_store::Store;
 
 use crate::agents::Shared;
 use crate::configuration::{bounded, opaque};
+use crate::feature::Caches;
 use crate::flavor::DRIVER;
 use crate::launch;
 use crate::refusal::Refusal;
@@ -175,6 +179,9 @@ fn session(listed: &Value) -> Option<Map<String, Value>> {
 enum Operation {
     List,
     Delete,
+    ProvidersList,
+    /// Setting a provider and disabling one.
+    ProvidersSet,
 }
 
 /// `managementFailure`
@@ -196,6 +203,10 @@ fn failure(operation: Operation, error: &AcpError) -> Refusal {
             Operation::Delete => Refusal::bare(
                 Reason::SessionDeleteUnsupported,
                 "The ACP agent does not advertise session deletion.",
+            ),
+            Operation::ProvidersList | Operation::ProvidersSet => Refusal::bare(
+                Reason::ProvidersUnsupported,
+                "The ACP agent does not advertise provider configuration.",
             ),
         });
     }
@@ -221,6 +232,13 @@ fn failure(operation: Operation, error: &AcpError) -> Refusal {
                 Operation::Delete => Refusal::bare(
                     Reason::SessionDeleteFailed,
                     "Could not delete the ACP session.",
+                ),
+                Operation::ProvidersList => {
+                    Refusal::bare(Reason::ProvidersListFailed, "Could not list ACP providers.")
+                }
+                Operation::ProvidersSet => Refusal::bare(
+                    Reason::ProviderConfigurationFailed,
+                    "Could not update the ACP provider configuration.",
                 ),
             }
         },
@@ -256,6 +274,8 @@ struct Target {
     instance: Arc<Instance>,
     cwd: String,
     native: Option<Native>,
+    /// Whether the agent lets providers be set.
+    configurable: bool,
     /// The model an imported thread starts with.
     model: String,
 }
@@ -271,6 +291,10 @@ pub struct Sessions {
     snapshots: Want<dyn ProviderSnapshots>,
     dispatcher: Need<dyn Dispatcher>,
     history: Want<dyn NativeHistory>,
+    reads: Need<dyn Reads>,
+    running: Need<dyn Running>,
+    /// What the checks of the instances found.
+    caches: Caches,
     /// One change to the agents' sessions at a time.
     changing: tokio::sync::Mutex<()>,
     pages: Mutex<Pages>,
@@ -343,6 +367,9 @@ impl Sessions {
             id: instance.clone(),
             instance: Arc::new(own),
             cwd,
+            configurable: shown
+                .as_ref()
+                .is_some_and(|shown| shown.configurable_providers.flatten() == Some(true)),
             native: shown.and_then(|shown| shown.native_sessions.flatten()),
             model: model.unwrap_or_else(|| "default".to_owned()),
         })
@@ -429,10 +456,12 @@ impl Sessions {
             .await
             .unwrap_or_else(|| {
                 Err(match operation {
-                    Operation::List => Refusal::bare(
-                        Reason::ProbeFailed,
-                        "The ACP session list request timed out.",
-                    ),
+                    Operation::List | Operation::ProvidersList | Operation::ProvidersSet => {
+                        Refusal::bare(
+                            Reason::ProbeFailed,
+                            "The ACP session list request timed out.",
+                        )
+                    }
                     Operation::Delete => Refusal::bare(
                         Reason::SessionDeleteFailed,
                         "The ACP session delete request timed out.",
@@ -772,7 +801,7 @@ fn read<T: DeserializeOwned>(payload: Value) -> Result<T, RpcError> {
         .map_err(|_| RpcError::Die("The request could not be read.".to_owned()))
 }
 
-pub fn register(app: &mut App, agents: &Arc<Shared>) {
+pub(crate) fn register(app: &mut App, agents: &Arc<Shared>, caches: &Caches) {
     let sessions = Arc::new(Sessions {
         agents: Arc::clone(agents),
         env: app.needs::<Env>(),
@@ -784,9 +813,48 @@ pub fn register(app: &mut App, agents: &Arc<Shared>) {
         snapshots: app.wants::<dyn ProviderSnapshots>(),
         dispatcher: app.needs::<dyn Dispatcher>(),
         history: app.wants::<dyn NativeHistory>(),
+        reads: app.needs::<dyn Reads>(),
+        running: app.needs::<dyn Running>(),
+        caches: Arc::clone(caches),
         changing: tokio::sync::Mutex::default(),
         pages: Mutex::default(),
     });
+    let own = Arc::clone(&sessions);
+    app.unary(
+        "server.listAcpRegistryProviders",
+        move |request: RpcRequest| {
+            let own = Arc::clone(&own);
+            async move {
+                let input = read(request.payload)?;
+                let listed = own.list_providers(input).await;
+                listed.map_err(|refusal| RpcError::Fail(refusal.wire()))
+            }
+        },
+    );
+    let own = Arc::clone(&sessions);
+    app.unary(
+        "server.setAcpRegistryProvider",
+        move |request: RpcRequest| {
+            let own = Arc::clone(&own);
+            async move {
+                let input = read(request.payload)?;
+                let set = own.set_provider(input).await;
+                set.map_err(|refusal| RpcError::Fail(refusal.wire()))
+            }
+        },
+    );
+    let own = Arc::clone(&sessions);
+    app.unary(
+        "server.disableAcpRegistryProvider",
+        move |request: RpcRequest| {
+            let own = Arc::clone(&own);
+            async move {
+                let input = read(request.payload)?;
+                let disabled = own.disable_provider(input).await;
+                disabled.map_err(|refusal| RpcError::Fail(refusal.wire()))
+            }
+        },
+    );
     let own = Arc::clone(&sessions);
     app.unary(
         "server.importAcpRegistrySession",

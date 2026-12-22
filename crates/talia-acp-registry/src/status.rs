@@ -87,6 +87,13 @@ impl Cache {
         }
     }
 
+    /// What was found says nothing of an agent that was set up anew.
+    pub(crate) fn forget(&mut self) {
+        self.found = None;
+        self.live = None;
+        self.shown = Vec::new();
+    }
+
     /// Whether this is news.
     pub fn heard_session(&mut self, live: Live) -> bool {
         let news = self.live.as_ref() != Some(&live);

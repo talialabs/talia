@@ -40,8 +40,8 @@ impl Feature for AcpRegistryFeature {
     fn register(&self, app: &mut App) {
         let shared = Shared::new(app.needs::<Env>(), app.needs::<ServerOptions>());
         rpc::register(app, &shared);
-        sessions::register(app, &shared);
         let caches = Caches::default();
+        sessions::register(app, &shared, &caches);
         let accounts = Accounts {
             agents: Arc::clone(&shared),
             env: app.needs::<Env>(),

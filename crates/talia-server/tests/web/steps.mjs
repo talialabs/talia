@@ -2340,12 +2340,13 @@ const REGISTRY_AGENTS = [
 ];
 
 /** The agent the registry's `npm` installs: it answers every prompt the same. */
-const WALK_AGENT = `import { createInterface } from "node:readline";
+const WALK_AGENT = `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params } = JSON.parse(line);
   if (method === "initialize") {
-    const agentCapabilities = { loadSession: true, sessionCapabilities: { list: {}, delete: {} } };
+    const agentCapabilities = { loadSession: true, providers: {}, sessionCapabilities: { list: {}, delete: {} } };
     send({ id, result: { protocolVersion: 1, agentCapabilities, authMethods: [] } });
   } else if (method === "session/new") {
     send({ id, result: { sessionId: "walk-session" } });
@@ -2353,6 +2354,16 @@ for await (const line of createInterface({ input: process.stdin })) {
     const kept = { sessionId: "kept-session", cwd: params.cwd, title: "A talk the agent kept" };
     const older = { sessionId: "older-session", cwd: params.cwd, title: "An older talk" };
     send({ id, result: { sessions: [kept, older] } });
+  } else if (method?.startsWith("providers/")) {
+    const at = new URL("walk-providers.json", import.meta.url);
+    let current = existsSync(at)
+      ? JSON.parse(readFileSync(at, "utf8"))
+      : { apiType: "openai", baseUrl: "https://router.example.test/v1" };
+    if (method === "providers/set") current = { apiType: params.apiType, baseUrl: params.baseUrl };
+    if (method === "providers/disable") current = null;
+    writeFileSync(at, JSON.stringify(current));
+    const provider = { providerId: "walk-router", supported: ["openai"], required: false, current };
+    send({ id, result: method === "providers/list" ? { providers: [provider] } : {} });
   } else if (method === "session/load") {
     for (const [sessionUpdate, text] of [["user_message_chunk", "What did we decide?"], ["agent_message_chunk", "We decided to keep it."]]) {
       const update = { sessionUpdate, content: { type: "text", text } };
@@ -2560,6 +2571,25 @@ async function registryAgents(walk) {
       .filter(({ method }) => /AcpRegistrySession/.test(method));
     assert.ok(sessions.length >= 2, "the page lists and deletes");
     assert.deepEqual(sessions.filter(({ status }) => status !== "ok"), [], "every call is answered");
+
+    const setting = walk.calls.list.length;
+    await page.getByRole("button", { name: "List providers", exact: true }).click();
+    const address = page.getByRole("textbox", { name: "walk-router base URL" });
+    await address.waitFor({ timeout: 30_000 });
+    await address.fill("https://other.example.test/v1");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("button", { name: "Saving", exact: true }).waitFor({ state: "hidden", timeout: 30_000 });
+    await settle();
+    await page.getByRole("button", { name: "Disable", exact: true }).click();
+    await page.getByRole("alertdialog").getByRole("button", { name: "Confirm" }).click();
+    await page.getByText("Disabled", { exact: true }).waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("registry-providers");
+    const providers = walk.calls.list
+      .slice(setting)
+      .filter(({ method }) => /AcpRegistry(Provider|.*Providers)/.test(method));
+    assert.ok(providers.length >= 4, "the page lists, sets and disables");
+    assert.deepEqual(providers.filter(({ status }) => status !== "ok"), [], "every call is answered");
     await page.goto(origin);
     // The list is drawn anew while the app loads, and a click into that is lost.
     await settle();
