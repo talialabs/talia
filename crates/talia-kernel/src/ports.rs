@@ -622,7 +622,31 @@ pub trait VcsStatusRefresh: Send + Sync {
     /// Reads the status of `cwd` again, past every cache, and publishes it to
     /// those who watch the folder. Returns when that is done. Callers run it in
     /// the background, for one folder also several at a time.
-    async fn refresh_local_status(&self, cwd: &str) -> Result<(), Cause>;
+    async fn refresh_local_status(&self, cwd: &str) -> Result<CheckedOut, Cause>;
+
+    /// Reads what the status says of the remote and of the branch's pull
+    /// request again, without a fetch, also a remembered "there is none"
+    /// (`refreshPullRequestStatus`). Only for a folder whose status was read.
+    async fn refresh_pull_request_status(&self, _cwd: &str) -> Result<(), Cause> {
+        Ok(())
+    }
+}
+
+/// What a folder had checked out when its status was read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CheckedOut {
+    /// `None` when HEAD names no branch, or the folder is no repository.
+    pub ref_name: Option<String>,
+    pub is_default_ref: bool,
+}
+
+/// The index of a folder's files, which search reads
+/// (`WorkspaceEntries.refresh`). Always `wants`. `talia-files`.
+#[async_trait]
+pub trait FileIndex: Send + Sync {
+    /// A run may have changed `cwd`: an index searched in the last minutes is
+    /// built again.
+    async fn refresh_after_run(&self, cwd: &str);
 }
 
 /// The queue of a thread. `talia-cmd-queue`.
@@ -2684,6 +2708,10 @@ pub struct ForgeFailure {
 /// `talia-pull-requests`.
 #[async_trait]
 pub trait PullRequestCreation: Send + Sync {
+    /// A git action pushed: pull requests may have been opened or moved, so the
+    /// project's are read again, listings too (`refreshPushedPullRequests`).
+    async fn pushed(&self, _project: &str) {}
+
     /// Where `branch` is published (`resolveBranchHeadContext`).
     /// `remote_name` is read in place of the branch's configured remote.
     async fn published_head(

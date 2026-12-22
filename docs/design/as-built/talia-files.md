@@ -5,6 +5,7 @@ and `project/ProjectFaviconResolver.ts` answer for them.
 
 ## What exists
 
+- `FileIndex` for `talia-checkpoints`: after a run, an index searched in the last minutes is built again.
 - `projects.readFile`, `projects.writeFile` (known workspaces only: projects and
   their tracked folders, thread worktrees, managed worktree folders),
   `filesystem.browse`, `filesystem.getMetadata`.
@@ -41,9 +42,6 @@ for a hit while the file is there, 1 for a miss.
 
 - `shell.openInEditor`. talia lists no `availableEditors`, so the web app
   offers nothing that sends it.
-- Nothing refreshes a search index after an agent's run, as upstream does;
-  `Files::refresh` is there to call. The engine's own watcher still sees new
-  files.
 
 ## Where talia differs
 
