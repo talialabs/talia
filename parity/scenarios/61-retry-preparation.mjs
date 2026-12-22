@@ -1,12 +1,14 @@
 // A worktree that could not be made, and the user's Retry of it: the run waits
 // for its folder again, and its message goes out when the worktree is there.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { createProject, threadPayload, turnEnds, watchThread } from "./shared/flows.mjs";
+import { createProject, eventOf, threadPayload, turnEnds, watchThread } from "./shared/flows.mjs";
 
 export default {
   title: "a worktree that failed is tried again",
   priority: 2,
+  // Two threads' sessions are written by their own writers.
+  racing: { "provider-session.updated": "written by the session's own writer beside the events of a turn" },
   async run(t) {
     await t.connect();
     const projectId = await createProject(t);
@@ -23,19 +25,25 @@ exit 1
 `;
     writeFileSync(join(hooks, "reference-transaction"), hook, { mode: 0o755 });
     const threadId = t.id("thread");
-    await t.call("launch thread", "orchestration.launchThread", {
-      commandId: t.id("launch"),
+    // A launch answers while the preparation runs, so what its answer holds is
+    // chance; the thread tells what became of it.
+    const unrecorded = { recorded: false };
+    const launch = {
       creationSource: "web",
-      threadId,
       projectId,
       title: "Say hello",
       modelSelection: t.model,
       runtimeMode: "full-access",
       interactionMode: "default",
+    };
+    await t.call("launch thread", "orchestration.launchThread", {
+      ...launch,
+      commandId: t.id("launch"),
+      threadId,
       // A branch of its own name, so that neither server makes one up.
       workspaceStrategy: { type: "worktree", baseRef: "main", branch: "parity/retried" },
       initialMessage: { messageId: t.id("message-1"), text: "PARITY hello", attachments: [] },
-    });
+    }, unrecorded);
     // How many events come before a subscription is chance until the run has failed.
     const early = await t.subscribe("watch", "orchestration.subscribeThread", threadPayload(threadId), {
       recorded: false,
@@ -55,5 +63,40 @@ exit 1
     await t.settle();
     await t.dispatch("retry what has run", { ...retry, commandId: t.id("retry-again") });
     await thread.close();
+
+    // A preparation the user stopped is tried again too, once its checkout is
+    // gone. The hook keeps the checkout going until then.
+    const checkedOut = join(t.project, ".git", "checked-out-once");
+    writeFileSync(
+      join(hooks, "post-checkout"),
+      `#!/bin/sh
+[ -e "${checkedOut}" ] && exit 0
+touch "${checkedOut}"
+exec sleep 30
+`,
+      { mode: 0o755 },
+    );
+    const stoppedId = t.id("stopped-thread");
+    await t.call("launch a thread to stop", "orchestration.launchThread", {
+      ...launch,
+      commandId: t.id("launch-stopped"),
+      threadId: stoppedId,
+      workspaceStrategy: { type: "worktree", baseRef: "main", branch: "parity/stopped" },
+      initialMessage: { messageId: t.id("message-2"), text: "PARITY hello", attachments: [] },
+    }, unrecorded);
+    for (let waited = 0; !existsSync(checkedOut) && waited < 200; waited++) await t.settle(100);
+    await t.dispatch("stop the preparation", { type: "thread.stop", commandId: t.id("stop"), threadId: stoppedId });
+    await t.settle(2000);
+    const stopped = await watchThread(t, stoppedId, "stopped thread");
+    await t.dispatch("retry what was stopped", {
+      type: "prepared-run.retry",
+      commandId: t.id("retry-stopped"),
+      threadId: stoppedId,
+      runId: `run:thread:${encodeURIComponent(stoppedId)}:ordinal:1`,
+    });
+    await turnEnds(stopped, "completed", 1);
+    await stopped.waitFor(eventOf("checkpoint.captured"), "the checkpoint of the run that was stopped");
+    await t.settle();
+    await stopped.close();
   },
 };
