@@ -84,6 +84,10 @@ pub const ALL: &[(&str, Scene)] = &[
     ("scheduled-delete", |app| {
         scheduled_scenes::delete(app, false)
     }),
+    ("scheduled-new", |app| {
+        scheduled_scenes::new_task(app, false)
+    }),
+    ("scheduled-edit", |app| scheduled_scenes::edit(app, true)),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
