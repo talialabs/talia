@@ -7,14 +7,19 @@ use talia_contracts::{
     OrchestrationV2ConversationMessageDelegatedCompletion as MessageWake,
     OrchestrationV2ConversationMessageRole as Role, OrchestrationV2ExecutionNodeKind as NodeKind,
     OrchestrationV2ExecutionNodeStatus as NodeStatus, OrchestrationV2Notification as Notification,
+    OrchestrationV2NotificationSource as Source,
+    OrchestrationV2NotificationSourceMonitorPullRequestSectionOutcome as Outcome,
+    OrchestrationV2NotificationSourceSystem as System,
     OrchestrationV2ProviderThreadStatus as ProviderThreadStatus,
     OrchestrationV2RunAttemptReason as AttemptReason,
     OrchestrationV2RunAttemptStatus as AttemptStatus,
 };
 use talia_kernel::Decide;
 use talia_model::*;
+use talia_rules as rules;
 
-use crate::refuse::optional;
+use crate::dispatch::{Delivery, Send};
+use crate::refuse::{optional, value};
 
 /// A run that does not exist yet: the ids of its records, and what they share.
 pub(crate) struct NewRun<'a> {
@@ -32,7 +37,27 @@ pub(crate) struct NewRun<'a> {
     pub now: Timestamp,
 }
 
-impl NewRun<'_> {
+impl<'a> NewRun<'a> {
+    /// A run that starts now, for the message `send` brings.
+    pub fn of(send: &Send<'a, '_>, delivery: &Delivery, now: Timestamp) -> Self {
+        let message = send.message;
+        let ordinal = rules::next_run_ordinal(&send.records.runs);
+        let run_id = derive::run(&message.thread_id, ordinal);
+        let resumes = value(&message.manual_continuation_of_run_id).is_some();
+        Self {
+            message,
+            text: if resumes { String::new() } else { send.text() },
+            notification: if resumes { resumed() } else { None },
+            wake: send.wake.clone(),
+            follows_thread_selection: delivery.follows_thread_selection,
+            ordinal,
+            attempt_id: derive::run_attempt(&run_id, 1),
+            root_node_id: derive::root_node(&run_id),
+            run_id,
+            now,
+            selection: delivery.selection.clone(),
+        }
+    }
     /// `status` and the queue fields are the caller's to change.
     pub fn run(&self, provider_thread_id: &ProviderThreadId) -> Run {
         Run {
@@ -187,6 +212,19 @@ impl NewRun<'_> {
         EventDraft::new(self.message.thread_id.clone(), self.now, body)
             .instance(self.selection.instance_id.clone())
     }
+}
+
+fn resumed() -> Option<Notification> {
+    Some(Notification {
+        source: Source::System(System {
+            kind: Default::default(),
+            launched_thread_id: None,
+        }),
+        source_run_id: None,
+        outcome: Outcome::Updated,
+        summary: "Resumed thread".to_owned().try_into().ok()?,
+        detail: None,
+    })
 }
 
 /// `makeRootRunScope` (`CheckpointService.ts:327`). It touches no files.

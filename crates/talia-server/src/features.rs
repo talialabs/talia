@@ -26,6 +26,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_cmd_thread::CmdThread),
         Box::new(talia_cmd_message::CmdMessage),
         Box::new(talia_cmd_control::CmdControl),
+        Box::new(talia_cmd_fork::CmdFork),
         Box::new(talia_cmd_queue::CmdQueue),
         Box::new(talia_cmd_delegation::CmdDelegation),
         // Stop hooks run in reverse: effect workers end before the sessions they use.

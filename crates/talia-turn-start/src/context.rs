@@ -9,6 +9,7 @@ use talia_contracts::{
 use talia_kernel::RecordFilter;
 use talia_model::*;
 use talia_provider::SessionRuntime;
+use talia_rules::{Sender, with_message_sender_note};
 
 use crate::starter::{Halt, Start};
 use crate::{notes, prompt, records};
@@ -16,10 +17,8 @@ use crate::{notes, prompt, records};
 impl Start {
     /// The words of the turn: who sent them, and what a program expects back.
     pub fn user_text(&self, message: &Message, session: &Arc<dyn SessionRuntime>) -> String {
-        let text = prompt::with_sender(
-            &prompt::Sender::of(message),
-            &prompt::provider_text(message),
-        );
+        let text = prompt::provider_text(message);
+        let text = with_message_sender_note(Sender::of_message(message), &text).into_owned();
         let turns = &session.provider_session().capabilities.turns;
         let goals = matches!(session.driver().as_str(), "codex" | "claudeAgent")
             || turns.supports_native_goals.flatten() == Some(true);

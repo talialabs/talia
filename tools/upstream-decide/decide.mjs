@@ -117,6 +117,8 @@ const plain = (value) =>
         ),
       );
 
+const innermost = (error) => (error?.cause === undefined ? error : innermost(error.cause));
+
 const describeError = (error) => {
   const { _tag: tag, cause, ...fields } = error;
   return {
@@ -127,7 +129,12 @@ const describeError = (error) => {
       : {
           cause:
             typeof cause === "object" && cause !== null && "message" in cause
-              ? { tag: cause._tag ?? cause.name, message: cause.message }
+              ? {
+                  tag: cause._tag ?? cause.name,
+                  message: cause.message,
+                  // Without words of its own, the user is shown what it wraps.
+                  ...(cause.message === "" ? { cause: plain(innermost(cause)) } : {}),
+                }
               : plain(cause),
         }),
     fields: plain(fields),
@@ -183,6 +190,9 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
           ...(config.needsOwnTurn === undefined
             ? {}
             : { needsOwnTurn: () => Effect.succeed(config.needsOwnTurn) }),
+          ...(config.backgroundWork === true
+            ? { hasPendingBackgroundWork: Effect.succeed(true) }
+            : {}),
         },
         calls,
         turns,
@@ -204,6 +214,13 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
             ),
       };
     },
+  );
+
+  // Instances with the same key continue each other's native threads.
+  const continuationKeys = Object.fromEntries(
+    Object.entries(testCase.providers ?? {}).flatMap(([key, { continuationKey }]) =>
+      continuationKey === undefined ? [] : [[key, continuationKey]],
+    ),
   );
 
   // Reads of the orchestrator, written down only while `log` is set.
@@ -250,7 +267,7 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
       database,
       layerWithRegistry(
         { name: "talia-decide" },
-        ProviderAdapterRegistry.layerFromAdapters(adapters),
+        ProviderAdapterRegistry.layerFromAdapters(adapters, { continuationKeys }),
         {
           databaseLayer: database,
           runEffectWorker: false,
@@ -468,7 +485,7 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
             layerThreads,
             NodeCrypto.layer,
             ProviderRegistryMock.layer(testCase.catalog ?? []),
-            ProviderAdapterRegistry.layerFromAdapters(adapters),
+            ProviderAdapterRegistry.layerFromAdapters(adapters, { continuationKeys }),
             Layer.succeed(ProjectService.ProjectService, {
               getById: () => Effect.succeedSome({ workspaceRoot: workspace }),
               workspaceScanDirectory: (cwd) => Effect.succeed(cwd),

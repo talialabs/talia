@@ -19,7 +19,10 @@ use talia_contracts::{
     OrchestrationV2TurnItemStatus as ItemStatus, OrchestrationV2TurnItemUserMessage as UserMessage,
     OrchestrationV2UserMessageInputIntent as InputIntent,
 };
-use talia_kernel::{Decide, DispatchError, EffectRequest, RecordFilter, SessionTransition, cause};
+use talia_kernel::{
+    ContextHandoffs, Decide, DispatchError, EffectRequest, HandoffRun, RecordFilter,
+    RestartHistory, SessionTransition, SwitchHandoff, SwitchTransition, cause,
+};
 use talia_model::*;
 use talia_provider::{SelectionTransition, SessionRuntime};
 use talia_rules::{self as rules, CapabilityCheck, SteeringExecution};
@@ -27,7 +30,7 @@ use talia_rules::{self as rules, CapabilityCheck, SteeringExecution};
 use crate::ask::{self, adapter, next_item_ordinal, stop_reached};
 use crate::dispatch::wake_tasks;
 use crate::records::root_scope;
-use crate::refuse::{failed, unbuilt, value};
+use crate::refuse::{failed, handing_over, unbuilt, value};
 use crate::{Services, guards};
 
 /// One message for one running turn.
@@ -544,13 +547,9 @@ impl<'a> Steer<'a, '_> {
         let same_instance = old.provider_instance_id == *instance;
         let resumes = !same_instance
             && target.provider_thread.native_thread_ref.is_some()
-            && self.shares_conversations(old, instance).await?;
-        if (!same_instance && !resumes)
-            || transition == Some(SelectionTransition::CreateWithHandoff)
-        {
-            let what = "Continuing a thread on another provider";
-            return Err(unbuilt(self.cx, self.command, what));
-        }
+            && self.shares_conversations(old).await?;
+        let tells = (!same_instance && !resumes)
+            || transition == Some(SelectionTransition::CreateWithHandoff);
         self.refuse_delegated_result(old)?;
 
         let attempts = { records.attempts.iter() }.filter(|attempt| attempt.run_id == old.id);
@@ -560,7 +559,12 @@ impl<'a> Steer<'a, '_> {
         let node_id = derive::root_node_attempt(&old.id, attempt_ordinal);
         let mut provider_thread = target.provider_thread.clone();
         let mut session_transition = None;
-        if resumes || transition == Some(SelectionTransition::RestartSession) {
+        let mut capabilities = None;
+        if tells {
+            let base = self.told_thread(target, &attempt_id, now).await?;
+            (provider_thread, capabilities) = (base.0, Some(base.1));
+            session_transition = Some(SessionTransition::Detach);
+        } else if resumes || transition == Some(SelectionTransition::RestartSession) {
             let uuid = self.cx.env.uuids.v4();
             let thread = self.command.thread_id().as_str();
             let id = talia_prims::ids::provider_session(instance.as_str(), thread, &uuid);
@@ -574,6 +578,27 @@ impl<'a> Steer<'a, '_> {
                 replacement_provider_session_id: id,
             });
         }
+        let ordinal = self.next_ordinal().await?;
+        let told = match &capabilities {
+            None => None,
+            Some(capabilities) => {
+                let run = HandoffRun {
+                    command_id: self.command.command_id(),
+                    run_id: &old.id,
+                    node_id: &node_id,
+                    selection,
+                    capabilities,
+                    provider_thread_id: &provider_thread.id,
+                    created_by: self.message.created_by,
+                    now,
+                };
+                let told = self.tell(run, target.provider_thread, ordinal).await?;
+                let id = Some(&told.handoff.id);
+                provider_thread.handoff_ids =
+                    rules::append_context_handoff_id(&provider_thread.handoff_ids, id);
+                Some(told)
+            }
+        };
         let thread = &records.thread;
         let cwd = ask::policy_cwd(self.services, self.cx, self.command, thread, selection).await?;
         let cwd = cwd
@@ -616,6 +641,18 @@ impl<'a> Steer<'a, '_> {
             event.driver = Some(driver);
             self.cx.emit(event);
         }
+        if let Some(told) = &told {
+            let handoff = Box::new(told.handoff.clone());
+            let transfer = Box::new(told.transfer.clone());
+            for body in [
+                EventBody::ContextHandoffUpdated(handoff),
+                EventBody::ContextTransferCreated(transfer),
+            ] {
+                let event = EventDraft::new(thread.id.clone(), now, body);
+                let event = event.run(old.id.clone()).instance(instance.clone());
+                self.cx.emit(event);
+            }
+        }
 
         let place = Place {
             run_id: &old.id,
@@ -632,6 +669,9 @@ impl<'a> Steer<'a, '_> {
         run.active_attempt_id = Some(attempt_id.clone());
         run.user_message_id = self.message.id.clone();
         run.status = RunStatus::Starting;
+        if let Some(told) = &told {
+            run.context_handoff_id = Some(told.handoff.id.clone());
+        }
         self.emit(&place, EventBody::RunUpdated(Box::new(run)), now);
         let attempt = RunAttempt {
             id: attempt_id,
@@ -671,10 +711,16 @@ impl<'a> Steer<'a, '_> {
             let body = EventBody::CheckpointScopeCreated(Box::new(scope));
             self.emit(&place, body, now);
         }
-        let ordinal = self.next_ordinal().await?;
-        self.dismiss_secret_requests(old, now).await?;
         // Measured before the restart, so the run is not its own baseline.
-        let switch = rules::model_switch_since(records, selection, None);
+        let mut switch = rules::model_switch_since(records, selection, None);
+        let mut ordinal = ordinal;
+        if let Some(told) = told {
+            let item = EventBody::TurnItemUpdated(Box::new(told.item));
+            self.emit(&place, item, now);
+            switch = None;
+            ordinal += 1;
+        }
+        self.dismiss_secret_requests(old, now).await?;
         self.append(&place, ordinal, false, switch, now).await?;
         let Some(interrupted) = &old.active_attempt_id else {
             return Err(self.fail(format!(
@@ -697,22 +743,98 @@ impl<'a> Steer<'a, '_> {
 
     /// Whether another instance can go on with the native conversation of this
     /// run (`ProviderSwitchService.plan`: `restart_and_resume`).
-    async fn shares_conversations(
+    async fn shares_conversations(&self, run: &Run) -> Result<bool, DispatchError> {
+        let handoffs = self.handoffs()?;
+        let plan = handoffs.plan_switch(self.records, &run.model_selection, self.selection);
+        let plan = plan.await;
+        let plan = plan.map_err(|error| self.cx.fail(self.command, error))?;
+        Ok(plan.transition == SwitchTransition::RestartAndResume)
+    }
+
+    fn handoffs(&self) -> Result<Arc<dyn ContextHandoffs>, DispatchError> {
+        let what = "Continuing a thread on another provider";
+        let handoffs = self.services.handoffs.get();
+        handoffs
+            .cloned()
+            .ok_or_else(|| unbuilt(self.cx, self.command, what))
+    }
+
+    /// The provider thread the run goes on with when its conversation cannot
+    /// move there: one it had before, or a new one. With what its provider can
+    /// do.
+    async fn told_thread(
         &self,
-        run: &Run,
-        to: &ProviderInstanceId,
-    ) -> Result<bool, DispatchError> {
-        let Some(adapters) = self.services.adapters.get() else {
-            return Ok(false);
+        target: &Target<'_>,
+        attempt_id: &RunAttemptId,
+        now: Timestamp,
+    ) -> Result<(ProviderThread, ProviderCapabilities), DispatchError> {
+        let (records, old) = (self.records, target.run);
+        let instance = &self.selection.instance_id;
+        let adapter_error = |error| DispatchError::Adapter {
+            command_id: self.command.command_id().clone(),
+            provider_instance_id: instance.clone(),
+            cause: Some(error),
         };
-        let target = adapters.metadata(to).await.filter(|target| target.enabled);
-        let Some(target) = target else {
-            return Err(self.fail("The target provider instance is unavailable."));
+        let adapter = adapter(self.services, instance).await;
+        let adapter = adapter.map_err(|error| adapter_error(cause(error)))?;
+        let capabilities = adapter.capabilities().await;
+        let capabilities = capabilities.map_err(|error| adapter_error(cause(error)))?;
+        let compactions = ask::compactions(self.cx, records).await?;
+        let retired = rules::provider_threads_retired_by_compaction(records, &compactions);
+        let roots = rules::root_provider_threads_for_provider(records, instance, &retired);
+        let mut roots = roots.into_iter();
+        let known = roots.find(|thread| thread.id != target.provider_thread.id);
+        let session = match known.and_then(|thread| thread.provider_session_id.clone()) {
+            Some(session) => session,
+            None => {
+                let (cx, command) = (&*self.cx, self.command);
+                ask::new_session_id(cx, command, &capabilities, instance)?
+            }
         };
-        let current = adapters.metadata(&run.provider_instance_id).await;
-        Ok(current.is_some_and(|current| {
-            current.driver == target.driver && current.continuation_key == target.continuation_key
-        }))
+        let mut thread = known.cloned().unwrap_or_else(|| ProviderThread {
+            id: derive::pending_provider_thread(adapter.driver(), attempt_id),
+            driver: adapter.driver().clone(),
+            provider_instance_id: instance.clone(),
+            provider_session_id: None,
+            app_thread_id: Some(records.thread.id.clone()),
+            owner_node_id: None,
+            native_thread_ref: None,
+            native_conversation_head_ref: None,
+            status: ProviderThreadStatus::NotLoaded,
+            first_run_ordinal: Some(old.ordinal),
+            last_run_ordinal: None,
+            handoff_ids: Vec::new(),
+            forked_from: None,
+            pending_background_tasks: Default::default(),
+            context_usage: Default::default(),
+            native_metadata: Default::default(),
+            goal: Default::default(),
+            created_at: now,
+            updated_at: now,
+        });
+        thread.provider_session_id = Some(session);
+        thread.last_run_ordinal = Some(old.ordinal);
+        thread.updated_at = now;
+        Ok((thread, capabilities))
+    }
+
+    /// The conversation in words, the stopped turn included.
+    async fn tell(
+        &self,
+        run: HandoffRun<'_>,
+        from: &ProviderThread,
+        ordinal: u64,
+    ) -> Result<SwitchHandoff, DispatchError> {
+        let input = RestartHistory {
+            run,
+            records: self.records,
+            from,
+            ordinal,
+        };
+        let handoffs = self.handoffs()?;
+        let told = handoffs.restart_history(self.cx.reads, self.cx.env, input);
+        let told = told.await;
+        told.map_err(|error| handing_over(self.cx, self.command, error))
     }
 
     /// The restart replaces the run's input. For one that carries results of
