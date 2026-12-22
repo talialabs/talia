@@ -13,6 +13,7 @@ mod diff;
 mod discovery;
 mod fake;
 mod github;
+mod linked;
 mod links;
 mod list;
 mod settlement;
