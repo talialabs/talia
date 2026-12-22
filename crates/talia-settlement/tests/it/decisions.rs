@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use anyhow::{Context, Result, ensure};
 use serde_json::{Value, json};
-use talia_app::Want;
+use talia_app::{Need, Want};
 use talia_cmd_thread::{Services, ThreadCommands};
 use talia_kernel::testing::{CountingUuids, FakeReads, UpsertOverlay};
 use talia_kernel::{
@@ -14,9 +14,9 @@ use talia_kernel::{
 };
 use talia_model::{ClientCommand, Command, Run, ThreadRecords, Timestamp};
 use talia_prims::ManualClock;
-use talia_settlement::AutoSettle;
+use talia_settlement::{AutoSettle, Waiting};
 
-use crate::support::WithEffects;
+use crate::support::{Database, Settings, WithEffects};
 
 const CASES: &[(&str, &str)] = &[
     (
@@ -105,6 +105,14 @@ fn records(value: &Value) -> Result<ThreadRecords> {
 }
 
 async fn decide(answer: &Value, reads: WithEffects) -> Result<Plan, DispatchError> {
+    decide_by(&AutoSettle::default(), answer, reads).await
+}
+
+async fn decide_by(
+    auto: &AutoSettle,
+    answer: &Value,
+    reads: WithEffects,
+) -> Result<Plan, DispatchError> {
     let now: Timestamp = serde_json::from_value(answer["now"].clone()).expect("a time");
     let env = Env {
         clock: Arc::new(ManualClock::at(now.epoch_millis())),
@@ -129,7 +137,7 @@ async fn decide(answer: &Value, reads: WithEffects) -> Result<Plan, DispatchErro
         .thread(command.thread_id().clone())
         .await;
     let mut cx = Decide::new(&lock, &env, &reads, &overlay, &table);
-    AutoSettle.decide(&mut cx, &command).await?;
+    auto.decide(&mut cx, &command).await?;
     Ok(cx.plan)
 }
 
@@ -221,6 +229,65 @@ async fn auto_settle_is_decided_as_upstream_decides_it() -> Result<()> {
         normal(&mut theirs);
         ensure!(ours == theirs, "{name}: {ours:#}\nupstream {theirs:#}");
     }
+    Ok(())
+}
+
+/// The rows of tools/upstream-decide, a list of objects for each table, as
+/// [`Database`] loads them.
+fn listed(tables: &Value) -> Result<Value> {
+    let mut listed = Vec::new();
+    for (table, rows) in tables.as_object().context("tables")? {
+        let rows = rows.as_array().context("rows")?;
+        let Some(first) = rows.first().and_then(Value::as_object) else {
+            continue;
+        };
+        let columns: Vec<&String> = first.keys().collect();
+        let rows: Vec<Vec<&Value>> = rows
+            .iter()
+            .map(|row| columns.iter().map(|column| &row[column.as_str()]).collect())
+            .collect();
+        listed.push(json!({ "table": table, "columns": columns, "rows": rows }));
+    }
+    Ok(Value::Array(listed))
+}
+
+/// A delegated thread that waits for a usage limit to reset stays. The cases
+/// ask the database too, so they carry upstream's rows.
+#[tokio::test]
+async fn a_delegated_thread_that_waits_for_its_limit_stays() -> Result<()> {
+    let cases = [
+        include_str!("../fixtures/auto-settle/limit-delegated-armed.json"),
+        include_str!("../fixtures/auto-settle/limit-delegated-to-be-armed.json"),
+        include_str!("../fixtures/auto-settle/limit-delegated-not-resumed.json"),
+        include_str!("../fixtures/auto-settle/limit-delegated-long-over.json"),
+        include_str!("../fixtures/auto-settle/limit-own-thread.json"),
+    ];
+    let mut refused = 0;
+    for text in cases {
+        let answer: Value = serde_json::from_str(text)?;
+        let database = Database::new(&listed(&answer["before"]["tables"])?).await?;
+        let settings = match answer.get("settings") {
+            Some(settings) => settings.clone(),
+            None => json!({}),
+        };
+        let auto = AutoSettle {
+            limits: Some(Waiting {
+                store: Need::ready(Arc::new(database.store.clone())),
+                settings: Need::ready(Arc::new(Settings::new(&settings)?)),
+            }),
+        };
+        let decided = decide_by(&auto, &answer, reads(&answer)?).await;
+        match answer["result"].get("error") {
+            Some(error) => {
+                let ours = decided.err().context("upstream refused it")?;
+                let cause = std::error::Error::source(&ours).map(ToString::to_string);
+                assert_eq!(cause.as_deref(), error["cause"].as_str());
+                refused += 1;
+            }
+            None => assert!(!decided?.events.is_empty()),
+        }
+    }
+    assert_eq!(refused, 2);
     Ok(())
 }
 

@@ -335,3 +335,24 @@ cases! {
     imported_switch: "imported-switch",
     imported_switch_after_failure: "imported-switch-after-failure",
 }
+
+/// The continuation the server sends once a usage limit reset, and every way it
+/// is no longer wanted.
+#[tokio::test]
+async fn continuations_after_a_usage_limit() {
+    for name in [
+        "limit-resume",
+        "limit-resume-early",
+        "limit-resume-other-request",
+        "limit-resume-not-armed",
+        "limit-resume-off",
+        "limit-resume-snoozed",
+        "limit-resume-settled",
+        "limit-resume-archived",
+        "limit-resume-after-a-turn",
+        "limit-resume-refused-again",
+        "limit-resume-refused-again-early",
+    ] {
+        check(name).await;
+    }
+}

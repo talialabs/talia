@@ -85,7 +85,9 @@ impl<'a> NewRun<'a> {
             context_handoff_id: None,
             restart_continuation_of_run_id: optional(&self.message.restart_continuation_of_run_id),
             manual_continuation_of_run_id: optional(&self.message.manual_continuation_of_run_id),
-            usage_limit_continuation_of_run_id: None,
+            usage_limit_continuation_of_run_id: optional(
+                &self.message.usage_limit_continuation_of_run_id,
+            ),
             delegated_task_id: None,
             work_started_at: None,
             restart_cancelled_background_work: None,

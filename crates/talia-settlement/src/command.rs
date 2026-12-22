@@ -3,15 +3,82 @@
 //! is decided as `thread.settle`.
 
 use async_trait::async_trait;
+use talia_app::Need;
 use talia_contracts::{
+    OrchestrationV2AppThreadLineageRelationshipToParent as Relationship,
     OrchestrationV2AppThreadSettledOverride as Settled, OrchestrationV2CommandThreadSettle,
+    OrchestrationV2ProviderFailureClass as FailureClass,
 };
-use talia_kernel::{CommandHandler, Decide, DispatchError, EffectStatus, RecordFilter};
-use talia_model::{ClientCommand, Command, RecordField, Run, RunStatus};
+use talia_kernel::{
+    CommandHandler, Decide, DispatchError, EffectStatus, RecordFilter, SettingsReader,
+};
+use talia_model::{ClientCommand, Command, RecordField, Run, RunStatus, ThreadId};
+use talia_store::Store;
 
+use crate::limits::{self, Asked, Step};
 use crate::rules::QUEUED_TURN_START_GRACE_MS;
 
-pub struct AutoSettle;
+#[derive(Default)]
+pub struct AutoSettle {
+    /// A delegated thread that waits for a usage limit to reset is not
+    /// settled. `None` where nothing resumes.
+    pub limits: Option<Waiting>,
+}
+
+/// What says whether a thread waits for a usage limit to reset.
+pub struct Waiting {
+    pub store: Need<Store>,
+    pub settings: Need<dyn SettingsReader>,
+}
+
+impl AutoSettle {
+    /// Whether the thread is recorded as waiting to be continued, or the next
+    /// tick of recovery will record it.
+    async fn waits(&self, cx: &mut Decide<'_>, id: &ThreadId) -> Result<bool, DispatchError> {
+        let Some(waiting) = &self.limits else {
+            return Ok(false);
+        };
+        let now = cx.now();
+        let settings = waiting.settings.get().current();
+        let asked = Asked {
+            now,
+            auto_resume: settings.auto_resume_limited_threads,
+            snooze: settings.snooze_limited_threads,
+            include_pending_resumes: true,
+        };
+        let only = id.clone();
+        let found = waiting
+            .store
+            .get()
+            .read(move |conn| limits::limited(conn, Some(&only), asked))
+            .await
+            .map_err(|error| DispatchError::Projection {
+                thread_id: id.clone(),
+                cause: Some(talia_kernel::cause(error)),
+            })?;
+        let Some(limited) = found.first() else {
+            return Ok(false);
+        };
+        if limited.is_armed() {
+            return Ok(true);
+        }
+        let step = limited.step(asked.auto_resume, now.epoch_millis(), asked.snooze);
+        let Some(Step::Arm {
+            run_id,
+            auto_resume: true,
+            ..
+        }) = step
+        else {
+            return Ok(false);
+        };
+        let filter = RecordFilter {
+            turn_item_types: Some(vec!["run_interrupt_request"]),
+            ..RecordFilter::default()
+        };
+        let records = cx.records(id, &[RecordField::TurnItems], filter).await?;
+        Ok(!limits::stop_reached(&records.turn_items, &run_id))
+    }
+}
 
 #[async_trait]
 impl CommandHandler for AutoSettle {
@@ -80,6 +147,28 @@ impl CommandHandler for AutoSettle {
                 matches!(effect.status, EffectStatus::Pending | EffectStatus::Running)
             }) {
                 return Err(cx.reject(command, "The thread is waiting for a restart continuation."));
+            }
+        }
+        let delegated = thread.lineage.relationship_to_parent == Some(Relationship::Subagent)
+            || matches!(thread.delegated_from, Some(Some(_)));
+        if delegated
+            && let Some(run) = latest.filter(|run| {
+                run.status == RunStatus::Failed
+                    && run.provider_instance_id == thread.provider_instance_id
+            })
+        {
+            let filter = RecordFilter {
+                turn_item_types: Some(vec!["error"]),
+                turn_item_statuses: Some(vec!["failed"]),
+                turn_item_run_id: Some(run.id.clone()),
+                ..RecordFilter::default()
+            };
+            let items = cx.records(id, &[RecordField::TurnItems], filter).await?;
+            let limited = talia_rules::latest_root_provider_failure(Some(run), &items.turn_items)
+                .is_some_and(|failure| failure.class == FailureClass::UsageLimit);
+            if limited && self.waits(cx, id).await? {
+                let why = "The delegated thread is waiting for usage-limit recovery.";
+                return Err(cx.reject(command, why));
             }
         }
         // The completion reaction starts or holds the queue just after a run
