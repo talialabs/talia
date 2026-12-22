@@ -180,8 +180,13 @@ let suggestion;
 let initialized = false;
 let held;
 let deaf = false;
-/** The user's MCP servers. How one fares is in its name: `failed-…` and
- * `needs-auth-…` always, `late-failed-…` once it was asked for twice. */
+/** The servers this CLI has signed in to itself, which it remembers beside its
+ * login, as `claude` does. */
+const signedInFile = join(configDir, ".parity-mcp-signed-in");
+const signedInTo = () => (existsSync(signedInFile) ? readFileSync(signedInFile, "utf8").split("\n") : []);
+/** The user's MCP servers. How one fares is in its name: `failed-…` always,
+ * `needs-auth-…` until it is signed in to, `late-failed-…` once it was asked for
+ * twice. */
 let userServers = [];
 /** And what they are given as. */
 let userConfigs = {};
@@ -191,7 +196,7 @@ const mcpServers = () => {
   const status = (name) => {
     if (name.startsWith("late-") && asked < 2) return "pending";
     if (name.includes("failed-")) return "failed";
-    return name.startsWith("needs-auth-") ? "needs-auth" : "connected";
+    return name.startsWith("needs-auth-") && !signedInTo().includes(name) ? "needs-auth" : "connected";
   };
   const own = [["failed-own", "user"], ["claude.ai failed-connector", "claudeai"]];
   const all = [...userServers.map((name) => [name, "dynamic"]), ...own, ["t3-code", "dynamic"]];
@@ -900,6 +905,7 @@ async function control(frame) {
   }
   if (subtype === "mcp_set_servers" && start() === "connects") await beat();
   let response = {};
+  let refusal;
   if (subtype === "initialize") {
     stopHooks = (frame.request.hooks?.Stop ?? []).flatMap((matcher) => matcher.hookCallbackIds ?? []);
     suggests = frame.request.promptSuggestions === true;
@@ -929,6 +935,19 @@ async function control(frame) {
   } else if (subtype === "mcp_status") {
     asked += 1;
     response = { mcpServers: mcpServers() };
+  } else if (subtype === "mcp_authenticate") {
+    // The server's own page, which leads back to a port nothing listens on.
+    const page = new URL("/authorize", userConfigs[frame.request.serverName]?.url);
+    page.searchParams.set("redirect_uri", "http://127.0.0.1:1455/callback");
+    page.searchParams.set("state", "parity");
+    response = signedInTo().includes(frame.request.serverName)
+      ? { requiresUserAction: false }
+      : { authUrl: page.href, requiresUserAction: true };
+  } else if (subtype === "mcp_oauth_callback_url") {
+    if (new URL(frame.request.callbackUrl).searchParams.has("code")) {
+      mkdirSync(configDir, { recursive: true });
+      appendFileSync(signedInFile, `${frame.request.serverName}\n`);
+    } else refusal = "No authorization code in the address";
   } else if (subtype === "mcp_read_resource") {
     response = { contents: [{ uri: frame.request.uri, mimeType: "text/html;profile=mcp-app", text: APP_HTML }] };
   } else if (subtype === "mcp_call") {
@@ -944,7 +963,8 @@ async function control(frame) {
   const users = Object.entries(given ?? {}).filter(([name]) => name !== "t3-code");
   if (given) userConfigs = Object.fromEntries(users);
   log({ control: subtype, ...(users.length > 0 ? { servers: userConfigs } : {}) });
-  send({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response } });
+  const answer = refusal ? { subtype: "error", error: refusal } : { subtype: "success", response };
+  send({ type: "control_response", response: { ...answer, request_id: frame.request_id } });
   if (subtype === "stop_task" && workflow?.task === frame.request.task_id) {
     turns = turns.then(stopWorkflow).catch((error) => log({ error: String(error?.stack ?? error) }));
   }
