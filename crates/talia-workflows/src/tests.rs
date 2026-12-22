@@ -2,6 +2,7 @@
 
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::process::ExitStatusExt as _;
+use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,6 +20,9 @@ use crate::engine::{ASK_LIMIT, Engine, RunError};
 use crate::exec::{Exec, Folder};
 use crate::host::{Host, HostError};
 use crate::{runs, store};
+
+mod steps;
+mod waiting;
 
 /// A step that holds the whole host until the file `gate` is there.
 const BLOCKS: &str = r#"Effect.sync(() => {
@@ -62,6 +66,9 @@ async fn until(what: &str, mut done: impl FnMut() -> bool) {
 struct World {
     home: TempDir,
     clock: ManualClock,
+    env: Arc<Env>,
+    exec: Exec,
+    store: Store,
     host: Arc<Host>,
     definitions: Arc<Definitions>,
     engine: Arc<Engine>,
@@ -70,13 +77,6 @@ struct World {
 /// One workflow `t` of `version` whose one step is `step`, loaded. `None`
 /// where no Node.js can run it: CI installs one, and there it must be.
 async fn world(step: &str, version: &str) -> Option<World> {
-    let home = tempfile::tempdir().unwrap();
-    let exec = Exec::new(std::env::var_os("TALIA_NODE"), home.path());
-    if let Err(unfit) = exec.check().await {
-        assert!(std::env::var_os("CI").is_none(), "no Node.js: {unfit:?}");
-        eprintln!("skipped: no Node.js runs definitions here");
-        return None;
-    }
     let source = format!(
         r#"import {{ appendFileSync, existsSync }} from "node:fs";
 import {{ execFileSync }} from "node:child_process";
@@ -90,37 +90,74 @@ export default workflow(
 );
 "#
     );
+    world_of(&source).await
+}
+
+/// The file `t.ts` with `source`, which defines a workflow `t`, loaded.
+async fn world_of(source: &str) -> Option<World> {
+    let home = tempfile::tempdir().unwrap();
+    let exec = Exec::new(std::env::var_os("TALIA_NODE"), home.path());
+    if let Err(unfit) = exec.check().await {
+        assert!(std::env::var_os("CI").is_none(), "no Node.js: {unfit:?}");
+        eprintln!("skipped: no Node.js runs definitions here");
+        return None;
+    }
     let workflows = home.path().join("workflows");
     std::fs::create_dir(&workflows).unwrap();
     std::fs::write(workflows.join("t.ts"), source).unwrap();
 
     let clock = ManualClock::at(0);
     let env = env(&clock);
-    let host = Arc::new(Host::new(exec, env.clone()));
     let state = StateDir::new(home.path().join("userdata"));
     let store = Store::open(Options::new(state)).await.unwrap();
     runs::prepare(&store).await.unwrap();
-    let folder = Folder::new(&workflows);
-    let definitions = Arc::new(Definitions::new(folder, host.clone(), store.clone()));
-    let engine = Engine::new(
-        store,
-        env,
-        host.clone(),
-        definitions.clone(),
-        broadcast::channel(16).0,
-    );
-    definitions.reload().await;
-    assert!(engine.registered().latest("t").is_some(), "t is not loaded");
+    let (host, definitions, engine) = serve(home.path(), &exec, &env, &store).await;
     Some(World {
         home,
         clock,
+        env,
+        exec,
+        store,
         host,
         definitions,
         engine,
     })
 }
 
+/// What a server has of workflows over what is on disk.
+async fn serve(
+    home: &Path,
+    exec: &Exec,
+    env: &Arc<Env>,
+    store: &Store,
+) -> (Arc<Host>, Arc<Definitions>, Arc<Engine>) {
+    let host = Arc::new(Host::new(exec.clone(), env.clone()));
+    let folder = Folder::new(&home.join("workflows"));
+    let definitions = Arc::new(Definitions::new(folder, host.clone(), store.clone()));
+    let engine = Engine::new(
+        store.clone(),
+        env.clone(),
+        host.clone(),
+        definitions.clone(),
+        broadcast::channel(256).0,
+    );
+    definitions.reload().await;
+    assert!(engine.registered().latest("t").is_some(), "t is not loaded");
+    (host, definitions, engine)
+}
+
 impl World {
+    /// The server stops and another takes over what it left.
+    async fn restart(&mut self) {
+        self.engine.stop().await;
+        let (host, definitions, engine) =
+            serve(self.home.path(), &self.exec, &self.env, &self.store).await;
+        self.host = host;
+        self.definitions = definitions;
+        self.engine = engine;
+        self.engine.reloaded().await.unwrap();
+    }
+
     fn input(&self) -> Value {
         json!({ "dir": self.home.path().to_str().unwrap() })
     }
