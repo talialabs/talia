@@ -264,6 +264,45 @@ async fn an_undo_that_is_cancelled_while_it_waits_for_a_turn_changes_nothing() {
     drop(folders.0.undo(repo.to_str().unwrap(), true).await);
 }
 
+/// While the undo waits for its folder, the thread goes to another one.
+struct Moving(Folders, super::world::Threads, String, Mutex<Vec<String>>);
+
+#[async_trait]
+impl FolderLeases for Moving {
+    async fn undo(&self, worktree: &str, restores_files: bool) -> FolderLease {
+        self.3.lock().unwrap().push(worktree.to_owned());
+        let to = parse(&json!(self.2));
+        self.1
+            .change(|records| records.thread.worktree_path = Some(to));
+        self.0.undo(worktree, restores_files).await
+    }
+    async fn start_turn(&self, _: &ProjectId, _: Option<&str>) -> Result<FolderLease, Cause> {
+        panic!("not a turn")
+    }
+    async fn open_terminal(&self, _: &str) -> FolderLease {
+        panic!("not a terminal")
+    }
+}
+
+#[tokio::test]
+async fn an_undo_reserves_the_folder_that_the_thread_has_after_the_wait() {
+    let mut case = Accepted::new("keeps-files");
+    let repo = case.place.repo().to_str().unwrap().to_owned();
+    let before = format!("{repo}-before");
+    let path = parse(&json!(before));
+    { &case.threads }.change(|records| records.thread.worktree_path = Some(path));
+    let moving = Moving(
+        Folders::default(),
+        case.threads.clone(),
+        repo.clone(),
+        Mutex::default(),
+    );
+    let moving = Arc::new(moving);
+    case.rollback.leases = Want::ready(moving.clone() as _);
+    case.run(false).await.unwrap();
+    assert_eq!(*moving.3.lock().unwrap(), [before, repo]);
+}
+
 async fn until(is_so: impl Fn() -> bool) {
     while !is_so() {
         tokio::task::yield_now().await;

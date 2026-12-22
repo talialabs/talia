@@ -392,12 +392,26 @@ impl RollbackEffect {
         thread_id: &ThreadId,
         restores: bool,
     ) -> Result<Option<FolderLease>, ReadError> {
-        let thread = self.services.reads.get().find_thread(thread_id).await?;
-        let worktree = thread.and_then(|thread| thread.worktree_path);
-        Ok(match (self.rollback.leases.get(), worktree) {
-            (Some(leases), Some(worktree)) => Some(leases.undo(worktree.as_str(), restores).await),
-            _ => None,
-        })
+        let Some(leases) = self.rollback.leases.get() else {
+            return Ok(None);
+        };
+        let worktree = async || {
+            let thread = self.services.reads.get().find_thread(thread_id).await?;
+            Ok::<_, ReadError>(thread.and_then(|thread| thread.worktree_path))
+        };
+        let mut found = worktree().await?;
+        loop {
+            let Some(path) = &found else {
+                return Ok(None);
+            };
+            let lease = leases.undo(path.as_str(), restores).await;
+            // The thread can have gone to another one during the wait.
+            let now = worktree().await?;
+            if now == found {
+                return Ok(Some(lease));
+            }
+            found = now;
+        }
     }
 
     async fn run(
