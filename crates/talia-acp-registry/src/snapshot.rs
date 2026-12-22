@@ -148,7 +148,8 @@ pub fn custom_slugs(custom: &[Value]) -> Vec<String> {
 }
 
 /// `providerModelsFromSettings`
-fn with_custom(mut models: Vec<Value>, custom: &[Value], capabilities: &Value) -> Vec<Value> {
+#[must_use]
+pub fn with_custom(mut models: Vec<Value>, custom: &[Value], capabilities: &Value) -> Vec<Value> {
     let entries = custom_entries(custom);
     let names: HashMap<&str, &str> = entries
         .iter()
