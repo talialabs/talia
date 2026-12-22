@@ -232,6 +232,25 @@ const BROWSER_COMMANDS: &[Spec] = &[leaf(
     &[BASE_DIR],
 )];
 
+const TRACE_COMMANDS: &[Spec] = &[leaf(
+    "summary",
+    "Summarize the local server trace file: counts, rates, and latency.",
+    &[],
+    &[
+        BASE_DIR,
+        Flag {
+            name: "since",
+            kind: Kind::Duration,
+            description: "Only count spans that ended in this window, for example 30m or 2h.",
+        },
+        Flag {
+            name: "limit",
+            kind: Kind::Positive,
+            description: "Number of span names to show, busiest first.",
+        },
+    ],
+)];
+
 const SCOPE: Flag = Flag {
     name: "scope",
     kind: Kind::Text,
@@ -277,6 +296,11 @@ pub(crate) static ROOT: Spec = group(
             "browser",
             "Open pages in talia's browser.",
             BROWSER_COMMANDS,
+        ),
+        group(
+            "trace",
+            "Inspect the local server trace file.",
+            TRACE_COMMANDS,
         ),
         leaf(
             "pair",

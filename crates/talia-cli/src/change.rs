@@ -15,7 +15,7 @@ use std::time::Duration;
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{Method, Request};
-use talia_app::ServerOptions;
+use talia_app::{Reason, ServerOptions};
 use talia_contracts::AuthEnvironmentScope as Scope;
 use tower_service::Service as _;
 
@@ -26,6 +26,8 @@ use crate::server::{self, Purpose};
 
 /// Upstream's limit on one request to the server.
 const REPLY: Duration = Duration::from_secs(30);
+/// The exit code for data that something else holds (`EX_CONFIG`).
+const BUSY: u8 = 78;
 
 /// A server's HTTP API over data that no server runs on, in this process.
 pub struct Local {
@@ -115,6 +117,7 @@ async fn in_process(
     let Ok(response) = routes.call(request).await;
     let status = response.status();
     let headers = response.headers().clone();
+    let reason = response.extensions().get::<Reason>().map(|it| it.0.clone());
     let body = to_bytes(response.into_body(), usize::MAX)
         .await
         .map_err(|error| failed(&error))?;
@@ -122,6 +125,7 @@ async fn in_process(
         status,
         headers,
         body: body.to_vec(),
+        reason,
     })
 }
 
@@ -152,25 +156,34 @@ where
         })
         .await;
     }
+    // Watched for before the data is opened, which takes over these signals.
+    let stop = server::Stop::watch()?;
     let local = match (around.local)(server::options(around, base_dir)).await {
         Ok(local) => local,
         Err(LocalError::Running(message)) => {
             return Err(match running {
                 Some(running) => refused(&running.origin),
-                None => Failure::new(message),
+                // As upstream: the data is busy, and a retry may work.
+                None => Failure {
+                    message,
+                    code: BUSY,
+                },
             });
         }
         Err(LocalError::Failed(message)) => return Err(Failure::new(message)),
     };
+    // Whoever wrote a record is gone, since this holds the lock now. Left there,
+    // its port could be another program's by the time a next command reads it.
+    let _ = std::fs::remove_file(record(base_dir));
     let routes = local.routes;
-    let done = server::signed_in(around, base_dir, purpose, |token, mut stop| async move {
-        stop.or(work(Change::Local { routes }, token)).await
-    })
+    let done = server::signed_in_watched(
+        around,
+        base_dir,
+        purpose,
+        stop,
+        |token, mut stop| async move { stop.or(work(Change::Local { routes }, token)).await },
+    )
     .await;
-    if done.is_ok() {
-        // Nothing to remove, as a rule.
-        let _ = std::fs::remove_file(record(base_dir));
-    }
     local.close.await;
     done
 }

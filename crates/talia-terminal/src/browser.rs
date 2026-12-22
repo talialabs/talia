@@ -40,9 +40,11 @@ fn script(state_dir: &Path, base_dir: &Path, program: &Path) -> io::Result<Optio
 }
 
 /// The script for the server this process is.
-pub(crate) fn write_command(options: &ServerOptions) -> io::Result<Option<PathBuf>> {
-    let program = std::env::current_exe()?;
-    script(&options.state_dir, &options.base_dir, &program)
+pub(crate) fn write_command(
+    options: &ServerOptions,
+    program: &Path,
+) -> io::Result<Option<PathBuf>> {
+    script(&options.state_dir, &options.base_dir, program)
 }
 
 #[cfg(all(test, not(target_os = "macos")))]

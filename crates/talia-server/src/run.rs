@@ -124,7 +124,11 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
 
     let (stage, stages) = watch::channel(Stage::Opening(None));
     let stage: StageSender = Arc::new(stage);
-    let opening = tokio::spawn(open_store(options.server.clone(), Arc::clone(&stage)));
+    let opening = tokio::spawn(open_store(
+        options.server.clone(),
+        Arc::clone(&stage),
+        Owner::Server,
+    ));
     let mut opening = std::pin::pin!(opening);
 
     // The first migration, or the open database, shows that this server owns
@@ -191,6 +195,13 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
     result
 }
 
+/// Who opens the data.
+#[derive(Clone, Copy)]
+pub(crate) enum Owner {
+    Server,
+    Command,
+}
+
 fn joined(
     opened: Result<talia_store::Result<Store>, tokio::task::JoinError>,
 ) -> Result<Store, Error> {
@@ -203,14 +214,17 @@ fn joined(
 pub(crate) async fn open_store(
     server: ServerOptions,
     stage: StageSender,
+    owner: Owner,
 ) -> talia_store::Result<Store> {
     let mut store = talia_store::Options::new(StateDir::new(&server.state_dir));
-    store.hostname = Some(
+    // Only a server records this machine as the data's: a command holds it
+    // briefly, and others of a shared home would take it for a server.
+    store.hostname = matches!(owner, Owner::Server).then(|| {
         rustix::system::uname()
             .nodename()
             .to_string_lossy()
-            .into_owned(),
-    );
+            .into_owned()
+    });
     let copying = Arc::clone(&stage);
     store.backup = Some(Box::new(move |what| {
         tracing::info!("{what}");

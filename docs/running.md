@@ -193,7 +193,7 @@ in what both work with:
 - From a terminal or a script: `talia thread list|start|send|show|configure`, while talia runs
   (`talia thread start . "fix the test" --wait`), and `talia project add|remove|rename`, also
   while it does not. `talia browser open <url>` in a thread's terminal opens the page in the
-  thread's browser, else in the machine's.
+  thread's browser, else in the machine's. `talia trace summary` says where the server's time goes.
 
 ## What agents get
 

@@ -4,6 +4,7 @@
 //!
 //! `browser setup` is not here.
 
+use std::os::unix::process::CommandExt as _;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -28,14 +29,20 @@ fn page(url: &str) -> Option<String> {
     (web && url.encode_utf16().count() <= LONGEST_URL).then(|| url.to_owned())
 }
 
-/// Whether the server put the page in a tab of the thread.
-async fn in_thread(around: &Around, named: Option<&str>, thread: &str, url: &str) -> bool {
+/// Whether the server put the page in a tab of the thread. An error is the
+/// command being told to end, after which no browser is to be opened.
+async fn in_thread(
+    around: &Around,
+    named: Option<&str>,
+    thread: &str,
+    url: &str,
+) -> Result<bool, Failure> {
     let Ok(base_dir) = server::data_dir(around, named) else {
-        return false;
+        return Ok(false);
     };
     // Looked at first: with no server there is no use for a session.
     let Some(running) = server::running(&base_dir) else {
-        return false;
+        return Ok(false);
     };
     let body = json!({ "threadId": thread, "url": url }).to_string();
     let asked = server::signed_in(
@@ -69,7 +76,11 @@ async fn in_thread(around: &Around, named: Option<&str>, thread: &str, url: &str
         },
     )
     .await;
-    asked.unwrap_or_default()
+    match asked {
+        // 129 and 130: a signal. Anything else leaves this machine's browser.
+        Err(told) if told.code > 128 => Err(told),
+        asked => Ok(asked.unwrap_or_default()),
+    }
 }
 
 /// Opens `url` with this machine's opener. `$BROWSER` is this command, so the
@@ -85,7 +96,10 @@ fn on_host(url: &str) -> bool {
         .arg(url)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null());
+        .stderr(Stdio::null())
+        // A group of its own: Ctrl+C, or the terminal closing, is not for the
+        // browser this may start.
+        .process_group(0);
     for (name, _) in std::env::vars_os() {
         if name.eq_ignore_ascii_case("BROWSER") {
             command.env_remove(name);
@@ -102,7 +116,7 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
         .map(talia_prims::js::trim)
         .filter(|thread| !thread.is_empty());
     if let (Some(thread), Some(page)) = (thread, page(url))
-        && in_thread(around, line.get("base-dir"), thread, &page).await
+        && in_thread(around, line.get("base-dir"), thread, &page).await?
     {
         crate::complain(&format!(
             "Opened in talia's browser. If the page does not load, use this URL: {url}"

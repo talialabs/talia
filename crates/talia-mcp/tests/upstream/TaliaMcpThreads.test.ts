@@ -971,10 +971,12 @@ const providers = [
     skills: [],
   },
 ];
+/** What the provider list says. A recording with accounts of its own sets it. */
+let accounts: ReadonlyArray<unknown> = providers;
 const launchLayers = Layer.mergeAll(
   launchService,
   Layer.mock(ProviderRegistry)({
-    getProviders: Effect.succeed(providers as never),
+    getProviders: Effect.suspend(() => Effect.succeed(accounts as never)),
     refreshWorkspaceSnapshot: () => Effect.succeed(providers as never),
     refreshInstance: () => Effect.succeed(providers as never),
   }),
@@ -1318,6 +1320,8 @@ const record = (
         ...(caller.client === undefined
           ? {}
           : { client: `${caller.client.linked ? "link" : "client"}-${caller.client.access}` }),
+        // These replay with the settings they were recorded with.
+        ...(file.startsWith("wire/thread-starts") ? { settings } : {}),
         ...(file.startsWith("wire/workflow-")
           ? {
               workflows: {
@@ -1328,7 +1332,7 @@ const record = (
               },
             }
           : {}),
-        providers,
+        providers: accounts,
         seed: seeded.map((one) => encode(one)),
         projects: PROJECTS,
         calls: recorded,
@@ -1764,5 +1768,92 @@ it.live(
       stubAdapter,
       { ...stubAdapter, instanceId: other },
     ]),
+  120_000,
+);
+
+// A client outside a thread names no model, so a new thread starts on the project's
+// default, or on the fallback while the default's account is used up.
+const account = (instanceId: string, driver: string, model: string, usedPercent: number) => ({
+  instanceId,
+  driver,
+  enabled: true,
+  installed: true,
+  version: null,
+  status: "ready",
+  auth: { status: "authenticated" },
+  checkedAt: "2026-01-01T00:00:00.000Z",
+  models: [{ slug: model, name: model, isCustom: false, capabilities: null }],
+  slashCommands: [],
+  skills: [],
+  usageLimits: {
+    checkedAt: "2026-01-01T00:00:00.000Z",
+    windows: [
+      {
+        id: "five_hour",
+        kind: "session",
+        label: "5h",
+        usedPercent,
+        resetsAt: "2099-01-01T00:00:00.000Z",
+      },
+    ],
+  },
+});
+const own = (instanceId: string) => ({ defaultModelSelection: { instanceId, model: "claude-x" } });
+const startingSettings = {
+  defaultModelSelection: { instanceId: "claudeAgent", model: "claude-x" },
+  fallbackModelSelection: { instanceId: "codex", model: "gpt-5.4" },
+  providerInstances: { claude_work: { driver: "claudeAgent" } },
+};
+const recordStarts = (
+  file: string,
+  codexUsed: number,
+  settings: Parameters<typeof ServerSettings.layerTest>[0],
+) =>
+  Effect.suspend(() => {
+    accounts = [
+      account("claudeAgent", "claudeAgent", "claude-x", 100),
+      account("claude_work", "claudeAgent", "claude-x", 20),
+      account("codex", "codex", "gpt-5.4", codexUsed),
+    ];
+    const starts = ["one", "two", "scratch"].map((name) =>
+      launch(`in project:${name}`, {
+        projectId: `project:${name}`,
+        message: "Look.",
+        clientRequestId: `start-${name}`,
+      }),
+    );
+    return record(file, settings, clientScope(environmentId, "full-access", false), starts);
+  }).pipe(Effect.ensuring(Effect.sync(() => (accounts = providers))));
+
+it.live(
+  "talia: starts with room on the fallback",
+  () =>
+    recordStarts("wire/thread-starts.json", 20, {
+      ...startingSettings,
+      projectSettingsOverrides: {
+        // Its own default has room.
+        "project:two": own("claude_work"),
+        // The fallback is off here.
+        "project:scratch": { providerInstances: { codex: { enabled: false } } },
+      },
+    } as never),
+  120_000,
+);
+it.live(
+  "talia: starts with the fallback used up",
+  () =>
+    recordStarts("wire/thread-starts-shut.json", 100, {
+      ...startingSettings,
+      providerModelPreferences: { claude_work: { hiddenModels: ["claude-x"], modelOrder: [] } },
+      projectSettingsOverrides: {
+        // A default that is hidden counts as none.
+        "project:two": own("claude_work"),
+        // So does one on a provider the project has off.
+        "project:scratch": {
+          ...own("claude_work"),
+          providerInstances: { claude_work: { enabled: false } },
+        },
+      },
+    } as never),
   120_000,
 );

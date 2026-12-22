@@ -1,4 +1,4 @@
-//! `talia thread`, `project` and `browser` against a real server, compared with
+//! `talia thread`, `project`, `browser` and `trace` against a real server, compared with
 //! what upstream's own commands printed against one (`tests/commands/record.mjs`).
 
 use std::collections::HashMap;
@@ -30,7 +30,8 @@ fn opener(home: &Home) -> PathBuf {
     let opened = home.path().join("opened");
     for name in ["xdg-open", "open"] {
         let script = format!(
-            "#!/bin/sh\necho \"$1 BROWSER=$BROWSER\" >>'{}'\n",
+            "#!/bin/sh\ncut -d' ' -f5 /proc/$$/stat >>'{}'\necho \"$1 BROWSER=$BROWSER\" >>'{}'\n",
+            home.path().join("opener-group").display(),
             opened.display()
         );
         let file = bin.join(name);
@@ -87,6 +88,7 @@ fn folders(home: &Home) {
     for dir in ["src", "one/a", "two", "repos/inner"] {
         std::fs::create_dir_all(project.join(dir)).expect("a folder");
     }
+    worktree_container(&project.join("box"));
     std::fs::write(project.join("file.txt"), "").expect("a file");
     std::os::unix::fs::symlink("one", project.join("link")).expect("a link");
     let made = std::process::Command::new("git")
@@ -95,6 +97,34 @@ fn folders(home: &Home) {
         .status()
         .expect("git runs");
     assert!(made.success());
+}
+
+/// A folder that holds only a repository's worktrees, as `record.mjs` makes it.
+fn worktree_container(container: &Path) {
+    let metadata = container.join(".bare");
+    std::fs::create_dir_all(&metadata).expect("a folder");
+    let git = |args: &[&str]| {
+        let ran = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&metadata)
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.test"])
+            .args(args)
+            .stdin(Stdio::null())
+            .output()
+            .expect("git runs");
+        assert!(ran.status.success(), "git {args:?}");
+        String::from_utf8(ran.stdout)
+            .expect("text")
+            .trim()
+            .to_owned()
+    };
+    git(&["init", "-q", "--bare", "."]);
+    let tree = git(&["mktree"]);
+    let commit = git(&["commit-tree", &tree, "-m", "first"]);
+    git(&["update-ref", "HEAD", &commit]);
+    std::fs::write(container.join(".git"), "gitdir: ./.bare\n").expect("a pointer");
+    let main = container.join("main").display().to_string();
+    git(&["worktree", "add", "-q", &main, "-b", "main-tree"]);
 }
 
 /// A server with real sign-in, the scripted `claude` and one project; and the
@@ -148,6 +178,7 @@ fn normalize(home: &Home, text: &str) -> String {
             "<uuid>",
         ),
         (r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", "<time>"),
+        (r"trace [0-9a-f]{32}", "trace <id>"),
         (r"127\.0\.0\.1:\d+", "<address>"),
     ];
     let mut text = text.replace(&home.path().display().to_string(), "<TOP>");
@@ -210,7 +241,13 @@ async fn compare(home: &Home, server: Option<&(Server, String)>, scenario: &str,
                 .unwrap_or_default()
         );
         assert_eq!(i64::from(ran.code), expected["code"], "{told}");
-        assert_eq!(normalize(home, &ran.stdout), expected["stdout"], "{told}");
+        // The help above an error is not compared: see `record.mjs`.
+        let stdout = if ran.stdout.starts_with("DESCRIPTION\n") {
+            "<help>\n".to_owned()
+        } else {
+            normalize(home, &ran.stdout)
+        };
+        assert_eq!(stdout, expected["stdout"], "{told}");
         assert_eq!(normalize(home, &ran.stderr), expected["stderr"], "{told}");
 
         for (name, from) in step["save"].as_object().into_iter().flatten() {
@@ -231,7 +268,10 @@ async fn compare(home: &Home, server: Option<&(Server, String)>, scenario: &str,
         }
     }
     assert_eq!(expected.next(), None, "record.mjs was not run");
-    assert_eq!(open_sessions(home), Vec::<String>::new());
+    // Without a server there may be no database, and so no sessions either.
+    if home.state_dir().join("statev2.sqlite").exists() {
+        assert_eq!(open_sessions(home), Vec::<String>::new());
+    }
 }
 
 fn database(home: &Home) -> Connection {
@@ -298,6 +338,21 @@ async fn project_commands_without_a_server_print_what_upstreams_print() {
     folders(&home);
     let expected = "project-offline.expected.json";
     compare(&home, None, "project.json", expected).await;
+}
+
+#[tokio::test]
+async fn trace_summary_prints_what_upstreams_prints() {
+    let home = Home::new();
+    let logs = home.state_dir().join("logs");
+    std::fs::create_dir_all(&logs).expect("a folder");
+    let recorded = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/commands");
+    for (from, to) in [
+        ("trace.ndjson", "server.trace.ndjson"),
+        ("trace.ndjson.1", "server.trace.ndjson.1"),
+    ] {
+        std::fs::copy(recorded.join(from), logs.join(to)).expect("a trace file");
+    }
+    compare(&home, None, "trace.json", "trace.expected.json").await;
 }
 
 #[tokio::test]
@@ -493,4 +548,321 @@ async fn a_command_says_so_when_no_server_runs_and_never_opens_t3_codes_data() {
     assert!(ran.stderr.starts_with("No running talia server uses "));
     assert!(other.accept().is_err(), "the command connected to it");
     assert_eq!(open_sessions(&home), Vec::<String>::new());
+}
+
+const PROJECTS: &str = "SELECT COUNT(*) FROM projection_projects WHERE deleted_at IS NULL";
+const THREADS: &str = "SELECT COUNT(*) FROM orchestration_v2_projection_threads \
+                       WHERE deleted_at IS NULL";
+
+fn lock_is_held(home: &Home) -> bool {
+    talia_store::is_owner_lock_held(&StateDir::new(home.state_dir())).expect("the lock")
+}
+
+/// The file a server leaves, with this process as the server.
+fn write_record(home: &Home, port: u16) {
+    let record = json!({
+        "version": 1,
+        "pid": std::process::id(),
+        "origin": format!("http://127.0.0.1:{port}"),
+    });
+    let file = home.state_dir().join("server-runtime.json");
+    std::fs::write(file, record.to_string()).expect("a record");
+}
+
+/// A port that nothing listens on.
+fn closed_port() -> u16 {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+    listener.local_addr().expect("an address").port()
+}
+
+/// Waits for `found`, as the server's own `exit_code` does.
+async fn until<T>(what: &str, found: impl Fn() -> Option<T>) -> T {
+    let waited = async {
+        loop {
+            if let Some(found) = found() {
+                return found;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    };
+    tokio::time::timeout(PATIENCE, waited)
+        .await
+        .unwrap_or_else(|_| panic!("no {what}"))
+}
+
+fn send(child: &tokio::process::Child, signal: rustix::process::Signal) {
+    let pid = i32::try_from(child.id().expect("it runs")).expect("a pid");
+    let pid = rustix::process::Pid::from_raw(pid).expect("a pid");
+    rustix::process::kill_process(pid, signal).expect("a signal");
+}
+
+#[tokio::test]
+async fn data_that_something_else_holds_is_left_alone() {
+    let home = Home::new();
+    folders(&home);
+    let owner = Store::open(talia_store::Options::new(StateDir::new(home.state_dir())))
+        .await
+        .expect("a database");
+    let record = home.state_dir().join("server-runtime.json");
+
+    // A second command, or a server that is starting: a retry may work.
+    let busy = talia(&home, &["project", "add", "two"]).await;
+    assert_eq!(busy.code, 78, "{}", busy.stderr);
+    assert!(!busy.stderr.is_empty());
+
+    write_record(&home, closed_port());
+    let refused = talia(&home, &["project", "add", "two"]).await;
+    assert_eq!(refused.code, 1);
+    assert!(
+        refused
+            .stderr
+            .contains("is running but refused the connection, so nothing was changed."),
+        "{}",
+        refused.stderr
+    );
+    assert_eq!(count(&home, PROJECTS), 0);
+    assert!(record.exists());
+    owner.close().await;
+
+    // Its server is gone: the record goes, also when the change then fails.
+    let missing = talia(&home, &["project", "rename", "nosuch", "x"]).await;
+    assert_eq!(missing.code, 1);
+    assert_eq!(missing.stderr, "No active project found for 'nosuch'.\n");
+    assert!(!record.exists());
+
+    write_record(&home, closed_port());
+    let added = talia(&home, &["project", "add", "two"]).await;
+    assert_eq!(added.code, 0, "{}", added.stderr);
+    assert_eq!(count(&home, PROJECTS), 1);
+    assert!(!record.exists());
+    // Only a server says which machine the data is on.
+    assert!(!home.state_dir().join("server-owner-machines").exists());
+
+    let spaced = format!("  {}", home.project().join("two").display());
+    let removed = talia(&home, &["project", "remove", &spaced]).await;
+    assert_eq!(removed.code, 0, "{}", removed.stderr);
+    assert_eq!(count(&home, PROJECTS), 0);
+}
+
+#[tokio::test]
+async fn a_newer_database_is_refused_and_not_touched() {
+    let home = Home::new();
+    folders(&home);
+    let added = talia(&home, &["project", "add", "two"]).await;
+    assert_eq!(added.code, 0, "{}", added.stderr);
+    let file = home.state_dir().join("statev2.sqlite");
+    Connection::open(&file)
+        .expect("the database")
+        .execute(
+            "INSERT INTO effect_sql_migrations (migration_id, name) VALUES (9999, 'Future')",
+            [],
+        )
+        .expect("a row");
+    let before = std::fs::read(&file).expect("the database");
+
+    let refused = talia(&home, &["project", "add", "src"]).await;
+    assert_eq!(refused.code, 1);
+    assert!(
+        refused
+            .stderr
+            .contains("does not support database migration 9999_Future"),
+        "{}",
+        refused.stderr
+    );
+    assert_eq!(std::fs::read(&file).expect("the database"), before);
+}
+
+#[tokio::test]
+async fn a_removal_without_a_server_that_is_told_to_end_can_be_repeated() {
+    let home = Home::new();
+    folders(&home);
+    let (server, _) = server(&home).await;
+    let added = talia(&home, &["project", "add", "two"]).await;
+    assert_eq!(added.code, 0, "{}", added.stderr);
+    let model = ["--provider", "claudeAgent", "--model", "claude-haiku-4-5"];
+    let mut args = vec!["thread", "start", "two", "keep me", "--wait"];
+    args.extend(model);
+    let started = talia(&home, &args).await;
+    assert_eq!(started.code, 0, "{}", started.stderr);
+    server.stop().await;
+
+    // The command takes the lock and then waits for the database, so the signal
+    // is there before anything is removed.
+    let held = Connection::open(home.state_dir().join("statev2.sqlite")).expect("the database");
+    held.execute_batch("BEGIN IMMEDIATE").expect("the writer");
+    let base = home.base_dir().display().to_string();
+    let args = ["project", "remove", "two", "--force", "--base-dir", &base];
+    let mut child = command(&home, &home.project(), &args)
+        .spawn()
+        .expect("talia runs");
+    until("lock", || lock_is_held(&home).then_some(())).await;
+    send(&child, rustix::process::Signal::INT);
+    held.execute_batch("COMMIT").expect("the writer");
+    let ended = tokio::time::timeout(PATIENCE, child.wait())
+        .await
+        .expect("it ends")
+        .expect("a status");
+    assert_eq!(ended.code(), Some(130));
+    assert_eq!(count(&home, THREADS), 1);
+    assert_eq!(open_sessions(&home), Vec::<String>::new());
+    assert!(!lock_is_held(&home));
+
+    let gone = talia(&home, &["project", "remove", "two", "--force"]).await;
+    assert_eq!(gone.code, 0, "{}", gone.stderr);
+    assert_eq!(count(&home, THREADS), 0);
+}
+
+#[tokio::test]
+async fn a_forced_removal_leaves_the_folder_and_the_worktrees() {
+    let home = Home::new();
+    folders(&home);
+    let repo = home.project().join("repos/inner");
+    let git = |args: &[&str]| {
+        let ran = std::process::Command::new("git")
+            .arg("-C")
+            .arg(&repo)
+            .args(["-c", "user.name=t", "-c", "user.email=t@example.test"])
+            .args(args)
+            .output()
+            .expect("git runs");
+        assert!(ran.status.success(), "git {args:?}");
+        String::from_utf8(ran.stdout).expect("text")
+    };
+    git(&["commit", "-q", "--allow-empty", "-m", "first"]);
+    let (server, _) = server(&home).await;
+    let added = talia(&home, &["project", "add", "repos/inner"]).await;
+    assert_eq!(added.code, 0, "{}", added.stderr);
+    let model = ["--provider", "claudeAgent", "--model", "claude-haiku-4-5"];
+    let mut args = vec!["thread", "start", "repos/inner", "keep me", "--wait"];
+    args.extend(["--worktree", "HEAD"]);
+    args.extend(model);
+    let started = talia(&home, &args).await;
+    assert_eq!(started.code, 0, "{}", started.stderr);
+    server.stop().await;
+    let listed = git(&["worktree", "list", "--porcelain"]);
+    let worktrees: Vec<PathBuf> = listed
+        .lines()
+        .filter_map(|line| line.strip_prefix("worktree "))
+        .map(PathBuf::from)
+        .collect();
+    assert_eq!(worktrees.len(), 2, "{listed}");
+
+    let gone = talia(&home, &["project", "remove", "repos/inner", "--force"]).await;
+    assert_eq!(gone.code, 0, "{}", gone.stderr);
+    assert_eq!(count(&home, THREADS), 0);
+    for folder in worktrees {
+        assert!(folder.is_dir(), "{} is gone", folder.display());
+    }
+}
+
+#[tokio::test]
+async fn a_link_is_not_opened_twice_over_when_the_command_is_told_to_end() {
+    let home = Home::new();
+    let state = home.state_dir();
+    std::fs::create_dir_all(state.join("secrets")).expect("a folder");
+    std::fs::write(state.join("secrets/server-signing-key.bin"), "a key").expect("a key");
+    let owner = Store::open(talia_store::Options::new(StateDir::new(&state)))
+        .await
+        .expect("a database");
+    // A server that takes its time.
+    let (asked, mut heard) = tokio::sync::mpsc::unbounded_channel();
+    let routes = axum::Router::new().route(
+        "/api/preview/open",
+        axum::routing::post(move || {
+            let asked = asked.clone();
+            async move {
+                asked.send(()).expect("the test listens");
+                std::future::pending::<()>().await;
+            }
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("a port");
+    write_record(&home, listener.local_addr().expect("an address").port());
+    let serving = tokio::spawn(async move { axum::serve(listener, routes).await });
+
+    let base = home.base_dir().display().to_string();
+    let args = [
+        "browser",
+        "open",
+        "https://example.test/a",
+        "--base-dir",
+        &base,
+    ];
+    let mut opening = command(&home, &home.project(), &args);
+    opening.env("T3CODE_THREAD_ID", "thread-1");
+    let child = opening.spawn().expect("talia runs");
+    tokio::time::timeout(PATIENCE, heard.recv())
+        .await
+        .expect("it asks");
+    send(&child, rustix::process::Signal::INT);
+    let ended = tokio::time::timeout(PATIENCE, child.wait_with_output())
+        .await
+        .expect("it ends")
+        .expect("an output");
+    assert_eq!(ended.status.code(), Some(130));
+    assert_eq!(String::from_utf8_lossy(&ended.stderr), "");
+    assert!(!home.path().join("opened").exists());
+    assert_eq!(open_sessions(&home), Vec::<String>::new());
+    serving.abort();
+    owner.close().await;
+}
+
+#[tokio::test]
+async fn this_machines_opener_gets_the_link_in_a_group_of_its_own() {
+    let home = Home::new();
+    let opened = home.path().join("opened");
+    let lines = |file: &Path| {
+        let text = std::fs::read_to_string(file).unwrap_or_default();
+        text.lines().map(str::to_owned).collect::<Vec<_>>()
+    };
+    // As upstream: what is no web page is the opener's to read, options too.
+    for (number, link) in ["file:///etc/hosts", "-x"].iter().enumerate() {
+        let ran = talia(&home, &["browser", "open", link]).await;
+        assert_eq!(ran.code, 0, "{}", ran.stderr);
+        let got = until("opener", || lines(&opened).get(number).cloned()).await;
+        assert_eq!(got, format!("{link} BROWSER="));
+    }
+    let ours = rustix::process::getpgrp().as_raw_nonzero().to_string();
+    for group in lines(&home.path().join("opener-group")) {
+        assert_ne!(group, ours);
+    }
+    // An option of talia's is read as one, and opens nothing.
+    let ran = talia(&home, &["browser", "open", "--base-dir=/x"]).await;
+    assert_eq!(ran.code, 1);
+    assert_eq!(lines(&opened).len(), 2);
+}
+
+#[tokio::test]
+async fn a_link_goes_to_the_servers_own_browser_route() {
+    let home = Home::new();
+    // Where the server looks for its browser, so that it downloads none.
+    let platform = talia_preview::chrome::platform().expect("a platform with a browser");
+    let browser = talia_preview::chrome::install_path(&home.base_dir(), platform);
+    std::fs::create_dir_all(browser.parent().expect("a folder")).expect("a folder");
+    std::fs::write(&browser, "#!/bin/sh\nexit 1\n").expect("a script");
+    std::fs::set_permissions(&browser, std::fs::Permissions::from_mode(0o755)).expect("a program");
+    let (server, _) = server(&home).await;
+
+    let base = home.base_dir().display().to_string();
+    let args = [
+        "browser",
+        "open",
+        "https://example.test/a",
+        "--base-dir",
+        &base,
+    ];
+    let mut opening = command(&home, &home.project(), &args);
+    opening.env("T3CODE_THREAD_ID", "thread-1");
+    let ran = run(opening, "").await;
+    assert_eq!(ran.code, 0);
+    assert_eq!(
+        ran.stderr,
+        "Opened in talia's browser. If the page does not load, use this URL: \
+         https://example.test/a\n"
+    );
+    assert!(!home.path().join("opened").exists());
+    assert_eq!(open_sessions(&home), Vec::<String>::new());
+    server.stop().await;
 }

@@ -23,6 +23,8 @@ async function record(steps, into, serve) {
   const base = path.join(top, "base");
   const project = path.join(top, "project");
   folders(project);
+  // A trace file as a server leaves it, for a group that has no server.
+  if (!serve) traces(path.join(base, "userdata", "logs"));
   const bin = path.join(top, "bin");
   for (const dir of [home, bin, path.join(base, "userdata")]) {
     fs.mkdirSync(dir, { recursive: true });
@@ -53,6 +55,7 @@ async function record(steps, into, serve) {
       .replaceAll(top, "<TOP>")
       .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<uuid>")
       .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g, "<time>")
+      .replace(/trace [0-9a-f]{32}/g, "trace <id>")
       // Only the address of the run differs.
       .replace(/127\.0\.0\.1:\d+/g, "<address>");
 
@@ -105,6 +108,8 @@ async function record(steps, into, serve) {
 // Upstream logs beside what it says, and prints an error with where it was
 // thrown. talia prints what was said and the error's message.
 function said(stdout) {
+  // The help above an error names upstream's program and its global flags.
+  if (stdout.startsWith("DESCRIPTION\n")) return "<help>\n";
   if (!/^\[[\d:.]+\] (INFO|WARN|DEBUG) /m.test(stdout)) return stdout;
   const lines = stdout.split("\n").filter((line) => /^(Added|Removed|Renamed|Unarchived|Project) /.test(line));
   return lines.map((line) => `${line}\n`).join("");
@@ -115,8 +120,15 @@ function failure(stderr) {
   return thrown ? `${thrown[1]}\n` : stderr;
 }
 
+function traces(logs) {
+  fs.mkdirSync(logs, { recursive: true });
+  fs.copyFileSync(path.join(here, "trace.ndjson"), path.join(logs, "server.trace.ndjson"));
+  fs.copyFileSync(path.join(here, "trace.ndjson.1"), path.join(logs, "server.trace.ndjson.1"));
+}
+
 // What the commands are run on.
 function folders(project) {
+  worktreeContainer(path.join(project, "box"));
   for (const dir of ["src", "one/a", "two", "repos/inner"]) {
     fs.mkdirSync(path.join(project, dir), { recursive: true });
   }
@@ -124,6 +136,27 @@ function folders(project) {
   fs.symlinkSync("one", path.join(project, "link"));
   const made = spawnSync("git", ["init", "-q", path.join(project, "repos/inner")]);
   if (made.status !== 0) throw new Error("git init failed");
+}
+
+// A folder that holds only a repository's worktrees.
+function worktreeContainer(box) {
+  const git = (...args) => {
+    const who = ["-c", "user.name=t", "-c", "user.email=t@example.test"];
+    const ran = spawnSync("git", [...who, ...args], { encoding: "utf8" });
+    if (ran.status !== 0) throw new Error(`git ${args.join(" ")}: ${ran.stderr}`);
+  };
+  const metadata = path.join(box, ".bare");
+  fs.mkdirSync(box, { recursive: true });
+  git("init", "-q", "--bare", metadata);
+  const tree = spawnSync("git", ["-C", metadata, "mktree"], { input: "", encoding: "utf8" });
+  const commit = spawnSync(
+    "git",
+    ["-C", metadata, "-c", "user.name=t", "-c", "user.email=t@example.test", "commit-tree", tree.stdout.trim(), "-m", "first"],
+    { encoding: "utf8" },
+  );
+  git("-C", metadata, "update-ref", "HEAD", commit.stdout.trim());
+  fs.writeFileSync(path.join(box, ".git"), "gitdir: ./.bare\n");
+  git("-C", metadata, "worktree", "add", "-q", path.join(box, "main"), "-b", "main-tree");
 }
 
 // Starts a talia with one project at `project`; returns how to change and stop it.
@@ -184,3 +217,4 @@ if (!only || only === "project") {
   await record(read("project.json"), "project.expected.json", true);
   await record(read("project.json"), "project-offline.expected.json", false);
 }
+if (!only || only === "trace") await record(read("trace.json"), "trace.expected.json", false);

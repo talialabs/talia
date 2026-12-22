@@ -18,6 +18,7 @@ mod read;
 mod rows;
 mod search;
 mod send;
+mod starting;
 mod submit;
 mod transfer;
 mod update;
@@ -112,6 +113,7 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         delegated: app.wants(),
         modes: app.wants(),
         scratch: app.wants(),
+        accounts: app.wants(),
     };
     add_routed(app, services, "t3_thread_launch", Check::Launches, launch);
     let create = create::CreateThreads {
