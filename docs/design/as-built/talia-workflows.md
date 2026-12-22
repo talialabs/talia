@@ -28,6 +28,7 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   newest `workflowSkippedRunsKept` of their workflow, and only while the settings say workflows
   are on. One transaction dates the runs (`engine_pruned_at`, which deletes nothing) and one per
   workflow deletes, as upstream commits per workflow.
+- `src/triggers.rs`: deletes the next-time row of a trigger no file defines any more.
 - `src/pools.rs`: deletes one place row when a body leaves its `within`.
 - `src/signals.rs`: `expire_mail` deletes undelivered mail and signal receipts past their time.
 
@@ -50,6 +51,9 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   A timeout ends at its time, not at the next sweep as upstream's does.
 - Pools (`src/pools.rs`): `within` and a workflow's `concurrency`. A queued step is a wait only
   the pool ends; a pause gives the places up and a resume takes them back ahead of the queue.
+- `every` and `daily` (`src/triggers.rs`, the next-time arithmetic of `talia-schedules`, the
+  server's clock), looked at with each sweep, every 15 seconds. A time missed while the server
+  was down runs once, however long ago; a daily time more than ten minutes late is skipped.
 - Old skipped runs are deleted by the sweep (`src/prune.rs`); their keys stay, so the same
   issue or delivery starts no run again. An ended run's journal goes when it ends, all but the
   row that says it began here, which every run that is not deleted keeps.
@@ -92,7 +96,9 @@ Agent steps have no events of their own: they are ordinary threads and turns.
   PullRequest payload schemas. Each fails with "not built".
 - A store transaction is a lock in the host, so a write made through `t3_workflow` meanwhile is
   not held back.
-- Triggers `every`, `daily`, `issues.opened`, `pullRequests.opened`.
+- Triggers `issues.opened`, `pullRequests.opened`.
+- A daily trigger saved by upstream under an id that followed its spelling (`daily:9:00:all`)
+  is not matched to today's id, so it starts anew.
 - The `workflow` CLI.
 - No 403 for upstream's managed policy `webhookTasks`: talia has no managed policy.
 - For the rest: `talia-schedules` (next times),
@@ -103,6 +109,6 @@ Agent steps have no events of their own: they are ordinary threads and turns.
 Parity scenarios `23-workflows` (lists, definitions), `24-workflow-runs` (webhook, ends,
 pause, resume, cancel, restart in a step; answers and tables) `26-workflow-asks`
 (questions, sleep, timeouts), `27-workflow-parts` (signals, store, invoke, start, cancel) and
-`28-workflow-pools`. Pruning is not compared: it needs an hour to pass. Walk steps "a workflow file", "a workflow run" and "a workflow's
+`28-workflow-pools` and `29-workflow-times`. Pruning is not compared: it needs an hour to pass. Walk steps "a workflow file", "a workflow run" and "a workflow's
 question". Not compared: the route's 405, 413 and 429 answers.
 Not tried: a Node.js other than 26 and this machine's 22.21; macOS.
