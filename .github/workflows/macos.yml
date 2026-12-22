@@ -1,18 +1,19 @@
-# The server on macOS: the workspace is built and its tests run. A file of its own, on main and by
-# hand only: a run takes long, and five macOS jobs run at most at once.
+# The server on macOS: the workspace is built and its tests run. A file of its own, because a run
+# takes long and five macOS jobs run at most at once: on main for what the server is built from,
+# and on ci-mac/<name> for a try.
 name: macOS
 
 on:
   push:
-    branches: [main, "ci/**"]
-    # The graphs on main change every half hour.
-    paths-ignore: [README.md, "progress/**"]
+    # Not ci/**: see native.yml.
+    branches: [main, "ci-mac/**"]
+    paths: ["crates/**", "Cargo.lock", ".github/workflows/macos.yml"]
   workflow_dispatch:
 
+# One at a time: a newer one says more than the one it replaces.
 concurrency:
-  group: macos-${{ github.ref }}
-  # A run of main finishes: its caches are what the next one starts from.
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: macos
+  cancel-in-progress: true
 
 permissions:
   contents: read
