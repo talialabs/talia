@@ -444,6 +444,11 @@ impl Installer {
         });
     }
 
+    /// The newest release the channel names, asked now.
+    pub async fn channel_release(&self) -> Option<String> {
+        self.latest().await.map(|asset| asset.version)
+    }
+
     async fn latest(&self) -> Option<Asset> {
         let musl = musl();
         let target = release::target(managed::PLATFORM, managed::ARCH, musl)?;

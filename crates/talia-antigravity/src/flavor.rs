@@ -135,15 +135,19 @@ pub fn sign_in_method(configured: &str, initialized: &Value) -> String {
     method.to_owned()
 }
 
-/// What every session of the adapter says it can do for `agy`.
-/// `reads` for a thread's session: only there does `agy` ask for files.
-pub(crate) fn client_capabilities(reads: bool) -> Value {
-    json!({
-        "fs": {"readTextFile": reads, "writeTextFile": false},
+/// What the client says it can do for `agy`. Only the session of a `thread`
+/// reads files for it and shows its forms; a process that writes a title does
+/// neither.
+pub(crate) fn client_capabilities(thread: bool) -> Value {
+    let mut capabilities = json!({
+        "fs": {"readTextFile": thread, "writeTextFile": false},
         "terminal": false,
         "session": {"notices": {}, "compaction": {}},
-        "elicitation": {"form": {}},
-    })
+    });
+    if thread {
+        capabilities["elicitation"] = json!({"form": {}});
+    }
+    capabilities
 }
 
 /// The listed model an id of an older release belongs to.

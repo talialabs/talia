@@ -125,6 +125,20 @@ pub trait Rewrite: Send {
     }
     /// The next prompt is about to be sent.
     fn prompted(&mut self) {}
+    /// A notification of the agent's own (`registerExtensions`). Returns the
+    /// subagent it says is over (`finishSubagent`).
+    fn notified(&mut self, _method: &str, _params: &Value) -> Option<SubagentEnd> {
+        None
+    }
+}
+
+/// A subagent the agent says is over, apart from any tool call.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubagentEnd {
+    /// The subagent's own session.
+    pub session: String,
+    pub status: SubagentStatus,
+    pub result: Option<String>,
 }
 
 /// What the agent's record says became of a prompt (`AcpPromptOutcomeCheck`).
@@ -579,6 +593,12 @@ pub trait Flavor: Send + Sync {
     /// What such a record holds now. Nothing where it cannot be read.
     async fn subagent_transcript(&self, _query: TranscriptQuery) -> SubagentTranscript {
         SubagentTranscript::default()
+    }
+    /// Whether a subagent that still works when a turn completes works on, and
+    /// is kept until the agent says it is over. Agents with
+    /// `subagentsIdleOnTurnCompletion` leave it idle instead.
+    fn subagents_outlive_turns(&self) -> bool {
+        false
     }
     /// Whether every reply ends with `usage_update`
     /// (`replyEndsWithUsageUpdate`).

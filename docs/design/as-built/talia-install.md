@@ -75,10 +75,11 @@ the pinned one.
 
 ## What is missing
 
-- `server.updateProvider` does not install the server's own Codex, so its update
-  notice says `canUpdate: false` and points at the setup page's update, which
-  works. Upstream says `true` and runs the same install for both. Upstream's
-  installation gate is not built either.
+- `server.updateProvider` replaces Antigravity's download through
+  `AgentDownloads`, but does not install the server's own Codex, so that one's
+  update notice says `canUpdate: false` and points at the setup page's update,
+  which works. Upstream says `true` and runs the same install for both.
+- Upstream's installation gate is not built.
 - The real Codex download has never been tried, and no real Codex has been
   installed by talia.
 - Upstream does not offer a release that its model manifest has withdrawn.

@@ -681,9 +681,9 @@ fn add_install_path(env: &mut Env, home: &Path) {
     }
 }
 
-/// `stripAppImageRuntimeEnv`: programs the agent starts must not find the
-/// libraries of an AppImage the server runs from.
-fn strip_app_image(env: &mut Env) {
+/// `stripAppImageRuntimeEnv`: programs the server starts for an agent must not
+/// find the libraries of an AppImage the server runs from.
+pub fn strip_app_image(env: &mut Env) {
     let app_dir = var(env, "APPDIR").map(str::to_owned);
     if app_dir.is_none() && var(env, "APPIMAGE").is_none() {
         return;
