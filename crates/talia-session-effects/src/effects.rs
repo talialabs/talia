@@ -18,16 +18,21 @@ use talia_provider::RequestResponse;
 use tokio_util::sync::CancellationToken;
 
 use crate::Services;
-use crate::control::{ControlError, Target};
+use crate::control::{ControlError, Target, Why};
 
 /// Handles every effect type of this crate.
 pub struct Effects {
-    services: Services,
+    pub(crate) services: Services,
 }
 
 impl Effects {
-    pub const TYPES: &'static [&'static str] =
-        &["provider-turn.interrupt", "runtime-request.respond"];
+    pub const TYPES: &'static [&'static str] = &[
+        "provider-turn.interrupt",
+        "provider-turn.steer",
+        "provider-session.apply-model-selection",
+        "provider-session.apply-thread-title",
+        "runtime-request.respond",
+    ];
 
     pub fn new(services: Services) -> Self {
         Self { services }
@@ -36,12 +41,28 @@ impl Effects {
     async fn run(&self, effect: &PendingEffect, will_retry: bool) -> Result<(), Cause> {
         match &effect.request {
             EffectRequest::TurnInterrupt { .. } => self.interrupt(effect).await,
+            EffectRequest::TurnSteer { .. } => self.steer(effect).await,
             EffectRequest::RequestRespond { .. } => self.respond(effect, will_retry).await,
+            EffectRequest::ApplyModelSelection {
+                provider_session_id: session,
+                provider_thread_id: provider_thread,
+                model_selection: selection,
+            } => {
+                let thread = &effect.thread_id;
+                let services = &self.services;
+                services
+                    .apply_model_selection(thread, session, provider_thread, selection)
+                    .await
+            }
+            EffectRequest::ApplyThreadTitle { title } => {
+                let services = &self.services;
+                services.apply_thread_title(&effect.thread_id, title).await
+            }
             other => Err(cause(format!("{} is not handled here", other.kind()))),
         }
     }
 
-    async fn dispatch(&self, command: InternalCommand) -> Result<(), Cause> {
+    pub(crate) async fn dispatch(&self, command: impl Into<Command>) -> Result<(), Cause> {
         let dispatcher = self.services.dispatcher.get();
         let dispatched = dispatcher.dispatch(command.into(), DispatchOptions::default());
         dispatched.await.map(drop).map_err(cause)
@@ -87,7 +108,7 @@ impl Effects {
                 Ok(()) => {}
                 // Ending the run here could leave the agent working unseen. The
                 // user decides, with Force stop.
-                Err(error) if error.unresponsive => {
+                Err(error) if error.why == Why::Unresponsive => {
                     let unresponsive = InternalCommand::ThreadInterruptUnresponsive {
                         command_id: follow_up(&effect.id, "unresponsive")?,
                         thread_id: effect.thread_id.clone(),

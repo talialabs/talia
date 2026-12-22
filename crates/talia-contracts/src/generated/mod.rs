@@ -111,6 +111,8 @@ mod prelude {
     #[allow(unused_imports)]
     pub use crate::option::EffectOption;
     #[allow(unused_imports)]
+    pub use crate::stored::Defaulted;
+    #[allow(unused_imports)]
     pub use crate::ProviderOptionSelections;
     #[allow(unused_imports)]
     pub use crate::strings::{CliArgsString, GitRefName, NonBlankString, TrimmedNonEmptyString, TrimmedString};

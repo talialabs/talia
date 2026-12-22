@@ -1,0 +1,169 @@
+{
+ "name": "no_such_run",
+ "setup": [
+  "printf 'one\\ntwo\\nthree\\n' > a.txt",
+  "mkdir dir && printf 'b\\n' > dir/b.txt",
+  "printf 'old name\\nwith some lines\\nto find it again\\n' > old.txt",
+  "printf '*.log\\nignored/\\n' > .gitignore",
+  "git add -A && git commit -qm base"
+ ],
+ "steps": [
+  {
+   "start": 1
+  },
+  {
+   "capture": 2
+  }
+ ],
+ "answers": [
+  {
+   "start": 1,
+   "input": {
+    "scope": {
+     "id": "checkpoint-scope:thread:thread%3At:name:root",
+     "threadId": "thread:t",
+     "runId": "run:1",
+     "nodeId": "node:1",
+     "parentScopeId": null,
+     "providerThreadId": "provider-thread:p",
+     "kind": "root_run",
+     "ordinalWithinParent": 0,
+     "advancesAppRunCount": true,
+     "cwd": "$ROOT/repo",
+     "createdAt": "1970-01-01T00:00:02.000Z"
+    },
+    "ordinalWithinScope": 0
+   },
+   "error": null,
+   "files": "== head\nrefs/heads/main\nfc9b1540184d8c6c51342fc097c16b17044b3991\n== refs\nrefs/heads/main fc9b1540184d8c6c51342fc097c16b17044b3991\nrefs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/0 433106994fdb64b4e9df192dfc2f57f04ec20da7\n== commit refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/0\ntree b2c3eb06f416f0ad263445ab9f2230b277130212\nparent fc9b1540184d8c6c51342fc097c16b17044b3991\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/0\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 7baf3a82b6efc6b97a0d6219e878045a8a51d98b\t.gitignore\n100644 blob 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402\ta.txt\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\tdir/b.txt\n100644 blob 5224490d7004251ff0ba4283f16f637e7eed1705\told.txt\n== status\n== index\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\nH 100644 5224490d7004251ff0ba4283f16f637e7eed1705 0\told.txt\n== files\n32b19f3f92910718  ./.gitignore\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n6b62bbf8d575589c  ./old.txt\n== leftovers\n== fsck\n"
+  },
+  {
+   "capture": 2,
+   "now": "1970-01-01T00:00:03.000Z",
+   "scopeId": "checkpoint-scope:thread:thread%3At:name:root",
+   "records": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:t",
+     "projectId": "project:p",
+     "title": "Thread thread:t",
+     "providerInstanceId": "codex",
+     "modelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-5.4"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "activeProviderThreadId": "provider-thread:p",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:t"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:01.000Z",
+     "updatedAt": "1970-01-01T00:00:02.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "runs": [
+     {
+      "id": "run:1",
+      "threadId": "thread:t",
+      "ordinal": 1,
+      "providerInstanceId": "codex",
+      "modelSelection": {
+       "instanceId": "codex",
+       "model": "gpt-5.4"
+      },
+      "providerThreadId": "provider-thread:p",
+      "userMessageId": "message:run:1",
+      "rootNodeId": "node:1",
+      "activeAttemptId": "attempt:1",
+      "status": "running",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:02.000Z",
+      "startedAt": "1970-01-01T00:00:02.000Z",
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null,
+      "delegatedCompletion": {
+       "disposition": "open",
+       "nextGeneration": 1,
+       "delivery": null
+      }
+     }
+    ],
+    "nodes": [
+     {
+      "id": "node:1",
+      "threadId": "thread:t",
+      "runId": "run:1",
+      "parentNodeId": null,
+      "rootNodeId": "node:1",
+      "kind": "root_turn",
+      "status": "running",
+      "countsForRun": true,
+      "providerThreadId": "provider-thread:p",
+      "providerTurnId": "turn:p",
+      "nativeItemRef": null,
+      "runtimeRequestId": null,
+      "checkpointScopeId": "checkpoint-scope:thread:thread%3At:name:root",
+      "startedAt": "1970-01-01T00:00:02.000Z",
+      "completedAt": null
+     }
+    ],
+    "providerThreads": [
+     {
+      "id": "provider-thread:p",
+      "driver": "codex",
+      "providerInstanceId": "codex",
+      "providerSessionId": null,
+      "appThreadId": "thread:t",
+      "ownerNodeId": null,
+      "nativeThreadRef": null,
+      "nativeConversationHeadRef": null,
+      "status": "idle",
+      "firstRunOrdinal": 1,
+      "lastRunOrdinal": 1,
+      "handoffIds": [],
+      "forkedFrom": null,
+      "pendingBackgroundTasks": [],
+      "contextUsage": null,
+      "nativeMetadata": null,
+      "goal": null,
+      "createdAt": "1970-01-01T00:00:01.000Z",
+      "updatedAt": "1970-01-01T00:00:01.000Z"
+     }
+    ],
+    "checkpointScopes": [
+     {
+      "id": "checkpoint-scope:thread:thread%3At:name:root",
+      "threadId": "thread:t",
+      "runId": "run:1",
+      "nodeId": "node:1",
+      "parentScopeId": null,
+      "providerThreadId": "provider-thread:p",
+      "kind": "root_run",
+      "ordinalWithinParent": 0,
+      "advancesAppRunCount": true,
+      "cwd": "$ROOT/repo",
+      "createdAt": "1970-01-01T00:00:02.000Z"
+     }
+    ]
+   },
+   "error": [
+    "CheckpointCaptureExecutionError",
+    "The persisted checkpoint capture target is incomplete or was discarded."
+   ],
+   "committed": null,
+   "files": "== head\nrefs/heads/main\nfc9b1540184d8c6c51342fc097c16b17044b3991\n== refs\nrefs/heads/main fc9b1540184d8c6c51342fc097c16b17044b3991\nrefs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/0 433106994fdb64b4e9df192dfc2f57f04ec20da7\n== commit refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/0\ntree b2c3eb06f416f0ad263445ab9f2230b277130212\nparent fc9b1540184d8c6c51342fc097c16b17044b3991\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/MzJkYjYwMjU1YzY3ZjRmOWQzNjNhOTBjZTRlMTkzMzA/ordinal/0\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 7baf3a82b6efc6b97a0d6219e878045a8a51d98b\t.gitignore\n100644 blob 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402\ta.txt\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\tdir/b.txt\n100644 blob 5224490d7004251ff0ba4283f16f637e7eed1705\told.txt\n== status\n== index\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\nH 100644 5224490d7004251ff0ba4283f16f637e7eed1705 0\told.txt\n== files\n32b19f3f92910718  ./.gitignore\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n6b62bbf8d575589c  ./old.txt\n== leftovers\n== fsck\n"
+  }
+ ]
+}

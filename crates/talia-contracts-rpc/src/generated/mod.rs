@@ -123,6 +123,8 @@ mod prelude {
     #[allow(unused_imports)]
     pub use talia_contracts::option::EffectOption;
     #[allow(unused_imports)]
+    pub use talia_contracts::stored::Defaulted;
+    #[allow(unused_imports)]
     pub use talia_contracts::ProviderOptionSelections;
     #[allow(unused_imports)]
     pub use talia_contracts::strings::{CliArgsString, GitRefName, NonBlankString, TrimmedNonEmptyString, TrimmedString};

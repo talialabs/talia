@@ -20,7 +20,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use futures_util::StreamExt as _;
 use futures_util::stream::BoxStream;
-use talia_app::{Feature, HookError, Phase, Registry, ServerOptions};
+use talia_app::{EnvironmentCapabilities, Feature, HookError, Phase, Registry, ServerOptions};
 use talia_contracts::OrchestrationProjectShell;
 use talia_kernel::{Cause, ProjectFolders};
 use talia_model::ProjectId;
@@ -100,6 +100,8 @@ impl Feature for ProjectsFeature {
         app.provides::<dyn ProjectFolders>(Arc::clone(&projects) as Arc<dyn ProjectFolders>);
         app.provides::<dyn ProjectShells>(Arc::clone(&projects) as Arc<dyn ProjectShells>);
         app.provides::<Projects>(Arc::clone(&projects));
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["projectOrganization"]);
         let service = Arc::clone(&projects);
         app.unary("projects.mutate", move |request| {
             rpc::mutate(Arc::clone(&service), request)

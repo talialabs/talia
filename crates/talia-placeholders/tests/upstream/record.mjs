@@ -29,6 +29,7 @@ const calls = {
   "server.refreshProviders": { omitProviders: true },
   "server.discoverSourceControl": {},
   "server.getSettings": {},
+  "server.getProviderRuntimeModeLimits": { instanceId: "codex", cwd: "/usr/share" },
   "preview.reportProfiles": { profiles: [], defaultProfileId: "default", recordingFrameRate: 30 },
   "preview.list": { threadId: "thread:none" },
   "issueTrackers.list": {},

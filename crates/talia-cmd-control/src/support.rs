@@ -162,11 +162,21 @@ macro_rules! every_item {
 
 /// `{ ...item, status, completedAt, updatedAt }`.
 pub(crate) fn close(item: &TurnItem, status: ItemStatus, at: Timestamp) -> TurnItem {
+    close_as_of(item, status, at, at)
+}
+
+/// The same, for work that ended before it was written down.
+pub(crate) fn close_as_of(
+    item: &TurnItem,
+    status: ItemStatus,
+    completed_at: Timestamp,
+    updated_at: Timestamp,
+) -> TurnItem {
     let mut item = item.clone();
     every_item!(&mut item, of => {
         of.status = status;
-        of.completed_at = Some(at);
-        of.updated_at = at;
+        of.completed_at = Some(completed_at);
+        of.updated_at = updated_at;
     });
     item
 }

@@ -60,6 +60,7 @@ impl Feature for Fakes {
         "fakes"
     }
     fn register(&self, app: &mut Registry) {
+        app.provides::<Env>(Arc::new(self.0.env.clone()));
         app.provides::<dyn Reads>(self.0.clone());
         app.provides::<dyn EventSink>(self.0.clone());
         app.provides::<dyn Outbox>(self.0.clone());
@@ -78,10 +79,7 @@ async fn recovers_in_its_phase_and_stops_in_order() {
     };
     let world = Arc::new(World::of(&case, &case["shutdown"]["before"]));
     let stops = Arc::new(Stops(world.clone(), Mutex::default()));
-    let feature = RecoveryFeature {
-        env: testing::env(),
-    };
-    let app = assemble(&[&feature, &Fakes(world.clone(), stops.clone())]).expect("fits");
+    let app = assemble(&[&RecoveryFeature, &Fakes(world.clone(), stops.clone())]).expect("fits");
     let phases: Vec<Phase> = app.start.iter().map(|hook| hook.0).collect();
     assert_eq!(phases, [Phase::Recover]);
 

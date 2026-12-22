@@ -2,8 +2,7 @@
 //! (`Orchestrator.ts:6789-6975` and `18872-18905`).
 
 use talia_contracts::{
-    CommandId, OrchestrationV2ContextTransferType as TransferType,
-    OrchestrationV2DelegatedCompletionCohort as Cohort,
+    CommandId, OrchestrationV2DelegatedCompletionCohort as Cohort,
     OrchestrationV2DelegatedCompletionCohortDisposition as Disposition,
     OrchestrationV2DelegatedCompletionTaskDelivery as TaskDelivery,
     OrchestrationV2DelegatedCompletionTaskDeliveryState as DeliveryState,
@@ -435,41 +434,6 @@ pub(crate) async fn close_link_requests(
     Ok(())
 }
 
-/// The side chats forked from a thread that are not deleted.
-pub(crate) async fn side_chats(
-    cx: &Decide<'_>,
-    thread_id: &ThreadId,
-) -> Result<Vec<ThreadId>, DispatchError> {
-    let records = cx
-        .records(
-            thread_id,
-            &[RecordField::ContextTransfers],
-            RecordFilter::default(),
-        )
-        .await;
-    let records = match records {
-        Ok(records) => records,
-        // A thread that is not stored has none; the command itself reports it.
-        Err(_) if find_thread(cx, thread_id).await?.is_none() => return Ok(Vec::new()),
-        Err(error) => return Err(error),
-    };
-    let mut children = Vec::new();
-    for transfer in &records.context_transfers {
-        if transfer.r#type != TransferType::Fork || transfer.source_thread_id != *thread_id {
-            continue;
-        }
-        let child = find_thread(cx, &transfer.target_thread_id).await?;
-        if let Some(child) = child
-            && value(&child.lineage.side_chat) == Some(&true)
-            && child.deleted_at.is_none()
-            && !children.contains(&child.id)
-        {
-            children.push(child.id);
-        }
-    }
-    Ok(children)
-}
-
 /// `thread.archive` and `thread.unarchive`, and the same for the side chats
 /// that follow their parent.
 pub(crate) async fn with_side_chats(
@@ -479,7 +443,7 @@ pub(crate) async fn with_side_chats(
     client: &ClientCommand,
 ) -> Result<(), DispatchError> {
     let thread_id = command.thread_id().clone();
-    let children = side_chats(cx, &thread_id).await?;
+    let children = std::mem::take(&mut cx.cascade);
     let parent_archived_at = find_thread(cx, &thread_id)
         .await?
         .and_then(|thread| thread.archived_at);

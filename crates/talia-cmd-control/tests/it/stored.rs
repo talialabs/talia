@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use talia_kernel::{ReadError, Reads, RecordFilter};
+use talia_kernel::{ReadError, Reads, RecordFilter, SettledSubagents};
 use talia_model::*;
 
 /// Answers a read with what upstream's store answered to the same read, and
@@ -86,12 +86,26 @@ fn filter_json(filter: &RecordFilter) -> Value {
         runtime_request_statuses => "runtimeRequestStatuses",
         provider_thread_ids => "providerThreadIds", provider_turn_ids => "providerTurnIds",
         provider_turn_attempt_ids => "providerTurnAttemptIds",
-        provider_turn_thread_ids => "providerTurnThreadIds",
+        provider_turn_thread_ids => "providerTurnThreadIds", attempt_ids => "attemptIds",
+        subagent_ids => "subagentIds", context_transfer_statuses => "contextTransferStatuses",
     );
     flag!(
         omit_settled_leaf_nodes => "omitSettledLeafNodes",
         latest_provider_turn_only => "latestProviderTurnOnly",
+        omit_settled_subagent_records => "omitSettledSubagentRecords",
     );
+    if filter.omit_settled_subagents == SettledSubagents::Omit {
+        out["omitSettledSubagents"] = json!(true);
+        used.omit_settled_subagents = SettledSubagents::Omit;
+    }
+    if let Some(recent) = &filter.recent_command_runs {
+        out["recentCommandRuns"] = json!({
+            "keepRunIds": recent.keep_run_ids,
+            "keepMessageId": recent.keep_message_id,
+            "omitOlderCompletedRuns": if recent.for_dispatch { json!("dispatch") } else { json!(true) },
+        });
+        used.recent_command_runs = filter.recent_command_runs.clone();
+    }
     assert_eq!(&used, filter, "a filter these tests do not know");
     out
 }
@@ -119,8 +133,11 @@ fn keeps(filter: &Value, list: &str, row: &Value) -> bool {
         }
         "nodes" => one_of("nodeIds", "id") && is("nodeRunId", "runId"),
         "runs" => one_of("runStatuses", "status"),
+        "attempts" => one_of("attemptIds", "id"),
         "runtimeRequests" => one_of("runtimeRequestStatuses", "status"),
         "providerThreads" => one_of("providerThreadIds", "id"),
+        "subagents" => one_of("subagentIds", "id"),
+        "contextTransfers" => one_of("contextTransferStatuses", "status"),
         "providerTurns" => {
             one_of("providerTurnIds", "id")
                 && one_of("providerTurnAttemptIds", "runAttemptId")
@@ -183,6 +200,8 @@ impl Reads for Stored {
                 "runtimeRequests" => records.runtime_requests = parse(&rows),
                 "messages" => records.messages = parse(&rows),
                 "turnItems" => records.turn_items = parse(&rows),
+                "checkpointScopes" => records.checkpoint_scopes = parse(&rows),
+                "contextTransfers" => records.context_transfers = parse(&rows),
                 other => panic!("this crate does not read {other}"),
             }
         }
@@ -211,6 +230,18 @@ impl Reads for Stored {
         });
         let recorded = recorded.and_then(|read| read["result"].as_u64());
         Ok(recorded.unwrap_or_else(|| last.unwrap_or(0) + 1))
+    }
+
+    async fn message_count(&self, thread_id: &ThreadId) -> Result<u64, ReadError> {
+        let messages = self.thread(thread_id).map(|thread| &thread["messages"]);
+        Ok(messages.and_then(Value::as_array).map_or(0, Vec::len) as u64)
+    }
+
+    async fn command_has_unsettled_effects(
+        &self,
+        _command_id: &CommandId,
+    ) -> Result<bool, ReadError> {
+        Ok(false)
     }
 
     async fn effect_is_unsettled(&self, effect_id: &str) -> Result<bool, ReadError> {

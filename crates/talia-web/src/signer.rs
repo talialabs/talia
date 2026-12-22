@@ -4,6 +4,7 @@
 use std::io;
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -41,8 +42,10 @@ pub(crate) async fn read_or_create(
             .recursive(true)
             .mode(if private { 0o700 } else { 0o755 })
             .create(parent)?;
-        let suffix: String = URL_SAFE_NO_PAD.encode(&content[..content.len().min(12)]);
-        let temporary = path.with_extension(format!("{suffix}.{}.tmp", std::process::id()));
+        // Unique without saying anything about what is written.
+        static NEXT: AtomicU64 = AtomicU64::new(0);
+        let number = NEXT.fetch_add(1, Ordering::Relaxed);
+        let temporary = path.with_extension(format!("{}-{number}.tmp", std::process::id()));
         let written = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)

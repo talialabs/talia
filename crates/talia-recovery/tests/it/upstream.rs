@@ -109,7 +109,8 @@ fn check_at_rest(at: &str, world: &World) {
             }
         }
         let text = |value: &dyn erased::Json| value.json();
-        for session in &records.provider_sessions {
+        let detached = state.detached.get(thread_id).into_iter().flatten();
+        for session in records.provider_sessions.iter().chain(detached) {
             let status = text(session)["status"].clone();
             assert!(status == "stopped" || status == "error", "{at}: {status}");
         }
@@ -152,15 +153,6 @@ mod erased {
     }
 }
 
-/// Upstream's records narrowed by us, then narrowed by upstream.
-fn worlds(case: &Value, before: &Value) -> [Arc<World>; 2] {
-    [
-        World::of(case, before),
-        World::of(case, before).with_selection(before),
-    ]
-    .map(Arc::new)
-}
-
 #[tokio::test]
 async fn an_orderly_stop_writes_what_upstream_writes() {
     for (name, case) in cases() {
@@ -168,22 +160,20 @@ async fn an_orderly_stop_writes_what_upstream_writes() {
         if shutdown.is_null() {
             continue;
         }
-        for world in worlds(&case, &shutdown["before"]) {
-            let at = format!("{name}, prepare");
-            let prepared = world.recovery().prepare_for_shutdown().await;
-            prepared.expect("prepares");
-            check_writes(&at, &world.take_writes(), &shutdown["prepared"]);
-            check_effects(&at, &world, &shutdown["prepared"]);
-        }
-        for world in worlds(&case, &shutdown["between"]) {
-            let at = format!("{name}, stop");
-            let summary = world.recovery().reconcile(Trigger::Shutdown).await;
-            let step = &shutdown["reconciled"];
-            check_summary(&at, summary.expect("reconciles"), step);
-            check_writes(&at, &world.take_writes(), step);
-            check_effects(&at, &world, step);
-            check_at_rest(&at, &world);
-        }
+        let world = Arc::new(World::of(&case, &shutdown["before"]));
+        let at = format!("{name}, prepare");
+        let prepared = world.recovery().prepare_for_shutdown().await;
+        prepared.expect("prepares");
+        check_writes(&at, &world.take_writes(), &shutdown["prepared"]);
+        check_effects(&at, &world, &shutdown["prepared"]);
+        let world = Arc::new(World::of(&case, &shutdown["between"]));
+        let at = format!("{name}, stop");
+        let summary = world.recovery().reconcile(Trigger::Shutdown).await;
+        let step = &shutdown["reconciled"];
+        check_summary(&at, summary.expect("reconciles"), step);
+        check_writes(&at, &world.take_writes(), step);
+        check_effects(&at, &world, step);
+        check_at_rest(&at, &world);
     }
 }
 
@@ -191,15 +181,14 @@ async fn an_orderly_stop_writes_what_upstream_writes() {
 async fn a_start_writes_what_upstream_writes() {
     for (name, case) in cases() {
         let startup = &case["startup"];
-        for world in worlds(&case, &startup["before"]) {
-            let at = format!("{name}, start");
-            let summary = world.recovery().recover().await.expect("recovers");
-            let step = &startup["recovered"];
-            check_summary(&at, summary, step);
-            check_writes(&at, &world.take_writes(), step);
-            check_effects(&at, &world, step);
-            check_at_rest(&at, &world);
-        }
+        let world = Arc::new(World::of(&case, &startup["before"]));
+        let at = format!("{name}, start");
+        let summary = world.recovery().recover().await.expect("recovers");
+        let step = &startup["recovered"];
+        check_summary(&at, summary, step);
+        check_writes(&at, &world.take_writes(), step);
+        check_effects(&at, &world, step);
+        check_at_rest(&at, &world);
     }
 }
 

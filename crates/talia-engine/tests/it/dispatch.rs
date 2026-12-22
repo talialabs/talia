@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use async_trait::async_trait;
 use serde_json::json;
-use talia_kernel::testing::FakeSink;
+use talia_kernel::testing::{FakeSink, id};
 use talia_kernel::*;
 use talia_model::*;
 use tokio::sync::Semaphore;
@@ -110,6 +110,34 @@ async fn an_unbuilt_command_and_one_without_events_are_refused() {
     let first = server.dispatch(visit.clone()).await.expect("accepted");
     assert!(!first.replayed && first.events.is_empty());
     assert!(server.dispatch(visit).await.expect("replayed").replayed);
+}
+
+#[tokio::test]
+async fn the_strict_forms_of_lenient_commands_must_change_something() {
+    let silent = handler(|_, _| Box::pin(async { Ok(()) }));
+    let server = Build::default().with(move |app| {
+        for kind in [
+            "thread.delete",
+            "run.interrupt",
+            "delegated_task.completion-delivery.acknowledge",
+        ] {
+            app.command(kind, silent.clone());
+        }
+    });
+    let strict = [
+        json!({ "type": "thread.delete" }),
+        json!({ "type": "run.interrupt", "runId": "r" }),
+        json!({
+            "type": "delegated_task.completion-delivery.acknowledge", "parentThreadId": "t",
+            "taskId": "n", "observedByRunId": "r",
+        }),
+    ];
+    for (n, mut json) in strict.into_iter().enumerate() {
+        json["commandId"] = json!(format!("c{n}"));
+        json["threadId"] = json!("t");
+        let error = server.dispatch(command(json)).await.expect_err("strict");
+        assert_eq!(reason(&error), "Command produced no domain events.");
+    }
 }
 
 #[tokio::test]
@@ -523,7 +551,14 @@ async fn a_fork_waits_for_its_source_and_for_deletions() {
 #[tokio::test]
 async fn a_limited_caller_is_refused_with_the_modes_of_now() {
     let log = Log::default();
-    let handler = emits(&log);
+    let handler = {
+        let log = log.clone();
+        handler(move |cx, command| {
+            log.add(format!("limit {:?}", cx.mode_limit));
+            emit(cx, command);
+            Box::pin(async { Ok(()) })
+        })
+    };
     let server = Build::default()
         .threads([thread("t", json!({ "runtimeMode": "auto" }))])
         .with(move |app| {
@@ -554,6 +589,154 @@ async fn a_limited_caller_is_refused_with_the_modes_of_now() {
     // Not stored: the same command goes through once the limit allows it.
     let done = dispatch("c", Runtime::Auto, Interaction::Default).await;
     assert!(!done.expect("allowed").replayed);
+    // The decision knows the limit, for modes it reads itself.
+    assert_eq!(log.all(), ["limit Some((Auto, Default))"]);
+}
+
+fn transfer(from: &str, to: &str) -> ContextTransfer {
+    serde_json::from_value(json!({
+        "id": format!("{from}-{to}"), "type": "fork",
+        "sourceThreadId": from, "targetThreadId": to,
+        "sourcePoint": { "threadId": from }, "basePoint": null,
+        "sourceProviderInstanceId": null, "targetProviderInstanceId": null,
+        "targetRunId": null, "resolution": null, "status": "pending", "error": null,
+        "createdBy": "user", "createdAt": "1970-01-01T00:00:00.000Z",
+        "updatedAt": "1970-01-01T00:00:00.000Z", "consumedAt": null,
+    }))
+    .expect("a transfer")
+}
+
+/// `root` with a side chat, a task that delegated another, a plain fork and a
+/// deleted side chat.
+fn family() -> Build {
+    let side = |id: &str, more: serde_json::Value| {
+        let mut side = json!({ "lineage": {
+            "parentThreadId": "root", "relationshipToParent": "fork", "rootThreadId": "root",
+            "sideChat": true,
+        }});
+        side["deletedAt"] = more;
+        thread(id, side)
+    };
+    let fork = json!({ "lineage": {
+        "parentThreadId": "root", "relationshipToParent": "fork", "rootThreadId": "root",
+    }});
+    let mut build = Build::default().threads([
+        thread("root", json!({})),
+        side("side", json!(null)),
+        side("gone", json!("1970-01-01T00:00:00.000Z")),
+        thread("fork", fork),
+        // Named so that neither the names nor the records have the order.
+        delegated("z-task", "root"),
+        delegated("a-task", "z-task"),
+        delegated("of-side", "side"),
+    ]);
+    let root = build
+        .reads
+        .threads
+        .get_mut(&id::<ThreadId>("root"))
+        .expect("root");
+    root.context_transfers = ["side", "gone", "fork", "side", "missing"]
+        .map(|to| transfer("root", to))
+        .into();
+    build
+}
+
+#[tokio::test]
+async fn archive_and_delete_hold_the_threads_they_take_along() {
+    let (log, permits) = (Log::default(), Arc::new(Semaphore::new(0)));
+    let slow = {
+        let (log, permits) = (log.clone(), permits.clone());
+        handler(move |cx, command| {
+            let ids: Vec<_> = cx.cascade.iter().map(ToString::to_string).collect();
+            log.add(format!("{} {}", command.command_id(), ids.join(" ")));
+            emit(cx, command);
+            let permits = permits.clone();
+            Box::pin(async move {
+                permits.acquire().await.expect("open").forget();
+                Ok(())
+            })
+        })
+    };
+    let pin = emits(&log);
+    let server = family().with(move |app| {
+        for kind in ["thread.archive", "thread.unarchive", "thread.delete"] {
+            app.command(kind, slow.clone());
+        }
+        app.command("thread.unpin", pin.clone());
+    });
+    let whole = ["side", "z-task", "of-side", "a-task"];
+    let cases = [
+        ("thread.archive", &whole[..1]),
+        ("thread.unarchive", &whole[..1]),
+        ("thread.delete", &whole[..]),
+    ];
+    for (kind, taken) in cases {
+        // A command that runs on the last of them is waited for.
+        let last = taken.last().expect("one");
+        let busy = server.dispatcher().lock_thread(&id(last)).await;
+        let cascade = server.spawn(simple(kind, kind, "root")).await;
+        let decided = format!("{kind} {}", taken.join(" "));
+        assert_eq!(log.count(&decided), 0);
+        drop(busy);
+        log.wait_for(&decided).await;
+
+        let mut waiting = Vec::new();
+        for thread in ["root", "side", "z-task", "of-side", "a-task", "fork"] {
+            let name = format!("{kind}-{thread}");
+            let task = server.spawn(simple("thread.unpin", &name, thread)).await;
+            let held = thread == "root" || taken.contains(&thread);
+            assert_eq!(log.count(&format!("decide {name}")), usize::from(!held));
+            waiting.push(task);
+        }
+        permits.add_permits(1);
+        cascade.await.expect("runs").expect("accepted");
+        for task in waiting {
+            task.await.expect("runs").expect("accepted");
+        }
+    }
+}
+
+#[tokio::test]
+async fn cascades_and_messages_in_one_family_do_not_block_each_other() {
+    let step = handler(|cx, command| {
+        Box::pin(async move {
+            tokio::task::yield_now().await;
+            emit(cx, command);
+            Ok(())
+        })
+    });
+    let server = family().with(move |app| {
+        for kind in ["thread.archive", "thread.delete", "message.dispatch"] {
+            app.command(kind, step.clone());
+        }
+    });
+    let mut tasks = Vec::new();
+    for round in 0..5 {
+        for thread in ["a-task", "of-side", "root", "z-task", "side"] {
+            let name = |what: &str| format!("{what}-{thread}-{round}");
+            for command in [
+                message(&name("message"), thread, json!({})),
+                simple("thread.delete", &name("delete"), thread),
+                archive(&name("archive"), thread),
+            ] {
+                let dispatcher = server.dispatcher();
+                tasks.push(tokio::spawn(async move {
+                    let options = DispatchOptions::default();
+                    dispatcher.dispatch(command, options).await
+                }));
+            }
+        }
+    }
+    for _ in 0..1_000 {
+        settle().await;
+        if tasks.iter().all(|task| task.is_finished()) {
+            break;
+        }
+    }
+    for task in tasks {
+        assert!(task.is_finished(), "a command waits for ever");
+        task.await.expect("runs").expect("accepted");
+    }
 }
 
 struct Queue(Log);

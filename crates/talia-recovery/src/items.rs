@@ -44,7 +44,6 @@ pub(crate) struct Head<'a> {
     pub node_id: Option<&'a NodeId>,
     pub provider_thread_id: Option<&'a ProviderThreadId>,
     pub native_id: Option<&'a str>,
-    pub ordinal: u64,
     pub status: ItemStatus,
 }
 
@@ -72,7 +71,6 @@ pub(crate) fn head(item: &TurnItem) -> Head<'_> {
         node_id: i.node_id.as_ref(),
         provider_thread_id: i.provider_thread_id.known(),
         native_id: i.native_item_ref.as_ref().and_then(|native| native.native_id.as_deref()),
-        ordinal: i.ordinal,
         status: i.status,
     })
 }
@@ -144,4 +142,16 @@ impl Open for TurnStatus {
     fn is_open(&self) -> bool {
         matches!(self, Self::Pending | Self::Running)
     }
+}
+
+pub(crate) fn is_user_input(kind: &RequestKind) -> bool {
+    *kind == RequestKind::Variant1(OtherRequestKind::UserInput)
+}
+
+/// Neither stopped nor failed.
+pub(crate) fn is_live(session: &ProviderSession) -> bool {
+    !matches!(
+        session.status,
+        SessionStatus::Stopped | SessionStatus::Error
+    )
 }

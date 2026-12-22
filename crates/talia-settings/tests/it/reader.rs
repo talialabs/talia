@@ -1,16 +1,27 @@
 //! The feature as the server assembles it.
 
 use std::fs;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
-use talia_app::{Feature, Need, Phase, Registry, ServerOptions, assemble};
-use talia_kernel::SettingsReader;
+use futures_util::StreamExt as _;
+use serde_json::{Value, json};
+use talia_app::{
+    App, ClientSession, ConfigParts, Feature, Need, Phase, Registry, RpcError, RpcRequest,
+    ServerOptions, assemble,
+};
+use talia_contracts::ProjectId;
+use talia_kernel::{ProjectSettings, ProjectSettingsChange, SettingsReader};
 use talia_settings::{SecretFiles, Settings, SettingsService};
 use tokio_util::sync::CancellationToken;
 
 struct Server {
     options: Arc<ServerOptions>,
     reader: Arc<Mutex<Option<Need<dyn SettingsReader>>>>,
+    projects: Arc<Mutex<Option<Need<dyn ProjectSettings>>>>,
+    /// What the features before this one put into the config item.
+    config: Arc<Mutex<ConfigParts>>,
 }
 
 impl Feature for Server {
@@ -21,6 +32,8 @@ impl Feature for Server {
     fn register(&self, app: &mut Registry) {
         app.provides::<ServerOptions>(self.options.clone());
         *self.reader.lock().unwrap() = Some(app.needs::<dyn SettingsReader>());
+        *self.projects.lock().unwrap() = Some(app.needs::<dyn ProjectSettings>());
+        *self.config.lock().unwrap() = app.slot::<ConfigParts>().clone();
     }
 }
 
@@ -37,6 +50,51 @@ fn options(state_dir: &std::path::Path) -> Arc<ServerOptions> {
     })
 }
 
+/// The feature, started on a state folder.
+pub(crate) struct Started {
+    app: App,
+    server: Server,
+    shutdown: CancellationToken,
+}
+
+impl Started {
+    pub(crate) async fn new(state: &Path) -> Self {
+        let server = Server {
+            options: options(state),
+            reader: Arc::default(),
+            projects: Arc::default(),
+            config: Arc::default(),
+        };
+        let app = assemble(&[&Settings, &server]).unwrap();
+        let shutdown = CancellationToken::new();
+        for (phase, _, hook) in &app.start {
+            if *phase == Phase::Configure {
+                hook(shutdown.clone()).await.unwrap();
+            }
+        }
+        Self {
+            app,
+            server,
+            shutdown,
+        }
+    }
+
+    fn reader(&self) -> Arc<dyn SettingsReader> {
+        let reader = self.server.reader.lock().unwrap().clone().unwrap();
+        reader.get().clone()
+    }
+
+    async fn call(&self, method: &str, payload: Value) -> Result<Value, RpcError> {
+        self.app.rpc.call(RpcRequest::local(method, payload)).await
+    }
+}
+
+impl Drop for Started {
+    fn drop(&mut self) {
+        self.shutdown.cancel();
+    }
+}
+
 #[tokio::test]
 async fn reads_the_state_folder_at_start() {
     let state = tempfile::tempdir().unwrap();
@@ -45,18 +103,114 @@ async fn reads_the_state_folder_at_start() {
         "{ \"enableAgentBrowserAccess\": false, // a comment\n }",
     )
     .unwrap();
-    let server = Server {
-        options: options(state.path()),
-        reader: Arc::default(),
+    let started = Started::new(state.path()).await;
+    assert!(!started.reader().current().enable_agent_browser_access);
+
+    let config = started.server.config.lock().unwrap();
+    let [part] = config.0.as_slice() else {
+        panic!("the settings fill one part of the config item");
     };
-    let app = assemble(&[&server, &Settings]).unwrap();
-    for (phase, _, hook) in &app.start {
-        if *phase == Phase::Configure {
-            hook(CancellationToken::new()).await.unwrap();
-        }
+    let current = part.current(&ClientSession::default(), &Value::Null);
+    assert_eq!(current["settings"]["enableAgentBrowserAccess"], false);
+}
+
+#[tokio::test]
+async fn an_update_is_written_and_told_to_every_listener() {
+    let state = tempfile::tempdir().unwrap();
+    let started = Started::new(state.path()).await;
+    let mut changes = started.reader().changes();
+    let mut events = {
+        let config = started.server.config.lock().unwrap();
+        config.0[0].events(&ClientSession::default(), &Value::Null)
+    };
+
+    let answer = started
+        .call(
+            "server.updateSettings",
+            json!({ "patch": { "enableAgentBrowserAccess": false } }),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(answer["enableAgentBrowserAccess"], false);
+    changes.next().await.unwrap();
+    assert!(!started.reader().current().enable_agent_browser_access);
+    let event = events.next().await.unwrap();
+    assert_eq!(event["type"], "settingsUpdated");
+    assert_eq!(event["payload"]["settings"], answer);
+    let read = started.call("server.getSettings", json!({})).await.unwrap();
+    assert_eq!(read, answer);
+    let file = fs::read_to_string(state.path().join("settings.json")).unwrap();
+    assert!(
+        file.contains("\"enableAgentBrowserAccess\": false"),
+        "{file}"
+    );
+}
+
+#[tokio::test]
+async fn an_mcp_secret_is_refused_rather_than_written() {
+    let state = tempfile::tempdir().unwrap();
+    let started = Started::new(state.path()).await;
+    let server = json!({ "transport": {
+        "type": "http",
+        "url": "https://mcp.example",
+        "headers": [{ "name": "Authorization", "value": "not-a-real-token", "sensitive": true }],
+    } });
+    for patch in [
+        json!({ "mcpServers": { "s": server } }),
+        json!({ "projectSettingsOverrides": { "p": { "mcpServers": { "s": server } } } }),
+    ] {
+        let refused = started
+            .call("server.updateSettings", json!({ "patch": patch }))
+            .await;
+        let Err(RpcError::Fail(error)) = refused else {
+            panic!("{refused:?}");
+        };
+        assert_eq!(error["operation"], "write-secret");
     }
-    let reader = server.reader.lock().unwrap().clone().unwrap();
-    assert!(!reader.get().current().enable_agent_browser_access);
+    assert!(!state.path().join("settings.json").exists());
+}
+
+#[tokio::test]
+async fn a_projects_settings_are_kept_here() {
+    let state = tempfile::tempdir().unwrap();
+    let started = Started::new(state.path()).await;
+    let projects = started.server.projects.lock().unwrap().clone().unwrap();
+    let id = ProjectId::new("p").unwrap();
+    let change = ProjectSettingsChange {
+        auto_pull: Some(true),
+        ..ProjectSettingsChange::default()
+    };
+
+    projects.get().update(&id, change).await.unwrap();
+    let settings = serde_json::to_value(&*started.reader().current()).unwrap();
+    assert_eq!(
+        settings["projectSettingsOverrides"]["p"]["defaultAutoPull"],
+        true
+    );
+
+    projects.get().clear(&id).await.unwrap();
+    let settings = serde_json::to_value(&*started.reader().current()).unwrap();
+    assert_eq!(settings["projectSettingsOverrides"], json!({}));
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_edit_beside_the_server_is_read() {
+    let state = tempfile::tempdir().unwrap();
+    let started = Started::new(state.path()).await;
+    let mut changes = started.reader().changes();
+
+    fs::write(
+        state.path().join("settings.json"),
+        "{ \"enableAgentBrowserAccess\": false }",
+    )
+    .unwrap();
+
+    tokio::time::timeout(Duration::from_secs(60), changes.next())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!started.reader().current().enable_agent_browser_access);
 }
 
 #[test]

@@ -12,6 +12,7 @@ use talia_model::*;
 use talia_prims::ManualClock;
 use talia_recovery::Recovery;
 
+use crate::narrow::narrow;
 use crate::snapshot::{read, records};
 
 pub struct Row {
@@ -34,6 +35,8 @@ pub struct Written {
 #[derive(Default)]
 pub struct State {
     pub threads: BTreeMap<ThreadId, ThreadRecords>,
+    /// Sessions a thread detached from. Only recovery's own read finds them.
+    pub detached: BTreeMap<ThreadId, Vec<ProviderSession>>,
     pub effects: Vec<Row>,
     pub writes: Vec<Written>,
 }
@@ -43,8 +46,6 @@ pub struct World {
     pub env: Env,
     to_recover: Vec<ThreadId>,
     settings: Arc<ServerSettings>,
-    /// The ids upstream's recovery reads, to answer `recovery_records` with.
-    selection: Option<Value>,
     pub state: Mutex<State>,
 }
 
@@ -92,6 +93,7 @@ impl World {
         let threads = threads.as_object().expect("threads").values().map(records);
         let state = State {
             threads: threads.map(|r| (r.thread.id.clone(), r)).collect(),
+            detached: BTreeMap::new(),
             effects: effects
                 .as_array()
                 .expect("effects")
@@ -108,7 +110,6 @@ impl World {
             clock,
             to_recover: state.threads.keys().cloned().collect(),
             settings: Arc::new(read(&case["settings"])),
-            selection: None,
             state: Mutex::new(state),
         }
     }
@@ -121,13 +122,8 @@ impl World {
             &snapshot["now"],
         );
         world.to_recover = read(&snapshot["toRecover"]);
+        world.state().detached = read(&snapshot["detached"]);
         world
-    }
-
-    /// Answers `recovery_records` instead of leaving it unbuilt.
-    pub fn with_selection(mut self, snapshot: &Value) -> Self {
-        self.selection = Some(snapshot["recovery"].clone());
-        self
     }
 
     pub fn recovery(self: &Arc<Self>) -> Recovery {
@@ -147,33 +143,6 @@ impl World {
     pub fn take_writes(&self) -> Vec<Written> {
         std::mem::take(&mut self.state().writes)
     }
-}
-
-/// The records of upstream's own selection, in its order.
-fn select(all: &ThreadRecords, ids: &Value) -> ThreadRecords {
-    let mut selected = ThreadRecords::of(all.thread.clone());
-    macro_rules! select {
-        ($($list:ident = $name:literal),* $(,)?) => { $(
-            for id in ids[$name].as_array().expect("ids") {
-                let mut records = all.$list.iter();
-                let found = records.find(|r| serde_json::to_value(r).expect("JSON")["id"] == *id);
-                selected.$list.extend(found.cloned());
-            }
-        )* };
-    }
-    select!(
-        runs = "runs",
-        attempts = "attempts",
-        nodes = "nodes",
-        subagents = "subagents",
-        provider_sessions = "providerSessions",
-        provider_threads = "providerThreads",
-        provider_turns = "providerTurns",
-        runtime_requests = "runtimeRequests",
-        messages = "messages",
-        turn_items = "turnItems",
-    );
-    selected
 }
 
 fn json(value: &impl serde::Serialize) -> Value {
@@ -203,7 +172,13 @@ impl State {
             EventBody::RunAttemptUpdated(attempt) => upsert!(attempts, attempt),
             EventBody::NodeUpdated(node) => upsert!(nodes, node),
             EventBody::SubagentUpdated(task) => upsert!(subagents, task),
-            EventBody::ProviderSessionUpdated(session) => upsert!(provider_sessions, session),
+            EventBody::ProviderSessionUpdated(session) => {
+                upsert!(provider_sessions, session);
+                let mut detached = self.detached.values_mut().flatten();
+                if let Some(old) = detached.find(|old| old.id == session.id) {
+                    *old = session.as_ref().clone();
+                }
+            }
             EventBody::ProviderThreadUpdated(thread) => upsert!(provider_threads, thread),
             EventBody::ProviderTurnUpdated(turn) => upsert!(provider_turns, turn),
             EventBody::RuntimeRequestUpdated(request) => upsert!(runtime_requests, request),
@@ -356,13 +331,12 @@ impl Reads for World {
     }
 
     async fn recovery_records(&self, thread_id: &ThreadId) -> Result<ThreadRecords, ReadError> {
-        match &self.selection {
-            None => Err(ReadError::NotBuilt("recovery_records")),
-            Some(ids) => {
-                let state = self.state();
-                Ok(select(&state.threads[thread_id], &ids[thread_id.as_str()]))
-            }
-        }
+        let state = self.state();
+        let mut all = state.threads[thread_id].clone();
+        let detached = state.detached.get(thread_id);
+        all.provider_sessions
+            .extend(detached.into_iter().flatten().cloned());
+        Ok(narrow(all))
     }
 
     async fn command_effects(
