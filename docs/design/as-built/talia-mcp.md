@@ -137,7 +137,32 @@ What the machine's and the project's settings name goes to every session when it
 
 **Until talia can sign in to MCP servers itself, a server that needs a confidential OAuth client works only with `mcpGatewayEnabled` off:** with it on, the client secret is taken out of what an agent is given (`Gateway::route`), and the gateway has no sign-in to use it with.
 
-For whoever builds signing in: provide `McpSignIns` with `holds_token`, `access_token`, `sign_in_required` and `signed_in` (the trait says what `access_token` must hold to), and call `server_changed` after a sign-in or sign-out. Upstream's sign-in prompts in a thread (`signInRequired`, `signInTarget`, `threadsOffering`) are not built.
+For whoever builds signing in, see the next section.
+
+## Signing in: hand-over to the next builder
+
+Not started (Dec 22, after `3ddd84fb`). The coordinator's order: (1) `mcpGateway.signIn.start`, `.complete`, `mcpGateway.signOut`; (2) `mcpApps.callTool`, `.readResource`, `.toolInfo`, `.updateModelContext` (`apps/server/src/mcpApps`); (3) the tools `t3_mcp_servers_read`, `t3_mcp_server_update`; then `provider.mcpSignIn.*`. How to check and report: `~/talia-restart/BRIEF.md`.
+
+**What the reviews demanded** (Opus reads this code, so keep the stored tokens in few files):
+
+- `access_token` returns only a grant stored for this exact URL and OAuth client.
+- A refresh and the saving of what it gives run in a task of their own: `relay.rs` drops the `access_token` future when an agent hangs up or a route ends, and a rotated refresh token would be lost.
+
+**The seam** is `McpSignIns` (`sign_ins.rs`): `holds_token`, `offers_sign_in`, `access_token(server, refused)`, `sign_in_required(thread, server, handshake)`, `signed_in(thread, server)`. Only test fakes provide it. `gateway.rs`, `relay.rs` and `gateway_list.rs` already call it. After a sign-in or sign-out call `McpGatewayRoutes::server_changed(name)`. `gateway.rs` still lacks upstream's `signInTarget` (the candidate by thread, instance and name; the bindings hold it), `signInRequired` (a set per binding, read by the Codex adapter as `gatewaySignInRequired`), `routes` and `threadsOffering`.
+
+**Upstream** (`apps/server/src`, pinned checkout):
+
+- `mcp/McpClientOAuth.ts` (862 lines): all of OAuth and the store. `mcpApps/McpSignIn.ts` (888): the three calls (`gatewaySignInStart`, `Complete`, `SignOut`), `gatewayServers`, `saveServer` (what tool 3 uses), `provider.mcpSignIn` further up. `mcp/McpSignInNotices.ts` (101). `mcp/McpGateway.ts`. `packages/contracts/src/provider.ts:73-164` and `rpc.ts:2042-2060` for the wire; the types are generated in `talia-contracts-rpc`.
+- Tests to record from: `mcp/McpClientOAuth.test.ts`, `mcpApps/McpSignIn.test.ts`, and `mcp/McpGateway.test.ts`, whose mock server already does discovery, `/register` and `/token`. `tests/upstream/record.sh <private upstream worktree>` is this crate's recorder (`TALIA_MCP_ONLY=src/mcp/TaliaMcpGateway` for one part).
+
+**What reading it showed:**
+
+- A grant is kept in the secret store as JSON under `mcp-client-oauth-` + the first 32 hex digits of SHA-256(name, NUL, URL); here that store is `talia_settings::SecretFiles`. It is used only while `grantMatches` holds: same URL; a token endpoint that may be trusted with the configured secret; and the same configured client, or none then and none now.
+- Discovery: protected-resource metadata (path, root, then the address a 401 challenge names on the same origin), then the authorization server's (`oauth-authorization-server`, `openid-configuration` in two forms). The issuer must be the one asked, every endpoint must pass `outbound::destination`. Answers of 256 KiB at most, 15 s, no redirect.
+- PKCE S256; nothing listens on the redirect (`http://127.0.0.1:<random>/callback`), the user pastes the address back. A started sign-in lasts 10 min. A sign-out or a newer start during a slow one wins.
+- Refresh 5 min ahead, also in the background (at least 60 s apart), one at a time per grant. Only `invalid_grant` forgets a grant; an outage keeps it. A rotated grant that could not be saved stays in memory and is used.
+- After a sign-in: clear the server's startup failures, take it out of `dismissedMcpSignIns`, and reconnect live threads that are offered it: an idle session is released (`Sessions::release_unless_busy`), a busy one picks it up when it next opens.
+- The web app: `components/settings/ToolsSettingsPanel.tsx` and `McpServerDialog.tsx`. A walk step needs a fake OAuth server on this machine (plain HTTP to loopback is allowed), and has to pass in the redesigned look too (BRIEF).
 
 ## Pending question tool
 
