@@ -731,7 +731,7 @@ impl Listing {
     /// Every rule of the branch a merge lands on, which for a stack is the one
     /// under all of it: `{refUpdateRule, rules: [..]}` and what the
     /// repository allows.
-    async fn merge_rules(
+    pub(crate) async fn merge_rules(
         &self,
         repository: &Repository,
         found: &Value,

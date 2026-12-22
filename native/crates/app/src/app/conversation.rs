@@ -77,7 +77,7 @@ fn large(file: &[u8]) -> Option<Decoded> {
     decode(file, LARGE, LARGE)
 }
 
-fn decode(file: &[u8], width: u32, height: u32) -> Option<Decoded> {
+pub(crate) fn decode(file: &[u8], width: u32, height: u32) -> Option<Decoded> {
     let limits = ImageLimits::default();
     let info = rune::image::probe_raster(file, limits).ok()?;
     let [own_width, own_height] = info.upright_size.unwrap_or(info.encoded_size);
@@ -149,7 +149,7 @@ impl Main {
         let (Some(failed), Some(row)) = (failure.retry, self.thread_row().cloned()) else {
             return;
         };
-        let (model, access) = self.field.changes(Some(&row));
+        let (model, access) = self.take_changes(Some(&row));
         if let Some(access) = access {
             let id = self.new_id("command");
             let set = commands::access(&id, &row.id, access);

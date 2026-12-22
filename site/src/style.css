@@ -49,7 +49,7 @@ a:hover { text-decoration-color: var(--pink); }
 .geo {
   --head: 64px;
   --h1: clamp(27px, min(8.2vw, 5.1svh), 54px);
-  --u: min(1.62vw, (100svh - 253px - 3.1 * var(--h1)) / 71);
+  --u: min(1.62vw, (100svh - 267px - 3.1 * var(--h1)) / 71);
   --mx: calc(100vw - 63 * var(--u));
   --my: 0px; /* the stem runs up between the name and the link */
   --a: calc(var(--my) + 46.38 * var(--u) + var(--mx) / 2); /* the upper edge of the cut at the left of the page */
@@ -64,8 +64,8 @@ a:hover { text-decoration-color: var(--pink); }
   }
 }
 .stage { position: relative; }
-.scene { position: relative; height: 100svh; min-height: 540px; overflow: clip; }
-@media (min-aspect-ratio: 4/5) { .scene { min-height: 380px; } }
+.scene { position: relative; height: calc(100svh + 90px); min-height: 540px; overflow: clip; }
+@media (min-aspect-ratio: 4/5) { .scene { height: 100svh; min-height: 380px; } }
 .slash {
   position: absolute; inset: 0; background: var(--pink);
   clip-path: polygon(0 calc(var(--a) - var(--g)), 100vw calc(var(--a) - 50vw - var(--g)), 100vw calc(var(--b) - 50vw + var(--g)), 0 calc(var(--b) + var(--g)));
@@ -89,7 +89,22 @@ a:hover { text-decoration-color: var(--pink); }
 .go { display: inline-block; background: var(--ink); color: var(--paper); font-weight: 700; text-decoration: none; padding: 12px 20px 12px 26px; clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
 .go:hover { background: var(--pink); color: #0d0d14; }
 .go:focus-visible { outline: none; background: var(--pink); color: #0d0d14; }
-@media (max-aspect-ratio: 4/5) { .words { transform: translate(calc(var(--off) * .4), calc(var(--off) * .8)); } }
+
+@media (max-aspect-ratio: 4/5) and (max-height: 760px) { .words { gap: 10px; } }
+
+/* The button, and what takes its place when there is something to download */
+.act { position: relative; justify-self: start; }
+.get, .more { display: none; }
+.released .plain { visibility: hidden; }
+.released .get { display: flex; gap: 8px; position: absolute; left: 0; top: 0; height: 100%; white-space: nowrap; font-size: clamp(13.5px, 3.6vw, 1em); }
+.get .go { display: grid; align-content: center; padding-top: 0; padding-bottom: 0; line-height: 1.15; }
+.get small { font-size: 12px; font-weight: 550; }
+.get .second { background: var(--line); color: var(--ink); }
+.get .second:hover, .get .second:focus-visible { background: var(--pink); color: #0d0d14; }
+.released .more { display: grid; gap: 4px; position: absolute; left: 0; right: 0; top: calc(100% + 10px); font-size: 14px; line-height: 19px; }
+.more p { max-width: 34em; }
+.more code { font: 12.5px/1.4 ui-monospace, "SF Mono", Menlo, Consolas, monospace; overflow-wrap: anywhere; }
+@media (max-aspect-ratio: 4/5) { .get .go { padding-left: 20px; padding-right: 16px; } .words { transform: translate(calc(var(--off) * .4), calc(var(--off) * .8)); } }
 @media (min-aspect-ratio: 4/5) {
   .top { --head: 88px; }
   .name { height: 44px; }
@@ -97,25 +112,44 @@ a:hover { text-decoration-color: var(--pink); }
   .words h1 { font-size: min((var(--mx) - var(--side)) / 10, 5.6 * var(--u)); margin-bottom: .8svh; }
 }
 
+/* A low window: a phone on its side */
+@media (min-aspect-ratio: 4/5) and (max-height: 639px) { .words .what, .more .mac, .more .facts { display: none; } }
+/* Nobody installs the Mac app from a phone. */
+@media (max-width: 640px) { .more .mac, .get .long { display: none; } }
+@media (min-width: 641px) { .get .short { display: none; } }
+@media (min-aspect-ratio: 4/5) { .released .get { font-size: min(1em, (var(--mx) - var(--side)) / 28); } }
+
 /* How far talia is, written in the cut, up to where the eye begins */
 .count {
-  position: absolute; left: calc(var(--mx) + 21.7 * var(--u)); top: calc(var(--my) + 38.5 * var(--u));
+  position: absolute; left: calc(var(--mx) + 21 * var(--u)); top: calc(var(--my) + 38.85 * var(--u));
   display: flex; align-items: center; gap: calc(1.8 * var(--u)); color: #0d0d14; white-space: nowrap;
   transform-origin: 100% 50%;
   transform: translate(calc(-100% - var(--out, 0) * 125vw), calc(-50% + var(--out, 0) * 62.5vw)) rotate(-26.565deg) scaleY(calc(var(--told) * var(--open)));
 }
+.whole .count { --wide: 3.4; }
 .geo { --told: 0; }
 .counted .geo { --told: 1; }
-.count .percent { font: 800 min(9.2 * var(--u), (var(--mx) + 21.7 * var(--u) - 16px) / 2.5)/1 Archivo, Fallback Wide, sans-serif; font-stretch: 125%; letter-spacing: -.04em; }
+.count .percent { font: 800 min(9.2 * var(--u), (var(--mx) + 21 * var(--u) - 16px) / var(--wide, 2.5))/1 Archivo, Fallback Wide, sans-serif; font-stretch: 125%; letter-spacing: -.04em; }
 .count .guess { display: none; }
 .guess b { font-weight: 750; }
 .guess > * { display: block; }
-.words .guess { min-height: 44px; font-size: 14px; line-height: 20px; visibility: hidden; }
-.words .guess b { font-size: 17px; line-height: 24px; }
+.apart .guess .eta, html:not(.apart) .groups { display: none; }
+.groups { display: grid; grid-template-columns: repeat(3, max-content); column-gap: 8px; }
+.group { display: contents; }
+.group .much { font-weight: 750; font-variant-numeric: tabular-nums; text-align: right; }
+.words .guess { min-height: 58px; font-size: 14px; line-height: 20px; visibility: hidden; }
+.words .guess .eta { font-size: 17px; line-height: 24px; }
+@media (max-width: 380px) { .words .groups { font-size: 13px; column-gap: 7px; } .words .small { font-size: 12.5px; } }
 .counted .words .guess { visibility: visible; }
 @media (min-aspect-ratio: 4/5) and (min-width: 1000px) and (min-height: 640px) {
-  .count .guess { display: block; font-size: max(13px, 1.4 * var(--u)); line-height: 1.3; font-weight: 550; }
-  .count .guess b { font-size: 1.32em; }
+  .count .guess { display: block; font-size: max(13px, 1.4 * var(--u)); line-height: 1.25; font-weight: 550; }
+  .count .eta { font-size: 1.32em; }
+  .count .small { font-size: max(12px, 1.17 * var(--u)); margin-top: .35em; }
+  .count .groups { grid-template-columns: repeat(2, max-content); column-gap: .6em; row-gap: 0; }
+  .count .name-of { grid-column: 2; font-size: 1.12em; }
+  .count .done { grid-column: 2; margin-bottom: .35em; }
+  .count .much { grid-column: 1; grid-row: 1 / 3; font: 800 2.05em/1 Archivo, Fallback Wide, sans-serif; font-stretch: 125%; letter-spacing: -.04em; padding-top: .1em; }
+  .count .group:nth-child(2) .much { grid-row: 3 / 5; }
   .words .guess { display: none; }
 }
 
@@ -156,11 +190,12 @@ figcaption h2 { font-size: clamp(22px, 2.3vw, 34px); }
 .wall { position: relative; }
 .wall canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .wall.live .i { display: none; }
+.wall svg { transition: fill .35s; }
 .wall .shut { fill: var(--pink); }
 .wall .p { transform: translate(-.33px, -4.65px); }
 .wall .q { transform: translate(.33px, 4.65px); }
-.asleep .wall .p, .asleep .wall .q, .wall .blink .p, .wall .blink .q { transform: none; }
-.asleep .wall .d, .wall .blink .d { transform: scaleY(0); }
+.asleep .wall .p, .asleep .wall .q, .wall .blink .p, .wall .blink .q, .wall .shut .p, .wall .shut .q { transform: none; }
+.asleep .wall .d, .wall .blink .d, .wall .shut .d { transform: scaleY(0); }
 .bolt.blink { --lid: .06; }
 
 @media (min-width: 900px) {
@@ -181,12 +216,13 @@ figcaption h2 { font-size: clamp(22px, 2.3vw, 34px); }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 th, td { text-align: left; font-weight: 450; padding: 18px 16px 18px 0; vertical-align: baseline; }
 tbody tr { border-top: 2px solid var(--ink); }
+caption { text-align: left; color: var(--soft); padding-bottom: 14px; }
 thead th { color: var(--soft); padding-bottom: 10px; }
 tbody td { font-stretch: 125%; font-size: clamp(19px, 2.7vw, 50px); letter-spacing: -.02em; white-space: nowrap; line-height: 1.1; color: var(--soft); }
 tbody .better { font-weight: 800; color: var(--ink); }
 .speed .note { max-width: 46em; }
 @media (max-width: 640px) {
-  table, thead, tbody { display: block; }
+  table, caption, thead, tbody { display: block; }
   tr { display: grid; grid-template-columns: 1fr 1fr; padding: 12px 0 14px; }
   thead tr { padding: 0; }
   thead td { display: none; }
