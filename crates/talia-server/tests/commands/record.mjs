@@ -67,6 +67,7 @@ async function record(steps, into, serve, usage = false) {
       .replace(/"(hostId|volumeId|revision)":"[^"]*"/g, '"$1":"<$1>"')
       .replace(/"scanDurationMs":\d+/g, '"scanDurationMs":0')
       .replace(/\d+(\.\d+)? (KiB|MiB|GiB)/g, "<size>")
+      .replace(/^.+ \(the machine name\)$/gm, "<machine> (the machine name)")
       // Only the address of the run differs.
       .replace(/127\.0\.0\.1:\d+/g, "<address>");
 
@@ -78,6 +79,22 @@ async function record(steps, into, serve, usage = false) {
     for (const step of steps) {
       if (step.mutate) {
         if (server) await server.mutate({ ...step.mutate, projectId: fill(step.mutate.projectId) });
+        continue;
+      }
+      if (step.write ?? step.read ?? step.list) {
+        const named = step.write ?? step.read ?? step.list;
+        const file = named.startsWith("base:")
+          ? path.join(base, named.slice(5))
+          : path.join(project, named);
+        if (step.write) {
+          fs.mkdirSync(path.dirname(file), { recursive: true });
+          fs.writeFileSync(file, step.text);
+        } else {
+          const found = step.read
+            ? fs.readFileSync(file, "utf8")
+            : fs.readdirSync(file).sort().join("\n");
+          results.push({ found: named, is: normalize(found) });
+        }
         continue;
       }
       const args = step.args.map(fill);
@@ -123,8 +140,15 @@ function said(stdout) {
   // The help above an error names upstream's program and its global flags.
   if (stdout.startsWith("DESCRIPTION\n")) return "<help>\n";
   if (!/^\[[\d:.]+\] (INFO|WARN|DEBUG) /m.test(stdout)) return stdout;
-  const lines = stdout.split("\n").filter((line) => /^(Added|Removed|Renamed|Unarchived|Project) /.test(line));
-  return lines.map((line) => `${line}\n`).join("");
+  // Without them: a header line, and the object it may open.
+  const kept = [];
+  let open = false;
+  for (const line of stdout.split("\n")) {
+    if (open) open = line !== "}";
+    else if (/^\[[\d:.]+\] (INFO|WARN|DEBUG) /.test(line)) open = line.endsWith("{");
+    else kept.push(line);
+  }
+  return kept.join("\n");
 }
 
 function failure(stderr) {
@@ -276,4 +300,8 @@ if (!only || only === "project") {
 if (!only || only === "trace") await record(read("trace.json"), "trace.expected.json", false);
 if (!only || only === "usage") {
   await record(read("usage.json"), "usage.expected.json", true, true);
+}
+if (!only || only === "theme") await record(read("theme.json"), "theme.expected.json", false);
+if (!only || only === "environment") {
+  await record(read("environment.json"), "environment.expected.json", false);
 }

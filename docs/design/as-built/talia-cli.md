@@ -13,6 +13,9 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   no server logged it. Data that something else holds: exit 78. A signal while the data is being
   migrated takes effect once that is done.
 - `trace summary`: from the server's trace files, with or without a server.
+- `theme set, clear, show`: the settings file and the themes folder, with or without a server,
+  which picks a saved file up. A theme file is published whole or not at all; upstream's lock file
+  against a publish of the server at the same moment is not taken, as talia's server takes none.
 - `mcp url`: the running server's `/mcp`. No T3 Connect, so no advice to turn it on.
 - `usage limits, tokens, cost`: the server's `/ws` (`rpc.rs`). The adding up is compared with
   upstream's functions (`tests/oracle/usage.mjs`).

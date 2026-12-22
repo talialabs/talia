@@ -6,6 +6,10 @@
 mod files;
 pub mod rules;
 
+// What `talia theme` publishes with when it has only the folder.
+pub use files::{MAX_FILE_BYTES, published, read_guarded};
+pub use rules::{has_colors, is_id, is_publishable, stock};
+
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;

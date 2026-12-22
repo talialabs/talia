@@ -187,6 +187,10 @@ fn normalize(home: &Home, text: &str) -> String {
         (r#""(hostId|volumeId|revision)":"[^"]*""#, r#""$1":"<$1>""#),
         (r#""scanDurationMs":\d+"#, r#""scanDurationMs":0"#),
         (r"\d+(\.\d+)? (KiB|MiB|GiB)", "<size>"),
+        (
+            r"(?m)^.+ \(the machine name\)$",
+            "<machine> (the machine name)",
+        ),
         (r"127\.0\.0\.1:\d+", "<address>"),
     ];
     let mut text = text.replace(&home.path().display().to_string(), "<TOP>");
@@ -275,6 +279,35 @@ async fn compare(home: &Home, server: Option<&(Server, String)>, scenario: &str,
                 mutation["projectId"] = id.into();
                 mutate(server, cookie, &mutation).await;
             }
+            continue;
+        }
+        let file = ["write", "read", "list"]
+            .iter()
+            .find_map(|kind| Some((*kind, step.get(*kind)?.as_str()?)));
+        if let Some((kind, named)) = file {
+            let path = match named.strip_prefix("base:") {
+                Some(rest) => home.base_dir().join(rest),
+                None => home.project().join(named),
+            };
+            if kind == "write" {
+                std::fs::create_dir_all(path.parent().expect("a folder")).expect("a folder");
+                std::fs::write(path, step["text"].as_str().expect("a text")).expect("a file");
+                continue;
+            }
+            let found = if kind == "read" {
+                std::fs::read_to_string(&path).expect("a file")
+            } else {
+                let entries = std::fs::read_dir(&path).expect("a folder");
+                let mut names: Vec<String> = entries
+                    .map(|entry| entry.expect("an entry").file_name())
+                    .map(|name| name.to_string_lossy().into_owned())
+                    .collect();
+                names.sort();
+                names.join("\n")
+            };
+            let expected = expected.next().expect("record.mjs was not run");
+            assert_eq!(expected["found"], named, "record.mjs was not run");
+            assert_eq!(expected["is"], normalize(home, &found), "{named}");
             continue;
         }
         let expected = expected.next().expect("record.mjs was not run");
@@ -410,6 +443,20 @@ async fn usage_commands_print_what_upstreams_print() {
     let server = started(&home).await;
     compare(&home, Some(&server), "usage.json", "usage.expected.json").await;
     server.0.stop().await;
+}
+
+#[tokio::test]
+async fn theme_commands_print_and_write_what_upstreams_do() {
+    let home = Home::new();
+    folders(&home);
+    compare(&home, None, "theme.json", "theme.expected.json").await;
+}
+
+#[tokio::test]
+async fn environment_name_prints_and_writes_what_upstreams_does() {
+    let home = Home::new();
+    folders(&home);
+    compare(&home, None, "environment.json", "environment.expected.json").await;
 }
 
 #[tokio::test]

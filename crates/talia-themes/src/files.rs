@@ -12,7 +12,7 @@ use crate::rules;
 
 const MAX_FILES: usize = 32;
 /// The longest CSS in any JSON encoding, and the colors.
-pub(crate) const MAX_FILE_BYTES: u64 = 6 * 100_000 + 16 * 1024;
+pub const MAX_FILE_BYTES: u64 = 6 * 100_000 + 16 * 1024;
 /// Clients keep every published theme, and have about 5 MB to do it in.
 const MAX_TOTAL_BYTES: usize = 2 * 1024 * 1024;
 const BACKGROUNDS: [&str; 4] = ["webp", "png", "jpg", "jpeg"];
@@ -20,7 +20,8 @@ const MAX_BACKGROUND_BYTES: u64 = 16 * 1024 * 1024;
 
 /// The text of a regular file of at most `max` bytes; `None` for a link, a
 /// pipe or anything else.
-pub(crate) fn read_guarded(path: &Path, max: u64) -> Option<String> {
+#[must_use]
+pub fn read_guarded(path: &Path, max: u64) -> Option<String> {
     let file = fs::OpenOptions::new()
         .read(true)
         .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
@@ -67,7 +68,8 @@ fn base36(mut number: u128) -> String {
 
 /// `readPublishedThemes`: `{id, ...file, background?}` for each file that fits,
 /// by name, as many as the limits allow.
-pub(crate) fn published(folder: &Path) -> Vec<Value> {
+#[must_use]
+pub fn published(folder: &Path) -> Vec<Value> {
     let Ok(entries) = fs::read_dir(folder) else {
         return Vec::new();
     };
