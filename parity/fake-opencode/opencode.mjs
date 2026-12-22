@@ -96,6 +96,13 @@ const PROVIDERS = {
   connected: ["anthropic"],
   default: { anthropic: "claude-parity" },
 };
+/** A folder with a configuration of its own has one model more. */
+function providers(directory) {
+  if (!existsSync(join(directory, "opencode.jsonc"))) return PROVIDERS;
+  const [anthropic, ...others] = PROVIDERS.all;
+  const models = { ...anthropic.models, "parity-folder": model("parity-folder", "Folder Parity") };
+  return { ...PROVIDERS, all: [{ ...anthropic, models }, ...others] };
+}
 const AGENTS = [
   { name: "build", mode: "primary", permission: [], options: {} },
   { name: "plan", mode: "primary", permission: [], options: {} },
@@ -441,7 +448,7 @@ async function route(method, path, directory, body) {
   const [, first, second, third] = path.split("/");
   if (method === "GET") {
     if (path === "/global/health") return { healthy: true, version: VERSION };
-    if (path === "/provider") return PROVIDERS;
+    if (path === "/provider") return providers(directory);
     if (path === "/agent") return AGENTS;
     if (path === "/skill") return SKILLS;
     if (path === "/command") return COMMANDS;
@@ -507,6 +514,13 @@ async function route(method, path, directory, body) {
       turn(second, body).catch((error) => log({ error: String(error.stack ?? error) }));
     }
     return null;
+  }
+  if (third === "command") {
+    // A command answers once its reply is written.
+    const [providerID, ...modelID] = String(body.model).split("/");
+    const words = { type: "text", text: `/${body.command} ${body.arguments}` };
+    await turn(second, { ...body, model: { providerID, modelID: modelID.join("/") }, parts: [words, ...(body.parts ?? [])] });
+    return session(second).messages.findLast((entry) => entry.info.role === "assistant");
   }
   if (third === "abort") {
     const current = running.get(second);
