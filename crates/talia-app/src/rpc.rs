@@ -124,6 +124,33 @@ pub enum Placeholder {
     ThenOpen(Vec<Value>),
     /// The same with items made from the payload.
     ThenOpenWith(Items),
+    /// A unary method answers with what this makes of the payload, which may
+    /// be a refusal.
+    AnswerWith(Answer),
+}
+
+/// The answer of a unary method, made when it is asked.
+#[derive(Clone)]
+pub struct Answer(Arc<dyn Fn(&Value) -> Result<Value, RpcError> + Send + Sync>);
+
+impl Answer {
+    pub fn new(
+        answer: impl Fn(&Value) -> Result<Value, RpcError> + Send + Sync + 'static,
+    ) -> Self {
+        Self(Arc::new(answer))
+    }
+}
+
+impl std::fmt::Debug for Answer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Answer")
+    }
+}
+
+impl PartialEq for Answer {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
 }
 
 /// The first items of a stream, made from its payload.
@@ -178,7 +205,7 @@ impl RpcTable {
             Some(Placeholder::ThenOpen(_) | Placeholder::ThenOpenWith(_)) => {
                 Some(MethodKind::Stream)
             }
-            Some(Placeholder::Value(_)) => Some(MethodKind::Unary),
+            Some(Placeholder::Value(_) | Placeholder::AnswerWith(_)) => Some(MethodKind::Unary),
             None => self.known.get(method).copied(),
         }
     }
@@ -226,6 +253,7 @@ impl RpcTable {
         }
         match self.placeholders.get(&request.method) {
             Some(Placeholder::Value(value)) => Ok(value.clone()),
+            Some(Placeholder::AnswerWith(answer)) => (answer.0)(&request.payload),
             _ if self.known.contains_key(&request.method) => Err(RpcError::Die(format!(
                 "{} is not available on this server yet",
                 request.method

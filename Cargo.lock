@@ -2757,16 +2757,21 @@ dependencies = [
 name = "talia-host"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "jsonc-parser",
  "regex",
+ "rustix",
+ "serde",
  "serde_json",
  "talia-app",
  "talia-claude",
  "talia-contracts",
+ "talia-contracts-rpc",
  "talia-json",
  "talia-kernel",
  "talia-prims",
  "talia-providers",
+ "talia-store",
  "tempfile",
  "tokio",
  "toml",

@@ -1,7 +1,7 @@
 [package]
 name = "talia-host"
 version = "0.0.0"
-description = "What the machine says: the MCP servers in the agents' own config files"
+description = "What the machine says: its processes, resources and database, and the agents' MCP servers"
 publish = false
 edition.workspace = true
 rust-version.workspace = true
@@ -11,8 +11,10 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+async-trait.workspace = true
 jsonc-parser.workspace = true
 regex.workspace = true
+rustix = { workspace = true, features = ["fs", "param"] }
 serde_json.workspace = true
 talia-app = { path = "../talia-app" }
 talia-claude = { path = "../talia-claude" }
@@ -20,9 +22,13 @@ talia-contracts = { path = "../talia-contracts" }
 talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
 talia-providers = { path = "../talia-providers" }
+talia-store = { path = "../talia-store" }
 tokio.workspace = true
 toml.workspace = true
 
 [dev-dependencies]
+async-trait.workspace = true
+serde.workspace = true
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-json = { path = "../talia-json" }
 tempfile.workspace = true

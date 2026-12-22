@@ -30,7 +30,7 @@ async fn the_listing_is_upstreams() {
             &text.replace("<HOME>", &home.display().to_string()),
         );
     }
-    let app = app(&home, inputs["settings"].clone(), &[]);
+    let app = app(&home, inputs["settings"].clone(), &[]).await;
     let ours = call(&app, "tools.agentMcpServers").await;
     let ours = talia_json::stringify(&ours);
     let theirs: Value =
@@ -43,7 +43,7 @@ async fn the_listing_is_upstreams() {
 #[tokio::test]
 async fn a_home_without_config_files_has_no_servers() {
     let folder = tempfile::tempdir().expect("a folder");
-    let app = app(folder.path(), json!({}), &[]);
+    let app = app(folder.path(), json!({}), &[]).await;
     let listed = call(&app, "tools.agentMcpServers").await;
     assert_eq!(listed, json!({"servers": []}));
 }
@@ -67,7 +67,7 @@ async fn the_servers_environment_moves_the_homes_it_names() {
     let variables = variables
         .each_ref()
         .map(|(name, value)| (*name, value.as_str()));
-    let app = app(&home, json!({}), &variables);
+    let app = app(&home, json!({}), &variables).await;
     let listed = call(&app, "tools.agentMcpServers").await;
     let names: Vec<&str> = listed["servers"]
         .as_array()

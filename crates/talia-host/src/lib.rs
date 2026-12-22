@@ -1,13 +1,19 @@
 //! What the app asks about the machine the server runs on.
 
 mod agent_mcp;
+mod processes;
+mod resources;
+mod storage;
+mod unbuilt;
 
 use std::ffi::OsStr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use talia_app::{Feature, Registry, RpcError, RpcRequest};
-use talia_kernel::SettingsReader;
+use serde_json::json;
+use talia_app::{EnvironmentCapabilities, Feature, Registry, RpcError, RpcRequest, ServerOptions};
+use talia_kernel::{Env, SettingsReader};
+use talia_store::Store;
 
 /// The environment and home of the server's process, handed in so that tests
 /// never touch the real ones.
@@ -70,5 +76,42 @@ impl Feature for HostFeature {
                     .map_err(lost)
             }
         });
+
+        let env = app.needs::<Env>();
+        let processes = Arc::new(processes::Processes::below(std::process::id()));
+        let clock = env.clone();
+        app.unary("server.getProcessDiagnostics", move |_: RpcRequest| {
+            let (processes, env) = (Arc::clone(&processes), clock.clone());
+            async move {
+                let env = env.get();
+                let (now, read_at) = (env.clock.now_millis(), json!(env.now()));
+                tokio::task::spawn_blocking(move || processes.read(now, read_at))
+                    .await
+                    .map_err(lost)
+            }
+        });
+
+        let options = app.needs::<ServerOptions>();
+        let resources = Arc::new(resources::Resources::new());
+        let server = options.clone();
+        app.unary("server.getHostResources", move |_: RpcRequest| {
+            let (resources, env) = (Arc::clone(&resources), env.clone());
+            let server = server.clone();
+            async move {
+                let now = env.get().clock.now_millis();
+                tokio::task::spawn_blocking(move || resources.read(now, &server.get().state_dir))
+                    .await
+                    .map_err(lost)?
+            }
+        });
+
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["databaseStorage"]);
+        let storage = storage::DatabaseStorage {
+            store: app.needs::<Store>(),
+            options,
+        };
+        app.stream("server.getDatabaseStorage", storage);
+        unbuilt::register(app);
     }
 }
