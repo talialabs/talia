@@ -13,7 +13,7 @@ use crate::env::{HostEnv, RunOptions};
 use crate::toolchain::Tool;
 
 /// `apps/server/src/device/deviceToolMaintenance.raw.cjs` of the pin (MIT).
-const SCRIPT: &str = include_str!("deviceToolMaintenance.cjs");
+pub(crate) const SCRIPT: &str = include_str!("deviceToolMaintenance.cjs");
 
 /// Removes versions of `tool` below `<base>/tools` that nothing needs. A
 /// failure is ignored: an old install left behind costs only disk.
