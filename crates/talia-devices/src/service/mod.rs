@@ -6,7 +6,7 @@ pub mod agent;
 pub mod operations;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use async_trait::async_trait;
 use futures_util::stream::{self, StreamExt as _};
@@ -125,6 +125,8 @@ pub(crate) struct Bound {
 }
 
 pub struct DeviceService {
+    /// Itself, for work that must finish when its caller is dropped.
+    me: Weak<Self>,
     settings: Arc<dyn Settings>,
     clock: Arc<dyn Clock>,
     installer: Option<Arc<dyn ToolInstaller>>,
@@ -194,7 +196,8 @@ impl DeviceService {
             revision: 0,
             hosts: summaries,
         };
-        let service = Arc::new(Self {
+        let service = Arc::new_cyclic(|me| Self {
+            me: me.clone(),
             settings: deps.settings,
             clock: deps.clock,
             installer: deps.installer,
@@ -256,8 +259,13 @@ impl DeviceService {
     /// [`change`](Self::change), pruning the launchers of ended sessions.
     pub(crate) async fn publish(&self, update: impl FnOnce(&mut State)) -> State {
         let (state, retired) = self.change(update);
-        if retired {
-            self.prune_launchers().await;
+        if retired && let Some(service) = self.me.upgrade() {
+            // A task of its own: a call that is cancelled must not leave a
+            // launcher behind with its session unreleased.
+            let pruned = tokio::spawn(async move { service.prune_launchers().await });
+            if let Err(error) = pruned.await {
+                tracing::warn!(%error, "could not prune the agent-device launchers");
+            }
         }
         state
     }
