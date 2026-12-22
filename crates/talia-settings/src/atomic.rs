@@ -51,7 +51,8 @@ pub(crate) fn resolve_symlink_target(path: &Path) -> io::Result<PathBuf> {
 ///
 /// # Errors
 ///
-/// When the file cannot be written or put in place.
+/// When the folder, the temporary file or the rename fails; the file is then
+/// as it was.
 pub fn write_atomically(path: &Path, contents: &[u8]) -> io::Result<()> {
     let target = resolve_symlink_target(path)?;
     let directory = target

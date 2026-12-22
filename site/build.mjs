@@ -48,7 +48,7 @@ names.shapes = `<svg class="shapes" aria-hidden="true"><defs>
 // The wall: one mark for each call of the web app, open if talia answers it
 const { areas, counted } = JSON.parse(readFileSync(join(here, "numbers.json"), "utf8"));
 const awake = `<svg viewBox="-4 -4 72 72"><use class="p" href="#u"/><use class="q" href="#l"/><g transform="translate(41.5 28.75) rotate(-26.565)"><g class="d"><use href="#b"/><g class="i"><use href="#i"/></g></g></g></svg>`;
-const shut = `<svg class="shut" viewBox="-4 -4 72 72"><use href="#u"/><use href="#l"/></svg>`;
+const shut = awake.replace("<svg ", '<svg class="shut" '); // whole, so that the live count can wake it
 names.wall = areas.map(([, answered, all]) => awake.repeat(answered) + shut.repeat(all - answered)).join("\n");
 const sum = (at) => areas.reduce((n, area) => n + area[at], 0);
 names.answered = String(sum(1));

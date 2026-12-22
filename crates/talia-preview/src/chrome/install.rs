@@ -204,6 +204,12 @@ impl Installer {
         }
     }
 
+    /// The browser if it is there; nothing is downloaded.
+    pub(crate) fn installed(&self) -> Option<PathBuf> {
+        let path = install_path(&self.base_dir, self.release.as_ref()?.platform);
+        is_executable(&path).then_some(path)
+    }
+
     /// The installed browser, installing it first if need be. After `wait` the
     /// install goes on and the caller is told how far it is.
     pub async fn executable(&self, wait: Duration) -> Result<PathBuf, BrowserError> {
