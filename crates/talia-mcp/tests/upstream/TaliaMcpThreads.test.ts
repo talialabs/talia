@@ -501,6 +501,16 @@ const update = (label: string, args: Record<string, unknown>) =>
 const interrupt = (label: string, args: Record<string, unknown>) =>
   ({ tool: "t3_thread_interrupt", label, arguments: args }) as const;
 
+const force = (label: string, threadId: string, runId: string) =>
+  ({ tool: "t3_thread_force_stop", label, arguments: { threadId, runId } }) as const;
+const forceCalls = [
+  force("a thread that is not there", "t-none", "run:none"),
+  force("a thread without a run", "t-idle", "run:t-idle:1"),
+  force("a run that is not the newest", "t-done", "run:t-done:1"),
+  force("a finished run", "t-done", "run:t-done:2"),
+  force("a running run", "t-running", "run:t-running:1"),
+];
+
 const PROJECTS = ["one", "two"].map(
   (name) => `INSERT INTO projection_projects
       (project_id, title, workspace_root, scripts_json, created_at, updated_at)
@@ -1079,7 +1089,7 @@ const services = (settings: Parameters<typeof ServerSettings.layerTest>[0] = {})
 const record = (
   file: string,
   settings: Parameters<typeof ServerSettings.layerTest>[0],
-  caller: McpInvocationContext.McpThreadInvocationScope,
+  caller: McpInvocationContext.McpInvocationScope,
   calls: ReadonlyArray<{
     readonly tool: string;
     readonly label: string;
@@ -1585,6 +1595,16 @@ const themeCalls = [
   themeRead("a theme that is not published", { themeId: "nope" }),
 ];
 
+it.live(
+  "talia: force stop",
+  () => record("wire/force-stop.json", {}, clientScope(environmentId, "full-access", false), forceCalls),
+  120_000,
+);
+it.live(
+  "talia: force stop by an agent",
+  () => record("wire/force-stop-agent.json", {}, scope, [force("an agent", "t-done", "run:t-done:2")]),
+  120_000,
+);
 it.live("talia: themes", () => record("wire/theme-tools.json", {}, scope, themeCalls), 120_000);
 
 // Files that were uploaded and wait for a send.

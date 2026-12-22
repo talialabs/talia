@@ -2635,3 +2635,25 @@ pub trait IssueActions: Send + Sync {
         input: serde_json::Value,
     ) -> Result<serde_json::Value, serde_json::Value>;
 }
+
+/// Stopping an agent that ignored Stop (`ThreadManagementService.forceStopThread`),
+/// for `t3_thread_force_stop`. Implemented by `talia-cmd-control`.
+#[async_trait]
+pub trait ThreadForceStop: Send + Sync {
+    /// Upstream's `{outcome, sharedWithThreadIds}`, unless a newer run than
+    /// `run_id` has started.
+    async fn force_stop(
+        &self,
+        thread_id: ThreadId,
+        run_id: RunId,
+    ) -> Result<serde_json::Value, ForceStopRefusal>;
+}
+
+/// Why [`ThreadForceStop`] did not, in upstream's words.
+#[derive(Debug, thiserror::Error)]
+pub enum ForceStopRefusal {
+    #[error("{0}")]
+    Superseded(String),
+    #[error("{0}")]
+    Failed(String),
+}
