@@ -6,7 +6,7 @@ use std::sync::{Arc, OnceLock};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_acp::error::{AUTH_REQUIRED, AcpError, INTERNAL_ERROR, INVALID_PARAMS};
-use talia_acp::flavor::{Card, Flavor, Form, Rewrite, Start, SteerBoundary};
+use talia_acp::flavor::{Card, Flavor, Form, Rewrite, Start, SteerBoundary, SubagentReport};
 use talia_acp::js::{Object, object, text, trimmed};
 use talia_acp::mcp::own_tool;
 use talia_acp::model::ToolCall;
@@ -24,7 +24,8 @@ use crate::catalog::{Catalog, DEFAULT_MODEL};
 use crate::launch::Instance;
 use crate::normalize::{self, Reports};
 use crate::steer::ReplyBoundary;
-use crate::{files, prompt, questions, version};
+use crate::subagents;
+use crate::{files, prompt, questions, session_files, version};
 
 pub const DRIVER: &str = "antigravity";
 
@@ -187,6 +188,21 @@ impl Flavor for Antigravity {
         true
     }
 
+    /// The runtime binds a session's workspace at `session/new`, so one made
+    /// for another folder would go on working there.
+    async fn reopen_refusal(&self, native: &str, cwd: &str) -> Option<AcpError> {
+        let profile = self.instance.profile.clone();
+        let (native, cwd) = (native.to_owned(), cwd.to_owned());
+        let elsewhere = tokio::task::spawn_blocking(move || {
+            session_files::belongs_to_other_workspace(&profile, &native, &cwd)
+        });
+        let text = "The Antigravity session belongs to another workspace.";
+        elsewhere
+            .await
+            .unwrap_or(false)
+            .then(|| AcpError::request(INVALID_PARAMS, text))
+    }
+
     fn accepts_http_mcp(&self) -> bool {
         true
     }
@@ -209,6 +225,12 @@ impl Flavor for Antigravity {
     fn opened(&self, runtime: &Runtime) {
         self.catalog
             .learn(&runtime.config_options(), &runtime.modes(), false);
+    }
+
+    /// `agy` resumes interrupted work by itself at startup, before the
+    /// thread's MCP servers are attached.
+    fn cancels_resumed_work(&self) -> bool {
+        true
     }
 
     fn steers_with_prompt(&self, initialized: &Value) -> bool {
@@ -334,6 +356,14 @@ impl Flavor for Antigravity {
         normalize::call(call)
     }
 
+    fn subagent(&self, call: &ToolCall) -> Option<SubagentReport> {
+        subagents::report(call)
+    }
+
+    fn reply_ends_with_usage(&self) -> bool {
+        true
+    }
+
     fn prompt_with_files(
         &self,
         text: &str,
@@ -351,6 +381,9 @@ impl Flavor for Antigravity {
         }
         match error {
             AcpError::Spawn { detail, .. } => Some(detail.clone()),
+            AcpError::LineTooLong => {
+                Some("Antigravity sent a protocol line that is too large.".to_owned())
+            }
             _ => None,
         }
     }

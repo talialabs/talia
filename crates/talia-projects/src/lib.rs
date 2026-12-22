@@ -33,7 +33,7 @@ use talia_app::{
     ConfigParts, EnvironmentCapabilities, Feature, HookError, Phase, Registry, ServerOptions,
 };
 use talia_auth::SessionCheck;
-use talia_contracts::OrchestrationProjectShell;
+use talia_contracts::{OrchestrationProjectShell, Project, RepositoryIdentity};
 use talia_kernel::{Cause, OrchestrationRegistry, ProjectFolders, ScratchFolders, SettingsReader};
 use talia_model::ProjectId;
 use talia_shell::{ProjectChange, ProjectShells};
@@ -68,6 +68,21 @@ impl ProjectFolders for Projects {
             .map_err(talia_kernel::cause)?;
         Ok(row.is_some_and(|row| row.archived_at.is_some()))
     }
+
+    async fn page(
+        &self,
+        cursor: usize,
+        limit: usize,
+    ) -> Result<(Vec<Project>, Option<usize>), Cause> {
+        self.page_of(cursor, limit)
+            .await
+            .map_err(talia_kernel::cause)
+    }
+
+    async fn repository_key(&self, folder: &str) -> Option<String> {
+        let identity = self.identities.read(folder).await?;
+        Some(identity.canonical_key.to_string())
+    }
 }
 
 /// The sidebar's projects.
@@ -79,6 +94,10 @@ impl ProjectShells for Projects {
 
     async fn enriched(&self) -> Result<(Vec<OrchestrationProjectShell>, Vec<String>), Cause> {
         self.resolved_shells().await
+    }
+
+    async fn identity(&self, workspace_root: &str) -> Option<RepositoryIdentity> {
+        self.identities.resolve(workspace_root).await
     }
 
     fn resolutions(&self) -> BoxStream<'static, String> {

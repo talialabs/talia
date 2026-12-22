@@ -12,12 +12,14 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | Tools | State |
 | --- | --- |
 | `send_to_user` | works |
-| `t3_thread_list`, `t3_thread_read`, `t3_thread_send`, `t3_thread_wait`, `t3_thread_launch`, `t3_thread_organize` | work, on this environment |
+| `t3_thread_list`, `t3_thread_read`, `t3_thread_send`, `t3_thread_wait`, `t3_thread_launch`, `t3_thread_organize` | work, here and in linked environments |
 | `create_threads` | works once `DelegatedTasks` is provided (it decides what a new thread runs with) |
 | `t3_thread_group` | works; listed while Labs → Thread groups is on |
-| `t3_queue` | works, on this environment |
+| `t3_queue` | works, here and in linked environments |
 | `t3_thread_configure` | reads, and changes the model and its options; refuses a change of provider |
-| `t3_thread_search`, `t3_thread_update`, `t3_thread_interrupt` | work, on this environment |
+| `t3_thread_search`, `t3_thread_update`, `t3_thread_interrupt` | work, here and in linked environments |
+| `t3_project_list` | works, here and in linked environments; a default model of a switched-off provider is not dropped |
+| `t3_environment_links`, `t3_environment_link`, `t3_environment_unlink` | work; `talia-peers` answers them (`LinkedEnvironments`) |
 | `t3_background_wait` | works, for a session that can (claude) |
 | `request_secret` | works: card, one-use `secretRef`, `delivery: "file"`, `fields`, pasted `value` |
 | `html_render` | works; no `heights`, as upstream without a browser |
@@ -26,6 +28,15 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | `orchestrator_capabilities` | works; `talia-cmd-delegation` answers it (`DelegatedTasks::capabilities`) |
 | `tool_search`, `tool_call` | work, for agents that defer tools |
 | the rest of the 102 | not built, not listed |
+
+## Linked environments
+
+- **They call us.** `/mcp` takes a link's token (`LinkSessions` of `talia-auth`) and refuses a request with an `Origin`. A link sees the tools as a caller with its access; the header for the mode limit lowers it further, and a thread it did not start is out of its reach for writing. `add_tool` refuses links: a tool that lets them in says so with `add_open_tool` and names its check. `it::linked` compares every tool for the four accesses, on a thread of the link and on one of the user's, with upstream's answers (`wire/linked-callers.json`); tools that are not built are skipped there.
+- A stream open to a link ends at once when the link is revoked or expires (`LinkSessions::ended`).
+- A request to `/mcp` may have 64 MiB and is answered 413 beyond; upstream reads one of any size.
+- `DELETE /mcp` ends the session it names, whoever's it is: upstream asks only for the id too, which is random and told only to who began the session.
+- **We call them** (`tools/routed.rs`). A tool added with `add_routed` checks its caller, then runs here, or with an `environmentId` there. Work that a link started never uses this environment's links.
+- The server announces `mcpModeLimitHeader`, `linkFence` and `runScopedThreadWait`; upstream links only to one that says the first two.
 
 ## The instructions
 
@@ -60,11 +71,10 @@ The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-
 
 Not built, and said so or left out:
 
-- A wait does not follow a restart's continuation. It gives no `pendingQuestionRequestIds`, which upstream sends only to linked peers.
+- A wait does not follow a restart's continuation.
 - `t3_thread_configure` refuses a `modelSelection` of another provider instance: upstream switches the thread to it, and talia's tool does not do that yet.
 - `t3_thread_interrupt` with `stop` leaves the delegated tasks to `thread.stop` itself; upstream stops them beside it, so that a retry repeats only the stops that failed.
 - A repeated send whose steering target is gone is refused: upstream reads the command's receipt first.
-- Another environment (`environmentId`) on any of them.
 - `t3_thread_organize` settling the calling thread waits in this process: a restart forgets it, and the settle is not guarded against a run that starts between its last look and the command (upstream's `settleThreadIfUnchanged`).
 
 `t3_thread_wait` with `untilDelegatedWorkSettled` asks `talia-cmd-delegation` through `DelegatedTasks::work_result` (`delegatedWorkResult`) and names `resultRun`. The reads have no `monitorNotificationsOnly` filter, so it picks the monitor's messages out itself. A restart's continuation is not followed here either. Compared with upstream: finished and failed runs, a thread without a run, one open delegated task and a turn still running; not compared: a named run with later messages, and a task's follow-up wake.
@@ -123,7 +133,7 @@ talia-server's `first_turn/agent_tools.rs`.
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - `t3_thread_send_attachments`, `t3_attachment_prepare_upload`/`_discard`, `t3_thread_transfer`, `t3_submit_output` (and so `outputSchema`).
-- Projects, themes; preview, devices, issues and the pull request tools beyond links.
+- The project tools beyond the list, themes; preview, devices, issues and the pull request tools beyond links.
 - Clients from outside a thread and OAuth; the gateway for other MCP servers (`routeThroughGateway`); the methods for events and skills; variables looked up in a login shell; signing in to one of the user's servers (`provider.mcpSignIn.*`), so the web app's button for that fails.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.

@@ -48,7 +48,9 @@ impl State {
         let state = updates
             .iter()
             .any(|it| matches!(it, Update::Usage(_) | Update::SessionInfo(_)));
-        let active = self.active.as_deref() == Some(session);
+        let active = [&self.active, &self.loading]
+            .iter()
+            .any(|known| known.as_deref() == Some(session));
         if self
             .turn
             .as_ref()
@@ -57,6 +59,16 @@ impl State {
             self.boundary_update(params, &updates, out, now);
         }
         if state {
+            let ends_reply = updates.iter().any(|it| matches!(it, Update::Usage(_)))
+                && flavor.reply_ends_with_usage();
+            if ends_reply {
+                // Before the thread is told what was used, as upstream does.
+                self.with_turn(out, now, |_, turn, emit| {
+                    if turn.session == session && !turn.interrupted {
+                        turn.idle_subagents(emit);
+                    }
+                });
+            }
             self.session_state(session, updates, out, now);
             return;
         }
@@ -96,6 +108,7 @@ impl State {
                     &call,
                     None,
                     |call| flavor.normalize_call(call),
+                    |call| flavor.subagent(call),
                     &mut usage,
                 );
                 state
@@ -158,6 +171,7 @@ impl State {
                     &call,
                     None,
                     |call| flavor.normalize_call(call),
+                    |call| flavor.subagent(call),
                     &mut None,
                 );
             }

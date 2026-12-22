@@ -1,0 +1,77 @@
+# talia-peers
+
+Links to other environments (T3 Code or talia), in both directions. A link
+belongs to the side that made it: it holds a token of the other one. Two
+machines that hand work both ways have two links.
+
+## What exists
+
+- **Making links** (`links/`): `peerLinks.list`, `names`, `link`, `unlink`,
+  `pairClient`, `pairLink`. The table is upstream's `peer_environment_links`; the
+  token is `secrets/peer-link-<32 hex>.bin`, mode 600.
+- **Letting one in** (`accept/`): `POST /oauth/mcp/register`, `decision`, `token`,
+  `revoke` and `POST /api/peer-link/client-pairing`. The key of client ids is
+  `secrets/mcp-oauth-signing-key.bin`, as upstream's.
+- **Reading a thread there**: the link asks `GET /api/links/thread/stream`, `history`
+  and `item` of the other side; `peerLinks.subscribeThread`, `threadHistoryPage` and
+  `threadItem` give it to the web app. This side answers the same three routes.
+- **Tools there** (`calls/`): `LinkedEnvironments` of `talia-kernel`. `talia-mcp` checks the
+  caller here and gives the call over; the other side sees a link, never the user, and
+  checks again: the link's access is the most it may do, and work a link started
+  stays within that link (`linkOrigin`).
+- **Asking for a link** (`requests/`): `t3_environment_link` shows the user a card,
+  `peerLinks.answerRequest` answers it. The code goes from the card to the other
+  machine; the agent never sees it.
+- **Tasks there** (`tasks/`): `RemoteTasks` follows each task whose thread is in a linked
+  environment until its result is here: brings the result and open questions to the
+  parent, passes on Stop, makes a follow-up of a message to that thread. It starts again
+  with the server, retries a link that does not answer after 2 s up to 5 min, and gives up
+  a task after three panics in a row.
+- A call there may last for minutes, but ends when nothing comes for 300 s, as Node's
+  `fetch` does; the follower of a task then tries again.
+- `transport.rs` never follows a redirect and names a failed connection as Node does.
+- The sessions and codes themselves are `talia-auth`'s (`LinkSessions`).
+
+A code or token leaves only for an address that has just answered as the
+expected environment. Neither is ever logged, nor is an answer that could not be read.
+
+## Proof
+
+`tests/upstream/record.sh` plays five scenarios and writes `expected/`:
+
+- `links.mjs`: two servers link, list and unlink, through a recording proxy;
+- `accepting.mjs`: the requests of `requests.json` to one server;
+- `threads.mjs`: a thread of the other side is read, compared with what its owner sees;
+- `delegating.mjs`: the scripted agent calls the tools: links, projects, a task and its
+  result, a follow-up, a question, a cancel, a result after the linking side was down, a launch;
+- `asking.mjs`: the agent asks for a link, and the user answers the card in every way.
+
+With `--against <linking> <linked>` (`talia` or `upstream`) it plays the same and compares.
+All pairings give the same answers. The tests in `it/` play the first two without Node.
+`record-tasks.sh` runs upstream's own services for tasks over a link on some 70 cases
+(`expected/tasks.json`), which `it/tasks.rs` compares, commands and calls. `it/strangers.rs`
+has what must not leak. The browser walk ("another machine linked") links, lists and
+forgets a machine on the environments page.
+
+## Missing or different
+
+- Agents from outside (Codex, Claude on another machine) cannot sign in:
+  registration refuses any software id but a link's. `/oauth/mcp/authorize`,
+  `/approval` and `/.well-known/oauth-*` are not there.
+- Handing a thread over to another machine and adopting one (`threadHandoff.*`).
+- A thread launched there does not join its launcher's group.
+- A launch here for a link that names no workspace follows the settings but not `t3.json`.
+  No fallback model when the account is used up; `workflowRun` is not kept.
+- An answer of the other side is checked for its rough shape only.
+- When several follow-ups share one answer and its wake is interrupted, no other one takes it over.
+- `PeerLinkError` has no `cause`. Field errors in a registration are not spelled out.
+- No HTTP proxy, and names are looked up without upstream's own worker.
+- Upstream's `fetch` refuses some ports (1, 22, 25, ...) before connecting; talia tries them.
+
+## Surprises
+
+- Registration answers 201, everything else 200, and both sides insist on it.
+- Upstream links only to a server that says `mcpModeLimitHeader` and `linkFence`.
+- "This is this machine" is only checked when an environment was picked, so
+  typing a loopback address works. The scenarios depend on it.
+- `peerLinks.answerRequest` succeeds when the link fails: only the card and the agent say so.

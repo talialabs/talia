@@ -20,19 +20,34 @@ and what it stands on. What is special about one agent is a `Flavor`; the first 
   configuring (`open.rs`), turns, steering, Stop, fork (`turns.rs`), one turn's
   record (`turn.rs`), text streams (`text.rs`), requests (`requests.rs`), the
   agent's repeated history (`history.rs`).
+- Subagents (`session/subagents.rs`): a call that the flavor reads as one is a thread
+  and a task of its own instead of a tool row. They are idle when the reply ends
+  (for a flavor whose replies end with a usage report) or the turn does, and
+  interrupted after Stop.
 - `Flavor`: how the agent is started, which mode a policy means, how a model is
   chosen, what a message sent into a turn does, and a `Rewrite` that puts the
   agent's updates into the general form before they are read.
 
 Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 
+## What differs from upstream
+
+- A permission or a question without a live turn is cancelled at once. Upstream holds it
+  for a turn that it asks the server to begin ("work after the end of a turn"), which
+  talia does not have. After Stop, and for another session than the open one, both cancel.
+  Upstream cancels for another session only with agents that wake on such requests; here
+  every agent's are cancelled, as long as `agy` is the only one.
+- A line longer than 16 MiB ends the agent. Upstream has that limit for `agy`, here all
+  agents have it.
+
 ## What is missing
 
 - The protocol's second generation. Upstream offers it, talia offers 1.
 - **Work after the end of a turn**: no turn that the agent begins by itself, no held
   back end while something runs in the background.
-- **Subagents**: their calls are left out of the thread, they are not shown as
-  threads or tasks.
+- **Subagents beyond their launch**: what one does is not in its thread (upstream also
+  writes its result there as an answer), and none stays at work after the turn.
+  Talia's ingestion does not unsettle a settled subagent thread whose work is resumed.
 - No watch for an agent that has gone silent, no notice of a retry, of a model other
   than the chosen one, or of an MCP server the agent cannot reach.
 - `terminal/*` is not offered. Prompt suggestions are not asked for. A question that
@@ -50,11 +65,29 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 - After a Stop upstream starts the agent anew, begins a session of its own in it and
   only then reopens the thread's. talia does the same.
 - The step `launch` of a session that waits for a new process is written by another
-  writer than the end of the turn. In `parity/run 20-antigravity-stop` it comes a
-  moment earlier than upstream's in most runs. The live stream then sends the last
-  piece of text as two changes instead of one (107 of 108 steps equal, sometimes 108).
+  writer than the run's events, so nothing orders the two: it can be stored before a
+  turn's last text. It is marked, as upstream does, once the cancel has returned,
+  which does not change that.
+- `agent.cancel()` has a time of its own (15 s, then the process is killed). A shorter
+  limit around it drops the kill.
+- A task that reads an agent holds its connection, so dropping a start or a session
+  kills nothing by itself: `Runtime` kills on drop.
+- A prompt is counted and written under one lock with the check that its turn still
+  runs, or a message can be taken as sent after the turn ended.
+- A start can be given up at any point (Stop while the agent starts or reopens). The
+  session counts as open only once the agent has said so, and as set up only once
+  that has worked. `close` can come during a handshake, and looks under the lock that
+  a launch and a prompt look under.
+- What an agent started can outlive it and hold its output, so two seconds after it
+  has exited the pipe is given up.
+- Parity scenario 20 can fail on one `mirrorItemId`. The stopped turn's answer and
+  its item are two commits, and the thread stream sends one delta only when it reads
+  them together. Upstream races the same way: against itself it failed this step in
+  one run of three. talia's stream has read them apart every time, so it passes only
+  when upstream does too.
 
 ## Checked by
 
-`tests/it` (the texts of the prompts), `talia-antigravity`'s tests (updates, items,
-policies) and `parity/run` 19 to 22. The session has no tests of its own beside those.
+`tests/it`: the texts of the prompts, and the session against a scripted agent in memory
+(`testing`, a feature that other agents' tests can use too). `talia-antigravity`'s tests
+(updates, items, policies, subagents) and `parity/run` 19 to 23.

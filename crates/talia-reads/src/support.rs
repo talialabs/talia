@@ -44,6 +44,7 @@ pub(crate) fn check(filter: &RecordFilter) -> Result<(), ReadError> {
         recent_command_runs: _,
         delegated_deliveries_only: _,
         subagent_child_thread_ids: _,
+        subagent_remote_result: _,
         // Not built.
         provider_threads_with_pending_background_tasks_only,
         provider_turn_attempt_id,

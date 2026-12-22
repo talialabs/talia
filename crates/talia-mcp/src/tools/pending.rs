@@ -11,8 +11,9 @@ use talia_model::{RecordField, RuntimeRequest, Thread, TurnItem};
 
 use super::access::{Calling, Services, failed, id_argument};
 use super::output;
+use super::routed::{Check, add_routed};
 use crate::caller::Caller;
-use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, add_tool};
+use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
 
 const NAME: &str = "t3_pending_request";
 
@@ -175,7 +176,6 @@ impl Tool for PendingRequest {
     async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
         let services = &self.0;
         let arguments = &call.arguments;
-        services.only_here(arguments).await?;
         let named = id_argument(arguments, "threadId");
         let request_id = id_argument(arguments, "requestId");
         let result = match arguments.get("action").and_then(Value::as_str) {
@@ -195,5 +195,7 @@ impl Tool for PendingRequest {
 }
 
 pub(super) fn register(app: &mut talia_app::Registry, services: &Arc<Services>) {
-    add_tool(app, NAME, PendingRequest(Arc::clone(services)));
+    let responds = |it: &Map<String, Value>| it.get("action") == Some(&json!("respond"));
+    let tool = PendingRequest(Arc::clone(services));
+    add_routed(app, services, NAME, Check::WritesIf(responds), tool);
 }

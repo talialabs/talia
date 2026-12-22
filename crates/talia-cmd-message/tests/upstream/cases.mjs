@@ -852,7 +852,29 @@ const launches = [
   },
 ];
 
-export default [...start, ...queued, ...steered, ...declined, ...wakes, ...continued, ...launches];
+// `dispatchLinkRequestRecord`: the user answered the card of a link.
+const linked = (n, over = {}) =>
+  message(n, {
+    commandId: `link-request:${n}:linked`,
+    text: "The user linked box with auto access.",
+    notification: { source: { kind: "background_task" }, outcome: "completed", summary: "Linked box", sourceRunId: run(1) },
+    createdBy: "agent",
+    creationSource: "server",
+    ...queue,
+    ...over,
+  });
+const links = [
+  { name: "link-notice", prepare: [...thread, ...finished(1)], command: linked(2) },
+  {
+    name: "link-notice-running",
+    providers: { claudeAgent: { reportsSteerAcceptance: true } },
+    prepare: [...thread, ...running(1)],
+    command: linked(2),
+  },
+  { name: "link-notice-behind-queue", prepare: [...thread, ...running(1), send(2, queue)], command: linked(3) },
+];
+
+export default [...start, ...queued, ...steered, ...declined, ...wakes, ...continued, ...launches, ...links];
 
 /** `queued.mjs` starts from the same threads. */
 export {

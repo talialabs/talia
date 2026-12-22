@@ -3,7 +3,8 @@ name: CI
 on:
   push:
     # Not `rewrite`: each of its commits passed on a ci/ branch before it was pushed.
-    branches: [main, "ci/**"]
+    # ci-ui/: a commit whose lint and tests run on the developer's machine; only the walk and parity here.
+    branches: [main, "ci/**", "ci-ui/**"]
     # The graphs on main change every half hour.
     paths-ignore: [README.md, "progress/**"]
   pull_request:
@@ -19,11 +20,13 @@ permissions:
 env:
   CARGO_TERM_COLOR: always
 
-# Seven jobs a run, one of them short: the organisation has twenty at once, and three runs are to fit.
+# Seven jobs a run, one of them short: the organisation has twenty at once, and two or three runs are to fit.
+# On main only three: its commits passed all of it on a ci/ branch, so it runs what saves the caches.
 # The Rust caches are saved on main only, which every branch can read: one per branch and new
 # Cargo.lock would not fit into the 10 GB of the repository.
 jobs:
   lint:
+    if: ${{ !startsWith(github.ref, 'refs/heads/ci-ui/') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -34,11 +37,12 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
   test:
+    if: ${{ !startsWith(github.ref, 'refs/heads/ci-ui/') }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3]
+        part: ${{ fromJSON(github.ref == 'refs/heads/main' && '[1]' || '[1, 2, 3]') }}
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
@@ -62,7 +66,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        half: [1, 2]
+        half: ${{ fromJSON(github.ref == 'refs/heads/main' && '[1]' || '[1, 2]') }}
     steps:
       - uses: actions/checkout@v4
       - run: rustup show
@@ -81,6 +85,7 @@ jobs:
           path: ${{ runner.temp }}/walk
           retention-days: 3
   parity:
+    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -94,8 +99,7 @@ jobs:
         with:
           browser: "false"
       - run: cargo build --locked -p talia-server
-      # Two at a time, four servers: more would tell a busy runner from an idle one.
-      - run: parity/run --all --jobs 2 --known --talia target/debug/talia --no-write --verbose --keep --dump "$RUNNER_TEMP/dump"
+      - run: scripts/ci-parity.sh target/debug/talia "$RUNNER_TEMP/dump"
         timeout-minutes: 15
       - if: failure()
         uses: actions/upload-artifact@v4

@@ -14,6 +14,7 @@ use crate::driver::{GitDriver, resolve_path, strip_newline};
 use crate::error::{Error, GitCommandError, Result};
 use crate::naming::is_creation_lock_reason;
 use crate::process::Env;
+use crate::worktrees::unsaved::{NO_MONITOR, UnsavedWork, submodule_work};
 use talia_prims::js::trim as js_trim;
 
 const REMOVE_TIMEOUT: Duration = Duration::from_secs(5 * 60);
@@ -342,26 +343,27 @@ impl GitDriver {
             ("GIT_DIR".into(), worktree.join(".git").into_os_string()),
             ("GIT_WORK_TREE".into(), worktree.into()),
         ]);
-        let submodules = || {
+        let unclean = || {
             refuse(
                 cwd,
-                "working trees containing submodules cannot be moved or removed",
+                format_args!(
+                    "'{}' contains modified or untracked files, use --force to delete it",
+                    worktree.display()
+                ),
             )
         };
-        // An unreadable path counts as present, so a doubt refuses.
-        let present = async |path: PathBuf| tokio::fs::try_exists(path).await.unwrap_or(true);
-        if present(admin.join("modules")).await {
-            return Err(submodules());
-        }
         let index = self
             .removal_output(worktree, &["ls-files", "--stage", "-z"], &env)
             .await?;
-        for entry in index.split('\0').filter(|e| e.starts_with("160000 ")) {
-            let Some((_, submodule)) = entry.split_once('\t') else {
-                continue;
-            };
-            if present(worktree.join(submodule).join(".git")).await {
-                return Err(submodules());
+        match submodule_work(worktree, admin, &index).await {
+            None => {}
+            // Git itself does not look there and removes them.
+            Some(UnsavedWork::InSubmodule(_)) => return Err(unclean()),
+            Some(_) => {
+                return Err(refuse(
+                    cwd,
+                    "working trees containing submodules cannot be moved or removed",
+                ));
             }
         }
         let untracked = if request.allow_untracked {
@@ -372,12 +374,12 @@ impl GitDriver {
         let exec = Exec::new(
             OPERATION,
             worktree,
-            [
+            NO_MONITOR.iter().chain(&[
                 "status",
                 "--porcelain",
                 untracked,
                 "--ignore-submodules=none",
-            ],
+            ]),
         )
         .env(&env)
         .max_output(STATUS_MAX_BYTES)
@@ -385,13 +387,7 @@ impl GitDriver {
         .timeout(REMOVE_TIMEOUT);
         let status = self.run_git(exec).await?;
         if !status.stdout.is_empty() || status.stdout_truncated {
-            return Err(refuse(
-                cwd,
-                format_args!(
-                    "'{}' contains modified or untracked files, use --force to delete it",
-                    worktree.display()
-                ),
-            ));
+            return Err(unclean());
         }
         Ok(())
     }

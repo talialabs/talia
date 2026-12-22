@@ -1,0 +1,3109 @@
+[
+ {
+  "name": "two repositories, newest first",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   },
+   {
+    "id": "tools",
+    "title": "tools",
+    "workspaceRoot": "/work/tools",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/tools",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/acme/tools.git"
+     },
+     "provider": "github",
+     "owner": "acme",
+     "name": "tools",
+     "displayName": "acme/tools"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "list",
+    "input": {
+     "state": "open"
+    },
+    "answer": {
+     "ok": {
+      "viewers": {},
+      "trackers": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "projectCount": 2,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": true,
+        "detail": null
+       }
+      ],
+      "entries": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App",
+        "key": "1",
+        "displayKey": "#1",
+        "title": "Issue 1",
+        "url": "https://github.com/Acme/App/issues/1",
+        "author": {
+         "login": "author-one",
+         "name": "Author One",
+         "avatarUrl": "https://example.test/author-one.png"
+        },
+        "state": {
+         "category": "open",
+         "name": "Doing"
+        },
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-03T00:00:00Z",
+        "closedAt": null,
+        "assignees": [
+         {
+          "login": "octo",
+          "name": "Octo",
+          "avatarUrl": "https://example.test/octo.png"
+         }
+        ],
+        "labels": [
+         {
+          "name": "bug",
+          "color": "d73a4a"
+         }
+        ],
+        "commentCount": 3,
+        "projectId": "app",
+        "projectTitle": "app"
+       },
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "acme/tools",
+        "key": "3",
+        "displayKey": "#3",
+        "title": "Issue 3",
+        "url": "https://github.com/Acme/App/issues/3",
+        "author": {
+         "login": "robot",
+         "name": null,
+         "avatarUrl": null
+        },
+        "state": {
+         "category": "closed",
+         "name": "Completed",
+         "closeReason": "completed"
+        },
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "closedAt": null,
+        "assignees": [
+         {
+          "login": "octo",
+          "name": "Octo",
+          "avatarUrl": "https://example.test/octo.png"
+         }
+        ],
+        "labels": [
+         {
+          "name": "bug",
+          "color": "d73a4a"
+         }
+        ],
+        "commentCount": 3,
+        "projectId": "tools",
+        "projectTitle": "tools"
+       },
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App",
+        "key": "2",
+        "displayKey": "#2",
+        "title": "Issue 2",
+        "url": "https://github.com/Acme/App/issues/2",
+        "author": {
+         "login": "author-one",
+         "name": "Author One",
+         "avatarUrl": "https://example.test/author-one.png"
+        },
+        "state": {
+         "category": "closed",
+         "name": "Not planned",
+         "closeReason": "not-planned"
+        },
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-01T00:00:00Z",
+        "closedAt": "2026-01-01T00:00:00Z",
+        "assignees": [
+         {
+          "login": "octo",
+          "name": "Octo",
+          "avatarUrl": "https://example.test/octo.png"
+         }
+        ],
+        "labels": [
+         {
+          "name": "bug",
+          "color": "d73a4a"
+         }
+        ],
+        "commentCount": 3,
+        "projectId": "app",
+        "projectTitle": "app"
+       },
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "acme/tools",
+        "key": "4",
+        "displayKey": "#4",
+        "title": "Issue 4",
+        "url": "https://github.com/Acme/App/issues/4",
+        "author": null,
+        "state": {
+         "category": "closed",
+         "name": "Duplicate",
+         "closeReason": "duplicate"
+        },
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-01T00:00:00Z",
+        "closedAt": null,
+        "assignees": [],
+        "labels": [],
+        "commentCount": 3,
+        "projectId": "tools",
+        "projectTitle": "tools"
+       },
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "acme/tools",
+        "key": "5",
+        "displayKey": "#5",
+        "title": "Issue 5",
+        "url": "https://github.com/Acme/App/issues/5",
+        "author": {
+         "login": "author-one",
+         "name": "Author One",
+         "avatarUrl": "https://example.test/author-one.png"
+        },
+        "state": {
+         "category": "closed",
+         "name": "Closed"
+        },
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-01T00:00:00+00:00",
+        "closedAt": null,
+        "assignees": [
+         {
+          "login": "octo",
+          "name": "Octo",
+          "avatarUrl": "https://example.test/octo.png"
+         }
+        ],
+        "labels": [
+         {
+          "name": "bug",
+          "color": "d73a4a"
+         }
+        ],
+        "commentCount": 3,
+        "projectId": "tools",
+        "projectTitle": "tools"
+       }
+      ],
+      "errors": [],
+      "nextCursors": {
+       "github.com acme/app": "Y3Vyc29yOjU="
+      },
+      "scopes": [
+       {
+        "projectId": "app",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App"
+       },
+       {
+        "projectId": "tools",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "acme/tools"
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueSearchWithStatus($q:String!$cursor:String$rows:Int!){rateLimit{cost} search(query:$q type:ISSUE first:$rows after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename...on Issue{...IssueRow status{...PlanningStatusFields}assignees(first:20){nodes{login name avatarUrl}}labels(first:20){nodes{name color}}comments{totalCount}}}}}fragment IssueRow on Issue{number title url state stateReason createdAt updatedAt closedAt author{__typename login avatarUrl...on User{name}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueSearchWithStatus",
+      "variables": {
+       "q": "is:issue repo:Acme/App is:open sort:updated-desc",
+       "rows": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": true,
+         "endCursor": "Y3Vyc29yOjU="
+        },
+        "nodes": [
+         {
+          "__typename": "Issue",
+          "number": 1,
+          "title": "Issue 1",
+          "url": "https://github.com/Acme/App/issues/1",
+          "state": "OPEN",
+          "stateReason": null,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-03T00:00:00Z",
+          "closedAt": null,
+          "author": {
+           "__typename": "User",
+           "login": "author-one",
+           "avatarUrl": "https://example.test/author-one.png",
+           "name": "Author One"
+          },
+          "assignees": {
+           "nodes": [
+            {
+             "login": "octo",
+             "name": "Octo",
+             "avatarUrl": "https://example.test/octo.png"
+            }
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug",
+             "color": "d73a4a"
+            },
+            {
+             "name": "  ",
+             "color": "000000"
+            }
+           ]
+          },
+          "comments": {
+           "totalCount": 3
+          },
+          "status": {
+           "id": "STATUS_started",
+           "name": "Doing",
+           "category": {
+            "key": "started",
+            "state": "OPEN",
+            "stateReason": null
+           }
+          }
+         },
+         {
+          "__typename": "Issue",
+          "number": 2,
+          "title": "Issue 2",
+          "url": "https://github.com/Acme/App/issues/2",
+          "state": "CLOSED",
+          "stateReason": "NOT_PLANNED",
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-01T00:00:00Z",
+          "closedAt": "2026-01-01T00:00:00Z",
+          "author": {
+           "__typename": "User",
+           "login": "author-one",
+           "avatarUrl": "https://example.test/author-one.png",
+           "name": "Author One"
+          },
+          "assignees": {
+           "nodes": [
+            {
+             "login": "octo",
+             "name": "Octo",
+             "avatarUrl": "https://example.test/octo.png"
+            }
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug",
+             "color": "d73a4a"
+            },
+            {
+             "name": "  ",
+             "color": "000000"
+            }
+           ]
+          },
+          "comments": {
+           "totalCount": 3
+          },
+          "status": null
+         },
+         {
+          "__typename": "PullRequest"
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueSearchWithStatus($q:String!$cursor:String$rows:Int!){rateLimit{cost} search(query:$q type:ISSUE first:$rows after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename...on Issue{...IssueRow status{...PlanningStatusFields}assignees(first:20){nodes{login name avatarUrl}}labels(first:20){nodes{name color}}comments{totalCount}}}}}fragment IssueRow on Issue{number title url state stateReason createdAt updatedAt closedAt author{__typename login avatarUrl...on User{name}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueSearchWithStatus",
+      "variables": {
+       "q": "is:issue repo:acme/tools is:open sort:updated-desc",
+       "rows": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOjE="
+        },
+        "nodes": [
+         {
+          "__typename": "Issue",
+          "number": 3,
+          "title": "Issue 3",
+          "url": "https://github.com/Acme/App/issues/3",
+          "state": "CLOSED",
+          "stateReason": "COMPLETED",
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:00Z",
+          "closedAt": null,
+          "author": {
+           "__typename": "Bot",
+           "login": "robot",
+           "avatarUrl": ""
+          },
+          "assignees": {
+           "nodes": [
+            {
+             "login": "octo",
+             "name": "Octo",
+             "avatarUrl": "https://example.test/octo.png"
+            }
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug",
+             "color": "d73a4a"
+            },
+            {
+             "name": "  ",
+             "color": "000000"
+            }
+           ]
+          },
+          "comments": {
+           "totalCount": 3
+          },
+          "status": null
+         },
+         {
+          "__typename": "Issue",
+          "number": 4,
+          "title": "Issue 4",
+          "url": "https://github.com/Acme/App/issues/4",
+          "state": "CLOSED",
+          "stateReason": "DUPLICATE",
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-01T00:00:00Z",
+          "closedAt": null,
+          "author": null,
+          "assignees": {
+           "nodes": null
+          },
+          "labels": null,
+          "comments": {
+           "totalCount": 3
+          },
+          "status": null
+         },
+         {
+          "__typename": "Issue",
+          "number": 5,
+          "title": "Issue 5",
+          "url": "https://github.com/Acme/App/issues/5",
+          "state": "CLOSED",
+          "stateReason": null,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-01T00:00:00+00:00",
+          "closedAt": null,
+          "author": {
+           "__typename": "User",
+           "login": "author-one",
+           "avatarUrl": "https://example.test/author-one.png",
+           "name": "Author One"
+          },
+          "assignees": {
+           "nodes": [
+            {
+             "login": "octo",
+             "name": "Octo",
+             "avatarUrl": "https://example.test/octo.png"
+            }
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug",
+             "color": "d73a4a"
+            },
+            {
+             "name": "  ",
+             "color": "000000"
+            }
+           ]
+          },
+          "comments": {
+           "totalCount": 3
+          },
+          "status": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "narrowed by everything",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "list",
+    "input": {
+     "state": "closed",
+     "involvement": "assigned",
+     "labels": [
+      "needs \"work\"",
+      "a\\b"
+     ],
+     "assignee": "octo",
+     "query": "  two   words ",
+     "sort": "created",
+     "limit": 200
+    },
+    "answer": {
+     "ok": {
+      "viewers": {
+       "github.com": "octo"
+      },
+      "trackers": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "projectCount": 1,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": true,
+        "detail": null
+       }
+      ],
+      "entries": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App",
+        "key": "1",
+        "displayKey": "#1",
+        "title": "Issue 1",
+        "url": "https://github.com/Acme/App/issues/1",
+        "author": {
+         "login": "author-one",
+         "name": "Author One",
+         "avatarUrl": "https://example.test/author-one.png"
+        },
+        "state": {
+         "category": "open",
+         "name": "Open"
+        },
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "closedAt": null,
+        "assignees": [
+         {
+          "login": "octo",
+          "name": "Octo",
+          "avatarUrl": "https://example.test/octo.png"
+         }
+        ],
+        "labels": [
+         {
+          "name": "bug",
+          "color": "d73a4a"
+         }
+        ],
+        "commentCount": 3,
+        "projectId": "app",
+        "projectTitle": "app"
+       }
+      ],
+      "errors": [],
+      "nextCursors": {},
+      "scopes": [
+       {
+        "projectId": "app",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "method": "list",
+    "input": {
+     "state": "all",
+     "involvement": "authored",
+     "limit": 1
+    },
+    "answer": {
+     "ok": {
+      "viewers": {
+       "github.com": "octo"
+      },
+      "trackers": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "projectCount": 1,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": true,
+        "detail": null
+       }
+      ],
+      "entries": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App",
+        "key": "1",
+        "displayKey": "#1",
+        "title": "Issue 1",
+        "url": "https://github.com/Acme/App/issues/1",
+        "author": {
+         "login": "author-one",
+         "name": "Author One",
+         "avatarUrl": "https://example.test/author-one.png"
+        },
+        "state": {
+         "category": "open",
+         "name": "Open"
+        },
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "closedAt": null,
+        "assignees": [
+         {
+          "login": "octo",
+          "name": "Octo",
+          "avatarUrl": "https://example.test/octo.png"
+         }
+        ],
+        "labels": [
+         {
+          "name": "bug",
+          "color": "d73a4a"
+         }
+        ],
+        "commentCount": 3,
+        "projectId": "app",
+        "projectTitle": "app"
+       }
+      ],
+      "errors": [],
+      "nextCursors": {},
+      "scopes": [
+       {
+        "projectId": "app",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "method": "list",
+    "input": {
+     "state": "open",
+     "involvement": "mentioned"
+    },
+    "answer": {
+     "ok": {
+      "viewers": {
+       "github.com": "octo"
+      },
+      "trackers": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "projectCount": 1,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": true,
+        "detail": null
+       }
+      ],
+      "entries": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App",
+        "key": "1",
+        "displayKey": "#1",
+        "title": "Issue 1",
+        "url": "https://github.com/Acme/App/issues/1",
+        "author": {
+         "login": "author-one",
+         "name": "Author One",
+         "avatarUrl": "https://example.test/author-one.png"
+        },
+        "state": {
+         "category": "open",
+         "name": "Open"
+        },
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "closedAt": null,
+        "assignees": [
+         {
+          "login": "octo",
+          "name": "Octo",
+          "avatarUrl": "https://example.test/octo.png"
+         }
+        ],
+        "labels": [
+         {
+          "name": "bug",
+          "color": "d73a4a"
+         }
+        ],
+        "commentCount": 3,
+        "projectId": "app",
+        "projectTitle": "app"
+       }
+      ],
+      "errors": [],
+      "nextCursors": {},
+      "scopes": [
+       {
+        "projectId": "app",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App"
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueViewer{rateLimit{cost} viewer{login}}",
+      "operationName": "IssueViewer",
+      "variables": {}
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "viewer": {
+        "login": "octo"
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueSearchWithStatus($q:String!$cursor:String$rows:Int!){rateLimit{cost} search(query:$q type:ISSUE first:$rows after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename...on Issue{...IssueRow status{...PlanningStatusFields}assignees(first:20){nodes{login name avatarUrl}}labels(first:20){nodes{name color}}comments{totalCount}}}}}fragment IssueRow on Issue{number title url state stateReason createdAt updatedAt closedAt author{__typename login avatarUrl...on User{name}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueSearchWithStatus",
+      "variables": {
+       "q": "is:issue repo:Acme/App is:closed assignee:octo label:\"needs \\\"work\\\"\" label:\"a\\\\b\" assignee:\"octo\" sort:created-desc \"two\" \"words\"",
+       "rows": 100
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOjE="
+        },
+        "nodes": [
+         {
+          "__typename": "Issue",
+          "number": 1,
+          "title": "Issue 1",
+          "url": "https://github.com/Acme/App/issues/1",
+          "state": "OPEN",
+          "stateReason": null,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:00Z",
+          "closedAt": null,
+          "author": {
+           "__typename": "User",
+           "login": "author-one",
+           "avatarUrl": "https://example.test/author-one.png",
+           "name": "Author One"
+          },
+          "assignees": {
+           "nodes": [
+            {
+             "login": "octo",
+             "name": "Octo",
+             "avatarUrl": "https://example.test/octo.png"
+            }
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug",
+             "color": "d73a4a"
+            },
+            {
+             "name": "  ",
+             "color": "000000"
+            }
+           ]
+          },
+          "comments": {
+           "totalCount": 3
+          },
+          "status": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueSearchWithStatus($q:String!$cursor:String$rows:Int!){rateLimit{cost} search(query:$q type:ISSUE first:$rows after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename...on Issue{...IssueRow status{...PlanningStatusFields}assignees(first:20){nodes{login name avatarUrl}}labels(first:20){nodes{name color}}comments{totalCount}}}}}fragment IssueRow on Issue{number title url state stateReason createdAt updatedAt closedAt author{__typename login avatarUrl...on User{name}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueSearchWithStatus",
+      "variables": {
+       "q": "is:issue repo:Acme/App author:octo sort:updated-desc",
+       "rows": 1
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOjE="
+        },
+        "nodes": [
+         {
+          "__typename": "Issue",
+          "number": 1,
+          "title": "Issue 1",
+          "url": "https://github.com/Acme/App/issues/1",
+          "state": "OPEN",
+          "stateReason": null,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:00Z",
+          "closedAt": null,
+          "author": {
+           "__typename": "User",
+           "login": "author-one",
+           "avatarUrl": "https://example.test/author-one.png",
+           "name": "Author One"
+          },
+          "assignees": {
+           "nodes": [
+            {
+             "login": "octo",
+             "name": "Octo",
+             "avatarUrl": "https://example.test/octo.png"
+            }
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug",
+             "color": "d73a4a"
+            },
+            {
+             "name": "  ",
+             "color": "000000"
+            }
+           ]
+          },
+          "comments": {
+           "totalCount": 3
+          },
+          "status": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueSearchWithStatus($q:String!$cursor:String$rows:Int!){rateLimit{cost} search(query:$q type:ISSUE first:$rows after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename...on Issue{...IssueRow status{...PlanningStatusFields}assignees(first:20){nodes{login name avatarUrl}}labels(first:20){nodes{name color}}comments{totalCount}}}}}fragment IssueRow on Issue{number title url state stateReason createdAt updatedAt closedAt author{__typename login avatarUrl...on User{name}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueSearchWithStatus",
+      "variables": {
+       "q": "is:issue repo:Acme/App is:open mentions:octo sort:updated-desc",
+       "rows": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOjE="
+        },
+        "nodes": [
+         {
+          "__typename": "Issue",
+          "number": 1,
+          "title": "Issue 1",
+          "url": "https://github.com/Acme/App/issues/1",
+          "state": "OPEN",
+          "stateReason": null,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:00Z",
+          "closedAt": null,
+          "author": {
+           "__typename": "User",
+           "login": "author-one",
+           "avatarUrl": "https://example.test/author-one.png",
+           "name": "Author One"
+          },
+          "assignees": {
+           "nodes": [
+            {
+             "login": "octo",
+             "name": "Octo",
+             "avatarUrl": "https://example.test/octo.png"
+            }
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug",
+             "color": "d73a4a"
+            },
+            {
+             "name": "  ",
+             "color": "000000"
+            }
+           ]
+          },
+          "comments": {
+           "totalCount": 3
+          },
+          "status": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "carried on where it left off",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   },
+   {
+    "id": "tools",
+    "title": "tools",
+    "workspaceRoot": "/work/tools",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/tools",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/acme/tools.git"
+     },
+     "provider": "github",
+     "owner": "acme",
+     "name": "tools",
+     "displayName": "acme/tools"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "list",
+    "input": {
+     "state": "open",
+     "cursors": {
+      "github.com acme/app": "Y3Vyc29yOjU="
+     }
+    },
+    "answer": {
+     "ok": {
+      "viewers": {},
+      "trackers": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "projectCount": 2,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": true,
+        "detail": null
+       }
+      ],
+      "entries": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App",
+        "key": "1",
+        "displayKey": "#1",
+        "title": "Issue 1",
+        "url": "https://github.com/Acme/App/issues/1",
+        "author": {
+         "login": "author-one",
+         "name": "Author One",
+         "avatarUrl": "https://example.test/author-one.png"
+        },
+        "state": {
+         "category": "open",
+         "name": "Open"
+        },
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "closedAt": null,
+        "assignees": [
+         {
+          "login": "octo",
+          "name": "Octo",
+          "avatarUrl": "https://example.test/octo.png"
+         }
+        ],
+        "labels": [
+         {
+          "name": "bug",
+          "color": "d73a4a"
+         }
+        ],
+        "commentCount": 3,
+        "projectId": "app",
+        "projectTitle": "app"
+       }
+      ],
+      "errors": [],
+      "nextCursors": {},
+      "scopes": [
+       {
+        "projectId": "app",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App"
+       },
+       {
+        "projectId": "tools",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "acme/tools"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "method": "list",
+    "input": {
+     "state": "open",
+     "cursors": {}
+    },
+    "answer": {
+     "ok": {
+      "viewers": {},
+      "trackers": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "projectCount": 2,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": true,
+        "detail": null
+       }
+      ],
+      "entries": [],
+      "errors": [],
+      "nextCursors": {},
+      "scopes": [
+       {
+        "projectId": "app",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App"
+       },
+       {
+        "projectId": "tools",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "acme/tools"
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueSearchWithStatus($q:String!$cursor:String$rows:Int!){rateLimit{cost} search(query:$q type:ISSUE first:$rows after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename...on Issue{...IssueRow status{...PlanningStatusFields}assignees(first:20){nodes{login name avatarUrl}}labels(first:20){nodes{name color}}comments{totalCount}}}}}fragment IssueRow on Issue{number title url state stateReason createdAt updatedAt closedAt author{__typename login avatarUrl...on User{name}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueSearchWithStatus",
+      "variables": {
+       "q": "is:issue repo:Acme/App is:open sort:updated-desc",
+       "cursor": "Y3Vyc29yOjU=",
+       "rows": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOjE="
+        },
+        "nodes": [
+         {
+          "__typename": "Issue",
+          "number": 1,
+          "title": "Issue 1",
+          "url": "https://github.com/Acme/App/issues/1",
+          "state": "OPEN",
+          "stateReason": null,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:00Z",
+          "closedAt": null,
+          "author": {
+           "__typename": "User",
+           "login": "author-one",
+           "avatarUrl": "https://example.test/author-one.png",
+           "name": "Author One"
+          },
+          "assignees": {
+           "nodes": [
+            {
+             "login": "octo",
+             "name": "Octo",
+             "avatarUrl": "https://example.test/octo.png"
+            }
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug",
+             "color": "d73a4a"
+            },
+            {
+             "name": "  ",
+             "color": "000000"
+            }
+           ]
+          },
+          "comments": {
+           "totalCount": 3
+          },
+          "status": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "one host, one project, projects left out",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   },
+   {
+    "id": "tools",
+    "title": "tools",
+    "workspaceRoot": "/work/tools",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/tools",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/acme/tools.git"
+     },
+     "provider": "github",
+     "owner": "acme",
+     "name": "tools",
+     "displayName": "acme/tools"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   },
+   {
+    "id": "other",
+    "title": "other",
+    "workspaceRoot": "/work/other",
+    "repositoryIdentity": {
+     "canonicalKey": "github.example.com/acme/other",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.example.com/Acme/Other.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "Other",
+     "displayName": "Acme/Other"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "list",
+    "input": {
+     "state": "open",
+     "host": "GitHub.Example.com"
+    },
+    "answer": {
+     "ok": {
+      "viewers": {},
+      "trackers": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "projectCount": 2,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": true,
+        "detail": null
+       },
+       {
+        "tracker": "github",
+        "host": "github.example.com",
+        "projectCount": 1,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": true,
+        "detail": null
+       }
+      ],
+      "entries": [
+       {
+        "tracker": "github",
+        "host": "github.example.com",
+        "scope": "Acme/Other",
+        "key": "1",
+        "displayKey": "#1",
+        "title": "Issue 1",
+        "url": "https://github.com/Acme/App/issues/1",
+        "author": {
+         "login": "author-one",
+         "name": "Author One",
+         "avatarUrl": "https://example.test/author-one.png"
+        },
+        "state": {
+         "category": "open",
+         "name": "Open"
+        },
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "closedAt": null,
+        "assignees": [
+         {
+          "login": "octo",
+          "name": "Octo",
+          "avatarUrl": "https://example.test/octo.png"
+         }
+        ],
+        "labels": [
+         {
+          "name": "bug",
+          "color": "d73a4a"
+         }
+        ],
+        "commentCount": 3,
+        "projectId": "other",
+        "projectTitle": "other"
+       }
+      ],
+      "errors": [],
+      "nextCursors": {},
+      "scopes": [
+       {
+        "projectId": "other",
+        "tracker": "github",
+        "host": "github.example.com",
+        "scope": "Acme/Other"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "method": "list",
+    "input": {
+     "state": "open",
+     "host": "gitlab.com"
+    },
+    "answer": {
+     "ok": {
+      "viewers": {},
+      "trackers": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "projectCount": 2,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": true,
+        "detail": null
+       },
+       {
+        "tracker": "github",
+        "host": "github.example.com",
+        "projectCount": 1,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": true,
+        "detail": null
+       }
+      ],
+      "entries": [],
+      "errors": [],
+      "nextCursors": {},
+      "scopes": []
+     }
+    }
+   },
+   {
+    "method": "list",
+    "input": {
+     "state": "open",
+     "projectId": "other"
+    },
+    "answer": {
+     "ok": {
+      "viewers": {},
+      "trackers": [
+       {
+        "tracker": "github",
+        "host": "github.example.com",
+        "projectCount": 1,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": true,
+        "detail": null
+       }
+      ],
+      "entries": [
+       {
+        "tracker": "github",
+        "host": "github.example.com",
+        "scope": "Acme/Other",
+        "key": "1",
+        "displayKey": "#1",
+        "title": "Issue 1",
+        "url": "https://github.com/Acme/App/issues/1",
+        "author": {
+         "login": "author-one",
+         "name": "Author One",
+         "avatarUrl": "https://example.test/author-one.png"
+        },
+        "state": {
+         "category": "open",
+         "name": "Open"
+        },
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "closedAt": null,
+        "assignees": [
+         {
+          "login": "octo",
+          "name": "Octo",
+          "avatarUrl": "https://example.test/octo.png"
+         }
+        ],
+        "labels": [
+         {
+          "name": "bug",
+          "color": "d73a4a"
+         }
+        ],
+        "commentCount": 3,
+        "projectId": "other",
+        "projectTitle": "other"
+       }
+      ],
+      "errors": [],
+      "nextCursors": {},
+      "scopes": [
+       {
+        "projectId": "other",
+        "tracker": "github",
+        "host": "github.example.com",
+        "scope": "Acme/Other"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "method": "list",
+    "input": {
+     "state": "open",
+     "projectId": "nothing"
+    },
+    "answer": {
+     "ok": {
+      "viewers": {},
+      "trackers": [],
+      "entries": [],
+      "errors": [],
+      "nextCursors": {},
+      "scopes": []
+     }
+    }
+   },
+   {
+    "method": "list",
+    "input": {
+     "state": "open",
+     "excludeProjectIds": [
+      "app",
+      "other"
+     ]
+    },
+    "answer": {
+     "ok": {
+      "viewers": {},
+      "trackers": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "projectCount": 1,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": true,
+        "detail": null
+       }
+      ],
+      "entries": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "acme/tools",
+        "key": "1",
+        "displayKey": "#1",
+        "title": "Issue 1",
+        "url": "https://github.com/Acme/App/issues/1",
+        "author": {
+         "login": "author-one",
+         "name": "Author One",
+         "avatarUrl": "https://example.test/author-one.png"
+        },
+        "state": {
+         "category": "open",
+         "name": "Open"
+        },
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "closedAt": null,
+        "assignees": [
+         {
+          "login": "octo",
+          "name": "Octo",
+          "avatarUrl": "https://example.test/octo.png"
+         }
+        ],
+        "labels": [
+         {
+          "name": "bug",
+          "color": "d73a4a"
+         }
+        ],
+        "commentCount": 3,
+        "projectId": "tools",
+        "projectTitle": "tools"
+       }
+      ],
+      "errors": [],
+      "nextCursors": {},
+      "scopes": [
+       {
+        "projectId": "tools",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "acme/tools"
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/api/graphql",
+     "body": {
+      "query": "query IssueSearch($q:String!$cursor:String$rows:Int!){rateLimit{cost} search(query:$q type:ISSUE first:$rows after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename...on Issue{...IssueRow assignees(first:20){nodes{login name avatarUrl}}labels(first:20){nodes{name color}}comments{totalCount}}}}}fragment IssueRow on Issue{number title url state stateReason createdAt updatedAt closedAt author{__typename login avatarUrl...on User{name}}}",
+      "operationName": "IssueSearch",
+      "variables": {
+       "q": "is:issue repo:Acme/Other is:open sort:updated-desc",
+       "rows": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOjE="
+        },
+        "nodes": [
+         {
+          "__typename": "Issue",
+          "number": 1,
+          "title": "Issue 1",
+          "url": "https://github.com/Acme/App/issues/1",
+          "state": "OPEN",
+          "stateReason": null,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:00Z",
+          "closedAt": null,
+          "author": {
+           "__typename": "User",
+           "login": "author-one",
+           "avatarUrl": "https://example.test/author-one.png",
+           "name": "Author One"
+          },
+          "assignees": {
+           "nodes": [
+            {
+             "login": "octo",
+             "name": "Octo",
+             "avatarUrl": "https://example.test/octo.png"
+            }
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug",
+             "color": "d73a4a"
+            },
+            {
+             "name": "  ",
+             "color": "000000"
+            }
+           ]
+          },
+          "comments": {
+           "totalCount": 3
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueSearchWithStatus($q:String!$cursor:String$rows:Int!){rateLimit{cost} search(query:$q type:ISSUE first:$rows after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename...on Issue{...IssueRow status{...PlanningStatusFields}assignees(first:20){nodes{login name avatarUrl}}labels(first:20){nodes{name color}}comments{totalCount}}}}}fragment IssueRow on Issue{number title url state stateReason createdAt updatedAt closedAt author{__typename login avatarUrl...on User{name}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueSearchWithStatus",
+      "variables": {
+       "q": "is:issue repo:acme/tools is:open sort:updated-desc",
+       "rows": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOjE="
+        },
+        "nodes": [
+         {
+          "__typename": "Issue",
+          "number": 1,
+          "title": "Issue 1",
+          "url": "https://github.com/Acme/App/issues/1",
+          "state": "OPEN",
+          "stateReason": null,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:00Z",
+          "closedAt": null,
+          "author": {
+           "__typename": "User",
+           "login": "author-one",
+           "avatarUrl": "https://example.test/author-one.png",
+           "name": "Author One"
+          },
+          "assignees": {
+           "nodes": [
+            {
+             "login": "octo",
+             "name": "Octo",
+             "avatarUrl": "https://example.test/octo.png"
+            }
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug",
+             "color": "d73a4a"
+            },
+            {
+             "name": "  ",
+             "color": "000000"
+            }
+           ]
+          },
+          "comments": {
+           "totalCount": 3
+          },
+          "status": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "worktrees, a fork and hosts nothing reads",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   },
+   {
+    "id": "app-again",
+    "title": "app-again",
+    "workspaceRoot": "/work/app-again",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   },
+   {
+    "id": "fork",
+    "title": "fork",
+    "workspaceRoot": "/work/fork",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/me/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/me/app.git"
+     },
+     "provider": "github",
+     "owner": "me",
+     "name": "app",
+     "displayName": "me/app",
+     "origin": {
+      "canonicalKey": "github.com/acme/app",
+      "remoteUrl": "https://github.com/Acme/App.git",
+      "displayName": "Acme/App"
+     }
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   },
+   {
+    "id": "elsewhere",
+    "title": "elsewhere",
+    "workspaceRoot": "/work/elsewhere",
+    "repositoryIdentity": {
+     "canonicalKey": "gitlab.example.org/group/thing",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://gitlab.example.org/group/thing.git"
+     },
+     "provider": "gitlab",
+     "owner": "group",
+     "name": "thing",
+     "displayName": "group/thing"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   },
+   {
+    "id": "unheard",
+    "title": "unheard",
+    "workspaceRoot": "/work/unheard",
+    "repositoryIdentity": {
+     "canonicalKey": "code.example.org/a/b",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://code.example.org/a/b.git"
+     },
+     "provider": "unknown",
+     "owner": "a",
+     "name": "b",
+     "displayName": "a/b"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   },
+   {
+    "id": "plain",
+    "title": "plain",
+    "workspaceRoot": "/work/plain",
+    "repositoryIdentity": null,
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "list",
+    "input": {
+     "state": "open"
+    },
+    "answer": {
+     "ok": {
+      "viewers": {},
+      "trackers": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "projectCount": 3,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": true,
+        "detail": null
+       },
+       {
+        "tracker": "gitlab",
+        "host": "gitlab.example.org",
+        "projectCount": 1,
+        "capabilities": null,
+        "configured": false,
+        "detail": "Issues cannot be browsed for this host yet."
+       }
+      ],
+      "entries": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App",
+        "key": "1",
+        "displayKey": "#1",
+        "title": "Issue 1",
+        "url": "https://github.com/Acme/App/issues/1",
+        "author": {
+         "login": "author-one",
+         "name": "Author One",
+         "avatarUrl": "https://example.test/author-one.png"
+        },
+        "state": {
+         "category": "open",
+         "name": "Open"
+        },
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "closedAt": null,
+        "assignees": [
+         {
+          "login": "octo",
+          "name": "Octo",
+          "avatarUrl": "https://example.test/octo.png"
+         }
+        ],
+        "labels": [
+         {
+          "name": "bug",
+          "color": "d73a4a"
+         }
+        ],
+        "commentCount": 3,
+        "projectId": "app",
+        "projectTitle": "app"
+       }
+      ],
+      "errors": [
+       {
+        "projectId": "fork",
+        "projectTitle": "fork (me/app)",
+        "message": "The GitHub issue request failed."
+       }
+      ],
+      "nextCursors": {},
+      "scopes": [
+       {
+        "projectId": "app",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App"
+       },
+       {
+        "projectId": "fork",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "me/app"
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueSearchWithStatus($q:String!$cursor:String$rows:Int!){rateLimit{cost} search(query:$q type:ISSUE first:$rows after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename...on Issue{...IssueRow status{...PlanningStatusFields}assignees(first:20){nodes{login name avatarUrl}}labels(first:20){nodes{name color}}comments{totalCount}}}}}fragment IssueRow on Issue{number title url state stateReason createdAt updatedAt closedAt author{__typename login avatarUrl...on User{name}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueSearchWithStatus",
+      "variables": {
+       "q": "is:issue repo:Acme/App is:open sort:updated-desc",
+       "rows": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOjE="
+        },
+        "nodes": [
+         {
+          "__typename": "Issue",
+          "number": 1,
+          "title": "Issue 1",
+          "url": "https://github.com/Acme/App/issues/1",
+          "state": "OPEN",
+          "stateReason": null,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:00Z",
+          "closedAt": null,
+          "author": {
+           "__typename": "User",
+           "login": "author-one",
+           "avatarUrl": "https://example.test/author-one.png",
+           "name": "Author One"
+          },
+          "assignees": {
+           "nodes": [
+            {
+             "login": "octo",
+             "name": "Octo",
+             "avatarUrl": "https://example.test/octo.png"
+            }
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug",
+             "color": "d73a4a"
+            },
+            {
+             "name": "  ",
+             "color": "000000"
+            }
+           ]
+          },
+          "comments": {
+           "totalCount": 3
+          },
+          "status": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueSearchWithStatus($q:String!$cursor:String$rows:Int!){rateLimit{cost} search(query:$q type:ISSUE first:$rows after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename...on Issue{...IssueRow status{...PlanningStatusFields}assignees(first:20){nodes{login name avatarUrl}}labels(first:20){nodes{name color}}comments{totalCount}}}}}fragment IssueRow on Issue{number title url state stateReason createdAt updatedAt closedAt author{__typename login avatarUrl...on User{name}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueSearchWithStatus",
+      "variables": {
+       "q": "is:issue repo:me/app is:open sort:updated-desc",
+       "rows": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "errors": [
+       {
+        "type": "SERVICE_UNAVAILABLE",
+        "message": "Something is down"
+       }
+      ],
+      "data": null
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a login GitHub refuses",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   },
+   {
+    "id": "tools",
+    "title": "tools",
+    "workspaceRoot": "/work/tools",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/tools",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/acme/tools.git"
+     },
+     "provider": "github",
+     "owner": "acme",
+     "name": "tools",
+     "displayName": "acme/tools"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "list",
+    "input": {
+     "state": "open"
+    },
+    "answer": {
+     "ok": {
+      "viewers": {},
+      "trackers": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "projectCount": 2,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": false,
+        "detail": "GitHub authentication is unavailable. Sign in and retry."
+       }
+      ],
+      "entries": [],
+      "errors": [
+       {
+        "projectId": "app",
+        "projectTitle": "app",
+        "message": "GitHub authentication is unavailable. Sign in and retry."
+       },
+       {
+        "projectId": "tools",
+        "projectTitle": "tools",
+        "message": "GitHub authentication is unavailable. Sign in and retry."
+       }
+      ],
+      "nextCursors": {},
+      "scopes": [
+       {
+        "projectId": "app",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App"
+       },
+       {
+        "projectId": "tools",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "acme/tools"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "method": "list",
+    "input": {
+     "state": "open",
+     "involvement": "assigned"
+    },
+    "answer": {
+     "ok": {
+      "viewers": {},
+      "trackers": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "projectCount": 2,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": false,
+        "detail": "GitHub authentication is unavailable. Sign in and retry."
+       }
+      ],
+      "entries": [],
+      "errors": [
+       {
+        "projectId": "app",
+        "projectTitle": "app",
+        "message": "GitHub authentication is unavailable. Sign in and retry."
+       },
+       {
+        "projectId": "tools",
+        "projectTitle": "tools",
+        "message": "GitHub authentication is unavailable. Sign in and retry."
+       }
+      ],
+      "nextCursors": {},
+      "scopes": [
+       {
+        "projectId": "app",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App"
+       },
+       {
+        "projectId": "tools",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "acme/tools"
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueSearchWithStatus($q:String!$cursor:String$rows:Int!){rateLimit{cost} search(query:$q type:ISSUE first:$rows after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename...on Issue{...IssueRow status{...PlanningStatusFields}assignees(first:20){nodes{login name avatarUrl}}labels(first:20){nodes{name color}}comments{totalCount}}}}}fragment IssueRow on Issue{number title url state stateReason createdAt updatedAt closedAt author{__typename login avatarUrl...on User{name}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueSearchWithStatus",
+      "variables": {
+       "q": "is:issue repo:Acme/App is:open sort:updated-desc",
+       "rows": 50
+      }
+     }
+    },
+    "reply": {
+     "status": 401,
+     "body": {
+      "message": "Bad credentials"
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueSearchWithStatus($q:String!$cursor:String$rows:Int!){rateLimit{cost} search(query:$q type:ISSUE first:$rows after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename...on Issue{...IssueRow status{...PlanningStatusFields}assignees(first:20){nodes{login name avatarUrl}}labels(first:20){nodes{name color}}comments{totalCount}}}}}fragment IssueRow on Issue{number title url state stateReason createdAt updatedAt closedAt author{__typename login avatarUrl...on User{name}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueSearchWithStatus",
+      "variables": {
+       "q": "is:issue repo:acme/tools is:open sort:updated-desc",
+       "rows": 50
+      }
+     }
+    },
+    "reply": {
+     "status": 401,
+     "body": {
+      "message": "Bad credentials"
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueViewer{rateLimit{cost} viewer{login}}",
+      "operationName": "IssueViewer",
+      "variables": {}
+     }
+    },
+    "reply": {
+     "status": 401,
+     "body": {
+      "message": "Bad credentials"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "one repository out of reach",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   },
+   {
+    "id": "tools",
+    "title": "tools",
+    "workspaceRoot": "/work/tools",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/tools",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/acme/tools.git"
+     },
+     "provider": "github",
+     "owner": "acme",
+     "name": "tools",
+     "displayName": "acme/tools"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "list",
+    "input": {
+     "state": "open"
+    },
+    "answer": {
+     "ok": {
+      "viewers": {},
+      "trackers": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "projectCount": 2,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": true,
+        "detail": null
+       }
+      ],
+      "entries": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "acme/tools",
+        "key": "1",
+        "displayKey": "#1",
+        "title": "Issue 1",
+        "url": "https://github.com/Acme/App/issues/1",
+        "author": {
+         "login": "author-one",
+         "name": "Author One",
+         "avatarUrl": "https://example.test/author-one.png"
+        },
+        "state": {
+         "category": "open",
+         "name": "Open"
+        },
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "closedAt": null,
+        "assignees": [
+         {
+          "login": "octo",
+          "name": "Octo",
+          "avatarUrl": "https://example.test/octo.png"
+         }
+        ],
+        "labels": [
+         {
+          "name": "bug",
+          "color": "d73a4a"
+         }
+        ],
+        "commentCount": 3,
+        "projectId": "tools",
+        "projectTitle": "tools"
+       }
+      ],
+      "errors": [
+       {
+        "projectId": "app",
+        "projectTitle": "app",
+        "message": "GitHub could not find the requested issue."
+       }
+      ],
+      "nextCursors": {},
+      "scopes": [
+       {
+        "projectId": "app",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App"
+       },
+       {
+        "projectId": "tools",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "acme/tools"
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueSearchWithStatus($q:String!$cursor:String$rows:Int!){rateLimit{cost} search(query:$q type:ISSUE first:$rows after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename...on Issue{...IssueRow status{...PlanningStatusFields}assignees(first:20){nodes{login name avatarUrl}}labels(first:20){nodes{name color}}comments{totalCount}}}}}fragment IssueRow on Issue{number title url state stateReason createdAt updatedAt closedAt author{__typename login avatarUrl...on User{name}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueSearchWithStatus",
+      "variables": {
+       "q": "is:issue repo:Acme/App is:open sort:updated-desc",
+       "rows": 50
+      }
+     }
+    },
+    "reply": {
+     "status": 404,
+     "body": {
+      "message": "Not Found"
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueSearchWithStatus($q:String!$cursor:String$rows:Int!){rateLimit{cost} search(query:$q type:ISSUE first:$rows after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename...on Issue{...IssueRow status{...PlanningStatusFields}assignees(first:20){nodes{login name avatarUrl}}labels(first:20){nodes{name color}}comments{totalCount}}}}}fragment IssueRow on Issue{number title url state stateReason createdAt updatedAt closedAt author{__typename login avatarUrl...on User{name}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueSearchWithStatus",
+      "variables": {
+       "q": "is:issue repo:acme/tools is:open sort:updated-desc",
+       "rows": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOjE="
+        },
+        "nodes": [
+         {
+          "__typename": "Issue",
+          "number": 1,
+          "title": "Issue 1",
+          "url": "https://github.com/Acme/App/issues/1",
+          "state": "OPEN",
+          "stateReason": null,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:00Z",
+          "closedAt": null,
+          "author": {
+           "__typename": "User",
+           "login": "author-one",
+           "avatarUrl": "https://example.test/author-one.png",
+           "name": "Author One"
+          },
+          "assignees": {
+           "nodes": [
+            {
+             "login": "octo",
+             "name": "Octo",
+             "avatarUrl": "https://example.test/octo.png"
+            }
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug",
+             "color": "d73a4a"
+            },
+            {
+             "name": "  ",
+             "color": "000000"
+            }
+           ]
+          },
+          "comments": {
+           "totalCount": 3
+          },
+          "status": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "statuses refused",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "list",
+    "input": {
+     "state": "open"
+    },
+    "answer": {
+     "ok": {
+      "viewers": {},
+      "trackers": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "projectCount": 1,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": true,
+        "detail": null
+       }
+      ],
+      "entries": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App",
+        "key": "1",
+        "displayKey": "#1",
+        "title": "Issue 1",
+        "url": "https://github.com/Acme/App/issues/1",
+        "author": {
+         "login": "author-one",
+         "name": "Author One",
+         "avatarUrl": "https://example.test/author-one.png"
+        },
+        "state": {
+         "category": "open",
+         "name": "Open"
+        },
+        "createdAt": "2026-01-01T00:00:00Z",
+        "updatedAt": "2026-01-02T00:00:00Z",
+        "closedAt": null,
+        "assignees": [
+         {
+          "login": "octo",
+          "name": "Octo",
+          "avatarUrl": "https://example.test/octo.png"
+         }
+        ],
+        "labels": [
+         {
+          "name": "bug",
+          "color": "d73a4a"
+         }
+        ],
+        "commentCount": 3,
+        "projectId": "app",
+        "projectTitle": "app"
+       }
+      ],
+      "errors": [],
+      "nextCursors": {},
+      "scopes": [
+       {
+        "projectId": "app",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App"
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueSearchWithStatus($q:String!$cursor:String$rows:Int!){rateLimit{cost} search(query:$q type:ISSUE first:$rows after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename...on Issue{...IssueRow status{...PlanningStatusFields}assignees(first:20){nodes{login name avatarUrl}}labels(first:20){nodes{name color}}comments{totalCount}}}}}fragment IssueRow on Issue{number title url state stateReason createdAt updatedAt closedAt author{__typename login avatarUrl...on User{name}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueSearchWithStatus",
+      "variables": {
+       "q": "is:issue repo:Acme/App is:open sort:updated-desc",
+       "rows": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "errors": [
+       {
+        "type": "undefinedField",
+        "path": [
+         "query",
+         "search",
+         "nodes",
+         "status"
+        ],
+        "message": "Field 'status' doesn't exist on type 'Issue'"
+       }
+      ],
+      "data": null
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueSearch($q:String!$cursor:String$rows:Int!){rateLimit{cost} search(query:$q type:ISSUE first:$rows after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename...on Issue{...IssueRow assignees(first:20){nodes{login name avatarUrl}}labels(first:20){nodes{name color}}comments{totalCount}}}}}fragment IssueRow on Issue{number title url state stateReason createdAt updatedAt closedAt author{__typename login avatarUrl...on User{name}}}",
+      "operationName": "IssueSearch",
+      "variables": {
+       "q": "is:issue repo:Acme/App is:open sort:updated-desc",
+       "rows": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": "Y3Vyc29yOjE="
+        },
+        "nodes": [
+         {
+          "__typename": "Issue",
+          "number": 1,
+          "title": "Issue 1",
+          "url": "https://github.com/Acme/App/issues/1",
+          "state": "OPEN",
+          "stateReason": null,
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:00Z",
+          "closedAt": null,
+          "author": {
+           "__typename": "User",
+           "login": "author-one",
+           "avatarUrl": "https://example.test/author-one.png",
+           "name": "Author One"
+          },
+          "assignees": {
+           "nodes": [
+            {
+             "login": "octo",
+             "name": "Octo",
+             "avatarUrl": "https://example.test/octo.png"
+            }
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug",
+             "color": "d73a4a"
+            },
+            {
+             "name": "  ",
+             "color": "000000"
+            }
+           ]
+          },
+          "comments": {
+           "totalCount": 3
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "a rate limit",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "list",
+    "input": {
+     "state": "open"
+    },
+    "answer": {
+     "ok": {
+      "viewers": {},
+      "trackers": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "projectCount": 1,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": true,
+        "detail": null
+       }
+      ],
+      "entries": [],
+      "errors": [
+       {
+        "projectId": "app",
+        "projectTitle": "app",
+        "message": "GitHub API rate limit exceeded."
+       }
+      ],
+      "nextCursors": {},
+      "scopes": [
+       {
+        "projectId": "app",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App"
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueSearchWithStatus($q:String!$cursor:String$rows:Int!){rateLimit{cost} search(query:$q type:ISSUE first:$rows after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename...on Issue{...IssueRow status{...PlanningStatusFields}assignees(first:20){nodes{login name avatarUrl}}labels(first:20){nodes{name color}}comments{totalCount}}}}}fragment IssueRow on Issue{number title url state stateReason createdAt updatedAt closedAt author{__typename login avatarUrl...on User{name}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueSearchWithStatus",
+      "variables": {
+       "q": "is:issue repo:Acme/App is:open sort:updated-desc",
+       "rows": 50
+      }
+     }
+    },
+    "reply": {
+     "status": 403,
+     "headers": {
+      "x-ratelimit-remaining": "0",
+      "x-ratelimit-reset": "1700000600",
+      "x-ratelimit-resource": "graphql"
+     },
+     "body": {
+      "message": "API rate limit exceeded"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "name": "an answer that is no search",
+  "projects": [
+   {
+    "id": "app",
+    "title": "app",
+    "workspaceRoot": "/work/app",
+    "repositoryIdentity": {
+     "canonicalKey": "github.com/acme/app",
+     "locator": {
+      "source": "git-remote",
+      "remoteName": "origin",
+      "remoteUrl": "https://github.com/Acme/App.git"
+     },
+     "provider": "github",
+     "owner": "Acme",
+     "name": "App",
+     "displayName": "Acme/App"
+    },
+    "defaultModelSelection": null,
+    "scripts": [],
+    "createdAt": "2026-01-01T00:00:00.000Z",
+    "updatedAt": "2026-01-01T00:00:00.000Z"
+   }
+  ],
+  "steps": [
+   {
+    "method": "list",
+    "input": {
+     "state": "open"
+    },
+    "answer": {
+     "ok": {
+      "viewers": {},
+      "trackers": [
+       {
+        "tracker": "github",
+        "host": "github.com",
+        "projectCount": 1,
+        "capabilities": {
+         "create": true,
+         "edit": true,
+         "comment": true,
+         "labels": true,
+         "assignees": true,
+         "reactions": true,
+         "templates": true,
+         "linkedPullRequests": true,
+         "events": true,
+         "search": true
+        },
+        "configured": true,
+        "detail": null
+       }
+      ],
+      "entries": [],
+      "errors": [
+       {
+        "projectId": "app",
+        "projectTitle": "app",
+        "message": "GitHub returned an unreadable listIssues response."
+       }
+      ],
+      "nextCursors": {},
+      "scopes": [
+       {
+        "projectId": "app",
+        "tracker": "github",
+        "host": "github.com",
+        "scope": "Acme/App"
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query IssueSearchWithStatus($q:String!$cursor:String$rows:Int!){rateLimit{cost} search(query:$q type:ISSUE first:$rows after:$cursor){pageInfo{hasNextPage endCursor}nodes{__typename...on Issue{...IssueRow status{...PlanningStatusFields}assignees(first:20){nodes{login name avatarUrl}}labels(first:20){nodes{name color}}comments{totalCount}}}}}fragment IssueRow on Issue{number title url state stateReason createdAt updatedAt closedAt author{__typename login avatarUrl...on User{name}}}fragment PlanningStatusFields on PlanningStatus{id name category{key state stateReason}}",
+      "operationName": "IssueSearchWithStatus",
+      "variables": {
+       "q": "is:issue repo:Acme/App is:open sort:updated-desc",
+       "rows": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": null
+      }
+     }
+    }
+   }
+  ]
+ }
+]

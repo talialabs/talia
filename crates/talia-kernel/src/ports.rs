@@ -10,8 +10,10 @@ use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use futures_util::stream::BoxStream;
 use talia_app::ClientSession;
-use talia_contracts::OrchestrationV2CommandMessageDispatch;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
+use talia_contracts::{
+    OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild, Project,
+};
 use talia_model::*;
 use talia_provider::{
     AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, Secret, SessionRuntime, StartTurn,
@@ -161,6 +163,20 @@ pub trait ProjectFolders: Send + Sync {
     /// Whether the project is put away (`archivedAt`): no thread moves into it.
     async fn is_archived(&self, _project_id: &ProjectId) -> Result<bool, Cause> {
         Ok(false)
+    }
+    /// The projects from `cursor` on, oldest first, each with its repository
+    /// looked up, and where the next page starts (`ProjectService.listPage`).
+    async fn page(
+        &self,
+        _cursor: usize,
+        _limit: usize,
+    ) -> Result<(Vec<Project>, Option<usize>), Cause> {
+        Ok((Vec::new(), None))
+    }
+    /// The canonical key (`host/owner/name`) of the repository a folder is a
+    /// clone of. Two environments know the same project by it.
+    async fn repository_key(&self, _folder: &str) -> Option<String> {
+        None
     }
 }
 
@@ -449,6 +465,80 @@ pub trait WorktreeRestore: Send + Sync {
     /// failed before. False when nothing had to be done. The message of an error
     /// is for the user.
     async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
+}
+
+/// Removes worktrees that nobody needs any more (the git part of
+/// `storageCleanup.ts`). Which are due is the caller's to say; whether one can
+/// go without losing anything is checked here, and more strictly than upstream.
+/// Always `wants`: without it no worktree is cleaned up. `talia-vcs`.
+#[async_trait]
+pub trait WorktreeCleanup: Send + Sync {
+    /// Whether the folder is there and cleanup may look at it at all.
+    async fn place(&self, worktree: &str) -> WorktreePlace;
+    /// Removes the worktree or says why it stays. Goes on when dropped.
+    async fn remove(&self, worktree: UnneededWorktree) -> WorktreeRemoval;
+    /// The folders among this server's worktrees that no thread has, not even a
+    /// deleted one. They are only reported.
+    async fn unused(&self) -> Result<Vec<UnusedFolder>, Cause>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WorktreePlace {
+    Missing,
+    /// Why cleanup never removes it, whatever the settings say.
+    OffLimits(String),
+    /// Its real path, the same for every name of the folder.
+    Ours(PathBuf),
+}
+
+/// Asked again right before the removal; an answer is why the worktree stays.
+pub type KeptSince = Arc<dyn Fn() -> BoxFuture<'static, Option<String>> + Send + Sync>;
+
+#[derive(Clone)]
+pub struct UnneededWorktree {
+    pub path: String,
+    /// The project's folder, whose repository the worktree belongs to.
+    pub project_root: String,
+    /// The branch the threads are on. The worktree stays on any other.
+    pub branch: String,
+    /// The threads that may have this worktree. It stays if another one does.
+    pub threads: Vec<ThreadId>,
+    /// Files that git ignores keep it (`any-local-files`).
+    pub keep_ignored_files: bool,
+    /// `None` when it is due whatever its commits are.
+    pub only_if: Option<ShippedRule>,
+    pub kept_since: KeptSince,
+}
+
+/// Which commits make a worktree due that is not due by age.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ShippedRule {
+    /// Its pull request was merged with them.
+    pub merged: bool,
+    /// The default branch has them all.
+    pub unchanged: bool,
+}
+
+/// Reasons are for the user, without a capital or a full stop.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum WorktreeRemoval {
+    Missing,
+    /// `only_if` does not hold, with the reason if it could not be checked.
+    NotShipped(Option<String>),
+    Kept(String),
+    Failed(String),
+    Removed {
+        bytes: Option<u64>,
+        /// Which of `only_if` held.
+        shipped: Option<String>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnusedFolder {
+    pub path: String,
+    pub reason: String,
+    pub bytes: Option<u64>,
 }
 
 /// Makes the worktrees of launched threads and shows clients how far each is
@@ -1014,6 +1104,16 @@ pub struct AgentToolFailure {
     pub message: String,
 }
 
+/// How far the work that followed from a run is (`delegatedWorkResult`).
+#[derive(Clone, Debug, Default)]
+pub struct DelegatedWork {
+    /// The run whose reply answers once all of it has settled, and `None`
+    /// while some is open.
+    pub result: Option<Run>,
+    /// The runs that belong to it.
+    pub runs: Vec<Run>,
+}
+
 /// The tasks an agent hands to others (`delegateTask`, `taskStatus` and
 /// `cancelTask` of `OrchestratorMcpService.ts`). Always `wants`: without it
 /// agents are not offered these tools. `talia-mcp` calls it.
@@ -1024,8 +1124,7 @@ pub struct AgentToolFailure {
 /// any order. A call is dropped when the agent gives up on it.
 #[async_trait]
 pub trait DelegatedTasks: Send + Sync {
-    /// The run whose reply answers for `run` once all the work it led to has
-    /// settled, and `None` while some is open (`delegatedWorkResult`).
+    /// The work `run` led to and the run whose reply answers for it.
     /// `anchor` is set for a wait that named a run: later messages then start
     /// work of their own.
     async fn work_result(
@@ -1033,7 +1132,7 @@ pub trait DelegatedTasks: Send + Sync {
         _thread_id: &ThreadId,
         _run: &Run,
         _anchor: Option<&Run>,
-    ) -> Result<Option<Run>, Cause> {
+    ) -> Result<DelegatedWork, Cause> {
         Err(crate::cause("delegated work cannot be followed here"))
     }
 
@@ -1058,9 +1157,10 @@ pub trait DelegatedTasks: Send + Sync {
 
     /// `orchestrator_capabilities`: the agents and models the thread
     /// `caller` may delegate to, under the modes it holds its own threads to.
+    /// A linked environment has no thread here.
     async fn capabilities(
         &self,
-        caller: &Thread,
+        caller: Option<&Thread>,
         runtime_mode: RuntimeMode,
         interaction_mode: ProviderInteractionMode,
         arguments: serde_json::Map<String, serde_json::Value>,
@@ -1091,7 +1191,7 @@ pub trait DelegatedTasks: Send + Sync {
     /// picked.
     async fn launch_selection(
         &self,
-        caller: &Thread,
+        caller: Option<&Thread>,
         caller_runtime_mode: RuntimeMode,
         requested: ModelSelection,
     ) -> Result<ModelSelection, AgentToolFailure> {
@@ -1101,6 +1201,134 @@ pub trait DelegatedTasks: Send + Sync {
             message: "The operation could not be completed.".to_owned(),
         })
     }
+}
+
+/// A call of one of the server's own tools that is to run in a linked
+/// environment (`PeerForwarding`).
+#[derive(Clone, Debug)]
+pub struct LinkedCall {
+    pub environment_id: String,
+    pub tool: String,
+    /// As the agent gave them, without `environmentId`.
+    pub arguments: serde_json::Map<String, serde_json::Value>,
+    /// The caller's own modes. The environment there allows no more than these,
+    /// and no more than the link.
+    pub runtime_mode: RuntimeMode,
+    pub interaction_mode: ProviderInteractionMode,
+    /// The thread here that calls: an `OrchestrationV2LinkedSender`.
+    pub sender: Option<serde_json::Value>,
+    /// What keeps the `clientRequestId`s of two callers apart there.
+    pub request_namespace: String,
+    /// For who follows a task there. `None` for an agent's call, whose read
+    /// without a position gets the newest page.
+    pub follower: Option<Follower>,
+}
+
+/// See [`LinkedCall::follower`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Follower {
+    /// Ends a wait there when the open questions are others than these.
+    pub question_cursor: Option<String>,
+}
+
+/// Work that a link below full access started here uses none of this
+/// environment's links (`assertNotLinked`): the other side would see this
+/// environment instead of that link, and could not hold the work to it.
+pub fn may_use_links(thread: &Thread) -> Result<(), AgentToolFailure> {
+    let Some(Some(origin)) = &thread.link_origin else {
+        return Ok(());
+    };
+    let is_full = matches!(
+        origin.access,
+        Some(Some(talia_contracts::AuthMcpClientAccess::FullAccess))
+    );
+    if is_full || matches!(origin.adopted, Some(Some(_))) {
+        return Ok(());
+    }
+    Err(AgentToolFailure {
+        code: "capability_denied",
+        message: format!(
+            "This work was started from {} through a linked environment, so it cannot use this environment's links. A link paired with full access is not limited this way.",
+            origin.label
+        ),
+    })
+}
+
+/// A link of this environment to another.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LinkedEnvironment {
+    pub label: String,
+    /// The most that work there may do.
+    pub access: talia_contracts::AuthMcpClientAccess,
+}
+
+/// The other environments of the user that this one is linked to. Always
+/// `wants`: without it agents reach only this one. `talia-peers`.
+#[async_trait]
+pub trait LinkedEnvironments: Send + Sync {
+    /// Runs a tool there. Who may call was checked; what the call may do there
+    /// is checked there.
+    async fn call(&self, call: LinkedCall) -> Result<serde_json::Value, AgentToolFailure>;
+
+    /// The rows of `t3_environment_links`.
+    async fn list(&self) -> Result<Vec<serde_json::Value>, AgentToolFailure>;
+
+    /// The link to an environment, if there is one.
+    async fn find(
+        &self,
+        environment_id: &str,
+    ) -> Result<Option<LinkedEnvironment>, AgentToolFailure>;
+
+    /// Whether a wait there for a run tells of that run's answer. An older
+    /// environment tells of the thread's latest (`runScopedThreadWait`).
+    async fn waits_by_run(&self, environment_id: &str) -> Result<bool, AgentToolFailure>;
+
+    /// Forgets a link. The answer has upstream's fields.
+    async fn unlink(&self, environment_id: &str) -> Result<serde_json::Value, AgentToolFailure>;
+
+    /// `t3_environment_link`: asks the user to link a machine, in a card of the
+    /// calling thread.
+    async fn ask_for_link(
+        &self,
+        caller: &AgentCaller,
+        arguments: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Value, AgentToolFailure>;
+}
+
+/// The tasks agents here gave to threads in linked environments
+/// (`RemoteDelegation`). Always `wants`: without it no task leaves.
+/// `talia-peers`.
+#[async_trait]
+pub trait RemoteTasks: Send + Sync {
+    /// Follows a task that was recorded here until its thread there ends, and
+    /// then completes it here. Goes on after a restart.
+    fn follow(&self, parent: &ThreadId, task: &NodeId);
+
+    /// Stops a thread there that was launched for a task which could not be
+    /// recorded here: nobody would follow it.
+    async fn abandon(&self, parent: &ThreadId, child: &OrchestrationV2RemoteTaskChild);
+
+    /// A message to the thread of a finished task is a new task. Answers what
+    /// the send answered, with the task's id if it made one.
+    async fn follow_up(
+        &self,
+        thread_id: &ThreadId,
+        environment_id: &str,
+        arguments: &serde_json::Map<String, serde_json::Value>,
+        sent: serde_json::Value,
+    ) -> Result<serde_json::Value, AgentToolFailure>;
+
+    /// `task_cancel` of such a task.
+    async fn cancel(
+        &self,
+        caller: &AgentCaller,
+        task: &Subagent,
+        reason: Option<&str>,
+        client_request_id: Option<&str>,
+    ) -> Result<serde_json::Value, AgentToolFailure>;
+
+    /// The status of its run there. `None` if nobody there answers.
+    async fn run_status(&self, caller: &AgentCaller, task: &Subagent) -> Option<String>;
 }
 
 /// Ends the hold when dropped.
@@ -1254,9 +1482,30 @@ pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
 pub trait TerminalActivity: Send + Sync {
     async fn has_active_subprocess(&self, thread_id: &ThreadId) -> bool;
 
+    /// Whether a terminal of any thread is open that was started in one of
+    /// these folders or inside one, wherever its shell is now (`hasTerminal`
+    /// of `storageCleanup.ts`). Real paths and names both count.
+    async fn is_open_in(&self, _folders: &[PathBuf]) -> bool {
+        false
+    }
+
     /// Closes what a settled thread has no further use for
     /// (`TerminalManager.closeOnSettle`); returns once they are closed.
     async fn close_on_settle(&self, _thread_id: &ThreadId) {}
+
+    /// The shells that have a command running, so that what the command starts
+    /// (a dev server) can be told apart from the machine's other processes.
+    fn running_shells(&self) -> Vec<RunningShell> {
+        Vec::new()
+    }
+}
+
+/// The shell of a terminal that is running a command.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunningShell {
+    pub thread_id: ThreadId,
+    pub terminal_id: String,
+    pub pid: u32,
 }
 
 /// Runs the settle script of a project (`ProjectSetupScriptRunner.ts`, trigger
@@ -1654,10 +1903,25 @@ pub trait ServerLaunches: Send + Sync {
 #[derive(Debug, Clone)]
 pub struct AgentLaunch {
     pub input: talia_contracts::OrchestrationV2ThreadLaunchInput,
-    /// The thread whose agent asks.
-    pub sender_thread_id: ThreadId,
+    /// The thread whose agent asks. `None` when a linked environment does.
+    pub sender_thread_id: Option<ThreadId>,
     /// The caller's tool switches, which the new thread starts with.
     pub tool_overrides: Option<serde_json::Value>,
+    pub link: LinkedLaunch,
+}
+
+/// What a launch for a linked environment stores with the thread. The values
+/// are upstream's JSON.
+#[derive(Debug, Clone, Default)]
+pub struct LinkedLaunch {
+    /// The link the thread belongs to (`OrchestrationV2LinkOrigin`). Also set
+    /// for what the agent of such a thread launches.
+    pub origin: Option<serde_json::Value>,
+    /// The thread there that delegated it (`OrchestrationV2DelegatedFrom`).
+    pub delegated_from: Option<serde_json::Value>,
+    /// The thread there that wrote the first message
+    /// (`OrchestrationV2LinkedSender`).
+    pub sender: Option<serde_json::Value>,
 }
 
 /// Why an agent's launch made no thread.

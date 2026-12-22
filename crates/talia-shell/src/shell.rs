@@ -19,7 +19,7 @@ impl Shell {
     }
 
     pub(crate) fn text(&self, key: &str) -> Option<&str> {
-        self.0.get(key).and_then(Value::as_str)
+        text(&self.0, key)
     }
 
     pub fn id(&self) -> &str {
@@ -35,7 +35,7 @@ impl Shell {
     }
 
     pub(crate) fn has(&self, key: &str) -> bool {
-        self.0.get(key).is_some_and(|value| !value.is_null())
+        has(&self.0, key)
     }
 
     pub(crate) fn millis(&self, key: &str) -> Option<i64> {
@@ -46,21 +46,32 @@ impl Shell {
         Lineage::of(self.0.get("lineage"))
     }
 
-    /// `isLiveSubagentShell`: a child that may still need the user or hold its
-    /// parent.
     pub(crate) fn is_live_subagent(&self) -> bool {
-        self.has("activityRunStatus")
-            || matches!(
-                self.text("status"),
-                Some("queued" | "preparing" | "starting" | "running" | "waiting")
-            )
-            || self.has("pendingRuntimeRequest")
-            || self
-                .0
-                .get("pendingBackgroundTasks")
-                .and_then(Value::as_array)
-                .is_some_and(|tasks| !tasks.is_empty())
+        is_live_subagent(&self.0)
     }
+}
+
+fn text<'a>(row: &'a Map<String, Value>, key: &str) -> Option<&'a str> {
+    row.get(key).and_then(Value::as_str)
+}
+
+fn has(row: &Map<String, Value>, key: &str) -> bool {
+    row.get(key).is_some_and(|value| !value.is_null())
+}
+
+/// `isLiveSubagentShell`: a child that may still need the user or hold its
+/// parent.
+pub(crate) fn is_live_subagent(row: &Map<String, Value>) -> bool {
+    has(row, "activityRunStatus")
+        || matches!(
+            text(row, "status"),
+            Some("queued" | "preparing" | "starting" | "running" | "waiting")
+        )
+        || has(row, "pendingRuntimeRequest")
+        || row
+            .get("pendingBackgroundTasks")
+            .and_then(Value::as_array)
+            .is_some_and(|tasks| !tasks.is_empty())
 }
 
 pub(crate) fn millis(text: &str) -> Option<i64> {

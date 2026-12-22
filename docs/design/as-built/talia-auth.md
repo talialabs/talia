@@ -28,7 +28,8 @@ session, "who am I", ticket, socket, coming back with the cookie.
 - `service.rs` is the async side, `http.rs` the routes, `access.rs`
   `subscribeAuthAccess`, `scopes/` the table of methods and the rules by payload.
 - An open socket has a task that waits for its session to be revoked or to
-  expire and reads the row again before it decides.
+  expire and reads the row again before it decides. `LinkSessions::ended` waits the
+  same way for the streams of `/mcp`.
 
 ## Proof
 
@@ -52,13 +53,13 @@ Each of these is refused, never half accepted:
 
 - DPoP: any `dpop` header, also an empty one, is refused as `invalid_proof`, and
   so are tokens and tickets bound to a key. Never fall back to the bearer token.
-- Agent approval codes (`access` in a pairing-token request) fail with
-  `pairing_credential_issuance_failed`: nothing in talia can spend them.
-  Sessions of agents (`mcp-client`) are refused everywhere.
+- Agent approval codes (`access` without `purpose: "peer-link"` in a
+  pairing-token request) fail with `pairing_credential_issuance_failed`:
+  nothing in talia can spend them. Codes for a link work, see below.
 - `/api/auth/connect-devices/approve` always fails with
   `connect_device_approve_failed`: no device can wait without cloud accounts.
   Known devices are listed and can be revoked.
-- MCP OAuth, cloud accounts, development token, desktop mode, managed policy.
+- Cloud accounts, development token, desktop mode, managed policy.
 
 `queued-run.edit` with the text `/logout` and no `attachments` signs the
 provider out if the queued message has none. `authorize` cannot see that;
@@ -85,3 +86,14 @@ fails earlier, when it decodes the request.
   `settings:write`, not only in addition to it.
 - For a payload upstream cannot decode there is no rule (`null` in
   `scopes.json`): it fails. talia must refuse, not use the method's table scope.
+
+## Sessions of links
+
+`links.rs` provides `dyn LinkSessions` for `talia-peers`, which has the sign-in
+itself (`talia-peers.md`). Another environment that links here gets a session with
+the subject `mcp-client`: 30 days, extended in steps of a day while it is used,
+device type `bot`, listed and revocable like any client. Every other way in
+refuses its token (`talia-peers/tests/it/accepting.rs`): it is no session of the
+API, of `/ws` or of a cookie. A code made for a link signs in no browser, is
+not shown among the pairing links, and only links with the access it was made for.
+"Revoke all others" also ends a sign-in that is under way.

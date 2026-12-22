@@ -234,7 +234,7 @@ impl RequestSecret {
         input: Input,
         secrets: Arc<Secrets>,
     ) -> Result<ToolOutput, ToolError> {
-        let grant = &call.caller.grant;
+        let grant = call.caller.agent()?;
         let thread = grant.thread_id.clone();
         let instance = grant.instance_id.as_str();
         let (run_id, node_id) = self.active_run(&secrets, &thread, instance).await?;

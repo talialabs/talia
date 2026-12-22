@@ -1,0 +1,172 @@
+[
+ {
+  "input": {
+   "pid": 100,
+   "startTimeMs": 1767322810000,
+   "signal": "SIGINT"
+  },
+  "readable": true,
+  "kill": "works",
+  "asked": [],
+  "answer": {
+   "pid": 100,
+   "signal": "SIGINT",
+   "signaled": false,
+   "message": {
+    "_tag": "Some",
+    "value": "Refusing to signal the T3 server process."
+   }
+  }
+ },
+ {
+  "input": {
+   "pid": 101,
+   "startTimeMs": 1767322810000,
+   "signal": "SIGINT"
+  },
+  "readable": false,
+  "kill": "works",
+  "asked": [],
+  "answer": {
+   "pid": 101,
+   "signal": "SIGINT",
+   "signaled": false,
+   "message": {
+    "_tag": "Some",
+    "value": "Could not refresh process 101; refusing to signal a stale identity."
+   }
+  }
+ },
+ {
+  "input": {
+   "pid": 7,
+   "startTimeMs": 1767322810000,
+   "signal": "SIGINT"
+  },
+  "readable": true,
+  "kill": "works",
+  "asked": [],
+  "answer": {
+   "pid": 7,
+   "signal": "SIGINT",
+   "signaled": false,
+   "message": {
+    "_tag": "Some",
+    "value": "Process 7 no longer matches the selected process identity."
+   }
+  }
+ },
+ {
+  "input": {
+   "pid": 101,
+   "startTimeMs": 1767322809000,
+   "signal": "SIGKILL"
+  },
+  "readable": true,
+  "kill": "works",
+  "asked": [],
+  "answer": {
+   "pid": 101,
+   "signal": "SIGKILL",
+   "signaled": false,
+   "message": {
+    "_tag": "Some",
+    "value": "Process 101 no longer matches the selected process identity."
+   }
+  }
+ },
+ {
+  "input": {
+   "pid": 101,
+   "startTimeMs": 1767322810000,
+   "signal": "SIGINT"
+  },
+  "readable": true,
+  "kill": "fails",
+  "asked": [
+   [
+    101,
+    "SIGINT"
+   ]
+  ],
+  "answer": {
+   "pid": 101,
+   "signal": "SIGINT",
+   "signaled": false,
+   "message": {
+    "_tag": "Some",
+    "value": "Failed to signal process 101 with SIGINT."
+   }
+  }
+ },
+ {
+  "input": {
+   "pid": 101,
+   "startTimeMs": 1767322810000,
+   "signal": "SIGKILL"
+  },
+  "readable": true,
+  "kill": "fails",
+  "asked": [
+   [
+    101,
+    "SIGKILL"
+   ]
+  ],
+  "answer": {
+   "pid": 101,
+   "signal": "SIGKILL",
+   "signaled": false,
+   "message": {
+    "_tag": "Some",
+    "value": "Failed to signal process 101 with SIGKILL."
+   }
+  }
+ },
+ {
+  "input": {
+   "pid": 101,
+   "startTimeMs": 1767322810000,
+   "signal": "SIGINT"
+  },
+  "readable": true,
+  "kill": "works",
+  "asked": [
+   [
+    101,
+    "SIGINT"
+   ]
+  ],
+  "answer": {
+   "pid": 101,
+   "signal": "SIGINT",
+   "signaled": true,
+   "message": {
+    "_tag": "None"
+   }
+  }
+ },
+ {
+  "input": {
+   "pid": 101,
+   "startTimeMs": 1767322810000,
+   "signal": "SIGKILL"
+  },
+  "readable": true,
+  "kill": "works",
+  "asked": [
+   [
+    101,
+    "SIGKILL"
+   ]
+  ],
+  "answer": {
+   "pid": 101,
+   "signal": "SIGKILL",
+   "signaled": true,
+   "message": {
+    "_tag": "None"
+   }
+  }
+ }
+]

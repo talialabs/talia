@@ -9,6 +9,8 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_claude_cli::Command;
 use talia_contracts::ChatAttachment;
+/// The state of a subagent.
+pub use talia_contracts::OrchestrationV2SubagentStatus as SubagentStatus;
 use talia_model::*;
 use talia_provider::{OpenSession, RuntimePolicy};
 
@@ -17,6 +19,21 @@ use crate::js::Object;
 use crate::model::ToolCall;
 use crate::policy::{Disposition, Policy};
 use crate::runtime::{Runtime, model_option, offers};
+
+/// What a tool call says about a subagent the agent started
+/// (`AcpAdapterSubagentUpdate`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SubagentReport {
+    /// The agent's id for the task.
+    pub task: String,
+    pub prompt: String,
+    pub title: Option<String>,
+    pub model: Option<String>,
+    pub status: SubagentStatus,
+    /// The subagent's own session, if it has one.
+    pub session: Option<String>,
+    pub result: Option<String>,
+}
 
 /// How the agent is started.
 #[derive(Debug, Clone)]
@@ -121,6 +138,16 @@ pub trait Flavor: Send + Sync {
     fn accepts_http_mcp(&self) -> bool {
         false
     }
+    /// Why the session `native` must not be reopened for work in `cwd`.
+    async fn reopen_refusal(&self, _native: &str, _cwd: &str) -> Option<AcpError> {
+        None
+    }
+    /// Whether the agent takes up cut-off work by itself when its session is
+    /// reopened, so that a turn that continues it cancels that first
+    /// (`cancelResumedSessionBeforeRestartContinuation`).
+    fn cancels_resumed_work(&self) -> bool {
+        false
+    }
     /// The `_meta` of a request that opens a session.
     fn session_meta(&self, _initialized: &Value) -> Option<Value> {
         None
@@ -208,6 +235,18 @@ pub trait Flavor: Send + Sync {
     }
     fn normalize_call(&self, call: ToolCall) -> ToolCall {
         call
+    }
+    /// What a call says about a subagent; such a call is shown as the subagent
+    /// and not as a tool call (`extractSubagentUpdate`). A subagent is no
+    /// longer shown as working once the turn that started it ends
+    /// (`subagentsIdleOnTurnCompletion`).
+    fn subagent(&self, _call: &ToolCall) -> Option<SubagentReport> {
+        None
+    }
+    /// Whether every reply ends with `usage_update`
+    /// (`replyEndsWithUsageUpdate`).
+    fn reply_ends_with_usage(&self) -> bool {
+        false
     }
 
     /// The prompt for a message with files, or `None` for the general one.

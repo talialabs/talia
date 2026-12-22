@@ -1,5 +1,6 @@
 //! A session for whoever knows a secret, in place of `talia-auth`. Only a
-//! server started with [`crate::options::TEST_SESSION`] has it.
+//! server started with [`crate::options::TEST_SESSION`] has it. No other machine
+//! can link to such a server.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -11,13 +12,16 @@ use axum::response::{IntoResponse, Response};
 use serde_json::Value;
 use subtle::ConstantTimeEq;
 use talia_app::{ClientSession, Feature, Registry, RpcError};
-use talia_auth::{Connection, SessionCheck, TicketUse};
-use talia_contracts::AuthEnvironmentScope as Scope;
+use talia_auth::{
+    CodeRefused, Connection, LinkCode, LinkRefused, LinkSession, LinkSessions, LinkedCaller,
+    SessionCheck, TicketUse,
+};
+use talia_contracts::{AuthEnvironmentScope as Scope, AuthMcpClientAccess as Access};
 use tokio_util::sync::CancellationToken;
 
 pub struct TestSession(pub String);
 
-/// The name of `talia-auth`'s feature, which provides the same service.
+/// The name of `talia-auth`'s feature, which provides the same services.
 const SIGN_IN: &str = "auth";
 
 impl TestSession {
@@ -36,6 +40,7 @@ impl Feature for TestSession {
 
     fn register(&self, app: &mut Registry) {
         app.provides::<dyn SessionCheck>(Arc::new(Check(self.0.clone())));
+        app.provides::<dyn LinkSessions>(Arc::new(NoLinks));
     }
 }
 
@@ -108,5 +113,61 @@ impl SessionCheck for Check {
 
     async fn connected(&self, _: &ClientSession) -> Connection {
         Connection::new(CancellationToken::new(), ())
+    }
+}
+
+/// Without sign-in there are no sessions for links.
+struct NoLinks;
+
+#[async_trait]
+impl LinkSessions for NoLinks {
+    async fn authenticate(&self, _: &Parts) -> Result<LinkedCaller, LinkRefused> {
+        Err(LinkRefused::Credential)
+    }
+
+    async fn ended(&self, _: &str) {}
+
+    fn revocations(&self) -> u64 {
+        0
+    }
+
+    async fn spend_code(&self, _: &str, _: Access) -> Result<(), CodeRefused> {
+        Err(CodeRefused::Unknown)
+    }
+
+    async fn issue(
+        &self,
+        _: &Parts,
+        _: &str,
+        _: Access,
+        _: u64,
+    ) -> Result<LinkSession, LinkRefused> {
+        Err(LinkRefused::Credential)
+    }
+
+    async fn revoke(&self, _: &str) -> Result<(), LinkRefused> {
+        Ok(())
+    }
+
+    async fn link_code(
+        &self,
+        _: &LinkedCaller,
+        _: Access,
+        _: &str,
+    ) -> Result<LinkCode, LinkRefused> {
+        Err(LinkRefused::Credential)
+    }
+
+    async fn client_code(
+        &self,
+        _: &LinkedCaller,
+        _: &[Scope],
+        _: &str,
+    ) -> Result<Option<LinkCode>, LinkRefused> {
+        Err(LinkRefused::Credential)
+    }
+
+    async fn client_label(&self, _: &str) -> String {
+        String::new()
     }
 }

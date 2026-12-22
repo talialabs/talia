@@ -12,6 +12,10 @@ homepage.workspace = true
 name = "it"
 path = "tests/it/main.rs"
 
+[features]
+# A scripted agent and a session with it, for the tests here and above.
+testing = ["talia-kernel/testing"]
+
 [dependencies]
 async-trait.workspace = true
 base64.workspace = true
@@ -28,6 +32,7 @@ talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
+talia-rules = { path = "../talia-rules" }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util.workspace = true
@@ -35,6 +40,7 @@ tracing.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+talia-acp = { path = ".", features = ["testing"] }
 tempfile.workspace = true
 
 [lints]

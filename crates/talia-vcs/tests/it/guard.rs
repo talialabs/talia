@@ -4,7 +4,7 @@
 use anyhow::Result;
 use serde_json::{Value, json};
 
-use crate::fixture::Server;
+use crate::fixture::{Server, add_thread};
 
 async fn server() -> Result<Server> {
     let server = Server::new(json!({})).await?;
@@ -80,10 +80,15 @@ async fn a_worktree_that_another_server_uses_is_not_removed() -> Result<()> {
         server.call("vcs.removeWorktree", payload).await
     };
     let refused = remove("shared").await;
+    // The app shows the message, and only the start of a long one.
     assert_eq!(
-        refused["cause"][0]["error"]["detail"],
-        "The worktree is also used by the server that this data was imported from. Remove it \
-         there."
+        refused["cause"][0]["error"],
+        json!({
+            "_tag": "EnvironmentAuthorizationError",
+            "message": "The worktree is also used by the server that this data was imported \
+                        from. Remove it there.",
+            "requiredScope": "source-control:write",
+        })
     );
     let there = |name: &str| std::path::Path::new(&server.root).join(name).exists();
     assert!(there("shared"));
@@ -105,15 +110,16 @@ async fn with_worktree() -> Result<Server> {
 
 /// What the app asks for after "Delete the worktree too?": it always forces.
 /// The refusal, or nothing.
-async fn removed(server: &Server, path: &str) -> Option<String> {
+pub async fn removed(server: &Server, path: &str) -> Option<String> {
     let payload = json!({
         "cwd": format!("{}/repo", server.root),
         "path": format!("{}/{path}", server.root),
         "force": true,
     });
     let exit = server.call("vcs.removeWorktree", payload).await;
-    let detail = &exit["cause"][0]["error"]["detail"];
-    (exit["_tag"] != "Success").then(|| detail.as_str().unwrap_or("no detail").to_owned())
+    let error = &exit["cause"][0]["error"];
+    let said = error["message"].as_str().or(error["detail"].as_str());
+    (exit["_tag"] != "Success").then(|| said.unwrap_or("no reason").to_owned())
 }
 
 fn there(server: &Server, name: &str) -> bool {
@@ -200,10 +206,40 @@ async fn a_worktree_in_which_a_program_runs_is_not_removed() -> Result<()> {
     program.kill()?;
     program.wait()?;
     let refused = refused.unwrap_or_default();
-    let expected = format!("`sleep` (process {}) still runs in it", program.id());
+    let expected = format!(
+        "`sleep` (process {}) still runs in the worktree",
+        program.id()
+    );
     assert!(refused.contains(&expected), "{refused}");
     assert!(there(&server, "wt/a"));
     assert_eq!(removed(&server, "wt").await, None);
+    Ok(())
+}
+
+/// A stopped agent takes its time to end. A thread that came meanwhile counts.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn a_thread_that_comes_while_a_program_ends_keeps_it() -> Result<()> {
+    let server = with_worktree().await?;
+    let worktree = format!("{}/wt", server.root);
+    let mut program = std::process::Command::new("sleep")
+        .arg("600")
+        .current_dir(&worktree)
+        .spawn()?;
+    let store = server.store.clone();
+    let meanwhile = Box::pin(async move {
+        let thread = add_thread(&store, "Late", "project", Some(&worktree), "running");
+        thread.await.expect("a thread");
+        program.kill().expect("killed");
+        program.wait().expect("ended");
+    });
+    *server.meanwhile.lock().expect("lock") = Some(meanwhile);
+    let refused = removed(&server, "wt").await;
+    assert_eq!(
+        refused.as_deref(),
+        Some("The worktree is still used by a thread.")
+    );
+    assert!(there(&server, "wt/a"));
     Ok(())
 }
 

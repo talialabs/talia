@@ -11,6 +11,7 @@ use talia_store::Store;
 use crate::changes::Changes;
 use crate::check::SessionCheck;
 use crate::core::{Core, Descriptor};
+use crate::links::LinkSessions;
 use crate::request::{CookieNames, is_remote_reachable};
 use crate::service::{Auth, Service, StartupPairing};
 use crate::token::Signer;
@@ -52,6 +53,7 @@ impl Feature for AuthFeature {
         });
         app.provides::<dyn SessionCheck>(service.clone());
         app.provides::<dyn StartupPairing>(service.clone());
+        app.provides::<dyn LinkSessions>(service.clone());
         http::register(app, &service);
         access::register(app, &service);
         let part = Arc::clone(&service) as Arc<dyn ConfigPart>;
@@ -121,5 +123,6 @@ fn open(env: Env, random: Arc<dyn Random>, options: &ServerOptions) -> Result<Co
         cookies,
         descriptor,
         changes: Changes::default(),
+        revocations: Default::default(),
     })
 }

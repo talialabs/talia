@@ -15,7 +15,7 @@ use super::access::{Services, id_argument, unavailable};
 use super::output;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq)]
 pub(super) enum Worktree {
     Handoff,
     Status,
@@ -54,11 +54,11 @@ impl Tool for WorktreeTool {
             .get()
             .ok_or_else(|| unavailable("no worktrees"))?;
         let caller = &call.caller;
-        let own = &caller.grant.thread_id;
         let may = caller.may(McpCapability::Worktree);
         let no_capability = "This MCP credential does not grant worktree capabilities.";
         match self.tool {
             Worktree::Handoff => {
+                let own = &caller.agent()?.thread_id;
                 let calling = self.services.writing_caller(caller, None).await?;
                 if !may {
                     return Err(refused(denied(no_capability)));
@@ -70,9 +70,9 @@ impl Tool for WorktreeTool {
                 let flag = |key: &str| call.arguments.get(key).and_then(Value::as_bool);
                 let id = self.services.new_id();
                 let part = |kind: &str, operation: &str| {
-                    ids::join(kind, &[caller.grant.credential_id.as_str(), operation, &id])
+                    ids::join(kind, &[caller.namespace(), operation, &id])
                 };
-                let active = calling.shell.get("activeRunId").and_then(Value::as_str);
+                let active = calling.own("activeRunId");
                 let active = active.and_then(|run| RunId::try_from(run.to_owned()).ok());
                 let handoff = WorktreeHandoff {
                     thread_id: own.clone(),
@@ -89,6 +89,7 @@ impl Tool for WorktreeTool {
                 Ok(output("t3_worktree_handoff", &result))
             }
             Worktree::Status => {
+                let own = &caller.agent()?.thread_id;
                 if !may {
                     return Err(refused(denied(no_capability)));
                 }
@@ -100,7 +101,6 @@ impl Tool for WorktreeTool {
                     let message = "This credential cannot inspect worktrees.";
                     return Err(ToolError::orchestrator("capability_denied", message));
                 }
-                self.services.only_here(&call.arguments).await?;
                 let named = id_argument(&call.arguments, "threadId");
                 let (_, thread) = self.services.thread(caller, named).await?;
                 let mut query = call.arguments.clone();

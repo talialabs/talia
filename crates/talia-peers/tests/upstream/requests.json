@@ -1,0 +1,1556 @@
+[
+ {
+  "step": "register",
+  "path": "/oauth/mcp/register",
+  "json": {
+   "client_name": "T3 Code · left",
+   "software_id": "t3code-peer-link",
+   "redirect_uris": [
+    "http://127.0.0.1/t3code-peer-link"
+   ]
+  },
+  "keep": {
+   "client": "\"client_id\":\"([^\"]+)\""
+  }
+ },
+ {
+  "step": "register without a name",
+  "path": "/oauth/mcp/register",
+  "json": {
+   "software_id": "t3code-peer-link",
+   "redirect_uris": [
+    "http://127.0.0.1/t3code-peer-link"
+   ]
+  }
+ },
+ {
+  "step": "register with a long name of spaces and letters",
+  "path": "/oauth/mcp/register",
+  "json": {
+   "client_name": "  ääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääääää",
+   "software_id": "t3code-peer-link",
+   "redirect_uris": [
+    "http://127.0.0.1/t3code-peer-link"
+   ]
+  }
+ },
+ {
+  "step": "register no address",
+  "path": "/oauth/mcp/register",
+  "json": {
+   "client_name": "T3 Code · left",
+   "software_id": "t3code-peer-link",
+   "redirect_uris": []
+  }
+ },
+ {
+  "step": "register without the addresses",
+  "path": "/oauth/mcp/register",
+  "json": {
+   "software_id": "t3code-peer-link"
+  }
+ },
+ {
+  "step": "register too many addresses",
+  "path": "/oauth/mcp/register",
+  "json": {
+   "client_name": "T3 Code · left",
+   "software_id": "t3code-peer-link",
+   "redirect_uris": [
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link",
+    "http://127.0.0.1/t3code-peer-link"
+   ]
+  }
+ },
+ {
+  "step": "register http elsewhere",
+  "path": "/oauth/mcp/register",
+  "json": {
+   "client_name": "T3 Code · left",
+   "software_id": "t3code-peer-link",
+   "redirect_uris": [
+    "http://example.com/cb"
+   ]
+  }
+ },
+ {
+  "step": "register an address with a fragment",
+  "path": "/oauth/mcp/register",
+  "json": {
+   "client_name": "T3 Code · left",
+   "software_id": "t3code-peer-link",
+   "redirect_uris": [
+    "http://127.0.0.1/t3code-peer-link#x"
+   ]
+  }
+ },
+ {
+  "step": "register an address with a user",
+  "path": "/oauth/mcp/register",
+  "json": {
+   "client_name": "T3 Code · left",
+   "software_id": "t3code-peer-link",
+   "redirect_uris": [
+    "http://a:b@127.0.0.1/cb"
+   ]
+  }
+ },
+ {
+  "step": "register another scheme",
+  "path": "/oauth/mcp/register",
+  "json": {
+   "client_name": "T3 Code · left",
+   "software_id": "t3code-peer-link",
+   "redirect_uris": [
+    "javascript:alert(1)"
+   ]
+  }
+ },
+ {
+  "step": "register https and [::1]",
+  "path": "/oauth/mcp/register",
+  "json": {
+   "client_name": "T3 Code · left",
+   "software_id": "t3code-peer-link",
+   "redirect_uris": [
+    "https://example.com/cb",
+    "http://[::1]:99/cb"
+   ]
+  }
+ },
+ {
+  "step": "register no JSON",
+  "path": "/oauth/mcp/register",
+  "text": "{",
+  "headers": {
+   "content-type": "application/json"
+  }
+ },
+ {
+  "step": "register a list",
+  "path": "/oauth/mcp/register",
+  "text": "[]",
+  "headers": {
+   "content-type": "application/json"
+  }
+ },
+ {
+  "step": "register from a page",
+  "path": "/oauth/mcp/register",
+  "json": {
+   "client_name": "T3 Code · left",
+   "software_id": "t3code-peer-link",
+   "redirect_uris": [
+    "http://127.0.0.1/t3code-peer-link"
+   ]
+  },
+  "headers": {
+   "origin": "https://example.com"
+  }
+ },
+ {
+  "code": "full",
+  "of": {
+   "access": "full-access",
+   "purpose": "peer-link"
+  }
+ },
+ {
+  "step": "decide with an unknown client",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "x",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "ABCDEFGH2345"
+   }
+  }
+ },
+ {
+  "step": "decide with a changed client",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}A",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "ABCDEFGH2345"
+   }
+  }
+ },
+ {
+  "step": "decide without a client",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "ABCDEFGH2345"
+   }
+  }
+ },
+ {
+  "step": "decide with an address that is not registered",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/other",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{full}}"
+   }
+  }
+ },
+ {
+  "step": "decide with another port",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1:81/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "deny"
+   }
+  }
+ },
+ {
+  "step": "decide with localhost for 127.0.0.1",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://localhost/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{full}}"
+   }
+  }
+ },
+ {
+  "step": "decide with another response type",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "token",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{full}}"
+   }
+  }
+ },
+ {
+  "step": "decide with a plain challenge",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "plain",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{full}}"
+   }
+  }
+ },
+ {
+  "step": "decide with a short challenge",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "abc",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{full}}"
+   }
+  }
+ },
+ {
+  "step": "decide without a challenge",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{full}}"
+   }
+  }
+ },
+ {
+  "step": "decide for a server elsewhere",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "http://example.com/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{full}}"
+   }
+  }
+ },
+ {
+  "step": "decide for the bare origin",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{full}}"
+   }
+  }
+ },
+ {
+  "step": "decide with a null state",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": null,
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "deny"
+   }
+  }
+ },
+ {
+  "step": "decide deny",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "deny"
+   }
+  }
+ },
+ {
+  "step": "decide an unknown decision",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "yes"
+   }
+  }
+ },
+ {
+  "step": "decide an unknown access",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "owner",
+    "code": "{{full}}"
+   }
+  }
+ },
+ {
+  "step": "decide an empty code",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "  "
+   }
+  }
+ },
+ {
+  "step": "decide an unknown code",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "ABCDEFGH2345"
+   }
+  }
+ },
+ {
+  "step": "decide with an approval code",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "FULL-ABCDEFGH2345"
+   }
+  }
+ },
+ {
+  "step": "decide with a click and no session",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "browser-session",
+    "access": "full-access",
+    "csrfToken": "x"
+   }
+  }
+ },
+ {
+  "step": "decide as text",
+  "path": "/oauth/mcp/decision",
+  "text": "{}",
+  "headers": {
+   "content-type": "text/plain"
+  }
+ },
+ {
+  "step": "decide an array",
+  "path": "/oauth/mcp/decision",
+  "text": "[]",
+  "headers": {
+   "content-type": "application/json"
+  }
+ },
+ {
+  "step": "decide with a code of another access",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "auto",
+    "code": "{{full}}"
+   }
+  }
+ },
+ {
+  "step": "decide",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{full}}"
+   }
+  },
+  "keep": {
+   "grant": "code=([\\w-]+)"
+  }
+ },
+ {
+  "step": "decide again with that code",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{full}}"
+   }
+  }
+ },
+ {
+  "step": "exchange as JSON",
+  "path": "/oauth/mcp/token",
+  "json": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "client_id": "{{client}}",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+   "resource": "{{origin}}/mcp"
+  }
+ },
+ {
+  "step": "exchange nothing",
+  "path": "/oauth/mcp/token",
+  "form": {}
+ },
+ {
+  "step": "exchange another kind",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "refresh_token",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "client_id": "{{client}}",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+   "resource": "{{origin}}/mcp"
+  }
+ },
+ {
+  "step": "exchange an unknown grant",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "x",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "client_id": "{{client}}",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+   "resource": "{{origin}}/mcp"
+  }
+ },
+ {
+  "step": "exchange a field given twice",
+  "path": "/oauth/mcp/token",
+  "text": "grant_type=authorization_code&grant_type=authorization_code",
+  "headers": {
+   "content-type": "application/x-www-form-urlencoded"
+  }
+ },
+ {
+  "step": "exchange with the wrong proof",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "client_id": "{{client}}",
+   "code_verifier": "wwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww",
+   "resource": "{{origin}}/mcp"
+  }
+ },
+ {
+  "step": "exchange after the wrong proof",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "client_id": "{{client}}",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+   "resource": "{{origin}}/mcp"
+  }
+ },
+ {
+  "code": "another client code",
+  "of": {
+   "access": "full-access",
+   "purpose": "peer-link"
+  }
+ },
+ {
+  "step": "decide for another client",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{another client code}}"
+   }
+  },
+  "keep": {
+   "grant": "code=([\\w-]+)"
+  }
+ },
+ {
+  "step": "exchange with another client",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "client_id": "x",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+   "resource": "{{origin}}/mcp"
+  }
+ },
+ {
+  "step": "exchange after another client",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "client_id": "{{client}}",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+   "resource": "{{origin}}/mcp"
+  }
+ },
+ {
+  "code": "another address code",
+  "of": {
+   "access": "full-access",
+   "purpose": "peer-link"
+  }
+ },
+ {
+  "step": "decide for another address",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{another address code}}"
+   }
+  },
+  "keep": {
+   "grant": "code=([\\w-]+)"
+  }
+ },
+ {
+  "step": "exchange with another address",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/other",
+   "client_id": "{{client}}",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+   "resource": "{{origin}}/mcp"
+  }
+ },
+ {
+  "step": "exchange after another address",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "client_id": "{{client}}",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+   "resource": "{{origin}}/mcp"
+  }
+ },
+ {
+  "code": "another server code",
+  "of": {
+   "access": "full-access",
+   "purpose": "peer-link"
+  }
+ },
+ {
+  "step": "decide for another server",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{another server code}}"
+   }
+  },
+  "keep": {
+   "grant": "code=([\\w-]+)"
+  }
+ },
+ {
+  "step": "exchange with another server",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "client_id": "{{client}}",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+   "resource": "http://example.com/mcp"
+  }
+ },
+ {
+  "step": "exchange after another server",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "client_id": "{{client}}",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+   "resource": "{{origin}}/mcp"
+  }
+ },
+ {
+  "code": "no address code",
+  "of": {
+   "access": "full-access",
+   "purpose": "peer-link"
+  }
+ },
+ {
+  "step": "decide for no address",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{no address code}}"
+   }
+  },
+  "keep": {
+   "grant": "code=([\\w-]+)"
+  }
+ },
+ {
+  "step": "exchange with no address",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "client_id": "{{client}}",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+   "resource": "{{origin}}/mcp"
+  }
+ },
+ {
+  "step": "exchange after no address",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "client_id": "{{client}}",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+   "resource": "{{origin}}/mcp"
+  }
+ },
+ {
+  "code": "no client code",
+  "of": {
+   "access": "full-access",
+   "purpose": "peer-link"
+  }
+ },
+ {
+  "step": "decide for no client",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{no client code}}"
+   }
+  },
+  "keep": {
+   "grant": "code=([\\w-]+)"
+  }
+ },
+ {
+  "step": "exchange with no client",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+   "resource": "{{origin}}/mcp"
+  }
+ },
+ {
+  "step": "exchange after no client",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "client_id": "{{client}}",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+   "resource": "{{origin}}/mcp"
+  }
+ },
+ {
+  "code": "no proof code",
+  "of": {
+   "access": "full-access",
+   "purpose": "peer-link"
+  }
+ },
+ {
+  "step": "decide for no proof",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{no proof code}}"
+   }
+  },
+  "keep": {
+   "grant": "code=([\\w-]+)"
+  }
+ },
+ {
+  "step": "exchange with no proof",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "client_id": "{{client}}",
+   "resource": "{{origin}}/mcp"
+  }
+ },
+ {
+  "step": "exchange after no proof",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "client_id": "{{client}}",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+   "resource": "{{origin}}/mcp"
+  }
+ },
+ {
+  "code": "no resource code",
+  "of": {
+   "access": "full-access",
+   "purpose": "peer-link"
+  }
+ },
+ {
+  "step": "decide for no resource",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{no resource code}}"
+   }
+  },
+  "keep": {
+   "grant": "code=([\\w-]+)"
+  }
+ },
+ {
+  "step": "exchange with no resource",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "client_id": "{{client}}",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv"
+  }
+ },
+ {
+  "code": "the link code",
+  "of": {
+   "access": "full-access",
+   "purpose": "peer-link"
+  }
+ },
+ {
+  "step": "decide for the link",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{the link code}}"
+   }
+  },
+  "keep": {
+   "grant": "code=([\\w-]+)"
+  }
+ },
+ {
+  "step": "exchange",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "client_id": "{{client}}",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+   "resource": "{{origin}}/mcp"
+  },
+  "keep": {
+   "token": "\"access_token\":\"([^\"]+)\""
+  }
+ },
+ {
+  "step": "exchange once more",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "client_id": "{{client}}",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+   "resource": "{{origin}}/mcp"
+  }
+ },
+ {
+  "code": "reading code",
+  "of": {
+   "access": "read-only",
+   "purpose": "peer-link"
+  }
+ },
+ {
+  "step": "decide for reading",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "read-only",
+    "code": "{{reading code}}"
+   }
+  },
+  "keep": {
+   "grant": "code=([\\w-]+)"
+  }
+ },
+ {
+  "step": "exchange for reading",
+  "path": "/oauth/mcp/token",
+  "form": {
+   "grant_type": "authorization_code",
+   "code": "{{grant}}",
+   "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+   "client_id": "{{client}}",
+   "code_verifier": "vvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvvv",
+   "resource": "{{origin}}/mcp"
+  },
+  "keep": {
+   "reader": "\"access_token\":\"([^\"]+)\""
+  }
+ },
+ {
+  "step": "the token: session",
+  "path": "/api/auth/session",
+  "method": "GET",
+  "headers": {
+   "authorization": "Bearer {{token}}"
+  },
+  "keep": {
+   "cookie": "\"sessionCookieName\":\"([^\"]+)\""
+  }
+ },
+ {
+  "step": "the token: a pairing code",
+  "path": "/api/auth/pairing-token",
+  "json": {},
+  "headers": {
+   "authorization": "Bearer {{token}}"
+  }
+ },
+ {
+  "step": "the token: a ticket",
+  "path": "/api/auth/websocket-ticket/rpc",
+  "json": {},
+  "headers": {
+   "authorization": "Bearer {{token}}"
+  }
+ },
+ {
+  "step": "the token: the clients",
+  "path": "/api/auth/clients",
+  "method": "GET",
+  "headers": {
+   "authorization": "Bearer {{token}}"
+  }
+ },
+ {
+  "step": "the token: ending the others",
+  "path": "/api/auth/clients/revoke-others",
+  "json": {},
+  "headers": {
+   "authorization": "Bearer {{token}}"
+  }
+ },
+ {
+  "step": "the token as a cookie",
+  "path": "/api/auth/session",
+  "method": "GET",
+  "headers": {
+   "cookie": "{{cookie}}={{token}}"
+  }
+ },
+ {
+  "step": "the token as a code",
+  "path": "/api/auth/browser-session",
+  "json": {
+   "credential": "{{token}}"
+  }
+ },
+ {
+  "step": "a client's code",
+  "path": "/api/peer-link/client-pairing",
+  "json": {
+   "scopes": [
+    "orchestration:read",
+    "orchestration:operate"
+   ],
+   "clientLabel": "Phone"
+  },
+  "headers": {
+   "authorization": "Bearer {{token}}"
+  }
+ },
+ {
+  "step": "a client's code without a token",
+  "path": "/api/peer-link/client-pairing",
+  "json": {
+   "scopes": [
+    "orchestration:read",
+    "orchestration:operate"
+   ],
+   "clientLabel": "Phone"
+  }
+ },
+ {
+  "step": "a client's code with half a token",
+  "path": "/api/peer-link/client-pairing",
+  "json": {
+   "scopes": [
+    "orchestration:read",
+    "orchestration:operate"
+   ],
+   "clientLabel": "Phone"
+  },
+  "headers": {
+   "authorization": "Bearer x"
+  }
+ },
+ {
+  "step": "a client's code from a page",
+  "path": "/api/peer-link/client-pairing",
+  "json": {
+   "scopes": [
+    "orchestration:read",
+    "orchestration:operate"
+   ],
+   "clientLabel": "Phone"
+  },
+  "headers": {
+   "authorization": "Bearer {{token}}",
+   "origin": "{{origin}}"
+  }
+ },
+ {
+  "step": "a client's code of a link that reads",
+  "path": "/api/peer-link/client-pairing",
+  "json": {
+   "scopes": [
+    "orchestration:read",
+    "orchestration:operate"
+   ],
+   "clientLabel": "Phone"
+  },
+  "headers": {
+   "authorization": "Bearer {{reader}}"
+  }
+ },
+ {
+  "step": "a client's code with every scope",
+  "path": "/api/peer-link/client-pairing",
+  "json": {
+   "scopes": [
+    "orchestration:read",
+    "orchestration:operate",
+    "terminal:operate",
+    "access:read",
+    "access:write",
+    "relay:read"
+   ],
+   "clientLabel": "Phone"
+  },
+  "headers": {
+   "authorization": "Bearer {{token}}"
+  },
+  "keep": {
+   "wide": "\"credential\":\"([^\"]+)\""
+  }
+ },
+ {
+  "step": "what that code gives",
+  "path": "/api/auth/browser-session",
+  "json": {
+   "credential": "{{wide}}"
+  }
+ },
+ {
+  "step": "a client's code without scopes",
+  "path": "/api/peer-link/client-pairing",
+  "json": {
+   "scopes": [],
+   "clientLabel": "Phone"
+  },
+  "headers": {
+   "authorization": "Bearer {{token}}"
+  }
+ },
+ {
+  "step": "a client's code with an unknown scope",
+  "path": "/api/peer-link/client-pairing",
+  "json": {
+   "scopes": [
+    "root"
+   ],
+   "clientLabel": "Phone"
+  },
+  "headers": {
+   "authorization": "Bearer {{token}}"
+  }
+ },
+ {
+  "step": "a client's code without a name",
+  "path": "/api/peer-link/client-pairing",
+  "json": {
+   "scopes": [],
+   "clientLabel": " "
+  },
+  "headers": {
+   "authorization": "Bearer {{token}}"
+  }
+ },
+ {
+  "step": "a client's code, no object",
+  "path": "/api/peer-link/client-pairing",
+  "text": "[]",
+  "headers": {
+   "authorization": "Bearer {{token}}",
+   "content-type": "application/json"
+  }
+ },
+ {
+  "step": "a code for a third one",
+  "path": "/api/peer-link/client-pairing",
+  "json": {
+   "scopes": [
+    "orchestration:read",
+    "orchestration:operate"
+   ],
+   "clientLabel": "Phone",
+   "link": {
+    "access": "auto"
+   }
+  },
+  "headers": {
+   "authorization": "Bearer {{token}}"
+  },
+  "keep": {
+   "third": "\"credential\":\"([^\"]+)\""
+  }
+ },
+ {
+  "step": "which signs in no browser",
+  "path": "/api/auth/browser-session",
+  "json": {
+   "credential": "{{third}}"
+  }
+ },
+ {
+  "step": "nor a link with more",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "full-access",
+    "code": "{{third}}"
+   }
+  }
+ },
+ {
+  "step": "but the link it is for",
+  "path": "/oauth/mcp/decision",
+  "json": {
+   "authorization": {
+    "response_type": "code",
+    "client_id": "{{client}}",
+    "redirect_uri": "http://127.0.0.1/t3code-peer-link",
+    "code_challenge": "7w_YNF9DSfIdPf_pRjSq646_kPr-2-o9NAl16JGghdM",
+    "code_challenge_method": "S256",
+    "state": "s",
+    "resource": "{{origin}}/mcp"
+   },
+   "decision": {
+    "_tag": "pairing-code",
+    "access": "auto",
+    "code": "{{third}}"
+   }
+  }
+ },
+ {
+  "step": "a thread without a token",
+  "method": "GET",
+  "path": "/api/links/thread/stream?thread=x"
+ },
+ {
+  "step": "a thread from a page",
+  "method": "GET",
+  "path": "/api/links/thread/stream?thread=x",
+  "headers": {
+   "authorization": "Bearer {{reader}}",
+   "origin": "{{origin}}"
+  }
+ },
+ {
+  "step": "no thread",
+  "method": "GET",
+  "path": "/api/links/thread/stream",
+  "headers": {
+   "authorization": "Bearer {{reader}}"
+  }
+ },
+ {
+  "step": "an unknown thread",
+  "method": "GET",
+  "path": "/api/links/thread/stream?thread=x",
+  "headers": {
+   "authorization": "Bearer {{reader}}"
+  }
+ },
+ {
+  "step": "an unknown thread's history",
+  "method": "GET",
+  "path": "/api/links/thread/history?thread=x",
+  "headers": {
+   "authorization": "Bearer {{reader}}"
+  }
+ },
+ {
+  "step": "an unknown thread's item",
+  "method": "GET",
+  "path": "/api/links/thread/item?thread=x",
+  "headers": {
+   "authorization": "Bearer {{reader}}"
+  }
+ },
+ {
+  "step": "no thread's item",
+  "method": "GET",
+  "path": "/api/links/thread/item?thread=",
+  "headers": {
+   "authorization": "Bearer {{reader}}"
+  }
+ },
+ {
+  "step": "revoke nothing",
+  "path": "/oauth/mcp/revoke",
+  "form": {}
+ },
+ {
+  "step": "revoke no token",
+  "path": "/oauth/mcp/revoke",
+  "form": {
+   "token": "x"
+  }
+ },
+ {
+  "step": "revoke as JSON",
+  "path": "/oauth/mcp/revoke",
+  "json": {
+   "token": "{{token}}"
+  }
+ },
+ {
+  "step": "revoke",
+  "path": "/oauth/mcp/revoke",
+  "form": {
+   "token": "{{token}}"
+  }
+ },
+ {
+  "step": "a client's code after the end",
+  "path": "/api/peer-link/client-pairing",
+  "json": {
+   "scopes": [
+    "orchestration:read",
+    "orchestration:operate"
+   ],
+   "clientLabel": "Phone"
+  },
+  "headers": {
+   "authorization": "Bearer {{token}}"
+  }
+ },
+ {
+  "step": "the reader still stands",
+  "path": "/api/peer-link/client-pairing",
+  "json": {
+   "scopes": [
+    "orchestration:read",
+    "orchestration:operate"
+   ],
+   "clientLabel": "Phone"
+  },
+  "headers": {
+   "authorization": "Bearer {{reader}}"
+  }
+ }
+]

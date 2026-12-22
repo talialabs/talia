@@ -14,8 +14,8 @@ use talia_cmd_message::CmdMessage;
 use talia_cmd_queue::CmdQueue;
 use talia_engine::EngineFeature;
 use talia_fold::Fold;
-use talia_kernel::ImportedWork;
 use talia_kernel::{DelegationHooks, DispatchError, Dispatched, Dispatcher, Env, EventSink, Write};
+use talia_kernel::{ImportedWork, LinkedEnvironments, ProjectFolders, RemoteTasks};
 use talia_kernel::{PolicyResolver, Sessions};
 use talia_kernel::{ProviderSnapshots, SettingsReader};
 use talia_log::LogFeature;
@@ -32,6 +32,7 @@ use tempfile::TempDir;
 
 use crate::agents::{Agents, Alive, Folder};
 use crate::callers::{Catalog, NoClients, Settings};
+use crate::there::Linked;
 
 pub fn answer(name: &str) -> Value {
     let path = format!(
@@ -97,6 +98,8 @@ struct Rest {
     settings: Arc<Settings>,
     catalog: Arc<Catalog>,
     shared: Arc<Shared>,
+    /// The environments this one is linked to, if a case has any.
+    linked: Option<Arc<Linked>>,
     services: Mutex<Option<Services>>,
 }
 
@@ -117,6 +120,11 @@ impl Feature for Rest {
         app.provides::<dyn ProviderSnapshots>(self.catalog.clone());
         app.provides::<dyn SessionCheck>(Arc::new(NoClients));
         app.provides::<dyn ImportedWork>(self.shared.clone());
+        if let Some(linked) = &self.linked {
+            app.provides::<dyn LinkedEnvironments>(linked.clone());
+            app.provides::<dyn RemoteTasks>(linked.clone());
+            app.provides::<dyn ProjectFolders>(linked.clone());
+        }
         let own = talia_cmd_delegation::Services {
             env: app.needs(),
             reads: app.needs(),
@@ -129,6 +137,9 @@ impl Feature for Rest {
             providers: app.wants(),
             worktrees: app.wants(),
             preparations: app.wants(),
+            linked: app.wants(),
+            remote_tasks: app.wants(),
+            projects: app.wants(),
         };
         *self.services.lock().unwrap() = Some(Services {
             dispatcher: app.needs(),
@@ -159,6 +170,10 @@ pub struct World {
 
 impl World {
     pub async fn of(answer: &Value) -> Self {
+        Self::linked(answer, None).await
+    }
+
+    pub async fn linked(answer: &Value, linked: Option<Arc<Linked>>) -> Self {
         let home = tempfile::tempdir().unwrap();
         let store = Store::open(Options::new(StateDir::new(home.path()))).await;
         let store = Arc::new(store.unwrap());
@@ -173,6 +188,7 @@ impl World {
             settings: Arc::new(Settings::of(answer)),
             catalog: Arc::new(Catalog::of(answer)),
             shared: Arc::default(),
+            linked,
             services: Mutex::default(),
         };
         let app = assemble(&[

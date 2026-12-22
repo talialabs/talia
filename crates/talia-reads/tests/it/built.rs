@@ -58,6 +58,7 @@ async fn no_read_answers_not_built() -> Result<()> {
             "next_turn_item_ordinal",
             reads.next_turn_item_ordinal(&thread).await.err(),
         ),
+        ("open_remote_tasks", reads.open_remote_tasks().await.err()),
         (
             "app_owned_children",
             reads.app_owned_children(&thread).await.err(),

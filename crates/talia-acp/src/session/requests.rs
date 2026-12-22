@@ -73,6 +73,15 @@ impl Request {
 }
 
 impl State {
+    /// Whether a request of this session can be taken up at all. Without a
+    /// turn nobody works on the thread and nothing would show the request,
+    /// after Stop nothing is allowed any more, and another session than the
+    /// open one is not the thread's.
+    fn takes_requests(&self, session: Option<&str>) -> bool {
+        let running = self.turn.as_ref().is_some_and(|turn| !turn.interrupted);
+        running && session.is_none_or(|session| self.active.as_deref() == Some(session))
+    }
+
     /// Gives up what the user has not answered (`cancelPendingRuntimeRequests`).
     pub(super) fn cancel_requests(&mut self, out: &mut Vec<AdapterEvent>, now: Timestamp) {
         for (_, mut request) in std::mem::take(&mut self.requests) {
@@ -108,15 +117,6 @@ impl State {
         out: &mut Vec<AdapterEvent>,
         now: Timestamp,
     ) {
-        if self.turn.is_none() {
-            // Nobody works on this thread, so nobody would answer.
-            let answer = match &asked.reply {
-                Reply::Approval { .. } => outcome(None),
-                Reply::Form(form) => (form.respond)(None),
-            };
-            asked.runtime.respond(asked.wire, Ok(answer));
-            return;
-        }
         let session = self.session.id.clone();
         self.with_turn(out, now, |state, turn, emit| {
             turn.close_texts(emit);
@@ -258,11 +258,14 @@ impl Shared {
         let flavor = &self.adapter.flavor;
         self.update(|state, out, now| {
             let session = text_of(sent, "sessionId").unwrap_or("").to_owned();
-            let root = state.active.as_deref() == Some(&session);
+            if !state.takes_requests(Some(&session)) {
+                runtime.respond(id, Ok(outcome(None)));
+                return;
+            }
             let empty = Object::new();
             let call = object(sent.get("toolCall")).unwrap_or(&empty);
             let native = text_of(call, "toolCallId").unwrap_or("").to_owned();
-            let turn = state.turn.as_ref().filter(|_| root);
+            let turn = state.turn.as_ref();
             let tracked = turn.and_then(|turn| turn.tools.get(&native)).cloned();
             let request = with_tracked(sent, tracked.as_ref());
             if let Some(form) = flavor.question(&request) {
@@ -344,6 +347,11 @@ impl Shared {
             return;
         };
         self.update(|state, out, now| {
+            // A request that names no session is one of the open session.
+            if !state.takes_requests(text_of(params, "sessionId")) {
+                runtime.respond(id, Ok(json!({"action": "cancel"})));
+                return;
+            }
             state.boundary_request(out, now);
             let ordinal = state.elicitations;
             state.elicitations += 1;

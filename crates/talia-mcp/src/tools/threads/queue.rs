@@ -32,7 +32,6 @@ impl Tool for Queue {
 
     async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
         let arguments = &call.arguments;
-        self.services.only_here(arguments).await?;
         match arguments.get("action").and_then(Value::as_str) {
             Some(action @ ("list" | "read")) => self.look(&call.caller, arguments, action).await,
             action => {
@@ -41,6 +40,14 @@ impl Tool for Queue {
             }
         }
     }
+}
+
+/// Whether a call changes the queue.
+pub(super) fn writes(arguments: &Map<String, Value>) -> bool {
+    !matches!(
+        arguments.get("action").and_then(Value::as_str),
+        Some("list" | "read")
+    )
 }
 
 fn invalid(message: impl Into<String>) -> ToolError {

@@ -68,6 +68,21 @@ pub(super) fn interaction_mode(
     Ok(resolved)
 }
 
+fn sets_mode(picked: &ProviderOptionSelection, options: &[ProviderOptionDescriptor]) -> bool {
+    *picked.id == *SESSION_MODE || { options.iter() }
+        .any(|option| *provider::id(option) == *picked.id && provider::sets_mode(option))
+}
+
+/// The options without those that set an agent's own mode
+/// (`withoutAgentModePicks`).
+pub(super) fn without_agent_mode(
+    mut picked: Vec<ProviderOptionSelection>,
+    descriptors: &[ProviderOptionDescriptor],
+) -> Vec<ProviderOptionSelection> {
+    picked.retain(|picked| !sets_mode(picked, descriptors));
+    picked
+}
+
 /// An agent's own session mode can skip the approvals a runtime mode asks for,
 /// so only a caller with full access may pick one. Repeating what the caller
 /// already `held` grants nothing new (`refuseAgentModePick`).
@@ -80,12 +95,10 @@ pub(super) fn refuse_agent_mode(
     if caller == RuntimeMode::FullAccess {
         return Ok(());
     }
-    let sets_mode = |picked: &&ProviderOptionSelection| {
-        *picked.id == *SESSION_MODE || { descriptors.iter() }
-            .any(|option| *provider::id(option) == *picked.id && provider::sets_mode(option))
+    let picks = |picked: &&ProviderOptionSelection| {
+        sets_mode(picked, descriptors) && !held.contains(picked)
     };
-    let Some(pick) = { picked.iter() }.find(|picked| sets_mode(picked) && !held.contains(picked))
-    else {
+    let Some(pick) = picked.iter().find(picks) else {
         return Ok(());
     };
     let why = format!(
