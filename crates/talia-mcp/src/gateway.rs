@@ -288,6 +288,24 @@ fn routed_transport(session: &Prepared<'_>, name: &str) -> Option<McpServerTrans
     .ok()
 }
 
+/// `gatewayCandidate`: the HTTP server of this name that settings give a
+/// thread of this project, with these switches, as it is configured now.
+pub(crate) fn candidate(
+    settings: &ServerSettings,
+    project_id: &str,
+    switches: Option<&ThreadToolOverrides>,
+    name: &str,
+) -> Option<McpServer> {
+    if !settings.mcp_gateway_enabled {
+        return None;
+    }
+    let tools = agent_tools::resolve(settings, Some(project_id), switches);
+    let http = |server: &McpServer| {
+        server.name == name && matches!(server.transport, McpServerTransport::McpHttpTransport(_))
+    };
+    tools.servers.into_iter().find(http)
+}
+
 /// `gatewayStillAllows`: whether settings still give a thread of this project,
 /// with these switches, the server that was routed. A rotated header or client
 /// secret ends a route as a new address does.

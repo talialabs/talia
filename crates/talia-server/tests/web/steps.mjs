@@ -2963,51 +2963,68 @@ async function oauthMcpServer() {
   };
 }
 
+/** Signing in is done by the gateway, which is in Labs and off: this turns it. */
+async function mcpGatewaySwitch({ page, origin, settle }) {
+  await page.goto(`${origin}/settings/labs`);
+  const lab = page.getByRole("switch", { name: "MCP gateway" });
+  const understood = page.getByRole("button", { name: "I understand" });
+  await understood.or(lab).first().waitFor();
+  if (await understood.isVisible()) await understood.click();
+  await lab.click();
+  await settle();
+}
+
+/** Adds the fake server on the Tools page and returns the sign-in dialog, which
+ * starts by itself for a server just added. */
+async function addMcpServer({ page, origin, shoot }, name, url) {
+  await page.goto(`${origin}/settings/tools`);
+  await page.getByRole("button", { name: "Add server" }).first().click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByRole("textbox", { name: "Name", exact: true }).fill(name);
+  await dialog.getByRole("button", { name: "URL", exact: true }).click();
+  await dialog.getByRole("textbox", { name: "URL", exact: true }).fill(url);
+  await dialog.getByRole("button", { name: "Add server" }).click();
+  const signIn = page.getByRole("dialog", { name: `Sign in to ${name}` });
+  await signIn.getByRole("button", { name: "Open sign-in page" }).waitFor().catch(async (error) => {
+    await shoot("mcp-sign-in-missing");
+    throw error;
+  });
+  return signIn;
+}
+
+/** Approves on the fake's sign-in page and pastes back where it led. */
+async function approveMcpSignIn({ page, shoot }, signIn, fake) {
+  // The walk keeps its browser from every other address; the sign-in page is the fake's.
+  await page.context().route(`${fake.base}/**`, (route) => route.continue());
+  const popup = page.waitForEvent("popup");
+  await signIn.getByRole("button", { name: "Open sign-in page" }).click();
+  const opened = await popup;
+  await waitUntil(() => fake.asked !== null, "the sign-in page to be asked for");
+  const asked = new URL(fake.asked, fake.base);
+  await opened.close();
+  await page.context().unroute(`${fake.base}/**`);
+  const back = new URL(asked.searchParams.get("redirect_uri"));
+  back.searchParams.set("code", "walk-code");
+  back.searchParams.set("state", asked.searchParams.get("state"));
+  await signIn.getByRole("textbox", { name: "Address of the page your browser opened" }).fill(back.href);
+  await shoot("mcp-sign-in");
+  await signIn.getByRole("button", { name: "Finish sign-in" }).click();
+}
+
+async function removeMcpServer({ page }, name) {
+  await page.getByRole("button", { name: `Remove ${name} from T3 Code` }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
+  await page.getByRole("button", { name: `Edit ${name}` }).waitFor({ state: "hidden" });
+}
+
 /** A server that wants a sign-in: added, signed in to on the Tools page, used through the gateway, signed out. */
 async function mcpSignIn(walk) {
   const { page, origin, settle, shoot, sandbox } = walk;
   const fake = await oauthMcpServer();
-  // Signing in is done by the gateway, which is in Labs and off.
-  const gateway = async () => {
-    await page.goto(`${origin}/settings/labs`);
-    const lab = page.getByRole("switch", { name: "MCP gateway" });
-    const understood = page.getByRole("button", { name: "I understand" });
-    await understood.or(lab).first().waitFor();
-    if (await understood.isVisible()) await understood.click();
-    await lab.click();
-    await settle();
-  };
   try {
-    await gateway();
-    await page.goto(`${origin}/settings/tools`);
-    await page.getByRole("button", { name: "Add server" }).first().click();
-    const dialog = page.getByRole("dialog");
-    await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("walk-oauth");
-    await dialog.getByRole("button", { name: "URL", exact: true }).click();
-    await dialog.getByRole("textbox", { name: "URL", exact: true }).fill(`${fake.base}/mcp`);
-    await dialog.getByRole("button", { name: "Add server" }).click();
-    // The sign-in of a server just added starts by itself.
-    const signIn = page.getByRole("dialog", { name: "Sign in to walk-oauth" });
-    const open = signIn.getByRole("button", { name: "Open sign-in page" });
-    await open.waitFor().catch(async (error) => {
-      await shoot("mcp-sign-in-missing");
-      throw error;
-    });
-    // The walk keeps its browser from every other address; the sign-in page is the fake's.
-    await page.context().route(`${fake.base}/**`, (route) => route.continue());
-    const popup = page.waitForEvent("popup");
-    await open.click();
-    const opened = await popup;
-    await waitUntil(() => fake.asked !== null, "the sign-in page to be asked for");
-    const asked = new URL(fake.asked, fake.base);
-    await opened.close();
-    await page.context().unroute(`${fake.base}/**`);
-    const back = new URL(asked.searchParams.get("redirect_uri"));
-    back.searchParams.set("code", "walk-code");
-    back.searchParams.set("state", asked.searchParams.get("state"));
-    await signIn.getByRole("textbox", { name: "Address of the page your browser opened" }).fill(back.href);
-    await shoot("mcp-sign-in");
-    await signIn.getByRole("button", { name: "Finish sign-in" }).click();
+    await mcpGatewaySwitch(walk);
+    const signIn = await addMcpServer(walk, "walk-oauth", `${fake.base}/mcp`);
+    await approveMcpSignIn(walk, signIn, fake);
     const leave = page.getByRole("button", { name: "Sign out of walk-oauth" });
     await leave.waitFor();
     await settle();
@@ -3026,10 +3043,49 @@ async function mcpSignIn(walk) {
     await page.goto(`${origin}/settings/tools`);
     await leave.click();
     await page.getByRole("button", { name: "Sign in to walk-oauth" }).waitFor();
-    await page.getByRole("button", { name: "Remove walk-oauth from T3 Code" }).click();
-    await page.getByRole("alertdialog").getByRole("button", { name: "Remove" }).click();
-    await page.getByRole("button", { name: "Edit walk-oauth" }).waitFor({ state: "hidden" });
-    await gateway();
+    await removeMcpServer(walk, "walk-oauth");
+    await mcpGatewaySwitch(walk);
+    await page.goto(origin);
+  } finally {
+    fake.close();
+  }
+}
+
+/** An agent reports that a server wants a sign-in: signed in from "Needs
+ * attention", which signs in for that thread. */
+async function mcpThreadSignIn(walk) {
+  const { page, origin, settle, shoot } = walk;
+  const fake = await oauthMcpServer();
+  // The fake agent says of a server with such a name that it wants a sign-in.
+  const name = "needs-auth-walk";
+  try {
+    await mcpGatewaySwitch(walk);
+    const unwanted = await addMcpServer(walk, name, `${fake.base}/mcp`);
+    await page.keyboard.press("Escape");
+    await unwanted.waitFor({ state: "hidden" });
+
+    await page.goto(origin);
+    await newThread(walk);
+    await send(page, "PARITY LOG");
+    await said(page, "Read the log.").waitFor({ timeout: 30_000 });
+    await settle();
+
+    await page.goto(`${origin}/settings/tools`);
+    const button = page.getByRole("button", { name: `Sign in to ${name}` });
+    // The innermost box with both the reason and the button: the row.
+    const row = page.locator("div").filter({ hasText: "needs a sign-in" }).filter({ has: button }).last();
+    await row.getByRole("button", { name: "Open thread" }).waitFor();
+    await shoot("mcp-needs-attention");
+    await row.getByRole("button", { name: `Sign in to ${name}` }).click();
+    const signIn = page.getByRole("dialog", { name: `Sign in to ${name}` });
+    await approveMcpSignIn(walk, signIn, fake);
+    await page.getByText("needs a sign-in").waitFor({ state: "hidden" });
+    await page.getByRole("button", { name: `Sign out of ${name}` }).waitFor();
+    await settle();
+    await shoot("mcp-thread-signed-in");
+
+    await removeMcpServer(walk, name);
+    await mcpGatewaySwitch(walk);
     await page.goto(origin);
   } finally {
     fake.close();
@@ -3225,6 +3281,7 @@ const STEPS = [
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },
   { name: "an MCP server signed in to", run: mcpSignIn, needs: ["add a project"] },
+  { name: "an MCP server signed in to for a thread", run: mcpThreadSignIn, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
