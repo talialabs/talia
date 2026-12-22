@@ -52,6 +52,9 @@ async function chooseMethod(page, part, name) {
   await page.getByRole("option", { name }).click();
 }
 
+/** The address of a thread: its environment and itself. */
+const inThread = (url) => url.pathname.split("/").filter(Boolean).length === 2;
+
 const LOOKS = {
   upstream: {
     openThreads: (page) => page.getByRole("button", { name: "Toggle main sidebar" }).click(),
@@ -127,6 +130,11 @@ const LOOKS = {
     conversationTab: async () => {},
     showConversation: async () => {},
     showTerminal: async () => {},
+    /** The thread that the welcome names is what the app opens. */
+    welcomed: async (page) => {
+      await page.waitForURL(inThread);
+      await page.getByRole("heading", { name: "New thread" }).waitFor();
+    },
     /** What a draft says of its project. */
     draftOf: (page, project) =>
       page.getByRole("heading", { name: /^What should we build in/ }).getByRole("combobox", { name: project, exact: true }),
@@ -152,6 +160,11 @@ const LOOKS = {
     compacted: "Context compacted",
   },
   redesign: {
+    /** It stays on the page of a new tab; the thread is the one in the sidebar. */
+    welcomed: async (page) => {
+      await page.getByText("New thread", { exact: true }).first().click();
+      await page.waitForURL(inThread);
+    },
     offered: (page, answer) => page.getByRole("radio", { name: new RegExp(answer) }),
     submitAnswers: (page) => page.getByRole("button", { name: /^Submit answers/ }).click(),
     compacted: "Compacted",
@@ -900,17 +913,15 @@ async function firstStart(walk) {
   const theirs = { ...walk, page, origin: other.origin, token: other.token, sandbox: other.sandbox };
   theirs.shoot = (name) => walk.shoot(`first-start-${name}`, page);
   await signIn(theirs);
-  const inThread = (url) => url.pathname.split("/").filter(Boolean).length === 2;
-  await page.waitForURL(inThread);
-  await page.getByRole("heading", { name: "New thread" }).waitFor();
+  await LOOKS[walk.look].welcomed(page);
   await walk.settle();
   await theirs.shoot("thread");
   const thread = page.url();
   // The next start opens the thread that is there, and makes no second one.
   await other.restart();
   await page.goto(`${other.origin}/`);
-  await page.waitForURL(thread);
-  await page.getByRole("heading", { name: "New thread" }).waitFor();
+  await LOOKS[walk.look].welcomed(page);
+  assert.equal(page.url(), thread);
   await walk.settle();
   await theirs.shoot("again");
 }
@@ -936,7 +947,8 @@ async function worktreeLocation(walk) {
   const there = `worktree ${realpathSync(chosen)}/`;
   assert.ok(listed.split("\n").some((line) => line.startsWith(there)), `a worktree there: ${listed}`);
   await openSettings(walk, "Worktrees");
-  await page.getByRole("button", { name: "Reset worktree location to default" }).click();
+  await location.fill("");
+  await location.press("Tab");
   await settle(800);
   await closeSettings(walk);
 }
