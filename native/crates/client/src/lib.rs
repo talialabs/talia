@@ -12,6 +12,8 @@ pub mod alerts;
 pub mod attached;
 pub mod background;
 pub mod browser;
+pub mod browser_extras;
+pub mod browser_files;
 pub mod catalog;
 pub mod changes;
 pub mod client;
