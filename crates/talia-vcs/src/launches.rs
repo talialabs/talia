@@ -103,7 +103,7 @@ impl Services {
     /// Whether the project's own commands may run for this thread now
     /// (`projectCommandsFor`): not for a link below full access, and for an
     /// agent only in full access. Without knowing the thread, never.
-    async fn may_run_project_commands(
+    pub(crate) async fn may_run_project_commands(
         &self,
         thread: &ThreadId,
         asked_by: Option<&ThreadId>,
@@ -504,6 +504,7 @@ impl SetupOf<'_> {
                 project_root: &project.workspace_root,
                 worktree,
                 script,
+                terminal_id: scripts::terminal_id(script),
                 on_line,
                 may_write: Arc::new(move || {
                     let (shared, asked) = (shared.clone(), asked.clone());
