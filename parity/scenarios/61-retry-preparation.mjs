@@ -9,6 +9,9 @@ export default {
   priority: 2,
   // Two threads' sessions are written by their own writers.
   racing: { "provider-session.updated": "written by the session's own writer beside the events of a turn" },
+  // What the redesigned web app and the native one send with a retried message,
+  // to show it once. The pinned upstream drops it.
+  adds: { retryOfRunId: "a newer upstream records it (Orchestrator.ts:9436 of 6deba9acf3)" },
   async run(t) {
     await t.connect();
     const projectId = await createProject(t);
@@ -62,6 +65,20 @@ exit 1
     await turnEnds(thread, "completed", 1);
     await t.settle();
     await t.dispatch("retry what has run", { ...retry, commandId: t.id("retry-again") });
+    await t.dispatch("send it again as a retry", {
+      type: "message.dispatch",
+      commandId: t.id("send-again"),
+      createdBy: "user",
+      creationSource: "web",
+      threadId,
+      messageId: t.id("message-again"),
+      retryOfRunId: retry.runId,
+      text: "PARITY hello",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+    });
+    await turnEnds(thread, "completed", 2);
+    await t.settle();
     await thread.close();
 
     // A preparation the user stopped is tried again too, once its checkout is

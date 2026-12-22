@@ -1704,6 +1704,8 @@ pub struct OrchestrationV2CommandMessageDispatch {
     pub linked_sender: Option<Option<OrchestrationV2LinkedSender>>,
     #[serde(rename = "idleCompaction", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub idle_compaction: Option<Option<OrchestrationV2IdleCompaction>>,
+    #[serde(rename = "retryOfRunId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub retry_of_run_id: Option<Option<RunId>>,
     #[serde(rename = "freshContext", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub fresh_context: Option<Option<bool>>,
     #[serde(rename = "outputSchema", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
@@ -3170,6 +3172,8 @@ pub struct OrchestrationV2ConversationMessage {
     pub idle_compaction: Option<Option<OrchestrationV2IdleCompaction>>,
     #[serde(rename = "workflowScript", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub workflow_script: Option<Option<bool>>,
+    #[serde(rename = "retryOfRunId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub retry_of_run_id: Option<Option<RunId>>,
     pub id: MessageId,
     #[serde(rename = "threadId")]
     pub thread_id: ThreadId,
@@ -9670,6 +9674,8 @@ pub struct OrchestrationV2TurnItemUserMessage {
     pub idle_compaction: Option<Option<OrchestrationV2IdleCompaction>>,
     #[serde(rename = "workflowScript", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub workflow_script: Option<Option<bool>>,
+    #[serde(rename = "retryOfRunId", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
+    pub retry_of_run_id: Option<Option<RunId>>,
     #[serde(rename = "freshContext", default, skip_serializing_if = "crate::stored::skip_undefined", with = "crate::serde_util::double_option")]
     pub fresh_context: Option<Option<bool>>,
     #[serde(rename = "inputIntent")]
