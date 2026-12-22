@@ -2219,6 +2219,813 @@
       "out": {}
     }
   ],
+  "askUser": [
+    {
+      "args": {
+        "questions": [
+          {
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Docker",
+                "description": "Compose projects"
+              },
+              {
+                "label": " Home\r\nAssistant ",
+                "description": "  "
+              }
+            ]
+          }
+        ]
+      },
+      "event": {
+        "title": "Which?",
+        "options": [
+          "1. Docker — Compose projects",
+          "2.  Home\nAssistant  —   ",
+          "3. Type something."
+        ]
+      },
+      "out": {
+        "question": {
+          "id": "ui-1",
+          "header": "Question",
+          "question": "Which?",
+          "options": [
+            {
+              "label": "Docker",
+              "description": "Compose projects",
+              "value": "1. Docker — Compose projects"
+            },
+            {
+              "label": "Home\nAssistant",
+              "description": "Home\nAssistant",
+              "value": "2.  Home\nAssistant  —   "
+            }
+          ]
+        },
+        "customAnswerRoute": {
+          "optionLines": [
+            "1. Docker — Compose projects",
+            "2.  Home\nAssistant  —   "
+          ],
+          "sentinel": "3. Type something.",
+          "followUpTitlePrefix": "Which?\n\n1. Docker — Compose projects\n2.  Home\nAssistant  —   \n\n"
+        }
+      }
+    },
+    {
+      "args": {
+        "questions": [
+          {
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Docker",
+                "description": "Compose projects"
+              },
+              {
+                "label": " Home\r\nAssistant ",
+                "description": "  "
+              }
+            ],
+            "header": "Area"
+          }
+        ]
+      },
+      "event": {
+        "title": "[Area] Which?",
+        "options": [
+          "1. Docker — Compose projects",
+          "2.  Home\nAssistant  —   ",
+          "3. Type something."
+        ]
+      },
+      "out": {
+        "question": {
+          "id": "ui-1",
+          "header": "Area",
+          "question": "Which?",
+          "options": [
+            {
+              "label": "Docker",
+              "description": "Compose projects",
+              "value": "1. Docker — Compose projects"
+            },
+            {
+              "label": "Home\nAssistant",
+              "description": "Home\nAssistant",
+              "value": "2.  Home\nAssistant  —   "
+            }
+          ]
+        },
+        "customAnswerRoute": {
+          "optionLines": [
+            "1. Docker — Compose projects",
+            "2.  Home\nAssistant  —   "
+          ],
+          "sentinel": "3. Type something.",
+          "followUpTitlePrefix": "[Area] Which?\n\n1. Docker — Compose projects\n2.  Home\nAssistant  —   \n\n"
+        }
+      }
+    },
+    {
+      "args": {
+        "questions": [
+          {
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Docker",
+                "description": "Compose projects"
+              },
+              {
+                "label": " Home\r\nAssistant ",
+                "description": "  "
+              }
+            ],
+            "header": ""
+          }
+        ]
+      },
+      "event": {
+        "title": "Which?",
+        "options": [
+          "1. Docker — Compose projects",
+          "2.  Home\nAssistant  —   ",
+          "3. Type something."
+        ]
+      },
+      "out": {
+        "question": {
+          "id": "ui-1",
+          "header": "Question",
+          "question": "Which?",
+          "options": [
+            {
+              "label": "Docker",
+              "description": "Compose projects",
+              "value": "1. Docker — Compose projects"
+            },
+            {
+              "label": "Home\nAssistant",
+              "description": "Home\nAssistant",
+              "value": "2.  Home\nAssistant  —   "
+            }
+          ]
+        },
+        "customAnswerRoute": {
+          "optionLines": [
+            "1. Docker — Compose projects",
+            "2.  Home\nAssistant  —   "
+          ],
+          "sentinel": "3. Type something.",
+          "followUpTitlePrefix": "Which?\n\n1. Docker — Compose projects\n2.  Home\nAssistant  —   \n\n"
+        }
+      }
+    },
+    {
+      "args": {
+        "questions": [
+          {
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Docker",
+                "description": "Compose projects"
+              },
+              {
+                "label": " Home\r\nAssistant ",
+                "description": "  "
+              }
+            ],
+            "header": "  "
+          }
+        ]
+      },
+      "event": {
+        "title": "[  ] Which?",
+        "options": [
+          "1. Docker — Compose projects",
+          "2.  Home\nAssistant  —   ",
+          "3. Type something."
+        ]
+      },
+      "out": {
+        "question": {
+          "id": "ui-1",
+          "header": "Question",
+          "question": "Which?",
+          "options": [
+            {
+              "label": "Docker",
+              "description": "Compose projects",
+              "value": "1. Docker — Compose projects"
+            },
+            {
+              "label": "Home\nAssistant",
+              "description": "Home\nAssistant",
+              "value": "2.  Home\nAssistant  —   "
+            }
+          ]
+        },
+        "customAnswerRoute": {
+          "optionLines": [
+            "1. Docker — Compose projects",
+            "2.  Home\nAssistant  —   "
+          ],
+          "sentinel": "3. Type something.",
+          "followUpTitlePrefix": "[  ] Which?\n\n1. Docker — Compose projects\n2.  Home\nAssistant  —   \n\n"
+        }
+      }
+    },
+    {
+      "args": {
+        "questions": [
+          {
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Docker",
+                "description": "Compose projects"
+              },
+              {
+                "label": " Home\r\nAssistant ",
+                "description": "  "
+              }
+            ],
+            "header": "Area"
+          }
+        ]
+      },
+      "event": {
+        "title": "Which?",
+        "options": [
+          "1. Docker — Compose projects",
+          "2.  Home\nAssistant  —   ",
+          "3. Type something."
+        ]
+      },
+      "out": null
+    },
+    {
+      "args": {
+        "questions": "[{\"question\":\"Which?\",\"options\":[{\"label\":\"Docker\",\"description\":\"Compose projects\"},{\"label\":\" Home\\r\\nAssistant \",\"description\":\"  \"}]}]"
+      },
+      "event": {
+        "title": "Which?",
+        "options": [
+          "1. Docker — Compose projects",
+          "2.  Home\nAssistant  —   ",
+          "3. Type something."
+        ]
+      },
+      "out": {
+        "question": {
+          "id": "ui-1",
+          "header": "Question",
+          "question": "Which?",
+          "options": [
+            {
+              "label": "Docker",
+              "description": "Compose projects",
+              "value": "1. Docker — Compose projects"
+            },
+            {
+              "label": "Home\nAssistant",
+              "description": "Home\nAssistant",
+              "value": "2.  Home\nAssistant  —   "
+            }
+          ]
+        },
+        "customAnswerRoute": {
+          "optionLines": [
+            "1. Docker — Compose projects",
+            "2.  Home\nAssistant  —   "
+          ],
+          "sentinel": "3. Type something.",
+          "followUpTitlePrefix": "Which?\n\n1. Docker — Compose projects\n2.  Home\nAssistant  —   \n\n"
+        }
+      }
+    },
+    {
+      "args": {
+        "questions": [
+          "{\"question\":\"Which?\",\"options\":\"[{\\\"label\\\":\\\"Docker\\\",\\\"description\\\":\\\"Compose projects\\\"},\\\"{\\\\\\\"label\\\\\\\":\\\\\\\" Home\\\\\\\\r\\\\\\\\nAssistant \\\\\\\",\\\\\\\"description\\\\\\\":\\\\\\\"  \\\\\\\"}\\\"]\"}"
+        ]
+      },
+      "event": {
+        "title": "Which?",
+        "options": [
+          "1. Docker — Compose projects",
+          "2.  Home\nAssistant  —   ",
+          "3. Type something."
+        ]
+      },
+      "out": {
+        "question": {
+          "id": "ui-1",
+          "header": "Question",
+          "question": "Which?",
+          "options": [
+            {
+              "label": "Docker",
+              "description": "Compose projects",
+              "value": "1. Docker — Compose projects"
+            },
+            {
+              "label": "Home\nAssistant",
+              "description": "Home\nAssistant",
+              "value": "2.  Home\nAssistant  —   "
+            }
+          ]
+        },
+        "customAnswerRoute": {
+          "optionLines": [
+            "1. Docker — Compose projects",
+            "2.  Home\nAssistant  —   "
+          ],
+          "sentinel": "3. Type something.",
+          "followUpTitlePrefix": "Which?\n\n1. Docker — Compose projects\n2.  Home\nAssistant  —   \n\n"
+        }
+      }
+    },
+    {
+      "args": {
+        "questions": "not json"
+      },
+      "event": {
+        "title": "Which?",
+        "options": [
+          "1. Docker — Compose projects",
+          "2.  Home\nAssistant  —   ",
+          "3. Type something."
+        ]
+      },
+      "out": null
+    },
+    {
+      "args": {
+        "questions": [
+          {
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Docker",
+                "description": "Compose projects"
+              },
+              {
+                "label": " Home\r\nAssistant ",
+                "description": "  "
+              }
+            ],
+            "multiSelect": true
+          }
+        ]
+      },
+      "event": {
+        "title": "Which?",
+        "options": [
+          "1. Docker — Compose projects",
+          "2.  Home\nAssistant  —   ",
+          "3. Type something."
+        ]
+      },
+      "out": null
+    },
+    {
+      "args": {
+        "questions": [
+          {
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Docker",
+                "description": "Compose projects"
+              },
+              {
+                "label": " Home\r\nAssistant ",
+                "description": "  "
+              }
+            ],
+            "multiSelect": "true"
+          }
+        ]
+      },
+      "event": {
+        "title": "Which?",
+        "options": [
+          "1. Docker — Compose projects",
+          "2.  Home\nAssistant  —   ",
+          "3. Type something."
+        ]
+      },
+      "out": {
+        "question": {
+          "id": "ui-1",
+          "header": "Question",
+          "question": "Which?",
+          "options": [
+            {
+              "label": "Docker",
+              "description": "Compose projects",
+              "value": "1. Docker — Compose projects"
+            },
+            {
+              "label": "Home\nAssistant",
+              "description": "Home\nAssistant",
+              "value": "2.  Home\nAssistant  —   "
+            }
+          ]
+        },
+        "customAnswerRoute": {
+          "optionLines": [
+            "1. Docker — Compose projects",
+            "2.  Home\nAssistant  —   "
+          ],
+          "sentinel": "3. Type something.",
+          "followUpTitlePrefix": "Which?\n\n1. Docker — Compose projects\n2.  Home\nAssistant  —   \n\n"
+        }
+      }
+    },
+    {
+      "args": {
+        "questions": [
+          {
+            "question": "   ",
+            "options": [
+              {
+                "label": "Docker",
+                "description": "Compose projects"
+              },
+              {
+                "label": " Home\r\nAssistant ",
+                "description": "  "
+              }
+            ]
+          }
+        ]
+      },
+      "event": {
+        "title": "   ",
+        "options": [
+          "1. Docker — Compose projects",
+          "2.  Home\nAssistant  —   ",
+          "3. Type something."
+        ]
+      },
+      "out": null
+    },
+    {
+      "args": {
+        "questions": [
+          {
+            "question": " Which?\r\nReally? ",
+            "options": [
+              {
+                "label": "Docker",
+                "description": "Compose projects"
+              },
+              {
+                "label": " Home\r\nAssistant ",
+                "description": "  "
+              }
+            ]
+          }
+        ]
+      },
+      "event": {
+        "title": " Which?\nReally? ",
+        "options": [
+          "1. Docker — Compose projects",
+          "2.  Home\nAssistant  —   ",
+          "3. Type something."
+        ]
+      },
+      "out": {
+        "question": {
+          "id": "ui-1",
+          "header": "Question",
+          "question": "Which?\nReally?",
+          "options": [
+            {
+              "label": "Docker",
+              "description": "Compose projects",
+              "value": "1. Docker — Compose projects"
+            },
+            {
+              "label": "Home\nAssistant",
+              "description": "Home\nAssistant",
+              "value": "2.  Home\nAssistant  —   "
+            }
+          ]
+        },
+        "customAnswerRoute": {
+          "optionLines": [
+            "1. Docker — Compose projects",
+            "2.  Home\nAssistant  —   "
+          ],
+          "sentinel": "3. Type something.",
+          "followUpTitlePrefix": " Which?\nReally? \n\n1. Docker — Compose projects\n2.  Home\nAssistant  —   \n\n"
+        }
+      }
+    },
+    {
+      "args": {
+        "questions": [
+          {
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Docker",
+                "description": "Compose projects"
+              },
+              {
+                "label": " Home\r\nAssistant ",
+                "description": "  "
+              }
+            ]
+          }
+        ]
+      },
+      "event": {
+        "title": "Which?",
+        "options": [
+          "1. Docker — Compose projects",
+          "2.  Home\nAssistant  —   "
+        ]
+      },
+      "out": null
+    },
+    {
+      "args": {
+        "questions": [
+          {
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Docker",
+                "description": "Compose projects"
+              },
+              {
+                "label": " Home\r\nAssistant ",
+                "description": "  "
+              }
+            ]
+          }
+        ]
+      },
+      "event": {
+        "title": "Which?",
+        "options": [
+          "3. Type something."
+        ]
+      },
+      "out": null
+    },
+    {
+      "args": {
+        "questions": [
+          {
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Docker",
+                "description": "Compose projects"
+              },
+              {
+                "label": " Home\r\nAssistant ",
+                "description": "  "
+              }
+            ]
+          }
+        ]
+      },
+      "event": {
+        "title": "Which?",
+        "options": [
+          "2.  Home\nAssistant  —   ",
+          "1. Docker — Compose projects",
+          "3. Type something."
+        ]
+      },
+      "out": null
+    },
+    {
+      "args": {
+        "questions": [
+          {
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Docker",
+                "description": "Compose projects"
+              },
+              {
+                "label": " Home\r\nAssistant ",
+                "description": "  "
+              }
+            ]
+          }
+        ]
+      },
+      "event": {
+        "title": "Which? more",
+        "options": [
+          "1. Docker — Compose projects",
+          "2.  Home\nAssistant  —   ",
+          "3. Type something."
+        ]
+      },
+      "out": null
+    },
+    {
+      "args": {
+        "questions": [
+          {
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Docker",
+                "description": "Compose projects"
+              },
+              {
+                "label": "Long",
+                "description": "d",
+                "preview": "pppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp😀tail"
+              }
+            ]
+          }
+        ]
+      },
+      "event": {
+        "title": "Which?\n\n--- 2. Long preview ---\npppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp😀",
+        "options": [
+          "1. Docker — Compose projects",
+          "2. Long — d",
+          "3. Type something."
+        ]
+      },
+      "out": {
+        "question": {
+          "id": "ui-1",
+          "header": "Question",
+          "question": "Which?\n\n--- 2. Long preview ---\npppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppppp😀",
+          "options": [
+            {
+              "label": "Docker",
+              "description": "Compose projects",
+              "value": "1. Docker — Compose projects"
+            },
+            {
+              "label": "Long",
+              "description": "d",
+              "value": "2. Long — d"
+            }
+          ]
+        },
+        "customAnswerRoute": {
+          "optionLines": [
+            "1. Docker — Compose projects",
+            "2. Long — d"
+          ],
+          "sentinel": "3. Type something.",
+          "followUpTitlePrefix": "Which?\n\n1. Docker — Compose projects\n2. Long — d\n\n"
+        }
+      }
+    },
+    {
+      "args": {
+        "questions": [
+          {
+            "question": "Which?",
+            "options": [
+              {
+                "description": "x"
+              },
+              "bare"
+            ]
+          }
+        ]
+      },
+      "event": {
+        "title": "Which?",
+        "options": [
+          "1. undefined — x",
+          "2. undefined — undefined",
+          "3. Type something."
+        ]
+      },
+      "out": {
+        "question": {
+          "id": "ui-1",
+          "header": "Question",
+          "question": "Which?",
+          "options": [
+            {
+              "label": "Option 1",
+              "description": "x",
+              "value": "1. undefined — x"
+            },
+            {
+              "label": "Option 2",
+              "description": "Option 2",
+              "value": "2. undefined — undefined"
+            }
+          ]
+        },
+        "customAnswerRoute": {
+          "optionLines": [
+            "1. undefined — x",
+            "2. undefined — undefined"
+          ],
+          "sentinel": "3. Type something.",
+          "followUpTitlePrefix": "Which?\n\n1. undefined — x\n2. undefined — undefined\n\n"
+        }
+      }
+    },
+    {
+      "args": {
+        "questions": [
+          {
+            "question": "Other?",
+            "options": [
+              {
+                "label": "Docker",
+                "description": "Compose projects"
+              },
+              {
+                "label": " Home\r\nAssistant ",
+                "description": "  "
+              }
+            ]
+          },
+          {
+            "question": "Which?",
+            "options": [
+              {
+                "label": "Docker",
+                "description": "Compose projects"
+              },
+              {
+                "label": " Home\r\nAssistant ",
+                "description": "  "
+              }
+            ]
+          }
+        ]
+      },
+      "event": {
+        "title": "Which?",
+        "options": [
+          "1. Docker — Compose projects",
+          "2.  Home\nAssistant  —   ",
+          "3. Type something."
+        ]
+      },
+      "out": {
+        "question": {
+          "id": "ui-1",
+          "header": "Question",
+          "question": "Which?",
+          "options": [
+            {
+              "label": "Docker",
+              "description": "Compose projects",
+              "value": "1. Docker — Compose projects"
+            },
+            {
+              "label": "Home\nAssistant",
+              "description": "Home\nAssistant",
+              "value": "2.  Home\nAssistant  —   "
+            }
+          ]
+        },
+        "customAnswerRoute": {
+          "optionLines": [
+            "1. Docker — Compose projects",
+            "2.  Home\nAssistant  —   "
+          ],
+          "sentinel": "3. Type something.",
+          "followUpTitlePrefix": "Which?\n\n1. Docker — Compose projects\n2.  Home\nAssistant  —   \n\n"
+        }
+      }
+    },
+    {
+      "args": {
+        "other": true
+      },
+      "event": {
+        "title": "Which?",
+        "options": [
+          "1. Docker — Compose projects",
+          "2.  Home\nAssistant  —   ",
+          "3. Type something."
+        ]
+      },
+      "out": null
+    }
+  ],
   "toolOutputs": [
     {
       "tool": "bash",
