@@ -257,7 +257,11 @@ async fn the_prices_are_fetched_once_a_day_and_kept() -> Result<()> {
     // Without a network the tokens are still counted.
     let offline = server.days().await?;
     assert_eq!(offline["pricing"]["status"], "unavailable");
-    assert_eq!(offline["buckets"].as_array().map(Vec::len), Some(17));
+    let recorded = &server.recorded["answers"]["three days"]["exit"]["value"]["buckets"];
+    assert_eq!(
+        offline["buckets"].as_array().map(Vec::len),
+        recorded.as_array().map(Vec::len)
+    );
     let tries = server.list.asked.load(Ordering::SeqCst);
     server.publish(Some(server.recorded["prices"].clone()));
     server.days().await?;
@@ -300,14 +304,27 @@ async fn nothing_is_read_before_it_is_allowed() -> Result<()> {
     let answer = server.days().await?;
     assert_eq!(answer["buckets"], json!([]));
     assert_eq!(answer["sources"], json!([]));
+    let codex = |name: &str| server.root.join("home/.codex").join(name);
     assert_eq!(
         answer["accessRequests"],
-        json!([{
-            "instanceId": "claudeAgent",
-            "driver": "claudeAgent",
-            "provider": "claude",
-            "paths": [server.root.join("home/.claude/projects")],
-        }])
+        json!([
+            {
+                "instanceId": "claudeAgent",
+                "driver": "claudeAgent",
+                "provider": "claude",
+                "paths": [server.root.join("home/.claude/projects")],
+            },
+            {
+                "instanceId": "codex",
+                "driver": "codex",
+                "provider": "codex",
+                "paths": [
+                    codex("sessions"),
+                    codex("archived_sessions"),
+                    server.root.join("base/userdata/usage/codex-samples/636f646578"),
+                ],
+            },
+        ])
     );
     assert_eq!(server.list.asked.load(Ordering::SeqCst), 0);
     Ok(())
