@@ -10,8 +10,8 @@ use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     BranchPullRequests, Cause, CheckedOut, Dispatcher, Env, FolderLeases, ImportedWork,
     ManagedCeiling, Reads, ScriptTerminals, SettingsReader, SettleScripts, ThreadFolders,
-    ThreadWorktrees, VcsStatusRefresh, WorkspaceHolds, WorktreeCleanup, WorktreeLaunches,
-    WorktreeRestore,
+    ThreadRepositories, ThreadWorktrees, VcsStatusRefresh, WorkspaceHolds, WorktreeCleanup,
+    WorktreeLaunches, WorktreeRestore,
 };
 use talia_store::Store;
 use tokio_util::sync::CancellationToken;
@@ -241,6 +241,7 @@ impl Feature for VcsFeature {
         app.provides::<dyn WorkspaceHolds>(Arc::new(services.clone()));
         app.provides::<dyn WorktreeLaunches>(Arc::new(services.clone()));
         app.provides::<dyn ThreadFolders>(Arc::new(services.clone()));
+        app.provides::<dyn ThreadRepositories>(Arc::new(services.clone()));
         app.provides::<dyn WorktreeRestore>(Arc::new(services.clone()));
         app.provides::<dyn FolderLeases>(Arc::new(services.clone()));
         app.provides::<dyn WorktreeCleanup>(Arc::new(services.clone()));

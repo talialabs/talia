@@ -136,6 +136,9 @@ pub struct OptionValue {
 #[serde(rename_all = "camelCase", default)]
 pub struct Lineage {
     pub parent_thread_id: Option<String>,
+    pub relationship_to_parent: Option<String>,
+    pub side_chat: Option<bool>,
+    pub workflow_step: Option<bool>,
 }
 
 #[derive(Clone, Debug, Default, Deserialize, PartialEq)]

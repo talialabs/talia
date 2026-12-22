@@ -1846,4 +1846,20 @@ export const scenarios = (tape: (name: string) => Scenario): ReadonlyArray<Scena
       result({ is_error: true, result: value, terminal_reason: "api_error", api_error_status: status }),
     ],
   })),
+  {
+    name: "organization_restricts_the_model",
+    steps: [
+      ...begin("Hello"),
+      system("informational", { level: "warning", content: "A warning that names no model." }),
+      ...[["claude-fable-5-2", "claude-opus-4-8"], [MODEL, "claude-opus-4-6"]].map(([requested, effective]) =>
+        system("informational", {
+          level: "warning",
+          content: `Model "${requested}" is restricted by your organization's settings. Using ${effective} instead.`,
+          model_restriction: { requested_model: requested, effective_model: effective, at: "start" },
+        }),
+      ),
+      says("msg_1", "Hello."),
+      result(),
+    ],
+  },
 ];

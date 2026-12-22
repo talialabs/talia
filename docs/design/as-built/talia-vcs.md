@@ -19,6 +19,8 @@
 
 `tasks/`: upstream's `TaskFolders.ts` for a project with several repositories, those found in its folder and those added. A worktree there is one folder with a checkout of each repository on the same branch, and links to what belongs to none. `workspace.taskFolder`, `addTaskFolderRepository`, `layoutCommands`, `approveLayoutCommands`, `vcs.createWorktree` and `removeWorktree` of the project's folder, a launch with several repositories (and of a plain folder that has some; past eight a launch takes none by default, a scheduled run all), the rename of a thread's branch in all of them, and the kernel's `ThreadFolders`: an agent is told about and granted the worktrees, never the checkouts they were made from, and also a tracked repository that was checked out in its place in the folder later. The checkouts of one folder run four at once, a repository after the one that holds it, and the progress counts the skipped ones. `talia-projects` lists the repositories it finds on the project (`syncFolders`), without which the web app offers no worktree.
 
+`thread_repositories.rs`: the kernel's `ThreadRepositories`, for the checkpoints: the tracked repositories of a thread and the submodules below them and its own folder (`WorkspaceFolders.forThread`, `submodules`), and what a rewind has to know of its task folder. `tests/upstream/repositories.sh` records upstream's answers.
+
 `tests/upstream/tasks.sh` records upstream's service over six scripted cases (a plain folder, a repository with others beside it, names that are taken, a failing hook, a layout command); `tests/it/tasks.rs` compares answers, what is on disk and the branches. The walk has a step in both looks.
 
 What deletes is in `tasks/remove.rs`. It never removes a folder recursively, and a removal a person asked for does not pass `force` to git: a checkout with work in it stays (the reasons above), as does anything somebody put beside the checkouts, and the message names what stayed. Upstream passes the app's `force` on. The one exception is upstream's `nestedGitlinksOnly`: when the project's repository holds a gitlink where a nested checkout was, git removes it only with force. Then it is forced, if each gitlink without its folder is one of a checkout this folder records, and only after the same look, which comes last; something staged of such a gitlink counts as a change. Such a checkout stays recorded until the checkout that holds it has gone.
@@ -67,7 +69,6 @@ These refusals go out as `EnvironmentAuthorizationError`, not as `GitCommandErro
 
 - A message through `t3_thread_send` to a thread whose worktree cannot be made again is accepted and its run fails; upstream refuses the message.
 - Setup scripts are compared with upstream in bash only; the wrapping for the other shells is written from its code and untested. After a script upstream also looks for new provider commands and skills in the worktree (`rescanWorkspace`); talia does not.
-- Task folders: checkpoints and diffs are of the thread's own folder only.
 - A folder that was kept at removal has no later way out: its thread is gone and nothing lists it.
 - `threads.moveWorkspace`, `pr`.
 - A turn's start whose policy names a folder outside the thread's own (`retryCheckout` in `ProviderTurnStartService.ts`) does not hold that folder. The session driver that upstream asks in `checkCompatible` is not asked.
