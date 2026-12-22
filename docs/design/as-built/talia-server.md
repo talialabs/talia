@@ -18,6 +18,9 @@ does a method the contract does not have, or has as the other kind.
 - **Requests** (`front.rs`): during a migration a 503 with
   `{status:"starting", migration}` or a page; during the phases they wait, as in
   upstream, which keeps commands out until Recover is done.
+- A request's body has 300 s to arrive, else 408 and the connection closes
+  (`deadline.rs`, Node's `requestTimeout`). Upstream exempts an upload over
+  50 MB on a direct connection; `talia-web` takes none that large.
 - **Methods** (`methods.rs`): for each of the 281 methods, decode the payload
   with `talia-schema` (a misfit is a defect in upstream's words), authorize,
   call. **`RpcRequest::payload` is the decoded value**: a handler need not decode
@@ -31,9 +34,14 @@ does a method the contract does not have, or has as the other kind.
 
 ## A packaged server
 
+- **Trace file** (`tracefile.rs`): `<state-dir>/logs/server.trace.ndjson`, one
+  record for each call of a client with how long it took and how it ended
+  (`ws.rpc.<method>`, a failure as its tag and message with secrets cut out,
+  never the payload), 10 MB and ten older files, 0600. The diagnostics page's own
+  calls are left out, as upstream leaves them.
 - **Log file** (`logfile.rs`): `<state-dir>/logs/talia.log`, info and up whatever the
   terminal shows, rotated as upstream's sinks are (`.1` newest), five files of 10 MB,
-  0600. Upstream has a trace file there (10 MB, ten files), which talia does not write.
+  0600.
   The way in goes to standard output only; secrets are cut out of each entry by
   pattern, which catches the usual shapes and not every possible one. Panics are in it.
 - `--version` and the first log line: the `VERSION` beside the program (`version.rs`).
@@ -126,7 +134,7 @@ beside it.
   it is logged as missing.
 - The login shell's `PATH` (upstream's `fixPath`): a `claude` that only the
   shell's profile puts on `PATH` is not found.
-- Log and trace files; the check for servers older than the ownership lock.
+- Log lines inside trace records; the check for servers older than the ownership lock.
 - Migrations are not interrupted by a signal; a second one ends the process.
 
 ## Proof

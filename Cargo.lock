@@ -3167,6 +3167,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "toml",
+ "tracing",
 ]
 
 [[package]]
@@ -3933,6 +3934,7 @@ dependencies = [
  "base64",
  "flate2",
  "futures-util",
+ "hyper",
  "regex",
  "rustix",
  "serde",
