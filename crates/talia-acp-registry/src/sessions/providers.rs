@@ -12,6 +12,8 @@ use super::*;
 use crate::configuration::{opaque, web_url};
 
 const MOST_HEADERS: usize = 32;
+/// How long an agent that was told of a provider has to end by itself.
+const GRACE: Duration = Duration::from_secs(5);
 
 /// A value that is taken whole or not at all (`boundedOpaqueValue`).
 fn whole(value: &Value, most: i64) -> Option<&str> {
@@ -52,7 +54,8 @@ fn refused_change(message: String) -> Refusal {
 }
 
 impl Sessions {
-    /// Asks the agent for one thing about its providers and ends it.
+    /// Asks the agent for one thing about its providers and ends it: kindly
+    /// after a change, which it may write down only when it is asked to end.
     async fn managed(
         &self,
         operation: Operation,
@@ -72,17 +75,22 @@ impl Sessions {
                     "ACP agent does not advertise provider configuration support",
                 )),
             };
-            runtime.kill();
-            answer.map_err(|error| failure(operation, &error))
+            let answer = answer.map_err(|error| failure(operation, &error));
+            Ok::<_, Refusal>((runtime, answer))
         };
         let answered = clock::timeout(&*clock, TIMEOUT, asked).await;
-        answered.unwrap_or_else(|| {
+        let (runtime, answer) = answered.unwrap_or_else(|| {
             let reason = match operation {
                 Operation::ProvidersList => Reason::ProvidersListFailed,
                 _ => Reason::ProviderConfigurationFailed,
             };
             Err(Refusal::bare(reason, too_slow))
-        })
+        })?;
+        match operation {
+            Operation::ProvidersList => runtime.kill(),
+            _ => runtime.terminate(GRACE).await,
+        }
+        answer
     }
 
     async fn providers(&self, target: &Target) -> Result<Vec<Value>, Refusal> {
@@ -115,8 +123,13 @@ impl Sessions {
     /// (`closeInstance`).
     async fn close_sessions(&self, instance: &ProviderInstanceId) -> Result<(), ()> {
         let reads = self.reads.get();
+        // Every one is tried; one that stays is said after.
+        let mut failed = false;
         for thread in reads.threads_to_recover().await.map_err(|_| ())? {
-            let records = reads.recovery_records(&thread).await.map_err(|_| ())?;
+            let Ok(records) = reads.recovery_records(&thread).await else {
+                failed = true;
+                continue;
+            };
             for session in records.provider_sessions {
                 let over = matches!(
                     session.status,
@@ -128,10 +141,10 @@ impl Sessions {
                 let detail = Some("ACP provider configuration changed.".to_owned());
                 let reason = ReleaseReason::ManualShutdown;
                 let released = self.running.get().release(&session.id, reason, detail);
-                released.await.map_err(|_| ())?;
+                failed |= released.await.is_err();
             }
         }
-        Ok(())
+        if failed { Err(()) } else { Ok(()) }
     }
 
     /// Changes what the agent has, and has it looked at anew.
@@ -158,8 +171,10 @@ impl Sessions {
                     .forget();
             }
         }
+        // The look takes as long as a test session, and nothing waits for it.
         if let Some(snapshots) = self.snapshots.get() {
-            snapshots.account_changed(&target.id).await;
+            let (snapshots, id) = (Arc::clone(snapshots), target.id.clone());
+            tokio::spawn(async move { snapshots.account_changed(&id).await });
         }
         Ok(())
     }

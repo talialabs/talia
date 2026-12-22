@@ -633,6 +633,56 @@ case("status_index_locked", ["git init -q", *BASE, "touch .git/index.lock"], [lo
 case("status_no_repository", [], [*BOTH, sh("true")])
 case("status_missing_folder", [], BOTH, cwd="nowhere")
 
+# The totals of the whole branch, work tree included.
+TOTALS = local(includeBranchChanges=True)
+WORK = "printf 'x\\ny\\n' >> a.txt && echo u > 'new file.txt' && mkdir u && echo 1 > u/1 && printf 'a\\n\\n' > u/2 && echo l > x.log"
+case("status_totals", [
+    *ORIGIN,
+    "git checkout -q -b feature",
+    "printf 'f1\\nf2\\n' > f.txt && git rm -q dir/b.txt && git mv long.txt moved.txt && echo tail >> moved.txt && git add -A && git commit -qm one",
+    PUSHED_ELSEWHERE, "git fetch -q",
+], [
+    TOTALS,
+    sh(WORK),
+    TOTALS,
+    sh("echo staged > staged.txt && git add staged.txt && git rm -q --cached a.txt"),
+    TOTALS,
+    sh("git add -A && git commit -qm two"),
+    TOTALS,
+    sh("git checkout -q main"),
+    TOTALS,
+    sh("echo here >> a.txt && git commit -qam here"),
+    TOTALS,
+    sh("git checkout -q --detach"),
+    TOTALS,
+    sh("echo more >> a.txt"),
+    TOTALS,
+    SNAPSHOT,
+])
+case("status_totals_configured_base", [
+    "git init -q", *BASE,
+    "git checkout -q -b middle && echo m > m.txt && git add -A && git commit -qm middle",
+    "git checkout -q -b top && echo t > t.txt && git add -A && git commit -qm top",
+], [
+    TOTALS,
+    sh("git config branch.top.t3-merge-base middle"),
+    TOTALS,
+    sh("git config branch.top.gh-merge-base nowhere", "git config --unset branch.top.t3-merge-base"),
+    TOTALS,
+])
+case("status_totals_unrelated", [
+    "git init -q", *BASE,
+    "git checkout -q --orphan alone && git add -A && git commit -qm alone && echo z > z.txt",
+], [TOTALS])
+case("status_totals_unborn", [
+    "git init -q", "echo a > a.txt && git add a.txt", "printf 'b\\nc\\n' > b.txt",
+], [TOTALS])
+case("status_totals_many_roots", [
+    "git init -q", *BASE, "git checkout -q -b feature",
+    "for n in $(seq 1 130); do echo $n > r$n.txt; done",
+], [TOTALS])
+case("status_totals_subdirectory", ["git init -q", *BASE, *CHANGE, "echo z > z.txt"], [TOTALS], cwd="repo/dir")
+
 
 
 # The branch picker. Commit dates order the list.

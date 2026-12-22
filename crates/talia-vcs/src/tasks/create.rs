@@ -4,6 +4,8 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use futures_util::StreamExt as _;
+use futures_util::stream;
 use sha2::{Digest as _, Sha256};
 use talia_contracts_rpc::WorktreeLayoutCommandKind as Kind;
 use talia_git::{
@@ -12,11 +14,15 @@ use talia_git::{
 };
 use tokio_util::sync::CancellationToken;
 
-use super::layout::{Cleared, Commands, LayoutRun, refused_detail};
+use super::layout::{Asker, Cleared, LayoutRun, refused_detail};
 use super::names::{collides, free_branch_name, nests_under_any};
+use super::plan::Tracked;
 use super::repositories::{is_repository, occupied};
 use super::{Folder, Operation, Plan, Repository, TaskError, detail_of, joined, store};
 use crate::feature::Services;
+
+/// Checkouts of one task folder that run at once (`REPOSITORY_CONCURRENCY`).
+const CHECKOUTS_AT_ONCE: usize = 4;
 
 /// UTF-8 bytes of the branch in the folder's name.
 const BRANCH_IN_NAME: usize = 23;
@@ -36,13 +42,22 @@ pub(crate) struct Creation {
     /// from its own default branch.
     pub base_branch: Option<String>,
     pub start_from_origin: bool,
-    pub commands: Commands,
+    pub asker: Asker,
     /// Whether git may run the repositories' own hooks.
     pub hooks: bool,
     pub cancel: CancellationToken,
     pub progress: Option<WorktreeProgress>,
     pub on_claimed: Option<OnClaimed>,
     pub on_repository: Option<OnRepository>,
+}
+
+/// What a creation has done, for taking it back.
+#[derive(Default)]
+struct Made {
+    /// The repositories where this call made the branch.
+    made_in: Vec<String>,
+    /// The project's create command was started.
+    laid_out: bool,
 }
 
 /// How the checkouts went.
@@ -283,9 +298,14 @@ impl Services {
         if let Some(claimed) = &creation.on_claimed {
             claimed(&folder, &branch);
         }
-        let mut made_in = Vec::new();
-        let built = self.build(&creation, &mut folder, &branch, &missing_in, &mut made_in);
-        match built.await {
+        let mut taken = Made::default();
+        let built = self.build(&creation, &mut folder, &branch, &missing_in, &mut taken);
+        let built = built.await;
+        let Made {
+            mut made_in,
+            laid_out,
+        } = taken;
+        match built {
             Ok(built) => {
                 // A later name is checked as free only where there is a
                 // checkout, and a removal deletes the branch wherever this
@@ -313,7 +333,8 @@ impl Services {
                 if let Err(error) = store::put(&self.store, &folder, now).await {
                     tracing::warn!(%error, "could not record a failed task folder");
                 }
-                self.discard_created(&folder, &branch, &made_in, creation.hooks)
+                let laid_out = laid_out.then_some(&creation.asker);
+                self.discard_created(&folder, &branch, &made_in, creation.hooks, laid_out)
                     .await;
                 Err(error)
             }
@@ -327,7 +348,7 @@ impl Services {
         folder: &mut Folder,
         branch: &str,
         missing_in: &[String],
-        made_in: &mut Vec<String>,
+        taken: &mut Made,
     ) -> Result<Built, TaskError> {
         let plan = &creation.plan;
         let go_on = || match creation.cancel.is_cancelled() {
@@ -335,14 +356,14 @@ impl Services {
             false => Ok(()),
         };
         std::fs::create_dir_all(&folder.root).map_err(create_failed)?;
-        let layout = self.layout_command(folder, Kind::Create, creation.commands);
+        let layout = self.layout_command(folder, Kind::Create, &creation.asker);
         match layout.await {
             Some(Cleared::Refused(reason)) => {
                 return Err(TaskError::new(Operation::Create, refused_detail(reason)));
             }
             Some(Cleared::Run(command)) => {
                 return self
-                    .lay_out(creation, folder, branch, &command, made_in)
+                    .lay_out(creation, folder, branch, &command, taken)
                     .await
                     .map(|()| Built {
                         laid_out_by_project: true,
@@ -374,7 +395,7 @@ impl Services {
                 .await;
             let ours = missing_in.contains(&plan.project_root);
             if ours && !refused_branch(&made) {
-                made_in.push(plan.project_root.clone());
+                taken.made_in.push(plan.project_root.clone());
             }
             made.map_err(|error| create_failed(detail_of(&error)))?;
         } else {
@@ -392,76 +413,111 @@ impl Services {
         }
         go_on()?;
 
-        // A repository inside another waits for the one that holds it.
+        // A repository inside another waits for the one that holds it; those
+        // that do not hold each other are checked out side by side.
+        let depth = |of: &Tracked| {
+            let holds = |outer: &&Tracked| {
+                outer.path != of.path && Path::new(&of.path).starts_with(&outer.path)
+            };
+            plan.repositories.iter().filter(holds).count()
+        };
         let mut repositories = plan.repositories.clone();
-        repositories.sort_by_key(|it| Path::new(&it.path).components().count());
+        repositories.sort_by_key(depth);
         let total = repositories.len();
+        let mut finished = 0;
+        // A skipped one counts too.
+        let mut count = |name: &str| {
+            finished += 1;
+            if let Some(told) = &creation.on_repository {
+                told(name, finished, total);
+            }
+        };
         let mut skipped_paths: Vec<String> = Vec::new();
         let mut left_out: Vec<(String, String)> = Vec::new();
         let mut first_failure = None;
         let mut from_origin = false;
-        for (done, repository) in repositories.iter().enumerate() {
-            let outer = |it: &String| Path::new(&repository.path).starts_with(it);
-            if skipped_paths.iter().any(outer) {
-                continue;
-            }
-            let worktree = folder.mapped(&repository.path);
-            // The project's own checkout already provided it.
-            if occupied(Path::new(&worktree)) {
-                skipped_paths.push(repository.path.clone());
-                continue;
-            }
-            let made = self
-                .add_checkout(&git, creation, &repository.path, &worktree, branch)
-                .await;
-            match made {
-                Ok(started_at_origin) => {
-                    from_origin |= started_at_origin;
-                    if missing_in.contains(&repository.path) {
-                        made_in.push(repository.path.clone());
-                    }
-                    folder.repositories.push(Repository {
-                        repository_path: repository.path.clone(),
-                        worktree_path: worktree,
-                        name: repository.name.clone(),
-                    });
-                    if let Some(told) = &creation.on_repository {
-                        told(&repository.name, done + 1, total);
-                    }
-                }
-                Err((error, ours)) => {
-                    // git keeps a worktree whose post-checkout hook failed.
-                    let removed = self
-                        .discard_checkout(folder, &repository.path, &worktree, None)
-                        .await;
-                    let detail = format!(
-                        "Could not create the {} worktree: {}",
-                        repository.name,
-                        detail_of(&error)
-                    );
-                    let optional = plan.optional.contains(&repository.path);
-                    if !optional || occupied(Path::new(&worktree)) {
-                        let ours = ours && missing_in.contains(&repository.path);
-                        if removed && ours {
-                            made_in.push(repository.path.clone());
+        for level in repositories.chunk_by(|left, right| depth(left) == depth(right)) {
+            let checkouts: Vec<_> = level
+                .iter()
+                .map(|repository| {
+                    // What stands at a skipped path also stands for what is
+                    // inside it.
+                    let path = Path::new(&repository.path);
+                    let covered = skipped_paths.iter().any(|it| path.starts_with(it));
+                    let worktree = folder.mapped(&repository.path);
+                    self.checkout(&git, creation, repository, worktree, covered, branch)
+                })
+                .collect();
+            let mut running = stream::iter(checkouts).buffer_unordered(CHECKOUTS_AT_ONCE);
+            let mut failed = Vec::new();
+            while let Some((repository, worktree, made)) = running.next().await {
+                match made {
+                    Ok(Some(started_at_origin)) => {
+                        from_origin |= started_at_origin;
+                        if missing_in.contains(&repository.path) {
+                            taken.made_in.push(repository.path.clone());
                         }
-                        return Err(TaskError::new(Operation::Create, detail));
+                        folder.repositories.push(Repository {
+                            repository_path: repository.path.clone(),
+                            worktree_path: worktree,
+                            name: repository.name.clone(),
+                        });
+                        count(&repository.name);
                     }
-                    // Its branch stays: git does not say whether this call
-                    // made it, nor what a hook has put on it.
-                    go_on()?;
-                    tracing::warn!(
-                        repository = repository.path,
-                        detail,
-                        "left a found repository out of a task folder"
-                    );
-                    skipped_paths.push(repository.path.clone());
-                    first_failure.get_or_insert_with(|| detail.clone());
-                    left_out.push((repository.name.clone(), detail));
+                    Ok(None) => {
+                        skipped_paths.push(repository.path.clone());
+                        count(&repository.name);
+                    }
+                    Err(error) => failed.push((repository, worktree, error)),
                 }
+            }
+            drop(running);
+            // Each one that failed is cleared away before the folder fails.
+            failed.sort_by(|left, right| left.0.path.cmp(&right.0.path));
+            let mut fatal = None;
+            let mut leavable = Vec::new();
+            for (repository, worktree, (error, ours)) in failed {
+                // git keeps a worktree whose post-checkout hook failed.
+                let removed = self
+                    .discard_checkout(folder, &repository.path, &worktree, None)
+                    .await;
+                let detail = format!(
+                    "Could not create the {} worktree: {}",
+                    repository.name,
+                    detail_of(&error)
+                );
+                let optional = plan.optional.contains(&repository.path);
+                if optional && !occupied(Path::new(&worktree)) {
+                    leavable.push((repository, detail));
+                    continue;
+                }
+                if removed && ours && missing_in.contains(&repository.path) {
+                    taken.made_in.push(repository.path.clone());
+                }
+                fatal.get_or_insert(detail);
+            }
+            if let Some(detail) = fatal {
+                return Err(TaskError::new(Operation::Create, detail));
             }
             go_on()?;
+            // Their branches stay: git does not say whether this call made
+            // one, nor what a hook has put on it.
+            for (repository, detail) in leavable {
+                tracing::warn!(
+                    repository = repository.path,
+                    detail,
+                    "left a found repository out of a task folder"
+                );
+                skipped_paths.push(repository.path.clone());
+                first_failure.get_or_insert_with(|| detail.clone());
+                left_out.push((repository.name.clone(), detail));
+            }
         }
+        // Recorded in the order of the plan, whatever finished first.
+        let place = |path: &str| repositories.iter().position(|it| it.path == path);
+        folder
+            .repositories
+            .sort_by_key(|it| place(&it.repository_path));
         // A plain folder holds nothing of its own.
         if !plan.project_is_repository
             && folder.repositories.is_empty()
@@ -475,6 +531,31 @@ impl Services {
             laid_out_by_project: false,
             from_origin,
         })
+    }
+
+    /// One repository of [`Self::build`]: `None` when what stands in its
+    /// place already provides it, say after the project's own checkout.
+    async fn checkout<'a>(
+        &self,
+        git: &GitDriver,
+        creation: &Creation,
+        repository: &'a Tracked,
+        worktree: String,
+        covered: bool,
+        branch: &str,
+    ) -> (
+        &'a Tracked,
+        String,
+        Result<Option<bool>, (talia_git::Error, bool)>,
+    ) {
+        // Nothing more is begun once the creation is cancelled.
+        if covered || creation.cancel.is_cancelled() || occupied(Path::new(&worktree)) {
+            return (repository, worktree, Ok(None));
+        }
+        let made = self
+            .add_checkout(git, creation, &repository.path, &worktree, branch)
+            .await;
+        (repository, worktree, made.map(Some))
     }
 
     /// One repository's worktree, and whether it starts at what the remote has.
@@ -523,7 +604,7 @@ impl Services {
         folder: &mut Folder,
         branch: &str,
         command: &str,
-        made_in: &mut Vec<String>,
+        taken: &mut Made,
     ) -> Result<(), TaskError> {
         let plan = &creation.plan;
         let project = plan.project_is_repository.then_some(&plan.project_root);
@@ -532,7 +613,7 @@ impl Services {
         let turn = turn.await.ok_or_else(|| create_failed("cancelled"))?;
         // The wait can be long, so the command is looked at again, and only now
         // the branches: one made meanwhile is not this call's to delete.
-        self.still_cleared(folder, Kind::Create, creation.commands, command)
+        self.still_cleared(folder, Kind::Create, &creation.asker, command)
             .await
             .map_err(|reason| TaskError::new(Operation::Create, refused_detail(reason)))?;
         let mut new_in = Vec::new();
@@ -556,9 +637,10 @@ impl Services {
             repositories: &chosen,
             cancel: &creation.cancel,
         };
+        taken.laid_out = true;
         let ran = self.run_layout(&turn, run).await;
         drop(turn);
-        made_in.extend(new_in);
+        taken.made_in.extend(new_in);
         let mut refused = Vec::new();
         for repository in &plan.tracked {
             let worktree = folder.mapped(repository);
@@ -629,7 +711,7 @@ impl Services {
 }
 
 /// The git folder the checkouts of one repository share.
-async fn common_dir(git: &GitDriver, checkout: &str) -> Option<PathBuf> {
+pub(super) async fn common_dir(git: &GitDriver, checkout: &str) -> Option<PathBuf> {
     let found = git.detect_repository(Path::new(checkout)).await.ok()??;
     let common = talia_git::resolve_path(Path::new(checkout), &found.metadata_path?);
     tokio::fs::canonicalize(common).await.ok()

@@ -94,6 +94,8 @@ pub(crate) fn of_retry(
 }
 
 impl Launcher {
+    /// `scheduled` is a scheduled task's run, for which nobody is there to
+    /// choose repositories.
     pub(crate) async fn checked_strategy(
         &self,
         input: &LaunchInput,

@@ -42,6 +42,7 @@ pub use caller::{Caller, OutsideClient, Who};
 pub use catalogue::{DEFINITIONS, Definition, ListedTo};
 pub use feature::McpFeature;
 pub use gateway::McpGatewayRoutes;
+pub use login_shell::{account_shell, read_variables_within};
 pub use preview_themes::{PreviewThemes, Viewer};
 pub use registry::{Grant, Registry as Credentials};
 pub use secrets::{SecretError, Secrets};

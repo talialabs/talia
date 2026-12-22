@@ -5,6 +5,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use talia_server::TraceLines;
 use talia_server::logfile::LogFile;
+use talia_server::login_path;
 use talia_server::options::{Command, Options, Surroundings, USAGE, parse};
 use talia_server::shell::leave_agent;
 use talia_server::version;
@@ -122,7 +123,17 @@ fn main() -> ExitCode {
     };
     // Before the first thread starts.
     talia_memory::give_back_freed();
+    // Before anything looks for a program: the program runs again with what the
+    // login shell adds to `PATH`.
+    let read =
+        tracing::subscriber::with_default(log(options.log_level, None, None), login_path::take_up);
     start_log(&options, &version);
+    if let Err(error) = read {
+        tracing::warn!(%error, "the login shell's PATH was not taken up");
+    }
+    if let Some(name) = options.unheeded {
+        tracing::warn!("talia sends no telemetry: {name} is ignored");
+    }
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()

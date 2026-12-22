@@ -104,7 +104,7 @@ fn projects(recorded: &Value) -> Projects {
     }
 }
 
-async fn answer(service: &IssueService, method: &str, input: Value) -> Value {
+pub(crate) async fn answer(service: &IssueService, method: &str, input: Value) -> Value {
     macro_rules! call {
         ($name:ident) => {
             service
@@ -137,7 +137,7 @@ async fn answer(service: &IssueService, method: &str, input: Value) -> Value {
 }
 
 /// Upstream fills `nextCursors` as the scopes answer.
-fn written(mut answer: Value) -> String {
+pub(crate) fn written(mut answer: Value) -> String {
     let cursors = answer.pointer_mut("/ok/nextCursors");
     if let Some(cursors) = cursors.and_then(Value::as_object_mut) {
         cursors.sort_keys();
