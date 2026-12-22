@@ -1,9 +1,9 @@
 # talia-acp-registry
 
 Agents a person added, over the Agent Client Protocol: upstream's `acpRegistry`
-driver (`packages/provider-acp-registry`): agents of the public ACP Registry that
-are npm or PyPI packages, and agents started by a command of their own
-(`source: "local"`). The protocol and the sessions are
+driver (`packages/provider-acp-registry`): agents of the public ACP Registry
+(npm and PyPI packages, and binaries), and agents started by a command of their
+own (`source: "local"`). The protocol and the sessions are
 `talia-acp`'s; this crate is the `Flavor`, the `ProviderStatus` and the
 `DriverFactory`.
 
@@ -29,15 +29,22 @@ are npm or PyPI packages, and agents started by a command of their own
   `catalog.rs`: the index fetched when a search finds it older than five minutes,
   kept in `<base>/caches/acp-registry/registry.json` for a day without network.
   `fetch.rs`: HTTPS only, redirects followed; plain HTTP from this computer alone.
-  `rpc.rs`: `server.searchAcpRegistry`, `server.prepareAcpRegistryAgent`.
+  `rpc.rs`: `server.searchAcpRegistry`, `server.prepareAcpRegistryAgent`,
+  `server.uninstallAcpRegistryManagedBinary` (refused while the settings name the
+  agent).
   `refusal.rs`: the error on the wire.
 - `agents.rs`: what an instance of a registry agent has, installing it and
   starting it (a command of the user's own takes the package's program's place).
-- **What runs and writes** (for review): `command.rs` runs a program in a process
-  group of its own, with limits; `packages.rs` runs `npm install --global` or
-  `uv tool install` with their folders set below `<base>/tools/<id>/<version>`
-  and writes a receipt below `<base>/caches/acp-registry/package-installs`.
-  Nothing is deleted.
+- **What runs, downloads and deletes** (for review): `command.rs` runs a program
+  in a process group of its own, with limits; `packages.rs` runs
+  `npm install --global` or `uv tool install` with their folders set below
+  `<base>/tools/<id>/<version>` and writes a receipt below
+  `<base>/caches/acp-registry/package-installs`; `binaries.rs` downloads an
+  archive (1 GiB at most, its SHA-256 checked when the index gives one), lists it
+  before `tar` or `unzip` unpacks it into `<base>/tools/<id>/<version>/<platform>`,
+  takes only a program that is inside that folder once links are followed, and
+  uninstalls by deleting those folders (never through a link). A package install
+  is never deleted.
 - `feature.rs`: the driver. A turn with another model is refused by a session that
   cannot switch, as upstream does, where `talia-acp` would start anew. A model the
   agent refuses fails the turn with upstream's words.
@@ -51,8 +58,6 @@ are npm or PyPI packages, and agents started by a command of their own
 
 ## What is missing
 
-- Agents that ship as a binary: download, unpack, uninstall. Such an instance
-  says it cannot be installed here.
 - Old npm versions are not pruned (upstream prunes when no other server shares
   the folder). A newer version in the registry is seen when the index is fetched
   again, not by the status check itself.
@@ -83,4 +88,6 @@ the test session against a scripted agent with a manual clock. `parity/run`
 31-acp-replay-turn runs upstream's replay agent against both servers. The walk
 step "agents of the ACP Registry" searches a registry on this computer, adds an
 agent with a scripted `npm` and has it answer in a thread. `tests/it/install.rs`
-installs with scripted `npm` and `uv`.
+installs with scripted `npm` and `uv`; `tests/it/binaries.rs` installs and removes
+archives made by the system's `tar` and served by a stand-in fetch. No binary
+download from the real registry has been tried, and no `.zip`.
