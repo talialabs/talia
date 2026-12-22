@@ -195,6 +195,9 @@ impl SessionRuntime for Exposed {
     fn idle_timeout_ms(&self) -> Option<u64> {
         self.runtime().idle_timeout_ms()
     }
+    fn viewed_idle_timeout_ms(&self) -> Option<u64> {
+        self.runtime().viewed_idle_timeout_ms()
+    }
     fn model_context_window(&self, selection: &ModelSelection) -> Option<u64> {
         self.runtime().model_context_window(selection)
     }

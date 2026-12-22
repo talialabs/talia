@@ -2166,6 +2166,12 @@ pub trait AgentServers: Send + Sync {
     async fn listening(&self, threads: &[ThreadId]) -> bool;
 }
 
+/// Who looks at a thread (`ThreadViewers.isViewed`): a client that follows it.
+/// Always `wants`: without it nobody does. `talia-thread-stream`.
+pub trait ThreadViewers: Send + Sync {
+    fn is_viewed(&self, thread_id: &ThreadId) -> bool;
+}
+
 /// Told of an agent command that a person stops from outside its turn
 /// (`AgentCommandStopWatcher` of `preview/PortScanner.ts`), so that its end
 /// asks for no turn. Always `wants`. `talia-codex`, the only agent that names
