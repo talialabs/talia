@@ -4,12 +4,15 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use talia_claude_cli::fake::{Script, Step};
+use talia_kernel::{ReadError, Reads, RecordFilter};
+use talia_model::{RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId};
 use talia_prims::ManualClock;
 use talia_provider::{AdapterError, AwaitTasks, UnmatchedTasks};
 
-use crate::session::{SHOWN, Scripts, Session, Setup, soon, summaries, summary};
+use crate::session::{SHOWN, Scripts, Session, Setup, read, soon, summaries, summary};
 
 /// Opened once what happens during a turn has happened.
 const ACTED: &str = "acted";
@@ -254,7 +257,7 @@ async fn play(case: &Value) -> Result<(), String> {
         mcp: case.get("mcp").cloned(),
         imported: None,
         suggestions: case["suggestions"] == true,
-        models: None,
+        ..Setup::default()
     };
     let mut session = Session::open(&dir, setup, scripts.clone()).await;
     let expected = case["outcome"].as_array().unwrap();
@@ -977,4 +980,181 @@ async fn dies_before_it_is_ready() {
     session.rest().await;
     let seen: Vec<String> = session.events.iter().map(summary).collect();
     assert!(!seen.iter().any(|event| event.contains("turn")), "{seen:?}");
+}
+
+/// A thread with one delegated task, running or done.
+struct Delegated(&'static str);
+
+#[async_trait]
+impl Reads for Delegated {
+    async fn find_thread(&self, _: &ThreadId) -> Result<Option<Thread>, ReadError> {
+        Ok(None)
+    }
+
+    async fn thread_records(
+        &self,
+        thread_id: &ThreadId,
+        _: &[RecordField],
+        _: RecordFilter,
+    ) -> Result<ThreadRecords, ReadError> {
+        let at = "2026-09-21T12:00:00.000Z";
+        let selection = json!({"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"});
+        let mut records = ThreadRecords::of(read(json!({
+            "createdBy": "user", "creationSource": "web", "id": thread_id,
+            "projectId": "project-1", "title": "A thread", "providerInstanceId": "claudeAgent",
+            "modelSelection": selection, "runtimeMode": "full-access",
+            "interactionMode": "default", "branch": null, "worktreePath": null,
+            "activeProviderThreadId": null,
+            "lineage": {"parentThreadId": null, "relationshipToParent": null,
+                "rootThreadId": thread_id},
+            "forkedFrom": null, "createdAt": at, "updatedAt": at, "archivedAt": null,
+            "settledOverride": null, "settledAt": null, "lastVisitedAt": null,
+            "deletedAt": null,
+        })));
+        records.runs = vec![read(json!({
+            "id": "run-1", "threadId": thread_id, "ordinal": 1,
+            "providerInstanceId": "claudeAgent", "modelSelection": selection,
+            "providerThreadId": null, "userMessageId": "message-1", "rootNodeId": null,
+            "activeAttemptId": null, "status": "completed", "requestedAt": at,
+            "startedAt": at, "completedAt": at, "checkpointId": null,
+            "contextHandoffId": null,
+        }))];
+        records.subagents = vec![read(json!({
+            "id": "node-1", "threadId": thread_id, "runId": "run-1", "parentNodeId": "node-0",
+            "origin": "app_owned", "createdBy": "agent", "driver": "claudeAgent",
+            "providerInstanceId": "claudeAgent", "providerThreadId": null,
+            "childThreadId": "thread-2", "nativeTaskRef": null, "prompt": "Look.",
+            "title": null, "model": null, "status": self.0, "result": null,
+            "startedAt": at, "completedAt": null, "updatedAt": at,
+        }))];
+        Ok(records)
+    }
+
+    async fn turn_item(&self, _: &ThreadId, _: &TurnItemId) -> Result<Option<TurnItem>, ReadError> {
+        Ok(None)
+    }
+}
+
+/// What the `Stop` hook answered while a goal was active.
+async fn stop_with_a_goal(task: &'static str) -> Value {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let set = json!({"type": "text", "text": "Goal set: ship it"});
+    let set = json!({"type": "assistant", "uuid": "a", "parent_tool_use_id": null,
+        "message": {"id": "m", "role": "assistant", "model": "<synthetic>", "content": [set]}});
+    let stop = json!({"subtype": "hook_callback", "callback_id": "hook_0", "input": {
+        "hook_event_name": "Stop", "session_crons": []}});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": ""});
+    let script = Script::new()
+        .initialize()
+        .expect_user()
+        .send(init)
+        .send(set);
+    scripts.push(script.ask("stop", stop).expect_answer("stop").send(result));
+    let setup = Setup {
+        reads: Some(Arc::new(Delegated(task))),
+        ..Setup::default()
+    };
+    let mut session = Session::open(temp.path(), setup, scripts).await;
+    session.start(&json!({"text": "/goal ship it"})).await;
+    session.terminal().await;
+    let lines = session.scripts.played.lines();
+    let mut answers = lines.iter().map(|line| line.parse::<Value>().unwrap());
+    let answer = answers.find(|line| line["response"]["request_id"] == "stop");
+    answer.unwrap()["response"]["response"].clone()
+}
+
+/// Claude Code holds a goal's hook back for its own background tasks only, so
+/// the turn ends there while a delegated task will wake the thread.
+#[tokio::test]
+async fn a_goal_waits_for_a_delegated_task() {
+    assert_eq!(
+        stop_with_a_goal("running").await,
+        json!({"continue": false})
+    );
+    assert_eq!(stop_with_a_goal("completed").await, json!({}));
+}
+
+/// Claude Code said it does not have the conversation, and the session closed
+/// before the message was sent again: the next one must not try to resume it
+/// either, so that a new conversation is started.
+#[tokio::test]
+async fn a_conversation_claude_lost_stays_lost_for_the_next_session() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": ""});
+    let script = Script::new().initialize().expect_user();
+    scripts.push(script.send(init).send(result));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts.clone()).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    // It is on disk as far as anybody can see.
+    let row = json!({"type": "user", "uuid": "1", "parentUuid": null,
+        "message": {"role": "user", "content": "Hello"}});
+    let session = session.restart(Some(&[row])).await.unwrap();
+    let mut session = session;
+    let gone = json!({"type": "result", "subtype": "error_during_execution", "is_error": true,
+        "uuid": "g", "errors": ["No conversation found with session ID: x"]});
+    let script = Script::new().initialize().expect_user().send(gone);
+    scripts.push(script.step(Step::Exit(1)));
+    session.start(&json!({"text": "Again"})).await;
+    session.terminal().await;
+    let resumed = session.restart(None).await;
+    let error = format!("{:?}", resumed.err().expect("no session resumes it"));
+    assert!(error.contains("has no conversation"), "{error}");
+}
+
+/// What upstream keeps for the whole adapter is still known after the session
+/// closed for being idle: a notice it gave, and the models' counts, without
+/// which the helper models of the next turn are not counted.
+#[tokio::test]
+async fn a_later_provider_session_knows_what_the_last_one_was_told() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u",
+        "permissionMode": "default", "claude_code_version": "2.1.332"});
+    let counts = |input: u64, output: u64| {
+        json!({"inputTokens": input, "outputTokens": output, "cacheReadInputTokens": 0,
+            "cacheCreationInputTokens": 0, "webSearchRequests": 0, "costUSD": 0,
+            "contextWindow": 200_000, "maxOutputTokens": 32_000})
+    };
+    let result = |main: u64, helper: u64| {
+        json!({"type": "result", "subtype": "success", "is_error": false, "uuid": "r",
+            "result": "OK", "num_turns": 1,
+            "usage": {"input_tokens": 100, "output_tokens": 10},
+            "modelUsage": {"claude-sonnet-4-6": counts(main, main / 10),
+                "claude-haiku-4-5": counts(helper, helper / 10)}})
+    };
+    let play = |main, helper| {
+        let script = Script::new().initialize().expect_user();
+        script.send(init.clone()).send(result(main, helper))
+    };
+    scripts.push(play(100, 1000));
+    let setup = Setup {
+        policy: json!({"runtimeMode": "auto", "interactionMode": "default"}),
+        ..Setup::default()
+    };
+    let mut session = Session::open(temp.path(), setup, scripts.clone()).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let row = json!({"type": "user", "uuid": "1", "parentUuid": null,
+        "message": {"role": "user", "content": "Hello"}});
+    let mut session = session.restart(Some(&[row])).await.unwrap();
+    scripts.push(play(200, 1700));
+    session.start(&json!({"text": "Again"})).await;
+    session.terminal().await;
+    let events = session.all_events();
+    let notices = events.iter().map(ToString::to_string);
+    let told = notices.filter(|it| it.contains("\"message\":\"Asking about each action"));
+    assert_eq!(told.count(), 1);
+    let turns = events.iter().rev();
+    let usage = turns
+        .map(|event| &event["providerTurn"]["turnTokenUsage"])
+        .find(|usage| usage.is_object())
+        .unwrap();
+    assert_eq!(usage["otherUsage"]["inputTokens"], 700, "{usage}");
 }

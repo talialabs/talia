@@ -166,18 +166,49 @@ add("not available", [codexUsedUp, { ...claude, availability: "unavailable" }]);
 const decodeSettings = Schema.decodeUnknownSync(ServerSettingsSchema);
 const decodeProvider = Schema.decodeUnknownSync(Schema.toCodecJson(ServerProvider));
 
-const run = (entry) =>
+// A review guide is read by an agent, which another kind of writer cannot be.
+const guides = [];
+const guide = (name, providers, more = {}) =>
+  guides.push({ name, settings: {}, selection: luna, project: "p", providers, ...more });
+for (const each of cases) guides.push({ ...each, project: each.project ?? "p" });
+const added = { providerInstances: { mine: { driver: "acpRegistry" } } };
+const mine = { instanceId: "mine", model: "default" };
+guide("an added agent set for guides", [provider("mine", "acpRegistry"), claude], {
+  settings: added,
+  selection: mine,
+});
+guide("an added agent set, nobody can read", [provider("mine", "acpRegistry")], {
+  settings: added,
+  selection: mine,
+});
+const cursor = { instanceId: "cursor", model: "composer-2.5" };
+guide("Cursor set for guides", [provider("cursor", "cursor"), claude], { selection: cursor });
+guide("Cursor set, nobody can read", [provider("cursor", "cursor")], { selection: cursor });
+guide("Cursor is not taken over by Cursor", [codexUsedUp, provider("cursor", "cursor")]);
+const keyed = {
+  textGenerators: { key: { kind: "openaiCompatible", baseUrl: "http://127.0.0.1:1/v1" } },
+};
+const key = { instanceId: "key", model: "some-model" };
+guide("a model API set for guides", [claude], { settings: keyed, selection: key });
+guide("a model API set, nobody can read", [], { settings: keyed, selection: key });
+
+const run = (entry, operation) =>
   Effect.gen(function* () {
     yield* TestClock.setTime(NOW);
     const asked = [];
     const instances = entry.providers.map(decodeProvider).map((snapshot) => ({
       instanceId: snapshot.instanceId,
       driverKind: snapshot.driver,
+      investigatesCheckout: ["codex", "claudeAgent"].includes(snapshot.driver),
       snapshot: { getSnapshot: Effect.succeed(snapshot) },
       textGeneration: {
         generateBranchName: (input) => {
           asked.push(input.modelSelection);
           return Effect.succeed({ branch: "x" });
+        },
+        generateReviewGuide: (input) => {
+          asked.push(input.modelSelection);
+          return Effect.succeed({ stops: [] });
         },
       },
     }));
@@ -189,7 +220,9 @@ const run = (entry) =>
             getInstance: (id) => Effect.succeed(instances.find((it) => it.instanceId === id)),
           }),
           Layer.succeed(SourceControlProviderRegistry.SourceControlProviderRegistry, {}),
-          Layer.succeed(TextGenerators.TextGenerators, { runner: () => Effect.succeed(undefined) }),
+          Layer.succeed(TextGenerators.TextGenerators, {
+            runner: (id) => Effect.succeed(entry.settings.textGenerators?.[id] && {}),
+          }),
           Layer.succeed(ProviderInstallationGate.ProviderInstallationGate, {
             execute: (_id, effect) => effect,
           }),
@@ -199,20 +232,26 @@ const run = (entry) =>
         ),
       ),
     );
-    const done = yield* service
-      .generateBranchName({
+    const done = yield* service[operation]({
         cwd: "/",
         message: "hello",
         modelSelection: { ...entry.selection, instanceId: ProviderInstanceId.make(entry.selection.instanceId) },
         projectId: entry.project,
-      })
-      .pipe(Effect.flip, Effect.exit);
+      }).pipe(Effect.flip, Effect.exit);
     return { asked, error: Exit.isSuccess(done) ? done.value.detail : null };
   }).pipe(Effect.provide(TestClock.layer()));
 
-const written = [];
-for (const entry of cases) {
-  const { asked, error } = await Effect.runPromise(run(entry));
-  written.push({ ...entry, asked: asked[0] ?? null, error });
-}
-NodeFS.writeFileSync(out, `${JSON.stringify({ now: NOW, cases: written }, null, 1)}\n`);
+const written = async (list, operation) => {
+  const done = [];
+  for (const entry of list) {
+    const { asked, error } = await Effect.runPromise(run(entry, operation));
+    done.push({ ...entry, asked: asked[0] ?? null, error });
+  }
+  return done;
+};
+const recorded = {
+  now: NOW,
+  cases: await written(cases, "generateBranchName"),
+  guides: await written(guides, "generateReviewGuide"),
+};
+NodeFS.writeFileSync(out, `${JSON.stringify(recorded, null, 1)}\n`);

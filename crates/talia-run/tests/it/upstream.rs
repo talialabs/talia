@@ -135,6 +135,10 @@ async fn compare(name: &str) {
     let mut play = Play::begin(name, Arc::new(|_, _| None)).await;
     play.steps().await;
     let (world, scenario) = (play.world, play.scenario);
+    // Asked for in a task of its own.
+    tokio::task::yield_now().await;
+    let read = scenario.get("usageReads").cloned().unwrap_or(json!([]));
+    assert_eq!(json!(world.usage_reads()), read, "{name}");
     let got = world.take_log();
     let want = scenario["log"].as_array().unwrap();
     for (index, want) in want.iter().enumerate() {
@@ -189,8 +193,12 @@ scenarios! {
     tool_calls: "tool", "tool-in-background", "subagent";
     interrupted: "interrupt", "interrupted-by-the-agent", "interrupt-with-children",
         "interrupt-settled-elsewhere", "stopped-before-the-turn", "stopped-before-the-prompt";
+    ran_out: "failure-usage-limit", "subagent-usage-limit";
+    child_threads: "resumed-subagent", "resumed-subagent-settled-since", "subagent-branch-renamed";
     failed: "failure", "failure-broken-thread", "failure-children-continue", "refused-prompt",
         "refused-resume", "refused-compact", "refused-late", "write-fails", "last-write-fails";
+    limits: "limit-retried", "limit-without-a-time", "limit-of-the-account", "limit-of-a-model",
+        "limit-of-both";
     permission_requests: "approval", "approval-never-answered";
     outside_a_turn: "outside-a-turn";
     process_death: "died", "died-before-the-turn", "died-after-the-end", "session-closed",

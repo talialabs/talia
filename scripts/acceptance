@@ -25,6 +25,9 @@
 # ~/.cache/talia (about two minutes to make; crates/talia-import/tests/home/make).
 # It is used where it lies and put back after, so one run at a time has it.
 #
+# A scripted step that failed is walked once more, alone, and the end says how that went;
+# the verdict stays what the walks gave.
+#
 # The last line is ACCEPTED or REFUSED and the exit code says the same.
 set -euo pipefail
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -125,8 +128,23 @@ for at in "${!walks[@]}"; do
   cat "$out/${names[$at]}.log"
   [ "$code" = 0 ] || failed="$failed ${names[$at]}"
 done
+# A scripted step that failed is walked once more, alone with what it needs: whether it
+# leans on the steps before it is the first thing to know.
+alone=()
+for name in $failed; do
+  case $name in scripted*) ;; *) continue ;; esac
+  while IFS= read -r step; do
+    again=$out/$name-again/${#alone[@]}
+    mkdir -p "$again"
+    if "$root/crates/talia-server/tests/web/walk" --package "$folder" --look "$look" --out "$again" --only "$step" </dev/null >"$again.log" 2>&1
+    then alone+=("passes alone: $step")
+    else alone+=("fails alone too: $step")
+    fi
+  done < <(sed -n 's/^FAIL  \(.*\)  (.*)$/\1/p' "$out/$name.log")
+done
 if [ "$(sums)" != "$before" ]; then failed="$failed files-changed-meanwhile"; fi
 
 echo
+[ ${#alone[@]} = 0 ] || printf '%s\n' "${alone[@]}"
 if [ -n "$failed" ]; then echo "REFUSED:$failed"; exit 1; fi
 if [ -n "$real" ]; then echo "ACCEPTED"; else echo "ACCEPTED, without the real agent"; fi

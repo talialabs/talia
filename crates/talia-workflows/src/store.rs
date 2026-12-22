@@ -168,7 +168,8 @@ pub(crate) fn past_deadline(conn: &Connection, at: &str) -> Result<Vec<(String, 
     Ok(found.into_iter().map(|pair| (pair.0, pair.1)).collect())
 }
 
-struct One(String);
+/// A row of one text column.
+pub(crate) struct One(pub(crate) String);
 
 impl FromRow for One {
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {

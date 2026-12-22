@@ -5,10 +5,21 @@ use talia_native::app::App;
 use talia_native::{SIZE, host_with, scenes};
 use talia_native_client::Store;
 
+mod alerts;
+mod calls;
+mod changes;
+mod commits;
+mod conversation;
 mod field;
+mod machines;
+mod places;
 mod requests;
 mod server;
+mod settings;
+mod terminal;
 mod text;
+mod threads;
+mod turns;
 mod window;
 
 const FRAME: f64 = 1.0 / 60.0;

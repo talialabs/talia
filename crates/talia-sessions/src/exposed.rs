@@ -30,9 +30,21 @@ impl LoadKey {
         selection: Option<&ModelSelection>,
         policy: Option<&RuntimePolicy>,
     ) -> Self {
+        let mut selection = selection.cloned();
+        // `normalizeCodexThreadLoadModelSelection`: Codex takes the effort with
+        // each turn, so another one does not load the thread again.
+        if thread.driver.as_str() == "codex"
+            && let Some(selection) = &mut selection
+            && let Some(options) = &mut selection.options
+        {
+            options.retain(|option| option.id.as_str() != "reasoningEffort");
+            if options.is_empty() {
+                selection.options = None;
+            }
+        }
         Self {
             thread: Self::native(thread),
-            selection: selection.cloned(),
+            selection,
             policy: policy.cloned(),
         }
     }
@@ -152,6 +164,12 @@ impl SessionRuntime for Exposed {
     fn idle_timeout_ms(&self) -> Option<u64> {
         self.runtime().idle_timeout_ms()
     }
+    fn model_context_window(&self, selection: &ModelSelection) -> Option<u64> {
+        self.runtime().model_context_window(selection)
+    }
+    fn can_reuse_context_usage(&self, previous: &ModelSelection, next: &ModelSelection) -> bool {
+        self.runtime().can_reuse_context_usage(previous, next)
+    }
     fn mcp_apps(&self) -> Option<&dyn McpApps> {
         self.runtime().mcp_apps()
     }
@@ -235,6 +253,16 @@ impl SessionRuntime for Exposed {
             turn: input.provider_turn_id.clone(),
             timeout_ms: 15_000,
         };
+        // As upstream's adapter, whose scope is closing then: the turn of the
+        // run that failed stays running until the next one stops it.
+        if self.live.launch.retired() {
+            return Err(AdapterError::Interrupt {
+                driver: self.driver().clone(),
+                thread: input.provider_thread.id.clone(),
+                turn: input.provider_turn_id.clone(),
+                cause: Some(cause("The provider instance was reconfigured.")),
+            });
+        }
         self.inner.touch(&self.live);
         let clock = &*self.inner.env().clock;
         let interrupt = self.runtime().interrupt_turn(input);

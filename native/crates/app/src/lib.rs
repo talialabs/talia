@@ -20,15 +20,23 @@ pub mod ask;
 pub mod choose;
 pub mod clipboard;
 pub mod composer;
+mod diff_stat;
+pub mod failed;
 pub mod field;
 pub mod icons;
 pub mod keys;
+pub mod kit;
+pub mod limits;
 pub mod look;
+pub mod mentions;
+pub mod new_thread;
 pub mod pairing;
 pub mod panel;
 pub mod printed;
+pub mod right_panel;
 pub mod rows;
 pub mod scenes;
+pub mod settings_scenes;
 pub mod sidebar;
 mod tables;
 pub mod thread;
@@ -107,16 +115,30 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Screen::Main(main) => main,
     };
     let width = cx.window_size().0;
-    let offered = width >= panel::FITS && main.thread_row().is_some();
+    let new = main.new_draft();
+    let listed = new.is_none() && main.thread_row().is_some();
+    let open = listed && main.panel_tabs().is_some();
+    // The panel takes the details card's place.
+    let offered = !open && width >= panel::FITS && listed;
     let details = offered && !main.details_hidden;
-    let thread = thread::view(app, main, dark, details);
+    let right = open.then(|| right_panel::width(main, width));
+    let thread = match new {
+        Some(draft) => new_thread::view(app, main, draft, dark),
+        None => thread::view(app, main, dark, details || open),
+    };
     row()
         .w_full()
         .h_full()
         .fill(look.window)
         .child(sidebar::view(app, main, dark))
         // The details' column is the right part of the thread's panel, and its margin.
-        .child(if details { thread.pr(0.0) } else { thread })
+        .child(if details || open {
+            thread.pr(0.0)
+        } else {
+            thread
+        })
+        .children(open.then(|| right_panel::handle(main, width)))
+        .children(right.map(|wide| right_panel::column(app, main, dark, wide)))
         .children(details.then(|| panel::column(app, main, dark)))
         .children(offered.then(|| panel::toggle(look, width, details)))
 }

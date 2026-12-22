@@ -9,6 +9,7 @@ use serde_json::Value;
 use talia_model::*;
 use talia_provider::StartTurn;
 
+use super::again::{Again, Attempts};
 use super::failure::{LatestFailure, Retry};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -81,8 +82,8 @@ pub(super) struct Turn {
     pub started_at: Timestamp,
     /// Codex took the turn and has not begun it.
     pub queued: bool,
-    /// Codex has not recorded the prompt.
-    pub prompt_pending: bool,
+    /// Whether Codex still has to record the prompt; `None` when it got none.
+    pub prompt: Option<bool>,
     pub positions: IndexMap<String, Position>,
     /// The `phase` Codex gave its messages.
     pub phases: HashMap<String, String>,
@@ -111,6 +112,13 @@ pub(super) struct Turn {
     pub retry: Option<Retry>,
     /// How many times it got over an error.
     pub recovered: u32,
+    /// The model wrote something (`modelOutputSinceLateInterrupt`).
+    pub model_output: bool,
+    pub attempts: Attempts,
+    /// It failed and is tried again soon.
+    pub again: Option<Again>,
+    /// The speed that was chosen while it ran.
+    pub service_tier: Option<String>,
     pub steers: IndexMap<String, PendingSteer>,
     pub carried_recorded: bool,
     /// A Stop is under way.
@@ -139,7 +147,7 @@ impl Turn {
             root_node: input.root_node_id.clone(),
             started_at,
             queued: false,
-            prompt_pending: false,
+            prompt: None,
             positions: IndexMap::new(),
             phases: HashMap::new(),
             async_messages: HashSet::new(),
@@ -161,11 +169,24 @@ impl Turn {
             failure: None,
             retry: None,
             recovered: 0,
+            model_output: false,
+            attempts: Attempts::default(),
+            again: None,
+            service_tier: None,
             steers: IndexMap::new(),
             carried_recorded: false,
             interrupting: false,
             input,
         }
+    }
+
+    /// What the terminal event of the turn needs.
+    pub fn outline(&self) -> Self {
+        let input = Arc::clone(&self.input);
+        let mut told = Self::new(input, &self.native, &self.native_thread, self.started_at);
+        told.failure.clone_from(&self.failure);
+        told.hook_stop.clone_from(&self.hook_stop);
+        told
     }
 
     /// `resolveItemPosition`: items keep the place and time they first had.

@@ -97,14 +97,20 @@ Refused because it is not built, in these words:
 
 | Asked | Answer (`invalid_request`) |
 | --- | --- |
-| `t3_thread_launch` with `reviewPullRequest` (and `notifyOnCompletion` on a server without delegation, `scratch` without projects) | `<argument> is not built on this server yet. No thread was created. Call again without <argument>.` and then what to do instead: `t3_thread_wait`/`_read`; your own project with a worktree; the pull request's URL in the message |
+| `t3_thread_launch` with `notifyOnCompletion` on a server without delegation, or `scratch` without projects | `<argument> is not built on this server yet. No thread was created. Call again without <argument>.` and then what to do instead: `t3_thread_wait`/`_read`; your own project with a worktree |
 | `t3_thread_wait` with `untilDelegatedWorkSettled`, on a server without delegation | `untilDelegatedWorkSettled is not built on this server yet. Call again without untilDelegatedWorkSettled.` |
 
 A result under a schema: `t3_thread_send` and `t3_thread_launch` refuse a schema that cannot be used and send it with the message, `tools/threads/submit.rs` picks the run a result goes to and checks it (`talia-run-output`), and `talia-cmd-message` stores it (`run.output.submit`). `it::threads` compares 23 calls with upstream's answers (`wire/output-*.json`). Upstream's retry of a submission from its command receipt is left out: every call is a command of its own.
 
-`orchestrator_capabilities` does not scan the caller's folder for models only its own config adds: no snapshot here has any.
+`orchestrator_capabilities` scans the folder of the calling thread for the models that its own config adds (`talia-cmd-delegation`, `tools/folder.rs`).
+
+`t3_thread_launch` with `reviewPullRequest` only puts a link to the pull request on the new thread (`reviewTarget`, through `AgentLaunch::review_pull_request`); upstream checks nothing out for it, so the workspace and its setup script are those of any launch (`wire/launch-review*.json`).
+
+`t3_thread_configure` to another provider is `provider.switch`; what refuses it (wider modes, a running turn, a waiting rewind, an instance that is off) is compared with upstream (`wire/configure-*.json`). Upstream does not ask whether the instance is signed in.
 
 `t3_thread_launch` asks `talia-launch` through `ServerLaunches::launch_for_agent`, and `talia-cmd-delegation` through `DelegatedTasks::launch_selection` whether a model and options the caller names may be used.
+
+A caller outside a thread that names no model gets the project's default over the server's (`tools/threads/starting.rs`): a project's own default counts only on a provider the project has on and with a model that is not hidden, and while the default's account is used up the fallback model is taken if its account has room (`resolveNewThreadModelSelection`). `it::threads` compares six such launches with upstream's (`wire/thread-starts*.json`). The other caller of that rule upstream, a workflow's agent step, starts no thread here yet (`talia-workflows.md`).
 
 ## New threads, groups, notices and the queue
 
@@ -134,12 +140,14 @@ The path through a running server with the scripted agent is `first_turn/thread_
 - The conversation is read as the web app reads it, so GitHub is asked for more than upstream's lighter read asks; the answer is the same.
 - A read does not first refresh a pull request after a push of the checkout, as `pullRequestRead` of `GitManager` does.
 - A project on no forge is listed these tools, where upstream hides them (see forge detection below).
-- A merge with `stack` is refused: talia cannot merge a stack. `read_pull_request_guide` and `write_pull_request_guides` are not built (there is no guide service).
+- A merge with `stack` is refused: talia cannot merge a stack.
 - `pull_request_create` does not join the new pull request to a native stack (`linkStack`), so a result never has `stack`; a request opened on another branch than the default says so in `note`.
 - A merge takes agents' credits out of the commit message when `removeAgentCreditsOnMerge` is on, from the tool and the web app alike.
 - `ci_rerun` reopens the checks of the thread's watches, so a rerun is reported again.
 - `watch_pull_request` and `unwatch_pull_request` are `set_watching` in `tools/pull_requests.rs` (`PullRequestWatchService`); `it::watch` holds upstream's cases of it, the watching itself is `talia-pull-requests`.
 - Below full access (by the thread's modes or an administrator's `maxRuntimeMode`), upstream asks the person before the repository's push hooks run. talia asks nothing yet. For a client that declares MCP elicitation (Claude does) `pull_request_create` refuses before the push when a push would run such a hook; for one that does not, the hooks stay off and the result says so, as upstream does. To build: the question (`McpClientInput.ts`), which no adapter may answer by itself, not even in full access, and which carries `pushHooks` instead of an app name (upstream `CodexAdapter.ts`, `mcpSessions.findApprovalRequest`).
+
+`tools/guides.rs` is `write_pull_request_guides` and `read_pull_request_guide`: both need the `pull-requests` capability, which the guide service does not ask for itself, and writing also a calling turn that runs and no link. The guides are `talia-pull-requests`' (`writeReviewGuide`, `reviewGuide`, and `guideProject` for the checkout a pull request is read from). `it::guides` compares with `TaliaMcpGuides.test.ts`, upstream's handlers over a guide service that is scripted on both sides.
 
 `tools/issues.rs` is `toolkits/issues`: the eight issue tools over `talia_kernel::IssueActions` (`talia-issues`) and the thread's `thread.issue.link` and `.unlink`. `it::issues` holds upstream's handler cases.
 
@@ -224,10 +232,10 @@ talia-server's `first_turn/agent_tools.rs`.
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
-- The rest of preview; the rest of devices (interaction, recording); review guides.
+- The rest of preview; the rest of devices (interaction, recording).
 - The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills.
 - MCP apps of Codex sessions.
-- The Stop hook that lets a turn end while a delegated task will still wake the thread.
+- For Codex: ending a turn while a delegated task will still wake the thread (`talia-claude` does it).
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
 - `schedule_task` decodes the fields of each schedule kind itself (`decoded_schedule`), since the advertised schema lists them all as optional; it names one problem at a time. A webhook schedule is passed on as it is.
 - 418 of the 2,639 argument sets are refused in other words than upstream's (`KNOWN` in `arguments.rs`): the unions with a tag. They are refused all the same.
