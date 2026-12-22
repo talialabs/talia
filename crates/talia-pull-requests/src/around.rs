@@ -62,14 +62,14 @@ impl Listing {
         const READ: &str = "getPullRequestStack";
         let stacks = format!("repos/{}/stacks", repository.name);
         let path = format!("{stacks}?pull_request={number}");
-        let first = match self.get(repository, READ, path, None).await {
-            Ok(response) => response,
+        // The list is polled for a linked pull request, so ask conditionally.
+        let context = Context::new(&repository.host, READ).interactive(true);
+        let first = match self.github.revalidated(&context, &path).await {
+            Ok(body) => body,
             Err(GitHubError::NotFound { .. }) => return Ok(Value::Null),
             Err(error) => return Err(failure("stack", error)),
         };
-        let found = first
-            .json()
-            .and_then(|body| body.as_array().map(|list| list.first().cloned()));
+        let found = first.and_then(|body| body.as_array().map(|list| list.first().cloned()));
         let Some(found) = found.ok_or_else(|| unreadable("stack", READ))? else {
             return Ok(Value::Null);
         };

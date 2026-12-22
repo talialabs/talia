@@ -88,6 +88,12 @@ fn main() -> ExitCode {
     let options = match command {
         Ok(Command::Run(options)) => *options,
         Ok(Command::Import(import)) => return run_import(import),
+        Ok(Command::Methods(show)) => {
+            let (lines, summary) = talia_server::listing::listing(show);
+            print!("{lines}");
+            eprintln!("{summary}");
+            return ExitCode::SUCCESS;
+        }
         Ok(Command::Help) => {
             print!("{USAGE}");
             return ExitCode::SUCCESS;

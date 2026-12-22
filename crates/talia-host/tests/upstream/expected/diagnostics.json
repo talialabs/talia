@@ -1,0 +1,927 @@
+{
+ "subscribeResourceTelemetry": {
+  "readAt": "<time>",
+  "sampleIntervalMs": 0,
+  "processes": [],
+  "groups": {
+   "backend": {
+    "processCount": 0,
+    "currentCpuPercent": 0,
+    "cpuTimeMs": 0,
+    "currentRssBytes": 0,
+    "peakRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "ioReadBytesPerSecond": 0,
+    "ioWriteBytesPerSecond": 0,
+    "processStarts": 0,
+    "processExits": 0
+   },
+   "electron": {
+    "processCount": 0,
+    "currentCpuPercent": 0,
+    "cpuTimeMs": 0,
+    "currentRssBytes": 0,
+    "peakRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "ioReadBytesPerSecond": 0,
+    "ioWriteBytesPerSecond": 0,
+    "processStarts": 0,
+    "processExits": 0
+   },
+   "monitor": {
+    "processCount": 0,
+    "currentCpuPercent": 0,
+    "cpuTimeMs": 0,
+    "currentRssBytes": 0,
+    "peakRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "ioReadBytesPerSecond": 0,
+    "ioWriteBytesPerSecond": 0,
+    "processStarts": 0,
+    "processExits": 0
+   },
+   "allT3": {
+    "processCount": 0,
+    "currentCpuPercent": 0,
+    "cpuTimeMs": 0,
+    "currentRssBytes": 0,
+    "peakRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "ioReadBytesPerSecond": 0,
+    "ioWriteBytesPerSecond": 0,
+    "processStarts": 0,
+    "processExits": 0
+   }
+  },
+  "power": {
+   "source": "unknown",
+   "idle": "unknown",
+   "idleSeconds": null,
+   "locked": "unknown",
+   "suspended": false,
+   "onBattery": "unknown",
+   "lowPowerMode": "unknown",
+   "thermalState": "unknown",
+   "stale": true,
+   "updatedAt": "<time>"
+  },
+  "speedLimitPercent": {
+   "_tag": "None"
+  },
+  "attribution": {
+   "readAt": "<time>",
+   "entries": []
+  },
+  "health": {
+   "native": {
+    "status": "unavailable",
+    "lastSampleAt": {
+     "_tag": "None"
+    },
+    "lastError": {
+     "_tag": "Some",
+     "value": "Resource monitor binary was not found for linux/x64."
+    }
+   },
+   "desktop": {
+    "status": "unavailable",
+    "lastSampleAt": {
+     "_tag": "None"
+    },
+    "lastError": {
+     "_tag": "Some",
+     "value": "Desktop telemetry descriptor is unavailable in 'web' mode."
+    }
+   },
+   "sidecarVersion": {
+    "_tag": "None"
+   },
+   "sidecarPid": {
+    "_tag": "None"
+   },
+   "restartCount": 5,
+   "collectionDurationMicros": 0,
+   "scannedProcessCount": 0,
+   "retainedProcessCount": 0,
+   "inaccessibleProcessCount": 0
+  }
+ },
+ "server.getResourceTelemetryHistory": {
+  "readAt": "<time>",
+  "windowMs": 900000,
+  "bucketMs": 30000,
+  "sampleIntervalMs": 0,
+  "retainedSampleCount": 0,
+  "buckets": [
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "ioReadBytes": 0,
+    "ioWriteBytes": 0,
+    "maxProcessCount": 0
+   }
+  ],
+  "topProcesses": [],
+  "health": {
+   "native": {
+    "status": "unavailable",
+    "lastSampleAt": {
+     "_tag": "None"
+    },
+    "lastError": {
+     "_tag": "Some",
+     "value": "Resource monitor binary was not found for linux/x64."
+    }
+   },
+   "desktop": {
+    "status": "unavailable",
+    "lastSampleAt": {
+     "_tag": "None"
+    },
+    "lastError": {
+     "_tag": "Some",
+     "value": "Desktop telemetry descriptor is unavailable in 'web' mode."
+    }
+   },
+   "sidecarVersion": {
+    "_tag": "None"
+   },
+   "sidecarPid": {
+    "_tag": "None"
+   },
+   "restartCount": 5,
+   "collectionDurationMicros": 0,
+   "scannedProcessCount": 0,
+   "retainedProcessCount": 0,
+   "inaccessibleProcessCount": 0
+  }
+ },
+ "server.getProcessResourceHistory": {
+  "readAt": "<time>",
+  "windowMs": 900000,
+  "bucketMs": 30000,
+  "sampleIntervalMs": 0,
+  "retainedSampleCount": 0,
+  "totalCpuSecondsApprox": 0,
+  "buckets": [
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   },
+   {
+    "startedAt": "<time>",
+    "endedAt": "<time>",
+    "avgCpuPercent": 0,
+    "maxCpuPercent": 0,
+    "maxRssBytes": 0,
+    "maxProcessCount": 0
+   }
+  ],
+  "topProcesses": [],
+  "error": {
+   "_tag": "Some",
+   "value": {
+    "failureTag": "ProcessDiagnosticsQueryFailedError",
+    "message": "Resource monitor binary was not found for linux/x64."
+   }
+  }
+ },
+ "server.getProcessDiagnostics": {
+  "serverPid": 1,
+  "readAt": "<time>",
+  "processCount": 0,
+  "totalRssBytes": 0,
+  "totalCpuPercent": 0,
+  "processes": [],
+  "error": {
+   "_tag": "Some",
+   "value": {
+    "message": "Resource monitor binary was not found for linux/x64."
+   }
+  }
+ },
+ "server.getTraceDiagnostics": {
+  "traceFilePath": "<root>/base/userdata/logs/server.trace.ndjson",
+  "scannedFilePaths": [],
+  "readAt": "<time>",
+  "recordCount": 0,
+  "parseErrorCount": 0,
+  "firstSpanAt": {
+   "_tag": "Some",
+   "value": "<time>"
+  },
+  "lastSpanAt": {
+   "_tag": "Some",
+   "value": "<time>"
+  },
+  "failureCount": 0,
+  "interruptionCount": 0,
+  "slowSpanThresholdMs": 0,
+  "slowSpanCount": 0,
+  "logLevelCounts": {
+   "INFO": 0,
+   "WARN": 0
+  },
+  "topSpansByCount": [],
+  "slowestSpans": [],
+  "commonFailures": [],
+  "latestFailures": [],
+  "latestWarningAndErrorLogs": [],
+  "partialFailure": {
+   "_tag": "None"
+  },
+  "error": {
+   "_tag": "None"
+  }
+ },
+ "server.getHostResources": {
+  "sampledAt": 0,
+  "cpuUtilization": 0,
+  "cpuCount": 0,
+  "availableMemoryBytes": 0,
+  "totalMemoryBytes": 0,
+  "diskFreeBytes": 0,
+  "diskTotalBytes": 0,
+  "disks": [
+   {
+    "mount": "/",
+    "freeBytes": 0,
+    "totalBytes": 0,
+    "isT3Storage": true
+   }
+  ]
+ },
+ "server.signalProcess": {
+  "pid": 1,
+  "signal": "SIGINT",
+  "signaled": false,
+  "message": {
+   "_tag": "Some",
+   "value": "Could not refresh process 1; refusing to signal a stale identity."
+  }
+ },
+ "server.retryResourceTelemetry": {
+  "accepted": true,
+  "snapshot": {
+   "readAt": "<time>",
+   "sampleIntervalMs": 0,
+   "processes": [],
+   "groups": {
+    "backend": {
+     "processCount": 0,
+     "currentCpuPercent": 0,
+     "cpuTimeMs": 0,
+     "currentRssBytes": 0,
+     "peakRssBytes": 0,
+     "ioReadBytes": 0,
+     "ioWriteBytes": 0,
+     "ioReadBytesPerSecond": 0,
+     "ioWriteBytesPerSecond": 0,
+     "processStarts": 0,
+     "processExits": 0
+    },
+    "electron": {
+     "processCount": 0,
+     "currentCpuPercent": 0,
+     "cpuTimeMs": 0,
+     "currentRssBytes": 0,
+     "peakRssBytes": 0,
+     "ioReadBytes": 0,
+     "ioWriteBytes": 0,
+     "ioReadBytesPerSecond": 0,
+     "ioWriteBytesPerSecond": 0,
+     "processStarts": 0,
+     "processExits": 0
+    },
+    "monitor": {
+     "processCount": 0,
+     "currentCpuPercent": 0,
+     "cpuTimeMs": 0,
+     "currentRssBytes": 0,
+     "peakRssBytes": 0,
+     "ioReadBytes": 0,
+     "ioWriteBytes": 0,
+     "ioReadBytesPerSecond": 0,
+     "ioWriteBytesPerSecond": 0,
+     "processStarts": 0,
+     "processExits": 0
+    },
+    "allT3": {
+     "processCount": 0,
+     "currentCpuPercent": 0,
+     "cpuTimeMs": 0,
+     "currentRssBytes": 0,
+     "peakRssBytes": 0,
+     "ioReadBytes": 0,
+     "ioWriteBytes": 0,
+     "ioReadBytesPerSecond": 0,
+     "ioWriteBytesPerSecond": 0,
+     "processStarts": 0,
+     "processExits": 0
+    }
+   },
+   "power": {
+    "source": "unknown",
+    "idle": "unknown",
+    "idleSeconds": null,
+    "locked": "unknown",
+    "suspended": false,
+    "onBattery": "unknown",
+    "lowPowerMode": "unknown",
+    "thermalState": "unknown",
+    "stale": true,
+    "updatedAt": "<time>"
+   },
+   "speedLimitPercent": {
+    "_tag": "None"
+   },
+   "attribution": {
+    "readAt": "<time>",
+    "entries": []
+   },
+   "health": {
+    "native": {
+     "status": "unavailable",
+     "lastSampleAt": {
+      "_tag": "None"
+     },
+     "lastError": {
+      "_tag": "Some",
+      "value": "Resource monitor binary was not found for linux/x64."
+     }
+    },
+    "desktop": {
+     "status": "unavailable",
+     "lastSampleAt": {
+      "_tag": "None"
+     },
+     "lastError": {
+      "_tag": "Some",
+      "value": "Desktop telemetry descriptor is unavailable in 'web' mode."
+     }
+    },
+    "sidecarVersion": {
+     "_tag": "None"
+    },
+    "sidecarPid": {
+     "_tag": "None"
+    },
+    "restartCount": 5,
+    "collectionDurationMicros": 0,
+    "scannedProcessCount": 0,
+    "retainedProcessCount": 0,
+    "inaccessibleProcessCount": 0
+   }
+  }
+ },
+ "server.getDatabaseStorage": {
+  "databaseBytes": 0,
+  "reclaimableBytes": 0,
+  "incrementalVacuumEnabled": true,
+  "compactCommand": "t3 doctor --base-dir <root>/base",
+  "canReclaim": false
+ }
+}

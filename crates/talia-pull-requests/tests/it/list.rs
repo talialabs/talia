@@ -16,7 +16,7 @@ use talia_shell::{ProjectChange, ProjectShells};
 use crate::branch::git_driver;
 use crate::fake::{Answer, Fake};
 
-struct Projects(Vec<OrchestrationProjectShell>);
+pub struct Projects(pub Vec<OrchestrationProjectShell>);
 
 #[async_trait]
 impl ProjectShells for Projects {
@@ -90,7 +90,12 @@ pub async fn against_recording(
         fake.server.handle(move |seen| {
             let found = exchanges.iter().find(|exchange| {
                 let request = &exchange["request"];
-                request["path"] == seen.path.as_str() && request["body"] == seen.body
+                request["path"] == seen.path.as_str()
+                    && request["body"] == seen.body
+                    // A path read both as JSON and as a diff says which.
+                    && request["accept"]
+                        .as_str()
+                        .is_none_or(|accept| seen.header("accept") == Some(accept))
             });
             Some(match found {
                 Some(exchange) => Answer {

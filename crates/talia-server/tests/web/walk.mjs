@@ -310,7 +310,8 @@ try {
       server = await startServer({ command, upstream, sandbox, port });
     },
   };
-  let steps = stepsFor({ real, small: width < 640, only: values.only, imported: Boolean(made) });
+  const small = width < 640;
+  let steps = stepsFor({ real, small, only: values.only, imported: Boolean(made), upstream: isUpstream });
   if (values.shard) steps = shard(steps, part, parts);
   if (steps.length === 0) throw new Error(`no step has ${values.only} in its name`);
   for (const step of steps) {

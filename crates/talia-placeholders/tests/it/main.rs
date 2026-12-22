@@ -1,14 +1,41 @@
 //! Each placeholder against what upstream's server answered when it had nothing
 //! to show (`tests/upstream/record.sh`).
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
-use talia_app::{App, RpcRequest};
+use talia_app::{App, Feature, Registry, RpcError, RpcRequest};
+use talia_contracts::ServerSettings;
+use talia_kernel::SettingsReader;
 use talia_placeholders::PlaceholdersFeature;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
+/// The settings the recording's second account was made with.
+struct SecondAccount(Arc<ServerSettings>);
+
+impl SettingsReader for SecondAccount {
+    fn current(&self) -> Arc<ServerSettings> {
+        Arc::clone(&self.0)
+    }
+}
+
+impl Feature for SecondAccount {
+    fn name(&self) -> &'static str {
+        "settings"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        app.provides::<dyn SettingsReader>(Arc::new(SecondAccount(Arc::clone(&self.0))));
+    }
+}
+
 fn app() -> App {
-    talia_app::assemble(&[&PlaceholdersFeature]).expect("the feature fits")
+    let settings = serde_json::from_value(json!({
+        "providerInstances": {"claude_work": {"driver": "claudeAgent", "displayName": "Work"}},
+    }));
+    let settings = SecondAccount(Arc::new(settings.expect("settings")));
+    talia_app::assemble(&[&settings, &PlaceholdersFeature]).expect("the features fit")
 }
 
 fn recorded() -> Value {
@@ -33,6 +60,8 @@ fn allowed(method: &str, mut theirs: Value) -> Value {
         "sourceControl.starred" => theirs = json!(true),
         // The recorder's own session; sign-in replaces the whole answer.
         "subscribeAuthAccess" => theirs[0]["payload"]["clientSessions"] = json!([]),
+        // talia cannot sign in yet, so it names no way to.
+        "provider.auth.subscribe" => theirs[0]["methods"] = json!([]),
         _ => {}
     }
     theirs
@@ -84,7 +113,7 @@ async fn streams_start_as_an_empty_upstream_and_stay_open() {
                 .map(|one| (method, one)),
         );
     }
-    assert_eq!(streams.len(), 11);
+    assert_eq!(streams.len(), 13);
     for (method, stream) in streams {
         let request = RpcRequest::local(method, stream["payload"].clone());
         let stop: CancellationToken = request.cancelled.clone();
@@ -103,6 +132,54 @@ async fn streams_start_as_an_empty_upstream_and_stay_open() {
         stop.cancel();
         assert!(running.await.expect("joined").is_err(), "{method}");
     }
+}
+
+/// An instance nothing is known about still gets an answer: the app would wait
+/// for one for ever.
+#[tokio::test]
+async fn an_instance_the_settings_do_not_name_is_idle() {
+    let app = app();
+    for method in ["provider.install.subscribe", "provider.auth.subscribe"] {
+        let request = RpcRequest::local(method, json!({ "instanceId": "somebody_else" }));
+        request.cancelled.cancel();
+        let mut items = Vec::new();
+        let ended = app.rpc.stream(request, &mut items).await;
+        assert!(ended.is_err(), "{method}");
+        assert_eq!(items.len(), 1, "{method}");
+        assert_eq!(items[0]["phase"], "idle", "{method}");
+    }
+}
+
+/// The app shows what these say, so they say it in the form it reads.
+#[tokio::test]
+async fn what_cannot_be_done_is_refused_in_a_sentence() {
+    let app = app();
+    let request = RpcRequest::local("projectClone.start", json!({}));
+    let Err(RpcError::Fail(error)) = app.rpc.call(request).await else {
+        panic!("a typed error");
+    };
+    let decoded: talia_contracts_rpc::OrchestrationDispatchCommandError =
+        serde_json::from_value(error.clone()).expect("upstream's error");
+    assert_eq!(error["_tag"], "OrchestrationDispatchCommandError");
+    let message = serde_json::to_value(decoded).expect("JSON");
+    assert!(
+        message["message"]
+            .as_str()
+            .is_some_and(|text| text.contains("with git"))
+    );
+
+    let request = RpcRequest::local("server.searchAcpRegistry", json!({"query": ""}));
+    let Err(RpcError::Fail(error)) = app.rpc.call(request).await else {
+        panic!("a typed error");
+    };
+    serde_json::from_value::<talia_contracts_rpc::AcpRegistryOperationError>(error)
+        .expect("upstream's error");
+
+    let request = RpcRequest::local("agentSessions.import", json!({}));
+    let Err(RpcError::Die(sentence)) = app.rpc.call(request).await else {
+        panic!("a defect");
+    };
+    assert!(sentence.contains("talia import"), "{sentence}");
 }
 
 #[tokio::test]
