@@ -15,6 +15,23 @@ const QUERIES = [
   ["pull_requests_by_head", "sourceControlProvider", "PullRequestsByHead", true],
 ];
 
+/** `[file name, module, export]` of the documents no resolver batches. */
+const PLAIN = [
+  ["thread_comments", "pullRequestReviews", "ReviewThreadComments"],
+  ["repository_labels", "pullRequestReads", "RepositoryLabels"],
+  ["repository_authors", "pullRequestReads", "RepositoryAuthors"],
+  ["repository_references", "pullRequestReads", "RepositoryReferences"],
+  ["preview", "pullRequestReads", "PullRequestPreview"],
+  ["file_stats", "pullRequestReads", "PullRequestFileStats"],
+  ["routing_viewer", "pullRequestReads", "RoutingIdentityViewer"],
+  ["check_contexts", "pullRequestReads", "PullRequestCheckContexts"],
+  ["base_merge_rules", "pullRequestReads", "PullRequestBaseMergeRules"],
+];
+
+/** A document as the client sends it: it adds the cost to every query. */
+const sent = ({ document }) =>
+  document.replace(/^query \w+(?:\([^{}]*\))?\{/, "$&rateLimit{cost} ");
+
 export const render = (operation, aliased) => {
   const { kind = "query", name, template } = operation;
   const prefix = aliased ? "_0_" : "";
@@ -35,9 +52,17 @@ export const render = (operation, aliased) => {
 const directory = NodePath.join(here, "../../src/github/queries");
 NodeFS.mkdirSync(directory, { recursive: true });
 const modules = new Map();
-for (const [target, module, name, aliased] of QUERIES) {
+const operation = async (module, name) => {
   if (!modules.has(module)) modules.set(module, await file(`${github}/${module}.graphql.ts`));
-  const operation = modules.get(module)[name];
-  if (operation === undefined) throw new Error(`no operation ${name} in ${module}`);
-  NodeFS.writeFileSync(NodePath.join(directory, `${target}.graphql`), render(operation, aliased));
+  const found = modules.get(module)[name];
+  if (found === undefined) throw new Error(`no operation ${name} in ${module}`);
+  return found;
+};
+const write = (target, document) =>
+  NodeFS.writeFileSync(NodePath.join(directory, `${target}.graphql`), document);
+for (const [target, module, name, aliased] of QUERIES) {
+  write(target, render(await operation(module, name), aliased));
+}
+for (const [target, module, name] of PLAIN) {
+  write(target, sent(await operation(module, name)));
 }

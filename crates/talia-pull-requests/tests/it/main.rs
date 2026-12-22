@@ -16,6 +16,7 @@ mod github;
 mod linked;
 mod links;
 mod list;
+mod parts;
 mod settlement;
 mod stats;
 mod summary;

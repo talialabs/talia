@@ -23,6 +23,10 @@ use talia_contracts_rpc::{
     PullRequestReviewerCandidatesInput, PullRequestReviewerRequestInput,
     PullRequestSetFilesViewedInput, PullRequestThreadReplyInput, PullRequestThreadResolutionInput,
 };
+use talia_contracts_rpc::{
+    PullRequestDiffFileContentsInput, PullRequestFilterOptionsInput,
+    PullRequestThreadCommentsInput,
+};
 use talia_git::{GitDriver, GitSettings};
 use talia_shell::ProjectShells;
 use talia_store::Store;
@@ -409,6 +413,7 @@ fn register_methods(app: &mut Registry, services: &Shared) {
     register_viewed(app, services);
     register_page(app, services);
     register_around(app, services);
+    register_parts(app, services);
     let shared = services.clone();
     app.unary("pullRequests.activity", move |request: RpcRequest| {
         let shared = shared.clone();
@@ -486,6 +491,40 @@ where
             }
         },
     );
+}
+
+/// The reads of one part of a page, asked when a reader opens it.
+fn register_parts(app: &mut Registry, services: &Shared) {
+    let shared = services.clone();
+    app.unary(
+        "pullRequests.diffFileContents",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move {
+                let input = read_as::<PullRequestDiffFileContentsInput>(request.payload)?;
+                let read = shared.0.listing.diff_file_contents(&input).await;
+                read.map_err(RpcError::Fail)
+            }
+        },
+    );
+    let shared = services.clone();
+    app.unary("pullRequests.threadComments", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestThreadCommentsInput>(request.payload)?;
+            let page = shared.0.listing.thread_comments(&input).await;
+            page.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    app.unary("pullRequests.filterOptions", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestFilterOptionsInput>(request.payload)?;
+            let found = shared.0.listing.filter_options(&input).await;
+            found.map_err(RpcError::Fail)
+        }
+    });
 }
 
 fn register_around(app: &mut Registry, services: &Shared) {

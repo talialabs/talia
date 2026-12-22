@@ -1,0 +1,3698 @@
+[
+ {
+  "name": "a renamed file",
+  "method": "diffFileContents",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "changeType": "rename-changed",
+   "oldPath": "src/old name.rs",
+   "newPath": "src/new # name.rs"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null,
+     "accept": "application/vnd.github.diff"
+    },
+    "reply": {
+     "body": "diff --git a/src/old name.rs b/src/new # name.rs\nsimilarity index 90%\nrename from src/old name.rs\nrename to src/new # name.rs\nindex 1111111..2222222 100644\n--- a/src/old name.rs\t\n+++ b/src/new # name.rs\t\n@@ -1 +1 @@\n-old\n+new\ndiff --git a/src/gone.rs b/src/gone.rs\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/src/gone.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\ndiff --git a/src/added.rs b/src/added.rs\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/src/added.rs\n@@ -0,0 +1 @@\n+new\ndiff --git a/src/vanished.rs b/src/vanished.rs\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/src/vanished.rs\n@@ -0,0 +1 @@\n+new\ndiff --git \"a/odd \\\"name\\\".txt\" \"b/odd \\\"name\\\".txt\"\nindex 1111111..2222222 100644\ndiff --git a/blob.bin b/blob.bin\nindex 1111111..2222222 100644\nBinary files a/blob.bin and b/blob.bin differ\n"
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "base": {
+       "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "head": {
+       "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb?per_page=1&page=2",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "merge_base_commit": {
+       "sha": "cccccccccccccccccccccccccccccccccccccccc"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/contents/src/old%20name.rs?ref=cccccccccccccccccccccccccccccccccccccccc",
+     "body": null,
+     "accept": "application/vnd.github.raw+json"
+    },
+    "reply": {
+     "body": "fn old() {}\n"
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/contents/src/new%20%23%20name.rs?ref=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "body": null,
+     "accept": "application/vnd.github.raw+json"
+    },
+    "reply": {
+     "body": "fn new() {}\n"
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "oldContents": "fn old() {}\n",
+    "newContents": "fn new() {}\n"
+   }
+  }
+ },
+ {
+  "name": "without a merge base",
+  "method": "diffFileContents",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "changeType": "rename-changed",
+   "oldPath": "src/old name.rs",
+   "newPath": "src/new # name.rs"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null,
+     "accept": "application/vnd.github.diff"
+    },
+    "reply": {
+     "body": "diff --git a/src/old name.rs b/src/new # name.rs\nsimilarity index 90%\nrename from src/old name.rs\nrename to src/new # name.rs\nindex 1111111..2222222 100644\n--- a/src/old name.rs\t\n+++ b/src/new # name.rs\t\n@@ -1 +1 @@\n-old\n+new\ndiff --git a/src/gone.rs b/src/gone.rs\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/src/gone.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\ndiff --git a/src/added.rs b/src/added.rs\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/src/added.rs\n@@ -0,0 +1 @@\n+new\ndiff --git a/src/vanished.rs b/src/vanished.rs\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/src/vanished.rs\n@@ -0,0 +1 @@\n+new\ndiff --git \"a/odd \\\"name\\\".txt\" \"b/odd \\\"name\\\".txt\"\nindex 1111111..2222222 100644\ndiff --git a/blob.bin b/blob.bin\nindex 1111111..2222222 100644\nBinary files a/blob.bin and b/blob.bin differ\n"
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "base": {
+       "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "head": {
+       "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb?per_page=1&page=2",
+     "body": null
+    },
+    "reply": {
+     "status": 404,
+     "body": {
+      "message": "Not Found"
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/contents/src/old%20name.rs?ref=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+     "body": null,
+     "accept": "application/vnd.github.raw+json"
+    },
+    "reply": {
+     "body": "fn older() {}\n"
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/contents/src/new%20%23%20name.rs?ref=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "body": null,
+     "accept": "application/vnd.github.raw+json"
+    },
+    "reply": {
+     "body": "fn new() {}\n"
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "oldContents": "fn older() {}\n",
+    "newContents": "fn new() {}\n"
+   }
+  }
+ },
+ {
+  "name": "a commit's file",
+  "method": "diffFileContents",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "changeType": "rename-changed",
+   "oldPath": "src/old name.rs",
+   "newPath": "src/new # name.rs",
+   "commit": "dddddddd"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestActivity($owner:String!$name:String!$number:Int!$head:Boolean!$withComments:Boolean!$commentsAfter:String$withReviews:Boolean!$reviewsAfter:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){author@include(if:$head){__typename login avatarUrl...on User{name}}commits(last:100)@include(if:$head){nodes{commit{id oid messageHeadline committedDate parents(first:1){totalCount}authors(first:10){nodes{name email user{login}}}}}}comments(first:100 after:$commentsAfter)@include(if:$withComments){pageInfo{hasNextPage endCursor}nodes{id body createdAt lastEditedAt url isMinimized author{__typename login avatarUrl...on User{name}}}}reviews(first:100 after:$reviewsAfter)@include(if:$withReviews){pageInfo{hasNextPage endCursor}nodes{id body state submittedAt lastEditedAt url isMinimized author{__typename login avatarUrl...on User{name}}}}}}}",
+      "operationName": "PullRequestActivity",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "head": true,
+       "withComments": true,
+       "commentsAfter": null,
+       "withReviews": true,
+       "reviewsAfter": null
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "author": null,
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "id": "C_1",
+             "oid": "dddddddddddddddddddddddddddddddddddddddd",
+             "messageHeadline": "Commit",
+             "committedDate": "2026-01-01T00:00:00Z",
+             "parents": {
+              "totalCount": 2
+             },
+             "authors": {
+              "nodes": []
+             }
+            }
+           }
+          ]
+         },
+         "comments": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "reviews": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ReviewThreads($owner:String!$name:String!$number:Int!$requestedReviewers:Int!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100){...ReviewThreadPage}viewerCanUpdate viewerDidAuthor author{__typename login avatarUrl}...Reactions comments(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviews(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}latestReviews(first:50){nodes{state isMinimized author{__typename login avatarUrl}}}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}commits(last:100){nodes{commit{oid messageHeadline committedDate authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}",
+      "operationName": "ReviewThreads",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "requestedReviewers": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "viewer": {
+        "login": "octo"
+       },
+       "repository": {
+        "pullRequest": {
+         "reviewThreads": {
+          "totalCount": 0,
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "author": null,
+         "reactionGroups": [],
+         "comments": {
+          "nodes": []
+         },
+         "reviews": {
+          "nodes": []
+         },
+         "reviewRequests": {
+          "nodes": []
+         },
+         "latestReviews": {
+          "nodes": []
+         },
+         "reviewDismissals": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "commits": {
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/commits/dddddddddddddddddddddddddddddddddddddddd?per_page=30&page=1",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "files": [
+       {
+        "filename": "src/new # name.rs",
+        "previous_filename": "src/old name.rs",
+        "status": "renamed",
+        "additions": 1,
+        "deletions": 1,
+        "patch": "@@ -1 +1 @@\n-old\n+new"
+       },
+       {
+        "filename": "src/added.rs",
+        "status": "added",
+        "additions": 1,
+        "deletions": 0,
+        "patch": "@@ -0,0 +1 @@\n+new"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/commits/dddddddddddddddddddddddddddddddddddddddd",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "sha": "dddddddddddddddddddddddddddddddddddddddd",
+      "parents": [
+       {
+        "sha": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/contents/src/old%20name.rs?ref=eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+     "body": null,
+     "accept": "application/vnd.github.raw+json"
+    },
+    "reply": {
+     "body": "fn parent() {}\n"
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/contents/src/new%20%23%20name.rs?ref=dddddddddddddddddddddddddddddddddddddddd",
+     "body": null,
+     "accept": "application/vnd.github.raw+json"
+    },
+    "reply": {
+     "body": "fn commit() {}\n"
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "oldContents": "fn parent() {}\n",
+    "newContents": "fn commit() {}\n"
+   }
+  }
+ },
+ {
+  "name": "a file a root commit added",
+  "method": "diffFileContents",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "changeType": "new",
+   "oldPath": "src/added.rs",
+   "newPath": "src/added.rs",
+   "commit": "dddddddddddddddddddddddddddddddddddddddd"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestActivity($owner:String!$name:String!$number:Int!$head:Boolean!$withComments:Boolean!$commentsAfter:String$withReviews:Boolean!$reviewsAfter:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){author@include(if:$head){__typename login avatarUrl...on User{name}}commits(last:100)@include(if:$head){nodes{commit{id oid messageHeadline committedDate parents(first:1){totalCount}authors(first:10){nodes{name email user{login}}}}}}comments(first:100 after:$commentsAfter)@include(if:$withComments){pageInfo{hasNextPage endCursor}nodes{id body createdAt lastEditedAt url isMinimized author{__typename login avatarUrl...on User{name}}}}reviews(first:100 after:$reviewsAfter)@include(if:$withReviews){pageInfo{hasNextPage endCursor}nodes{id body state submittedAt lastEditedAt url isMinimized author{__typename login avatarUrl...on User{name}}}}}}}",
+      "operationName": "PullRequestActivity",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "head": true,
+       "withComments": true,
+       "commentsAfter": null,
+       "withReviews": true,
+       "reviewsAfter": null
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "author": null,
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "id": "C_1",
+             "oid": "dddddddddddddddddddddddddddddddddddddddd",
+             "messageHeadline": "Commit",
+             "committedDate": "2026-01-01T00:00:00Z",
+             "parents": {
+              "totalCount": 2
+             },
+             "authors": {
+              "nodes": []
+             }
+            }
+           }
+          ]
+         },
+         "comments": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "reviews": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ReviewThreads($owner:String!$name:String!$number:Int!$requestedReviewers:Int!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100){...ReviewThreadPage}viewerCanUpdate viewerDidAuthor author{__typename login avatarUrl}...Reactions comments(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviews(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}latestReviews(first:50){nodes{state isMinimized author{__typename login avatarUrl}}}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}commits(last:100){nodes{commit{oid messageHeadline committedDate authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}",
+      "operationName": "ReviewThreads",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "requestedReviewers": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "viewer": {
+        "login": "octo"
+       },
+       "repository": {
+        "pullRequest": {
+         "reviewThreads": {
+          "totalCount": 0,
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "author": null,
+         "reactionGroups": [],
+         "comments": {
+          "nodes": []
+         },
+         "reviews": {
+          "nodes": []
+         },
+         "reviewRequests": {
+          "nodes": []
+         },
+         "latestReviews": {
+          "nodes": []
+         },
+         "reviewDismissals": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "commits": {
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/commits/dddddddddddddddddddddddddddddddddddddddd?per_page=30&page=1",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "files": [
+       {
+        "filename": "src/new # name.rs",
+        "previous_filename": "src/old name.rs",
+        "status": "renamed",
+        "additions": 1,
+        "deletions": 1,
+        "patch": "@@ -1 +1 @@\n-old\n+new"
+       },
+       {
+        "filename": "src/added.rs",
+        "status": "added",
+        "additions": 1,
+        "deletions": 0,
+        "patch": "@@ -0,0 +1 @@\n+new"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/commits/dddddddddddddddddddddddddddddddddddddddd",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "sha": "dddddddddddddddddddddddddddddddddddddddd",
+      "parents": []
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/contents/src/added.rs?ref=dddddddddddddddddddddddddddddddddddddddd",
+     "body": null,
+     "accept": "application/vnd.github.raw+json"
+    },
+    "reply": {
+     "body": "added by the commit\n"
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "oldContents": "",
+    "newContents": "added by the commit\n"
+   }
+  }
+ },
+ {
+  "name": "a deleted file",
+  "method": "diffFileContents",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "changeType": "deleted",
+   "oldPath": "src/gone.rs",
+   "newPath": "src/gone.rs"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null,
+     "accept": "application/vnd.github.diff"
+    },
+    "reply": {
+     "body": "diff --git a/src/old name.rs b/src/new # name.rs\nsimilarity index 90%\nrename from src/old name.rs\nrename to src/new # name.rs\nindex 1111111..2222222 100644\n--- a/src/old name.rs\t\n+++ b/src/new # name.rs\t\n@@ -1 +1 @@\n-old\n+new\ndiff --git a/src/gone.rs b/src/gone.rs\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/src/gone.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\ndiff --git a/src/added.rs b/src/added.rs\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/src/added.rs\n@@ -0,0 +1 @@\n+new\ndiff --git a/src/vanished.rs b/src/vanished.rs\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/src/vanished.rs\n@@ -0,0 +1 @@\n+new\ndiff --git \"a/odd \\\"name\\\".txt\" \"b/odd \\\"name\\\".txt\"\nindex 1111111..2222222 100644\ndiff --git a/blob.bin b/blob.bin\nindex 1111111..2222222 100644\nBinary files a/blob.bin and b/blob.bin differ\n"
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "base": {
+       "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "head": {
+       "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb?per_page=1&page=2",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "merge_base_commit": {
+       "sha": "cccccccccccccccccccccccccccccccccccccccc"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/contents/src/gone.rs?ref=cccccccccccccccccccccccccccccccccccccccc",
+     "body": null,
+     "accept": "application/vnd.github.raw+json"
+    },
+    "reply": {
+     "body": "gone\n"
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "oldContents": "gone\n",
+    "newContents": ""
+   }
+  }
+ },
+ {
+  "name": "an added file",
+  "method": "diffFileContents",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "changeType": "new",
+   "oldPath": "src/added.rs",
+   "newPath": "src/added.rs"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null,
+     "accept": "application/vnd.github.diff"
+    },
+    "reply": {
+     "body": "diff --git a/src/old name.rs b/src/new # name.rs\nsimilarity index 90%\nrename from src/old name.rs\nrename to src/new # name.rs\nindex 1111111..2222222 100644\n--- a/src/old name.rs\t\n+++ b/src/new # name.rs\t\n@@ -1 +1 @@\n-old\n+new\ndiff --git a/src/gone.rs b/src/gone.rs\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/src/gone.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\ndiff --git a/src/added.rs b/src/added.rs\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/src/added.rs\n@@ -0,0 +1 @@\n+new\ndiff --git a/src/vanished.rs b/src/vanished.rs\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/src/vanished.rs\n@@ -0,0 +1 @@\n+new\ndiff --git \"a/odd \\\"name\\\".txt\" \"b/odd \\\"name\\\".txt\"\nindex 1111111..2222222 100644\ndiff --git a/blob.bin b/blob.bin\nindex 1111111..2222222 100644\nBinary files a/blob.bin and b/blob.bin differ\n"
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "base": {
+       "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "head": {
+       "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/contents/src/added.rs?ref=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "body": null,
+     "accept": "application/vnd.github.raw+json"
+    },
+    "reply": {
+     "body": "added\n"
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "oldContents": "",
+    "newContents": "added\n"
+   }
+  }
+ },
+ {
+  "name": "a quoted path",
+  "method": "diffFileContents",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "changeType": "change",
+   "oldPath": "odd \"name\".txt",
+   "newPath": "odd \"name\".txt"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null,
+     "accept": "application/vnd.github.diff"
+    },
+    "reply": {
+     "body": "diff --git a/src/old name.rs b/src/new # name.rs\nsimilarity index 90%\nrename from src/old name.rs\nrename to src/new # name.rs\nindex 1111111..2222222 100644\n--- a/src/old name.rs\t\n+++ b/src/new # name.rs\t\n@@ -1 +1 @@\n-old\n+new\ndiff --git a/src/gone.rs b/src/gone.rs\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/src/gone.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\ndiff --git a/src/added.rs b/src/added.rs\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/src/added.rs\n@@ -0,0 +1 @@\n+new\ndiff --git a/src/vanished.rs b/src/vanished.rs\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/src/vanished.rs\n@@ -0,0 +1 @@\n+new\ndiff --git \"a/odd \\\"name\\\".txt\" \"b/odd \\\"name\\\".txt\"\nindex 1111111..2222222 100644\ndiff --git a/blob.bin b/blob.bin\nindex 1111111..2222222 100644\nBinary files a/blob.bin and b/blob.bin differ\n"
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "base": {
+       "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "head": {
+       "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb?per_page=1&page=2",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "merge_base_commit": {
+       "sha": "cccccccccccccccccccccccccccccccccccccccc"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/contents/odd%20%22name%22.txt?ref=cccccccccccccccccccccccccccccccccccccccc",
+     "body": null,
+     "accept": "application/vnd.github.raw+json"
+    },
+    "reply": {
+     "body": "odd before\n"
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/contents/odd%20%22name%22.txt?ref=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "body": null,
+     "accept": "application/vnd.github.raw+json"
+    },
+    "reply": {
+     "body": "odd\n"
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "oldContents": "odd before\n",
+    "newContents": "odd\n"
+   }
+  }
+ },
+ {
+  "name": "a file of a diff sent in pages",
+  "method": "diffFileContents",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "changeType": "change",
+   "oldPath": "src/40.rs",
+   "newPath": "src/40.rs"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null,
+     "accept": "application/vnd.github.diff"
+    },
+    "reply": {
+     "status": 406,
+     "body": {
+      "message": "diff too large"
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7/files?per_page=30&page=1",
+     "body": null
+    },
+    "reply": {
+     "body": [
+      {
+       "filename": "src/0.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/1.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/2.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/3.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/4.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/5.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/6.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/7.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/8.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/9.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/10.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/11.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/12.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/13.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/14.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/15.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/16.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/17.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/18.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/19.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/20.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/21.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/22.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/23.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/24.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/25.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/26.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/27.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/28.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      },
+      {
+       "filename": "src/29.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      }
+     ]
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7/files?per_page=30&page=2",
+     "body": null
+    },
+    "reply": {
+     "body": [
+      {
+       "filename": "src/40.rs",
+       "status": "modified",
+       "additions": 1,
+       "deletions": 1,
+       "patch": "@@ -1 +1 @@\n-old\n+new"
+      }
+     ]
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "base": {
+       "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "head": {
+       "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb?per_page=1&page=2",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "merge_base_commit": {
+       "sha": "cccccccccccccccccccccccccccccccccccccccc"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/contents/src/40.rs?ref=cccccccccccccccccccccccccccccccccccccccc",
+     "body": null,
+     "accept": "application/vnd.github.raw+json"
+    },
+    "reply": {
+     "body": "forty before\n"
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/contents/src/40.rs?ref=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "body": null,
+     "accept": "application/vnd.github.raw+json"
+    },
+    "reply": {
+     "body": "forty\n"
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "oldContents": "forty before\n",
+    "newContents": "forty\n"
+   }
+  }
+ },
+ {
+  "name": "a binary file",
+  "method": "diffFileContents",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "changeType": "change",
+   "oldPath": "blob.bin",
+   "newPath": "blob.bin"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null,
+     "accept": "application/vnd.github.diff"
+    },
+    "reply": {
+     "body": "diff --git a/src/old name.rs b/src/new # name.rs\nsimilarity index 90%\nrename from src/old name.rs\nrename to src/new # name.rs\nindex 1111111..2222222 100644\n--- a/src/old name.rs\t\n+++ b/src/new # name.rs\t\n@@ -1 +1 @@\n-old\n+new\ndiff --git a/src/gone.rs b/src/gone.rs\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/src/gone.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\ndiff --git a/src/added.rs b/src/added.rs\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/src/added.rs\n@@ -0,0 +1 @@\n+new\ndiff --git a/src/vanished.rs b/src/vanished.rs\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/src/vanished.rs\n@@ -0,0 +1 @@\n+new\ndiff --git \"a/odd \\\"name\\\".txt\" \"b/odd \\\"name\\\".txt\"\nindex 1111111..2222222 100644\ndiff --git a/blob.bin b/blob.bin\nindex 1111111..2222222 100644\nBinary files a/blob.bin and b/blob.bin differ\n"
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "base": {
+       "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "head": {
+       "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/compare/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa...bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb?per_page=1&page=2",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "merge_base_commit": {
+       "sha": "cccccccccccccccccccccccccccccccccccccccc"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/contents/blob.bin?ref=cccccccccccccccccccccccccccccccccccccccc",
+     "body": null,
+     "accept": "application/vnd.github.raw+json"
+    },
+    "reply": {
+     "body": "text"
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/contents/blob.bin?ref=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "body": null,
+     "accept": "application/vnd.github.raw+json"
+    },
+    "reply": {
+     "body": "\u0000\u0001"
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "diffFileContents",
+    "detail": "The diff file 'blob.bin' is binary."
+   }
+  }
+ },
+ {
+  "name": "no usable revisions",
+  "method": "diffFileContents",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "changeType": "rename-changed",
+   "oldPath": "src/old name.rs",
+   "newPath": "src/new # name.rs"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null,
+     "accept": "application/vnd.github.diff"
+    },
+    "reply": {
+     "body": "diff --git a/src/old name.rs b/src/new # name.rs\nsimilarity index 90%\nrename from src/old name.rs\nrename to src/new # name.rs\nindex 1111111..2222222 100644\n--- a/src/old name.rs\t\n+++ b/src/new # name.rs\t\n@@ -1 +1 @@\n-old\n+new\ndiff --git a/src/gone.rs b/src/gone.rs\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/src/gone.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\ndiff --git a/src/added.rs b/src/added.rs\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/src/added.rs\n@@ -0,0 +1 @@\n+new\ndiff --git a/src/vanished.rs b/src/vanished.rs\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/src/vanished.rs\n@@ -0,0 +1 @@\n+new\ndiff --git \"a/odd \\\"name\\\".txt\" \"b/odd \\\"name\\\".txt\"\nindex 1111111..2222222 100644\ndiff --git a/blob.bin b/blob.bin\nindex 1111111..2222222 100644\nBinary files a/blob.bin and b/blob.bin differ\n"
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "base": {
+       "sha": "main"
+      },
+      "head": {
+       "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "diffFileContents",
+    "detail": "Pull request #7 reported no usable base and head revisions."
+   }
+  }
+ },
+ {
+  "name": "no usable revisions of a commit",
+  "method": "diffFileContents",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "changeType": "rename-changed",
+   "oldPath": "src/old name.rs",
+   "newPath": "src/new # name.rs",
+   "commit": "dddddddddddddddddddddddddddddddddddddddd"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestActivity($owner:String!$name:String!$number:Int!$head:Boolean!$withComments:Boolean!$commentsAfter:String$withReviews:Boolean!$reviewsAfter:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){author@include(if:$head){__typename login avatarUrl...on User{name}}commits(last:100)@include(if:$head){nodes{commit{id oid messageHeadline committedDate parents(first:1){totalCount}authors(first:10){nodes{name email user{login}}}}}}comments(first:100 after:$commentsAfter)@include(if:$withComments){pageInfo{hasNextPage endCursor}nodes{id body createdAt lastEditedAt url isMinimized author{__typename login avatarUrl...on User{name}}}}reviews(first:100 after:$reviewsAfter)@include(if:$withReviews){pageInfo{hasNextPage endCursor}nodes{id body state submittedAt lastEditedAt url isMinimized author{__typename login avatarUrl...on User{name}}}}}}}",
+      "operationName": "PullRequestActivity",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "head": true,
+       "withComments": true,
+       "commentsAfter": null,
+       "withReviews": true,
+       "reviewsAfter": null
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "author": null,
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "id": "C_1",
+             "oid": "dddddddddddddddddddddddddddddddddddddddd",
+             "messageHeadline": "Commit",
+             "committedDate": "2026-01-01T00:00:00Z",
+             "parents": {
+              "totalCount": 2
+             },
+             "authors": {
+              "nodes": []
+             }
+            }
+           }
+          ]
+         },
+         "comments": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "reviews": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ReviewThreads($owner:String!$name:String!$number:Int!$requestedReviewers:Int!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100){...ReviewThreadPage}viewerCanUpdate viewerDidAuthor author{__typename login avatarUrl}...Reactions comments(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviews(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}latestReviews(first:50){nodes{state isMinimized author{__typename login avatarUrl}}}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}commits(last:100){nodes{commit{oid messageHeadline committedDate authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}",
+      "operationName": "ReviewThreads",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "requestedReviewers": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "viewer": {
+        "login": "octo"
+       },
+       "repository": {
+        "pullRequest": {
+         "reviewThreads": {
+          "totalCount": 0,
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "author": null,
+         "reactionGroups": [],
+         "comments": {
+          "nodes": []
+         },
+         "reviews": {
+          "nodes": []
+         },
+         "reviewRequests": {
+          "nodes": []
+         },
+         "latestReviews": {
+          "nodes": []
+         },
+         "reviewDismissals": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "commits": {
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/commits/dddddddddddddddddddddddddddddddddddddddd?per_page=30&page=1",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "files": [
+       {
+        "filename": "src/new # name.rs",
+        "previous_filename": "src/old name.rs",
+        "status": "renamed",
+        "additions": 1,
+        "deletions": 1,
+        "patch": "@@ -1 +1 @@\n-old\n+new"
+       },
+       {
+        "filename": "src/added.rs",
+        "status": "added",
+        "additions": 1,
+        "deletions": 0,
+        "patch": "@@ -0,0 +1 @@\n+new"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/commits/dddddddddddddddddddddddddddddddddddddddd",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "sha": "dddddddddddddddddddddddddddddddddddddddd",
+      "parents": []
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "diffFileContents",
+    "detail": "Commit dddddddddddddddddddddddddddddddddddddddd reported no usable revisions for this file."
+   }
+  }
+ },
+ {
+  "name": "a commit of another pull request",
+  "method": "diffFileContents",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "changeType": "rename-changed",
+   "oldPath": "src/old name.rs",
+   "newPath": "src/new # name.rs",
+   "commit": "ffffffffffffffffffffffffffffffffffffffff"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestActivity($owner:String!$name:String!$number:Int!$head:Boolean!$withComments:Boolean!$commentsAfter:String$withReviews:Boolean!$reviewsAfter:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){author@include(if:$head){__typename login avatarUrl...on User{name}}commits(last:100)@include(if:$head){nodes{commit{id oid messageHeadline committedDate parents(first:1){totalCount}authors(first:10){nodes{name email user{login}}}}}}comments(first:100 after:$commentsAfter)@include(if:$withComments){pageInfo{hasNextPage endCursor}nodes{id body createdAt lastEditedAt url isMinimized author{__typename login avatarUrl...on User{name}}}}reviews(first:100 after:$reviewsAfter)@include(if:$withReviews){pageInfo{hasNextPage endCursor}nodes{id body state submittedAt lastEditedAt url isMinimized author{__typename login avatarUrl...on User{name}}}}}}}",
+      "operationName": "PullRequestActivity",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "head": true,
+       "withComments": true,
+       "commentsAfter": null,
+       "withReviews": true,
+       "reviewsAfter": null
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "author": null,
+         "commits": {
+          "nodes": [
+           {
+            "commit": {
+             "id": "C_1",
+             "oid": "dddddddddddddddddddddddddddddddddddddddd",
+             "messageHeadline": "Commit",
+             "committedDate": "2026-01-01T00:00:00Z",
+             "parents": {
+              "totalCount": 2
+             },
+             "authors": {
+              "nodes": []
+             }
+            }
+           }
+          ]
+         },
+         "comments": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "reviews": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ReviewThreads($owner:String!$name:String!$number:Int!$requestedReviewers:Int!){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){reviewThreads(first:100){...ReviewThreadPage}viewerCanUpdate viewerDidAuthor author{__typename login avatarUrl}...Reactions comments(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviews(first:100){nodes{id lastEditedAt author{__typename login avatarUrl}...Reactions}}reviewRequests(first:$requestedReviewers){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Bot{login avatarUrl}...on Team{combinedSlug teamName:name teamAvatarUrl:avatarUrl}}}}latestReviews(first:50){nodes{state isMinimized author{__typename login avatarUrl}}}reviewDismissals:timelineItems(itemTypes:[REVIEW_DISMISSED_EVENT]first:100){pageInfo{hasNextPage endCursor}nodes{__typename...on ReviewDismissedEvent{dismissalMessage review{id}}}}commits(last:100){nodes{commit{oid messageHeadline committedDate authors(first:3){nodes{name avatarUrl user{login}}}}}}}}}fragment ReviewThreadPage on PullRequestReviewThreadConnection{totalCount pageInfo{hasNextPage endCursor}nodes{id isResolved isOutdated path line diffSide comments(first:10){totalCount pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}}}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}",
+      "operationName": "ReviewThreads",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "requestedReviewers": 50
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "viewer": {
+        "login": "octo"
+       },
+       "repository": {
+        "pullRequest": {
+         "reviewThreads": {
+          "totalCount": 0,
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "author": null,
+         "reactionGroups": [],
+         "comments": {
+          "nodes": []
+         },
+         "reviews": {
+          "nodes": []
+         },
+         "reviewRequests": {
+          "nodes": []
+         },
+         "latestReviews": {
+          "nodes": []
+         },
+         "reviewDismissals": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": []
+         },
+         "commits": {
+          "nodes": []
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "diffFileContents",
+    "detail": "This commit is not part of the change request.",
+    "reason": "not-found"
+   }
+  }
+ },
+ {
+  "name": "a file the diff does not have",
+  "method": "diffFileContents",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "changeType": "change",
+   "oldPath": "Cargo.toml",
+   "newPath": "Cargo.toml"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null,
+     "accept": "application/vnd.github.diff"
+    },
+    "reply": {
+     "body": "diff --git a/src/old name.rs b/src/new # name.rs\nsimilarity index 90%\nrename from src/old name.rs\nrename to src/new # name.rs\nindex 1111111..2222222 100644\n--- a/src/old name.rs\t\n+++ b/src/new # name.rs\t\n@@ -1 +1 @@\n-old\n+new\ndiff --git a/src/gone.rs b/src/gone.rs\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/src/gone.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\ndiff --git a/src/added.rs b/src/added.rs\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/src/added.rs\n@@ -0,0 +1 @@\n+new\ndiff --git a/src/vanished.rs b/src/vanished.rs\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/src/vanished.rs\n@@ -0,0 +1 @@\n+new\ndiff --git \"a/odd \\\"name\\\".txt\" \"b/odd \\\"name\\\".txt\"\nindex 1111111..2222222 100644\ndiff --git a/blob.bin b/blob.bin\nindex 1111111..2222222 100644\nBinary files a/blob.bin and b/blob.bin differ\n"
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "diffFileContents",
+    "detail": "This file is not part of the change request.",
+    "reason": "not-found"
+   }
+  }
+ },
+ {
+  "name": "a file that is not there",
+  "method": "diffFileContents",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "changeType": "new",
+   "oldPath": "src/vanished.rs",
+   "newPath": "src/vanished.rs"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null,
+     "accept": "application/vnd.github.diff"
+    },
+    "reply": {
+     "body": "diff --git a/src/old name.rs b/src/new # name.rs\nsimilarity index 90%\nrename from src/old name.rs\nrename to src/new # name.rs\nindex 1111111..2222222 100644\n--- a/src/old name.rs\t\n+++ b/src/new # name.rs\t\n@@ -1 +1 @@\n-old\n+new\ndiff --git a/src/gone.rs b/src/gone.rs\ndeleted file mode 100644\nindex 1111111..0000000\n--- a/src/gone.rs\n+++ /dev/null\n@@ -1 +0,0 @@\n-old\ndiff --git a/src/added.rs b/src/added.rs\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/src/added.rs\n@@ -0,0 +1 @@\n+new\ndiff --git a/src/vanished.rs b/src/vanished.rs\nnew file mode 100644\nindex 0000000..2222222\n--- /dev/null\n+++ b/src/vanished.rs\n@@ -0,0 +1 @@\n+new\ndiff --git \"a/odd \\\"name\\\".txt\" \"b/odd \\\"name\\\".txt\"\nindex 1111111..2222222 100644\ndiff --git a/blob.bin b/blob.bin\nindex 1111111..2222222 100644\nBinary files a/blob.bin and b/blob.bin differ\n"
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/pulls/7",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "base": {
+       "sha": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "head": {
+       "sha": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "GET",
+     "path": "/repos/Acme/App/contents/src/vanished.rs?ref=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+     "body": null,
+     "accept": "application/vnd.github.raw+json"
+    },
+    "reply": {
+     "status": 404,
+     "body": {
+      "message": "Not Found"
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "diffFileContents",
+    "detail": "GitHub could not find the requested resource, or the credential cannot see it. T3 Code used the gh account octo for github.com. If another account can see it, pick that account in Settings → Source control & issues. Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know.",
+    "reason": "not-found"
+   }
+  }
+ },
+ {
+  "name": "the next comments",
+  "method": "threadComments",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "threadId": "T_1",
+   "cursor": "c1"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ReviewThreadComments($owner:String!$name:String!$number:Int!$threadId:ID!$after:String){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){id}}node(id:$threadId){__typename...on PullRequestReviewThread{pullRequest{id}comments(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}",
+      "operationName": "ReviewThreadComments",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "threadId": "T_1",
+       "after": "c1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "viewer": {
+        "login": "octo"
+       },
+       "repository": {
+        "pullRequest": {
+         "id": "PR_1"
+        }
+       },
+       "node": {
+        "__typename": "PullRequestReviewThread",
+        "pullRequest": {
+         "id": "PR_1"
+        },
+        "comments": {
+         "pageInfo": {
+          "hasNextPage": true,
+          "endCursor": "c2"
+         },
+         "nodes": [
+          {
+           "id": "11",
+           "author": {
+            "__typename": "User",
+            "login": "reviewer-two",
+            "avatarUrl": ""
+           },
+           "body": "Line 11",
+           "createdAt": "2026-01-02T00:00:00Z",
+           "lastEditedAt": "2026-01-03T00:00:00Z",
+           "url": "https://github.com/Acme/App/pull/7#discussion_r11",
+           "isMinimized": false,
+           "pullRequestReview": {
+            "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
+           },
+           "reactionGroups": [
+            {
+             "content": "HEART",
+             "viewerHasReacted": true,
+             "reactors": {
+              "totalCount": 2,
+              "nodes": [
+               {
+                "__typename": "User",
+                "login": "octo"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "id": "12",
+           "author": {
+            "__typename": "User",
+            "login": "reviewer-two",
+            "avatarUrl": ""
+           },
+           "body": "Line 12",
+           "createdAt": "2026-01-02T00:00:00Z",
+           "lastEditedAt": null,
+           "url": "https://github.com/Acme/App/pull/7#discussion_r12",
+           "isMinimized": true,
+           "pullRequestReview": {
+            "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
+           },
+           "reactionGroups": []
+          },
+          {
+           "id": "13",
+           "author": null,
+           "body": "Line 13",
+           "createdAt": "2026-01-02T00:00:00Z",
+           "lastEditedAt": null,
+           "url": "https://github.com/Acme/App/pull/7#discussion_r13",
+           "isMinimized": false,
+           "pullRequestReview": null,
+           "reactionGroups": []
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "comments": [
+     {
+      "id": "11",
+      "author": {
+       "login": "reviewer-two",
+       "name": null,
+       "avatarUrl": null
+      },
+      "body": "Line 11",
+      "createdAt": "2026-01-02T00:00:00Z",
+      "editedAt": "2026-01-03T00:00:00Z",
+      "url": "https://github.com/Acme/App/pull/7#discussion_r11",
+      "reviewUrl": "https://github.com/Acme/App/pull/7#pullrequestreview-1",
+      "reactions": [
+       {
+        "content": "heart",
+        "count": 2,
+        "actors": [],
+        "viewerHasReacted": true
+       }
+      ]
+     },
+     {
+      "id": "13",
+      "author": null,
+      "body": "Line 13",
+      "createdAt": "2026-01-02T00:00:00Z",
+      "editedAt": null,
+      "url": "https://github.com/Acme/App/pull/7#discussion_r13",
+      "reactions": []
+     }
+    ],
+    "hiddenCount": 1,
+    "nextCursor": "c2"
+   }
+  }
+ },
+ {
+  "name": "the last comments",
+  "method": "threadComments",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "threadId": "T_1",
+   "cursor": "c1"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ReviewThreadComments($owner:String!$name:String!$number:Int!$threadId:ID!$after:String){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){id}}node(id:$threadId){__typename...on PullRequestReviewThread{pullRequest{id}comments(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}",
+      "operationName": "ReviewThreadComments",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "threadId": "T_1",
+       "after": "c1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "viewer": {
+        "login": "octo"
+       },
+       "repository": {
+        "pullRequest": {
+         "id": "PR_1"
+        }
+       },
+       "node": {
+        "__typename": "PullRequestReviewThread",
+        "pullRequest": {
+         "id": "PR_1"
+        },
+        "comments": {
+         "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": null
+         },
+         "nodes": [
+          {
+           "id": "14",
+           "author": {
+            "__typename": "User",
+            "login": "reviewer-two",
+            "avatarUrl": ""
+           },
+           "body": "Line 14",
+           "createdAt": "2026-01-02T00:00:00Z",
+           "lastEditedAt": null,
+           "url": "https://github.com/Acme/App/pull/7#discussion_r14",
+           "isMinimized": false,
+           "pullRequestReview": {
+            "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
+           },
+           "reactionGroups": []
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "comments": [
+     {
+      "id": "14",
+      "author": {
+       "login": "reviewer-two",
+       "name": null,
+       "avatarUrl": null
+      },
+      "body": "Line 14",
+      "createdAt": "2026-01-02T00:00:00Z",
+      "editedAt": null,
+      "url": "https://github.com/Acme/App/pull/7#discussion_r14",
+      "reviewUrl": "https://github.com/Acme/App/pull/7#pullrequestreview-1",
+      "reactions": []
+     }
+    ],
+    "hiddenCount": 0,
+    "nextCursor": null
+   }
+  }
+ },
+ {
+  "name": "a thread of another pull request",
+  "method": "threadComments",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "threadId": "T_1",
+   "cursor": "c1"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ReviewThreadComments($owner:String!$name:String!$number:Int!$threadId:ID!$after:String){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){id}}node(id:$threadId){__typename...on PullRequestReviewThread{pullRequest{id}comments(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}",
+      "operationName": "ReviewThreadComments",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "threadId": "T_1",
+       "after": "c1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "viewer": {
+        "login": "octo"
+       },
+       "repository": {
+        "pullRequest": {
+         "id": "PR_1"
+        }
+       },
+       "node": {
+        "__typename": "PullRequestReviewThread",
+        "pullRequest": {
+         "id": "PR_2"
+        },
+        "comments": {
+         "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": null
+         },
+         "nodes": [
+          {
+           "id": "11",
+           "author": {
+            "__typename": "User",
+            "login": "reviewer-two",
+            "avatarUrl": ""
+           },
+           "body": "Line 11",
+           "createdAt": "2026-01-02T00:00:00Z",
+           "lastEditedAt": "2026-01-03T00:00:00Z",
+           "url": "https://github.com/Acme/App/pull/7#discussion_r11",
+           "isMinimized": false,
+           "pullRequestReview": {
+            "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
+           },
+           "reactionGroups": [
+            {
+             "content": "HEART",
+             "viewerHasReacted": true,
+             "reactors": {
+              "totalCount": 2,
+              "nodes": [
+               {
+                "__typename": "User",
+                "login": "octo"
+               }
+              ]
+             }
+            }
+           ]
+          },
+          {
+           "id": "12",
+           "author": {
+            "__typename": "User",
+            "login": "reviewer-two",
+            "avatarUrl": ""
+           },
+           "body": "Line 12",
+           "createdAt": "2026-01-02T00:00:00Z",
+           "lastEditedAt": null,
+           "url": "https://github.com/Acme/App/pull/7#discussion_r12",
+           "isMinimized": true,
+           "pullRequestReview": {
+            "url": "https://github.com/Acme/App/pull/7#pullrequestreview-1"
+           },
+           "reactionGroups": []
+          },
+          {
+           "id": "13",
+           "author": null,
+           "body": "Line 13",
+           "createdAt": "2026-01-02T00:00:00Z",
+           "lastEditedAt": null,
+           "url": "https://github.com/Acme/App/pull/7#discussion_r13",
+           "isMinimized": false,
+           "pullRequestReview": null,
+           "reactionGroups": []
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "threadComments",
+    "detail": "The named subject did not belong to the named pull request."
+   }
+  }
+ },
+ {
+  "name": "no such thread",
+  "method": "threadComments",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "threadId": "T_1",
+   "cursor": "c1"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ReviewThreadComments($owner:String!$name:String!$number:Int!$threadId:ID!$after:String){rateLimit{cost} viewer{login}repository(owner:$owner name:$name){pullRequest(number:$number){id}}node(id:$threadId){__typename...on PullRequestReviewThread{pullRequest{id}comments(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{...ThreadComment}}}}}fragment ThreadComment on PullRequestReviewComment{id author{__typename login avatarUrl}body createdAt lastEditedAt url isMinimized pullRequestReview{url}...Reactions}fragment Reactions on Reactable{__typename reactionGroups{content viewerHasReacted reactors(first:10){totalCount nodes{__typename...on User{login}...on Bot{login}...on Organization{login}...on Mannequin{login}}}}}",
+      "operationName": "ReviewThreadComments",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "threadId": "T_1",
+       "after": "c1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "viewer": {
+        "login": "octo"
+       },
+       "repository": {
+        "pullRequest": {
+         "id": "PR_1"
+        }
+       },
+       "node": null
+      },
+      "errors": [
+       {
+        "type": "NOT_FOUND",
+        "path": [
+         "node"
+        ],
+        "message": "Could not resolve to a node with the global id of 'T_1'"
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "threadComments",
+    "detail": "GitHub could not find the requested resource, or the credential cannot see it. GitHub said: Could not resolve to a node with the global id of 'T_1' (at node) T3 Code used the gh account octo for github.com. If another account can see it, pick that account in Settings → Source control & issues. Until then T3 Code's own features stay broken for this repository, even if gh in a shell works, so the user needs to know.",
+    "reason": "not-found"
+   }
+  }
+ },
+ {
+  "name": "every label",
+  "method": "filterOptions",
+  "input": {
+   "kind": "labels"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryLabels($owner:String!$name:String!$query:String){rateLimit{cost} repository(owner:$owner name:$name){labels(first:100 query:$query orderBy:{field:NAME direction:ASC}){pageInfo{hasNextPage}nodes{name color}}}}",
+      "operationName": "RepositoryLabels",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "query": null
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "labels": {
+         "pageInfo": {
+          "hasNextPage": false
+         },
+         "nodes": [
+          {
+           "name": "bug",
+           "color": "d73a4a"
+          },
+          {
+           "name": "Éléphant",
+           "color": "ffffff"
+          },
+          {
+           "name": "debug",
+           "color": "ededed"
+          },
+          {
+           "name": "area/bud",
+           "color": "0e8a16"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryLabels($owner:String!$name:String!$query:String){rateLimit{cost} repository(owner:$owner name:$name){labels(first:100 query:$query orderBy:{field:NAME direction:ASC}){pageInfo{hasNextPage}nodes{name color}}}}",
+      "operationName": "RepositoryLabels",
+      "variables": {
+       "owner": "Acme",
+       "name": "Tool",
+       "query": null
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "labels": {
+         "pageInfo": {
+          "hasNextPage": true
+         },
+         "nodes": [
+          {
+           "name": "Bug",
+           "color": "000000"
+          },
+          {
+           "name": "bu",
+           "color": "111111"
+          },
+          {
+           "name": "zeta",
+           "color": "222222"
+          },
+          {
+           "name": "Alpha",
+           "color": "333333"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "labels": [
+     {
+      "name": "Alpha",
+      "color": "333333"
+     },
+     {
+      "name": "area/bud",
+      "color": "0e8a16"
+     },
+     {
+      "name": "bu",
+      "color": "111111"
+     },
+     {
+      "name": "bug",
+      "color": "d73a4a"
+     },
+     {
+      "name": "debug",
+      "color": "ededed"
+     },
+     {
+      "name": "Éléphant",
+      "color": "ffffff"
+     },
+     {
+      "name": "zeta",
+      "color": "222222"
+     }
+    ],
+    "authors": [],
+    "references": [],
+    "truncated": true
+   }
+  }
+ },
+ {
+  "name": "labels matching",
+  "method": "filterOptions",
+  "input": {
+   "kind": "labels",
+   "query": "bu"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryLabels($owner:String!$name:String!$query:String){rateLimit{cost} repository(owner:$owner name:$name){labels(first:100 query:$query orderBy:{field:NAME direction:ASC}){pageInfo{hasNextPage}nodes{name color}}}}",
+      "operationName": "RepositoryLabels",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "query": "bu"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "labels": {
+         "pageInfo": {
+          "hasNextPage": false
+         },
+         "nodes": [
+          {
+           "name": "bug",
+           "color": "d73a4a"
+          },
+          {
+           "name": "Éléphant",
+           "color": "ffffff"
+          },
+          {
+           "name": "debug",
+           "color": "ededed"
+          },
+          {
+           "name": "area/bud",
+           "color": "0e8a16"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryLabels($owner:String!$name:String!$query:String){rateLimit{cost} repository(owner:$owner name:$name){labels(first:100 query:$query orderBy:{field:NAME direction:ASC}){pageInfo{hasNextPage}nodes{name color}}}}",
+      "operationName": "RepositoryLabels",
+      "variables": {
+       "owner": "Acme",
+       "name": "Tool",
+       "query": "bu"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "labels": {
+         "pageInfo": {
+          "hasNextPage": true
+         },
+         "nodes": [
+          {
+           "name": "Bug",
+           "color": "000000"
+          },
+          {
+           "name": "bu",
+           "color": "111111"
+          },
+          {
+           "name": "zeta",
+           "color": "222222"
+          },
+          {
+           "name": "Alpha",
+           "color": "333333"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "labels": [
+     {
+      "name": "bu",
+      "color": "111111"
+     },
+     {
+      "name": "bug",
+      "color": "d73a4a"
+     },
+     {
+      "name": "area/bud",
+      "color": "0e8a16"
+     },
+     {
+      "name": "debug",
+      "color": "ededed"
+     }
+    ],
+    "authors": [],
+    "references": [],
+    "truncated": true
+   }
+  }
+ },
+ {
+  "name": "a label without its accents",
+  "method": "filterOptions",
+  "input": {
+   "kind": "labels",
+   "query": "ele"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryLabels($owner:String!$name:String!$query:String){rateLimit{cost} repository(owner:$owner name:$name){labels(first:100 query:$query orderBy:{field:NAME direction:ASC}){pageInfo{hasNextPage}nodes{name color}}}}",
+      "operationName": "RepositoryLabels",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "query": "ele"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "labels": {
+         "pageInfo": {
+          "hasNextPage": false
+         },
+         "nodes": [
+          {
+           "name": "bug",
+           "color": "d73a4a"
+          },
+          {
+           "name": "Éléphant",
+           "color": "ffffff"
+          },
+          {
+           "name": "debug",
+           "color": "ededed"
+          },
+          {
+           "name": "area/bud",
+           "color": "0e8a16"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryLabels($owner:String!$name:String!$query:String){rateLimit{cost} repository(owner:$owner name:$name){labels(first:100 query:$query orderBy:{field:NAME direction:ASC}){pageInfo{hasNextPage}nodes{name color}}}}",
+      "operationName": "RepositoryLabels",
+      "variables": {
+       "owner": "Acme",
+       "name": "Tool",
+       "query": "ele"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "labels": {
+         "pageInfo": {
+          "hasNextPage": true
+         },
+         "nodes": [
+          {
+           "name": "Bug",
+           "color": "000000"
+          },
+          {
+           "name": "bu",
+           "color": "111111"
+          },
+          {
+           "name": "zeta",
+           "color": "222222"
+          },
+          {
+           "name": "Alpha",
+           "color": "333333"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "labels": [
+     {
+      "name": "Éléphant",
+      "color": "ffffff"
+     }
+    ],
+    "authors": [],
+    "references": [],
+    "truncated": true
+   }
+  }
+ },
+ {
+  "name": "labels of one project",
+  "method": "filterOptions",
+  "input": {
+   "kind": "labels",
+   "projectId": "tool"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryLabels($owner:String!$name:String!$query:String){rateLimit{cost} repository(owner:$owner name:$name){labels(first:100 query:$query orderBy:{field:NAME direction:ASC}){pageInfo{hasNextPage}nodes{name color}}}}",
+      "operationName": "RepositoryLabels",
+      "variables": {
+       "owner": "Acme",
+       "name": "Tool",
+       "query": null
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "labels": {
+         "pageInfo": {
+          "hasNextPage": true
+         },
+         "nodes": [
+          {
+           "name": "Bug",
+           "color": "000000"
+          },
+          {
+           "name": "bu",
+           "color": "111111"
+          },
+          {
+           "name": "zeta",
+           "color": "222222"
+          },
+          {
+           "name": "Alpha",
+           "color": "333333"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "labels": [
+     {
+      "name": "Alpha",
+      "color": "333333"
+     },
+     {
+      "name": "bu",
+      "color": "111111"
+     },
+     {
+      "name": "Bug",
+      "color": "000000"
+     },
+     {
+      "name": "zeta",
+      "color": "222222"
+     }
+    ],
+    "authors": [],
+    "references": [],
+    "truncated": true
+   }
+  }
+ },
+ {
+  "name": "authors matching",
+  "method": "filterOptions",
+  "input": {
+   "kind": "authors",
+   "query": "oct"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryAuthors($owner:String!$name:String!$query:String){rateLimit{cost} repository(owner:$owner name:$name){mentionableUsers(first:50 query:$query){pageInfo{hasNextPage}nodes{login name avatarUrl}}}}",
+      "operationName": "RepositoryAuthors",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "query": "oct"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mentionableUsers": {
+         "pageInfo": {
+          "hasNextPage": false
+         },
+         "nodes": [
+          {
+           "login": "octo",
+           "name": "Octo Cat",
+           "avatarUrl": "https://example.test/octo.png"
+          },
+          {
+           "login": "renée",
+           "name": null,
+           "avatarUrl": "https://example.test/renée.png"
+          },
+          {
+           "login": "zoe",
+           "name": "Zoë Ann",
+           "avatarUrl": "https://example.test/zoe.png"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryAuthors($owner:String!$name:String!$query:String){rateLimit{cost} repository(owner:$owner name:$name){mentionableUsers(first:50 query:$query){pageInfo{hasNextPage}nodes{login name avatarUrl}}}}",
+      "operationName": "RepositoryAuthors",
+      "variables": {
+       "owner": "Acme",
+       "name": "Tool",
+       "query": "oct"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mentionableUsers": {
+         "pageInfo": {
+          "hasNextPage": false
+         },
+         "nodes": [
+          {
+           "login": "Octo",
+           "name": "Other name",
+           "avatarUrl": "https://example.test/Octo.png"
+          },
+          {
+           "login": "ann",
+           "name": "Ann Octavia",
+           "avatarUrl": "https://example.test/ann.png"
+          },
+          {
+           "login": "bot-one",
+           "name": "",
+           "avatarUrl": "https://example.test/bot-one.png"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "labels": [],
+    "authors": [
+     {
+      "login": "octo",
+      "name": "Octo Cat",
+      "avatarUrl": "https://example.test/octo.png"
+     },
+     {
+      "login": "ann",
+      "name": "Ann Octavia",
+      "avatarUrl": "https://example.test/ann.png"
+     }
+    ],
+    "references": [],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "every author",
+  "method": "filterOptions",
+  "input": {
+   "kind": "authors"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryAuthors($owner:String!$name:String!$query:String){rateLimit{cost} repository(owner:$owner name:$name){mentionableUsers(first:50 query:$query){pageInfo{hasNextPage}nodes{login name avatarUrl}}}}",
+      "operationName": "RepositoryAuthors",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "query": null
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mentionableUsers": {
+         "pageInfo": {
+          "hasNextPage": false
+         },
+         "nodes": [
+          {
+           "login": "octo",
+           "name": "Octo Cat",
+           "avatarUrl": "https://example.test/octo.png"
+          },
+          {
+           "login": "renée",
+           "name": null,
+           "avatarUrl": "https://example.test/renée.png"
+          },
+          {
+           "login": "zoe",
+           "name": "Zoë Ann",
+           "avatarUrl": "https://example.test/zoe.png"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryAuthors($owner:String!$name:String!$query:String){rateLimit{cost} repository(owner:$owner name:$name){mentionableUsers(first:50 query:$query){pageInfo{hasNextPage}nodes{login name avatarUrl}}}}",
+      "operationName": "RepositoryAuthors",
+      "variables": {
+       "owner": "Acme",
+       "name": "Tool",
+       "query": null
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mentionableUsers": {
+         "pageInfo": {
+          "hasNextPage": false
+         },
+         "nodes": [
+          {
+           "login": "Octo",
+           "name": "Other name",
+           "avatarUrl": "https://example.test/Octo.png"
+          },
+          {
+           "login": "ann",
+           "name": "Ann Octavia",
+           "avatarUrl": "https://example.test/ann.png"
+          },
+          {
+           "login": "bot-one",
+           "name": "",
+           "avatarUrl": "https://example.test/bot-one.png"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "labels": [],
+    "authors": [
+     {
+      "login": "ann",
+      "name": "Ann Octavia",
+      "avatarUrl": "https://example.test/ann.png"
+     },
+     {
+      "login": "bot-one",
+      "name": null,
+      "avatarUrl": "https://example.test/bot-one.png"
+     },
+     {
+      "login": "octo",
+      "name": "Octo Cat",
+      "avatarUrl": "https://example.test/octo.png"
+     },
+     {
+      "login": "renée",
+      "name": null,
+      "avatarUrl": "https://example.test/renée.png"
+     },
+     {
+      "login": "zoe",
+      "name": "Zoë Ann",
+      "avatarUrl": "https://example.test/zoe.png"
+     }
+    ],
+    "references": [],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "one repository refused",
+  "method": "filterOptions",
+  "input": {
+   "kind": "authors"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryAuthors($owner:String!$name:String!$query:String){rateLimit{cost} repository(owner:$owner name:$name){mentionableUsers(first:50 query:$query){pageInfo{hasNextPage}nodes{login name avatarUrl}}}}",
+      "operationName": "RepositoryAuthors",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "query": null
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mentionableUsers": {
+         "pageInfo": {
+          "hasNextPage": false
+         },
+         "nodes": [
+          {
+           "login": "octo",
+           "name": "Octo Cat",
+           "avatarUrl": "https://example.test/octo.png"
+          },
+          {
+           "login": "renée",
+           "name": null,
+           "avatarUrl": "https://example.test/renée.png"
+          },
+          {
+           "login": "zoe",
+           "name": "Zoë Ann",
+           "avatarUrl": "https://example.test/zoe.png"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryAuthors($owner:String!$name:String!$query:String){rateLimit{cost} repository(owner:$owner name:$name){mentionableUsers(first:50 query:$query){pageInfo{hasNextPage}nodes{login name avatarUrl}}}}",
+      "operationName": "RepositoryAuthors",
+      "variables": {
+       "owner": "Acme",
+       "name": "Tool",
+       "query": null
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": null,
+      "errors": [
+       {
+        "type": "FORBIDDEN",
+        "message": "Resource not accessible"
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "labels": [],
+    "authors": [
+     {
+      "login": "octo",
+      "name": "Octo Cat",
+      "avatarUrl": "https://example.test/octo.png"
+     },
+     {
+      "login": "renée",
+      "name": null,
+      "avatarUrl": "https://example.test/renée.png"
+     },
+     {
+      "login": "zoe",
+      "name": "Zoë Ann",
+      "avatarUrl": "https://example.test/zoe.png"
+     }
+    ],
+    "references": [],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "references by number",
+  "method": "filterOptions",
+  "input": {
+   "kind": "references",
+   "query": "7",
+   "sigil": "#"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryReferences($owner:String!$name:String!$q:String!$number:Int!$exact:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:20){pageInfo{hasNextPage}nodes{__typename...ReferenceCandidate}}repository(owner:$owner name:$name)@include(if:$exact){issueOrPullRequest(number:$number){__typename...ReferenceCandidate}}}fragment ReferenceCandidate on IssueOrPullRequest{__typename...on Issue{number title issueState:state}...on PullRequest{number title pullRequestState:state}}",
+      "operationName": "RepositoryReferences",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "q": "repo:Acme/App sort:updated-desc",
+       "number": 7,
+       "exact": true
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false
+        },
+        "nodes": [
+         {
+          "__typename": "Issue",
+          "number": 71,
+          "title": "Seven and one",
+          "issueState": "OPEN"
+         },
+         {
+          "__typename": "PullRequest",
+          "number": 70,
+          "title": "Fix \"quoted\" title",
+          "pullRequestState": "MERGED"
+         },
+         {
+          "__typename": "Issue",
+          "number": 9,
+          "title": "Sept: 7 days",
+          "issueState": "CLOSED"
+         }
+        ]
+       },
+       "repository": {
+        "issueOrPullRequest": {
+         "__typename": "PullRequest",
+         "number": 7,
+         "title": "The one asked for",
+         "pullRequestState": "OPEN"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryReferences($owner:String!$name:String!$q:String!$number:Int!$exact:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:20){pageInfo{hasNextPage}nodes{__typename...ReferenceCandidate}}repository(owner:$owner name:$name)@include(if:$exact){issueOrPullRequest(number:$number){__typename...ReferenceCandidate}}}fragment ReferenceCandidate on IssueOrPullRequest{__typename...on Issue{number title issueState:state}...on PullRequest{number title pullRequestState:state}}",
+      "operationName": "RepositoryReferences",
+      "variables": {
+       "owner": "Acme",
+       "name": "Tool",
+       "q": "repo:Acme/Tool sort:updated-desc",
+       "number": 7,
+       "exact": true
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": null,
+       "repository": {
+        "issueOrPullRequest": null
+       }
+      },
+      "errors": [
+       {
+        "type": "NOT_FOUND",
+        "path": [
+         "repository",
+         "issueOrPullRequest"
+        ],
+        "message": "Could not resolve to an issue or pull request with the number of 7."
+       }
+      ]
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryReferences($owner:String!$name:String!$q:String!$number:Int!$exact:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:20){pageInfo{hasNextPage}nodes{__typename...ReferenceCandidate}}repository(owner:$owner name:$name)@include(if:$exact){issueOrPullRequest(number:$number){__typename...ReferenceCandidate}}}fragment ReferenceCandidate on IssueOrPullRequest{__typename...on Issue{number title issueState:state}...on PullRequest{number title pullRequestState:state}}",
+      "operationName": "RepositoryReferences",
+      "variables": {
+       "owner": "Acme",
+       "name": "Tool",
+       "q": "repo:Acme/Tool sort:updated-desc",
+       "number": 0,
+       "exact": false
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false
+        },
+        "nodes": [
+         {
+          "__typename": "PullRequest",
+          "number": 7,
+          "title": "A tool change",
+          "pullRequestState": "CLOSED"
+         },
+         {
+          "__typename": "PullRequest",
+          "number": 12,
+          "title": "Open one",
+          "pullRequestState": "OPEN"
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "labels": [],
+    "authors": [],
+    "references": [
+     {
+      "reference": "#7",
+      "kind": "change-request",
+      "number": 7,
+      "title": "The one asked for",
+      "state": "open"
+     },
+     {
+      "reference": "#71",
+      "kind": "issue",
+      "number": 71,
+      "title": "Seven and one",
+      "state": "open"
+     },
+     {
+      "reference": "#70",
+      "kind": "change-request",
+      "number": 70,
+      "title": "Fix \"quoted\" title",
+      "state": "merged"
+     },
+     {
+      "reference": "#9",
+      "kind": "issue",
+      "number": 9,
+      "title": "Sept: 7 days",
+      "state": "closed"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "a number nobody holds",
+  "method": "filterOptions",
+  "input": {
+   "kind": "references",
+   "query": "7"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryReferences($owner:String!$name:String!$q:String!$number:Int!$exact:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:20){pageInfo{hasNextPage}nodes{__typename...ReferenceCandidate}}repository(owner:$owner name:$name)@include(if:$exact){issueOrPullRequest(number:$number){__typename...ReferenceCandidate}}}fragment ReferenceCandidate on IssueOrPullRequest{__typename...on Issue{number title issueState:state}...on PullRequest{number title pullRequestState:state}}",
+      "operationName": "RepositoryReferences",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "q": "repo:Acme/App sort:updated-desc",
+       "number": 7,
+       "exact": true
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": null,
+       "repository": {
+        "issueOrPullRequest": null
+       }
+      },
+      "errors": [
+       {
+        "type": "NOT_FOUND",
+        "path": [
+         "repository",
+         "issueOrPullRequest"
+        ],
+        "message": "Could not resolve to an issue or pull request with the number of 7."
+       }
+      ]
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryReferences($owner:String!$name:String!$q:String!$number:Int!$exact:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:20){pageInfo{hasNextPage}nodes{__typename...ReferenceCandidate}}repository(owner:$owner name:$name)@include(if:$exact){issueOrPullRequest(number:$number){__typename...ReferenceCandidate}}}fragment ReferenceCandidate on IssueOrPullRequest{__typename...on Issue{number title issueState:state}...on PullRequest{number title pullRequestState:state}}",
+      "operationName": "RepositoryReferences",
+      "variables": {
+       "owner": "Acme",
+       "name": "Tool",
+       "q": "repo:Acme/Tool sort:updated-desc",
+       "number": 7,
+       "exact": true
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": null,
+       "repository": {
+        "issueOrPullRequest": null
+       }
+      },
+      "errors": [
+       {
+        "type": "NOT_FOUND",
+        "path": [
+         "repository",
+         "issueOrPullRequest"
+        ],
+        "message": "Could not resolve to an issue or pull request with the number of 7."
+       }
+      ]
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryReferences($owner:String!$name:String!$q:String!$number:Int!$exact:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:20){pageInfo{hasNextPage}nodes{__typename...ReferenceCandidate}}repository(owner:$owner name:$name)@include(if:$exact){issueOrPullRequest(number:$number){__typename...ReferenceCandidate}}}fragment ReferenceCandidate on IssueOrPullRequest{__typename...on Issue{number title issueState:state}...on PullRequest{number title pullRequestState:state}}",
+      "operationName": "RepositoryReferences",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "q": "repo:Acme/App sort:updated-desc",
+       "number": 0,
+       "exact": false
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false
+        },
+        "nodes": [
+         {
+          "__typename": "Issue",
+          "number": 71,
+          "title": "Seven and one",
+          "issueState": "OPEN"
+         },
+         {
+          "__typename": "PullRequest",
+          "number": 70,
+          "title": "Fix \"quoted\" title",
+          "pullRequestState": "MERGED"
+         },
+         {
+          "__typename": "Issue",
+          "number": 9,
+          "title": "Sept: 7 days",
+          "issueState": "CLOSED"
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryReferences($owner:String!$name:String!$q:String!$number:Int!$exact:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:20){pageInfo{hasNextPage}nodes{__typename...ReferenceCandidate}}repository(owner:$owner name:$name)@include(if:$exact){issueOrPullRequest(number:$number){__typename...ReferenceCandidate}}}fragment ReferenceCandidate on IssueOrPullRequest{__typename...on Issue{number title issueState:state}...on PullRequest{number title pullRequestState:state}}",
+      "operationName": "RepositoryReferences",
+      "variables": {
+       "owner": "Acme",
+       "name": "Tool",
+       "q": "repo:Acme/Tool sort:updated-desc",
+       "number": 0,
+       "exact": false
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false
+        },
+        "nodes": [
+         {
+          "__typename": "PullRequest",
+          "number": 7,
+          "title": "A tool change",
+          "pullRequestState": "CLOSED"
+         },
+         {
+          "__typename": "PullRequest",
+          "number": 12,
+          "title": "Open one",
+          "pullRequestState": "OPEN"
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "labels": [],
+    "authors": [],
+    "references": [
+     {
+      "reference": "#7",
+      "kind": "change-request",
+      "number": 7,
+      "title": "A tool change",
+      "state": "closed"
+     },
+     {
+      "reference": "#71",
+      "kind": "issue",
+      "number": 71,
+      "title": "Seven and one",
+      "state": "open"
+     },
+     {
+      "reference": "#70",
+      "kind": "change-request",
+      "number": 70,
+      "title": "Fix \"quoted\" title",
+      "state": "merged"
+     },
+     {
+      "reference": "#9",
+      "kind": "issue",
+      "number": 9,
+      "title": "Sept: 7 days",
+      "state": "closed"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "references by title",
+  "method": "filterOptions",
+  "input": {
+   "kind": "references",
+   "query": "say \"quoted\\"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryReferences($owner:String!$name:String!$q:String!$number:Int!$exact:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:20){pageInfo{hasNextPage}nodes{__typename...ReferenceCandidate}}repository(owner:$owner name:$name)@include(if:$exact){issueOrPullRequest(number:$number){__typename...ReferenceCandidate}}}fragment ReferenceCandidate on IssueOrPullRequest{__typename...on Issue{number title issueState:state}...on PullRequest{number title pullRequestState:state}}",
+      "operationName": "RepositoryReferences",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "q": "repo:Acme/App in:title \"say \\\"quoted\\\\\" sort:updated-desc",
+       "number": 0,
+       "exact": false
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false
+        },
+        "nodes": [
+         {
+          "__typename": "Issue",
+          "number": 71,
+          "title": "Seven and one",
+          "issueState": "OPEN"
+         },
+         {
+          "__typename": "PullRequest",
+          "number": 70,
+          "title": "Fix \"quoted\" title",
+          "pullRequestState": "MERGED"
+         },
+         {
+          "__typename": "Issue",
+          "number": 9,
+          "title": "Sept: 7 days",
+          "issueState": "CLOSED"
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryReferences($owner:String!$name:String!$q:String!$number:Int!$exact:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:20){pageInfo{hasNextPage}nodes{__typename...ReferenceCandidate}}repository(owner:$owner name:$name)@include(if:$exact){issueOrPullRequest(number:$number){__typename...ReferenceCandidate}}}fragment ReferenceCandidate on IssueOrPullRequest{__typename...on Issue{number title issueState:state}...on PullRequest{number title pullRequestState:state}}",
+      "operationName": "RepositoryReferences",
+      "variables": {
+       "owner": "Acme",
+       "name": "Tool",
+       "q": "repo:Acme/Tool in:title \"say \\\"quoted\\\\\" sort:updated-desc",
+       "number": 0,
+       "exact": false
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false
+        },
+        "nodes": [
+         {
+          "__typename": "PullRequest",
+          "number": 7,
+          "title": "A tool change",
+          "pullRequestState": "CLOSED"
+         },
+         {
+          "__typename": "PullRequest",
+          "number": 12,
+          "title": "Open one",
+          "pullRequestState": "OPEN"
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "labels": [],
+    "authors": [],
+    "references": [],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "the newest references",
+  "method": "filterOptions",
+  "input": {
+   "kind": "references"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryReferences($owner:String!$name:String!$q:String!$number:Int!$exact:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:20){pageInfo{hasNextPage}nodes{__typename...ReferenceCandidate}}repository(owner:$owner name:$name)@include(if:$exact){issueOrPullRequest(number:$number){__typename...ReferenceCandidate}}}fragment ReferenceCandidate on IssueOrPullRequest{__typename...on Issue{number title issueState:state}...on PullRequest{number title pullRequestState:state}}",
+      "operationName": "RepositoryReferences",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "q": "repo:Acme/App sort:updated-desc",
+       "number": 0,
+       "exact": false
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false
+        },
+        "nodes": [
+         {
+          "__typename": "Issue",
+          "number": 71,
+          "title": "Seven and one",
+          "issueState": "OPEN"
+         },
+         {
+          "__typename": "PullRequest",
+          "number": 70,
+          "title": "Fix \"quoted\" title",
+          "pullRequestState": "MERGED"
+         },
+         {
+          "__typename": "Issue",
+          "number": 9,
+          "title": "Sept: 7 days",
+          "issueState": "CLOSED"
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query RepositoryReferences($owner:String!$name:String!$q:String!$number:Int!$exact:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:20){pageInfo{hasNextPage}nodes{__typename...ReferenceCandidate}}repository(owner:$owner name:$name)@include(if:$exact){issueOrPullRequest(number:$number){__typename...ReferenceCandidate}}}fragment ReferenceCandidate on IssueOrPullRequest{__typename...on Issue{number title issueState:state}...on PullRequest{number title pullRequestState:state}}",
+      "operationName": "RepositoryReferences",
+      "variables": {
+       "owner": "Acme",
+       "name": "Tool",
+       "q": "repo:Acme/Tool sort:updated-desc",
+       "number": 0,
+       "exact": false
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false
+        },
+        "nodes": [
+         {
+          "__typename": "PullRequest",
+          "number": 7,
+          "title": "A tool change",
+          "pullRequestState": "CLOSED"
+         },
+         {
+          "__typename": "PullRequest",
+          "number": 12,
+          "title": "Open one",
+          "pullRequestState": "OPEN"
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "labels": [],
+    "authors": [],
+    "references": [
+     {
+      "reference": "#71",
+      "kind": "issue",
+      "number": 71,
+      "title": "Seven and one",
+      "state": "open"
+     },
+     {
+      "reference": "#70",
+      "kind": "change-request",
+      "number": 70,
+      "title": "Fix \"quoted\" title",
+      "state": "merged"
+     },
+     {
+      "reference": "#9",
+      "kind": "issue",
+      "number": 9,
+      "title": "Sept: 7 days",
+      "state": "closed"
+     },
+     {
+      "reference": "#7",
+      "kind": "change-request",
+      "number": 7,
+      "title": "A tool change",
+      "state": "closed"
+     },
+     {
+      "reference": "#12",
+      "kind": "change-request",
+      "number": 12,
+      "title": "Open one",
+      "state": "open"
+     }
+    ],
+    "truncated": false
+   }
+  }
+ }
+]

@@ -1,0 +1,32 @@
+//! The reads one part of a page asks for, against what upstream asked GitHub
+//! and answered (`record.sh parts`).
+
+use serde_json::Value;
+
+use crate::list::{against_recording, project};
+
+#[tokio::test]
+async fn parts_of_a_page_are_read_as_upstream_reads_them() -> anyhow::Result<()> {
+    let recorded = include_str!("../upstream/expected/parts.json");
+    let projects = vec![
+        project("app", "Acme/App")?,
+        project("tool", "Acme/Tool")?,
+        project("copy", "Acme/App")?,
+    ];
+    against_recording(
+        recorded,
+        projects,
+        |listing, mut input| {
+            Box::pin(async move {
+                let method = input.as_object_mut().and_then(|input| input.remove("method"));
+                match method.as_ref().and_then(Value::as_str) {
+                    Some("diffFileContents") => listing.diff_file_contents(&input).await,
+                    Some("threadComments") => listing.thread_comments(&input).await,
+                    _ => listing.filter_options(&input).await,
+                }
+            })
+        },
+        |_| {},
+    )
+    .await
+}

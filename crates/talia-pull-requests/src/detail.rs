@@ -239,7 +239,7 @@ fn run_of(check: &Value) -> Option<u64> {
     rest.split('/').next()?.parse().ok()
 }
 
-fn encoded(text: &str) -> String {
+pub(crate) fn encoded(text: &str) -> String {
     let keep = |byte: u8| byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte);
     text.bytes()
         .map(|byte| match keep(byte) {
