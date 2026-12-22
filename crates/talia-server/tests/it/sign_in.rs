@@ -10,13 +10,18 @@ use tokio::net::TcpStream;
 use crate::client::Client;
 use crate::server::{Home, PATIENCE, Server, command_on};
 
-struct Answer {
-    status: u16,
-    head: String,
-    body: Value,
+pub struct Answer {
+    pub status: u16,
+    pub head: String,
+    pub body: Value,
 }
 
-async fn http(server: &Server, line: &str, cookie: Option<&str>, body: Option<&Value>) -> Answer {
+pub async fn http(
+    server: &Server,
+    line: &str,
+    cookie: Option<&str>,
+    body: Option<&Value>,
+) -> Answer {
     let host = server.origin.strip_prefix("http://").expect("an origin");
     let body = body.map_or_else(String::new, talia_json::stringify);
     let cookie = cookie.map_or_else(String::new, |cookie| format!("Cookie: {cookie}\r\n"));
@@ -53,7 +58,7 @@ async fn http(server: &Server, line: &str, cookie: Option<&str>, body: Option<&V
 }
 
 /// Starts a server with real sign-in; also gives the code it prints.
-async fn start(home: &Home, port: &str) -> (Server, String) {
+pub async fn start(home: &Home, port: &str) -> (Server, String) {
     let mut command = command_on(home, port);
     command
         .env_remove("TALIA_TEST_SESSION")

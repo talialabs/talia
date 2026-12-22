@@ -6,7 +6,7 @@
 #
 #   scripts/acceptance [folder] [--look redesign] [--scripted-only] [--out <directory>]
 #
-#   folder            what scripts/package.sh made; default ~/.local/share/talia-app
+#   folder            what scripts/package.sh made; default target/package
 #   --look            where the packed web app has its controls (tests/web/walk)
 #   --scripted-only   without the real agent, which costs a little
 #   --out             pictures and logs; default target/acceptance
@@ -39,7 +39,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-folder=$(realpath -m "${folder:-$HOME/.local/share/talia-app}")
+folder=$(realpath -m "${folder:-${CARGO_TARGET_DIR:-$root/target}/package}")
 for file in talia web/index.html VERSION; do
   if [ ! -f "$folder/$file" ]; then echo "no package in $folder: $file is missing" >&2; exit 2; fi
 done
