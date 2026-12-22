@@ -20,7 +20,8 @@ use talia_contracts::OrchestrationProjectShell;
 use talia_fold::Fold;
 use talia_kernel::{
     AgentLaunch, AgentLaunchError, Cause, EventSink, PolicyResolver, ProviderSnapshot,
-    ProviderSnapshots, ServerLaunch, ServerLaunches, WorktreeRestore, Write, cause,
+    ProviderSnapshots, ServerLaunch, ServerLaunches, WorkflowFilter, WorkflowRefusal, WorkflowRuns,
+    WorktreeRestore, Write, cause,
 };
 use talia_log::LogFeature;
 use talia_model::{Event, ModelSelection, ProviderInstanceId, Thread, ThreadId};
@@ -149,6 +150,98 @@ impl ServerLaunches for Launches {
     }
 }
 
+/// Answers as the recorder's `Workflows` did, and keeps what it was asked
+/// beside the launches, as the recorder does.
+struct Workflows {
+    held: Value,
+    asked: Arc<Launches>,
+}
+
+impl Workflows {
+    /// None in a recording without workflows.
+    fn list(&self, what: &str) -> Vec<Value> {
+        self.held[what].as_array().cloned().unwrap_or_default()
+    }
+
+    fn ask(&self, what: Value) {
+        self.asked.0.lock().unwrap().push(what);
+    }
+}
+
+#[async_trait]
+impl WorkflowRuns for Workflows {
+    async fn runs(&self, filter: WorkflowFilter) -> Result<Vec<Value>, WorkflowRefusal> {
+        let mut asked = serde_json::Map::new();
+        for (key, value) in [
+            ("status", json!(filter.status)),
+            ("tag", json!(filter.tag)),
+            ("subject", json!(filter.subject)),
+            ("before", json!(filter.before)),
+            ("limit", json!(filter.limit)),
+        ] {
+            if !value.is_null() {
+                asked.insert(key.to_owned(), value);
+            }
+        }
+        self.ask(json!(["list", asked]));
+        let limit = filter.limit.map_or(usize::MAX, |limit| limit as usize);
+        let runs = self.list("runs").into_iter();
+        Ok(runs.take(limit).collect())
+    }
+
+    async fn run(&self, run_id: &str) -> Result<Value, WorkflowRefusal> {
+        self.ask(json!(["get", run_id]));
+        if run_id == "wf:none" {
+            let problem = format!("Workflow run {run_id} was not found.");
+            return Err(WorkflowRefusal::Refused(problem));
+        }
+        let mut detail = self.held["detail"].clone();
+        detail["run"]["runId"] = json!(run_id);
+        detail["run"]["title"] = json!(format!("Nightly {run_id}"));
+        Ok(detail)
+    }
+
+    async fn questions(&self) -> Result<Vec<Value>, WorkflowRefusal> {
+        self.ask(json!(["questions"]));
+        Ok(self.list("questions"))
+    }
+
+    async fn hooks(&self) -> Result<Vec<Value>, WorkflowRefusal> {
+        self.ask(json!(["hooks"]));
+        Ok(self.list("hooks"))
+    }
+
+    async fn start(&self, name: &str, input: Value, key: &str) -> Result<String, WorkflowRefusal> {
+        self.ask(json!(["start", name, input, key]));
+        match name {
+            "nobody" => Err(WorkflowRefusal::Refused(
+                "Nothing is called nobody.".to_owned(),
+            )),
+            _ => Ok("wf:started".to_owned()),
+        }
+    }
+
+    async fn resume(&self, run_id: &str) -> Result<(), WorkflowRefusal> {
+        self.ask(json!(["resume", run_id]));
+        Ok(())
+    }
+
+    async fn cancel(&self, run_id: &str, reason: Option<String>) -> Result<(), WorkflowRefusal> {
+        self.ask(json!(["cancel", run_id, reason]));
+        Ok(())
+    }
+
+    async fn stored(&self, prefix: &str) -> Result<Vec<Value>, WorkflowRefusal> {
+        self.ask(json!(["stored", prefix]));
+        Ok(vec![json!({ "key": format!("{prefix}a"), "value": 1 })])
+    }
+
+    async fn store(&self, key: &str, value: Option<Value>) -> Result<(), WorkflowRefusal> {
+        self.ask(json!(["store", key, value]));
+        Ok(())
+    }
+}
+
 /// The id a launch with a request id gets.
 fn launch_id(namespace: &str, key: &str) -> String {
     let pair = talia_json::stringify(&json!([namespace, key]));
@@ -181,6 +274,8 @@ impl SessionCheck for NoClients {
 }
 
 struct Stack {
+    /// What a recording's workflows hold.
+    workflows: Value,
     store: Arc<Store>,
     providers: Arc<Providers>,
     launches: Arc<Launches>,
@@ -209,6 +304,10 @@ impl Feature for Stack {
         talia_cmd_fork::CmdFork.register(app);
         app.provides::<dyn ProviderSnapshots>(Arc::clone(&self.providers) as _);
         app.provides::<dyn ServerLaunches>(Arc::clone(&self.launches) as _);
+        app.provides::<dyn WorkflowRuns>(Arc::new(Workflows {
+            held: self.workflows.clone(),
+            asked: Arc::clone(&self.launches),
+        }));
         CmdDelegation.register(app);
         talia_cmd_control::CmdControl.register(app);
         talia_search::SearchFeature.register(app);
@@ -250,6 +349,7 @@ pub async fn stage(name: &str, settings: Value) -> Stage {
         providers: Arc::new(Providers(providers)),
         launches: Arc::default(),
         links: Arc::default(),
+        workflows: recorded["workflows"].clone(),
         workspaces: Arc::default(),
         store: Arc::new(store.await.unwrap()),
         sink: Mutex::default(),
@@ -363,7 +463,12 @@ async fn replay(name: &str, settings: Value) -> Replay {
         // Threads made one after another are listed in that order.
         world.clock.advance(Duration::from_secs(1)).await;
         let params = json!({ "name": call["tool"], "arguments": call["arguments"] });
-        let asked = world.ask(&session, "tools/call", params);
+        // A recording of a client outside a thread names its token.
+        let authorization = match recorded["client"].as_str() {
+            Some(client) => format!("Bearer {client}"),
+            None => session.authorization.reveal().to_owned(),
+        };
+        let asked = world.ask_as(&authorization, "tools/call", params);
         let answer = passing_time(&world, asked).await;
         // The caller's part of the ids is its own on each side.
         let key = call["arguments"]["clientRequestId"].as_str();
@@ -434,6 +539,13 @@ async fn a_wait_on_the_callers_own_task_says_what_upstream_says() {
 #[tokio::test]
 async fn the_queue_tool_answers_as_upstreams_does() {
     replay("wire/thread-queue.json", json!({})).await;
+}
+
+#[tokio::test]
+async fn the_workflow_tool_answers_as_upstreams_does() {
+    for name in ["tools", "auto", "read-only", "linked", "linked-narrow"] {
+        replay(&format!("wire/workflow-{name}.json"), json!({})).await;
+    }
 }
 
 #[tokio::test]
