@@ -274,6 +274,8 @@ export default [
     tasks(`thread_id = '${other}'`),
   ]),
   beside("task-failed", owned("turnFailed", "failed")),
+  // The end of its last run counts, not only what the parent recorded.
+  beside("task-failed-after-it-completed", owned("turnFailed", "completed")),
   beside("task-interrupted", owned("turnInterrupted", "interrupted")),
   beside("task-interrupted-with-background-work", [
     ...owned("turnInterrupted", "interrupted"),

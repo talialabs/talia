@@ -4,5 +4,6 @@
 mod races;
 mod refresh;
 mod restore;
+mod rollback;
 mod support;
 mod upstream;
