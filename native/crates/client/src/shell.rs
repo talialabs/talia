@@ -457,9 +457,19 @@ impl ShellFold {
         }
     }
 
-    /// An item of the stream could not be read: what comes after it may be incomplete.
-    pub fn unread(&mut self) {
+    /// An item of the stream could not be read: what comes after it may be incomplete. True for
+    /// the first one since the last snapshot, on which the list is asked for anew.
+    pub fn unread(&mut self) -> bool {
+        let first = self.unread.is_none();
         self.unread.get_or_insert(self.sequence.unwrap_or(0));
+        first
+    }
+
+    /// Where a new subscription goes on from. A list with a hole in it is asked for whole, so
+    /// that a snapshot mends it.
+    #[must_use]
+    pub fn resume_after(&self) -> Option<i64> {
+        self.sequence.filter(|_| self.unread.is_none())
     }
 
     fn is_new(&mut self, sequence: i64) -> bool {
@@ -583,14 +593,18 @@ mod tests {
         };
         let mut fold = ShellFold::default();
         fold.apply(snapshot(10));
-        fold.unread();
+        assert_eq!(fold.resume_after(), Some(10));
+        // Asked for anew once, and from the start.
+        assert!(fold.unread());
+        assert_eq!(fold.resume_after(), None);
         assert!(fold.apply(update(12)));
-        fold.unread();
+        assert!(!fold.unread());
         // The list goes on from 12, and vouches only for what came before the gap.
         assert_eq!(fold.sequence(), Some(12));
         assert_eq!(fold.view().sequence, Some(10));
         fold.apply(snapshot(20));
         assert_eq!(fold.view().sequence, Some(20));
+        assert_eq!(fold.resume_after(), Some(20));
     }
 
     #[test]
