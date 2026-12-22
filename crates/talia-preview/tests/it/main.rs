@@ -11,6 +11,7 @@ mod downloads;
 mod install;
 mod lifetimes;
 mod open_route;
+mod pdf;
 mod recording;
 mod reported;
 mod sessions;
