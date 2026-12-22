@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use serde::Deserialize;
+use talia_contracts::ProjectTrackedFolder;
 use talia_store::rusqlite::{self, Row};
 use talia_store::{FromRow, Json, Query, Store};
 
@@ -29,6 +30,7 @@ impl FromRow for ActiveThread {
 #[derive(Clone, Debug)]
 pub(crate) struct ProjectPlace {
     pub project_id: String,
+    pub title: String,
     pub workspace_root: String,
     pub tracked_folders: Vec<String>,
 }
@@ -44,6 +46,7 @@ impl FromRow for ProjectPlace {
         Ok(Self {
             project_id: row.get(0)?,
             workspace_root: row.get(1)?,
+            title: row.get(3)?,
             tracked_folders: tracked
                 .map(|Json(folders)| folders.into_iter().map(|folder| folder.path).collect())
                 .unwrap_or_default(),
@@ -96,7 +99,7 @@ pub(crate) async fn projects(store: &Store) -> talia_store::Result<HashMap<Strin
     let projects: Vec<ProjectPlace> = store
         .read(|conn| {
             conn.all(
-                "SELECT project_id, workspace_root, tracked_folders_json \
+                "SELECT project_id, workspace_root, tracked_folders_json, title \
                  FROM projection_projects WHERE deleted_at IS NULL",
                 [],
             )
@@ -117,11 +120,67 @@ pub(crate) async fn project_at(
     store
         .read(move |conn| {
             conn.first(
-                "SELECT project_id, workspace_root, tracked_folders_json \
+                "SELECT project_id, workspace_root, tracked_folders_json, title \
                  FROM projection_projects WHERE deleted_at IS NULL AND workspace_root = ?1 \
                  ORDER BY created_at ASC, project_id ASC LIMIT 1",
                 [root],
             )
         })
         .await
+}
+
+/// The folders a project lists beside its own. `None` without such a project,
+/// deleted ones included as upstream does.
+pub(crate) async fn tracked_folders(
+    store: &Store,
+    project_id: &str,
+) -> talia_store::Result<Option<Vec<ProjectTrackedFolder>>> {
+    struct Tracked(Vec<ProjectTrackedFolder>);
+    impl FromRow for Tracked {
+        fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+            let folders: Option<Json<_>> = row.get(0)?;
+            Ok(Self(
+                folders.map(|Json(folders)| folders).unwrap_or_default(),
+            ))
+        }
+    }
+    let id = project_id.to_owned();
+    let found: Option<Tracked> = store
+        .read(move |conn| {
+            conn.first(
+                "SELECT tracked_folders_json FROM projection_projects WHERE project_id = ?1",
+                [id],
+            )
+        })
+        .await?;
+    Ok(found.map(|Tracked(folders)| folders))
+}
+
+/// Every thread that has a worktree, archived ones too, with its path
+/// (`getThreadWorktreePaths`).
+pub(crate) async fn worktrees(store: &Store) -> talia_store::Result<Vec<(String, String)>> {
+    struct Bound(String, String);
+    impl FromRow for Bound {
+        fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+            Ok(Self(row.get(0)?, row.get(1)?))
+        }
+    }
+    let bound: Vec<Bound> = store
+        .read(|conn| {
+            conn.all(
+                "SELECT thread_id,
+                   CASE WHEN json_valid(payload_json)
+                     THEN json_extract(payload_json, '$.worktreePath') END AS worktree_path
+                 FROM orchestration_v2_projection_threads
+                 WHERE deleted_at IS NULL
+                   AND CASE WHEN json_valid(payload_json)
+                     THEN json_extract(payload_json, '$.worktreePath') END IS NOT NULL",
+                [],
+            )
+        })
+        .await?;
+    Ok(bound
+        .into_iter()
+        .map(|Bound(thread, path)| (thread, path))
+        .collect())
 }

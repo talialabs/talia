@@ -6,6 +6,8 @@
 //   {"sh": line}                          something done in a terminal
 //   {"call": method, "payload": {}}       the exit, as on the wire
 //   {"open": name, "method", "payload"}   a subscription, kept open
+//   {"project": id, "folder", "tracked"}  a project in $ROOT/folder
+//   {"thread": id, "project", "worktree"} an idle thread, titled by its id
 //   {"settle": name}                      its state once it is quiet
 //   {"close": name}
 // `$ROOT` stands for the case's folder everywhere. A call with
@@ -71,11 +73,42 @@ async function record(name) {
     const open = new Map();
     const answers = [];
     const worktrees = new Map();
+    let commands = 0;
+    const made = async (method, body) => {
+      const commandId = `vcs-${++commands}`;
+      const answer = await client.call(method, { ...body, commandId });
+      if (answer.clientError || answer.exit._tag !== "Success") throw new Error(JSON.stringify(answer));
+    };
     for (const written of steps) {
       let step = written;
       for (const [name, path] of worktrees) step = replaced(step, name, path);
       if (step.sh) {
         sh(step.sh);
+        answers.push(null);
+      } else if (step.thread) {
+        await made("orchestration.dispatchCommand", {
+          type: "thread.create",
+          createdBy: "user",
+          creationSource: "web",
+          threadId: step.thread,
+          projectId: step.project,
+          title: step.thread,
+          modelSelection: { instanceId: "claudeAgent", model: "claude-haiku-4-5" },
+          runtimeMode: "full-access",
+          interactionMode: "default",
+          branch: null,
+          worktreePath: step.worktree,
+        });
+        answers.push(null);
+      } else if (step.project) {
+        await made("projects.mutate", {
+          type: "project.create",
+          projectId: step.project,
+          title: step.project,
+          workspaceRoot: `${root}/${step.folder}`,
+          ...(step.tracked ? { trackedFolders: step.tracked } : {}),
+          scripts: step.scripts ?? [],
+        });
         answers.push(null);
       } else if (step.call) {
         const { exit, clientError } = await client.call(step.call, step.payload);
