@@ -1,0 +1,64 @@
+# talia-import
+
+`talia import [--from ~/.t3] [--to ~/.talia] [--replace]`: a copy of another server's home, in which nothing
+goes on that the other server still does. For users: `docs/running.md`.
+
+| File | |
+|---|---|
+| `lib.rs` | the order of things: checks, copy into `userdata.importing-<time>`, migrate, park, rename |
+| `source.rs` | reads the source; copies its database |
+| `files.rs`, `settings.rs` | attachments, themes, keybindings, settings; what is left out |
+| `park.rs` | stops all work in the copy |
+| `shared.rs` | `imported.json` and `ImportedWork`: what both servers still use |
+| `report.rs` | what the command prints |
+
+## Works
+
+- **Source**: only read. SQLite's backup, in one step, from a read-only connection: `readonly_shm` while there is a
+  write-ahead log, `immutable` when there is none (then the file must not have changed meanwhile, or it tries
+  again). Opening a database the usual way would leave `-wal` and `-shm` beside it. Migrations 164 to head
+  are accepted, older and newer ones refused.
+- **Target**: empty, or `--replace`, which keeps the old state folder as `userdata.backup-<time>`. A server that
+  runs on it is refused. A failed import leaves the target as it was. Only `userdata` is replaced:
+  talia's own worktrees stay below its home.
+- **Copied**: the database, `attachments`, `themes`, `keybindings.json`, `settings.json`. Files are never
+  hard-linked, since each server writes and deletes its own; `fs::copy` shares blocks on file systems that
+  copy on write. Attachments are addressed by id, so no path needs rewriting.
+- **Not copied**: secrets, sessions, pairing links and sign-ins (rows deleted with `secure_delete`), the
+  environment id, logs, caches, browser artifacts, workflow definitions. Each secret that settings name is listed.
+- **Settings with their default again**: those that make a server remove, pull or update something shared by itself,
+  and those that hold a path or an address outwards.
+- **Parked**: `Recovery::recover` with continuation off ends the turns as after a crash. Then the queue, unread
+  steers, delegated tasks, limit waits, guest links and pull request watches are ended by events. Schedules are
+  switched off; outbox effects, wakes, workflow runs and settle scripts that wait are deleted. Queued messages are
+  cancelled, not held: a held queue goes on with the next message.
+
+## What both servers use
+
+`imported.json` lists the threads, Claude sessions and folders of the source at the time of the import. Others ask
+through `talia_kernel::ImportedWork`:
+
+- `talia-claude` resumes a session of the list with `--fork-session` and a new id, which then is the thread's own.
+  The task list gets a name of its own, and a rewind does not undo memory files that the other conversation
+  still counts on.
+- `talia-checkpoints` names the refs of an imported thread differently, reads the old ones and never deletes
+  or overwrites them. Both servers would otherwise use one name for different turns.
+- `talia-vcs` refuses to remove a listed worktree or one below the source home. Settling, archiving and
+  deleting a thread change only talia's rows.
+- If the file cannot be read, everything counts as shared.
+
+Whoever builds automatic worktree cleanup, moving worktrees or settle scripts has to ask it too.
+
+## Proof
+
+- Rows and schema after an upgrade from 164, 168 and 172 are upstream's: `talia-store`, `tests/it/parity.rs`.
+- `upstream/prove <talia>`: upstream's server makes a calm and a busy home with the scripted `claude`. The
+  import leaves the source as it was, the thread list and the threads answer as upstream's do on the same home,
+  each thread takes a message, in a fork, and nothing else starts.
+
+## Surprises
+
+- SQLite's `mode=ro` still creates `-shm`; closing the last connection of a database checkpoints it.
+- Upstream's workflow engine makes `cluster_messages` and `cluster_replies` outside its migrations.
+- Rewinding files in an imported thread changes the shared folder, as it does for two threads of one app.
+- A link to a thread names its environment, so links to the old server do not open in the copy.

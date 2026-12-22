@@ -20,11 +20,11 @@ const short = (key, value) =>
   key === "capabilities" && JSON.stringify(value) === capabilities ? "$capabilities" : value;
 for (const scenario of scenarios(ClaudeProviderCapabilities)) {
   if (only.length > 0 && !only.includes(scenario.name)) continue;
-  const { records: _, ...input } = structuredClone(scenario);
-  const { stored, upstream } = await run(scenario);
+  const { records: _, others: __, ...input } = structuredClone(scenario);
+  const { stored, others, upstream } = await run(scenario);
   writeFileSync(
     join(out, `${scenario.name}.json`),
-    `${JSON.stringify({ ...input, records: stored, upstream }, short, 1)}\n`,
+    `${JSON.stringify({ ...input, records: stored, ...(others.length > 0 ? { others } : {}), upstream }, short, 1)}\n`,
   );
 }
 process.exit(0);

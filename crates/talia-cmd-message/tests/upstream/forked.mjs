@@ -1,7 +1,7 @@
 // The first message of a forked thread or a side chat, those after it, and the
 // first message after a merge back.
 import {
-  agent, auto, codex, finished, message, other, restarts, run, running, sonnet, thread, threadId,
+  agent, auto, codex, finished, message, other, run, running, sonnet, thread, threadId,
 } from "./cases.mjs";
 import { accounts, busyTurn, home, imported, sharing } from "./switched.mjs";
 
@@ -284,17 +284,9 @@ const merges = [
     command: message(4, auto),
   },
   {
-    name: "merge-back-into-fork",
-    // A fork that has not started yet is given both.
-    prepare: [
-      ...two,
-      forkOf(),
-      forkOf({ sourceThreadId: threadId, targetThreadId: "thread:fork:2" }),
-      ...inFork(finished(3)),
-      mergeBack(),
-      { sql: `UPDATE orchestration_v2_projection_threads SET thread_id = thread_id` },
-      later,
-    ],
+    // The queue does not take merges, but this message does not get to wait.
+    name: "merge-back-queue-idle",
+    prepare: [...two, forkOf(), ...inFork(finished(3)), mergeBack(), later],
     command: message(4, { ...auto, dispatchMode: { type: "queue_after_active" } }),
   },
 ];

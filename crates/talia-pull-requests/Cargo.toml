@@ -24,7 +24,10 @@ serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
 talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-fold = { path = "../talia-fold" }
+talia-model = { path = "../talia-model" }
 talia-git = { path = "../talia-git" }
 talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
@@ -37,6 +40,8 @@ url.workspace = true
 [dev-dependencies]
 anyhow.workspace = true
 axum.workspace = true
+futures-util.workspace = true
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 tempfile.workspace = true
 url.workspace = true
 

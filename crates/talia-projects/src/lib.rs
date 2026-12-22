@@ -160,6 +160,12 @@ impl Feature for ProjectsFeature {
                         .await
                         .map_err(|error| HookError::from(Box::new(error)))?;
                 }
+                // Upstream's startup counts its projects through `snapshot`,
+                // which looks their repositories up, so that the first client
+                // finds them (`recordStartupHeartbeat`).
+                if let Err(error) = projects.active().await {
+                    tracing::warn!(%error, "failed to read the projects at startup");
+                }
                 Ok(())
             }
         });

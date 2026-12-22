@@ -11,9 +11,10 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use talia_app::{Feature, Registry, Want};
 use talia_kernel::{
-    Cause, CommandHandler, ContextHandoffs, Decide, DispatchError, Env, HandoffError,
-    ImportedHistory, OrchestrationRegistry, Outbox, ReadError, Reads, RestartHistory,
-    SettingsReader, SwitchHandoff, SwitchHandoffs, SwitchHistory, SwitchPlan, WorkspaceHolds,
+    Cause, CommandHandler, ContextHandoffs, Decide, DispatchError, Env, ForkHandoffs, ForkHistory,
+    ForkPlan, ForkStart, HandoffError, ImportedHistory, MergeHandoff, MergeHistory,
+    OrchestrationRegistry, Outbox, ReadError, Reads, RestartHistory, SettingsReader, SwitchHandoff,
+    SwitchHandoffs, SwitchHistory, SwitchPlan, WorkspaceHolds,
 };
 use talia_model::*;
 use talia_provider::AdapterCatalog;
@@ -22,6 +23,7 @@ mod capture;
 mod fork;
 mod helpers;
 mod history;
+mod start;
 mod switch;
 
 /// Implements [`ContextHandoffs`].
@@ -75,6 +77,42 @@ impl ContextHandoffs for Handoffs {
         thread: &Thread,
     ) -> Result<Vec<TurnItem>, ReadError> {
         history::inherited(reads, thread).await
+    }
+
+    async fn fork_items(
+        &self,
+        reads: &Arc<dyn Reads>,
+        source: &ThreadRecords,
+        run: &Run,
+        fork: &ThreadId,
+    ) -> Result<Vec<TurnItem>, ReadError> {
+        start::fork_items(reads, source, run, fork).await
+    }
+
+    async fn plan_fork(
+        &self,
+        reads: &Arc<dyn Reads>,
+        input: ForkStart<'_>,
+    ) -> Result<ForkPlan, HandoffError> {
+        start::plan(reads, input).await
+    }
+
+    async fn fork_history(
+        &self,
+        reads: &Arc<dyn Reads>,
+        env: &Env,
+        input: ForkHistory<'_>,
+    ) -> Result<ForkHandoffs, HandoffError> {
+        start::fork_history(reads, env, input).await
+    }
+
+    async fn merge_history(
+        &self,
+        reads: &Arc<dyn Reads>,
+        env: &Env,
+        input: MergeHistory<'_>,
+    ) -> Result<MergeHandoff, HandoffError> {
+        start::merge_history(reads, env, input).await
     }
 }
 

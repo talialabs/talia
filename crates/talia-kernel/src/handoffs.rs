@@ -60,6 +60,53 @@ pub trait ContextHandoffs: Send + Sync {
         reads: &Arc<dyn Reads>,
         thread: &Thread,
     ) -> Result<Vec<TurnItem>, ReadError>;
+
+    /// What a fork from `run` of `source` takes along: what the source
+    /// inherited, then its own (`readForkHistoryItems`). `source` needs its runs
+    /// and attempts.
+    async fn fork_items(
+        &self,
+        _reads: &Arc<dyn Reads>,
+        _source: &ThreadRecords,
+        _run: &Run,
+        _fork: &ThreadId,
+    ) -> Result<Vec<TurnItem>, ReadError> {
+        Err(ReadError::NotBuilt("fork_items"))
+    }
+
+    /// How the first run of a fork gets its source's conversation: its agent
+    /// copies the native one, or is told.
+    async fn plan_fork(
+        &self,
+        _reads: &Arc<dyn Reads>,
+        _input: ForkStart<'_>,
+    ) -> Result<ForkPlan, HandoffError> {
+        Err(not_built("plan_fork"))
+    }
+
+    /// What the first run of a fork is told, as [`Self::plan_fork`] planned it.
+    async fn fork_history(
+        &self,
+        _reads: &Arc<dyn Reads>,
+        _env: &Env,
+        _input: ForkHistory<'_>,
+    ) -> Result<ForkHandoffs, HandoffError> {
+        Err(not_built("fork_history"))
+    }
+
+    /// What a fork did, for the first run after it was merged back.
+    async fn merge_history(
+        &self,
+        _reads: &Arc<dyn Reads>,
+        _env: &Env,
+        _input: MergeHistory<'_>,
+    ) -> Result<MergeHandoff, HandoffError> {
+        Err(not_built("merge_history"))
+    }
+}
+
+fn not_built(what: &'static str) -> HandoffError {
+    HandoffError::Read(ReadError::NotBuilt(what))
 }
 
 /// `ProviderSessionTransition` without `reject`, which is an error here.
@@ -144,6 +191,75 @@ pub struct ImportedHistory<'a> {
     pub run: HandoffRun<'a>,
     pub thread: &'a Thread,
     pub boundary: u64,
+}
+
+/// See [`ContextHandoffs::plan_fork`].
+#[derive(Clone, Copy, Debug)]
+pub struct ForkStart<'a> {
+    pub command_id: &'a CommandId,
+    /// The fork.
+    pub thread: &'a Thread,
+    /// Its pending transfer.
+    pub transfer: &'a ContextTransfer,
+    pub selection: &'a ModelSelection,
+    /// Of the instance the run starts on.
+    pub capabilities: &'a ProviderCapabilities,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ForkWay {
+    /// The agent copies its native conversation.
+    Native,
+    /// The agent is told the conversation in words.
+    Told,
+    /// A side chat that was opened before its parent finished a turn: only the
+    /// digest of what the parent did so far.
+    Digest,
+}
+
+/// Where a fork comes from.
+#[derive(Clone, Debug)]
+pub struct ForkPlan {
+    pub way: ForkWay,
+    /// Runs, attempts, provider threads, turns and sessions of the source.
+    pub source: ThreadRecords,
+    /// `None` with [`ForkWay::Digest`], as the two after it.
+    pub run: Option<Run>,
+    pub provider_thread: Option<ProviderThread>,
+    pub provider_turn_id: Option<ProviderTurnId>,
+}
+
+/// See [`ContextHandoffs::fork_history`].
+#[derive(Clone, Copy, Debug)]
+pub struct ForkHistory<'a> {
+    pub run: HandoffRun<'a>,
+    pub thread: &'a Thread,
+    pub transfer: &'a ContextTransfer,
+    pub plan: &'a ForkPlan,
+}
+
+/// Store all of them with the run.
+#[derive(Clone, Debug, Default)]
+pub struct ForkHandoffs {
+    /// The source's conversation, with [`ForkWay::Told`].
+    pub told: Option<ContextHandoff>,
+    /// What a side chat is told of its parent.
+    pub side_chat: Option<ContextHandoff>,
+}
+
+/// See [`ContextHandoffs::merge_history`].
+#[derive(Clone, Copy, Debug)]
+pub struct MergeHistory<'a> {
+    pub run: HandoffRun<'a>,
+    /// The pending transfer that the run takes.
+    pub transfer: &'a ContextTransfer,
+}
+
+#[derive(Clone, Debug)]
+pub struct MergeHandoff {
+    pub handoff: ContextHandoff,
+    /// The fork's run that was merged.
+    pub source_run: Run,
 }
 
 /// The records of a switch. Store them all with the run.

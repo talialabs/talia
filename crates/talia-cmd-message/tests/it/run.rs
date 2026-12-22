@@ -63,22 +63,32 @@ impl Drawn {
             let id = event["id"].as_str().unwrap();
             id.strip_prefix("event:").unwrap().to_owned()
         });
-        // A session is drawn first, then a transfer and its handoff, then the
-        // handoff of an imported conversation, which has no transfer.
-        let drawn = |kind: &str, imported: bool| -> Vec<String> {
+        // A session is drawn first, then what a fork is told, then a transfer
+        // and its handoff, then the handoff of an imported conversation, which
+        // has no transfer, and last that of a merge.
+        let drawn = |kind: &str, wanted: &dyn Fn(&Value) -> bool| -> Vec<String> {
             let events = events.iter().filter(|event| event["type"] == kind);
-            let events = events.filter(|event| {
-                kind != "context-handoff.updated"
-                    || (event["payload"]["strategy"] == "manual_context") == imported
+            let payloads = events.map(|event| &event["payload"]);
+            let ids = payloads.filter(|payload| wanted(payload)).map(|payload| {
+                let id = payload["id"].as_str().unwrap();
+                id.rsplit(':').next().unwrap().to_owned()
             });
-            let id = |event: &Value| event["payload"]["id"].as_str().unwrap().to_owned();
-            events
-                .filter_map(|event| id(event).rsplit(':').next().map(str::to_owned))
-                .collect()
+            ids.collect()
         };
-        sessions.extend(drawn("context-transfer.created", false));
-        sessions.extend(drawn("context-handoff.updated", false));
-        sessions.extend(drawn("context-handoff.updated", true));
+        let of_transfer = |kind: &'static str| {
+            move |handoff: &Value| {
+                let transfer = handoff["transferId"].as_str();
+                transfer.map_or(kind.is_empty(), |id| {
+                    !kind.is_empty() && id.starts_with(&format!("context-transfer:type:{kind}:"))
+                })
+            }
+        };
+        let handoff = "context-handoff.updated";
+        sessions.extend(drawn(handoff, &of_transfer("fork")));
+        sessions.extend(drawn("context-transfer.created", &|_| true));
+        sessions.extend(drawn(handoff, &of_transfer("provider_handoff")));
+        sessions.extend(drawn(handoff, &of_transfer("")));
+        sessions.extend(drawn(handoff, &of_transfer("merge_back")));
         Self {
             v7: Mutex::new(ids.collect()),
             v4: Mutex::new(sessions),

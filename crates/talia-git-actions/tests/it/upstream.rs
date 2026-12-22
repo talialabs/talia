@@ -26,12 +26,34 @@ fn short(value: &mut Value) {
     }
 }
 
+/// Which line of output arrives before the news that a hook ended, or that the
+/// next one began, differs from run to run, upstream's too: keeps the order of
+/// the other events, and the lines of each stream.
+fn by_stream(run: &mut Value) {
+    let Some(Value::Array(items)) = run.get_mut("items").map(Value::take) else {
+        return;
+    };
+    let mut events = Vec::new();
+    let [mut stdout, mut stderr] = [Vec::new(), Vec::new()];
+    for item in items {
+        match (item["kind"].as_str(), item["stream"].as_str()) {
+            (Some("hook_output"), Some("stdout")) => stdout.push(item["text"].clone()),
+            (Some("hook_output"), Some("stderr")) => stderr.push(item["text"].clone()),
+            _ => events.push(item),
+        }
+    }
+    run["items"] = json!({ "events": events, "stdout": stdout, "stderr": stderr });
+}
+
 /// Without what differs for good reasons: times and tokens differ each time,
 /// the length of git's messages depends on the temporary paths, and causes hold
 /// what each server says of its own insides.
 fn comparable(value: &mut Value) {
     match value {
         Value::Object(fields) => {
+            if fields.get("durationMs").is_some_and(Value::is_number) {
+                fields.insert("durationMs".to_owned(), "some".into());
+            }
             for (name, value) in fields.iter_mut() {
                 let varies = [
                     "generatedAt",
@@ -86,6 +108,10 @@ async fn play(name: &str) -> Result<()> {
         } else if let Some(line) = text("sh") {
             server.sh(line)?;
             Value::Null
+        } else if let Some(line) = text("show") {
+            server.sh(line)?.into()
+        } else if let Some(payload) = step.get("run") {
+            server.run(payload.clone()).await
         } else if let Some(thread) = text("thread") {
             let project = text("project").context("a thread has a project")?;
             let worktree = text("worktree").context("a thread has a worktree")?;
@@ -120,6 +146,8 @@ async fn play(name: &str) -> Result<()> {
         short(&mut actual);
         comparable(&mut actual);
         comparable(expected);
+        by_stream(&mut actual);
+        by_stream(expected);
         if actual != *expected {
             differences.push(format!(
                 "step {index} {}\n  upstream: {expected}\n  talia:    {actual}",
@@ -147,6 +175,7 @@ macro_rules! cases {
 }
 
 cases!(changes, limits, states, conversions, workspaces);
+cases!(commit, branches, push, hooks, merges, requests);
 
 #[tokio::test(flavor = "multi_thread")]
 async fn reading_leaves_no_trace() -> Result<()> {

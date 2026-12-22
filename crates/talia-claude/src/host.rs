@@ -4,6 +4,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use talia_claude_cli::{Env, Ids, ProcessSpawner, RandomIds, Spawner};
+use talia_kernel::ImportedWork;
+use talia_model::ThreadId;
 use talia_prims::Random;
 use talia_provider::{Continuations, McpSessions};
 
@@ -29,6 +31,8 @@ pub struct Host {
     pub mcp: Arc<McpSessions>,
     /// Where a CLI that goes on by itself asks for a turn.
     pub continuations: Arc<Continuations>,
+    /// Threads and sessions that another server goes on with.
+    pub imported: Option<Arc<dyn ImportedWork>>,
 }
 
 impl Host {
@@ -50,12 +54,31 @@ impl Host {
             attachments_dir,
             mcp,
             continuations,
+            imported: None,
             spawners: Arc::new(|marker| {
                 Arc::new(ProcessSpawner {
                     marker: Some(marker),
                     ..ProcessSpawner::default()
                 })
             }),
+        }
+    }
+
+    /// Whether another server resumes this session of Claude Code, so that only
+    /// a copy of it may go on here.
+    pub(crate) fn is_shared(&self, native: &str) -> bool {
+        let imported = self.imported.as_ref();
+        imported.is_some_and(|imported| imported.has_native_session(native))
+    }
+
+    /// The name of the thread's task list. Another server that has the thread
+    /// too keeps its list under the thread's id.
+    pub(crate) fn task_list(&self, thread: &ThreadId) -> String {
+        let imported = self.imported.as_ref();
+        if imported.is_some_and(|imported| imported.has_thread(thread)) {
+            format!("talia-{thread}")
+        } else {
+            thread.to_string()
         }
     }
 }

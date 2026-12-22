@@ -6,7 +6,8 @@ use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_app::{Registry, RpcError, RpcRequest, RpcSink, Streaming};
 use talia_contracts_rpc::{
-    ScheduledTaskDeleteInput, ScheduledTaskSetEnabledInput, ScheduledTaskUpsertInput,
+    ScheduledTaskDeleteInput, ScheduledTaskRunNowInput, ScheduledTaskSetEnabledInput,
+    ScheduledTaskUpsertInput,
 };
 
 use crate::error::TaskError;
@@ -37,6 +38,15 @@ pub(crate) fn register(app: &mut Registry, schedules: &Schedules) {
             let input: ScheduledTaskSetEnabledInput = read(request)?;
             let task = tasks.set_enabled(&input.id, input.enabled).await;
             answer(task.map(|task| json!({ "task": task })))
+        }
+    });
+    let tasks = schedules.clone();
+    app.unary("scheduledTasks.runNow", move |request| {
+        let tasks = tasks.clone();
+        async move {
+            let input: ScheduledTaskRunNowInput = read(request)?;
+            let ran = tasks.run_now(&input.id).await;
+            answer(ran.map(|ran| json!({ "task": ran.task })))
         }
     });
     let tasks = schedules.clone();

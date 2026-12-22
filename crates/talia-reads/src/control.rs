@@ -9,7 +9,9 @@ use talia_contracts::{
     OrchestrationV2NotificationSource as NotificationSource,
     OrchestrationV2TurnItemNotification as NotificationItem,
 };
-use talia_kernel::{EffectRequest, EffectStatus, FolderUser, ReadError, StoredEffect, cause};
+use talia_kernel::{
+    EffectRequest, EffectStatus, FolderUser, ItemTail, ReadError, StoredEffect, cause,
+};
 use talia_model::*;
 use talia_store::rusqlite::{self, Connection};
 use talia_store::{FromRow, Json};
@@ -352,6 +354,27 @@ pub(crate) fn effect_is_unsettled(conn: &Connection, effect_id: &str) -> Result<
     Ok(!sql.column::<i64>(conn)?.is_empty())
 }
 
+/// `hasPendingDelegatedCompletion`.
+pub(crate) fn owes_delegated_result(
+    conn: &Connection,
+    child_id: &ThreadId,
+) -> Result<bool, Failure> {
+    let mut sql = Sql::new(
+        "SELECT 1 FROM orchestration_v2_projection_subagents AS task
+        LEFT JOIN orchestration_v2_projection_runs AS owner ON owner.run_id = task.run_id
+        WHERE task.child_thread_id =",
+    );
+    sql.bind(child_id.as_str()).push(
+        "AND task.origin = 'app_owned'
+          AND (json_extract(task.payload_json, '$.result') IS NULL
+            OR (task.completion_delivery_state = 'claimed'
+              AND json_extract(owner.payload_json, '$.delegatedCompletion.disposition') = 'open'
+              AND json_type(owner.payload_json, '$.delegatedCompletion.delivery') = 'object'))
+        LIMIT 1",
+    );
+    Ok(!sql.column::<i64>(conn)?.is_empty())
+}
+
 /// `EffectOutbox.listByCommandId`, narrowed the same way.
 pub(crate) fn command_has_unsettled_effects(
     conn: &Connection,
@@ -361,6 +384,55 @@ pub(crate) fn command_has_unsettled_effects(
     sql.bind(command_id.as_str())
         .push("AND status IN ('pending', 'running') LIMIT 1");
     Ok(!sql.column::<i64>(conn)?.is_empty())
+}
+
+/// `getTurnItemTail`. The index is walked backwards from the newest item, so a
+/// page costs its own rows however long the thread is.
+pub(crate) fn turn_item_tail(
+    conn: &Connection,
+    thread_id: &ThreadId,
+    tail: &ItemTail,
+) -> Result<Vec<TurnItem>, Failure> {
+    if tail.run_ids.is_empty() || tail.types.is_empty() {
+        return Ok(Vec::new());
+    }
+    let run_ids: Vec<&RunId> = tail.run_ids.iter().flatten().collect();
+    let with_imported = run_ids.len() < tail.run_ids.len();
+    let mut sql = Sql::new(
+        "SELECT payload_json FROM orchestration_v2_projection_turn_items
+           INDEXED BY orchestration_v2_projection_turn_items_window_ordinal_idx
+         WHERE thread_id =",
+    );
+    sql.bind(thread_id.as_str())
+        .push("AND inline_work_output >= 0 AND type IN")
+        .each(&tail.types)?
+        .push(match with_imported {
+            true => "AND (run_id IS NULL OR run_id IN",
+            false => "AND (run_id IN",
+        })
+        .each(&run_ids)?
+        .push(")");
+    if let Some((ordinal, id)) = &tail.before {
+        sql.push("AND (ordinal, turn_item_id) < (")
+            .integer(*ordinal)
+            .push(",")
+            .bind(id.as_str())
+            .push(")");
+    }
+    if !with_imported {
+        // Ends the walk where the runs begin.
+        sql.push(
+            "AND ordinal >= (SELECT MIN((
+               SELECT MIN(ordinal) FROM orchestration_v2_projection_turn_items
+               WHERE run_id = wanted.value
+             )) FROM json_each(",
+        );
+        sql.bind_list(&run_ids)?;
+        sql.push(") AS wanted)");
+    }
+    sql.push("ORDER BY ordinal DESC, turn_item_id DESC LIMIT")
+        .integer(tail.limit);
+    sql.payloads(conn)
 }
 
 pub(crate) fn turn_item(

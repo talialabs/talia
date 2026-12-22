@@ -9,6 +9,7 @@
 //! cargo run -p talia-claude --example live -- <empty folder> --back
 //! cargo run -p talia-claude --example live -- <empty folder> --skill
 //! cargo run -p talia-claude --example live -- <empty folder> --output
+//! cargo run -p talia-claude --example live -- <empty folder> --wake
 //! ```
 //!
 //! The first form runs one turn. `--stop` interrupts a turn during a command,
@@ -19,6 +20,8 @@
 //! the second of two turns back and asks what was said, then takes all back.
 //! `--skill` names a skill of the folder in a message. `--output` runs a command
 //! that prints slowly, and wants to see it before the command is over.
+//! `--wake` leaves a command running after the turn, and gives Claude the turn it
+//! asks for when the command ends.
 //!
 //! `CLAUDE_CONFIG_DIR` has to name the Claude configuration with the login. Of
 //! that configuration only the login is used: see `guard.rs`, which also checks
@@ -52,6 +55,8 @@ struct Live {
     selection: ModelSelection,
     policy: RuntimePolicy,
     turns: i64,
+    /// Turns that Claude asks for.
+    requests: tokio::sync::mpsc::UnboundedReceiver<ContinuationRequest>,
 }
 
 struct Open {
@@ -91,6 +96,8 @@ impl Live {
             managed: "/etc/claude-code".into(),
         };
         let attachments = bare.work.join("attachments");
+        let continuations = Arc::new(Continuations::default());
+        let requests = continuations.requests().ok_or("no requests")?;
         let host = Host {
             process_env: bare.env(),
             spawners: {
@@ -103,7 +110,7 @@ impl Live {
                 places,
                 attachments,
                 Arc::default(),
-                Arc::default(),
+                continuations,
             )
         };
         Ok(Self {
@@ -120,6 +127,7 @@ impl Live {
                 environment: Default::default(),
             },
             turns: 0,
+            requests,
         })
     }
 
@@ -168,6 +176,17 @@ impl Live {
     }
 
     async fn start(&mut self, open: &Open, prompt: &str, resume: bool) -> Result<(), Failure> {
+        self.start_by(open, prompt, resume, ("user", "web")).await
+    }
+
+    /// `by` is who created the message, and where it comes from.
+    async fn start_by(
+        &mut self,
+        open: &Open,
+        prompt: &str,
+        resume: bool,
+        by: (&str, &str),
+    ) -> Result<(), Failure> {
         self.turns += 1;
         let number = self.turns;
         println!("--- turn {number}: {prompt:?}");
@@ -201,8 +220,8 @@ impl Live {
                 message_id: read(json!(format!("live-message-{number}")))?,
                 text: prompt.to_owned(),
                 attachments: Vec::new(),
-                created_by: "user".into(),
-                creation_source: "web".into(),
+                created_by: by.0.into(),
+                creation_source: by.1.into(),
                 scheduled_task_id: None,
                 sender_thread_id: None,
                 carried_steers: Vec::new(),
@@ -315,6 +334,7 @@ async fn run(bare: &Bare, model: &str, what: &str) -> Result<(), Failure> {
         "--steer" => steer(&mut live).await,
         "--back" => back(&mut live).await,
         "--output" => output(&mut live).await,
+        "--wake" => wake(&mut live).await,
         "--skill" => skill(&mut live, bare).await,
         "--ask" => {
             live.policy.runtime_mode = read(json!("approval-required"))?;
@@ -398,6 +418,38 @@ async fn output(live: &mut Live) -> Result<(), Failure> {
     // The CLI only says that a command runs when that takes some seconds.
     if open.printed.len() < 3 || open.printed.concat() != whole {
         return Err(format!("printed {:?}", open.printed).into());
+    }
+    Ok(())
+}
+
+async fn wake(live: &mut Live) -> Result<(), Failure> {
+    let mut open = live.open(None).await?;
+    let background = "Run `sleep 15 && echo quince` with your shell tool in the background \
+        (run_in_background), and end your turn at once. When it is over, read its output and say \
+        the word it printed.";
+    live.start(&open, background, false).await?;
+    open.follow(Until::End).await?;
+    let first = std::mem::take(&mut open.said);
+    println!("the turn is over and the command runs");
+    if !open.runtime.has_background_work(Some(&open.thread)).await {
+        return Err("no command runs after the turn".into());
+    }
+    let limit = std::time::Duration::from_secs(60);
+    let request = tokio::time::timeout(limit, live.requests.recv()).await;
+    let request = request?.ok_or("no request")?;
+    let detail = request.detail.unwrap_or_default();
+    println!(
+        "request: {detail:?} {}",
+        serde_json::to_value(&request.notification)?
+    );
+    live.start_by(&open, &detail, false, ("agent", "provider"))
+        .await?;
+    open.follow(Until::End).await?;
+    let working = open.runtime.has_background_work(None).await;
+    println!("work goes on: {working}");
+    open.runtime.close().await;
+    if working || !open.said.to_lowercase().contains("quince") {
+        return Err(format!("Claude said {first:?} and then {:?}", open.said).into());
     }
     Ok(())
 }

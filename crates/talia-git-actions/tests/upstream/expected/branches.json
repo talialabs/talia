@@ -1,0 +1,909 @@
+[
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a15",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "branch",
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a15",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "branch",
+    "label": "Preparing feature branch..."
+   },
+   {
+    "actionId": "a15",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing...",
+    "createdBranch": "feature/add-the-search-box"
+   },
+   {
+    "actionId": "a15",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[feature/add-the-search-box c4bfaaa] Add the Search box!"
+   },
+   {
+    "actionId": "a15",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a15",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "created",
+      "name": "feature/add-the-search-box"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "c4bfaaa876cf0086e2aa1c77dc572b1928c2b06c",
+      "subject": "Add the Search box!"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed c4bfaaa",
+      "description": "Add the Search box!",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/feature/add-the-search-box\nc4bfaaa876cf0086e2aa1c77dc572b1928c2b06c Add the Search box! (HEAD -> feature/add-the-search-box)\nWith a body\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (origin/main, origin/HEAD, main)\n\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n",
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a16",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "action_started",
+    "phases": [
+     "branch",
+     "commit",
+     "push"
+    ]
+   },
+   {
+    "actionId": "a16",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "branch",
+    "label": "Preparing feature branch..."
+   },
+   {
+    "actionId": "a16",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing...",
+    "createdBranch": "feature/add-the-search-box-2"
+   },
+   {
+    "actionId": "a16",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[feature/add-the-search-box-2 adbc749] Add the Search box!"
+   },
+   {
+    "actionId": "a16",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a16",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a16",
+    "cwd": "$ROOT/repo",
+    "action": "commit_push",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit_push",
+     "branch": {
+      "status": "created",
+      "name": "feature/add-the-search-box-2"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "adbc749a08aa0a648a98a731c07359642b4252a3",
+      "subject": "Add the Search box!"
+     },
+     "push": {
+      "status": "pushed",
+      "branch": "feature/add-the-search-box-2",
+      "upstreamBranch": "origin/feature/add-the-search-box-2",
+      "setUpstream": true
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Pushed adbc749 to origin/feature/add-the-search-box-2",
+      "description": "Add the Search box!",
+      "cta": {
+       "kind": "run_action",
+       "label": "Create change request",
+       "action": {
+        "kind": "create_pr"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/feature/add-the-search-box-2\nc4bfaaa876cf0086e2aa1c77dc572b1928c2b06c Add the Search box! (feature/add-the-search-box)\nWith a body\n\nadbc749a08aa0a648a98a731c07359642b4252a3 Add the Search box! (HEAD -> feature/add-the-search-box-2, origin/feature/add-the-search-box-2)\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (origin/main, origin/HEAD, main)\n\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feature/add-the-search-box-2.merge=refs/heads/feature/add-the-search-box-2\nbranch.feature/add-the-search-box-2.remote=origin\n",
+ "adbc749a08aa0a648a98a731c07359642b4252a3 Add the Search box! (feature/add-the-search-box-2)\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (HEAD -> main)\n",
+ {
+  "items": [
+   {
+    "actionId": "a17",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "branch",
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a17",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "branch",
+    "label": "Preparing feature branch..."
+   },
+   {
+    "actionId": "a17",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "action_failed",
+    "phase": "branch",
+    "message": "Git manager failed in runFeatureBranchStep: Cannot create a feature branch because there are no changes to commit."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitManagerError",
+      "operation": "runFeatureBranchStep",
+      "cwd": "$ROOT/repo",
+      "detail": "Cannot create a feature branch because there are no changes to commit."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a18",
+    "cwd": "$ROOT/repo",
+    "action": "push",
+    "kind": "action_failed",
+    "phase": null,
+    "message": "Git manager failed in runStackedAction: Feature-branch checkout is only supported for commit actions."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitManagerError",
+      "operation": "runStackedAction",
+      "cwd": "$ROOT/repo",
+      "detail": "Feature-branch checkout is only supported for commit actions."
+     }
+    }
+   ]
+  }
+ },
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a19",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "branch",
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a19",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "action_failed",
+    "phase": null,
+    "message": "Git manager failed in runStackedAction: main is no longer checked out at $ROOT/repo. Nothing was changed."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitManagerError",
+      "operation": "runStackedAction",
+      "cwd": "$ROOT/repo",
+      "detail": "main is no longer checked out at $ROOT/repo. Nothing was changed."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a20",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a20",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a20",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[feature/add-the-search-box-2 755dd27] On the new branch"
+   },
+   {
+    "actionId": "a20",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a20",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 z.txt"
+   },
+   {
+    "actionId": "a20",
+    "cwd": "$ROOT/repo",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "755dd2786d90195256d255c2abbeeccfd2d6c51b",
+      "subject": "On the new branch"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 755dd27",
+      "description": "On the new branch",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a21",
+    "cwd": "$ROOT/fresh",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "branch",
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a21",
+    "cwd": "$ROOT/fresh",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "branch",
+    "label": "Preparing feature branch..."
+   },
+   {
+    "actionId": "a21",
+    "cwd": "$ROOT/fresh",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing...",
+    "createdBranch": "feature/first-things"
+   },
+   {
+    "actionId": "a21",
+    "cwd": "$ROOT/fresh",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[feature/first-things (root-commit) eeb6d7b] First things"
+   },
+   {
+    "actionId": "a21",
+    "cwd": "$ROOT/fresh",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a21",
+    "cwd": "$ROOT/fresh",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 x.txt"
+   },
+   {
+    "actionId": "a21",
+    "cwd": "$ROOT/fresh",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "created",
+      "name": "feature/first-things"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "eeb6d7b44461ce4e07d4ac10be5b0cab0bc9c8fa",
+      "subject": "First things"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed eeb6d7b",
+      "description": "First things",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/feature/first-things\neeb6d7b44461ce4e07d4ac10be5b0cab0bc9c8fa First things (HEAD -> feature/first-things)\n\n",
+ {
+  "items": [
+   {
+    "actionId": "a22",
+    "cwd": "$ROOT/taken",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "branch",
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a22",
+    "cwd": "$ROOT/taken",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "branch",
+    "label": "Preparing feature branch..."
+   },
+   {
+    "actionId": "a22",
+    "cwd": "$ROOT/taken",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing...",
+    "createdBranch": "feature/add-search-3"
+   },
+   {
+    "actionId": "a22",
+    "cwd": "$ROOT/taken",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[feature/add-search-3 318820f2e72cdc5a406ee4967e26a39d4cfb3962] Add search"
+   },
+   {
+    "actionId": "a22",
+    "cwd": "$ROOT/taken",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a22",
+    "cwd": "$ROOT/taken",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 w.txt"
+   },
+   {
+    "actionId": "a22",
+    "cwd": "$ROOT/taken",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "created",
+      "name": "feature/add-search-3"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "318820f2e72cdc5a406ee4967e26a39d4cfb3962",
+      "subject": "Add search"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 318820f",
+      "description": "Add search",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/feature/add-search-3\n318820f2e72cdc5a406ee4967e26a39d4cfb3962 Add search (HEAD -> feature/add-search-3)\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (main, feature/add-search-2, feature/add-search)\n\n",
+ {
+  "items": [
+   {
+    "actionId": "a23",
+    "cwd": "$ROOT/detached",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a23",
+    "cwd": "$ROOT/detached",
+    "action": "push",
+    "kind": "action_failed",
+    "phase": null,
+    "message": "Git manager failed in runStackedAction: Cannot push from detached HEAD."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitManagerError",
+      "operation": "runStackedAction",
+      "cwd": "$ROOT/detached",
+      "detail": "Cannot push from detached HEAD."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a24",
+    "cwd": "$ROOT/detached",
+    "action": "commit_push",
+    "kind": "action_started",
+    "phases": [
+     "commit",
+     "push"
+    ]
+   },
+   {
+    "actionId": "a24",
+    "cwd": "$ROOT/detached",
+    "action": "commit_push",
+    "kind": "action_failed",
+    "phase": null,
+    "message": "Git manager failed in runStackedAction: Cannot push from detached HEAD."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitManagerError",
+      "operation": "runStackedAction",
+      "cwd": "$ROOT/detached",
+      "detail": "Cannot push from detached HEAD."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a25",
+    "cwd": "$ROOT/detached",
+    "action": "create_pr",
+    "kind": "action_started",
+    "phases": [
+     "push",
+     "pr"
+    ]
+   },
+   {
+    "actionId": "a25",
+    "cwd": "$ROOT/detached",
+    "action": "create_pr",
+    "kind": "action_failed",
+    "phase": null,
+    "message": "Git manager failed in runStackedAction: Cannot push from detached HEAD."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitManagerError",
+      "operation": "runStackedAction",
+      "cwd": "$ROOT/detached",
+      "detail": "Cannot push from detached HEAD."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a26",
+    "cwd": "$ROOT/detached",
+    "action": "commit_push_pr",
+    "kind": "action_started",
+    "phases": [
+     "commit",
+     "push",
+     "pr"
+    ]
+   },
+   {
+    "actionId": "a26",
+    "cwd": "$ROOT/detached",
+    "action": "commit_push_pr",
+    "kind": "action_failed",
+    "phase": null,
+    "message": "Git manager failed in runStackedAction: Cannot push from detached HEAD."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitManagerError",
+      "operation": "runStackedAction",
+      "cwd": "$ROOT/detached",
+      "detail": "Cannot push from detached HEAD."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a27",
+    "cwd": "$ROOT/detached",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a27",
+    "cwd": "$ROOT/detached",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a27",
+    "cwd": "$ROOT/detached",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[detached HEAD f9861f1] Detached work"
+   },
+   {
+    "actionId": "a27",
+    "cwd": "$ROOT/detached",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a27",
+    "cwd": "$ROOT/detached",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "f9861f1cdc2736fa83ffb5eb4fabe5078d683d55",
+      "subject": "Detached work"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed f9861f1",
+      "description": "Detached work",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "f9861f1cdc2736fa83ffb5eb4fabe5078d683d55\nf9861f1cdc2736fa83ffb5eb4fabe5078d683d55 Detached work (HEAD)\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (origin/main, origin/HEAD, main)\n\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n",
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a28",
+    "cwd": "$ROOT/detached",
+    "action": "commit_push",
+    "kind": "action_started",
+    "phases": [
+     "branch",
+     "commit",
+     "push"
+    ]
+   },
+   {
+    "actionId": "a28",
+    "cwd": "$ROOT/detached",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "branch",
+    "label": "Preparing feature branch..."
+   },
+   {
+    "actionId": "a28",
+    "cwd": "$ROOT/detached",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing...",
+    "createdBranch": "feature/keep-the-detached-work"
+   },
+   {
+    "actionId": "a28",
+    "cwd": "$ROOT/detached",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[feature/keep-the-detached-work f969bff] Keep the detached work"
+   },
+   {
+    "actionId": "a28",
+    "cwd": "$ROOT/detached",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a28",
+    "cwd": "$ROOT/detached",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a28",
+    "cwd": "$ROOT/detached",
+    "action": "commit_push",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit_push",
+     "branch": {
+      "status": "created",
+      "name": "feature/keep-the-detached-work"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "f969bffa094356f2f14c582b152febca2975003f",
+      "subject": "Keep the detached work"
+     },
+     "push": {
+      "status": "pushed",
+      "branch": "feature/keep-the-detached-work",
+      "upstreamBranch": "origin/feature/keep-the-detached-work",
+      "setUpstream": true
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Pushed f969bff to origin/feature/keep-the-detached-work",
+      "description": "Keep the detached work",
+      "cta": {
+       "kind": "run_action",
+       "label": "Create change request",
+       "action": {
+        "kind": "create_pr"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/feature/keep-the-detached-work\nf969bffa094356f2f14c582b152febca2975003f Keep the detached work (HEAD -> feature/keep-the-detached-work, origin/feature/keep-the-detached-work)\n\nf9861f1cdc2736fa83ffb5eb4fabe5078d683d55 Detached work\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (origin/main, origin/HEAD, main)\n\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feature/keep-the-detached-work.merge=refs/heads/feature/keep-the-detached-work\nbranch.feature/keep-the-detached-work.remote=origin\n",
+ "f969bffa094356f2f14c582b152febca2975003f Keep the detached work (feature/keep-the-detached-work)\nf9861f1cdc2736fa83ffb5eb4fabe5078d683d55 Detached work\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (HEAD -> main)\n"
+]
