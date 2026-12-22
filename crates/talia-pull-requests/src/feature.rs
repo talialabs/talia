@@ -338,6 +338,14 @@ fn register_methods(app: &mut Registry, services: &Shared) {
         }
     });
     let shared = services.clone();
+    app.unary("pullRequests.listStats", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let counted = shared.0.listing.list_stats(&request.payload).await;
+            counted.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
     app.unary("pullRequests.detail", move |request: RpcRequest| {
         let shared = shared.clone();
         async move {

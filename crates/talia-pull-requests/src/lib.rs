@@ -16,6 +16,7 @@ mod list;
 mod remote;
 mod repository;
 mod settlement;
+mod stats;
 mod summary;
 mod talk;
 mod viewed;
