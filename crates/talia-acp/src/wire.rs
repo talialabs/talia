@@ -303,6 +303,11 @@ impl Wire {
         });
     }
 
+    /// `SIGTERM` to the agent, which may have something to write first.
+    pub fn terminate(&self) {
+        self.inner.control.terminate();
+    }
+
     /// Closes the agent's input and ends it with everything it started.
     pub fn kill(&self) {
         lock(&self.inner.out).take();
