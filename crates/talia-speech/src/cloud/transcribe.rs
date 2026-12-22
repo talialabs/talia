@@ -140,6 +140,17 @@ impl Form {
     }
 }
 
+/// `term.split(/\s+/).length`: a run of spaces parts two words once.
+fn words(term: &str) -> usize {
+    let mut before = false;
+    let starts = term.chars().filter(|c| {
+        let space = talia_prims::js::is_js_whitespace(*c);
+        let was = std::mem::replace(&mut before, space);
+        space && !was
+    });
+    starts.count() + 1
+}
+
 /// One request: the provider, the model for OpenRouter, and what was asked.
 pub(crate) struct Ask<'a> {
     pub provider: Provider,
@@ -192,10 +203,7 @@ impl Ask<'_> {
                     form.field("language_code", language);
                 }
                 // Scribe takes terms of up to 50 characters and five words.
-                let takes = |term: &str| {
-                    let words = term.split(talia_prims::js::is_js_whitespace);
-                    talia_prims::js::utf16_len(term) <= 50 && words.count() <= 5
-                };
+                let takes = |term: &str| talia_prims::js::utf16_len(term) <= 50 && words(term) <= 5;
                 for term in text::recognition_words(hints, terms(), takes) {
                     form.field("keyterms", term);
                 }
@@ -245,6 +253,12 @@ impl Ask<'_> {
             .map_err(|_| "unavailable")?;
         let status = response.status();
         if !status.is_success() {
+            // The number only: a body could say what was sent.
+            tracing::warn!(
+                provider = self.provider.as_str(),
+                status = status.as_u16(),
+                "a provider refused a recording"
+            );
             return Err(match status.as_u16() {
                 429 => "rate-limit",
                 401..=403 => "rejected-key",
