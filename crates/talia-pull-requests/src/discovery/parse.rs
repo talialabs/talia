@@ -200,7 +200,7 @@ pub(super) fn github(ran: &Ran, choices: &Value) -> Auth {
 }
 
 /// `parseGitLabAuthStatusHosts`: the host and the account of each block.
-fn gitlab_hosts(text: &str) -> Vec<(String, Option<String>)> {
+pub(super) fn gitlab_hosts(text: &str) -> Vec<(String, Option<String>)> {
     let logged_in = Regex::new(r"(?i)Logged in to .+? as\s+([^\s(]+)").ok();
     let mut hosts: Vec<(String, Vec<&str>)> = Vec::new();
     for raw in text.lines() {

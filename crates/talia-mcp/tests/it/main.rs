@@ -7,6 +7,7 @@ mod background;
 mod credentials;
 mod forge;
 mod gateway;
+mod guides;
 mod html;
 mod issues;
 mod linked;

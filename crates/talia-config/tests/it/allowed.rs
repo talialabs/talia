@@ -79,13 +79,10 @@ pub fn compare(ours: &Value, theirs: &Value) {
                 b["enableProviderUpdateChecks"] = json!(true);
                 assert_eq!(talia_json::stringify(a), talia_json::stringify(&b));
             }
-            // talia writes no trace file and takes no browser traces.
+            // talia writes no trace file.
             "observability" => {
                 let mut b = b.clone();
                 b["localTracingEnabled"] = json!(false);
-                b.as_object_mut()
-                    .expect("an object")
-                    .shift_remove("browserTraceUpload");
                 assert_eq!(a, &b);
             }
             _ => assert_eq!(talia_json::stringify(a), talia_json::stringify(b), "{key}"),

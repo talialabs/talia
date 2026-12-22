@@ -32,6 +32,18 @@ pub struct Program {
 pub trait Programs: Send + Sync {
     /// `None` while none is installed.
     async fn acquire(&self) -> Option<Program>;
+
+    /// The version that is offered for `program`, if the server installed it
+    /// and looks for updates: what the list of providers says of an update.
+    fn offered(&self, _program: &Program) -> Option<String> {
+        None
+    }
+}
+
+/// Whether this server runs that Codex version (`providerCompatibility`).
+#[must_use]
+pub fn is_supported_version(version: &str) -> bool {
+    crate::catalog::compatibility(Some(version))["status"] == "supported"
 }
 
 /// Who is signed in.

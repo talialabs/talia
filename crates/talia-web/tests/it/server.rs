@@ -2,6 +2,7 @@
 //! step against the recording of upstream's server.
 
 use std::collections::{BTreeMap, HashMap};
+use std::io::Write as _;
 use std::sync::Arc;
 
 use base64::Engine as _;
@@ -233,6 +234,84 @@ async fn spans_are_taken_only_from_a_client_that_may_operate() {
             .await;
         assert_eq!(answer.status, status, "{token:?}");
         assert_eq!(answer.headers["access-control-allow-origin"], "*");
+    }
+}
+
+#[tokio::test]
+async fn a_batch_of_spans_is_answered_as_upstream_answers_it() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+    let server = Server::start(None).await;
+    let gzip = |text: &[u8]| {
+        let level = flate2::Compression::new(6);
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), level);
+        encoder.write_all(text).expect("written");
+        encoder.finish().expect("compressed")
+    };
+    let deflate = |text: &[u8]| {
+        let level = flate2::Compression::new(6);
+        let mut encoder = flate2::write::ZlibEncoder::new(Vec::new(), level);
+        encoder.write_all(text).expect("written");
+        encoder.finish().expect("compressed")
+    };
+    let spans = br#"{"resourceSpans":[]}"#.to_vec();
+    let long = [vec![b' '; 2 * 1024 * 1024], spans.clone()].concat();
+    let deep = [vec![b'['; 5000], vec![b']'; 5000]].concat();
+    let cut = gzip(&spans)[..12].to_vec();
+    let cases: [(&str, &str, Vec<u8>, u16); 13] = [
+        ("a gzip batch", "gzip", gzip(&spans), 204),
+        ("a deflate batch", "deflate", deflate(&spans), 204),
+        ("two codings", "gzip, deflate", deflate(&gzip(&spans)), 204),
+        ("a bomb inside", "gzip, deflate", deflate(&gzip(&long)), 413),
+        ("a batch cut off", "gzip", cut, 400),
+        ("nested beyond any parser's depth", "", deep, 204),
+        ("nothing", "identity", Vec::new(), 204),
+        ("more than one read", "", long.clone(), 204),
+        ("an unknown coding", "br", spans.clone(), 415),
+        ("no gzip in it", "gzip", spans.clone(), 400),
+        ("no JSON in it", "", b"{".to_vec(), 400),
+        ("too much once unpacked", "gzip", gzip(&long), 413),
+        ("too much as sent", "", vec![b' '; 5 * 1024 * 1024], 413),
+    ];
+    for (name, coding, body, status) in cases {
+        let headers = [
+            ("authorization".to_owned(), "Bearer operator".to_owned()),
+            ("content-encoding".to_owned(), coding.to_owned()),
+        ];
+        let answer = server
+            .send(
+                "POST",
+                "/api/observability/v1/traces",
+                &headers,
+                body,
+                false,
+            )
+            .await;
+        assert_eq!(answer.status, status, "{name}");
+    }
+    // Who asks is asked before the body is read: this one never comes.
+    let mut client = tokio::net::TcpStream::connect(server.address)
+        .await
+        .expect("connected");
+    let head = "POST /api/observability/v1/traces HTTP/1.1\r\nHost: x\r\n\
+                Content-Length: 1000\r\n\r\n";
+    client.write_all(head.as_bytes()).await.expect("sent");
+    let mut status = [0; 12];
+    client.read_exact(&mut status).await.expect("an answer");
+    assert_eq!(&status, b"HTTP/1.1 401");
+    // The coding is refused before the client is asked who it is.
+    for (coding, status) in [("br", 415), ("gzip", 401)] {
+        let headers = [("content-encoding".to_owned(), coding.to_owned())];
+        let answer = server
+            .send(
+                "POST",
+                "/api/observability/v1/traces",
+                &headers,
+                spans.clone(),
+                false,
+            )
+            .await;
+        assert_eq!(answer.status, status, "{coding}");
     }
 }
 

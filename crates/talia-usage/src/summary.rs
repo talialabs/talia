@@ -12,7 +12,7 @@ use talia_prims::collate::locale_compare;
 use talia_prims::{DateTimeUtc, Zone, js};
 
 use crate::rates::{self, Model, Split, Table};
-use crate::records::{Provider, Record, Totals};
+use crate::records::{Provider, Record, Speed, Totals};
 
 const HOUR: i64 = 60 * 60 * 1000;
 
@@ -125,6 +125,7 @@ struct Bucket {
     saving: u64,
     split: Option<Split>,
     fast: f64,
+    ultrafast: f64,
     premium: f64,
     records: u64,
     unpriced: u64,
@@ -155,8 +156,10 @@ impl Bucket {
         if let Some(split) = price.split {
             self.split.get_or_insert_default().add(&split);
         }
-        if record.fast {
-            self.fast += price.cost;
+        match record.speed {
+            Speed::Standard => {}
+            Speed::Fast => self.fast += price.cost,
+            Speed::Ultrafast => self.ultrafast += price.cost,
         }
         self.premium += price.premium;
         if let Some(saved) = price.saved {
@@ -212,6 +215,7 @@ impl Bucket {
         }
         for (name, value) in [
             ("fastCostUsd", self.fast),
+            ("ultrafastCostUsd", self.ultrafast),
             ("speedPremiumUsd", self.premium),
         ] {
             let value = dollars(value);
@@ -288,6 +292,7 @@ impl<'a> Sum<'a> {
             // Priced as the name it now goes by, else as Pi names that one.
             record.priced_as = match (record.provider, self.table.find(name)) {
                 (Provider::Pi, None) => name.split_once('/').map(|(_, rate)| rate.into()),
+                (Provider::Antigravity, None) => Some(crate::antigravity::rate_model(name).into()),
                 _ => None,
             };
         }

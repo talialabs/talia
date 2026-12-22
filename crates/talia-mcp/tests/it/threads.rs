@@ -7,8 +7,9 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
+use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 use futures_util::stream::BoxStream;
 use regex::Regex;
 use serde_json::{Value, json};
@@ -290,6 +291,19 @@ impl SessionCheck for NoClients {
     async fn authenticate(&self, _: &Parts) -> Result<ClientSession, Response> {
         unreachable!("no client connects here")
     }
+    async fn authenticate_for(
+        &self,
+        parts: &Parts,
+        scope: talia_contracts::AuthEnvironmentScope,
+    ) -> Result<ClientSession, Response> {
+        let session = self.authenticate(parts).await?;
+        if session.has_scope(scope.as_str()) {
+            Ok(session)
+        } else {
+            Err(StatusCode::FORBIDDEN.into_response())
+        }
+    }
+
     async fn authenticate_upgrade(
         &self,
         _: &Parts,
@@ -474,6 +488,8 @@ async fn staged_from(
         .lock()
         .unwrap()
         .extend(adapters.into_iter().flatten());
+    let off: Option<Vec<String>> = serde_json::from_value(recorded["off"].clone()).unwrap();
+    world.off.lock().unwrap().extend(off.into_iter().flatten());
     // The seeded threads are of the start of 2026; what the calls make is later.
     let february = Duration::from_millis(1_769_904_000_000);
     world.clock.advance(february).await;
@@ -685,6 +701,13 @@ async fn a_new_thread_passes_over_an_account_that_is_used_up() {
 #[tokio::test]
 async fn a_wait_on_the_callers_own_task_says_what_upstream_says() {
     replay("wire/thread-waits.json", json!({})).await;
+}
+
+#[tokio::test]
+async fn what_stands_before_another_provider_is_upstreams() {
+    for name in ["narrow", "refusals"] {
+        replay(&format!("wire/configure-{name}.json"), json!({})).await;
+    }
 }
 
 #[tokio::test]

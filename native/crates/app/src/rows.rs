@@ -6,10 +6,10 @@ use std::rc::Rc;
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
 use rune_kit::markdown::CodeFrame;
-use talia_native_client::thread::{Item, Kind, Older, Status, Tool, ToolKind};
+use talia_native_client::thread::{Item, Kind, Older, Status, Tool};
 use talia_native_client::time::{Millis, clock, duration};
 use talia_native_client::timeline::Row;
-use talia_native_client::titles;
+use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::{App, Aside};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
@@ -21,13 +21,50 @@ pub struct Shown<'a> {
     pub open: bool,
     pub now: Millis,
     pub aside: &'a Aside,
+    /// The project's directory, from which paths are told.
+    pub root: Option<&'a str>,
+    /// The next row is another step, so this one adds no room under itself.
+    pub tight: bool,
 }
 
 pub fn view(row: &Row, shown: &Shown) -> El {
     let look = shown.look;
     match row {
         Row::Older(older) => earlier(look, *older),
+        Row::Item(item) if is_step(item) => {
+            let room = if shown.tight { 0.0 } else { 8.0 };
+            item_row(item, shown).pb(room)
+        }
         Row::Item(item) => item_row(item, shown),
+        Row::Member(item) => col().pl(16.0).pb(4.0).child(item_row(item, shown)),
+        Row::Group {
+            key,
+            words,
+            sign,
+            failed,
+            ..
+        } => {
+            let line = Line {
+                icon: sign_icon(*sign),
+                words,
+                failed: false,
+            };
+            let mut head = step(look, &line, key, shown.open);
+            if *failed {
+                head = head.label(format!("{words}, tool call failed"));
+            }
+            col().pb(8.0).child(head)
+        }
+        Row::Live { key, item, .. } => {
+            let words = work::line(item, shown.root);
+            let line = Line {
+                icon: sign_icon(work::sign(item)),
+                words: &words,
+                failed: false,
+            };
+            let room = if shown.tight { 0.0 } else { 8.0 };
+            col().pb(room).child(step(look, &line, key, shown.open))
+        }
         Row::Answer(item) => answer(item, shown),
         Row::Fold { key, label, open } => fold(look, key, label, *open),
         Row::Working { since, paused } => {
@@ -129,16 +166,18 @@ fn item_row(item: &Item, shown: &Shown) -> El {
                 .child(rune::text("Plan").font(SMALL_MEDIUM).color(look.muted))
                 .child(said(look, &item.id, text, *streaming)),
         ),
-        Kind::Reasoning { text, streaming } => {
-            let words = if *streaming { "Thinking" } else { "Thought" };
-            let detail = (!text.is_empty()).then_some(text.as_str());
+        Kind::Reasoning { text, .. } => {
+            let words = work::line(item, shown.root);
             let line = Line {
-                icon: &icons::THOUGHT,
-                title: words,
-                subject: "",
+                icon: sign_icon(Sign::Thought),
+                words: &words,
                 failed: false,
             };
-            work(item, shown, &line, detail.map(|text| prose(look, text)))
+            let detail = (!text.is_empty()).then(|| {
+                // Built only for an open row.
+                if shown.open { prose(look, text) } else { el() }
+            });
+            worked(item, shown, &line, detail)
         }
         Kind::Tool(tool) => tool_row(item, tool, shown),
         Kind::Approval(approval) if approval.waiting.pending => approval::card(approval, shown),
@@ -146,17 +185,21 @@ fn item_row(item: &Item, shown: &Shown) -> El {
         Kind::Question(asked) => {
             let said = { asked.given.iter() }.map(|(_, answer)| answer.as_str());
             let said = said.collect::<Vec<_>>().join(" · ").replace('\n', " ");
+            let title = ask::title(asked);
+            let words = match said.is_empty() {
+                true => title.to_owned(),
+                false => format!("{title} {said}"),
+            };
             let line = Line {
                 icon: &icons::QUESTION,
-                title: ask::title(asked),
-                subject: &said,
+                words: &words,
                 failed: false,
             };
             let detail = (!asked.questions.is_empty() || !asked.given.is_empty())
                 .then(|| ask::history(look, asked));
-            work(item, shown, &line, detail)
+            worked(item, shown, &line, detail)
         }
-        Kind::Todo(steps) => todo(look, steps),
+        Kind::Todo(steps) => todo(item, shown, steps),
         Kind::Stopped(text) => notice(look, &icons::STOPPED, "Run interrupted", text, look.muted),
         Kind::Error(text) => failure(look, text),
         Kind::Notice(text) => notice(look, &icons::NOTICE, "", text, look.muted),
@@ -322,60 +365,89 @@ fn code_bar(look: &Look) -> impl Fn(El, &CodeFrame<'_>) -> El + 'static {
     }
 }
 
+/// Whether the row is one step among the agent's work.
+pub fn is_step(item: &Item) -> bool {
+    match &item.kind {
+        Kind::Tool(_) | Kind::Reasoning { .. } | Kind::Todo(_) | Kind::Question(_) => true,
+        Kind::Approval(approval) => !approval.waiting.pending,
+        _ => false,
+    }
+}
+
+fn sign_icon(sign: Sign) -> &'static Icon {
+    match sign {
+        Sign::Thought => &icons::BRAIN,
+        Sign::One(Did::Command) => &icons::TERMINAL,
+        Sign::One(Did::Edit) => &icons::SQUARE_PEN,
+        Sign::One(Did::Read) => &icons::EYE,
+        Sign::One(Did::Search) => &icons::SEARCH,
+        Sign::One(Did::Web) => &icons::GLOBE,
+        Sign::One(Did::Agent) => &icons::AGENT,
+        Sign::One(Did::Other) => &icons::TOOL,
+        Sign::Mixed => &icons::HAMMER,
+    }
+}
+
 struct Line<'a> {
     icon: &'static Icon,
-    title: &'a str,
-    subject: &'a str,
+    words: &'a str,
     failed: bool,
 }
 
-/// One thing the agent did: a line, and under it on request what came of it.
-fn work(item: &Item, shown: &Shown, line: &Line, detail: Option<El>) -> El {
-    let look = shown.look;
-    let ink = if line.failed { look.failed } else { look.muted };
-    let head = row()
-        .key("work")
-        .h(28.0)
-        .gap(8.0)
-        .items_center()
-        .child(icon(line.icon, 16.0).color(ink))
-        .child(text(line.title).font(SMALL_MEDIUM).color(ink))
-        .children((!line.subject.is_empty()).then(|| {
-            text(line.subject)
-                .font(SMALL.mono())
-                .color(look.muted)
-                .truncate()
-        }));
-    let Some(detail) = detail else {
-        return col().child(head);
+/// The line itself: a sign and words.
+fn head(look: &Look, line: &Line) -> El {
+    let ink = if line.failed {
+        look.failed.alpha(0.45)
+    } else {
+        look.muted
     };
-    let key = item.id.clone();
-    let head = head
-        .expanded(shown.open)
+    row()
+        .key("work")
+        .h(24.0)
+        .gap(10.0)
+        .items_center()
+        .radius(6.0)
+        .child(icon(line.icon, 14.0).color(ink))
+        .child(
+            text(line.words)
+                .font(SMALL)
+                .color(look.muted)
+                .min_w(0.0)
+                .truncate(),
+        )
+}
+
+/// A line that opens what is under it.
+fn step(look: &Look, line: &Line, key: &str, open: bool) -> El {
+    let key = key.to_owned();
+    head(look, line)
+        .role("button")
+        .focusable(true)
+        .hover_fill(look.hover)
+        .expanded(open)
         .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &key))
-        .child(chevron(look, shown.open));
+}
+
+/// One thing the agent did: a line, and under it on request what came of it.
+fn worked(item: &Item, shown: &Shown, line: &Line, detail: Option<El>) -> El {
+    let Some(detail) = detail else {
+        return col().child(head(shown.look, line));
+    };
     let detail = shown
         .open
-        .then(|| col().pl(24.0).pt(2.0).pb(8.0).child(detail));
-    col().child(head).children(detail)
+        .then(|| col().pl(24.0).pt(6.0).pb(14.0).child(detail));
+    col()
+        .child(step(shown.look, line, &item.id, shown.open))
+        .children(detail)
 }
 
 fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
     let look = shown.look;
-    let failed = item.status == Status::Failed || tool.exit_code.is_some_and(|code| code != 0);
-    let (title, subject) = titles::heading(tool, item.status);
+    let words = work::line(item, shown.root);
     let line = Line {
-        icon: match tool.kind {
-            ToolKind::Command => &icons::TERMINAL,
-            ToolKind::Edit => &icons::PENCIL,
-            ToolKind::Search => &icons::SEARCH,
-            ToolKind::Web => &icons::GLOBE,
-            ToolKind::Agent => &icons::AGENT,
-            ToolKind::Other => &icons::TOOL,
-        },
-        title: &title,
-        subject,
-        failed,
+        icon: sign_icon(work::sign(item)),
+        words: &words,
+        failed: work::failed(item),
     };
     let detail = printed::opens(tool)
         .then(|| {
@@ -384,13 +456,13 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
                 .then(|| printed::body(look, &item.id, tool, shown.aside))
         })
         .map(|body| body.unwrap_or_else(el));
-    let mut row = work(item, shown, &line, detail);
-    if let Some((added, removed)) = tool.lines {
+    let mut row = worked(item, shown, &line, detail);
+    if let Some((added, removed)) = tool.lines.filter(|lines| *lines != (0, 0)) {
         row = row.child(
             self::row()
                 .absolute(0.0, 0.0)
                 .w_full()
-                .h(28.0)
+                .h(24.0)
                 .gap(6.0)
                 .items_center()
                 .justify_end()
@@ -409,31 +481,30 @@ fn prose(look: &Look, words: &str) -> El {
         .selectable(true)
 }
 
-fn todo(look: &Look, steps: &[(String, Status)]) -> El {
+/// The agent's list of what it means to do: how far it is, and on request the list.
+fn todo(item: &Item, shown: &Shown, steps: &[(String, Status)]) -> El {
+    let look = shown.look;
     let done = { steps.iter() }.filter(|(_, status)| *status == Status::Done);
-    let head = format!("{} of {} done", done.count(), steps.len());
-    let steps = steps.iter().map(|(words, status)| {
-        let (mark, ink) = match status {
-            Status::Done => ("✓", look.muted),
-            Status::Running => ("→", look.text),
-            Status::Failed | Status::Cancelled => ("·", look.muted),
-        };
-        row()
-            .gap(8.0)
-            .child(text(mark).font(SMALL).color(ink).w(12.0))
-            .child(text(words.as_str()).font(SMALL).color(ink).grow(1.0).wrap())
-    });
-    col()
-        .py(4.0)
-        .gap(4.0)
-        .child(
+    let words = format!("Tasks {}/{}", done.count(), steps.len());
+    let line = Line {
+        icon: &icons::TODO,
+        words: &words,
+        failed: false,
+    };
+    let list = shown.open.then(|| {
+        col().gap(3.0).children(steps.iter().map(|(words, status)| {
+            let (mark, ink) = match status {
+                Status::Done => ("✓", look.muted),
+                Status::Running => ("→", look.text),
+                Status::Failed | Status::Cancelled => ("·", look.muted),
+            };
             row()
                 .gap(8.0)
-                .items_center()
-                .child(icon(&icons::TODO, 16.0).color(look.muted))
-                .child(text(head).font(SMALL_MEDIUM).color(look.muted)),
-        )
-        .child(col().pl(24.0).gap(3.0).children(steps))
+                .child(text(mark).font(SMALL).color(ink).w(12.0))
+                .child(text(words.as_str()).font(SMALL).color(ink).grow(1.0).wrap())
+        }))
+    });
+    worked(item, shown, &line, Some(list.unwrap_or_else(el)))
 }
 
 /// A run that could not go on, as the web app says it (`providerErrorPresentation`).

@@ -37,13 +37,18 @@ and what it stands on. What is special about one agent is a `Flavor`:
   command that is silent for 30 min is no longer waited for. What the agent says or asks
   with no turn is held and asks for one (`Continuations`). The flavor's records say which
   subagents still work, sleep or were killed, also for those of earlier turns.
+- `/compact` goes to an agent that compacts by its own command only if it offers
+  one, and a completed one is shown as "Context compacted".
 - `Flavor`: how the agent is started, which mode a policy means, how a model is
   chosen, what a message sent into a turn does, and a `Rewrite` that puts the
   agent's updates into the general form before they are read.
 
 - `servers.rs`: the MCP servers a session is given. A stdio command is named by its
   absolute path, and `Flavor::loaded_mcp_servers` names what the agent's own
-  configuration has already, which is not given again.
+  configuration has already, which is not given again. An agent that takes no MCP
+  over HTTP is given `talia acp-mcp-bridge` (`talia-acp-bridge`) in place of each
+  server it could not reach, and in its environment what `acp-mcp-call` needs; a
+  call it makes from its shell is shown as a call of that tool.
 
 Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 
@@ -66,15 +71,20 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
   a turn), the parts of a tool call sent one by one, its terminals.
 - Of work after the prompt, what only other agents than `agy` have: monitors and
   background tasks named by the agent, work states of the second protocol.
-- **Subagents' words**: what one does is not in its thread (upstream also writes its
-  result there as an answer). Talia's ingestion does not unsettle a settled subagent
-  thread whose work is resumed.
-- No watch for an agent that has gone silent, no notice of a retry, of a model other
-  than the chosen one, or of an MCP server the agent cannot reach.
+- **Subagents**: what one says and calls in its own session is read in its thread
+  only while a turn that knows it runs; what arrives before the call that names it
+  is dropped. ACP's `subagent_update` and `session_message`, and the single agents'
+  own ways of naming subagents (Claude, Copilot, Devin, Droid, OMP, OpenCode), are
+  not read. Talia's ingestion does not unsettle a settled subagent thread whose work
+  is resumed.
+- No watch for an agent that has gone silent (upstream has one for Antigravity) and
+  no row for a retry (upstream's from Mistral Vibe).
 - `terminal/*` is not offered. Prompt suggestions are not asked for. A question that
   opens a web page is declined.
-- `acp-mcp-call` (tools for agents without MCP over HTTP) and the text about it.
-- Audio in the general prompt; `/compact` has no item of its own.
+- MCP over the protocol itself (`mcpCapabilities.acp`): such an agent gets the
+  bridge. Of the ways a call of the server's tools is named, not Kiro's
+  `_meta.kiro`, Hermes' `editor_…` or an `mcp__…` program run in the shell.
+- Audio in the general prompt.
 
 ## What surprised us
 
