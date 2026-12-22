@@ -31,7 +31,8 @@ Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
   (`talia-sign-ins.md`).
 - Until a sign-in, a sign-out or a session has told whether somebody is signed in, talia
   opens one session in `<profile>/talia-probe`, which also tells the models. Upstream says
-  "not checked yet" and has none.
+  "not checked yet" and has none. No such session opens while somebody signs in or out
+  (`Catalog::look`, `Catalog::setting_up`).
 - Only an `agy` on the `PATH` or named in the settings is used, not upstream's managed one.
 - A version that is too old is refused in the provider list, not when a session starts.
 - MCP servers of the profile and its plugins: their names are not given again

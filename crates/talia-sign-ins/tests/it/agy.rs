@@ -22,7 +22,8 @@ const LINK: &str = "https://accounts.google.com/o/oauth2/auth?response_type=code
 const CODE: &str = "4/the-secret";
 
 /// Signs in with [`CODE`], and keeps the login as `token` in its profile.
-/// `$dir/version` and `$dir/link` say what it is and what it opens.
+/// `$dir/version` says what it is, `$dir/link` what it opens and `$dir/printed`
+/// what it prints instead. It never answers the method that `$dir/stuck` names.
 const AGY: &str = r#"#!/bin/sh
 dir=$(dirname "$0")
 { echo "$@"; env; } >> "$dir/called"
@@ -42,10 +43,14 @@ while read -r line; do
   method=$(echo "$line" | sed -n 's/^{"jsonrpc":"2.0","id":[0-9]*,"method":"\([^"]*\)".*/\1/p')
   echo "$method" >> "$dir/asked"
   answer='"result":{}'
+  [ "$method" = "$(cat "$dir/stuck" 2>/dev/null)" ] && continue
   case $method in
     initialize) answer='"result":{"protocolVersion":1,"agentInfo":{"version":"'$(cat "$dir/version")'"},"agentCapabilities":{"auth":{"logout":{}}}}';;
     authenticate)
-      if [ -f "$dir/link" ]; then
+      if [ -f "$dir/printed" ]; then
+        cat "$dir/printed"
+        cat "$dir/visited" > "$token"
+      elif [ -f "$dir/link" ]; then
         # As Python opens a browser.
         eval "set -- $BROWSER"
         "$1" "$2" "$3" "$4" "$(cat "$dir/link")"
@@ -109,9 +114,10 @@ impl World {
             catalog: Arc::clone(&catalog),
             spawner: Arc::new(Marked(random_ids())),
             clock: Arc::clone(&env.clock),
+            // Nobody waits for the check: it never ends here.
             on_changed: Arc::new(move || {
                 counted.fetch_add(1, Ordering::Relaxed);
-                Box::pin(std::future::ready(()))
+                Box::pin(std::future::pending())
             }),
         };
         let flow = Flow::new(id("antigravity"), Arc::new(agy), env);
@@ -255,8 +261,52 @@ async fn giving_up_ends_the_login() {
     assert_eq!(world.read("asked"), "", "it was not tried out");
 }
 
+/// The login is in the profile already when the attempt is given up.
+#[tokio::test]
+async fn a_login_that_is_not_tried_out_is_looked_at_again() {
+    let mut world = World::new(json!({})).await;
+    world.catalog.signed_out();
+    write(&world.file("stuck"), "session/new");
+    world.start().await;
+    let waiting = world.phase(&["waiting"]).await;
+    world.enter(&waiting, CODE).await.unwrap();
+    while !world.read("asked").contains("session/new") {
+        tokio::task::yield_now().await;
+    }
+    let id = waiting["flowId"].as_str().unwrap();
+    world.flow.cancel("me", id).await.unwrap();
+    assert_eq!(world.catalog.known().signed_in, None);
+}
+
+#[tokio::test]
+async fn a_server_that_stops_does_not_wait_for_a_sign_out() {
+    let mut world = World::new(json!({})).await;
+    world.sign_in().await;
+    write(&world.file("stuck"), "logout");
+    let stop = Box::pin(std::future::ready(Ok(())));
+    let (left, ()) = tokio::join!(world.flow.logout(stop), async {
+        while !world.read("asked").contains("logout") {
+            tokio::task::yield_now().await;
+        }
+        world.flow.close().await;
+    });
+    let left = left.unwrap_err();
+    assert_eq!(left.detail, "Antigravity sign-out failed. Try again.");
+}
+
 #[tokio::test]
 async fn a_business_account_comes_back_through_the_browser() {
+    a_business_account("link", "").await;
+}
+
+/// It ignores the stand-in for a browser.
+#[tokio::test]
+async fn a_business_account_whose_link_is_printed() {
+    let before = "Open the following link to authenticate the ACP server: ";
+    a_business_account("printed", before).await;
+}
+
+async fn a_business_account(file: &str, before: &str) {
     let config = json!({"authMethod": "oauth-business", "gcpProject": "p", "gcpLocation": "l"});
     let mut world = World::new(config).await;
     let agent = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
@@ -264,7 +314,7 @@ async fn a_business_account_comes_back_through_the_browser() {
     let link = format!(
         "https://accounts.google.com/o/oauth2/v2/auth?response_type=code&redirect_uri=http%3A%2F%2F127.0.0.1%3A{port}%2F&state=s"
     );
-    write(&world.file("link"), &link);
+    write(&world.file(file), &format!("{before}{link}\n"));
     let visited = world.file("visited");
     let made = std::process::Command::new("mkfifo").arg(&visited).status();
     assert!(made.unwrap().success());
@@ -277,7 +327,11 @@ async fn a_business_account_comes_back_through_the_browser() {
             .write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
             .unwrap();
         write(&visited, "signed in");
-        String::from_utf8_lossy(&request[..read]).into_owned()
+        // The connection stays open: the length says that this is all.
+        (
+            String::from_utf8_lossy(&request[..read]).into_owned(),
+            browser,
+        )
     });
     world.start().await;
     let waiting = world.phase(&["waiting"]).await;
@@ -286,7 +340,7 @@ async fn a_business_account_comes_back_through_the_browser() {
     let id = waiting["flowId"].as_str().unwrap();
     let address = format!("http://127.0.0.1:{port}/?state=s&code={CODE}");
     world.flow.complete("me", id, address).await.unwrap();
-    let request = listening.join().unwrap();
+    let (request, _browser) = listening.join().unwrap();
     assert!(
         request.starts_with(&format!("GET /?state=s&code={CODE} HTTP/1.1\r\n")),
         "{request}"
@@ -322,6 +376,9 @@ async fn an_agent_that_cannot_run_says_why() {
         told.starts_with("Antigravity 1.4.0 only serves allowlisted editors"),
         "{told}"
     );
+    let stop = Box::pin(std::future::ready(Ok(())));
+    let left = world.flow.logout(stop).await.unwrap();
+    assert_eq!(left["message"], "Signed out of Google.");
     std::fs::remove_file(world.file("agy")).unwrap();
     world.start().await;
     let over = world.over().await;

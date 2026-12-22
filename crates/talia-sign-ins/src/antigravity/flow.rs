@@ -27,6 +27,7 @@ use crate::flow::{
 };
 
 const LOGOUT_TIMEOUT: Duration = Duration::from_secs(90);
+const LOGOUT_FAILED: &str = "Antigravity sign-out failed. Try again.";
 const FORWARD_TIMEOUT: Duration = Duration::from_secs(10);
 /// The agent unpacks itself at each start.
 const STARTUP_HINT: Duration = Duration::from_secs(90);
@@ -81,7 +82,8 @@ pub trait Driver: Send + Sync {
     /// Ends soon after the attempt is [`Attempt::stopped`].
     async fn sign_in(&self, attempt: &Attempt) -> Result<(), Failure>;
 
-    async fn sign_out(&self) -> Result<(), Failure>;
+    /// Ends soon after `given_up`.
+    async fn sign_out(&self, given_up: &CancellationToken) -> Result<(), Failure>;
 
     /// Brings the agent the address that Google sent the browser to. Whether it
     /// took it.
@@ -394,9 +396,25 @@ struct Inner {
     /// All that may still change the credentials. Whoever does takes a token
     /// before it looks whether the flow is closed, so [`Flow::close`] misses none.
     changes: TaskTracker,
+    /// Ends when the instance is gone.
+    closed: CancellationToken,
 }
 
 impl Inner {
+    async fn sign_out(&self) -> Result<(), Failure> {
+        let given_up = CancellationToken::new();
+        let work = self.driver.sign_out(&given_up);
+        tokio::pin!(work);
+        let words = tokio::select! {
+            done = &mut work => return done,
+            () = self.env.clock.sleep(LOGOUT_TIMEOUT) => "Antigravity sign-out timed out.",
+            () = self.closed.cancelled() => LOGOUT_FAILED,
+        };
+        given_up.cancel();
+        let _ = work.await;
+        Err(refused("logout", words).into())
+    }
+
     /// Runs an attempt to its end and says how it went, unless it was given up.
     async fn run(&self, attempt: &Attempt, stop: StopSessions) {
         let work = async {
@@ -488,6 +506,7 @@ impl Flow {
                 driver,
                 shared: Arc::new(Mutex::new(shared)),
                 changes: TaskTracker::new(),
+                closed: CancellationToken::new(),
             }),
         }
     }
@@ -734,7 +753,6 @@ impl Controls for Flow {
     }
 
     async fn logout(&self, stop: StopSessions) -> Result<Value, Refused> {
-        const FAILED: &str = "Antigravity sign-out failed. Try again.";
         let _change = self.inner.changes.token();
         let active = {
             let mut shared = self.shared();
@@ -757,9 +775,7 @@ impl Controls for Flow {
                 active.attempt.ended.cancelled().await;
             }
             stopped?;
-            let clock = &*self.inner.env.clock;
-            let done = timeout(clock, LOGOUT_TIMEOUT, self.inner.driver.sign_out()).await;
-            done.unwrap_or_else(|| Err(refused("logout", "Antigravity sign-out timed out.").into()))
+            self.inner.sign_out().await
         };
         // A panic must not leave the instance changing for ever.
         let result = AssertUnwindSafe(work).catch_unwind().await;
@@ -775,7 +791,7 @@ impl Controls for Flow {
                 if done {
                     "Signed out of Google."
                 } else {
-                    FAILED
+                    LOGOUT_FAILED
                 }
                 .to_owned(),
             ),
@@ -785,7 +801,7 @@ impl Controls for Flow {
         match result {
             Ok(Ok(())) => Ok(shared.answer(&shared.state)),
             Ok(Err(Failure::Refused(error))) => Err(error),
-            _ => Err(refused("logout", FAILED)),
+            _ => Err(refused("logout", LOGOUT_FAILED)),
         }
     }
 
@@ -802,6 +818,7 @@ impl Controls for Flow {
         if let Some(active) = active {
             active.attempt.stopped.cancel();
         }
+        self.inner.closed.cancel();
         let changes = self.inner.changes.clone();
         changes.close();
         Box::pin(async move { changes.wait().await })

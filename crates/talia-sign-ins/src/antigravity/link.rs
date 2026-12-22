@@ -5,10 +5,12 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use talia_prims::js;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use url::Url;
 
 const MAX_URL: usize = 16_384;
+/// Of what the agent answers to the address the browser ended on.
+const MAX_ANSWER: u64 = 1024 * 1024;
 /// Where `agy acp --login` sends Google. The page there shows a code to paste.
 const CODE_PAGE: &str = "https://antigravity.google/oauth-callback";
 
@@ -167,14 +169,38 @@ pub async fn forward(callback: &Url) -> bool {
             query.unwrap_or_default()
         );
         agent.write_all(request.as_bytes()).await?;
-        let mut head = [0; 12];
-        agent.read_exact(&mut head).await?;
-        // To its end, so that the agent is not cut off while it answers.
-        tokio::io::copy(&mut agent, &mut tokio::io::sink()).await?;
-        Ok::<_, std::io::Error>(head)
+        let mut agent = BufReader::new(agent.take(MAX_ANSWER));
+        let mut status = Vec::new();
+        agent.read_until(b'\n', &mut status).await?;
+        // To its end, so that the agent is not cut off while it answers. It has
+        // the answer by now, however the connection ends.
+        let _ = read_rest(&mut agent).await;
+        Ok::<_, std::io::Error>(status)
     };
-    // "HTTP/1.1 200"
-    answer
-        .await
-        .is_ok_and(|head| head.starts_with(b"HTTP/1.") && head[8] == b' ' && head[9] == b'2')
+    // "HTTP/1.1 200 OK"
+    answer.await.is_ok_and(|status| {
+        status.starts_with(b"HTTP/1.") && status.get(8..10).is_some_and(|code| code == b" 2")
+    })
+}
+
+/// Reads the headers and as much more as they announce.
+async fn read_rest(answer: &mut (impl AsyncBufRead + Unpin)) -> std::io::Result<()> {
+    let mut length = None;
+    loop {
+        let mut line = Vec::new();
+        let read = answer.read_until(b'\n', &mut line).await?;
+        let line = String::from_utf8_lossy(&line);
+        let Some((name, value)) = line.split_once(':') else {
+            if read > 0 && line.trim().is_empty() {
+                break;
+            }
+            return Ok(());
+        };
+        if name.eq_ignore_ascii_case("content-length") {
+            length = value.trim().parse::<u64>().ok();
+        }
+    }
+    let mut body = answer.take(length.unwrap_or(MAX_ANSWER));
+    tokio::io::copy(&mut body, &mut tokio::io::sink()).await?;
+    Ok(())
 }

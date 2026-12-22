@@ -150,17 +150,23 @@ impl Status {
                 due
             };
             if due {
-                match clock::timeout(&*self.clock, PROBE, self.look()).await {
-                    Some(Err(error)) if needs_sign_in(&error) => {
+                let look = clock::timeout(&*self.clock, PROBE, self.look());
+                match self.catalog.look(look).await {
+                    // The check after the sign-in or the sign-out may look.
+                    None => {
+                        let mut found = self.found.lock().unwrap_or_else(PoisonError::into_inner);
+                        found.probed_at = None;
+                    }
+                    Some(Some(Err(error))) if needs_sign_in(&error) => {
                         if self.catalog.known().signed_in.is_none() {
                             self.catalog.signed_out();
                         }
                     }
-                    Some(Err(error)) => {
+                    Some(Some(Err(error))) => {
                         tracing::warn!(%error, "Antigravity did not open a session")
                     }
-                    None => tracing::warn!("Antigravity did not open a session in time"),
-                    Some(Ok(())) => {}
+                    Some(None) => tracing::warn!("Antigravity did not open a session in time"),
+                    Some(Some(Ok(()))) => {}
                 }
             }
         }

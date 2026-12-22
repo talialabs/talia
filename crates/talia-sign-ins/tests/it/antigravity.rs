@@ -12,6 +12,7 @@ use talia_prims::ManualClock;
 use talia_sign_ins::antigravity::{Attempt, Authorization, Driver, Failure, Flow, Redirect};
 use talia_sign_ins::flow::{Controls, Given, StopSessions, refused};
 use tokio::sync::{mpsc, oneshot};
+use tokio_util::sync::CancellationToken;
 use url::Url;
 
 const CODE_LINK: &str = "https://accounts.google.com/o/oauth2/auth?response_type=code&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&state=test-state";
@@ -135,15 +136,22 @@ impl Driver for Scripted {
         }
     }
 
-    async fn sign_out(&self) -> Result<(), Failure> {
-        self.wait("initialize").await?;
-        if self.options["logout"] == "never" {
-            let detail = "This Antigravity version does not support sign-out. Update the provider.";
-            return Err(refused("logout", detail).into());
+    async fn sign_out(&self, given_up: &CancellationToken) -> Result<(), Failure> {
+        let work = async {
+            self.wait("initialize").await?;
+            if self.options["logout"] == "never" {
+                let detail =
+                    "This Antigravity version does not support sign-out. Update the provider.";
+                return Err(refused("logout", detail).into());
+            }
+            self.wait("logout").await?;
+            self.did("forget");
+            Ok(())
+        };
+        tokio::select! {
+            result = work => result,
+            () = given_up.cancelled() => Err(refused("logout", "never shown").into()),
         }
-        self.wait("logout").await?;
-        self.did("forget");
-        Ok(())
     }
 
     async fn forward(&self, _callback: &Url) -> bool {
