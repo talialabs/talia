@@ -21,6 +21,7 @@ use crate::feature::Services;
 use crate::records;
 use crate::rpc::encode;
 use crate::scan::scan;
+use crate::tasks::project_folders;
 
 /// Whether `folder` is one of `roots` or inside one.
 fn is_within(folder: &str, roots: &[String]) -> bool {
@@ -69,6 +70,18 @@ impl Services {
         // That can take ten seconds and more, in which a project or thread may
         // have come to use it.
         self.refuse_bound_worktree(cwd, &target, &real).await
+    }
+
+    /// A task folder that something still uses: looked at before any of it
+    /// is removed.
+    pub(crate) async fn refuse_task_folder_in_use(
+        &self,
+        cwd: &str,
+        folder: &crate::tasks::Folder,
+    ) -> Result<(), VcsError> {
+        let real = real_folder(&folder.root).await;
+        self.refuse_shared_worktree(&folder.root, &real).await?;
+        self.refuse_bound_worktree(cwd, &folder.root, &real).await
     }
 
     /// Of the server that the data was imported from, or of T3 Code.
@@ -188,9 +201,8 @@ impl Services {
         }))
     }
 
-    /// The project's tracked folders with what is there now. Repositories
-    /// inside the project folder that the project does not list are not looked
-    /// for.
+    /// The repositories found inside the project folder now, then the folders
+    /// someone added, with what is there.
     pub(crate) async fn list_folders(
         &self,
         input: WorkspaceListFoldersInput,
@@ -208,6 +220,14 @@ impl Services {
             .await
             .map_err(|_| refused("Failed to read project.".to_owned()))?
             .ok_or_else(|| refused(format!("Project {id} was not found.")))?;
+        let project = records::project(&self.store, id)
+            .await
+            .map_err(|_| refused("Failed to read project.".to_owned()))?;
+        let tracked = match project {
+            Some(project) => project_folders(&project.workspace_root, tracked).await,
+            // A deleted project keeps what was added to it.
+            None => tracked,
+        };
         let mut folders = Vec::new();
         for folder in tracked {
             folders.push(self.classified(folder).await);

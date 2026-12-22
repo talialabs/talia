@@ -38,6 +38,22 @@ pub(crate) struct ProjectFile {
     pub submodules: Option<SubmoduleMode>,
     pub sparse_patterns_path: Option<String>,
     pub icon_path: Option<String>,
+    pub repositories: ProjectRepositories,
+}
+
+/// What `t3.json` says about a project of several repositories.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProjectRepositories {
+    /// Repositories inside the project folder to leave out, relative to it.
+    pub ignored: Vec<String>,
+    /// `worktreeLayout.create` and `.remove`.
+    pub create: Option<String>,
+    pub remove: Option<String>,
+}
+
+/// `None` when the file is not valid.
+pub fn project_repositories(contents: &str) -> Option<ProjectRepositories> {
+    Some(parse_project_file(contents)?.repositories)
 }
 
 /// The `worktreeSubmodules` of a `t3.json`, when the whole file is valid.
@@ -156,7 +172,21 @@ pub(crate) fn parse_project_file(contents: &str) -> Option<ProjectFile> {
     if !valid {
         return None;
     }
+    let command = |name: &str| {
+        let layout = file.get("worktreeLayout")?;
+        text(layout.get(name)?, Some(COMMAND_MAX_LENGTH)).map(str::to_owned)
+    };
+    let ignored = file.get("ignoreRepositories").and_then(Value::as_array);
     Some(ProjectFile {
+        repositories: ProjectRepositories {
+            ignored: ignored
+                .into_iter()
+                .flatten()
+                .filter_map(|entry| entry.as_str().map(str::to_owned))
+                .collect(),
+            create: command("create"),
+            remove: command("remove"),
+        },
         icon_path: file
             .get("iconPath")
             .and_then(|v| text(v, Some(PATH_MAX_LENGTH)))

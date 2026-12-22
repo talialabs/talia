@@ -17,7 +17,6 @@ proposed-plan-title-once-after-comment	an agent's session (mcp-client) is refuse
 read-unencoded-delegated-thread	an agent's session (mcp-client) is refused: t3 thread and /mcp
 stopped-question-keeps-preparing-image	an agent's session (mcp-client) is refused: t3 thread and /mcp
 stopped-worktree-turn-sends-in-checkout	an agent's session (mcp-client) is refused: t3 thread and /mcp
-task-folder-adds-repository-with-trailing-space	an agent's session (mcp-client) is refused: t3 thread and /mcp
 workflow-run-title-keeps-whole-characters	an agent's session (mcp-client) is refused: t3 thread and /mcp
 workflow-step-time-follows-app-language	an agent's session (mcp-client) is refused: t3 thread and /mcp
 workflow-summary-keeps-nested-link-label	an agent's session (mcp-client) is refused: t3 thread and /mcp

@@ -103,6 +103,15 @@ fn upstream_of(line: &str, spec: &str) -> Option<String> {
 
 impl GitDriver {
     /// The default branch `remote` had when last fetched.
+    /// The branch the remote's `HEAD` points at (`resolveDefaultBranchName`).
+    pub async fn resolve_default_branch_name(
+        &self,
+        cwd: &Path,
+        remote: &str,
+    ) -> Result<Option<String>> {
+        self.default_branch_of(cwd, remote, None).await
+    }
+
     pub(crate) async fn default_branch_of(
         &self,
         cwd: &Path,
