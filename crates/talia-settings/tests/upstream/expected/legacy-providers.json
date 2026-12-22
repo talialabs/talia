@@ -188,6 +188,59 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn",
+   "providerInstances": {
+    "cursor": {
+     "driver": "cursor",
+     "config": {}
+    },
+    "claudeAgent": {
+     "driver": "claudeAgent",
+     "config": {
+      "binaryPath": "/usr/bin/claude",
+      "customModels": [
+       "x"
+      ]
+     }
+    },
+    "grok": {
+     "driver": "grok",
+     "config": {
+      "binaryPath": "/usr/bin/grok"
+     }
+    }
+   }
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn",
+    "providerInstances": {
+     "cursor": {
+      "driver": "cursor",
+      "config": {}
+     },
+     "claudeAgent": {
+      "driver": "claudeAgent",
+      "config": {
+       "binaryPath": "/usr/bin/claude",
+       "customModels": [
+        "x"
+       ]
+      }
+     },
+     "grok": {
+      "driver": "grok",
+      "config": {
+       "binaryPath": "/usr/bin/grok"
+      }
+     }
+    }
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,

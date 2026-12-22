@@ -168,6 +168,19 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn",
+   "providerHealthRefreshInterval": 60000
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn",
+    "providerHealthRefreshInterval": 60000
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,
@@ -678,6 +691,35 @@
      "codexMcpToolApprovals": [],
      "disabledSkills": []
     },
+    "sparse": {
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "custom",
+      "baseProfile": "balanced",
+      "overrides": {
+       "providerHealthRefreshInterval": 60000
+      }
+     },
+     "providerHealthRefreshInterval": 60000
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "custom",
+       "baseProfile": "balanced",
+       "overrides": {
+        "providerHealthRefreshInterval": 60000
+       }
+      },
+      "providerHealthRefreshInterval": 60000
+     }
+    },
     "clients": {
      "old": {
       "favorites": null,
@@ -1016,7 +1058,19 @@
     }
    },
    "file": "{\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"backgroundActivity\": {\n    \"schemaVersion\": 1,\n    \"profile\": \"custom\",\n    \"baseProfile\": \"balanced\",\n    \"overrides\": {\n      \"providerHealthRefreshInterval\": 60000\n    }\n  },\n  \"providerHealthRefreshInterval\": 60000\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "custom",
+      "baseProfile": "balanced",
+      "overrides": {
+       "providerHealthRefreshInterval": 60000
+      }
+     }
+    }
+   }
   }
  ],
  "refusal": null

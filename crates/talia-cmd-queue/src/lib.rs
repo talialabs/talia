@@ -9,10 +9,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
-use talia_app::{Feature, Need, Registry, Want};
+use talia_app::{Feature, Need, Phase, Registry, Want};
 use talia_kernel::{
-    Decide, DelegationHooks, DispatchError, Dispatcher, Env, EventSink, OrchestrationRegistry,
-    Outbox, PolicyResolver, QueueControl, Reads, Sessions, SettingsReader, StartNext, ThreadGuard,
+    DelegationHooks, DispatchError, Dispatcher, Env, EventSink, OrchestrationRegistry, Outbox,
+    PolicyResolver, QueueControl, Reads, Sessions, SettingsReader, StartNext, ThreadGuard,
 };
 use talia_model::*;
 use talia_provider::AdapterCatalog;
@@ -25,6 +25,7 @@ mod ended;
 mod fail;
 mod start;
 mod switch;
+mod unread;
 
 /// What the queue asks other crates for.
 #[derive(Clone)]
@@ -113,14 +114,8 @@ impl Queue {
 
 #[async_trait]
 impl QueueControl for Queue {
-    /// Nothing steers a running turn yet, so no message is left unread.
-    async fn requeue_unread_steers(
-        &self,
-        _cx: &mut Decide<'_>,
-        _command: &Command,
-        _run_id: &RunId,
-    ) -> Result<(), DispatchError> {
-        Ok(())
+    async fn requeue_all_unread_steers(&self, lock: &ThreadGuard) -> Result<(), DispatchError> {
+        self.requeue_unread(lock, None).await
     }
 
     async fn start_next(&self, lock: &ThreadGuard) -> Result<bool, DispatchError> {
@@ -171,6 +166,16 @@ impl Feature for CmdQueue {
             let waits = waits.clone();
             async move {
                 waits.stop().await;
+                Ok(())
+            }
+        });
+        // Before the effect workers start: the follow-ups must be queued when a
+        // repaired thread's next run is chosen.
+        let recovered = queue.clone();
+        app.on_start(Phase::RecoverDelegatedTasks, move |_stop| {
+            let recovered = recovered.clone();
+            async move {
+                recovered.recover_unread().await;
                 Ok(())
             }
         });

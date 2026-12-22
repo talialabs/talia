@@ -60,6 +60,6 @@ pub use rpc::{
     SinkClosed, Streaming, Unary,
 };
 pub use server::{
-    ConfigPart, ConfigParts, Environment, EnvironmentCapabilities, FixedConfig, ServerOptions,
-    WelcomeTargets,
+    ConfigCompactor, ConfigPart, ConfigParts, Environment, EnvironmentCapabilities, FixedConfig,
+    ServerOptions, WelcomeTargets,
 };

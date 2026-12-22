@@ -91,6 +91,19 @@ const stopped = [
   wait,
 ];
 
+/** Claude says which messages it read; here it never does. */
+const reports = agents({ reportsSteerAcceptance: true });
+const steer = (n, over) => [send(n, { deliveryIntent: "auto", ...over }), work, wait];
+/** The first run is active, `sent` happens meanwhile, and the turn ends. */
+const unread = (name, sent, over = {}) => ({
+  name,
+  providers: reports,
+  prepare: [...thread, ...running(1), ...sent, says("turnCompleted"), wait],
+  watch: [work],
+  tables: ["orchestration_v2_effect_outbox"],
+  ...over,
+});
+
 export default [
   completes("completed", [queue(2)]),
   completes("completed-two", [queue(2), queue(3, { attachments: [image] })]),
@@ -202,4 +215,57 @@ export default [
     watch: [work],
     tables: ["orchestration_v2_effect_outbox"],
   },
+  unread("unread", steer(2)),
+  unread("unread-in-order", [...steer(2), queue(3), ...steer(4), queue(5)]),
+  unread("unread-other-model", steer(2, { modelSelection: sonnet })),
+  unread("unread-files", steer(2, { attachments: [image], text: "Look" })),
+  unread("unread-from-agent", steer(2, agent)),
+  unread("unread-promoted", [
+    queue(2),
+    queue(3),
+    other("queued-message.promote-to-steer", { queuedRunId: run(3), targetRunId: run(1) }),
+    work,
+    wait,
+  ]),
+  unread("unread-thread-moved-on", [
+    ...steer(2),
+    other("thread.model-selection.set", { modelSelection: sonnet }),
+  ]),
+  // An older server refused the first id for good.
+  unread("unread-refused-before", [
+    ...steer(2),
+    {
+      sql: `INSERT INTO orchestration_command_receipts
+        (command_id, aggregate_kind, aggregate_id, accepted_at, result_sequence, status, error, command_type)
+        VALUES ('command:unread-steer:${run(1)}:message:2', 'thread', '${threadId}',
+          '1970-01-01T00:00:01.000Z', 0, 'rejected', 'No.', 'message.dispatch')`,
+    },
+  ], { tables: ["orchestration_v2_effect_outbox", "orchestration_command_receipts"] }),
+  unread("unread-failed", [...steer(2), queue(3)], {
+    prepare: [...thread, ...running(1), ...steer(2), queue(3), wait],
+    watch: [failed()],
+  }),
+  // Stop reached the run, so nobody knows whether the agent read it.
+  unread("unread-stopped", [], {
+    prepare: [
+      ...thread,
+      ...running(1),
+      ...steer(2),
+      queue(3),
+      other("run.interrupt", { runId: run(1), holdQueue: true }),
+      wait,
+    ],
+    watch: [says("turnInterrupted")],
+  }),
+  unread("unread-stopped-goes-on", [], {
+    prepare: [
+      ...thread,
+      ...running(1),
+      ...steer(2),
+      queue(3),
+      other("run.interrupt", { runId: run(1) }),
+      wait,
+    ],
+    watch: [says("turnInterrupted")],
+  }),
 ];

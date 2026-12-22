@@ -183,6 +183,45 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn",
+   "sourceControlHosts": {
+    "bitbucket": {
+     "email": "someone@example.com",
+     "accessToken": "••••••",
+     "apiToken": ""
+    },
+    "github": {
+     "tokens": {
+      "github.example.com": "••••••",
+      "plain.example.com": "••••••"
+     },
+     "signIns": {}
+    }
+   }
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn",
+    "sourceControlHosts": {
+     "bitbucket": {
+      "email": "someone@example.com",
+      "accessToken": "••••••",
+      "apiToken": ""
+     },
+     "github": {
+      "tokens": {
+       "github.example.com": "••••••",
+       "plain.example.com": "••••••"
+      },
+      "signIns": {}
+     }
+    }
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,

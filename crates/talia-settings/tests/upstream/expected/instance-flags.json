@@ -222,6 +222,127 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn",
+   "providerInstances": {
+    "a": {
+     "driver": "claudeAgent",
+     "enabled": false,
+     "config": {
+      "binaryPath": "/a"
+     }
+    },
+    "b": {
+     "driver": "claudeAgent",
+     "enabled": false,
+     "config": {}
+    },
+    "c": {
+     "driver": "claudeAgent",
+     "enabled": false,
+     "config": {}
+    },
+    "d": {
+     "driver": "claudeAgent",
+     "enabled": true,
+     "config": {}
+    },
+    "e": {
+     "driver": "codex",
+     "config": {
+      "enabled": "no"
+     }
+    },
+    "f": {
+     "driver": "codex",
+     "config": {
+      "binaryPath": "/opt/codex"
+     }
+    },
+    "g": {
+     "driver": "codex",
+     "config": {
+      "binaryPath": "/kept"
+     }
+    },
+    "h": {
+     "driver": "codex",
+     "config": {
+      "binaryPath": "/opt/codex"
+     }
+    },
+    "i": {
+     "driver": "codex",
+     "config": []
+    },
+    "j": {
+     "driver": "codex"
+    }
+   }
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn",
+    "providerInstances": {
+     "a": {
+      "driver": "claudeAgent",
+      "enabled": false,
+      "config": {
+       "binaryPath": "/a"
+      }
+     },
+     "b": {
+      "driver": "claudeAgent",
+      "enabled": false,
+      "config": {}
+     },
+     "c": {
+      "driver": "claudeAgent",
+      "enabled": false,
+      "config": {}
+     },
+     "d": {
+      "driver": "claudeAgent",
+      "enabled": true,
+      "config": {}
+     },
+     "e": {
+      "driver": "codex",
+      "config": {
+       "enabled": "no"
+      }
+     },
+     "f": {
+      "driver": "codex",
+      "config": {
+       "binaryPath": "/opt/codex"
+      }
+     },
+     "g": {
+      "driver": "codex",
+      "config": {
+       "binaryPath": "/kept"
+      }
+     },
+     "h": {
+      "driver": "codex",
+      "config": {
+       "binaryPath": "/opt/codex"
+      }
+     },
+     "i": {
+      "driver": "codex",
+      "config": []
+     },
+     "j": {
+      "driver": "codex"
+     }
+    }
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,

@@ -174,5 +174,6 @@
 {"read":"hasUnsettledCapture","threadId":"thread:none","expect":false},
 {"read":"messageCount","threadId":"thread:none","expect":0},
 {"read":"liveNestedThreads","threadId":"thread:none","expect":[]},
-{"read":"recoveryRecords","threadId":"thread:none","expect":{"error":"notFound"}}
+{"read":"recoveryRecords","threadId":"thread:none","expect":{"error":"notFound"}},
+{"read":"folderUsers","threadId":"thread:none","expect":[{"id":"thread:fixture:thread_rollback:project:project%3Afixture%3Athread_rollback%3Af2604e9d-55b7-45de-a716-838867faae7e:0f2eb5a3-17c3-45d8-831a-e78b17f6c3d7","projectId":"project:fixture:thread_rollback:f2604e9d-55b7-45de-a716-838867faae7e","worktreePath":null,"parentThreadId":null,"isSubagent":false,"folders":["<workspace>","<workspace>"]}]}
 ]}

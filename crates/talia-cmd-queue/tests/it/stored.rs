@@ -5,7 +5,9 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use talia_kernel::{ReadError, Reads, RecordFilter, SettledSubagents};
+use talia_kernel::{
+    EffectRequest, EffectStatus, ReadError, Reads, RecordFilter, SettledSubagents, StoredEffect,
+};
 use talia_model::*;
 
 /// Answers a read with what upstream's store answered to the same read, in
@@ -14,8 +16,12 @@ pub struct Stored {
     threads: Mutex<Value>,
     pub effects: Mutex<Vec<Value>>,
     recorded: Mutex<Vec<Value>>,
+    /// The commands handled before.
+    pub receipts: Vec<Value>,
     /// Reads that upstream did not make in this case.
     pub own: Mutex<Vec<Value>>,
+    /// The threads the server finds unread messages in when it starts.
+    pub unread: Mutex<Vec<ThreadId>>,
 }
 
 const LISTS: [(RecordField, &str, &str); 13] = [
@@ -58,7 +64,7 @@ const LISTS: [(RecordField, &str, &str); 13] = [
     ),
 ];
 
-fn parse<T: DeserializeOwned>(value: &Value) -> T {
+pub fn parse<T: DeserializeOwned>(value: &Value) -> T {
     serde_json::from_value(value.clone()).unwrap_or_else(|error| panic!("{error}: {value:#}"))
 }
 
@@ -66,10 +72,10 @@ fn parse<T: DeserializeOwned>(value: &Value) -> T {
 fn filter_json(filter: &RecordFilter) -> Value {
     let mut out = json!({});
     let mut used = RecordFilter::default();
-    macro_rules! list {
+    macro_rules! present {
         ($($field:ident => $name:literal),* $(,)?) => {$(
-            if let Some(list) = &filter.$field {
-                out[$name] = json!(list);
+            if let Some(value) = &filter.$field {
+                out[$name] = json!(value);
                 used.$field = filter.$field.clone();
             }
         )*};
@@ -82,25 +88,36 @@ fn filter_json(filter: &RecordFilter) -> Value {
             }
         )*};
     }
-    list!(
-        run_statuses => "runStatuses", message_roles => "messageRoles",
-        message_ids => "messageIds", turn_item_types => "turnItemTypes",
-        turn_item_statuses => "turnItemStatuses", turn_item_run_ids => "turnItemRunIds",
-        context_transfer_statuses => "contextTransferStatuses",
+    present!(
+        turn_item_types => "turnItemTypes", turn_item_statuses => "turnItemStatuses",
+        turn_item_run_id => "turnItemRunId", turn_item_run_ids => "turnItemRunIds",
+        turn_item_request_ids => "turnItemRequestIds",
+        message_roles => "messageRoles", message_ids => "messageIds",
+        message_run_ids => "messageRunIds", node_ids => "nodeIds", node_run_id => "nodeRunId",
+        stop_run_ids => "stopRunIds", run_statuses => "runStatuses",
+        runtime_request_statuses => "runtimeRequestStatuses",
+        provider_thread_ids => "providerThreadIds", provider_turn_ids => "providerTurnIds",
+        provider_turn_attempt_ids => "providerTurnAttemptIds",
+        provider_turn_thread_ids => "providerTurnThreadIds", attempt_ids => "attemptIds",
+        subagent_ids => "subagentIds", context_transfer_statuses => "contextTransferStatuses",
     );
     flag!(
         omit_settled_leaf_nodes => "omitSettledLeafNodes",
         omit_settled_subagent_records => "omitSettledSubagentRecords",
+        latest_provider_turn_only => "latestProviderTurnOnly",
     );
     if filter.omit_settled_subagents == SettledSubagents::Omit {
         out["omitSettledSubagents"] = json!(true);
         used.omit_settled_subagents = SettledSubagents::Omit;
     }
     if let Some(recent) = &filter.recent_command_runs {
-        assert!(recent.omit_older_completed_runs && !recent.for_dispatch);
-        assert_eq!(recent.keep_message_id, None);
-        out["recentCommandRuns"] =
-            json!({ "omitOlderCompletedRuns": true, "keepRunIds": recent.keep_run_ids });
+        out["recentCommandRuns"] = json!({
+            "keepRunIds": recent.keep_run_ids,
+            "omitOlderCompletedRuns": if recent.for_dispatch { json!("dispatch") } else { json!(true) },
+        });
+        if let Some(message) = &recent.keep_message_id {
+            out["recentCommandRuns"]["keepMessageId"] = json!(message);
+        }
         used.recent_command_runs = filter.recent_command_runs.clone();
     }
     assert_eq!(&used, filter, "a filter these tests do not know");
@@ -114,14 +131,31 @@ fn keeps(filter: &Value, list: &str, row: &Value) -> bool {
         Some(allowed) => allowed.as_array().unwrap().contains(&row[column]),
         None => true,
     };
+    let is = |name: &str, column: &str| filter.get(name).is_none_or(|id| *id == row[column]);
     match list {
-        "runs" => one_of("runStatuses", "status"),
-        "messages" => one_of("messageRoles", "role") && one_of("messageIds", "id"),
         "turnItems" => {
             one_of("turnItemTypes", "type")
                 && one_of("turnItemStatuses", "status")
                 && one_of("turnItemRunIds", "runId")
+                && one_of("turnItemRequestIds", "requestId")
+                && is("turnItemRunId", "runId")
         }
+        "messages" => {
+            one_of("messageRoles", "role")
+                && one_of("messageIds", "id")
+                && one_of("messageRunIds", "runId")
+        }
+        "nodes" => one_of("nodeIds", "id") && is("nodeRunId", "runId"),
+        "runs" => one_of("runStatuses", "status"),
+        "attempts" => one_of("attemptIds", "id"),
+        "runtimeRequests" => one_of("runtimeRequestStatuses", "status"),
+        "providerThreads" => one_of("providerThreadIds", "id"),
+        "providerTurns" => {
+            one_of("providerTurnIds", "id")
+                && one_of("providerTurnAttemptIds", "runAttemptId")
+                && one_of("providerTurnThreadIds", "providerThreadId")
+        }
+        "subagents" => one_of("subagentIds", "id"),
         "contextTransfers" => one_of("contextTransferStatuses", "status"),
         _ => true,
     }
@@ -129,12 +163,17 @@ fn keeps(filter: &Value, list: &str, row: &Value) -> bool {
 
 impl Stored {
     pub fn new(answer: &Value) -> Self {
-        let effects = &answer["before"]["tables"]["orchestration_v2_effect_outbox"];
+        let table = |name: &str| {
+            let rows = answer["before"]["tables"][name].as_array();
+            rows.cloned().unwrap_or_default()
+        };
         Self {
             threads: Mutex::new(answer["before"]["threads"].clone()),
-            effects: Mutex::new(effects.as_array().cloned().unwrap_or_default()),
+            effects: Mutex::new(table("orchestration_v2_effect_outbox")),
+            receipts: table("orchestration_command_receipts"),
             recorded: Mutex::new(answer["reads"].as_array().cloned().unwrap_or_default()),
             own: Mutex::default(),
+            unread: Mutex::default(),
         }
     }
 
@@ -159,6 +198,12 @@ impl Stored {
     /// The first record of a list that `change` accepts, changed by it.
     pub fn change(&self, thread_id: &str, change: impl FnOnce(&mut Value)) {
         change(&mut self.threads.lock().unwrap()[thread_id]);
+    }
+
+    fn rows(&self, thread_id: &ThreadId, list: &str) -> Vec<Value> {
+        let threads = self.threads.lock().unwrap();
+        let rows = threads[thread_id.as_str()][list].as_array();
+        rows.cloned().unwrap_or_default()
     }
 
     /// The next answer upstream's store gave to this read.
@@ -246,10 +291,12 @@ impl Reads for Stored {
 
     async fn turn_item(
         &self,
-        _thread_id: &ThreadId,
-        _item_id: &TurnItemId,
+        thread_id: &ThreadId,
+        item_id: &TurnItemId,
     ) -> Result<Option<TurnItem>, ReadError> {
-        panic!("this crate reads no single item")
+        let items = self.rows(thread_id, "turnItems");
+        let item = items.iter().find(|item| item["id"] == json!(item_id));
+        Ok(item.map(parse))
     }
 
     async fn next_turn_item_ordinal(&self, _thread_id: &ThreadId) -> Result<u64, ReadError> {
@@ -257,7 +304,68 @@ impl Reads for Stored {
         Ok(answered.map_or(1, |next| next.as_u64().unwrap()))
     }
 
+    async fn message_count(&self, thread_id: &ThreadId) -> Result<u64, ReadError> {
+        Ok(self.rows(thread_id, "messages").len() as u64)
+    }
+
     async fn effect_is_unsettled(&self, effect_id: &str) -> Result<bool, ReadError> {
         Ok(self.unsettled("effect_id", effect_id).is_some())
     }
+
+    async fn command_has_unsettled_effects(
+        &self,
+        command_id: &CommandId,
+    ) -> Result<bool, ReadError> {
+        Ok(self.unsettled("command_id", command_id.as_str()).is_some())
+    }
+
+    async fn first_steers(
+        &self,
+        thread_id: &ThreadId,
+        message_ids: &[MessageId],
+    ) -> Result<Vec<StoredEffect>, ReadError> {
+        let effects = self.effects.lock().unwrap();
+        let steers = effects.iter().filter(|row| {
+            row["effect_type"] == "provider-turn.steer" && row["thread_id"] == json!(thread_id)
+        });
+        let mut first: Vec<StoredEffect> = Vec::new();
+        for row in steers {
+            let request: Value =
+                serde_json::from_str(row["payload_json"].as_str().unwrap()).unwrap();
+            let asked = message_ids
+                .iter()
+                .any(|id| request["messageId"] == json!(id));
+            let request: EffectRequest = parse(&request);
+            if asked
+                && first
+                    .iter()
+                    .all(|earlier| message_of(earlier) != message_of_request(&request))
+            {
+                first.push(StoredEffect {
+                    id: parse(&row["effect_id"]),
+                    thread_id: thread_id.clone(),
+                    request,
+                    status: EffectStatus::Succeeded,
+                    attempts: 1,
+                    created_at: parse(&row["created_at"]),
+                });
+            }
+        }
+        Ok(first)
+    }
+
+    async fn threads_with_unread_steers(&self) -> Result<Vec<ThreadId>, ReadError> {
+        Ok(self.unread.lock().unwrap().clone())
+    }
+}
+
+fn message_of_request(request: &EffectRequest) -> &MessageId {
+    match request {
+        EffectRequest::TurnSteer { message_id, .. } => message_id,
+        other => panic!("{other:?}"),
+    }
+}
+
+fn message_of(effect: &StoredEffect) -> &MessageId {
+    message_of_request(&effect.request)
 }

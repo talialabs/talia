@@ -18,7 +18,7 @@ use tokio::sync::OwnedMutexGuard;
 
 use crate::decide::Decide;
 use crate::effect::EffectError;
-use crate::error::{Cause, DispatchError};
+use crate::error::{Cause, DispatchError, cause};
 use crate::lock::ThreadGuard;
 
 /// Applies events to records in memory by the same rules as the stored
@@ -36,6 +36,17 @@ pub trait Dispatcher: Send + Sync {
         command: Command,
         options: DispatchOptions,
     ) -> Result<Dispatched, DispatchError>;
+
+    /// The same for a caller that already holds the lock of the command's
+    /// thread. Only for a command that needs no other lock.
+    async fn dispatch_held(
+        &self,
+        _lock: &ThreadGuard,
+        command: Command,
+    ) -> Result<Dispatched, DispatchError> {
+        let why = "this dispatcher takes no command under a held lock";
+        Err(DispatchError::failed(&command, cause(why)))
+    }
 
     /// The lock every decision about a thread holds. For work that must not
     /// overlap a decision and is not a command itself.
@@ -198,6 +209,15 @@ pub trait ForgeEnvironment: Send + Sync {
     async fn for_checkout(&self, cwd: &str) -> BTreeMap<String, Secret>;
 }
 
+/// Threads as the thread list shows them (`readShellRows`). Always `wants`:
+/// whoever asks must take a thread it gets no answer for as one that may still
+/// work. `talia-shell`.
+#[async_trait]
+pub trait ThreadShells: Send + Sync {
+    /// In no particular order. Deleted threads are left out.
+    async fn thread_shells(&self, ids: &[ThreadId]) -> Result<Vec<ThreadShell>, Cause>;
+}
+
 /// The git status clients see of a folder
 /// (`VcsStatusBroadcaster.refreshLocalStatus`). Always `wants`: without it
 /// nothing is refreshed. `talia-vcs`.
@@ -212,16 +232,6 @@ pub trait VcsStatusRefresh: Send + Sync {
 /// The queue of a thread. `talia-cmd-queue`.
 #[async_trait]
 pub trait QueueControl: Send + Sync {
-    /// Puts messages the agent never read back into the queue, as part of a
-    /// decision that ends `run_id` (`requeueUnreadSteers`,
-    /// `Orchestrator.ts:4229-4393`).
-    async fn requeue_unread_steers(
-        &self,
-        cx: &mut Decide<'_>,
-        command: &Command,
-        run_id: &RunId,
-    ) -> Result<(), DispatchError>;
-
     /// Starts the next queued run if nothing holds the queue
     /// (`startNextQueuedRunOnce`, `Orchestrator.ts:2922-3933`). True when one
     /// started.
@@ -237,8 +247,9 @@ pub trait QueueControl: Send + Sync {
         self.start_next(lock).await
     }
 
-    /// Puts every unread message of the thread back into the queue, as a write
-    /// of its own (`requeueUnreadSteers` without run ids).
+    /// Puts the messages that the thread's ended turns took and never read back
+    /// into the queue, each with a command of its own (`requeueUnreadSteers`,
+    /// `Orchestrator.ts:4229-4392`).
     async fn requeue_all_unread_steers(&self, _lock: &ThreadGuard) -> Result<(), DispatchError> {
         Ok(())
     }
@@ -275,6 +286,13 @@ pub trait DelegationHooks: Send + Sync {
     /// A run of a child thread ended: complete the parent's task and wake it.
     /// The caller holds no thread lock; this takes the parent's.
     async fn child_run_ended(&self, child: &ThreadId, run: &Run) -> Result<(), DispatchError>;
+    /// Any run ended, seen before the queue moves on. When it was the wake of
+    /// delegated tasks, they are delivered or wait for the next one
+    /// (`finalizeDelegatedCompletionDelivery`, `Orchestrator.ts:18335`). The caller
+    /// holds no thread lock; this takes the run's.
+    async fn run_ended(&self, _run: &Run) -> Result<(), DispatchError> {
+        Ok(())
+    }
     /// Part of the decision that stops or archives `cx.lock()`'s thread.
     async fn parent_stopped(
         &self,
