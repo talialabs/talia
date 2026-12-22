@@ -21,9 +21,9 @@ env -i PATH="$PATH" sh -c 'echo $$ >hidden; exec sleep 60' &
 odd='a) S 1
 b) S 1'
 ln -s /bin/sh "$odd"
-env -i PATH="$PATH" "./$odd" -c 'echo $$ >odd; while :; do sleep 60; done' &
+env -i PATH="$PATH" "./$odd" -c 'echo $$ >odd; for _ in 1 2 3 4 5 6; do sleep 10; done' &
 echo $$ >codex
-while :; do sleep 60; done
+for _ in 1 2 3 4 5 6; do sleep 10; done
 "#;
 
 /// The part of the killed server. Without the variable this is no test.
@@ -42,7 +42,16 @@ async fn the_server() {
         marker: std::fs::read_to_string(folder.join("marker")).unwrap(),
     };
     let connection = spawn(&command).unwrap();
-    connection.control.wait().await;
+    let control = &connection.control;
+    let close = async {
+        while !folder.join("close").exists() {
+            tokio::task::yield_now().await;
+        }
+        control.close().await;
+    };
+    tokio::join!(control.wait(), async {
+        tokio::select! { _ = control.wait() => {}, () = close => {} }
+    });
     std::fs::write(folder.join("ended"), "").unwrap();
     std::future::pending::<()>().await;
 }
@@ -81,10 +90,18 @@ impl Server {
         read().trim().parse().unwrap()
     }
 
+    fn watcher(&self) -> Option<u32> {
+        let processes = std::fs::read_dir("/proc").unwrap().flatten();
+        let mut watchers = processes.filter(|entry| {
+            let line = std::fs::read(entry.path().join("cmdline")).unwrap_or_default();
+            contains(&line, b"talia-codex-watch") && contains(&line, self.marker.as_bytes())
+        });
+        // Its subshells have the same command line, and higher numbers mostly.
+        watchers.find_map(|entry| entry.file_name().to_str()?.parse().ok())
+    }
+
     fn is_watched(&self) -> bool {
-        with_file("cmdline", |line| {
-            contains(line, b"talia-codex-watch") && contains(line, self.marker.as_bytes())
-        })
+        self.watcher().is_some()
     }
 
     /// `kill -9`, and waits until nobody looks for its processes any more.
@@ -107,18 +124,10 @@ fn contains(text: &[u8], part: &[u8]) -> bool {
     text.windows(part.len()).any(|it| it == part)
 }
 
-/// Whether this file of any process is so.
-fn with_file(name: &str, is: impl Fn(&[u8]) -> bool) -> bool {
-    std::fs::read_dir("/proc")
-        .unwrap()
-        .flatten()
-        .any(|entry| std::fs::read(entry.path().join(name)).is_ok_and(|it| is(&it)))
-}
-
 fn until(what: &str, is: impl Fn() -> bool) {
     let asked = Instant::now();
     while !is() {
-        assert!(asked.elapsed() < Duration::from_secs(20), "no {what}");
+        assert!(asked.elapsed() < Duration::from_secs(40), "no {what}");
         std::thread::yield_now();
     }
 }
@@ -159,6 +168,73 @@ fn a_killed_server_leaves_no_codex_and_no_command() {
     let mut server = Server::start(HANGS);
     let all = ["codex", "away", "hidden", "odd"].map(|name| server.pid(name));
     assert!(all.into_iter().all(is_running));
+    server.crash();
+    assert_eq!(all.map(is_running), [false; 4]);
+}
+
+/// A git that gets SIGTERM removes `.git/index.lock`; one that is killed does not.
+#[test]
+fn a_command_can_take_its_lock_away() {
+    let git = "sh -c 'trap \"rm $0.lock; exit\" TERM; : >$0.lock; echo $$ >$0; \
+               for _ in 1 2 3 4 5 6; do sleep 10 & wait; done'";
+    let script = format!("setsid {git} away &\n{git} within &\n{HANGS}")
+        .replace(">away; exec", ">other; exec");
+    let mut server = Server::start(&script);
+    let all = ["codex", "away", "within", "other"].map(|name| server.pid(name));
+    let lock = |name: &str| server.folder.path().join(name).exists();
+    assert!(lock("away.lock") && lock("within.lock"));
+    server.crash();
+    let lock = |name: &str| server.folder.path().join(name).exists();
+    assert!(!lock("away.lock") && !lock("within.lock"));
+    assert_eq!(all.map(is_running), [false; 4]);
+}
+
+/// The watcher has seen the SIGTERM of `close` too.
+#[test]
+fn a_server_killed_while_it_closes_codex_leaves_nothing() {
+    let script = HANGS.replace("echo $$ >codex", "trap 'echo >asked' TERM\necho $$ >codex");
+    let mut server = Server::start(&script);
+    let all = ["codex", "away", "hidden", "odd"].map(|name| server.pid(name));
+    until("the watcher", || server.is_watched());
+    std::fs::write(server.folder.path().join("close"), "").unwrap();
+    let asked = server.folder.path().join("asked");
+    until("the SIGTERM", || asked.exists());
+    server.crash();
+    assert_eq!(all.map(is_running), [false; 4]);
+}
+
+/// What starts while the others are ended is ended too.
+#[test]
+fn a_command_that_keeps_starting_others_is_ended() {
+    let many =
+        "setsid sh -c 'echo $$ >many; for _ in $(seq 500); do sleep 20 & sleep 0.02; done' &\n";
+    let script = HANGS.replace("echo $$ >codex", &format!("{many}echo $$ >codex"));
+    let mut server = Server::start(&script);
+    server.pid("many");
+    server.pid("codex");
+    server.crash();
+    let mark = format!("{PROCESS_MARKER}={}", server.marker);
+    let left = std::fs::read_dir("/proc")
+        .unwrap()
+        .flatten()
+        .filter(|entry| {
+            let environ = std::fs::read(entry.path().join("environ"));
+            environ.is_ok_and(|it| contains(&it, mark.as_bytes()))
+        });
+    assert_eq!(left.count(), 0);
+}
+
+#[test]
+fn a_watcher_that_was_killed_is_started_again() {
+    let mut server = Server::start(HANGS);
+    let all = ["codex", "away", "hidden", "odd"].map(|name| server.pid(name));
+    until("the watcher", || server.is_watched());
+    let first = server.watcher().unwrap();
+    end(first);
+    until("another watcher", || {
+        server.watcher().is_some_and(|it| it != first)
+    });
+    assert_eq!(all.map(is_running), [true; 4]);
     server.crash();
     assert_eq!(all.map(is_running), [false; 4]);
 }

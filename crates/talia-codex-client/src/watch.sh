@@ -4,7 +4,7 @@
 # it stands in the environment of all it started.
 #
 # This shell is in that group itself, so the kernel gives its number to nobody else
-# while the shell runs. A process outside of the group is only killed for the mark.
+# while the shell runs. A process outside of the group is only ended for the mark.
 trap '' HUP INT TERM
 read -r _ && exit 0
 PATH=/usr/bin:/bin${PATH:+:$PATH}
@@ -22,25 +22,45 @@ look() {
   [ "$state" != Z ] && [ "$state" != X ]
 }
 
-look $$ && [ "$in_group" = "$group" ] || exit 1
-pass=0
-while [ $pass -lt 200 ]; do
-  pass=$((pass + 1)) found=
+# Sends the signal to all there are, and sets `found` if there were any. Signal 0 only
+# asks, so the first one is enough.
+all() {
+  found=
   for file in $(grep -lE "\) [A-Za-z] [0-9]+ $group [-0-9 ]+\$" /proc/[0-9]*/stat 2>/dev/null); do
     pid=${file#/proc/} pid=${pid%/stat}
     # The grep before was in the group too, and is gone.
     if [ "$pid" != $$ ] && look "$pid" && [ "$in_group" = "$group" ]; then
       found=1
-      kill -KILL "$pid" 2>/dev/null
+      [ "$1" != 0 ] || return 0
+      kill "-$1" "$pid" 2>/dev/null
     fi
   done
   for file in $(grep -lF -- "$mark" /proc/[0-9]*/environ 2>/dev/null); do
     pid=${file#/proc/} pid=${pid%/environ}
     if tr '\0' '\n' 2>/dev/null <"$file" | grep -qxF -- "$mark" && look "$pid"; then
       found=1
-      kill -KILL "$pid" 2>/dev/null
+      [ "$1" != 0 ] || return 0
+      kill "-$1" "$pid" 2>/dev/null
     fi
   done
-  [ -n "$found" ] || exit 0
+}
+
+look $$ && [ "$in_group" = "$group" ] || exit 1
+# A git that is only killed leaves its lock, and the agent that goes on cannot commit.
+# At most two seconds; the passes are counted for a clock that is set back.
+end=$(($(date +%s) + 2))
+all TERM
+pass=0
+while [ -n "$found" ] && [ $pass -lt 40 ] && [ "$(date +%s)" -lt $end ]; do
+  pass=$((pass + 1))
+  sleep 0.05
+  all 0
+done
+pass=0
+while [ -n "$found" ] && [ $pass -lt 200 ]; do
+  pass=$((pass + 1))
+  all KILL
   sleep 0.05
 done
+# The group once more, by the kernel, and with it this shell.
+kill -KILL 0
