@@ -75,7 +75,6 @@ pub(crate) async fn has_more_repositories(project: &ProjectPlace) -> bool {
     false
 }
 
-/// A refusal as the agent that delegates reads it.
 fn child(wanted: WantedWorktree) -> ChildWorktree {
     ChildWorktree {
         base_ref: wanted.base_ref,
@@ -108,6 +107,7 @@ fn require_some_repository(plan: Option<&Plan>) -> Result<(), WorktreeRefusal> {
     Err(refusal("TaskFolderError", message))
 }
 
+/// A refusal as the agent that delegates reads it.
 fn for_agent(refusal: WorktreeRefusal) -> WorktreeRefusal {
     WorktreeRefusal {
         message: format!(

@@ -9,7 +9,6 @@
 //! only in the gitlinks of nested checkouts that this removal took out
 //! ([`nested_gitlinks_only`]).
 
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use talia_git::{GitDriver, Invoke, RemoveWorktree};
@@ -205,6 +204,22 @@ async fn nested_gitlinks_only(git: &GitDriver, worktree: &Path, nested: &[PathBu
     found
 }
 
+/// Unregisters the one checkout at `worktree` if nothing is there.
+/// `git worktree prune` would also drop those of the user's own that are only
+/// out of reach for now, with what they have staged.
+async fn unregister_gone(git: &GitDriver, repository: &str, worktree: &str) {
+    if std::fs::symlink_metadata(worktree).is_ok() {
+        return;
+    }
+    let args = ["worktree", "remove", "--force", "--", worktree];
+    let mut remove = Invoke::new("TaskFolders.discard", Path::new(repository), args);
+    // Most are not registered.
+    remove.allow_non_zero_exit = true;
+    if let Err(error) = git.run(remove).await {
+        tracing::debug!(%error, repository, "could not unregister a checkout");
+    }
+}
+
 async fn delete_branch(git: &GitDriver, repository: &str, branch: &str) {
     let deleted = git.delete_local_branch(Path::new(repository), branch, true);
     if let Err(error) = deleted.await {
@@ -289,14 +304,18 @@ impl Services {
                 kept = true;
             }
         }
-        // What the command made and nobody records went as files.
+        // What the command deleted as files is still registered, and holds
+        // its branch.
         if laid_out.is_some() {
-            let own = folder.repositories.iter().map(|it| &it.repository_path);
-            let repositories = own.chain(made_in).chain([&folder.project_root]);
-            for repository in repositories.collect::<BTreeSet<_>>() {
-                if let Err(error) = git.prune_worktrees(Path::new(repository)).await {
-                    tracing::debug!(%error, repository, "could not prune worktrees");
-                }
+            for (repository, worktree) in checkouts(folder) {
+                unregister_gone(git, &repository, &worktree).await;
+            }
+            for repository in made_in {
+                let worktree = match *repository == folder.project_root {
+                    true => folder.project_path.clone(),
+                    false => folder.mapped(repository),
+                };
+                unregister_gone(git, repository, &worktree).await;
             }
         }
         for repository in made_in {
@@ -324,9 +343,8 @@ impl Services {
             Asker::Request(_) => None,
         };
         let users = threads_in(&self.store, &folder.root).await;
-        if users.map_or(true, |users| {
-            users.iter().any(|it| Some(it.as_str()) != own)
-        }) {
+        let alone = users.is_ok_and(|users| users.iter().all(|it| Some(it.as_str()) == own));
+        if !alone {
             tracing::warn!(root = folder.root, "another thread uses the task folder");
             return false;
         }

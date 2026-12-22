@@ -474,9 +474,10 @@ async fn a_folder_that_is_taken_back_gets_the_projects_remove_command() -> Resul
     assert_eq!(made["_tag"], "Failure", "{made}");
     assert_eq!(std::fs::read_to_string(&ran)?, "create\nremove\n");
 
-    // So is what a launch made and then gives up.
+    // So is what a launch made and then gives up, also when the command
+    // deletes the checkouts as files: their branches go all the same.
     std::fs::remove_file(&ran)?;
-    let commands = [("create", CHECK_OUT), ("remove", "true")];
+    let commands = [("create", CHECK_OUT), ("remove", REMOVE_ALL)];
     lay_out(server, &shop.project, &commands).await?;
     let attempt = launch(server, wanted("third"))?;
     let made = attempt.create().await;
@@ -484,6 +485,10 @@ async fn a_folder_that_is_taken_back_gets_the_projects_remove_command() -> Resul
     assert!(attempt.discard().await);
     assert!(!Path::new(&made.path).exists());
     assert_eq!(std::fs::read_to_string(&ran)?, "create\nremove\n");
+    for repository in ["shop", "shop/api"] {
+        let left = server.output(&format!("git -C {repository} branch --list third"))?;
+        assert_eq!(left, "", "{repository}");
+    }
     Ok(())
 }
 
