@@ -153,6 +153,23 @@ async fn answer(reads: &SqlReads, call: &Call) -> Result<Value> {
             .map(|(child, parent)| json!([child.as_str(), parent.as_str()]))
             .collect::<Vec<_>>()
             .into(),
+        "folderUsers" => reads
+            .folder_users()
+            .await?
+            .iter()
+            .map(|user| {
+                // Of the relationships only the one to a task matters.
+                json!({
+                    "id": user.thread_id,
+                    "projectId": user.project_id,
+                    "worktreePath": user.worktree_path,
+                    "parentThreadId": user.parent_thread_id,
+                    "isSubagent": user.is_subagent,
+                    "folders": user.other_folders,
+                })
+            })
+            .collect::<Vec<_>>()
+            .into(),
         "threadsToRecover" => reads
             .threads_to_recover()
             .await?

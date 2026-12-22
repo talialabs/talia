@@ -99,6 +99,14 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("live_nested_threads"))
     }
 
+    /// Every thread that is not deleted, archived ones too, with the folders it
+    /// may write to: what a file restore must not reach
+    /// (`getRestoreIsolationThreads`, `getCheckpointScopeCwds`,
+    /// `getLiveSessionCwds`).
+    async fn folder_users(&self) -> Result<Vec<FolderUser>, ReadError> {
+        Err(ReadError::NotBuilt("folder_users"))
+    }
+
     /// Threads that startup recovery has to look at, oldest first
     /// (`getRecoveryThreadIds("runtime")`, `ProjectionStore.ts:7347-7436`): not
     /// only those with a run that is not over, but also with a pending request,
@@ -146,6 +154,21 @@ pub trait Reads: Send + Sync {
     async fn stored_effect(&self, _effect_id: &str) -> Result<Option<StoredEffect>, ReadError> {
         Err(ReadError::NotBuilt("stored_effect"))
     }
+}
+
+/// One thread of [`Reads::folder_users`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FolderUser {
+    pub thread_id: ThreadId,
+    pub project_id: ProjectId,
+    /// Without one it works in its project's folder.
+    pub worktree_path: Option<String>,
+    pub parent_thread_id: Option<ThreadId>,
+    /// Whether it is a task of its parent (`relationshipToParent`).
+    pub is_subagent: bool,
+    /// Where its checkpoints were taken, then where its live sessions were
+    /// opened. A session that failed can still write.
+    pub other_folders: Vec<String>,
 }
 
 /// An effect as it is in the outbox.

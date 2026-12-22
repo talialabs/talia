@@ -37,7 +37,7 @@ async fn no_read_answers_not_built() -> Result<()> {
     let message = MessageId::new("message:none")?;
 
     // Each method once, on an empty database: any answer but `NotBuilt` will do.
-    let answers: [(&str, Option<ReadError>); 19] = [
+    let answers: [(&str, Option<ReadError>); 20] = [
         ("find_thread", reads.find_thread(&thread).await.err()),
         (
             "thread_records",
@@ -84,6 +84,7 @@ async fn no_read_answers_not_built() -> Result<()> {
             "live_nested_threads",
             reads.live_nested_threads(&thread).await.err(),
         ),
+        ("folder_users", reads.folder_users().await.err()),
         ("threads_to_recover", reads.threads_to_recover().await.err()),
         (
             "recovery_records",
