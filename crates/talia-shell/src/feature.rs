@@ -1,8 +1,13 @@
 //! The methods and the route this crate adds to the server.
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use axum::http::Method;
-use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, RpcSink, Streaming, Want};
+use talia_app::{
+    ConfigParts, EnvironmentCapabilities, Feature, FixedConfig, Need, Registry, RpcError,
+    RpcRequest, RpcSink, Streaming, Want,
+};
 use talia_auth::SessionCheck;
 use talia_kernel::{Env, EventSink};
 use talia_store::Store;
@@ -67,5 +72,11 @@ impl Feature for ShellFeature {
             "/api/orchestration/shell",
             http::route(services),
         );
+        // The same names say it before the socket opens, and in the config.
+        let flags = ["shellThreadFamilies", "shellOlderSettled"];
+        app.slot::<EnvironmentCapabilities>().announce(&flags);
+        let mut config = FixedConfig::flags(&["shellResumeCompletionMarker", "threadLinkMetadata"]);
+        config.0.extend(FixedConfig::flags(&flags).0);
+        app.slot::<ConfigParts>().0.push(Arc::new(config));
     }
 }
