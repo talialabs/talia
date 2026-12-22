@@ -6,6 +6,7 @@
 //! are read by a task of their own ([`Shared::pump`]).
 
 mod change;
+mod fork;
 mod history;
 mod open;
 mod permissions;
