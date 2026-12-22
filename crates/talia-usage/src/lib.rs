@@ -816,8 +816,7 @@ impl Usage {
         self.prices.get_or_init(make).await
     }
 
-    /// The name this machine's folders go by, the same for every server that
-    /// shares the data folder.
+    /// The desktop app's name for this machine, on a server that it started.
     fn scope(&self) -> Option<String> {
         let scope = self
             .machine
@@ -827,6 +826,8 @@ impl Usage {
         (!scope.is_empty()).then(|| scope.to_owned())
     }
 
+    /// The name this machine's folders go by, the same for every server that
+    /// shares the data folder.
     async fn host_id(&self) -> Result<TrimmedNonEmptyString, RpcError> {
         let make = || async {
             let given = self.machine.env.get(std::ffi::OsStr::new("T3CODE_HOST_ID"));
