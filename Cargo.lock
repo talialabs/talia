@@ -4845,6 +4845,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-run-output",
+ "talia-schedules",
  "talia-store",
  "talia-timeline",
  "tempfile",
