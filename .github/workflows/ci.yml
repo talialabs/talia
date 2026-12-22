@@ -53,6 +53,8 @@ jobs:
 
   # The walk through the web app and the comparisons with upstream. Each job builds talia itself:
   # that is quicker than a job of its own that builds it and hands it on.
+  # Left out, because they need what only a developer's machine has: the walk of the redesigned
+  # app (`walk --web … --look redesign`; that app is not public) and `walk --real-claude` (a login).
   walk:
     runs-on: ubuntu-latest
     timeout-minutes: 30
