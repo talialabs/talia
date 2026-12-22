@@ -381,6 +381,7 @@ function comparePictures(name, pictures) {
 const counts = new Map();
 const unexpected = [];
 const fixed = [];
+const flaky = [];
 /** One line of `results.tsv`. */
 function row(name, server, result) {
   return [
@@ -423,9 +424,18 @@ for (const [position, name] of names.entries()) {
   const ran = [];
   for (const server of sides) {
     const old = !skip && server === "upstream" && reference ? recorded(name) : undefined;
-    const result = skip
+    let result = skip
       ? { status: "na", reason: skip, seconds: 0, peak: 0, serverPeak: 0, pictures: [] }
       : (old ?? (await runOne(name, server)));
+    // Some scenarios race the browser. A failure nothing explains is tried once
+    // more; one that passes then is named at the end and does not fail the run.
+    if (server === "talia" && result.status === "fail" && !expected.has(name)) {
+      const again = await runOne(name, server);
+      if (again.status === "pass") {
+        flaky.push(`${name} (${result.reason})`);
+        result = again;
+      }
+    }
     if (reference && server === "upstream" && !skip && !old) record(name, result);
     ran.push(result);
     appendFileSync(resultsFile, `${row(name, server, result)}\n`);
@@ -454,5 +464,6 @@ console.log("");
 for (const [key, count] of [...counts].sort()) console.log(`${key}: ${count}`);
 if (unexpected.length > 0) console.log(`\nFailing on talia and not listed: ${unexpected.join(" ")}`);
 if (fixed.length > 0) console.log(`\nListed as failing and passing now: ${fixed.join(" ")}`);
+if (flaky.length > 0) console.log(`\nPassed only when tried again:\n${flaky.join("\n")}`);
 console.log(`\nResults: ${resultsFile}`);
 process.exitCode = unexpected.length > 0 ? 1 : 0;

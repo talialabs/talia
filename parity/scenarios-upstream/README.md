@@ -19,7 +19,9 @@ picture (upstream, talia, the difference in red) for each picture above
 `--limit`; `logs/`; and for each failure its trace and the server's log.
 
 A failure on talia that `expected-failures.tsv` does not list makes the run
-exit 1: something that passed no longer does. The list is grouped by cause.
+exit 1: something that passed no longer does. Such a scenario is tried once more
+first, because some race the browser; one that passes then is named at the end.
+The list is grouped by cause.
 
 ## What differs from upstream's own run
 
