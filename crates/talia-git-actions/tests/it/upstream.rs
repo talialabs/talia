@@ -1,0 +1,156 @@
+//! Plays `upstream/cases/*.json` and expects what upstream's server sent a web
+//! app for them.
+
+use std::path::Path;
+
+use anyhow::{Context, Result, ensure};
+use serde_json::{Value, json};
+
+use crate::fixture::Server;
+
+/// Without what differs for good reasons: times and tokens differ each time,
+/// the length of git's messages depends on the temporary paths, and causes hold
+/// what each server says of its own insides.
+fn comparable(value: &mut Value) {
+    match value {
+        Value::Object(fields) => {
+            for (name, value) in fields.iter_mut() {
+                let varies = [
+                    "generatedAt",
+                    "completionToken",
+                    "stderrLength",
+                    "stdoutLength",
+                ];
+                if varies.contains(&name.as_str()) || (name == "cause" && !value.is_array()) {
+                    *value = "some".into();
+                }
+                comparable(value);
+            }
+        }
+        Value::Array(values) => values.iter_mut().for_each(comparable),
+        _ => {}
+    }
+}
+
+async fn play(name: &str) -> Result<()> {
+    let upstream = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/upstream");
+    let case = std::fs::read_to_string(upstream.join(format!("cases/{name}.json")))?;
+    let expected = std::fs::read_to_string(upstream.join(format!("expected/{name}.json")))?;
+    let server = Server::new().await?;
+    let case: Value = serde_json::from_str(
+        &case
+            .replace("$ROOT", &server.root)
+            .replace("$BASE", &server.base),
+    )?;
+    let mut expected: Vec<Value> = serde_json::from_str(&expected)?;
+    for line in case["setup"].as_array().context("setup")? {
+        server.sh(line.as_str().context("a line")?)?;
+    }
+    let steps = case["steps"].as_array().context("steps")?;
+    ensure!(steps.len() == expected.len(), "record {name} again");
+
+    let mut variables: Vec<(String, String)> = Vec::new();
+    let mut differences = Vec::new();
+    for (index, (written, expected)) in steps.iter().zip(&mut expected).enumerate() {
+        let mut step = written.to_string();
+        for (variable, value) in &variables {
+            if written["var"].as_str() != Some(variable.as_str()) {
+                step = step.replace(variable, value);
+            }
+        }
+        let step: Value = serde_json::from_str(&step)?;
+        let text = |key: &str| step[key].as_str();
+        let actual = if let Some(variable) = text("var") {
+            let printed = server.sh(text("sh").context("a line")?)?;
+            variables.retain(|(known, _)| known != variable);
+            variables.push((variable.to_owned(), printed.trim().to_owned()));
+            Value::Null
+        } else if let Some(line) = text("sh") {
+            server.sh(line)?;
+            Value::Null
+        } else if let Some(thread) = text("thread") {
+            let project = text("project").context("a thread has a project")?;
+            let worktree = text("worktree").context("a thread has a worktree")?;
+            server.thread(thread, project, worktree).await?;
+            Value::Null
+        } else if let Some(project) = text("project") {
+            let folder = text("folder").context("a project has a folder")?;
+            let tracked = step.get("tracked").cloned().unwrap_or_else(|| json!([]));
+            server.project(project, folder, &tracked).await?;
+            Value::Null
+        } else {
+            let method = text("call").context("a step is one of the kinds")?;
+            let exit = server.call(method, step["payload"].clone()).await;
+            if let Some(save) = step["save"].as_object() {
+                for (variable, field) in save {
+                    let value = &exit["value"][field.as_str().context("a field")?];
+                    let value = value
+                        .as_str()
+                        .with_context(|| format!("step {index}: {exit}"))?;
+                    variables.retain(|(known, _)| known != variable);
+                    variables.push((variable.clone(), value.to_owned()));
+                }
+            }
+            exit
+        };
+        let mut actual: Value = serde_json::from_str(
+            &actual
+                .to_string()
+                .replace(&server.root, "$ROOT")
+                .replace(&server.base, "$BASE"),
+        )?;
+        comparable(&mut actual);
+        comparable(expected);
+        if actual != *expected {
+            differences.push(format!(
+                "step {index} {}\n  upstream: {expected}\n  talia:    {actual}",
+                written
+            ));
+        }
+    }
+    ensure!(
+        differences.is_empty(),
+        "{} of {} steps differ:\n{}",
+        differences.len(),
+        steps.len(),
+        differences.join("\n")
+    );
+    Ok(())
+}
+
+macro_rules! cases {
+    ($($name:ident),*) => {$(
+        #[tokio::test(flavor = "multi_thread")]
+        async fn $name() -> Result<()> {
+            play(stringify!($name)).await
+        }
+    )*};
+}
+
+cases!(changes, limits, states, conversions, workspaces);
+
+#[tokio::test(flavor = "multi_thread")]
+async fn reading_leaves_no_trace() -> Result<()> {
+    let server = Server::new().await?;
+    server.sh(
+        "git init -q repo && cd repo && echo a > a && git add -A && git commit -qm Start \
+         && echo b >> a && echo u > u && touch -d 2020-01-01 .git/index",
+    )?;
+    server.project("p", "repo", &json!([])).await?;
+    // `add --intent-to-add` stores the empty blob, as it does upstream.
+    let state = "cd repo && sha256sum .git/index && stat -c %Y .git/index && git --no-optional-locks status \
+                 --porcelain && find .git -type f ! -path '*/e6/9de29*' | sort && ls $TMPDIR";
+    let before = server.sh(state)?;
+    let cwd = format!("{}/repo", server.root);
+    let exit = server
+        .call("review.getDiffPreview", json!({ "cwd": cwd }))
+        .await;
+    ensure!(exit["_tag"] == "Success", "{exit}");
+    let diff = exit["value"]["sources"][0]["diff"]
+        .as_str()
+        .unwrap_or_default();
+    ensure!(diff.contains("+u"), "{diff}");
+    let after = server.sh(state)?;
+    ensure!(before == after, "{before}\nbecame\n{after}");
+    Ok(())
+}
