@@ -5,6 +5,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use talia_contracts_rpc::WorktreeLayoutCommandKind as Kind;
+use talia_model::ThreadId;
 use tokio::io::AsyncReadExt as _;
 use tokio::sync::OwnedMutexGuard;
 use tokio_util::sync::CancellationToken;
@@ -49,6 +50,19 @@ pub(crate) enum Commands {
     AgentBelowFullAccess,
 }
 
+/// Whose request a command of the project would run for. Looked at each time
+/// it would run: a thread's access can change while it waits.
+#[derive(Clone, Debug)]
+pub(crate) enum Asker {
+    /// A client's request; what its session may do does not change.
+    Request(Commands),
+    /// A launch of `thread`, asked for by the agent of `asked_by`, if one did.
+    Thread {
+        thread: ThreadId,
+        asked_by: Option<ThreadId>,
+    },
+}
+
 /// The project's command: cleared to run, or why it stays unrun, worded to
 /// end a sentence about the command.
 pub(crate) enum Cleared {
@@ -71,15 +85,28 @@ fn text(project_root: &str, kind: Kind) -> Option<String> {
 }
 
 impl Services {
+    /// What may run for this asker now.
+    async fn commands_of(&self, asker: &Asker) -> Commands {
+        let (thread, asked_by) = match asker {
+            Asker::Request(commands) => return *commands,
+            Asker::Thread { thread, asked_by } => (thread, asked_by.as_ref()),
+        };
+        match self.may_run_project_commands(thread, asked_by).await {
+            Ok(true) => Commands::Permitted,
+            _ if asked_by.is_some() => Commands::AgentBelowFullAccess,
+            _ => Commands::RequestNotPermitted,
+        }
+    }
+
     /// `None` when the project declares none.
     pub(super) async fn layout_command(
         &self,
         folder: &Folder,
         kind: Kind,
-        commands: Commands,
+        asker: &Asker,
     ) -> Option<Cleared> {
         let command = text(&folder.project_root, kind)?;
-        Some(match commands {
+        Some(match self.commands_of(asker).await {
             Commands::RequestNotPermitted => {
                 Cleared::Refused("which this request is not permitted to run.")
             }
@@ -124,16 +151,17 @@ impl Services {
         }
     }
 
-    /// The command and its approval, read again once the turn has come. An
-    /// error ends a sentence about the command, as [`Cleared::Refused`].
+    /// The command, its approval and who asks, looked at again once the turn
+    /// has come. An error ends a sentence about the command, as
+    /// [`Cleared::Refused`].
     pub(super) async fn still_cleared(
         &self,
         folder: &Folder,
         kind: Kind,
-        commands: Commands,
+        asker: &Asker,
         command: &str,
     ) -> Result<(), &'static str> {
-        match self.layout_command(folder, kind, commands).await {
+        match self.layout_command(folder, kind, asker).await {
             Some(Cleared::Run(now)) if now == command => Ok(()),
             Some(Cleared::Refused(reason)) => Err(reason),
             _ => Err("which changed while this request waited for its turn. Try again."),
