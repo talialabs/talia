@@ -44,6 +44,8 @@ const message = (n, over = {}) => ({
   ...over,
 });
 const send = (n, over) => ({ dispatch: message(n, over) });
+const quote =
+  "[Assistant quote](t3-citation://v1/env-1/thread%3A1/message%3Aanswer?text=Use+the+%3Cqueue%3E.&start=0&end=15&prefix=&suffix=+Then&comment=Why%3F)";
 const other = (type, over = {}) => ({
   dispatch: { type, commandId: `command:${type}`, threadId, ...over },
 });
@@ -222,6 +224,10 @@ const start = [
   { name: "goal-pause", prepare: thread, command: message(1, { text: "/goal pause" }) },
   { name: "too-long",
     reads: false, prepare: thread, command: message(1, { text: "a".repeat(120_001) }) },
+  // Quotes count as they are written out for the agent.
+  { name: "too-long-with-quote",
+    reads: false, prepare: thread, command: message(1, { text: "a".repeat(119_700) + quote }) },
+  { name: "long-with-quote", prepare: thread, command: message(1, { text: "a".repeat(20_000) + quote }) },
   {
     name: "unknown-provider",
     prepare: thread,

@@ -35,8 +35,6 @@ which queued run goes first, `WorkspaceHolds` whether a worktree is still being 
   sent again, plans, `outputSchema`, guest messages, compaction before the cache expires.
 - A message to a delegated thread that already gave its result (upstream makes it a new task).
 - Resuming a run while the thread waits for a rewind or a worktree.
-- A message with quotes (`t3-citation:`) of more than about 17,000 characters: upstream measures it
-  with the quotes written out, which `talia-rules` cannot do. Shorter ones cannot reach the limit.
 
 Not refused but absent: the caller option `preserveQueueHold`, which answering an asynchronous
 question needs.

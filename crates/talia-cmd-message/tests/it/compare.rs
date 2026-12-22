@@ -97,6 +97,8 @@ cases! {
     goal: "goal",
     goal_pause: "goal-pause",
     too_long: "too-long",
+    too_long_with_quote: "too-long-with-quote",
+    long_with_quote: "long-with-quote",
     unknown_provider: "unknown-provider",
     steer_after_completion: "steer-after-completion",
     queue: "queue",
