@@ -15,6 +15,8 @@ import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
 import { GITLAB, glabRuns, writeGlab } from "../../../talia-issues/tests/upstream/page-gitlab.mjs";
 import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
+import { PUBLISH, publishing, writeSignedInGh } from "../../../talia-pull-requests/tests/upstream/page-publish.mjs";
+import { MERGE, mergeRuns, writeMergeGlab } from "../../../talia-pull-requests/tests/upstream/page-merge.mjs";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
 export const REAL = {
@@ -71,16 +73,33 @@ const LOOKS = {
     commitAndPush: (page) => page.getByRole("button", { name: "Commit & push", exact: true }).click(),
     committed: (page) => page.getByText(/^Committed [0-9a-f]{7}$/).waitFor(),
     pushed: (page) => page.getByText(/^Pushed [0-9a-f]{7} to /).waitFor(),
+    /** The card shows the git actions only once asked to. */
+    showGitActions: async (page) => {
+      const actions = page.getByRole("button", { name: "Git action options" });
+      if (!(await actions.isVisible())) {
+        await page.getByRole("button", { name: /^Changes / }).click({ button: "right" });
+        await page.getByRole("menuitemcheckbox", { name: "Git actions" }).click();
+        await page.keyboard.press("Escape");
+      }
+    },
     /** Commits what is changed, pushes it and opens a pull request for it. */
-    propose: async (page) => {
-      await page.getByRole("button", { name: "Commit, push & PR", exact: true }).click();
-      await page.getByText("Created PR", { exact: true }).waitFor();
+    propose: async (page, term = "PR") => {
+      await page.getByRole("button", { name: `Commit, push & ${term}`, exact: true }).click();
+      await page.getByText(`Created ${term}`, { exact: true }).waitFor();
     },
     /** The open pull request, in a worktree. */
     checkOut: async (page) => {
       await page.getByRole("button", { name: "Check out", exact: true }).click();
       await page.getByRole("menuitem", { name: /^In a separate worktree/ }).click();
     },
+    /** Fills the dialog that publishes a repository to GitHub. */
+    publishTo: async (dialog, repository) => {
+      await dialog.getByRole("radio", { name: /GitHub/ }).click();
+      await dialog.getByRole("button", { name: "Next", exact: true }).click();
+      await dialog.locator("#publish-repository-path").fill(repository);
+    },
+    /** With everything pushed the menu has nothing left, and its button is off. */
+    nothingToOffer: (page) => page.getByRole("button", { name: "Git action options", disabled: true }).waitFor(),
     /** The composer has this list, and so has the panel beside it. */
     openBranches: (page) => page.getByRole("combobox", { name: /^Branch: / }).first().click(),
     /** Shows the lines of a file above its first hunk. */
@@ -195,17 +214,26 @@ const LOOKS = {
     },
     committed: async () => {},
     pushed: async () => {},
+    showGitActions: (page) => LOOKS.upstream.showGitActions(page),
     /** It has no one control for all three: the menu has two. */
-    propose: async (page) => {
+    propose: async (page, term = "PR") => {
       await LOOKS.redesign.commitAndPush(page);
       await page.getByRole("button", { name: "Git action options" }).click();
       // Enabled once the push is through.
-      await page.getByRole("menuitem", { name: /^Create PR/ }).click();
+      await page.getByRole("menuitem", { name: new RegExp(`^Create ${term}`) }).click();
     },
     checkOut: async (page) => {
       await page.getByRole("button", { name: "More pull request actions" }).click();
       await page.getByRole("menuitem", { name: /^Check out in a worktree/ }).click();
     },
+    /** One page, with GitHub picked already and a field each for the owner and the name. */
+    publishTo: async (dialog, repository) => {
+      const [owner, name] = repository.split("/");
+      await dialog.getByRole("textbox", { name: "Owner" }).fill(owner);
+      await dialog.getByRole("textbox", { name: "Repository" }).fill(name);
+    },
+    /** It takes the menu away instead; what git says is checked above. */
+    nothingToOffer: async () => {},
     /** One control for the branch and the workspace. */
     openBranches: (page) => page.getByRole("button", { name: /^Branch and workspace: / }).click(),
   },
@@ -2385,6 +2413,62 @@ async function undoInOldWorktree(walk) {
   rmSync(theirs);
 }
 
+/** A project with no remote is published to GitHub from the git menu, and pushed there. */
+async function publishProject(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const github = join(sandbox.dir, "github-publish");
+  mkdirSync(github);
+  const bare = join(github, "published.git");
+  git("init", "-q", "--bare", bare);
+  const socket = join(github, "api.sock");
+  writeSignedInGh(sandbox.bin, socket);
+  // The push over SSH goes into the bare repository.
+  const ssh = `#!/bin/sh\nfor last; do :; done\nexec \${last%% *} '${bare}'\n`;
+  writeFileSync(join(sandbox.bin, "ssh"), ssh, { mode: 0o755 });
+  for (const remote of git("remote").split("\n").filter(Boolean)) git("remote", "remove", remote);
+  const fake = await servePage(socket, publishing);
+  try {
+    // Upstream asks `gh` for its socket once, as it starts.
+    await walk.restart();
+    await page.reload();
+    await composer(page).waitFor();
+    await newThread(walk);
+    await send(page, "A project to publish");
+    await said(page, HELLO).waitFor();
+    await settle();
+    await LOOKS[walk.look].showGitActions(page);
+    await page.getByRole("button", { name: "Git action options" }).click();
+    await page.getByRole("menuitem", { name: /^Publish repository/ }).click();
+    const dialog = page.getByRole("dialog");
+    // GitHub is offered once the server has found `gh` signed in.
+    await LOOKS[walk.look].publishTo(dialog, PUBLISH.repository);
+    await settle();
+    await shoot("publish-repository");
+    // The redesigned button says its shortcut too.
+    await dialog.getByRole("button", { name: /^Publish/ }).click();
+    await dialog.getByText("Repository published", { exact: true }).waitFor();
+    await settle();
+    await shoot("repository-published");
+    await dialog.getByRole("button", { name: "Done", exact: true }).click();
+    await dialog.waitFor({ state: "hidden" });
+    const branch = git("branch", "--show-current").trim();
+    assert.equal(git("remote", "get-url", "origin").trim(), `git@github.com:${PUBLISH.repository}.git`);
+    assert.equal(git("rev-parse", `origin/${branch}`), git("rev-parse", "HEAD"), "pushed");
+    assert.ok(fake.asked.includes("POST /user/repos"), "the repository is made at GitHub");
+    // Everything is pushed to the new remote.
+    await LOOKS[walk.look].nothingToOffer(page);
+    const failed = walk.calls.list
+      .filter(({ method }) => method.startsWith("sourceControl."))
+      .filter(({ status }) => status === "FAILS" || status === "missing")
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(failed, [], "every call about source control is answered");
+  } finally {
+    fake.close();
+    for (const remote of git("remote").split("\n").filter(Boolean)) git("remote", "remove", remote);
+  }
+}
+
 /** A change is committed, pushed and proposed from the git menu, and the thread shows the pull request. */
 async function pullRequest(walk) {
   const { page, sandbox, settle, shoot } = walk;
@@ -2425,13 +2509,7 @@ async function pullRequest(walk) {
     await send(page, "A change to propose");
     await said(page, HELLO).waitFor();
     await settle();
-    // The card shows the git actions only once asked to.
-    const actions = page.getByRole("button", { name: "Git action options" });
-    if (!(await actions.isVisible())) {
-      await page.getByRole("button", { name: /^Changes / }).click({ button: "right" });
-      await page.getByRole("menuitemcheckbox", { name: "Git actions" }).click();
-      await page.keyboard.press("Escape");
-    }
+    await LOOKS[walk.look].showGitActions(page);
     await LOOKS[walk.look].propose(page);
     await linked();
     await shoot("pull-request-linked");
@@ -2448,6 +2526,46 @@ async function pullRequest(walk) {
     await shoot("pull-request-after-reload");
   } finally {
     close();
+  }
+}
+
+/** On GitLab the git menu proposes a merge request, which `glab` opens. */
+async function mergeRequest(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const log = join(sandbox.dir, "glab-mr.log");
+  const bare = join(sandbox.dir, "gitlab-app.git");
+  git("init", "-q", "--bare", bare);
+  writeMergeGlab(sandbox.bin, log);
+  const ssh = `#!/bin/sh\nfor last; do :; done\nexec \${last%% *} '${bare}'\n`;
+  writeFileSync(join(sandbox.bin, "ssh"), ssh, { mode: 0o755 });
+  for (const remote of git("remote").split("\n").filter(Boolean)) git("remote", "remove", remote);
+  git("remote", "add", "origin", MERGE.remote);
+  git("push", "-q", "origin", "HEAD:main");
+  git("remote", "set-head", "origin", "main");
+  git("switch", "-q", "-c", MERGE.branch);
+  try {
+    writeFileSync(join(sandbox.project, "merged.txt"), "merged\n");
+    // The server reads where the repository is from as it starts.
+    await walk.restart();
+    await page.reload();
+    await composer(page).waitFor();
+    await newThread(walk);
+    await send(page, "A change to merge");
+    await said(page, HELLO).waitFor();
+    await settle();
+    await LOOKS[walk.look].showGitActions(page);
+    await LOOKS[walk.look].propose(page, "MR");
+    await page.getByRole("button", { name: `Merge request !${MERGE.number}` }).or(
+      page.getByRole("button", { name: `Merge request #${MERGE.number}` }),
+    ).waitFor();
+    await shoot("merge-request-linked");
+    assert.ok(mergeRuns(log).includes(MERGE.posted), `the merge request is posted:\n${mergeRuns(log).join("\n")}`);
+    assert.equal(git("rev-parse", `origin/${MERGE.branch}`), git("rev-parse", "HEAD"), "pushed");
+  } finally {
+    git("switch", "-q", "main");
+    git("remote", "remove", "origin");
+    rmSync(join(sandbox.bin, "glab"));
   }
 }
 
@@ -3867,7 +3985,9 @@ const STEPS = [
   { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
+  { name: "publishing a project", run: publishProject, needs: ["add a project"] },
   { name: "a pull request from the git menu", run: pullRequest, needs: ["add a project"] },
+  { name: "a merge request from the git menu", run: mergeRequest, needs: ["add a project"] },
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },

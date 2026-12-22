@@ -146,6 +146,23 @@ pub trait HostMachine: Send + Sync {
     async fn machine(&self) -> Option<Value>;
 }
 
+/// Where a sign-in with a code keeps what it was given:
+/// `sourceControlHosts.<kind>.signIns[host]`, a secret, which
+/// [`SettingsReader::current`] gives filled in. `talia-settings`.
+#[async_trait]
+pub trait SignInStore: Send + Sync {
+    /// Saves `session`, or forgets the saved one with `None`. With `replacing`,
+    /// only while that is still the saved one. Answers with what is saved
+    /// afterwards.
+    async fn save_sign_in(
+        &self,
+        kind: &str,
+        host: &str,
+        session: Option<String>,
+        replacing: Option<String>,
+    ) -> Result<Option<String>, Cause>;
+}
+
 /// What this server's data has in common with another server that it was
 /// imported from (`talia import`) and that may still run on this machine: the
 /// same threads go on there, with the same worktrees and the same sessions of
