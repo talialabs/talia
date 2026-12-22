@@ -322,7 +322,68 @@ impl Ledger {
 
 #[cfg(test)]
 mod tests {
+    use serde_json::{Value, json};
+    use talia_prims::SystemClock;
+    use tokio::process::{Child, Command};
+
     use super::*;
+
+    /// What a server talia started looks like to the ledger: a process in a
+    /// group of its own, ended when the test lets go of it.
+    fn serving() -> Child {
+        let mut command = Command::new("sleep");
+        command.arg("60").process_group(0).kill_on_drop(true);
+        command.spawn().expect("sleep starts")
+    }
+
+    async fn change(path: &Path, set: impl FnOnce(&mut Value)) {
+        let mut entry: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+        set(&mut entry);
+        std::fs::write(path, entry.to_string()).unwrap();
+    }
+
+    /// The talia that wrote the entry is gone: its pid is another's now.
+    fn orphaned(entry: &mut Value) {
+        entry["owner"]["startTime"] = json!("another");
+    }
+
+    #[tokio::test]
+    async fn only_a_group_it_can_tell_for_its_own_is_ended() {
+        let folder = tempfile::tempdir().unwrap();
+        let ledger = Ledger::new(folder.path(), Arc::new(SystemClock::new()));
+        let mut server = serving();
+        let pid = server.id().unwrap();
+        let record = async || ledger.track(pid, 1, &["60".to_owned()]).await.unwrap();
+
+        // The talia that started it still runs.
+        let path = record().await;
+        ledger.reap().await;
+        assert!(path.exists() && server.try_wait().unwrap().is_none());
+
+        // The pid is another process's now, or the entry is of another state
+        // folder: forgotten, and nothing is signalled.
+        for differs in [
+            ("startTime", json!("another")),
+            ("stateDir", json!("/elsewhere")),
+        ] {
+            let path = record().await;
+            change(&path, |entry| {
+                orphaned(entry);
+                entry[differs.0] = differs.1;
+            })
+            .await;
+            ledger.reap().await;
+            assert!(!path.exists(), "{}", differs.0);
+            assert!(server.try_wait().unwrap().is_none(), "{}", differs.0);
+        }
+
+        // One left by a talia that is gone.
+        let path = record().await;
+        change(&path, orphaned).await;
+        let (_, ended) = tokio::join!(ledger.reap(), server.wait());
+        assert!(!ended.unwrap().success());
+        assert!(!path.exists());
+    }
 
     #[test]
     fn a_line_of_ps_is_read() {
