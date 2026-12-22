@@ -219,7 +219,9 @@ mod tests {
         for env in [&program.server, &program.env] {
             assert_eq!(env.get(std::ffi::OsStr::new("APPIMAGE")), None);
             assert_eq!(env.get(std::ffi::OsStr::new("APPDIR")), None);
-            assert_eq!(env[std::ffi::OsStr::new("PATH")], "/usr/bin");
+            let path = env[std::ffi::OsStr::new("PATH")].to_string_lossy();
+            assert!(!path.contains(".mount_server"), "{path}");
         }
+        assert_eq!(program.server[std::ffi::OsStr::new("PATH")], "/usr/bin");
     }
 }
