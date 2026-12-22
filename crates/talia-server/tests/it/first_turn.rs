@@ -518,6 +518,7 @@ async fn page(server: &Server, path: &str) -> Value {
 }
 
 /// Processes that have the folder in their command line or environment.
+#[cfg(target_os = "linux")]
 fn processes_in(folder: &Path) -> Vec<String> {
     let needle = folder.display().to_string();
     let own = std::process::id().to_string();
@@ -533,6 +534,24 @@ fn processes_in(folder: &Path) -> Vec<String> {
             (command.contains(&needle) || environment.contains(&needle))
                 .then(|| format!("{} {command}", entry.file_name().to_string_lossy()))
         })
+        .collect()
+}
+
+/// The same from `ps`, which shows the environment of one's own processes.
+#[cfg(not(target_os = "linux"))]
+fn processes_in(folder: &Path) -> Vec<String> {
+    let needle = folder.display().to_string();
+    let own = std::process::id().to_string();
+    let listed = std::process::Command::new("ps")
+        .args(["-A", "-ww", "-E", "-o", "pid=,command="])
+        .output()
+        .expect("ps");
+    String::from_utf8_lossy(&listed.stdout)
+        .lines()
+        .map(str::trim)
+        .filter(|line| line.contains(&needle))
+        .filter(|line| line.split_whitespace().next() != Some(own.as_str()))
+        .map(str::to_owned)
         .collect()
 }
 

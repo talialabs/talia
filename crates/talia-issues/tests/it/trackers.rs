@@ -7,13 +7,14 @@
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use anyhow::Result;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_issues::{
-    Connections, Credentials, Http, HttpRequest, HttpResponse, IssueService, Unreachable,
-    standalone_trackers,
+    Connections, Credentials, Http, HttpRequest, HttpResponse, IssueService, Network, Token,
+    Unreachable, standalone_trackers,
 };
 use talia_kernel::testing::CountingUuids;
 use talia_prims::{Clock, ManualClock, UuidSource};
@@ -389,5 +390,30 @@ async fn a_disconnect_while_a_key_is_checked_wins() -> Result<()> {
         "This account was disconnected while checking the credential."
     );
     assert_eq!(files(&world.secrets()), Vec::new());
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_key_is_sent_without_the_newline_of_its_file() -> Result<()> {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let url = format!("http://{}/", listener.local_addr()?);
+    let echo = axum::routing::get(|headers: axum::http::HeaderMap| async move {
+        let sent = headers.get("authorization");
+        sent.and_then(|value| value.to_str().ok())
+            .unwrap_or_default()
+            .to_owned()
+    });
+    let server =
+        tokio::spawn(axum::serve(listener, axum::Router::new().route("/", echo)).into_future());
+    let request = HttpRequest {
+        method: "GET",
+        url,
+        authorization: Token::new("lin_api_by_hand\r\n"),
+        body: None,
+        timeout: Duration::from_secs(30),
+    };
+    let answer = Network::shared().send(request).await.unwrap();
+    assert_eq!(answer.body, b"lin_api_by_hand");
+    server.abort();
     Ok(())
 }
