@@ -8,7 +8,7 @@ use talia_model::*;
 use talia_provider::*;
 
 use super::{Failed, Shared, native_id};
-use crate::adapter::{driver, protocol};
+use crate::adapter::driver;
 
 pub(super) struct CodexSession(Arc<Shared>);
 
@@ -26,13 +26,6 @@ impl Drop for CodexSession {
             runtime.spawn(async move { client.close().await });
         }
     }
-}
-
-fn unwritten(what: &str) -> Arc<AdapterError> {
-    Arc::new(protocol(format!(
-        "{} for Codex threads is not available yet",
-        what
-    )))
 }
 
 #[async_trait]
@@ -168,27 +161,30 @@ impl SessionRuntime for CodexSession {
         &self,
         thread: &ProviderThread,
     ) -> Result<ThreadSnapshot, AdapterError> {
-        Err(AdapterError::ReadThreadSnapshot {
+        let read = self.0.read(thread).await;
+        read.map_err(|error| AdapterError::ReadThreadSnapshot {
             driver: driver(),
             thread: thread.id.clone(),
-            cause: Some(unwritten("Reading")),
+            cause: Some(cause(error)),
         })
     }
 
     async fn rollback_thread(&self, input: RollbackThread) -> Result<ThreadSnapshot, AdapterError> {
-        Err(AdapterError::RollbackThread {
+        let rolled_back = self.0.roll_back(&input).await;
+        rolled_back.map_err(|error| AdapterError::RollbackThread {
             driver: driver(),
             thread: input.provider_thread.id,
             checkpoint: None,
-            cause: Some(unwritten("Undo")),
+            cause: Some(cause(error)),
         })
     }
 
     async fn fork_thread(&self, input: ForkThread) -> Result<ProviderThread, AdapterError> {
-        Err(AdapterError::ForkThread {
+        let forked = self.0.fork(&input).await;
+        forked.map_err(|error| AdapterError::ForkThread {
             driver: driver(),
             thread: input.source.id,
-            cause: Some(unwritten("Forking")),
+            cause: Some(cause(error)),
         })
     }
 
