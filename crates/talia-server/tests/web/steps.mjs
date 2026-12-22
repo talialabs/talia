@@ -450,6 +450,10 @@ async function openSettings({ page }, name) {
 
 async function closeSettings({ page }) {
   await page.getByRole("button", { name: "Close", exact: true }).click();
+  // The page behind is seen through the closing dialog, and the address stays in the settings
+  // until that has gone: a reload now would open them again.
+  await page.getByRole("dialog").waitFor({ state: "detached" });
+  await page.waitForURL((url) => !url.pathname.startsWith("/settings"));
   await composer(page).waitFor();
 }
 
