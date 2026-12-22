@@ -2895,6 +2895,7 @@ dependencies = [
  "talia-config",
  "talia-contracts",
  "talia-json",
+ "talia-kernel",
  "tokio",
  "tokio-util",
 ]
@@ -3040,6 +3041,7 @@ dependencies = [
  "talia-prims",
  "talia-rules",
  "talia-store",
+ "talia-timeline",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3581,6 +3583,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tracing",
  "url",
  "zstd",
