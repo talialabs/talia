@@ -228,9 +228,9 @@ fn failure(operation: Operation, error: &AcpError) -> Refusal {
     )
 }
 
-/// The listener of a process that only manages: it opens no session and grants
-/// nothing.
-struct Deaf;
+/// The listener of a process that only manages or is asked a question: it opens
+/// no session and grants nothing.
+pub struct Deaf;
 
 impl Listener for Deaf {
     fn update(&self, _runtime: &Arc<Runtime>, _params: Object) -> Option<Later> {
