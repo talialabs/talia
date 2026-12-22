@@ -594,17 +594,23 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
     } else {
         "Commit"
     };
-    let submit = if chosen == 0 || main.git_busy() {
-        off(look, "commit-submit", words, ButtonVariant::Contrast)
+    let keys = if cfg!(target_os = "macos") {
+        "cmd+enter"
     } else {
-        button(
-            look,
-            "commit-submit",
-            words,
-            ButtonVariant::Contrast,
-            Main::submit_commit,
-        )
+        "ctrl+enter"
     };
+    let submit = Button::new(words)
+        .variant(ButtonVariant::Contrast)
+        .shortcut(keys)
+        .show_shortcut()
+        .disabled(chosen == 0 || main.git_busy())
+        .on_press(|app: &mut App| {
+            if let Some(main) = app.main_mut() {
+                main.submit_commit();
+            }
+        })
+        .build(&look.kit)
+        .key("commit-submit");
     let count = if all == 1 {
         format!("{chosen} of {all} file")
     } else {
@@ -628,7 +634,7 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
             look,
             "commit-cancel",
             "Cancel",
-            ButtonVariant::Ghost,
+            ButtonVariant::Neutral,
             Main::close_commit_dialog,
         ))
         .child(submit);
@@ -637,6 +643,7 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .open(true)
         .width(460.0)
         .fit()
+        .body_padded(true)
         .on_close(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.close_commit_dialog();
@@ -651,15 +658,31 @@ fn commit_dialog(look: &Look, main: &Main, layers: &mut Vec<El>) {
             true
         })
         .child(
-            col().gap(14.0).child(targets).child(files).child(
-                col()
-                    .gap(6.0)
-                    .child(caption(look, "Commit message (optional)"))
-                    .child(message),
-            ),
+            col()
+                .gap(14.0)
+                .children(folder(look, main))
+                .child(targets)
+                .child(files)
+                .child(
+                    col()
+                        .gap(6.0)
+                        .child(caption(look, "Commit message (optional)"))
+                        .child(message),
+                ),
         )
         .footer(footer)
         .build(&look.kit, layers);
+}
+
+/// The project the commit goes into.
+fn folder(look: &Look, main: &Main) -> Option<El> {
+    let name = main.thread_row()?.project.clone();
+    (!name.is_empty()).then(|| {
+        row()
+            .gap(6.0)
+            .child(text("Folder").font(TINY).color(look.muted))
+            .child(text(name).font(TINY).color(look.text).truncate())
+    })
 }
 
 /// The changed files, each with a box that takes it out of the commit.
@@ -711,7 +734,7 @@ fn file_list(look: &Look, main: &Main, status: Option<&Status>) -> El {
             .min_w(0.0)
             .gap(10.0)
             .items_center()
-            .child(icon(&icons::DIFF, 14.0).color(look.waiting))
+            .child(icon(&icons::DIFF, 14.0).color(look.working))
             .child(
                 text(name.to_owned())
                     .font(SMALL)
@@ -771,7 +794,7 @@ fn question(look: &Look, main: &Main, layers: &mut Vec<El>) {
             look,
             "question-abort",
             "Abort",
-            ButtonVariant::Ghost,
+            ButtonVariant::Neutral,
             |main| main.commits.question = None,
         ))
         .child(el().grow(1.0))
@@ -779,7 +802,7 @@ fn question(look: &Look, main: &Main, layers: &mut Vec<El>) {
             look,
             "question-continue",
             &question.words.go_on,
-            ButtonVariant::Ghost,
+            ButtonVariant::Neutral,
             |main| main.answer_question(false),
         ))
         .child(if question.no_branch.is_some() {
@@ -803,6 +826,7 @@ fn question(look: &Look, main: &Main, layers: &mut Vec<El>) {
         .open(true)
         .width(576.0)
         .fit()
+        .body_padded(true)
         .on_close(|app: &mut App| {
             if let Some(main) = app.main_mut() {
                 main.commits.question = None;
