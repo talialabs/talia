@@ -19,5 +19,6 @@ mod sessions;
 mod sign_in;
 mod stream;
 mod support;
+mod tunnel;
 mod uploads;
 mod window;

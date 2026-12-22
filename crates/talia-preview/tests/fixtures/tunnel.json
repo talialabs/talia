@@ -1,0 +1,191 @@
+[
+  {
+    "name": "no upgrade",
+    "query": "port=<closed>",
+    "upgrade": false,
+    "status": 400,
+    "answerType": "text/plain",
+    "marks": [],
+    "answer": "Bad Request"
+  },
+  {
+    "name": "no port",
+    "query": "",
+    "status": 400,
+    "answerType": "text/plain",
+    "marks": [],
+    "answer": "Bad Request"
+  },
+  {
+    "name": "an empty port",
+    "query": "port=",
+    "status": 400,
+    "answerType": "text/plain",
+    "marks": [],
+    "answer": "Bad Request"
+  },
+  {
+    "name": "a word",
+    "query": "port=abc",
+    "status": 400,
+    "answerType": "text/plain",
+    "marks": [],
+    "answer": "Bad Request"
+  },
+  {
+    "name": "nought",
+    "query": "port=0",
+    "status": 400,
+    "answerType": "text/plain",
+    "marks": [],
+    "answer": "Bad Request"
+  },
+  {
+    "name": "too high",
+    "query": "port=65536",
+    "status": 400,
+    "answerType": "text/plain",
+    "marks": [],
+    "answer": "Bad Request"
+  },
+  {
+    "name": "a fraction",
+    "query": "port=1.5",
+    "status": 400,
+    "answerType": "text/plain",
+    "marks": [],
+    "answer": "Bad Request"
+  },
+  {
+    "name": "negative",
+    "query": "port=-1",
+    "status": 400,
+    "answerType": "text/plain",
+    "marks": [],
+    "answer": "Bad Request"
+  },
+  {
+    "name": "the first counts",
+    "query": "port=abc&port=<closed>",
+    "status": 400,
+    "answerType": "text/plain",
+    "marks": [],
+    "answer": "Bad Request"
+  },
+  {
+    "name": "spaces",
+    "query": "port=%20<own>%20",
+    "status": 403,
+    "answerType": "text/plain",
+    "marks": [
+      "x-t3-tunnel-port-refused"
+    ],
+    "answer": "Port <own> is this T3 Code server's own port."
+  },
+  {
+    "name": "a zero fraction",
+    "query": "port=<own>.0",
+    "status": 403,
+    "answerType": "text/plain",
+    "marks": [
+      "x-t3-tunnel-port-refused"
+    ],
+    "answer": "Port <own> is this T3 Code server's own port."
+  },
+  {
+    "name": "an exponent",
+    "query": "port=<own>e0",
+    "status": 403,
+    "answerType": "text/plain",
+    "marks": [
+      "x-t3-tunnel-port-refused"
+    ],
+    "answer": "Port <own> is this T3 Code server's own port."
+  },
+  {
+    "name": "hex with a sign",
+    "query": "port=0x%2B50",
+    "status": 400,
+    "answerType": "text/plain",
+    "marks": [],
+    "answer": "Bad Request"
+  },
+  {
+    "name": "after a byte-order mark",
+    "query": "port=%EF%BB%BF<closed>",
+    "status": 404,
+    "answerType": "text/plain",
+    "marks": [
+      "x-t3-tunnel-port-refused"
+    ],
+    "answer": "Nothing accepted a connection on loopback port <closed>."
+  },
+  {
+    "name": "after a next-line character",
+    "query": "port=%C2%85<closed>",
+    "status": 400,
+    "answerType": "text/plain",
+    "marks": [],
+    "answer": "Bad Request"
+  },
+  {
+    "name": "without the scope",
+    "query": "port=<closed>",
+    "scope": "orchestration:read",
+    "status": 403,
+    "answerType": "application/json",
+    "marks": [],
+    "answer": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"terminal:operate\",\"requiredPermission\":\"terminal:operate\",\"traceId\":\"-\"}"
+  },
+  {
+    "name": "a bad port without the scope",
+    "query": "port=abc",
+    "scope": "orchestration:read",
+    "status": 400,
+    "answerType": "text/plain",
+    "marks": [],
+    "answer": "Bad Request"
+  },
+  {
+    "name": "switched off",
+    "query": "port=<closed>",
+    "disabled": true,
+    "status": 403,
+    "answerType": "text/plain",
+    "marks": [
+      "x-t3-tunnel-disabled"
+    ],
+    "answer": "The preview tunnel is turned off on this T3 Code server."
+  },
+  {
+    "name": "switched off, own port",
+    "query": "port=<own>",
+    "disabled": true,
+    "status": 403,
+    "answerType": "text/plain",
+    "marks": [
+      "x-t3-tunnel-disabled"
+    ],
+    "answer": "The preview tunnel is turned off on this T3 Code server."
+  },
+  {
+    "name": "its own port",
+    "query": "port=<own>",
+    "status": 403,
+    "answerType": "text/plain",
+    "marks": [
+      "x-t3-tunnel-port-refused"
+    ],
+    "answer": "Port <own> is this T3 Code server's own port."
+  },
+  {
+    "name": "nothing listens",
+    "query": "port=<closed>",
+    "status": 404,
+    "answerType": "text/plain",
+    "marks": [
+      "x-t3-tunnel-port-refused"
+    ],
+    "answer": "Nothing accepted a connection on loopback port <closed>."
+  }
+]
