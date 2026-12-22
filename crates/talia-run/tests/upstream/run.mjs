@@ -483,6 +483,13 @@ const errorItem = (millis, status, retry, extra) => ({
   }),
   ...extra,
 });
+const ranOut = { ...failure, class: "usage_limit", code: "usage_limit_exceeded", retryable: false };
+const limitItem = item("child-limit", 103, "error", START, "failed", { title: null, failure: ranOut });
+const childRanOut = {
+  ...limitItem,
+  retryModel: "claude-test",
+  turnItem: { ...limitItem.turnItem, threadId: childThread, runId: null, providerTurnId: null },
+};
 const paragraph = "First paragraph.\n\nSecond ";
 
 const scenarios = [
@@ -699,6 +706,13 @@ const scenarios = [
         }),
       },
     ],
+  },
+  // An account that ran out has its limits read again, after a turn's end and
+  // after a native subagent's last failure, which ends no turn of its own.
+  { name: "failure-usage-limit", steps: [...begins, { emit: failed({ failure: ranOut }) }] },
+  {
+    name: "subagent-usage-limit",
+    steps: [...begins, ...delegates, { emit: childRanOut }, ...ends(START)],
   },
   { name: "refused-prompt", start: "fails", steps: [] },
   { name: "refused-resume", resume: true, steps: [] },
@@ -1018,7 +1032,8 @@ const play = (scenario, state) =>
       yield* settle;
     }
     const last = yield* projections.getRun(thread, run);
-    return { ...scenario, log, status: last?.status ?? null };
+    const reads = state.usageReads.length === 0 ? {} : { usageReads: state.usageReads };
+    return { ...scenario, log, status: last?.status ?? null, ...reads };
   });
 
 const layerOf = (scenario, state) => {
@@ -1059,7 +1074,12 @@ const layerOf = (scenario, state) => {
     Layer.provide(
       Layer.mergeAll(
         shared,
-        ProviderInstanceRegistry.layerEmpty,
+        Layer.mock(ProviderInstanceRegistry.ProviderInstanceRegistry)({
+          getInstance: (instanceId) =>
+            Effect.succeed({
+              snapshot: { refreshUsage: () => Effect.sync(() => void state.usageReads.push(instanceId)) },
+            }),
+        }),
         Layer.mock(GitVcsDriver.GitVcsDriver)({}),
       ),
     ),
@@ -1109,7 +1129,7 @@ const layerOf = (scenario, state) => {
 
 const done = [];
 for (const scenario of scenarios) {
-  const state = { log: [], failWrites: 0, sink: undefined };
+  const state = { log: [], failWrites: 0, sink: undefined, usageReads: [] };
   const layer = layerOf(scenario, state).pipe(
     Layer.provideMerge(Layer.merge(NodeCrypto.layer, Layer.succeed(Logger.CurrentLoggers, new Set()))),
   );
