@@ -96,8 +96,6 @@ of one agent.
 
 - Old npm versions are not pruned (upstream prunes when no other server shares
   the folder).
-- Installed agents are not put on the `PATH` of talia's terminals (upstream's
-  `terminal/Manager.ts`), so their own sign-in commands are not found there.
 - The temporary folders of launches are not swept at the server's start, so a
   server that was killed leaves them.
 - Sign-in in a terminal.

@@ -65,7 +65,11 @@ impl Services {
         let mut unset = BTreeSet::new();
         if let Some(id) = instance.flatten() {
             let settings = self.settings.current();
-            provider::apply(&settings, &id, &self.home, &mut env, &mut unset)?;
+            let host = provider::Host {
+                home: &self.home,
+                path: self.path.as_deref(),
+            };
+            provider::apply(&settings, &id, host, &mut env, &mut unset)?;
         }
         Ok((env, unset))
     }

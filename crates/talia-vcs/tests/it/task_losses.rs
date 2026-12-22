@@ -11,6 +11,7 @@ use talia_kernel::WantedWorktree;
 use talia_model::{ProjectId, ThreadId};
 use talia_store::Query as _;
 
+use crate::agent_folders::Agent;
 use crate::fixture::{Server, add_thread};
 
 const PROJECT: &str = "project:shop";
@@ -394,5 +395,44 @@ async fn a_branch_made_while_the_command_waited_for_its_turn_stays() -> Result<(
     assert_eq!(second["_tag"], "Failure", "{second}");
     let last = server.output("git -C shop/api log -1 --format=%s second")?;
     assert_eq!(last.trim(), "only-here");
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_launch_that_is_taken_back_keeps_the_users_branch_of_its_later_name() -> Result<()> {
+    let agent = Agent::default();
+    let server = Server::beside(json!({}), &[], &[&agent]).await?;
+    repository(&server, "shop/app")?;
+    repository(&server, "shop/lib")?;
+    server.sh("git -C shop/lib branch mine")?;
+    let lib = json!([{ "path": format!("{}/shop/lib", server.root), "name": "lib" }]);
+    server.project(PROJECT, "shop/app", &lib).await?;
+    // The project's command checks out its own folder and leaves `lib` out.
+    let create = "git -C \"$T3_PROJECT_ROOT\" worktree add -q -b \"$T3_WORKTREE_BRANCH\" \
+        \"$T3_WORKTREE_PROJECT_PATH\"";
+    let app = format!("{}/shop/app", server.root);
+    lay_out(&server, &app, &[("create", create)]).await?;
+    let wanted = WantedWorktree {
+        base_ref: "main".to_owned(),
+        branch: Some("task".to_owned()),
+        ..WantedWorktree::default()
+    };
+    let attempt = server.launches.begin(
+        &ThreadId::new("thread:launch")?,
+        &ProjectId::new(PROJECT)?,
+        wanted,
+    );
+    let made = attempt
+        .create()
+        .await
+        .map_err(|it| anyhow::anyhow!("{it}"))?;
+    // Free in every checkout the folder has, so the thread's branch takes it.
+    let renamed = server.launches.rename_branch(&made.path, "task", "mine");
+    let renamed = renamed.await.map_err(|it| anyhow::anyhow!("{it}"))?;
+    assert_eq!(renamed, "mine");
+    attempt.branch_renamed(&renamed);
+
+    assert!(attempt.discard().await);
+    server.sh("git -C shop/lib rev-parse -q --verify mine >/dev/null")?;
     Ok(())
 }

@@ -195,3 +195,64 @@ async fn a_viewer_that_may_only_read_changes_nothing() -> anyhow::Result<()> {
     assert_eq!(reader.until_closed().await?.0, 1000);
     server.stop().await
 }
+
+#[tokio::test]
+async fn a_select_offers_its_options_to_the_viewer() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("skipped: no headless browser in Playwright's cache");
+        return Ok(());
+    };
+    let site = site().await?;
+    let server = Server::start(Some(&browser)).await?;
+    let tab = server.open_tab(&format!("{site}select")).await?;
+    server.until(|tab| title(tab) == "select").await?;
+    let mut viewer = server.watch(&tab, "operator").await?;
+    viewer
+        .until_said(|said| controller(said) == Some("you"))
+        .await?;
+
+    click(&mut viewer, 100, 20).await?;
+    let menu = viewer
+        .until_said(|said| said["type"] == "selectMenu")
+        .await?;
+    assert_eq!(
+        menu,
+        json!({
+            "type": "selectMenu",
+            "id": menu["id"],
+            "options": [
+                { "label": "One", "disabled": false },
+                { "label": "Two", "disabled": false },
+                { "label": "Three", "disabled": true },
+            ],
+            "selectedIndex": 0,
+            "x": 0, "y": 0, "width": 200, "height": 40,
+        })
+    );
+    // Only the offer made last is answered.
+    for (id, index) in [(&json!("another"), 2), (&menu["id"], 1)] {
+        viewer
+            .send(json!({ "type": "selectMenu", "id": id, "index": index }))
+            .await?;
+    }
+    server.until(|tab| title(tab) == "chose two").await?;
+
+    // What moves the select, or takes its document away, takes the menu back.
+    let wheel =
+        json!({ "type": "wheel", "x": 100, "y": 300, "deltaX": 0, "deltaY": 50, "modifiers": 0 });
+    let navigate = json!({ "type": "navigate", "url": format!("{site}second") });
+    let mut offered = vec![menu["id"].clone()];
+    for moves in [wheel, navigate] {
+        click(&mut viewer, 100, 20).await?;
+        let menu = viewer
+            .until_said(|said| said["type"] == "selectMenu" && !offered.contains(&said["id"]))
+            .await?;
+        assert_eq!(menu["selectedIndex"], 1);
+        viewer.send(moves).await?;
+        viewer
+            .until_said(|said| said["type"] == "selectMenuClosed" && said["id"] == menu["id"])
+            .await?;
+        offered.push(menu["id"].clone());
+    }
+    server.stop().await
+}

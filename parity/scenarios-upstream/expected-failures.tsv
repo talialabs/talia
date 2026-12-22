@@ -71,7 +71,6 @@ clone-failure-after-dismissing-progress	no generic ACP agent: the Replay (dev) a
 closed-linked-thread-stays-closed-during-pairing	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 closed-settings-stays-closed-on-forward	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 closing-editor-retries-latest-autosave	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-closing-untouched-browser-panel-floats-nothing	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 command-output-keeps-literal-json	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 composer-bom-fenced-thread-link	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 composer-indented-closing-fence-stays-one-block	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
@@ -190,7 +189,6 @@ removed-image-failure-keeps-send	no generic ACP agent: the Replay (dev) agent an
 renamed-fork-keeps-its-name	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 rendered-markdown-keeps-reading-position	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 reopen-closed-tab-finds-older-settled-thread	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-reopening-browser-keeps-the-newer-thread	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 replay-turn-streams	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 repository-lookup-keeps-corrected-name	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 restored-worktree-keeps-push-remote-commits	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
@@ -273,7 +271,6 @@ long-pr-description-keeps-video-preview	not looked into
 pr-video-url-inside-inline-code	not looked into
 returning-to-draft-finds-new-tracked-repository	not looked into
 volta-script-shim-offers-volta-update	not looked into
-opencode-background-result-wakes-thread	OpenCode and Pi providers not built
 pi-catalog-gap-keeps-chosen-model	OpenCode and Pi providers not built
 failed-pr-checkout-keeps-unsent-prompt	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
 pr-checkout-keeps-moved-draft-branch	pull requests: the scenario's forge login or list is not picked up (GitLab, Forgejo, GitHub)
