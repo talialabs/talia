@@ -205,7 +205,7 @@ talia-server's `first_turn/agent_tools.rs`.
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
-- The project tools beyond the list; preview, devices, issues; review guides.
+- The rest of preview; devices, issues; review guides.
 - The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills; signing in through an agent's own OAuth.
 - `mcpApps.*`.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.

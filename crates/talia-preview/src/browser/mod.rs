@@ -5,6 +5,7 @@
 mod automation;
 pub mod control;
 pub mod profiles;
+pub mod reported;
 pub mod tab;
 mod text;
 pub mod viewer;
@@ -128,6 +129,7 @@ type Heard = (Weak<Running>, Option<cdp::Event>);
 
 pub struct ServerBrowser {
     config: Config,
+    profiles: reported::Reported,
     installer: Installer,
     sessions: Arc<Sessions>,
     clock: Arc<dyn Clock>,
@@ -165,7 +167,9 @@ impl ServerBrowser {
             Arc::clone(&uuids),
         );
         let (pages, heard) = mpsc::unbounded_channel();
+        let profiles = reported::Reported::load(&config.state_dir);
         Arc::new_cyclic(|me| Self {
+            profiles,
             me: me.clone(),
             pages,
             heard: Mutex::new(Some(heard)),
@@ -182,6 +186,12 @@ impl ServerBrowser {
             events: Mutex::new(Some(events)),
             tabs_made: AtomicU64::new(0),
         })
+    }
+
+    /// The profiles the clients told of.
+    #[must_use]
+    pub fn profiles(&self) -> &reported::Reported {
+        &self.profiles
     }
 
     #[must_use]
