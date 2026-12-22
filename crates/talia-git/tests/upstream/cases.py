@@ -442,6 +442,20 @@ case("worktree_remove", MAIN, [
     remove("$ROOT/alias", allowUntracked=True),
     WT,
 ])
+# git-annex leaves a symlink to the admin directory where git wrote `.git`.
+ANNEXED = 'd=$(sed "s/^gitdir: //" "{0}/.git") && rm "{0}/.git" && ln -s "$d" "{0}/.git"'
+case("worktree_annexed", MAIN, [
+    create("main", "kept"),
+    create("main", "removed"),
+    sh(ANNEXED.format("$WT0"), ANNEXED.format("$WT1"), "echo new > \"$WT0/untracked.txt\""),
+    remove("$WT0"),
+    # A kept worktree has its link again.
+    sh("test -L \"$WT0/.git\" && git branch still-a-link"),
+    remove("$WT1"),
+    remove("$WT0", force=True),
+    op("listWorktreePaths"),
+    WT,
+])
 case("worktree_force_remove", MAIN, [
     create("main", "dirty"),
     sh("echo change >> \"$WT0/a.txt\" && echo new > \"$WT0/new.txt\""),

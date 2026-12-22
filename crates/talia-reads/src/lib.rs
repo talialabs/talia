@@ -27,6 +27,7 @@ use talia_kernel::{
 use talia_model::*;
 use talia_store::Store;
 use talia_store::rusqlite::Connection;
+use talia_timeline::projection::Visibility;
 
 use crate::error::Failure;
 
@@ -102,6 +103,27 @@ impl Reads for SqlReads {
         let thread_id = thread_id.clone();
         self.read(move |conn| control::fork_source_run_ids(conn, &thread_id))
             .await
+    }
+
+    async fn visible_items(&self, thread_id: &ThreadId) -> Result<Vec<TurnItem>, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| {
+            let projection = talia_timeline::read::projection(conn, &thread_id);
+            let projection = projection.map_err(|error| match error {
+                talia_timeline::Error::NotFound(id) => Failure::from(ReadError::NotFound(id)),
+                other => ReadError::Failed {
+                    cause: talia_kernel::cause(other),
+                }
+                .into(),
+            })?;
+            Ok(projection
+                .visible_turn_items
+                .into_iter()
+                .filter(|row| row.visibility != Visibility::Synthetic)
+                .map(|row| Arc::unwrap_or_clone(row.item))
+                .collect())
+        })
+        .await
     }
 
     async fn is_run_shown_by_live_fork(

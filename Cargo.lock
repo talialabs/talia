@@ -1825,6 +1825,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "qrcodegen"
+version = "1.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4339fc7a1021c9c1621d87f5e3505f2805c8c105420ba2f2a4df86814590c142"
+
+[[package]]
 name = "quote"
 version = "1.0.47"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2572,6 +2578,7 @@ name = "talia-checkpoints"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "serde",
  "serde_json",
  "sha2",
@@ -2683,6 +2690,7 @@ dependencies = [
  "http-body-util",
  "hyper",
  "hyper-util",
+ "qrcodegen",
  "regex",
  "rustix",
  "serde",
@@ -3140,6 +3148,7 @@ name = "talia-git"
 version = "0.0.0"
 dependencies = [
  "base64",
+ "encoding_rs",
  "futures-util",
  "icu_normalizer",
  "regex",
@@ -3422,6 +3431,7 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-provider",
  "talia-rules",
  "talia-shell",
  "talia-web",
@@ -4023,6 +4033,7 @@ dependencies = [
  "futures-util",
  "indexmap",
  "regex",
+ "rusqlite",
  "serde",
  "serde_json",
  "talia-app",
@@ -4031,6 +4042,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "talia-rules",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
@@ -4401,6 +4413,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-source-rules"
+version = "0.0.0"
+
+[[package]]
 name = "talia-speech"
 version = "0.0.0"
 dependencies = [
@@ -4650,6 +4666,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-rules",
+ "talia-vcs",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
@@ -4738,6 +4755,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -4752,6 +4770,7 @@ dependencies = [
  "talia-prims",
  "talia-rules",
  "talia-store",
+ "talia-themes",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

@@ -13,6 +13,7 @@ use talia_vcs::GitActionHost;
 use tokio_util::sync::CancellationToken;
 
 use crate::change_request::{ChangeRequests, Forge};
+use crate::checkout::checkout_root;
 use crate::failed::{Failed, manager};
 use crate::feature::Shared;
 use crate::pull_request::{Given, Opening};
@@ -39,9 +40,15 @@ impl AgentPullRequests for Opener {
             None => PathBuf::from(&input.cwd),
         };
         let host = self.host.get().cloned();
-        // No branch switch or pull until the request is open.
-        let _lease = match &host {
-            Some(host) => Some(host.hold_checkout(&cwd.to_string_lossy()).await),
+        // No branch switch or pull until the request is open. Those claim the top
+        // folder. Without one the request fails further down, with its reason.
+        let lease = match &host {
+            Some(host) => {
+                let folder = cwd.to_string_lossy();
+                let root = checkout_root(&git, OPERATION, &folder).await;
+                let root = root.unwrap_or_else(|_| folder.into_owned());
+                Some(host.hold_for_action(&root).await)
+            }
             None => None,
         };
         let creation = self.creation.get().cloned();
@@ -60,6 +67,8 @@ impl AgentPullRequests for Opener {
             creation,
         };
         let opened = checkout.open(&input).await;
+        // Reading the status can pull, and that waits for the checkout.
+        drop(lease);
         // A push or a new request leaves the cached status stale, whatever
         // came of the rest.
         if let Some(host) = &host {

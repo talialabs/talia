@@ -16,6 +16,7 @@ talia-app = { path = "../talia-app" }
 talia-contracts = { path = "../talia-contracts" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-kernel = { path = "../talia-kernel" }
+talia-prims = { path = "../talia-prims" }
 tokio.workspace = true
 
 [dev-dependencies]
