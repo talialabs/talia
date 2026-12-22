@@ -23,6 +23,7 @@ pub mod shell;
 pub mod store;
 mod term;
 pub mod thread;
+pub mod threads;
 pub mod time;
 pub mod timeline;
 pub mod titles;
