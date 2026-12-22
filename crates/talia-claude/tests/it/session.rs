@@ -525,7 +525,10 @@ impl Session {
 
     pub async fn try_start(&mut self, options: &Value) -> Result<(), AdapterError> {
         let turn = self.turn(options);
-        soon("the start of a turn", self.runtime.start_turn(turn)).await
+        match options["compact"] == true {
+            true => soon("the compaction", self.runtime.compact_thread(turn)).await,
+            false => soon("the start of a turn", self.runtime.start_turn(turn)).await,
+        }
     }
 
     /// The last turn that an event was about.
