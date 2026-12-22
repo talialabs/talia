@@ -57,6 +57,10 @@ enum Looked {
     Expired,
 }
 
+/// The longest one rest towards a time. The timer stands still while a laptop
+/// is suspended and the time does not, so the clock is read again.
+const LONGEST_REST: Duration = Duration::from_secs(60);
+
 impl Engine {
     /// Ends when the pass of the run that is under way does.
     fn pass_of(&self, run_id: &str) -> Result<watch::Receiver<()>, String> {
@@ -64,8 +68,8 @@ impl Engine {
             .ok_or_else(|| "The pass over this run has ended.".to_owned())
     }
 
-    /// Waits until the run may have changed or `until` comes; `false` when the
-    /// pass that asks is over.
+    /// Waits until the run may have changed or `until` may have come; `false`
+    /// when the pass that asks is over.
     async fn woken(
         &self,
         run_id: &str,
@@ -75,7 +79,7 @@ impl Engine {
     ) -> bool {
         let rest = until.map(|until| {
             let left = until.millis() - self.now().millis();
-            Duration::from_millis(u64::try_from(left).unwrap_or_default().max(1))
+            Duration::from_millis(u64::try_from(left).unwrap_or_default().max(1)).min(LONGEST_REST)
         });
         let slept = async {
             match rest {

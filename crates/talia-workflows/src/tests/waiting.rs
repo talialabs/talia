@@ -1,8 +1,12 @@
 //! `ask` and `sleep`, each with a restart in the middle.
 
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::Duration;
 
 use serde_json::{Value, json};
+use talia_kernel::Env;
+use talia_prims::clock::{Clock, ManualClock, Sleep};
 
 use super::{World, world_of};
 use crate::engine::RunError;
@@ -180,4 +184,63 @@ export default workflow(
     }
     world.reaches(&run, "completed").await;
     assert_eq!(world.log(), "x");
+}
+
+/// A laptop that was shut: the time moved on, the timer did not.
+struct Suspending {
+    timer: ManualClock,
+    shut_for: Arc<AtomicI64>,
+}
+
+impl Clock for Suspending {
+    fn now_millis(&self) -> i64 {
+        self.timer.now_millis() + self.shut_for.load(Ordering::SeqCst)
+    }
+
+    fn monotonic(&self) -> Duration {
+        self.timer.monotonic()
+    }
+
+    fn sleep(&self, duration: Duration) -> Sleep {
+        self.timer.sleep(duration)
+    }
+}
+
+#[tokio::test]
+async fn a_sleep_that_ran_out_while_the_machine_was_suspended_ends_within_a_minute() {
+    let source = r#"const { workflow, sleep } = T3;
+export default workflow(
+  "t",
+  { version: 1, payload: Schema.Struct({ dir: Schema.String }) },
+  Effect.fn(function* () {
+    yield* sleep("rest", "1 hour");
+  }),
+);
+"#;
+    let Some(mut world) = world_of(source).await else {
+        return;
+    };
+    let shut_for = Arc::new(AtomicI64::new(0));
+    world.env = Arc::new(Env {
+        clock: Arc::new(Suspending {
+            timer: world.clock.clone(),
+            shut_for: shut_for.clone(),
+        }),
+        uuids: world.env.uuids.clone(),
+    });
+    world.restart().await;
+    let run = world.start("k").await;
+    world.reaches(&run, "waiting").await;
+    // The row is written a moment before the rest begins.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    shut_for.store(2 * 60 * 60 * 1000, Ordering::SeqCst);
+    // Under three minutes of the timer, which had an hour to go.
+    for _ in 0..170 {
+        world.clock.advance(Duration::from_secs(1)).await;
+        tokio::time::sleep(Duration::from_millis(5)).await;
+        if world.status(&run).await == "completed" {
+            break;
+        }
+    }
+    world.reaches(&run, "completed").await;
 }
