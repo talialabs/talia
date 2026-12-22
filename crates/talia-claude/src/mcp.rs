@@ -49,6 +49,11 @@ pub struct Mcp {
 }
 
 impl Mcp {
+    /// Whether the session has the server's browser tools.
+    pub fn has_browser(&self) -> bool {
+        self.browser
+    }
+
     pub fn new(session: &McpSession, policy: &RuntimePolicy) -> Self {
         let own = json!({
             "type": "http",
