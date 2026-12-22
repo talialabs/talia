@@ -7,7 +7,8 @@ use std::time::Duration;
 use async_trait::async_trait;
 use talia_contracts::{
     BackgroundActivityProfile as Profile, BackgroundActivityProfileSelection as Selection,
-    BranchNamingMode, ServerSettings, ServerSettingsFullWireProjectSettingsOverridesValue,
+    BranchNamingMode, ProjectScript, ServerSettings,
+    ServerSettingsFullWireProjectSettingsOverridesValue,
 };
 use talia_git::BranchNaming;
 use talia_kernel::SettingsReader;
@@ -87,6 +88,31 @@ pub(crate) fn temporary_branch(settings: &ServerSettings, project: &str, hex: &s
     let name = talia_git::temporary_worktree_branch_name(hex);
     let token = name.rsplit('/').next().unwrap_or(&name);
     talia_git::format_generated_branch_name(token, naming)
+}
+
+/// The scripts of a project (`resolveProjectScripts`). `own` are those stored
+/// with it.
+pub(crate) fn project_scripts(
+    settings: &ServerSettings,
+    project: &str,
+    own: Vec<ProjectScript>,
+) -> Vec<ProjectScript> {
+    let mut overrides = settings.project_settings_overrides.iter();
+    let set = overrides.find(|(id, _)| id.as_str() == project);
+    if let Some(scripts) = set.and_then(|(_, set)| set.default_project_scripts.clone()) {
+        return scripts;
+    }
+    let defaults = || settings.default_project_scripts.clone();
+    if settings.project_settings_folded {
+        return defaults();
+    }
+    let mut older = settings.project_script_overrides.iter();
+    match older.find(|(id, _)| id.as_str() == project) {
+        Some((_, Some(scripts))) => scripts.clone(),
+        Some((_, None)) => defaults(),
+        None if own.is_empty() => defaults(),
+        None => own,
+    }
 }
 
 pub(crate) struct ServerPolicy {

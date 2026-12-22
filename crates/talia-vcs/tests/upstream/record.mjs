@@ -10,13 +10,20 @@
 //   {"thread": id, "project", "worktree"} an idle thread, titled by its id
 //   {"settle": name}                      its state once it is quiet
 //   {"close": name}
+//   {"out": line}                         what a shell line prints
+//   {"await": file}                       until something made that file
+//   {"events": prefix}                    what commands with such ids stored
 // `$ROOT` stands for the case's folder everywhere. A call with
 // `"worktree": "$NAME"` gives later steps the path of the worktree it made: the
 // folder's name ends in a hash of temporary paths, which reads `-$HASH` here. `settings` is written into
-// the server's settings before it starts.
+// the server's settings before it starts. The cases `launch-*` are played by
+// `talia-server/tests/it/launches.rs`; `steady` takes out what differs in them
+// from run to run.
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { setTimeout as sleep } from "node:timers/promises";
 
 import { openClient } from "../../../../parity/lib/run/client.mjs";
 import { createRoot, createSandbox, removeRoot } from "../../../../parity/lib/run/sandbox.mjs";
@@ -28,13 +35,20 @@ const QUIET_MS = 1_500;
 
 const replaced = (value, from, to) => JSON.parse(JSON.stringify(value).replaceAll(from, to));
 
+const steady = (text) =>
+  text
+    .replace(/(t3[/-])[0-9a-f]{8}\b/g, "$1$$HEX")
+    .replace(/-[0-9a-f]{16}\b/g, "-$$HASH")
+    .replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/g, "$$UUID")
+    .replace(/\b\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g, "$$TIME");
+
 /** What a client holds after `items`, as its reducer applies them. */
 function folded(items) {
   let state;
   for (const item of items) {
-    if (item._tag === "localUpdated") state = { ...state, local: item.local };
-    else if (item._tag === "remoteUpdated") state = { ...state, remote: item.remote };
-    else if (item._tag === "snapshot") state = { local: item.local, remote: item.remote };
+    if (item?._tag === "localUpdated") state = { ...state, local: item.local };
+    else if (item?._tag === "remoteUpdated") state = { ...state, remote: item.remote };
+    else if (item?._tag === "snapshot") state = { local: item.local, remote: item.remote };
     else state = item;
   }
   return state;
@@ -57,9 +71,9 @@ async function record(name) {
   const sandbox = createSandbox(top, "server");
   const root = join(sandbox.dir, "case");
   mkdirSync(root);
-  const { settings, setup, steps } = JSON.parse(text.replaceAll("$ROOT", root));
+  const { settings, setup, steps } = JSON.parse(text.replaceAll("$ROOT", root).replaceAll("$BASE", sandbox.base));
   const sh = (line) =>
-    execFileSync("/bin/bash", ["-euc", line], { cwd: root, env: sandbox.env, stdio: ["ignore", "ignore", "pipe"] });
+    execFileSync("/bin/bash", ["-euc", line], { cwd: root, env: sandbox.env, stdio: ["ignore", "pipe", "pipe"] });
   let server;
   let client;
   try {
@@ -85,6 +99,25 @@ async function record(name) {
       if (step.sh) {
         sh(step.sh);
         answers.push(null);
+      } else if (step.out) {
+        answers.push(sh(step.out).toString());
+      } else if (step.await) {
+        for (let left = 600; !existsSync(step.await); left -= 1) {
+          if (left === 0) throw new Error(`nobody made ${step.await}`);
+          await sleep(50);
+        }
+        answers.push(null);
+      } else if (step.events) {
+        const database = new DatabaseSync(join(sandbox.base, "userdata", "statev2.sqlite"), { readOnly: true });
+        const rows = database
+          .prepare("SELECT command_id, event_type, payload_json FROM orchestration_events ORDER BY sequence")
+          .all();
+        database.close();
+        answers.push(
+          rows
+            .filter((row) => row.command_id?.startsWith(step.events))
+            .map((row) => ({ command: row.command_id, type: row.event_type, payload: JSON.parse(row.payload_json) })),
+        );
       } else if (step.thread) {
         await made("orchestration.dispatchCommand", {
           type: "thread.create",
@@ -133,7 +166,8 @@ async function record(name) {
     }
     const recorded = replaced(replaced(answers, root, "$ROOT"), sandbox.base, "$BASE");
     const file = join(here, "expected", `${name}.json`);
-    writeFileSync(file, `${JSON.stringify(recorded, null, 1)}\n`.replace(/(\$BASE\/worktrees\/[^"]*)-[0-9a-f]{16}/g, "$1-$$HASH"));
+    const written = `${JSON.stringify(recorded, null, 1)}\n`.replace(/(\$BASE\/worktrees\/[^"]*)-[0-9a-f]{16}/g, "$1-$$HASH");
+    writeFileSync(file, name.startsWith("launch-") ? steady(written) : written);
     console.log(`${name}: ${answers.length} steps`);
   } finally {
     await client?.close();
