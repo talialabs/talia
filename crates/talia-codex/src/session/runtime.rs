@@ -57,6 +57,7 @@ impl SessionRuntime for CodexSession {
         SessionFeatures {
             resume_turn: true,
             apply_thread_title: true,
+            unload_thread: true,
             reports_steer_acceptance: true,
             ..SessionFeatures::default()
         }
@@ -121,6 +122,24 @@ impl SessionRuntime for CodexSession {
             self.0.retitle(native, &title).await;
         }
         Ok(())
+    }
+
+    async fn unload_thread(
+        &self,
+        thread: &ProviderThread,
+        await_closed: bool,
+    ) -> Result<(), AdapterError> {
+        let unloaded = self.0.unload(thread, await_closed).await;
+        unloaded.map_err(|error| AdapterError::Protocol {
+            driver: driver(),
+            detail: format!(
+                "Failed to unload Codex thread for provider thread {}",
+                thread.id
+            ),
+            reason: None,
+            payload: None,
+            cause: Some(cause(error)),
+        })
     }
 
     async fn interrupt_turn(&self, input: InterruptTurn) -> Result<(), AdapterError> {

@@ -146,6 +146,10 @@ impl ClaudeEvents {
             self.emit_compaction(turn, &compaction, (None, None));
         }
 
+        if !completed {
+            self.stop_workflows_of(turn, status);
+        }
+
         // Calls of the main agent end with the turn; those of a subagent that
         // goes on do not.
         let running = self.child_threads_that_go_on(turn, completed);

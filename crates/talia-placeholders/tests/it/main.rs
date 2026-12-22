@@ -46,10 +46,6 @@ fn recorded() -> Value {
 /// answer leaves out.
 fn allowed(method: &str, mut theirs: Value) -> Value {
     match method {
-        // Trackers nobody is signed in to.
-        "issueTrackers.list" => {
-            theirs["trackers"] = json!([]);
-        }
         // The recording turns update checks off, to stay offline.
         "server.getSettings" => theirs["enableProviderUpdateChecks"] = json!(true),
         "preview.list" => theirs["serverEpoch"] = json!("00000000-0000-0000-0000-000000000000"),
@@ -108,7 +104,7 @@ async fn streams_start_as_an_empty_upstream_and_stay_open() {
                 .map(|one| (method, one)),
         );
     }
-    assert_eq!(streams.len(), 8);
+    assert_eq!(streams.len(), 10);
     for (method, stream) in streams {
         let request = RpcRequest::local(method, stream["payload"].clone());
         let stop: CancellationToken = request.cancelled.clone();

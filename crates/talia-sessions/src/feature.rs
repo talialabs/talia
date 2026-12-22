@@ -33,6 +33,10 @@ impl Feature for SessionsFeature {
             sign_ins: app.wants::<dyn SignInGate>(),
         });
         app.provides::<dyn Sessions>(Arc::new(manager.clone()));
+        app.stream(
+            "orchestration.subscribePromptSuggestion",
+            manager.prompt_suggestions(),
+        );
 
         // The agents get a signal of the terminal or the service manager too.
         // What they report then must not be taken for the end of their turns,

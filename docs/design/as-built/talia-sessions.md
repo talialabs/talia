@@ -25,6 +25,9 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
   last said something. In a shared process it also unloads each native thread after the same time, and
   the thread leaves the session. The thread of a finished delegated task is archived instead, once the
   parent has the result.
+- `suggestions.rs`: `orchestration.subscribePromptSuggestion`. The last suggested message of each
+  thread is kept in memory, past the session that said it, for the 256 threads updated last; it is
+  sent to a new subscriber and again when it changes. An empty one from the adapter takes it back.
 - `retry.rs`: stops a turn whose agent announced a retry and then said nothing for 15 minutes.
 
 How a `turn_events` stream ends:
@@ -53,7 +56,7 @@ failing store.
   (`viewedIdlePolicy`). An update of the agent that waits for the process to become idle.
 - Agent scopes. MCP credentials are prepared by `talia-session-effects`; here they are kept valid while a
   turn runs, and end with the session.
-- Live command output and suggested prompts: these events are dropped.
+- Live command output: these events are dropped.
 - Closing the sessions of an instance that was changed, retired or updated.
 - `failure_message` knows the general error categories, not the texts single adapters mark as safe to
   show. `talia-provider` is getting that list; then this function should go.

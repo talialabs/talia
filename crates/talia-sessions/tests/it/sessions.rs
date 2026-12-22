@@ -872,6 +872,41 @@ fn the_feature_names_what_it_needs() {
     assert_eq!(missing.len(), 5, "{missing:#?}");
 }
 
+/// The agent may have dropped the thread although it did not say so in time.
+#[tokio::test]
+async fn a_thread_that_did_not_leave_in_time_is_loaded_again() {
+    let world = World::new();
+    world.behave(|behaviour| {
+        behaviour.features.unload_thread = true;
+        behaviour.unload_hangs = true;
+    });
+    let session = world.open("thread:1", S).await;
+    let native = provider_thread(P1, "thread:1", S);
+    let resume = || ResumeThread {
+        provider_thread: native.clone(),
+        thread_id: None,
+        model_selection: Some(selection()),
+        runtime_policy: Some(policy()),
+        imported_native_session: false,
+        restart_continuation_run: None,
+    };
+    session.resume_thread(resume()).await.unwrap();
+    session.resume_thread(resume()).await.unwrap();
+    assert_eq!(world.agent(0).fake.calls().len(), 1);
+
+    let (session_id, thread) = (id(S), id("thread:1"));
+    let leaving = world
+        .manager
+        .detach_for_handoff(&session_id, &thread, None, &native);
+    let (left, ()) = tokio::join!(leaving, async {
+        world.settle().await;
+        world.clock.advance(Duration::from_secs(10)).await;
+    });
+    assert!(left.is_err());
+    session.resume_thread(resume()).await.unwrap();
+    assert_eq!(world.agent(0).fake.calls().len(), 2);
+}
+
 /// A turn that starts while its thread is being unloaded waits for that, or it
 /// would run on a thread the agent has just dropped.
 #[tokio::test]

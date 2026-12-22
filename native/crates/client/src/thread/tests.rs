@@ -1,6 +1,7 @@
 use serde_json::json;
 
 use super::*;
+use crate::requests::{Decision, File, Reply};
 
 fn item(value: Value) -> ThreadItem {
     serde_json::from_value(value).unwrap()
@@ -172,4 +173,168 @@ fn a_recorded_item_of_the_contract_is_read() {
         (tool.title.as_str(), tool.subject.as_str()),
         ("Ran command", "cargo test")
     );
+}
+
+fn approval(id: &str, ordinal: i64, what: &str, more: Value) -> Value {
+    let mut item = turn_item(
+        id,
+        ordinal,
+        "approval_request",
+        json!({"requestId": "ask", "requestKind": what, "prompt": "rm -r data", "status": "pending"}),
+    );
+    for (key, value) in more.as_object().unwrap() {
+        item[key] = value.clone();
+    }
+    item
+}
+
+fn request(status: &str, more: Value) -> Value {
+    let mut request = json!({"id": "ask", "kind": "command", "status": status,
+        "createdAt": "2026-12-21T10:00:12.000Z",
+        "responseCapability": {"type": "live", "supportsFeedback": true}});
+    for (key, value) in more.as_object().unwrap() {
+        request[key] = value.clone();
+    }
+    request
+}
+
+fn waiting(fold: &ThreadFold) -> (bool, Reply, Option<Decision>) {
+    let view = fold.view();
+    let approval = view.items.iter().find_map(|item| match &item.kind {
+        Kind::Approval(approval) => Some(approval.clone()),
+        _ => None,
+    });
+    let waiting = approval.expect("an approval").waiting;
+    (waiting.pending, waiting.reply, waiting.decision)
+}
+
+#[test]
+fn an_approval_follows_its_request() {
+    let mut fold = ThreadFold::new("t");
+    let asked = approval("a", 1, "command", json!({}));
+    let more = json!({});
+    fold.apply(snapshot(&[asked], "waiting", more)).unwrap();
+    // Without the request nothing can be answered.
+    assert_eq!(waiting(&fold), (false, Reply::Live, None));
+    let pending = event(11, "runtime-request.updated", request("pending", json!({})));
+    assert!(fold.apply(pending).unwrap());
+    assert_eq!(waiting(&fold), (true, Reply::LiveFeedback, None));
+    let before = fold.view();
+
+    // Answered on another device.
+    let done = request("resolved", json!({"decision": "decline"}));
+    fold.apply(event(12, "runtime-request.updated", done))
+        .unwrap();
+    assert_eq!(
+        waiting(&fold),
+        (false, Reply::LiveFeedback, Some(Decision::Decline))
+    );
+    assert!(!Arc::ptr_eq(&before.items[0], &fold.view().items[0]));
+}
+
+#[test]
+fn an_approval_of_a_change_lists_its_files() {
+    let native = json!({"providerTurnId": "turn", "nativeItemRef": {"driver": "claudeAgent", "nativeId": "n"}});
+    let change = |id: &str, ordinal: i64, more: Value| {
+        let mut item = turn_item(id, ordinal, "file_change", more);
+        for (key, value) in native.as_object().unwrap() {
+            item[key] = value.clone();
+        }
+        item
+    };
+    let one = change(
+        "c",
+        1,
+        json!({"fileName": "src/a.rs", "additions": 3, "deletions": 1, "operation": "update"}),
+    );
+    let mut asked = approval("a", 2, "file-change", native.clone());
+    asked["prompt"] = json!("Edit two files");
+    let mut fold = ThreadFold::new("t");
+    let requests = json!({"projection": {"runs": [], "turnItems": [one, asked],
+        "visibleTurnItems": [row(&one), row(&asked)],
+        "runtimeRequests": [request("pending", json!({"kind": "file-change"}))]}});
+    fold.apply(snapshot(&[], "waiting", requests)).unwrap();
+    let files = |fold: &ThreadFold| {
+        let view = fold.view();
+        let approval = view.items.iter().find_map(|item| match &item.kind {
+            Kind::Approval(approval) => Some(approval.clone()),
+            _ => None,
+        });
+        let approval = approval.expect("an approval");
+        let file = |file: &File| (file.path.clone(), file.added, file.operation.clone());
+        approval.files.iter().map(file).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        files(&fold),
+        [("src/a.rs".to_owned(), Some(3), "update".to_owned())]
+    );
+
+    // Another change of the same call comes after the approval.
+    let two = change(
+        "d",
+        3,
+        json!({"changes": [{"path": "b", "operation": "add"}, {"path": "c"}]}),
+    );
+    fold.apply(event(11, "turn-item.updated", two)).unwrap();
+    let paths: Vec<String> = files(&fold).into_iter().map(|file| file.0).collect();
+    assert_eq!(paths, ["src/a.rs", "b", "c"]);
+}
+
+#[test]
+fn a_question_has_what_was_answered() {
+    let asked = turn_item(
+        "q",
+        1,
+        "user_input_request",
+        json!({"requestId": "ask", "responseMode": "message",
+            "questions": [{"id": "one", "header": "H", "question": "Which station?",
+                "options": [{"label": "Fog", "description": "", "value": "fog-1"}]}],
+            "questionAnswer": {"requestId": "ask", "answers": {"one": "fog-1"},
+                "attachmentsByQuestionId": {}}}),
+    );
+    let mut fold = ThreadFold::new("t");
+    fold.apply(snapshot(&[asked], "completed", json!({})))
+        .unwrap();
+    let view = fold.view();
+    let Kind::Question(asked) = &view.items[0].kind else {
+        panic!("{:?}", view.items);
+    };
+    assert!(asked.message);
+    assert_eq!(
+        asked.given,
+        [("Which station?".to_owned(), "Fog".to_owned())]
+    );
+}
+
+#[test]
+fn an_open_row_asks_for_what_the_server_left_out() {
+    let command = turn_item(
+        "c",
+        1,
+        "command_execution",
+        json!({"input": "ls", "outputOmitted": true}),
+    );
+    let call = turn_item(
+        "d",
+        2,
+        "dynamic_tool",
+        json!({"toolName": "list", "input": {"truncated": true, "summary": "…"}, "status": "running"}),
+    );
+    let read = turn_item(
+        "r",
+        3,
+        "dynamic_tool",
+        json!({"toolName": "read", "input": {"path": "a"}}),
+    );
+    let mut fold = ThreadFold::new("t");
+    fold.apply(snapshot(&[command, call, read], "running", json!({})))
+        .unwrap();
+    let of = |id: &str| {
+        let what = fold.fetchable(id).expect("a tool");
+        (what.command, what.omitted, what.revision == "live")
+    };
+    assert_eq!(of("c"), (true, true, false));
+    assert_eq!(of("d"), (false, true, true));
+    assert_eq!(of("r"), (false, false, false));
+    assert!(fold.fetchable("nothing").is_none());
 }

@@ -19,7 +19,7 @@ use url::Position;
 const MAX_REDIRECTS: usize = 10;
 
 /// An answer, its body cut at the caller's cap.
-pub(crate) struct Answer {
+pub struct Answer {
     pub status: u16,
     pub headers: HeaderMap,
     pub body: Vec<u8>,
@@ -31,7 +31,7 @@ type Pool = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
 /// Made at the first request: reading the system's certificates takes a
 /// moment, and a server without pull requests never needs them.
 #[derive(Default)]
-pub(crate) struct Transport(OnceLock<Result<Pool, String>>);
+pub struct Transport(OnceLock<Result<Pool, String>>);
 
 #[allow(
     deprecated,
@@ -52,7 +52,13 @@ fn connect() -> Result<Pool, String> {
 impl Transport {
     /// The error names what failed and never the address, which can name
     /// branches and commits.
-    pub(crate) async fn send(
+    /// Sends one request and follows redirects, without the `Authorization`
+    /// header to another origin.
+    ///
+    /// # Errors
+    ///
+    /// No answer: what failed, without the address.
+    pub async fn send(
         &self,
         method: Method,
         url: &str,

@@ -1,0 +1,696 @@
+{
+ "materialized": [
+  {
+   "name": "nothing is there yet",
+   "files": {},
+   "error": null,
+   "after": {
+    "own": null,
+    "own/archived_sessions": {
+     "link": "$ROOT/shared/archived_sessions"
+    },
+    "own/cache": {
+     "link": "$ROOT/shared/cache"
+    },
+    "own/logs": {
+     "link": "$ROOT/shared/logs"
+    },
+    "own/mcp-oauth-locks": {
+     "link": "$ROOT/shared/mcp-oauth-locks"
+    },
+    "own/plugins": {
+     "link": "$ROOT/shared/plugins"
+    },
+    "own/sessions": {
+     "link": "$ROOT/shared/sessions"
+    },
+    "own/shell_snapshots": {
+     "link": "$ROOT/shared/shell_snapshots"
+    },
+    "own/skills": {
+     "link": "$ROOT/shared/skills"
+    },
+    "own/sqlite": {
+     "link": "$ROOT/shared/sqlite"
+    },
+    "own/thread-writer-locks": {
+     "link": "$ROOT/shared/thread-writer-locks"
+    },
+    "own/worktrees": {
+     "link": "$ROOT/shared/worktrees"
+    },
+    "shared": null,
+    "shared/archived_sessions": null,
+    "shared/cache": null,
+    "shared/logs": null,
+    "shared/mcp-oauth-locks": null,
+    "shared/plugins": null,
+    "shared/sessions": null,
+    "shared/shell_snapshots": null,
+    "shared/skills": null,
+    "shared/sqlite": null,
+    "shared/thread-writer-locks": null,
+    "shared/worktrees": null
+   }
+  },
+  {
+   "name": "state is shared and the login is not",
+   "files": {
+    "shared/sessions/one.jsonl": "{}",
+    "shared/config.toml": "model",
+    "shared/models_cache.json": "shared",
+    "shared/models_cache.t3.json": "shared",
+    "shared/auth.json": "shared",
+    "shared/auth.lock": "",
+    "shared/AGENTS.md": "agents",
+    "shared/rules": null,
+    "shared/log": null,
+    "shared/memories": null,
+    "shared/tmp": null,
+    "shared/.DS_Store": "",
+    "shared/.tmp/bundled-marketplaces/openai-bundled": null,
+    "shared/state_5.sqlite": "",
+    "shared/state_5.sqlite-wal": "",
+    "shared/goals_1.SQLITE-shm": "",
+    "shared/notes.sqlite.bak": "",
+    "own/auth.json": "own",
+    "own/auth.lock": "",
+    "own/log": null,
+    "own/memories/note": "own",
+    "own/tmp": null,
+    "own/state_5.sqlite": "own",
+    "own/models_cache.json": {
+     "link": "$ROOT/shared/models_cache.json"
+    }
+   },
+   "error": null,
+   "after": {
+    "own": null,
+    "own/.tmp": {
+     "link": "$ROOT/shared/.tmp"
+    },
+    "own/AGENTS.md": {
+     "link": "$ROOT/shared/AGENTS.md"
+    },
+    "own/archived_sessions": {
+     "link": "$ROOT/shared/archived_sessions"
+    },
+    "own/auth.json": "own",
+    "own/auth.lock": "",
+    "own/cache": {
+     "link": "$ROOT/shared/cache"
+    },
+    "own/config.toml": {
+     "link": "$ROOT/shared/config.toml"
+    },
+    "own/log": null,
+    "own/logs": {
+     "link": "$ROOT/shared/logs"
+    },
+    "own/mcp-oauth-locks": {
+     "link": "$ROOT/shared/mcp-oauth-locks"
+    },
+    "own/memories": null,
+    "own/memories/note": "own",
+    "own/notes.sqlite.bak": {
+     "link": "$ROOT/shared/notes.sqlite.bak"
+    },
+    "own/plugins": {
+     "link": "$ROOT/shared/plugins"
+    },
+    "own/rules": {
+     "link": "$ROOT/shared/rules"
+    },
+    "own/sessions": {
+     "link": "$ROOT/shared/sessions"
+    },
+    "own/shell_snapshots": {
+     "link": "$ROOT/shared/shell_snapshots"
+    },
+    "own/skills": {
+     "link": "$ROOT/shared/skills"
+    },
+    "own/sqlite": {
+     "link": "$ROOT/shared/sqlite"
+    },
+    "own/state_5.sqlite": "own",
+    "own/thread-writer-locks": {
+     "link": "$ROOT/shared/thread-writer-locks"
+    },
+    "own/tmp": null,
+    "own/worktrees": {
+     "link": "$ROOT/shared/worktrees"
+    },
+    "shared": null,
+    "shared/.DS_Store": "",
+    "shared/.tmp": null,
+    "shared/.tmp/bundled-marketplaces": null,
+    "shared/.tmp/bundled-marketplaces/openai-bundled": null,
+    "shared/AGENTS.md": "agents",
+    "shared/archived_sessions": null,
+    "shared/auth.json": "shared",
+    "shared/auth.lock": "",
+    "shared/cache": null,
+    "shared/config.toml": "model",
+    "shared/goals_1.SQLITE-shm": "",
+    "shared/log": null,
+    "shared/logs": null,
+    "shared/mcp-oauth-locks": null,
+    "shared/memories": null,
+    "shared/models_cache.json": "shared",
+    "shared/models_cache.t3.json": "shared",
+    "shared/notes.sqlite.bak": "",
+    "shared/plugins": null,
+    "shared/rules": null,
+    "shared/sessions": null,
+    "shared/sessions/one.jsonl": "{}",
+    "shared/shell_snapshots": null,
+    "shared/skills": null,
+    "shared/sqlite": null,
+    "shared/state_5.sqlite": "",
+    "shared/state_5.sqlite-wal": "",
+    "shared/thread-writer-locks": null,
+    "shared/tmp": null,
+    "shared/worktrees": null
+   }
+  },
+  {
+   "name": "old links to what is private now are dropped",
+   "files": {
+    "shared/state_5.sqlite": "",
+    "shared/auth.lock": "",
+    "own/state_5.sqlite": {
+     "link": "$ROOT/shared/state_5.sqlite"
+    },
+    "own/state_5.sqlite-journal": {
+     "link": "$ROOT/shared/gone"
+    },
+    "own/auth.lock": {
+     "link": "$ROOT/shared/auth.lock"
+    },
+    "own/models_cache.t3.json": {
+     "link": "$ROOT/shared/models_cache.t3.json"
+    },
+    "own/models_cache.a.b.json": {
+     "link": "$ROOT/shared/models_cache.a.b.json"
+    }
+   },
+   "error": null,
+   "after": {
+    "own": null,
+    "own/archived_sessions": {
+     "link": "$ROOT/shared/archived_sessions"
+    },
+    "own/cache": {
+     "link": "$ROOT/shared/cache"
+    },
+    "own/logs": {
+     "link": "$ROOT/shared/logs"
+    },
+    "own/mcp-oauth-locks": {
+     "link": "$ROOT/shared/mcp-oauth-locks"
+    },
+    "own/models_cache.a.b.json": {
+     "link": "$ROOT/shared/models_cache.a.b.json"
+    },
+    "own/plugins": {
+     "link": "$ROOT/shared/plugins"
+    },
+    "own/sessions": {
+     "link": "$ROOT/shared/sessions"
+    },
+    "own/shell_snapshots": {
+     "link": "$ROOT/shared/shell_snapshots"
+    },
+    "own/skills": {
+     "link": "$ROOT/shared/skills"
+    },
+    "own/sqlite": {
+     "link": "$ROOT/shared/sqlite"
+    },
+    "own/thread-writer-locks": {
+     "link": "$ROOT/shared/thread-writer-locks"
+    },
+    "own/worktrees": {
+     "link": "$ROOT/shared/worktrees"
+    },
+    "shared": null,
+    "shared/archived_sessions": null,
+    "shared/auth.lock": "",
+    "shared/cache": null,
+    "shared/logs": null,
+    "shared/mcp-oauth-locks": null,
+    "shared/plugins": null,
+    "shared/sessions": null,
+    "shared/shell_snapshots": null,
+    "shared/skills": null,
+    "shared/sqlite": null,
+    "shared/state_5.sqlite": "",
+    "shared/thread-writer-locks": null,
+    "shared/worktrees": null
+   }
+  },
+  {
+   "name": "links that lead elsewhere are turned",
+   "files": {
+    "elsewhere/skills/mine/SKILL.md": "mine",
+    "elsewhere/config.toml": "mine",
+    "shared/config.toml": "model",
+    "shared/hooks.json": "{}",
+    "own/skills": {
+     "link": "$ROOT/elsewhere/skills"
+    },
+    "own/config.toml": {
+     "link": "../elsewhere/config.toml"
+    },
+    "own/hooks.json": {
+     "link": "../shared/./hooks.json"
+    },
+    "own/extra": {
+     "link": "$ROOT/elsewhere"
+    }
+   },
+   "error": null,
+   "after": {
+    "elsewhere": null,
+    "elsewhere/config.toml": "mine",
+    "elsewhere/skills": null,
+    "elsewhere/skills/mine": null,
+    "elsewhere/skills/mine/SKILL.md": "mine",
+    "own": null,
+    "own/archived_sessions": {
+     "link": "$ROOT/shared/archived_sessions"
+    },
+    "own/cache": {
+     "link": "$ROOT/shared/cache"
+    },
+    "own/config.toml": {
+     "link": "$ROOT/shared/config.toml"
+    },
+    "own/extra": {
+     "link": "$ROOT/elsewhere"
+    },
+    "own/hooks.json": {
+     "link": "../shared/./hooks.json"
+    },
+    "own/logs": {
+     "link": "$ROOT/shared/logs"
+    },
+    "own/mcp-oauth-locks": {
+     "link": "$ROOT/shared/mcp-oauth-locks"
+    },
+    "own/plugins": {
+     "link": "$ROOT/shared/plugins"
+    },
+    "own/sessions": {
+     "link": "$ROOT/shared/sessions"
+    },
+    "own/shell_snapshots": {
+     "link": "$ROOT/shared/shell_snapshots"
+    },
+    "own/skills": {
+     "link": "$ROOT/shared/skills"
+    },
+    "own/sqlite": {
+     "link": "$ROOT/shared/sqlite"
+    },
+    "own/thread-writer-locks": {
+     "link": "$ROOT/shared/thread-writer-locks"
+    },
+    "own/worktrees": {
+     "link": "$ROOT/shared/worktrees"
+    },
+    "shared": null,
+    "shared/archived_sessions": null,
+    "shared/cache": null,
+    "shared/config.toml": "model",
+    "shared/hooks.json": "{}",
+    "shared/logs": null,
+    "shared/mcp-oauth-locks": null,
+    "shared/plugins": null,
+    "shared/sessions": null,
+    "shared/shell_snapshots": null,
+    "shared/skills": null,
+    "shared/sqlite": null,
+    "shared/thread-writer-locks": null,
+    "shared/worktrees": null
+   }
+  },
+  {
+   "name": "a file of the account in the way of a shared one",
+   "files": {
+    "shared/config.toml": "model",
+    "own/config.toml": "local"
+   },
+   "error": "Cannot create Codex shadow home entry 'config.toml' because '$ROOT/own/config.toml' already exists and is not a symlink.",
+   "after": {
+    "own": null,
+    "own/archived_sessions": {
+     "link": "$ROOT/shared/archived_sessions"
+    },
+    "own/cache": {
+     "link": "$ROOT/shared/cache"
+    },
+    "own/config.toml": "local",
+    "own/logs": {
+     "link": "$ROOT/shared/logs"
+    },
+    "own/mcp-oauth-locks": {
+     "link": "$ROOT/shared/mcp-oauth-locks"
+    },
+    "own/plugins": {
+     "link": "$ROOT/shared/plugins"
+    },
+    "own/sessions": {
+     "link": "$ROOT/shared/sessions"
+    },
+    "own/shell_snapshots": {
+     "link": "$ROOT/shared/shell_snapshots"
+    },
+    "own/skills": {
+     "link": "$ROOT/shared/skills"
+    },
+    "own/sqlite": {
+     "link": "$ROOT/shared/sqlite"
+    },
+    "own/thread-writer-locks": {
+     "link": "$ROOT/shared/thread-writer-locks"
+    },
+    "own/worktrees": {
+     "link": "$ROOT/shared/worktrees"
+    },
+    "shared": null,
+    "shared/archived_sessions": null,
+    "shared/cache": null,
+    "shared/config.toml": "model",
+    "shared/logs": null,
+    "shared/mcp-oauth-locks": null,
+    "shared/plugins": null,
+    "shared/sessions": null,
+    "shared/shell_snapshots": null,
+    "shared/skills": null,
+    "shared/sqlite": null,
+    "shared/thread-writer-locks": null,
+    "shared/worktrees": null
+   }
+  },
+  {
+   "name": "a folder of the account in the way of a shared one",
+   "files": {
+    "own/sessions/mine.jsonl": "{}"
+   },
+   "error": "Cannot create Codex shadow home entry 'sessions' because '$ROOT/own/sessions' already exists and is not a symlink.",
+   "after": {
+    "own": null,
+    "own/sessions": null,
+    "own/sessions/mine.jsonl": "{}",
+    "shared": null,
+    "shared/archived_sessions": null,
+    "shared/cache": null,
+    "shared/logs": null,
+    "shared/mcp-oauth-locks": null,
+    "shared/plugins": null,
+    "shared/sessions": null,
+    "shared/shell_snapshots": null,
+    "shared/skills": null,
+    "shared/sqlite": null,
+    "shared/thread-writer-locks": null,
+    "shared/worktrees": null
+   }
+  },
+  {
+   "name": "a login that is a link",
+   "files": {
+    "shared/auth.json": "shared",
+    "own/auth.json": {
+     "link": "$ROOT/shared/auth.json"
+    }
+   },
+   "error": "Codex shadow home private entry 'auth.json' at '$ROOT/own/auth.json' must be a real file, not a symlink.",
+   "after": {
+    "own": null,
+    "own/archived_sessions": {
+     "link": "$ROOT/shared/archived_sessions"
+    },
+    "own/auth.json": {
+     "link": "$ROOT/shared/auth.json"
+    },
+    "own/cache": {
+     "link": "$ROOT/shared/cache"
+    },
+    "own/logs": {
+     "link": "$ROOT/shared/logs"
+    },
+    "own/mcp-oauth-locks": {
+     "link": "$ROOT/shared/mcp-oauth-locks"
+    },
+    "own/plugins": {
+     "link": "$ROOT/shared/plugins"
+    },
+    "own/sessions": {
+     "link": "$ROOT/shared/sessions"
+    },
+    "own/shell_snapshots": {
+     "link": "$ROOT/shared/shell_snapshots"
+    },
+    "own/skills": {
+     "link": "$ROOT/shared/skills"
+    },
+    "own/sqlite": {
+     "link": "$ROOT/shared/sqlite"
+    },
+    "own/thread-writer-locks": {
+     "link": "$ROOT/shared/thread-writer-locks"
+    },
+    "own/worktrees": {
+     "link": "$ROOT/shared/worktrees"
+    },
+    "shared": null,
+    "shared/archived_sessions": null,
+    "shared/auth.json": "shared",
+    "shared/cache": null,
+    "shared/logs": null,
+    "shared/mcp-oauth-locks": null,
+    "shared/plugins": null,
+    "shared/sessions": null,
+    "shared/shell_snapshots": null,
+    "shared/skills": null,
+    "shared/sqlite": null,
+    "shared/thread-writer-locks": null,
+    "shared/worktrees": null
+   }
+  },
+  {
+   "name": "a thread that is being written",
+   "files": {
+    "own/thread-writer-locks/one.lock": "",
+    "own/thread-writer-locks/.coordination.lock": ""
+   },
+   "error": null,
+   "after": {
+    "own": null,
+    "own/archived_sessions": {
+     "link": "$ROOT/shared/archived_sessions"
+    },
+    "own/cache": {
+     "link": "$ROOT/shared/cache"
+    },
+    "own/logs": {
+     "link": "$ROOT/shared/logs"
+    },
+    "own/mcp-oauth-locks": {
+     "link": "$ROOT/shared/mcp-oauth-locks"
+    },
+    "own/plugins": {
+     "link": "$ROOT/shared/plugins"
+    },
+    "own/sessions": {
+     "link": "$ROOT/shared/sessions"
+    },
+    "own/shell_snapshots": {
+     "link": "$ROOT/shared/shell_snapshots"
+    },
+    "own/skills": {
+     "link": "$ROOT/shared/skills"
+    },
+    "own/sqlite": {
+     "link": "$ROOT/shared/sqlite"
+    },
+    "own/thread-writer-locks": null,
+    "own/thread-writer-locks/.coordination.lock": "",
+    "own/thread-writer-locks/one.lock": "",
+    "own/worktrees": {
+     "link": "$ROOT/shared/worktrees"
+    },
+    "shared": null,
+    "shared/archived_sessions": null,
+    "shared/cache": null,
+    "shared/logs": null,
+    "shared/mcp-oauth-locks": null,
+    "shared/plugins": null,
+    "shared/sessions": null,
+    "shared/shell_snapshots": null,
+    "shared/skills": null,
+    "shared/sqlite": null,
+    "shared/thread-writer-locks": null,
+    "shared/worktrees": null
+   }
+  },
+  {
+   "name": "a shared folder that is a file",
+   "files": {
+    "shared/skills": "text"
+   },
+   "error": "Codex shadow home filesystem operation 'makeDirectory' failed for '$ROOT/shared/skills'.",
+   "after": null
+  },
+  {
+   "name": "locks of its own",
+   "files": {
+    "shared/.sqlite-maintenance.lock": "",
+    "own/.sqlite-maintenance.lock": "",
+    "own/mcp-oauth-locks/one.lock": "",
+    "own/thread-writer-locks/.coordination.lock": ""
+   },
+   "error": null,
+   "after": {
+    "own": null,
+    "own/.sqlite-maintenance.lock": {
+     "link": "$ROOT/shared/.sqlite-maintenance.lock"
+    },
+    "own/archived_sessions": {
+     "link": "$ROOT/shared/archived_sessions"
+    },
+    "own/cache": {
+     "link": "$ROOT/shared/cache"
+    },
+    "own/logs": {
+     "link": "$ROOT/shared/logs"
+    },
+    "own/mcp-oauth-locks": {
+     "link": "$ROOT/shared/mcp-oauth-locks"
+    },
+    "own/plugins": {
+     "link": "$ROOT/shared/plugins"
+    },
+    "own/sessions": {
+     "link": "$ROOT/shared/sessions"
+    },
+    "own/shell_snapshots": {
+     "link": "$ROOT/shared/shell_snapshots"
+    },
+    "own/skills": {
+     "link": "$ROOT/shared/skills"
+    },
+    "own/sqlite": {
+     "link": "$ROOT/shared/sqlite"
+    },
+    "own/thread-writer-locks": {
+     "link": "$ROOT/shared/thread-writer-locks"
+    },
+    "own/worktrees": {
+     "link": "$ROOT/shared/worktrees"
+    },
+    "shared": null,
+    "shared/.sqlite-maintenance.lock": "",
+    "shared/archived_sessions": null,
+    "shared/cache": null,
+    "shared/logs": null,
+    "shared/mcp-oauth-locks": null,
+    "shared/plugins": null,
+    "shared/sessions": null,
+    "shared/shell_snapshots": null,
+    "shared/skills": null,
+    "shared/sqlite": null,
+    "shared/thread-writer-locks": null,
+    "shared/worktrees": null
+   }
+  }
+ ],
+ "envs": [
+  {},
+  {
+   "CODEX_SQLITE_HOME": " "
+  },
+  {
+   "CODEX_SQLITE_HOME": "/custom"
+  }
+ ],
+ "layouts": [
+  {
+   "homePath": "",
+   "shadowHomePath": "",
+   "shared": "$ROOT/user/.codex",
+   "effective": null,
+   "launchArgs": [
+    "",
+    "--search"
+   ],
+   "sqlite": [
+    null,
+    " ",
+    "/custom"
+   ]
+  },
+  {
+   "homePath": "~/.codex-main",
+   "shadowHomePath": " ",
+   "shared": "$ROOT/user/.codex-main",
+   "effective": "$ROOT/user/.codex-main",
+   "launchArgs": [
+    "",
+    "--search"
+   ],
+   "sqlite": [
+    null,
+    " ",
+    "/custom"
+   ]
+  },
+  {
+   "homePath": "",
+   "shadowHomePath": "~/.codex-t3/personal",
+   "shared": "$ROOT/user/.codex",
+   "effective": "$ROOT/user/.codex-t3/personal",
+   "launchArgs": [
+    "-c \"marketplaces.openai-bundled.source=\\\"$ROOT/user/.codex-t3/personal/.tmp/bundled-marketplaces/openai-bundled\\\"\"",
+    "-c \"marketplaces.openai-bundled.source=\\\"$ROOT/user/.codex-t3/personal/.tmp/bundled-marketplaces/openai-bundled\\\"\" --search"
+   ],
+   "sqlite": [
+    "$ROOT/user/.codex",
+    "$ROOT/user/.codex",
+    "/custom"
+   ]
+  },
+  {
+   "homePath": "/srv/codex/../main/",
+   "shadowHomePath": "~",
+   "shared": "/srv/main",
+   "effective": "$ROOT/user",
+   "launchArgs": [
+    "-c \"marketplaces.openai-bundled.source=\\\"$ROOT/user/.tmp/bundled-marketplaces/openai-bundled\\\"\"",
+    "-c \"marketplaces.openai-bundled.source=\\\"$ROOT/user/.tmp/bundled-marketplaces/openai-bundled\\\"\" --search"
+   ],
+   "sqlite": [
+    "/srv/main",
+    "/srv/main",
+    "/custom"
+   ]
+  },
+  {
+   "homePath": "/srv/main",
+   "shadowHomePath": "/srv/o\"dd $`\\ path/",
+   "shared": "/srv/main",
+   "effective": "/srv/o\"dd $`\\ path",
+   "launchArgs": [
+    "-c \"marketplaces.openai-bundled.source=\\\"/srv/o\\\\\\\"dd \\$\\`\\\\\\\\ path/.tmp/bundled-marketplaces/openai-bundled\\\"\"",
+    "-c \"marketplaces.openai-bundled.source=\\\"/srv/o\\\\\\\"dd \\$\\`\\\\\\\\ path/.tmp/bundled-marketplaces/openai-bundled\\\"\" --search"
+   ],
+   "sqlite": [
+    "/srv/main",
+    "/srv/main",
+    "/custom"
+   ]
+  }
+ ]
+}

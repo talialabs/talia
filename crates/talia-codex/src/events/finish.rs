@@ -464,6 +464,23 @@ impl Events {
         }
     }
 
+    /// The thread was unloaded: a Stop Codex never confirmed is over.
+    pub fn unloaded(&mut self, thread: &ProviderThreadId, native: &str, now: Timestamp) -> Step {
+        let mut step = Step::default();
+        self.orphans.remove(native);
+        let turns: Vec<String> = { self.turns.iter() }
+            .filter(|(_, turn)| {
+                let stopping = turn.phase == Phase::Active && turn.interrupting;
+                stopping && turn.provider_thread.id == *thread
+            })
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in turns {
+            self.finish(&id, Ending::interrupted(), now, now, &mut step);
+        }
+        step
+    }
+
     /// Whether anything runs, in a turn or after one.
     pub fn is_busy(&self, thread: Option<&ProviderThreadId>) -> bool {
         self.turns

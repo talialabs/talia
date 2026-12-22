@@ -12,7 +12,7 @@ use talia_claude::{ClaudeFactory, Host, Spawners};
 use talia_claude_cli::fake::{Script, ScriptedSpawner, Step};
 use talia_claude_cli::transport::Connection;
 use talia_claude_cli::{Command, Error, SequentialIds, Spawner, StderrHandler};
-use talia_kernel::{DriverFactory, ImportedWork};
+use talia_kernel::{DriverFactory, ImportedWork, SettingsReader};
 use talia_model::*;
 use talia_prims::{ManualClock, SeededRandom, Uuids};
 use talia_provider::*;
@@ -91,6 +91,21 @@ pub struct Setup {
     /// The thread's MCP session, as `turns.mjs` writes it.
     pub mcp: Option<Value>,
     pub imported: Option<Arc<dyn ImportedWork>>,
+    /// The server's `promptSuggestionsEnabled`.
+    pub suggestions: bool,
+}
+
+struct Settings(Arc<ServerSettings>);
+
+impl SettingsReader for Settings {
+    fn current(&self) -> Arc<ServerSettings> {
+        self.0.clone()
+    }
+}
+
+fn settings(suggestions: bool) -> Arc<dyn SettingsReader> {
+    let value = json!({ "promptSuggestionsEnabled": suggestions });
+    Arc::new(Settings(Arc::new(serde_json::from_value(value).unwrap())))
 }
 
 impl Default for Setup {
@@ -103,6 +118,7 @@ impl Default for Setup {
             title: "A thread".to_owned(),
             mcp: None,
             imported: None,
+            suggestions: false,
         }
     }
 }
@@ -248,6 +264,7 @@ impl Session {
             continuations,
             imported: setup.imported.clone(),
             rate_limits: None,
+            settings: Some(settings(setup.suggestions)),
             spawners: spawners.unwrap_or_else(|| {
                 let scripts = scripts.clone();
                 Arc::new(move |_| Arc::new(scripts.clone()))
@@ -730,6 +747,9 @@ pub fn summary(event: &Value) -> String {
         words.push("at the start of an answer");
     }
     words.extend(event["chunk"].as_str());
+    if event["type"] == "prompt_suggestion.updated" {
+        words.extend(event["text"].as_str());
+    }
     words.join(" ")
 }
 

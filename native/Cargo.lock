@@ -1656,6 +1656,7 @@ version = "0.0.0"
 dependencies = [
  "rune",
  "rune-kit-core",
+ "serde_json",
  "talia-native-client",
  "talia-native-testing",
  "tokio",
