@@ -49,6 +49,7 @@ pub struct TitleRequest {
     /// The provider instance's entry in the settings, `null` for a built-in one.
     pub instance: Value,
     pub selection: ModelSelection,
+    pub project: Option<String>,
     pub cwd: String,
     pub message: String,
     pub project_title: Option<String>,
@@ -93,6 +94,7 @@ impl<T: TextGenerator> TitleGenerator for T {
         let question = TextQuestion {
             instance: request.instance,
             selection: request.selection,
+            project: request.project,
             cwd: request.cwd,
             prompt,
             attachments: request.attachments,
@@ -338,6 +340,7 @@ impl Titles {
             .generate(TitleRequest {
                 instance: writer.instance,
                 selection: writer.selection,
+                project: Some(project.as_str().to_owned()),
                 cwd,
                 message,
                 project_title: self.project_title(&project).await,

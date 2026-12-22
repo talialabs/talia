@@ -35,13 +35,21 @@ The names of the tools are in talia-mcp's catalogue: `preview_open`, `preview_st
 `preview_navigate`, `preview_snapshot`, `preview_act`, `preview_wait_for`, `preview_evaluate`,
 `preview_resize`, `preview_set_appearance`, `preview_dialog`, `preview_recording_start`,
 `preview_recording_stop`, `t3_preview_list`, `t3_preview_close`. `preview.stopLocalServer` and
-`subscribeDiscoveredLocalServers` are talia-telemetry's already.
+`subscribeDiscoveredLocalServers` are talia-telemetry's already, and `subscribeHtmlPreviewTheme`
+is talia-mcp's.
+
+`preview.clearProfile` closes the profile's browser and its tabs and deletes its directory.
 
 ## Who can reach the browser
 
 The browser has **no debugging port**. It is started with `--remote-debugging-pipe`: the protocol
 runs over two pipes that only this process holds (fds 3 and 4 of the child). No web page, other
 user or agent can connect to it.
+
+`POST /api/preview/open` (`open_route.rs`) lets a session with `preview:operate` open an http(s)
+address in a new, shown tab of a thread's browser, as upstream's does. talia has no desktop
+mode, so it always answers `{"target":"app"}`. Its caller in upstream, `browser open` with
+`BROWSER` set in a thread's terminal, is not built yet (T94).
 
 ## What an agent reads and does
 
@@ -83,15 +91,16 @@ still for 60 s. After an install, other versions go, but for the newest of them.
 Not built:
 
 - Downloads and uploads by the person, with their two HTTP routes; an address that is a download
-  ends as `Idle`, where upstream says `LoadFailed` (-3, `ERR_ABORTED`).
-- HTTP sign-in, `<select>` menus, copying to the person's clipboard, PDF pages.
-- `preview.clearProfile` (the settings button has no handler) and `subscribeHtmlPreviewTheme`.
+  is a failed load (-3, `ERR_ABORTED`), with no file offered.
+- HTTP sign-in, PDF pages.
+- Copying from a frame of another site that Chromium runs in a process of its own: copy and cut
+  reach the person's clipboard from the other frames (upstream gives each such frame a session).
 
 Less than upstream:
 
-- A viewer's mouse moves are not merged when they pile up.
-- Cookies that last a session go with the last tab of a profile; upstream keeps a profile's
-  context until the server stops, and closes only the incognito browser after 5 idle minutes.
-- A crashed page is not noticed.
-- Closing has no time limit (upstream: 5 s).
+- The browser of incognito and agents' own tabs closes with its last tab, not after 5 idle
+  minutes. A profile's stays until the server stops, as upstream's context does.
+- A crashed page's tab gets its new page when somebody next looks, not at once.
+- One lock serves all profiles, where upstream waits per profile: while one is cleared (a slow
+  close, a large directory), a tab of another profile waits to open.
 - No smaller pictures during motion, no close code 4503, no badge for service workers.

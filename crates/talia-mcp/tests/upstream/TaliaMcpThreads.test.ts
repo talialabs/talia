@@ -66,6 +66,7 @@ import {
 } from "./TaliaMcpLinkedCalls.ts";
 import { environmentId, toolHandlerServices } from "./TaliaMcpServices.ts";
 import * as Workflows from "../workflows/Workflows.ts";
+import * as ManagedProjectFolders from "../project/ManagedProjectFolders.ts";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import * as DocumentText from "../provider/DocumentText.ts";
 import * as NodeFS from "node:fs";
@@ -988,7 +989,7 @@ const projects = Layer.mock(ProjectService)({
   workspaceScanDirectory: (cwd) => Effect.succeed(cwd),
   getById: (id) =>
     Effect.succeed(
-      id === "project:one" || id === "project:two"
+      id === "project:one" || id === "project:two" || id === "project:scratch"
         ? Option.some({ id, title: String(id), workspaceRoot: "/work" } as never)
         : Option.none(),
     ),
@@ -1075,7 +1076,16 @@ const workflowService = Layer.mock(Workflows.Workflows)({
   storeDelete: (key) => ask(["store", key, null], Effect.void),
 });
 
-const services = (settings: Parameters<typeof ServerSettings.layerTest>[0] = {}) => {
+const scratchFolders = Layer.mock(ManagedProjectFolders.ManagedProjectFolders)({
+  ensureScratchProject: Effect.suspend(() =>
+    ask(["scratch"], Effect.succeed({ projectId: ProjectId.make("project:scratch") })),
+  ),
+});
+
+const services = (
+  settings: Parameters<typeof ServerSettings.layerTest>[0] = {},
+  adapters: ReadonlyArray<ProviderAdapter.ProviderAdapter["Service"]> = [stubAdapter],
+) => {
   const layerDb = SqlitePersistence.layerMemory;
   const layerProjection = ProjectionStore.layer.pipe(
     Layer.provide(NodeCrypto.layerDigest),
@@ -1083,7 +1093,7 @@ const services = (settings: Parameters<typeof ServerSettings.layerTest>[0] = {})
   );
   const layerCore = ProviderReplayHarness.layerWithRegistry(
     { name: "talia-threads" },
-    ProviderAdapterRegistry.layerFromAdapters([stubAdapter]),
+    ProviderAdapterRegistry.layerFromAdapters(adapters),
     // The engine reads these settings; the layer below is for everything above it.
     { databaseLayer: layerDb, runEffectWorker: false, settings },
   );
@@ -1109,6 +1119,7 @@ const services = (settings: Parameters<typeof ServerSettings.layerTest>[0] = {})
     projects,
     launchLayers,
     workflowService,
+    scratchFolders,
     Layer.succeed(HistoryReads, null),
     // No environment is linked.
     Layer.mock(PeerLinks)({ get: () => Effect.succeed(Option.none()) }),
@@ -1127,9 +1138,10 @@ const record = (
     readonly as?: (typeof levels)[number];
   }>,
   seeded: ReadonlyArray<OrchestrationV2DomainEvent> = seed,
+  adapters?: ReadonlyArray<ProviderAdapter.ProviderAdapter["Service"]>,
 ) =>
     Effect.gen(function* () {
-      const base = services(settings);
+      const base = services(settings, adapters);
       // The theme tools get upstream's own service, over a folder of its own.
       const config = ServerConfig.layerTest(process.cwd(), { prefix: "talia-themes-" }).pipe(
         Layer.provide(NodeServices.layer),
@@ -1294,6 +1306,9 @@ const record = (
         ...header(),
         environmentId,
         ...(file.startsWith("wire/attachment-") ? { uploads } : {}),
+        ...(adapters === undefined
+          ? {}
+          : { adapters: adapters.map((one) => one.instanceId).filter((one) => one !== instanceId) }),
         ...(file.startsWith("wire/theme-")
           ? { themesDir: Context.get(context, ServerConfig.ServerConfig).environmentThemesDir }
           : {}),
@@ -1712,5 +1727,42 @@ const attachCalls = [
 it.live(
   "talia: attachments",
   () => record("wire/attachment-tools.json", {}, scope, attachCalls),
+  120_000,
+);
+
+// Another provider instance, which `t3_thread_configure` can switch a thread to.
+const other = ProviderInstanceId.make("opencode");
+const switching = [
+  configure("another provider", {
+    threadId: "t-failed",
+    modelSelection: { instanceId: "opencode", model: "mine" },
+  }),
+  configure("what it runs with after the switch", { threadId: "t-failed" }),
+  configure("an option of the new provider", {
+    threadId: "t-done",
+    modelSelection: { instanceId: "opencode", model: "mine", options: { effort: "low" } },
+  }),
+  configure("another provider while a turn runs", {
+    modelSelection: { instanceId: "opencode", model: "mine" },
+  }),
+  configure("a provider that is not there", {
+    threadId: "t-done",
+    modelSelection: { instanceId: "nobody", model: "x" },
+  }),
+  launch("in a scratch folder", { message: "Go.", scratch: true, clientRequestId: "scratch-1" }),
+  launch("scratch with a workspace", {
+    message: "Go.",
+    scratch: true,
+    workspaceStrategy: { type: "root" },
+  }),
+];
+
+it.live(
+  "talia: a switched provider and a scratch folder",
+  () =>
+    record("wire/configure-tools.json", {}, scope, switching, seed, [
+      stubAdapter,
+      { ...stubAdapter, instanceId: other },
+    ]),
   120_000,
 );

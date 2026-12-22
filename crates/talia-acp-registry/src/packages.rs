@@ -39,18 +39,18 @@ pub struct Installed {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Receipt {
-    agent_id: String,
-    agent_version: String,
-    distribution: String,
-    package_spec: String,
-    manager_path: String,
-    bin_directory: String,
-    executable_path: String,
+pub(crate) struct Receipt {
+    pub(crate) agent_id: String,
+    pub(crate) agent_version: String,
+    pub(crate) distribution: String,
+    pub(crate) package_spec: String,
+    pub(crate) manager_path: String,
+    pub(crate) bin_directory: String,
+    pub(crate) executable_path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    package_root: Option<String>,
+    pub(crate) package_root: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    package_version: Option<String>,
+    pub(crate) package_version: Option<String>,
 }
 
 impl Receipt {

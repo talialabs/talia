@@ -1260,6 +1260,7 @@ impl Feature for PullRequestsFeature {
             "pullRequests",
             "pullRequestChecks",
             "linkedThreadRefreshes",
+            "threadPullRequestWatch",
         ]);
         let reads = app.wants::<dyn Reads>();
         app.reactor(Arc::new(Follow {

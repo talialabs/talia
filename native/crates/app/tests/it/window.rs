@@ -124,3 +124,59 @@ fn a_fold_opens_and_leaves_the_other_rows_as_they_are() {
         |entry: &talia_native::app::Entry| matches!(entry.row, Row::Fold { open, .. } if open);
     assert!(main_of(&runtime).rows.iter().any(is_open));
 }
+
+#[test]
+fn the_answer_of_a_finished_turn_has_a_button_to_copy_it() {
+    let runtime = scene("tools");
+    assert!(runtime.find("copy-answer").is_some());
+    assert!(scene("streaming").find("copy-answer").is_none());
+}
+
+#[test]
+fn a_new_project_action_is_written_and_saved() {
+    let mut runtime = scene("tools");
+    runtime.click("add-first-action");
+    settle(&mut runtime);
+    for letter in "Test".chars() {
+        runtime.key(rune::KeyEvent::from(rune::Key::Text(letter.to_string())));
+    }
+    settle(&mut runtime);
+    runtime.click("action-command");
+    enter(&mut runtime, "cargo test");
+    settle(&mut runtime);
+    let last = actions(&runtime).last();
+    let Some(Action::SaveScripts { project, scripts }) = last else {
+        panic!("{last:?}");
+    };
+    assert_eq!(project, "p");
+    assert_eq!(scripts.len(), 1);
+    assert_eq!(scripts[0]["name"], "Test");
+    assert_eq!(scripts[0]["command"], "cargo test");
+    assert!(runtime.find("action-form").is_none());
+}
+
+#[test]
+fn an_action_of_the_project_runs_and_its_output_goes_away_on_request() {
+    let mut runtime = scene("actions");
+    runtime.click("run-action");
+    settle(&mut runtime);
+    let last = actions(&runtime).last();
+    assert!(
+        matches!(last, Some(Action::Run(script)) if script.command == "cargo test"
+            && script.cwd == "/work/lighthouse"),
+        "{last:?}"
+    );
+    // The others are behind the chevron.
+    runtime.click("actions");
+    settle(&mut runtime);
+    runtime.click("run-action-1");
+    settle(&mut runtime);
+    let last = actions(&runtime).last();
+    assert!(
+        matches!(last, Some(Action::Run(script)) if script.command == "cargo clippy"),
+        "{last:?}"
+    );
+    runtime.click("close-run");
+    settle(&mut runtime);
+    assert!(matches!(actions(&runtime).last(), Some(Action::CloseRun)));
+}

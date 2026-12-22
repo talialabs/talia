@@ -24,4 +24,10 @@ mv "$tmp/title.json" "$here/../title.json"
     node --no-warnings --input-type=module - "$tmp/title-service.json" <"$here/title-service.mjs"
 )
 mv "$tmp/title-service.json" "$here/../title-service.json"
+(
+  cd "$TALIA_UPSTREAM/apps/server"
+  env -u XDG_RUNTIME_DIR TMPDIR="$tmp" HOME="$tmp/home" \
+    node --no-warnings --input-type=module - "$tmp/text-writer.json" <"$here/text-writer.mjs"
+)
+mv "$tmp/text-writer.json" "$here/../text-writer.json"
 "$here/../../../../tools/upstream-decide/run.sh" "$here/prepared.mjs" "$here/../prepared"

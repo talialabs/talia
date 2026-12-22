@@ -11,6 +11,7 @@ use talia_app::{RpcError, RpcRequest, RpcSink, Streaming, Want};
 use talia_contracts_rpc::{
     GitRefName, GitRunStackedActionInput, GitStackedAction, VcsSwitchRefInput,
 };
+use talia_fold::change_request_key;
 use talia_git::{
     CommitOptions, GitDriver, GitProgress, LocalStatusOptions, OutputStream, Pushed, PushedStatus,
     RemoteStatusDetails, RemoteStatusOptions, Stage, StatusDetails,
@@ -880,24 +881,20 @@ fn push_step(pushed: &Pushed) -> Value {
     step
 }
 
-/// `createdPullRequestKey` for an address on GitHub.
+/// `createdPullRequestKey`: each forge's own reading of the address, so that a
+/// project in a GitLab subgroup keeps its whole path.
 fn link_command(id: &str, thread: &str, pr: &Value) -> Option<Value> {
     if !matches!(pr["status"].as_str(), Some("created" | "opened_existing")) {
         return None;
     }
     let (number, address) = (pr["number"].as_i64()?, pr["url"].as_str()?);
-    let (_, rest) = address.split_once("://")?;
-    let mut parts = rest.split('/');
-    let authority = parts.next()?;
-    let host = authority.split(':').next()?.to_ascii_lowercase();
-    let (owner, name) = (parts.next()?, parts.next()?);
-    let repository = format!("{owner}/{name}").to_ascii_lowercase();
+    let key = change_request_key(address)?;
     Some(json!({
         "type": "thread.pull-request.link",
         "commandId": format!("server:pr-created-link:{id}"),
         "threadId": thread,
-        "host": host,
-        "repository": repository,
+        "host": key.host,
+        "repository": key.repository,
         "number": number,
         "url": address,
         "source": "created",

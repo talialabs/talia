@@ -2,6 +2,7 @@
 //! answers and rows.
 
 mod clones;
+mod discovery;
 mod fixture;
 mod http;
 mod managed;

@@ -33,6 +33,7 @@ use tokio_util::sync::{CancellationToken, DropGuard};
 use tokio_util::task::TaskTracker;
 
 use crate::exposed::{Exposed, LoadKey};
+use crate::holds::Holds;
 use crate::idle::{IdleThread, Timer};
 use crate::pump;
 use crate::released::Released;
@@ -59,6 +60,7 @@ pub struct SessionDeps {
     pub command_output: Want<dyn CommandOutput>,
     pub sign_ins: Want<dyn SignInGate>,
     pub attachment_texts: Want<dyn AttachmentTexts>,
+    pub agent_servers: Want<dyn AgentServers>,
 }
 
 /// `busyTurnKey`: provider thread and run ordinal.
@@ -158,6 +160,8 @@ pub(crate) struct Inner {
     /// for the next start's recovery.
     deaf: AtomicBool,
     pub stopping: CancellationToken,
+    /// Instances that open no session for now.
+    holds: Holds,
     /// Opens and releases, which a shutdown waits for.
     work: TaskTracker,
     /// Retries that end with the server.
@@ -431,6 +435,13 @@ impl Inner {
     ) -> Result<Arc<dyn SessionRuntime>, SessionError> {
         let id = input.provider_session_id.clone();
         let fail = |why: String| failed("open", &id, cause(why));
+        // Not while the instance's program is replaced.
+        let _entered = tokio::select! {
+            biased;
+            () = given_up.cancelled() => return Err(fail(INTERRUPTED.into())),
+            () = self.stopping.cancelled() => return Err(fail(STOPPING.into())),
+            entered = self.holds.enter(&input.model_selection.instance_id) => entered,
+        };
         let _opening = tokio::select! {
             biased;
             () = given_up.cancelled() => return Err(fail(INTERRUPTED.into())),
@@ -815,6 +826,7 @@ impl SessionManager {
             state: Arc::default(),
             numbers: AtomicU64::new(0),
             open_locks: KeyedLocks::default(),
+            holds: Holds::default(),
             attach_locks: KeyedLocks::default(),
             deaf: AtomicBool::new(false),
             stopping: CancellationToken::new(),
@@ -982,6 +994,42 @@ impl Sessions for SessionManager {
 
     async fn is_live(&self, id: &ProviderSessionId) -> bool {
         self.0.find(id).is_some()
+    }
+
+    fn hold_instances(
+        &self,
+        instances: &[ProviderInstanceId],
+    ) -> Box<dyn std::any::Any + Send + Sync> {
+        Box::new(self.0.holds.hold(instances))
+    }
+
+    async fn release_idle(&self, instances: &[ProviderInstanceId]) {
+        let idle: Vec<ProviderSessionId> = {
+            let state = self.0.state();
+            let of_these = state.sessions.iter().filter(|(_, entry)| {
+                !entry.is_busy() && instances.contains(entry.live.runtime.instance_id())
+            });
+            of_these.map(|(id, _)| id.clone()).collect()
+        };
+        for id in idle {
+            let detail = "The provider's program is being updated.".to_owned();
+            let mut release = Release::new(ReleaseReason::ManualShutdown, Some(detail));
+            // Not one that a turn has taken since.
+            release.unless_busy = Some(OwnTurns {
+                provider_thread_ids: Vec::new(),
+                through_run_ordinal: 0,
+            });
+            if let Err(error) = self.0.release(&id, release).await {
+                tracing::warn!(%error, "an idle agent was not stopped for its update");
+            }
+        }
+    }
+
+    async fn at_work(&self, instances: &[ProviderInstanceId]) -> bool {
+        self.0.holds.opening(instances)
+            || self.0.state().sessions.values().any(|entry| {
+                entry.is_busy() && instances.contains(entry.live.runtime.instance_id())
+            })
     }
 
     async fn threads_sharing(&self, id: &ProviderSessionId, thread_id: &ThreadId) -> Vec<ThreadId> {
