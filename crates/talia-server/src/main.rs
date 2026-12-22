@@ -73,6 +73,15 @@ fn main() -> ExitCode {
         }
         _ => {}
     }
+    // `talia thread …` and the like talk to a running server and are over.
+    if let Some(words) = std::env::args_os()
+        .skip(1)
+        .map(|word| word.into_string().ok())
+        .collect::<Option<Vec<_>>>()
+        && talia_cli::claims(&words)
+    {
+        return talia_server::commands::run(&words);
+    }
     // Before anything else reads the environment.
     if let Err(error) = tracing::subscriber::with_default(log(Level::INFO, None), leave_agent) {
         eprintln!(
