@@ -150,17 +150,17 @@ async function record(steps, into, serve, { usage = false, settings = {}, workfl
         stdout: step.unsettled
           ? ""
           : normalize(said(ran.stdout))
-          .replace(
-            "Pauses the background service, if installed, while it runs",
-            "Needs the server to be stopped",
-          )
-          .replace("T3 Code is using default settings", "talia is using default settings")
-          // talia also says what only the old database has.
-          .replace(
-            "so you can no longer roll back.",
-            "so you can no longer roll back. Old tool activity, plans and diffs exist only in " +
-              "this file and are lost.",
-          ),
+              .replace(
+                "Pauses the background service, if installed, while it runs",
+                "Needs the server to be stopped",
+              )
+              .replace("T3 Code is using default settings", "talia is using default settings")
+              // talia also says what only the old database has.
+              .replace(
+                "so you can no longer roll back.",
+                "so you can no longer roll back. Old tool activity, plans and diffs exist only in " +
+                  "this file and are lost.",
+              ),
         // talia does not call itself by upstream's name.
         stderr: normalize(failure(ran.stderr))
           .replaceAll("T3 Code", "talia")
