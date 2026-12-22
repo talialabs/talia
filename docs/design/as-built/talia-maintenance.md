@@ -47,6 +47,11 @@ neither, as upstream.
   `mise ls`, talia takes what lies there for npm's and would update it.
 - Installing a chosen version (`targetVersion`): talia has no list of
   compatible versions. `canInstallVersion` is false.
+- Muse Code: no note and no update (`feat/provider-update-muse` holds a start
+  that was never tested).
+- The notes and updates of fx and Pi have no walk step (their lists of releases
+  are on the network), and neither was tried with the real program, brew or
+  port. Agents of the ACP registry get nothing, as upstream.
 - A release that upstream's model manifest has withdrawn is still offered for
   fx, Pi and Antigravity.
 - Automatic updates (`autoUpdateProviders`).
