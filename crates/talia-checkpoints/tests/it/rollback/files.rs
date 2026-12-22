@@ -2,7 +2,7 @@
 //! while the agent goes back.
 
 use std::path::Path;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
@@ -10,7 +10,10 @@ use talia_app::Want;
 use talia_contracts::stored;
 use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::testing::{FakeSession, id};
-use talia_kernel::{Cause, FolderLease, FolderLeases, FolderUser, SessionError};
+use talia_kernel::{
+    Cause, FolderLease, FolderLeases, FolderUser, MissingWorktree, ReplacedFolder, SessionError,
+    WorktreeRestore,
+};
 use talia_model::*;
 use talia_vcs::Leases;
 use tokio_util::sync::CancellationToken;
@@ -175,7 +178,7 @@ impl Folders {
 #[tokio::test]
 async fn what_another_thread_writes_while_the_agent_goes_back_stays() {
     let folders = Arc::new(Folders::default());
-    let other = Arc::new(std::sync::Mutex::new(None));
+    let other = Arc::new(Mutex::new(None));
     let (leases, started) = (folders.clone(), other.clone());
     let place = Arc::new(std::sync::OnceLock::<std::path::PathBuf>::new());
     let folder = place.clone();
@@ -275,6 +278,121 @@ async fn an_undo_that_is_dropped_keeps_the_folder_until_it_is_whole() {
     drop(folders.turn_in(&repo).await);
     assert_ne!(case.a_txt(), "hand\n");
     assert!(!case.has_late_txt());
+}
+
+/// The thread's worktree is gone, or only files are left of it. Notes what
+/// happens to it.
+struct Missing(MissingWorktree, Arc<Mutex<Vec<&'static str>>>);
+
+struct Left(Arc<Mutex<Vec<&'static str>>>);
+
+#[async_trait]
+impl WorktreeRestore for Missing {
+    async fn removed(&self, _: &Thread) -> Option<String> {
+        None
+    }
+    async fn restore(&self, _: &Thread) -> Result<(), Cause> {
+        panic!("not for an undo")
+    }
+    async fn set_up(&self, _: &Thread) -> Result<bool, Cause> {
+        panic!("not for an undo")
+    }
+    async fn missing_for_undo(&self, _: &Thread, _: bool) -> Option<MissingWorktree> {
+        Some(self.0)
+    }
+    async fn make_again_for_undo(
+        &self,
+        _: &Thread,
+        missing: MissingWorktree,
+        _: Option<Arc<FolderLease>>,
+    ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
+        self.1.lock().unwrap().push("made");
+        let left = || Box::new(Left(self.1.clone())) as Box<dyn ReplacedFolder>;
+        Ok((missing == MissingWorktree::Leftover).then(left))
+    }
+}
+
+#[async_trait]
+impl ReplacedFolder for Left {
+    async fn merge(&mut self) {
+        self.0.lock().unwrap().push("merged");
+    }
+    async fn discard(self: Box<Self>) {
+        self.0.lock().unwrap().push("discarded");
+    }
+}
+
+impl Drop for Left {
+    fn drop(&mut self) {
+        self.0.lock().unwrap().push("dropped");
+    }
+}
+
+/// What is noted, with "opened" for the agent.
+fn missing(
+    missing: MissingWorktree,
+    opens: bool,
+    change: impl FnOnce(&mut super::world::Agent),
+) -> (Accepted, Arc<Mutex<Vec<&'static str>>>) {
+    let notes = Arc::new(Mutex::new(Vec::new()));
+    let opened = notes.clone();
+    let change = |agent: &mut super::world::Agent| {
+        agent.on_open = Box::new(move || {
+            opened.lock().unwrap().push("opened");
+            if opens { None } else { no_agent() }
+        });
+        change(agent);
+    };
+    let mut case = Accepted::with("restores-files", change, None);
+    case.rollback.worktrees = Want::ready(Arc::new(Missing(missing, notes.clone())) as _);
+    (case, notes)
+}
+
+#[tokio::test]
+async fn a_worktree_that_is_gone_is_there_before_the_agent() {
+    let (case, notes) = missing(MissingWorktree::Gone, true, |_| {});
+    case.run(false).await.unwrap();
+    assert_eq!(*notes.lock().unwrap(), ["made", "opened"]);
+}
+
+/// What is left of a folder is removed only once the files are back.
+#[tokio::test]
+async fn a_folder_set_aside_for_an_undo_is_given_back_if_it_fails() {
+    let (case, notes) = missing(MissingWorktree::Leftover, true, |_| {});
+    case.run(false).await.unwrap();
+    let all = ["made", "opened", "merged", "discarded", "dropped"];
+    assert_eq!(*notes.lock().unwrap(), all);
+
+    let (case, notes) = missing(MissingWorktree::Leftover, false, |_| {});
+    case.run(false).await.unwrap_err();
+    assert_eq!(*notes.lock().unwrap(), ["made", "opened", "dropped"]);
+
+    let (case, notes) = missing(MissingWorktree::Leftover, true, |_| {});
+    std::fs::write(case.place.repo().join(".git/index.lock"), "").unwrap();
+    case.run(false).await.unwrap_err();
+    assert_eq!(
+        *notes.lock().unwrap(),
+        ["made", "opened", "merged", "dropped"]
+    );
+}
+
+#[tokio::test]
+async fn no_folder_moves_when_the_undo_cannot_go_on() {
+    // Another agent has the name of the instance by now.
+    let (case, notes) = missing(MissingWorktree::Leftover, true, |_| {});
+    case.threads.change(|records| {
+        for thread in &mut records.provider_threads {
+            thread.native_thread_ref = None;
+            thread.driver = parse(&json!("other"));
+        }
+    });
+    case.run(false).await.unwrap_err();
+    assert!(notes.lock().unwrap().is_empty());
+
+    let (mut case, notes) = missing(MissingWorktree::Leftover, true, |_| {});
+    case.rollback.imported = Want::ready(Arc::new(All) as _);
+    case.run(false).await.unwrap_err();
+    assert!(notes.lock().unwrap().is_empty());
 }
 
 /// The other server's threads are not among the users of the folder.

@@ -14,8 +14,9 @@ use talia_contracts::{
 use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::{
     Cause, DispatchOptions, EffectError, EffectHandler, EffectRequest, FolderLease, FolderLeases,
-    ImportedWork, PendingEffect, PolicyAboveCeiling, PolicyResolver, ProjectFolders, ReadError,
-    RecordFilter, SessionError, Sessions, SinkError, ThreadShells, Write, cause,
+    ImportedWork, MissingWorktree, PendingEffect, PolicyAboveCeiling, PolicyResolver,
+    ProjectFolders, ReadError, RecordFilter, ReplacedFolder, SessionError, Sessions, SinkError,
+    ThreadShells, WorktreeRestore, Write, cause,
 };
 use talia_model::*;
 use talia_provider::{
@@ -46,6 +47,8 @@ pub struct RollbackServices {
     pub imported: Want<dyn ImportedWork>,
     /// Without it nobody else changes folders.
     pub leases: Want<dyn FolderLeases>,
+    /// Without it a worktree that is gone stays gone.
+    pub worktrees: Want<dyn WorktreeRestore>,
 }
 
 /// `ProviderAdapterRegistryLookupError`.
@@ -207,33 +210,84 @@ impl RollbackEffect {
         })
     }
 
-    /// Lets the agent forget the turns; gives its thread as it is then.
+    /// The instance can be another agent's by now, which must not get this
+    /// conversation (`checkCompatible`).
+    async fn check_agent(&self, checked: &Checked<'_>) -> Result<(), RollbackError> {
+        let provider_thread = checked.provider_thread;
+        let instance = &checked.rewind.thread.model_selection.instance_id;
+        let adapter = self.rollback.adapter(instance).await;
+        let adapter = adapter.map_err(|error| RollbackError::Other(cause(error)))?;
+        let native = provider_thread.native_thread_ref.as_ref();
+        let expected = native.map_or(&provider_thread.driver, |native| &native.driver);
+        if adapter.driver() == expected {
+            return Ok(());
+        }
+        Err(RollbackError::OtherDriver {
+            instance: instance.clone(),
+            expected: expected.clone(),
+            found: adapter.driver().clone(),
+        })
+    }
+
+    /// Whether putting the files back touches only what is the thread's.
+    async fn check_isolated(&self, checked: &Checked<'_>) -> Result<(), RollbackError> {
+        let isolation = Isolation {
+            reads: Arc::clone(self.services.reads.get()),
+            shells: self.rollback.shells.clone(),
+            projects: self.rollback.projects.clone(),
+            imported: self.rollback.imported.clone(),
+        };
+        let holds = isolation.holds(&checked.rewind.thread, checked.scope).await;
+        match holds.map_err(RollbackError::Other)? {
+            true => Ok(()),
+            false => Err(RollbackError::SharedWorkspace),
+        }
+    }
+
+    /// Makes the worktree again if it is gone, in which the agent and the files
+    /// have to be. Gives what was in its place.
+    async fn bring_worktree_back(
+        &self,
+        checked: &Checked<'_>,
+        restores: bool,
+        lease: Option<&Arc<FolderLease>>,
+    ) -> Result<Option<Box<dyn ReplacedFolder>>, RollbackError> {
+        let Some(worktrees) = self.rollback.worktrees.get() else {
+            return Ok(None);
+        };
+        let thread = &checked.rewind.thread;
+        let Some(missing) = worktrees.missing_for_undo(thread, restores).await else {
+            return Ok(None);
+        };
+        // Nothing moves for an agent that cannot go back, or in a folder that
+        // others use.
+        self.check_agent(checked).await?;
+        if missing == MissingWorktree::Leftover {
+            self.check_isolated(checked).await?;
+        }
+        let made = worktrees.make_again_for_undo(thread, missing, lease.cloned());
+        made.await.map_err(RollbackError::Other)
+    }
+
+    /// Lets the agent forget the turns; gives its thread as it is then. Once the
+    /// agent is there, what only the old worktree in `replaced` has is moved into
+    /// the new one.
     async fn rewind_conversation(
         &self,
-        checked: Checked<'_>,
+        checked: &Checked<'_>,
+        replaced: &mut Option<Box<dyn ReplacedFolder>>,
     ) -> Result<ProviderThread, RollbackError> {
-        let Checked {
+        let &Checked {
             rewind,
             provider_thread,
-            target,
+            ref target,
             ..
         } = checked;
         let native = provider_thread.native_thread_ref.as_ref();
         let native_id = native.and_then(|native| native.native_id.as_ref());
         let thread = &rewind.thread;
         let selection = &thread.model_selection;
-        // The instance can be another agent's by now, which must not get this
-        // conversation.
-        let adapter = self.rollback.adapter(&selection.instance_id).await;
-        let adapter = adapter.map_err(|error| RollbackError::Other(cause(error)))?;
-        let expected = native.map_or(&provider_thread.driver, |native| &native.driver);
-        if adapter.driver() != expected {
-            return Err(RollbackError::OtherDriver {
-                instance: selection.instance_id.clone(),
-                expected: expected.clone(),
-                found: adapter.driver().clone(),
-            });
-        }
+        self.check_agent(checked).await?;
         let policy = self.rollback.policy.get();
         let policy = policy.ok_or(RollbackError::NotBuilt("find a thread's modes and folder"))?;
         let policy = policy.resolve(thread, selection, true).await;
@@ -255,6 +309,9 @@ impl RollbackEffect {
                 .is_some_and(|metadata| metadata.item_identity_version.flatten().is_some()),
         });
         let session = session.await.map_err(Box::new)?;
+        if let Some(replaced) = replaced {
+            replaced.merge().await;
+        }
         // Turns taken back earlier stay in the history of the thread, but the
         // agent does not know them any more.
         let is_there = |turn: &&ProviderTurn| {
@@ -269,7 +326,7 @@ impl RollbackEffect {
         }
         let rolled_back = session.rollback_thread(RollbackThread {
             provider_thread: provider_thread.clone(),
-            target,
+            target: target.clone(),
             turns,
         });
         Ok(rolled_back.await.map_err(Box::new)?.provider_thread)
@@ -301,7 +358,7 @@ impl RollbackEffect {
         // and the last file.
         let reserving = self.reserve(thread_id, restores);
         let reserved = cancelled.run_until_cancelled(reserving).await;
-        let reserved = Arc::new(reserved.ok_or(RollbackError::Cancelled)??);
+        let lease = reserved.ok_or(RollbackError::Cancelled)??.map(Arc::new);
         let rewind = Rewind::read(reads.as_ref(), thread_id, target).await?;
         if rewind.thread.deleted_at.is_some() {
             return Ok(());
@@ -311,21 +368,16 @@ impl RollbackEffect {
         }
         let checked = self.check(&rewind, restores).await?;
         let (scope, checkpoint) = (checked.scope, checked.checkpoint);
-        if restores {
-            // Another thread can have come to the folder since the request.
-            let isolation = Isolation {
-                reads: Arc::clone(reads),
-                shells: self.rollback.shells.clone(),
-                projects: self.rollback.projects.clone(),
-                imported: self.rollback.imported.clone(),
-            };
-            let holds = isolation.holds(&rewind.thread, scope).await;
-            if !holds.map_err(RollbackError::Other)? {
-                return Err(RollbackError::SharedWorkspace);
-            }
-        }
         let before = checked.provider_thread;
-        let conversation = self.rewind_conversation(checked);
+        let mut replaced = None;
+        let conversation = async {
+            replaced = { self.bring_worktree_back(&checked, restores, lease.as_ref()) }.await?;
+            if restores {
+                // Another thread can have come to the folder since the request.
+                self.check_isolated(&checked).await?;
+            }
+            self.rewind_conversation(&checked, &mut replaced).await
+        };
         let conversation = cancelled.run_until_cancelled(conversation).await;
         let after = conversation.ok_or(RollbackError::Cancelled)??;
         let checkpoints = self.checkpoints.get();
@@ -335,14 +387,17 @@ impl RollbackEffect {
             let (scope, checkpoint) = (scope.clone(), checkpoint.clone());
             // The engine drops an effect that is slow to end after its thread was
             // deleted. The folder must not stay half put back then, nor be free.
-            let reserved = Arc::clone(&reserved);
+            let lease = lease.clone();
             let restoring = self.checkpoints.restores.spawn(async move {
                 let restored = checkpoints.restore(&scope, &checkpoint).await;
-                drop(reserved);
+                drop(lease);
                 restored
             });
             let restored = restoring.await;
             restored.map_err(|error| RollbackError::Other(cause(error)))??;
+            if let Some(replaced) = replaced {
+                replaced.discard().await;
+            }
         }
         let commit = self.commit(thread_id, target, before, after, checkpoint, cancelled);
         let Some(stale) = commit.await? else {

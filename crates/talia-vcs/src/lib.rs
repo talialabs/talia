@@ -29,6 +29,7 @@ mod setup;
 mod tasks;
 mod text;
 mod tools;
+mod undo;
 mod unused;
 mod watch;
 mod workflow;

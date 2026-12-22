@@ -30,7 +30,7 @@ use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     BaselineInput, Cause, CheckpointScopes, DelegationHooks, Dispatcher, Env, EventSink,
     FolderLeases, ImportedWork, OrchestrationRegistry, PolicyResolver, ProjectFolders, Reads,
-    RootScopeInput, Sessions, ThreadShells, VcsStatusRefresh,
+    RootScopeInput, Sessions, ThreadShells, VcsStatusRefresh, WorktreeRestore,
 };
 use talia_model::CheckpointScope;
 use talia_prims::{Clock, timeout};
@@ -175,6 +175,7 @@ impl Feature for CheckpointsFeature {
             shells: app.wants::<dyn ThreadShells>(),
             imported: app.wants::<dyn ImportedWork>(),
             leases: app.wants::<dyn FolderLeases>(),
+            worktrees: app.wants::<dyn WorktreeRestore>(),
         };
         let commands = Arc::new(RollbackCommands::new(rollback.clone()));
         app.command("checkpoint.rollback", commands.clone());

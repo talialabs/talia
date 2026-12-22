@@ -642,6 +642,25 @@ pub trait WorktreeRestore: Send + Sync {
     async fn restore_held(&self, thread: &Thread, _lease: Arc<FolderLease>) -> Result<(), Cause> {
         self.restore(thread).await
     }
+    /// What an undo finds instead of the thread's worktree, when it needs one and
+    /// this server would have made it.
+    async fn missing_for_undo(
+        &self,
+        _thread: &Thread,
+        _restores_files: bool,
+    ) -> Option<MissingWorktree> {
+        None
+    }
+    /// Checks the thread's branch out again for an undo that has the folder. A
+    /// folder that is still there is moved aside and given back.
+    async fn make_again_for_undo(
+        &self,
+        _thread: &Thread,
+        _missing: MissingWorktree,
+        _lease: Option<Arc<FolderLease>>,
+    ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
+        Ok(None)
+    }
     /// Whether [`Self::set_up`] has something to do.
     async fn needs_set_up(&self, _thread: &Thread) -> bool {
         false
@@ -651,6 +670,27 @@ pub trait WorktreeRestore: Send + Sync {
     /// is for the user. It opens a terminal there, so the caller must not have
     /// the folder.
     async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
+}
+
+/// See [`WorktreeRestore::missing_for_undo`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissingWorktree {
+    Gone,
+    /// A folder without its checkout, as a failed removal leaves it. It can have
+    /// files of the user's.
+    Leftover,
+}
+
+/// The folder that was in the way of a new checkout. Dropped before
+/// [`Self::merge`] it goes back in the place of that; dropped after it, the rest
+/// stays aside and the log says where. So a failed or stopped undo loses nothing.
+#[async_trait]
+pub trait ReplacedFolder: Send {
+    /// Moves into the new checkout what that does not have, such as ignored
+    /// files. What is left are other contents of files that it has.
+    async fn merge(&mut self);
+    /// Removes what is left, once the undo has put the files back.
+    async fn discard(self: Box<Self>);
 }
 
 /// Keeps those who use a folder apart (`workspaceLease.ts`): what one of them

@@ -454,5 +454,6 @@ pub fn services(
         shells: Want::ready(Arc::new(Shells(peers.unwrap_or_default())) as _),
         imported: Want::absent(),
         leases: Want::absent(),
+        worktrees: Want::absent(),
     }
 }

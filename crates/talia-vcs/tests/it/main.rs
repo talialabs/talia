@@ -9,4 +9,5 @@ mod restore;
 mod scan;
 mod task_losses;
 mod tasks;
+mod undo;
 mod upstream;

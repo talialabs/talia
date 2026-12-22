@@ -48,6 +48,13 @@ What an undo cannot lose, stricter than upstream (`restore.rs`, `rollback.rs`,
 - A submodule that fails makes the undo fail, and all of it is put back. Upstream
   says nothing and deletes the snapshot. A submodule whose files could not be
   saved is not touched.
+- A worktree that is gone is checked out again before the agent goes back
+  (`WorktreeRestore::make_again_for_undo`, `talia-vcs/src/undo.rs`), as upstream.
+  If a failed removal left files there but no checkout, that folder is moved to
+  `.replaced-*` beside it. It goes back if the agent does not come; else what the
+  new checkout lacks is moved there, and the rest is deleted once the files are
+  back. Upstream deletes the rest before that. If the undo fails in between it
+  stays there and the log says where.
 - The files go back in a task of its own, which keeps the folder reserved. The
   engine drops an effect 5 s after its thread was deleted, and git can take
   longer. A stopping server waits up to 10 s for it.
@@ -80,9 +87,6 @@ with the scripted `claude`.
   `repositoryScopes`, `nestedScopePaths`, `captureRepository`). Only the thread's
   own folder is captured and compared; a diff's `repositories` is never there. It needs `dyn ThreadFolders`, which nothing provides yet.
 - For rollback also:
-  - **A removed worktree is not made again** (`restoreMissingWorktree`, shared with
-    turn start). The rollback then fails before the agent goes back: no session
-    opens in a folder that is gone.
   - Task folders and tracked repositories, with `rollbackUnrestored`.
 - Of what upstream refreshes after a capture (`RunFinalizationService`): the
   file search's index, the pull request, the repository's identity after a first
