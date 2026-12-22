@@ -80,7 +80,7 @@ As upstream, by its recorded answers (`cases/pr_*.json`), but for the last two p
 - Only Claude writes: a writer set to another provider gets Claude's small model.
 - Forges other than GitHub without a login answer with a sentence of our own, not compared.
 - Upstream keeps a copy of the index with fresh stats between reads. That only saves time.
-- `branchChanges` of the status (`readBranchChangeTotals`) is `talia-vcs`'s.
+- `branchChanges` of the status (`readBranchChangeTotals`) is `talia-git`'s (`status/branch.rs`).
 
 ## Surprises
 

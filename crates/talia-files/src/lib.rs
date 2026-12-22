@@ -324,6 +324,11 @@ impl Feature for FilesFeature {
         // The app offers to copy ignored files to another machine only with these.
         app.slot::<EnvironmentCapabilities>()
             .announce(&["ignoredFileListing", "ignoredFileSearch"]);
+        // Said either way: where it says no, `C:\\x` in prose stays text.
+        let drives = host::opens_drive_paths("wslpath".as_ref());
+        app.slot::<EnvironmentCapabilities>()
+            .0
+            .insert("windowsDrivePaths".to_owned(), drives.into());
         let service = Arc::clone(&files);
         app.unary("projects.readFile", move |request: RpcRequest| {
             let files = Arc::clone(&service);

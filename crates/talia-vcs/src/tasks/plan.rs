@@ -9,7 +9,7 @@ use crate::feature::Services;
 use crate::records;
 
 /// `TASK_FOLDER_DEFAULT_REPOSITORIES_MAX`.
-const DEFAULT_REPOSITORIES_MAX: usize = 8;
+pub(crate) const DEFAULT_REPOSITORIES_MAX: usize = 8;
 
 #[derive(Clone, Debug)]
 pub(crate) struct Tracked {

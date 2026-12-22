@@ -184,6 +184,52 @@ impl Shared {
         Ok(thread)
     }
 
+    /// Resumes a thread Codex unloaded, for a request that is not a turn: with
+    /// its tools, and no word of a model or of permissions.
+    pub(super) async fn reload(
+        self: &Arc<Self>,
+        thread: &ProviderThread,
+        native: &str,
+    ) -> Result<(), Failed> {
+        self.check_retired()?;
+        // What another server goes on with is only copied, and only by a turn.
+        if self.adapter.host.is_shared(native) {
+            return Err(Failed::Refused(format!(
+                "Another server goes on with the Codex thread {native}."
+            )));
+        }
+        // Codex resumes in the thread's saved folder, whose project config can
+        // add servers.
+        let asked = json!({ "threadId": native, "includeTurns": false });
+        let read = self.ask("thread/read", Some(asked)).await.ok();
+        let cwd = read.and_then(|it| it["thread"]["cwd"].as_str().map(str::to_owned));
+        let config: Option<Config> = self.config(cwd.as_deref(), false).await?;
+        let app_thread = thread.app_thread_id.as_ref();
+        let mcp = self.mcp(app_thread);
+        let mut params = thread_params(&ThreadParams {
+            thread: app_thread,
+            mcp: mcp.as_deref(),
+            config: config.as_ref(),
+            model: None,
+            policy: None,
+            effort: None,
+            compaction: self.compaction(),
+        });
+        params.insert("threadId".into(), json!(native));
+        params.insert("excludeTurns".into(), json!(true));
+        // A title sent meanwhile waits for the resume, as for any other.
+        if let Some(thread) = app_thread {
+            self.update(|state, now| state.events.startup.resuming(thread, now));
+        }
+        let resumed = self.load("thread/resume", native, &params).await;
+        if let Some(thread) = app_thread {
+            self.update(|state, now| state.events.startup.resumed(thread, now));
+        }
+        self.send_waiting_titles().await;
+        resumed?;
+        Ok(())
+    }
+
     /// `recordLoad`. A thread that is loaded already keeps what it was loaded
     /// with.
     fn loaded(&self, native: &str, own_mcp: bool) {

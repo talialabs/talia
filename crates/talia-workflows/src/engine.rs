@@ -61,6 +61,8 @@ struct Driver {
     /// The definition of the pass under way.
     tag: String,
     revision: u64,
+    /// Dropped when the pass under way ends, which tells what waits for it.
+    alive: Option<watch::Sender<()>>,
 }
 
 pub(crate) struct Engine {
@@ -68,7 +70,7 @@ pub(crate) struct Engine {
     pub(crate) env: Arc<Env>,
     host: Arc<Host>,
     pub(crate) definitions: Arc<Definitions>,
-    changes: broadcast::Sender<String>,
+    pub(crate) changes: broadcast::Sender<String>,
     drivers: Mutex<HashMap<String, Driver>>,
     /// The cancelled runs whose cleanup is under way.
     ending: Mutex<HashSet<String>>,
@@ -132,7 +134,7 @@ impl Engine {
         engine
     }
 
-    fn now(&self) -> DateTimeUtc {
+    pub(crate) fn now(&self) -> DateTimeUtc {
         DateTimeUtc::now(self.env.clock.as_ref())
     }
 
@@ -140,7 +142,7 @@ impl Engine {
         self.definitions.registered().borrow().clone()
     }
 
-    async fn write<T: Send + 'static>(
+    pub(crate) async fn write<T: Send + 'static>(
         &self,
         run_id: &str,
         work: impl FnOnce(&mut Writer<'_, '_>) -> talia_store::Result<T> + Send + 'static,
@@ -312,6 +314,7 @@ impl Engine {
                 again: false,
                 tag: String::new(),
                 revision: 0,
+                alive: None,
             },
         );
         tokio::spawn(self.clone().drive(run_id.to_owned(), interrupted));
@@ -359,6 +362,7 @@ impl Engine {
         if let Some(driver) = locked(&self.drivers).get_mut(run_id) {
             driver.tag.clone_from(&row.engine_tag);
             driver.revision = definition.revision;
+            driver.alive = Some(watch::Sender::new(()));
         }
         let input = self.input(run_id).await?;
         let request = self.ask(
@@ -380,6 +384,10 @@ impl Engine {
                 }
             },
         };
+        // What the body still waits for is answered to no one.
+        if let Some(driver) = locked(&self.drivers).get_mut(run_id) {
+            driver.alive = None;
+        }
         let reply = answer?;
         if reply.get("interrupted").is_some() {
             return Ok(());
@@ -459,6 +467,14 @@ impl Engine {
         // What still runs is inside a step that does not return: it ends with
         // its host.
         self.host.close().await;
+    }
+
+    /// Ends when the pass under way does; `None` when none is.
+    pub(crate) fn pass_over(&self, run_id: &str) -> Option<watch::Receiver<()>> {
+        locked(&self.drivers)
+            .get(run_id)
+            .and_then(|driver| driver.alive.as_ref())
+            .map(watch::Sender::subscribe)
     }
 
     // ---- what a person does
@@ -611,6 +627,7 @@ impl Engine {
     /// What is looked at again and again: runs nothing drives, pauses that are
     /// over and cleanups that failed.
     pub(crate) async fn sweep(self: &Arc<Self>) -> Result<(), RunError> {
+        self.expire().await?;
         let registered = self.registered();
         let at = self.now();
         let on_end: Vec<String> = registered
@@ -683,10 +700,9 @@ impl Engine {
     // ---- what a body asks
 
     async fn answer(&self, run_id: &str, op: &str, mut fields: Map<String, Value>) -> Answer {
-        let mut take = |name: &str| fields.remove(name).unwrap_or(Value::Null);
         let failed = |error: talia_store::Error| error.to_string();
         if op == "activity" {
-            let action = text(&take("action"));
+            let action = text(&fields.remove("action").unwrap_or(Value::Null));
             if let Some(value) = runs::journaled(&self.store, run_id, &action)
                 .await
                 .map_err(failed)?
@@ -703,6 +719,14 @@ impl Engine {
                 _ => Ok(json!({})),
             };
         }
+        match op {
+            "wait" => return self.wait(run_id, fields).await,
+            "wait.reopen" => return self.reopen(run_id, fields).await,
+            "wait.close" => return self.close_wait(run_id, fields).await,
+            "sleep" => return self.sleep(run_id, fields).await,
+            _ => {}
+        }
+        let mut take = |name: &str| fields.remove(name).unwrap_or(Value::Null);
         let written = match op {
             "step.started" => {
                 let name = text(&take("name"));

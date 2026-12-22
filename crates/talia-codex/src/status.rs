@@ -192,6 +192,8 @@ impl ProviderStatus for Status {
             skills: json!(skills(&answer.ok()?, cwd)),
             slash_commands: machine["slashCommands"].clone(),
             pending: false,
+            models: None,
+            models_pending: false,
         })
     }
 }

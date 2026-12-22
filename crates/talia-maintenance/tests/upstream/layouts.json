@@ -1,0 +1,127 @@
+[
+  {
+    "name": "claude's own installer",
+    "driver": "claudeAgent",
+    "files": { "home/.local/share/claude/versions/2.0.0": "#!/bin/sh\n" },
+    "links": { "home/.local/bin/claude": "home/.local/share/claude/versions/2.0.0" },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "codex from npm",
+    "driver": "codex",
+    "files": {
+      "node/lib/node_modules/@openai/codex/bin/codex.js": "#!/bin/sh\n",
+      "node/bin/npm": "#!/bin/sh\n"
+    },
+    "links": { "node/bin/codex": "node/lib/node_modules/@openai/codex/bin/codex.js" },
+    "path": ["node/bin"]
+  },
+  {
+    "name": "claude from npm",
+    "driver": "claudeAgent",
+    "files": {
+      "node/lib/node_modules/@anthropic-ai/claude-code/cli.js": "#!/bin/sh\n",
+      "node/bin/npm": "#!/bin/sh\n"
+    },
+    "links": { "node/bin/claude": "node/lib/node_modules/@anthropic-ai/claude-code/cli.js" },
+    "path": ["node/bin"]
+  },
+  {
+    "name": "claude from bun",
+    "driver": "claudeAgent",
+    "files": { "home/.bun/bin/claude": "#!/bin/sh\n", "home/.bun/bin/bun": "#!/bin/sh\n" },
+    "path": ["home/.bun/bin"]
+  },
+  {
+    "name": "codex from pnpm",
+    "driver": "codex",
+    "files": {
+      "home/.local/share/pnpm/codex": "#!/bin/sh\n",
+      "home/.local/share/pnpm/pnpm": "#!/bin/sh\necho 10.5.0\n"
+    },
+    "path": ["home/.local/share/pnpm"]
+  },
+  {
+    "name": "codex from an old pnpm",
+    "driver": "codex",
+    "files": {
+      "home/.local/share/pnpm/codex": "#!/bin/sh\n",
+      "home/.local/share/pnpm/pnpm": "#!/bin/sh\necho 9.1.0\n"
+    },
+    "path": ["home/.local/share/pnpm"]
+  },
+  {
+    "name": "claude from yarn",
+    "driver": "claudeAgent",
+    "files": { "home/.config/yarn/global/node_modules/.bin/claude": "#!/bin/sh\n" },
+    "path": ["home/.config/yarn/global/node_modules/.bin"]
+  },
+  {
+    "name": "opencode from homebrew",
+    "driver": "opencode",
+    "files": {
+      "brew/Cellar/opencode/1.2.0/bin/opencode": "#!/bin/sh\n",
+      "brew/bin/brew": "#!/bin/sh\necho ROOT/brew\n"
+    },
+    "links": { "brew/bin/opencode": "brew/Cellar/opencode/1.2.0/bin/opencode" },
+    "path": ["brew/bin"]
+  },
+  {
+    "name": "opencode's own installer",
+    "driver": "opencode",
+    "files": { "home/.opencode/bin/opencode": "#!/bin/sh\n" },
+    "path": ["home/.opencode/bin"]
+  },
+  {
+    "name": "a standalone codex",
+    "driver": "codex",
+    "files": { "home/.codex/packages/standalone/releases/1.0.0/codex": "#!/bin/sh\n" },
+    "links": { "home/.local/bin/codex": "home/.codex/packages/standalone/releases/1.0.0/codex" },
+    "path": ["home/.local/bin"]
+  },
+  {
+    "name": "a copy somewhere",
+    "driver": "claudeAgent",
+    "files": { "tools/claude": "#!/bin/sh\n" },
+    "path": ["tools"]
+  },
+  {
+    "name": "a project's dependency",
+    "driver": "codex",
+    "files": { "project/node_modules/@openai/codex/bin/codex": "#!/bin/sh\n" },
+    "path": ["project/node_modules/@openai/codex/bin"]
+  },
+  {
+    "name": "claude from mise, without mise",
+    "driver": "claudeAgent",
+    "files": { "home/.local/share/mise/installs/claude/2.0.0/bin/claude": "#!/bin/sh\n" },
+    "path": ["home/.local/share/mise/installs/claude/2.0.0/bin"]
+  },
+  {
+    "name": "nothing on the path",
+    "driver": "codex",
+    "files": {},
+    "path": []
+  },
+  {
+    "name": "codex under a mise data folder of another name",
+    "driver": "codex",
+    "env": { "MISE_DATA_DIR": "ROOT/tools" },
+    "files": {
+      "tools/installs/codex/1.0.0/lib/node_modules/@openai/codex/bin/codex.js": "#!/bin/sh\n",
+      "tools/installs/codex/1.0.0/bin/npm": "#!/bin/sh\n"
+    },
+    "links": { "tools/installs/codex/1.0.0/bin/codex": "tools/installs/codex/1.0.0/lib/node_modules/@openai/codex/bin/codex.js" },
+    "path": ["tools/installs/codex/1.0.0/bin"]
+  },
+  {
+    "name": "the same folder, which mise does not name",
+    "driver": "codex",
+    "files": {
+      "tools/installs/codex/1.0.0/lib/node_modules/@openai/codex/bin/codex.js": "#!/bin/sh\n",
+      "tools/installs/codex/1.0.0/bin/npm": "#!/bin/sh\n"
+    },
+    "links": { "tools/installs/codex/1.0.0/bin/codex": "tools/installs/codex/1.0.0/lib/node_modules/@openai/codex/bin/codex.js" },
+    "path": ["tools/installs/codex/1.0.0/bin"]
+  }
+]

@@ -1,7 +1,7 @@
 //! An agent hands work to another: `claude` calls `delegate_task` on the
 //! server's own `/mcp`, a child thread runs, and the parent hears of its result.
 
-use super::worktree::{git, make_repository};
+use super::worktree::{git, make_repository, nested_repositories};
 use super::*;
 
 /// The last stored form of the records of one kind of event, in order of their
@@ -276,6 +276,43 @@ async fn a_delegated_task_works_in_a_worktree_of_its_own() {
     assert_eq!(processes_in(home.path()), Vec::<String>::new());
     let problems = Stored::read(&home).problems(&log.text());
     assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
+}
+
+/// The agent cannot name repositories, and by default a worktree takes none of
+/// more than eight.
+#[tokio::test]
+async fn a_delegated_task_takes_all_the_projects_repositories() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    make_repository(&home);
+    nested_repositories(&home, 9);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project().await;
+    path.launch("first", "branch off write child.txt").await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    watch
+        .until(&mut path.client, "answer to the result", |items| {
+            said(items).len() == 2
+        })
+        .await;
+    quiet(&mut path, &mut watch).await;
+    let stored = Stored::read(&home);
+    let task = the_task(&stored);
+    let mut threads = stored.events.iter().rev().map(|(_, payload)| payload);
+    let child =
+        threads.find(|it| it["id"] == task["childThreadId"] && !it["worktreePath"].is_null());
+    let child = child.unwrap_or_else(|| panic!("no worktree:\n{}", path.trouble()));
+    let folder = Path::new(child["worktreePath"].as_str().expect("a path"));
+    assert!(folder.join("r9/.git").is_file(), "{folder:?}");
+
+    drop(path);
+    server.stop().await;
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
 }
 
 /// Whether the project's setup script ran in the worktree of a task whose

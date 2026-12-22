@@ -1,6 +1,7 @@
 //! What the git panel shows of a work tree, as `statusDetailsLocal` in
 //! `GitVcsDriverCore.ts` reads it.
 
+mod branch;
 mod fetch;
 mod index;
 pub(crate) mod parse;
@@ -45,6 +46,7 @@ pub(crate) struct StatusState {
     index: index::Refreshed,
     gitlinks: scan::Gitlinks,
     repacks: repack::Repacks,
+    failures: branch::Failures,
     pub(crate) fetches: fetch::Fetches,
 }
 
@@ -637,7 +639,23 @@ impl GitDriver {
                 _ => Ok(0),
             }
         };
-        let base_ahead = base_ahead.await?;
+        let branch_changes = async {
+            if !options.include_branch_changes {
+                return Ok(None);
+            }
+            // Status counted these if it compared the same folder and commit.
+            let counted = root == Some(cwd) && pinned_head == read.head;
+            let seen = branch::Seen {
+                untracked: &read.untracked,
+                head: read.head.as_deref(),
+                totals: counted.then_some((insertions, deletions)),
+            };
+            let top = root.unwrap_or(cwd);
+            self.branch_change_totals(top, read.branch.as_deref(), seen)
+                .await
+        };
+        let (base_ahead, branch_changes) = tokio::join!(base_ahead, branch_changes);
+        let (base_ahead, branch_changes) = (base_ahead?, branch_changes?);
 
         let mut ahead_count = read.ahead;
         let mut behind_count = read.behind;
@@ -673,7 +691,7 @@ impl GitDriver {
             is_default_branch: is_default,
             has_working_tree_changes: read.has_changes,
             working_tree: working_tree(root, files, insertions, deletions),
-            branch_changes: None,
+            branch_changes,
             has_upstream: read.upstream.is_some(),
             branch: read.branch,
             head_sha: read.head.filter(|head| !head.is_empty()),
