@@ -68,6 +68,14 @@ const question = (name, id) =>
     creationSource: "server",
   });
 const pressStop = { type: "thread.stop", commandId: "command:stop", threadId: parent };
+/** The task has its answer there; `b` asked for more and was given the same one. */
+const shares = (extra = {}) =>
+  does(followUp("b", extra), complete("b", { stoppedThere: "ran-out", remoteResultRunId: "run:there:a" }));
+const works = [{ work: true }, { emit: ["turnRunning", parent] }];
+const queues = { claudeAgent: { capabilities: { turns: { supportsActiveSteering: false } } } };
+const ofRun = (ordinal) => ({ parentRunId: run(parent, ordinal), parentNodeId: root(run(parent, ordinal)) });
+const interruptWake = { type: "run.interrupt", commandId: "command:interrupt", threadId: parent, runId: run(parent, 2) };
+const deleteWake = { type: "queued-run.cancel", commandId: "command:cancel", threadId: parent, runId: run(parent, 3) };
 
 export default cases([
   { name: "remote-request", prepare: [...running, later], command: ask() },
@@ -166,6 +174,34 @@ export default cases([
     prepare: [...running, ...does(...commands), later],
     tool: { name: "task_status", arguments: { taskId: taskOf(name === "shared" ? "c" : "a") } },
   })),
+
+  // The wake that told of a shared answer is stopped or deleted.
+  {
+    name: "remote-shared-wake-interrupted",
+    prepare: [...running, ...does(ask("a"), complete("a", ranOut)), ...shares(), ...parentEnds, ...works, later],
+    command: interruptWake,
+  },
+  {
+    // The parent's agent takes no message while it works, so the wake waits.
+    name: "remote-shared-wake-deleted",
+    providers: queues,
+    prepare: [
+      ...running,
+      ...does(ask("a"), followUp("b")),
+      ...parentBusy,
+      ...does(complete("a", ranOut), complete("b", { stoppedThere: "ran-out", remoteResultRunId: "run:there:a" })),
+      { work: true },
+      later,
+    ],
+    command: deleteWake,
+  },
+  {
+    // The other task is of a later turn, which needs a wake of its own.
+    name: "remote-shared-wake-deleted-other-run",
+    providers: queues,
+    prepare: [...running, ...does(ask("a")), ...parentBusy, ...does(complete("a", ranOut)), { work: true }, ...shares(ofRun(2)), later],
+    command: deleteWake,
+  },
 
   // Stop on the parent.
   {

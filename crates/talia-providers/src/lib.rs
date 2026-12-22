@@ -23,14 +23,16 @@ pub use rpc::{Config, REFRESH, Refresh, Source};
 use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
+use futures_util::stream::{self, BoxStream};
+use serde::de::DeserializeOwned;
 use serde_json::Value;
 use talia_acp_registry::fetch::Https;
 use talia_app::{ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, ServerOptions};
 use talia_claude::ClaudeModels;
 use talia_contracts::{DateTimeUtc, ProviderInstanceId};
 use talia_kernel::{
-    DriverList, Env, ProviderSnapshot, ProviderSnapshots, RateLimitReports, Sessions,
-    SettingsReader, WorktreeRestore,
+    DriverList, Env, InstanceUsage, ProviderSnapshot, ProviderSnapshots, RateLimitReports,
+    Sessions, SettingsReader, UsageReading, WorktreeRestore,
 };
 use talia_maintenance::Maintenance;
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -46,14 +48,15 @@ fn iso(millis: i64) -> String {
 /// The list for the server's own use.
 struct Snapshots(Source);
 
-fn decoded(list: Vec<Value>) -> Vec<ProviderSnapshot> {
-    let decode = |snapshot| match serde_json::from_value(snapshot) {
-        Ok(snapshot) => Some(snapshot),
-        Err(error) => {
+fn decode<T: DeserializeOwned>(value: Value) -> Option<T> {
+    serde_json::from_value(value)
+        .inspect_err(|error| {
             tracing::warn!(%error, "a provider's snapshot has another shape than its contract");
-            None
-        }
-    };
+        })
+        .ok()
+}
+
+fn decoded(list: Vec<Value>) -> Vec<ProviderSnapshot> {
     list.into_iter().filter_map(decode).collect()
 }
 
@@ -63,6 +66,30 @@ impl ProviderSnapshots for Snapshots {
         decoded((self.0)().current())
     }
 
+    fn usage(&self) -> Vec<InstanceUsage> {
+        let usage = (self.0)().usage().into_iter();
+        usage
+            .filter_map(|of| {
+                let reading = |(limits, partial)| {
+                    let limits = decode(serde_json::to_value(limits).ok()?)?;
+                    Some(UsageReading { limits, partial })
+                };
+                Some(InstanceUsage {
+                    snapshot: decode(of.snapshot)?,
+                    readings: of.readings.into_iter().filter_map(reading).collect(),
+                    awaiting_first_check: of.awaiting_first_check,
+                })
+            })
+            .collect()
+    }
+
+    fn changes(&self) -> BoxStream<'static, ()> {
+        let changes = (self.0)().changes();
+        Box::pin(stream::unfold(changes, |mut changes| async move {
+            changes.changed().await.ok().map(|()| ((), changes))
+        }))
+    }
+
     async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
         let providers = (self.0)();
         decoded(providers.refresh(Some(instance.as_str())).await)
@@ -70,6 +97,10 @@ impl ProviderSnapshots for Snapshots {
 
     async fn account_changed(&self, instance: &ProviderInstanceId) {
         (self.0)().account_changed(instance.as_str()).await;
+    }
+
+    async fn refresh_usage(&self, instance: &ProviderInstanceId) {
+        (self.0)().refresh_limits(Some(instance.as_str())).await;
     }
 
     fn restate(&self, instance: &ProviderInstanceId) {
@@ -87,6 +118,15 @@ impl ProviderSnapshots for Snapshots {
                 .refresh_folder(instance.as_str(), cwd, false)
                 .await,
         )
+    }
+
+    async fn rescan_folder(
+        &self,
+        instance: &ProviderInstanceId,
+        cwd: &str,
+    ) -> Vec<ProviderSnapshot> {
+        let providers = (self.0)();
+        decoded(providers.refresh_folder(instance.as_str(), cwd, true).await)
     }
 }
 

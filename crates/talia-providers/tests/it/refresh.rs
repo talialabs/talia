@@ -13,10 +13,11 @@ use talia_claude::catalog::Catalog;
 use talia_claude::models::Place;
 use talia_claude::online::ManifestSource;
 use talia_claude::settings::{Instance, Places, parse_instance, set};
-use talia_kernel::{Cause, WorktreeRestore};
+use talia_contracts::ProviderInstanceId;
+use talia_kernel::{Cause, DriverFactory, DriverList, ProviderStatus, WorktreeRestore, cause};
 use talia_model::Thread;
 use talia_prims::ManualClock;
-use talia_provider::McpSessions;
+use talia_provider::{McpSessions, ProviderAdapter};
 use talia_providers::{Config, Providers, REFRESH, Refresh, Source, Timeouts};
 
 use crate::machine::Machine;
@@ -392,4 +393,67 @@ async fn a_new_model_is_offered_and_sent_the_id_the_cli_names() {
     let selection = serde_json::from_value(selection).unwrap();
     let sent = routed.expect("the CLI's ids apply").compile(&selection);
     assert_eq!(sent.api_model_id, "opus");
+}
+
+/// A driver whose status leaves the flag out.
+struct Silent;
+
+#[async_trait]
+impl ProviderStatus for Silent {
+    fn pending(&self, _now: i64) -> Value {
+        json!({"enabled": true, "installed": false, "version": null, "status": "warning",
+            "auth": {"status": "unknown"}, "models": [], "slashCommands": [], "skills": []})
+    }
+    async fn check(&self, now: i64) -> Value {
+        self.pending(now)
+    }
+}
+
+struct SilentDriver;
+
+impl DriverFactory for SilentDriver {
+    fn driver(&self) -> &'static str {
+        "kiro"
+    }
+    fn adapter(
+        &self,
+        _instance: &ProviderInstanceId,
+        _config: &Value,
+    ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
+        Err(cause(std::io::Error::other("no threads here")))
+    }
+    fn status(
+        &self,
+        _instance: &ProviderInstanceId,
+        _config: &Value,
+    ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
+        Ok(Some(Arc::new(Silent)))
+    }
+}
+
+/// The app takes an entry without the flag for one whose agent looks into the
+/// checkout itself, so a driver need not say that it does not.
+#[tokio::test]
+async fn every_entry_says_whether_its_agent_looks_into_the_checkout() {
+    let machine = Machine::new();
+    machine.configure(|instances| {
+        instances.retain(|_, entry| entry["driver"] != "claudeAgent");
+        instances.insert("kiro".to_owned(), json!({"driver": "kiro"}));
+    });
+    let settings = Arc::clone(&machine.settings);
+    let drivers = DriverList(vec![Arc::new(SilentDriver)]);
+    let providers = Providers::new(
+        machine.host(Timeouts::default()),
+        Arc::new(move || Arc::clone(&settings.lock().unwrap())),
+        Arc::new(move || drivers.clone()),
+        || Arc::new(ManualClock::at(NOW)) as Arc<dyn talia_prims::Clock>,
+    );
+    let flag = |list: &[Value], instance: &str| {
+        let entry = list.iter().find(|one| one["instanceId"] == instance);
+        entry.expect("listed")["investigatesCheckout"].clone()
+    };
+    for list in [providers.current(), providers.refresh(None).await] {
+        assert_eq!(flag(&list, "kiro"), false);
+        assert_eq!(flag(&list, "claudeAgent"), true);
+    }
 }

@@ -138,3 +138,25 @@ async fn one_adapter_for_each_instance_of_a_built_driver() {
     let rebuilt = catalog.get(&id("work")).await.unwrap();
     assert!(!Arc::ptr_eq(&first, &rebuilt));
 }
+
+/// The entry as it is written, so that a change of any of it can be seen; a
+/// built-in instance that is not written has one too.
+#[tokio::test]
+async fn an_instances_settings_are_its_entry() {
+    let current = settings(json!({"providerInstances": {
+        "work": {"driver": "claudeAgent", "enabled": false, "config": {"homePath": "/h"}},
+    }}));
+    let catalog = Adapters::new(
+        Arc::new(move || Arc::clone(&current)),
+        Arc::new(DriverList::default),
+    );
+    assert_eq!(
+        catalog.instance_settings(&id("work")).await,
+        Some(json!({"driver": "claudeAgent", "enabled": false, "config": {"homePath": "/h"}}))
+    );
+    assert_eq!(
+        catalog.instance_settings(&id("codex")).await,
+        Some(json!({"driver": "codex"}))
+    );
+    assert_eq!(catalog.instance_settings(&id("nobody")).await, None);
+}

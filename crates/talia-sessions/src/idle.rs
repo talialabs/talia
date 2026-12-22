@@ -169,7 +169,12 @@ impl Inner {
     fn watch(self: &Arc<Self>, live: &Arc<Live>, stopped: CancellationToken, what: Watched) {
         let (inner, live) = (Arc::clone(self), Arc::clone(live));
         let timeout = timeout_of(&*live.runtime);
-        let mut sleep = self.env().clock.sleep(timeout);
+        // A process with a settings change to take up does not wait.
+        let first = match &what {
+            Watched::Process(_) if live.launch.superseded() => Duration::ZERO,
+            _ => timeout,
+        };
+        let mut sleep = self.env().clock.sleep(first);
         let tasks = live.tasks.clone();
         tasks.spawn(async move {
             let look = async {
@@ -455,6 +460,25 @@ impl Inner {
             Some(servers) if !threads.is_empty() => servers.listening(threads).await,
             _ => false,
         }
+    }
+
+    /// Whether closing this process now would cut off something that no turn
+    /// shows (`releaseIfStillIdle`), so that an update leaves it.
+    pub(crate) async fn works_on(
+        &self,
+        live: &Live,
+        attached: &[ThreadId],
+        threads: &[ThreadId],
+    ) -> bool {
+        if live.runtime.has_background_work(None).await || self.serves(attached).await {
+            return true;
+        }
+        for thread_id in threads {
+            if self.awaits_delivery(thread_id).await {
+                return true;
+            }
+        }
+        false
     }
 
     async fn awaits_delivery(&self, thread_id: &ThreadId) -> bool {
