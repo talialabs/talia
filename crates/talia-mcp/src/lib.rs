@@ -26,6 +26,7 @@ mod sessions;
 mod sign_ins;
 mod thread_group;
 mod tool;
+mod tool_list;
 mod tools;
 
 pub use agent_tools::{expand_references, resolve as resolve_agent_tools};

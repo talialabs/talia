@@ -83,19 +83,19 @@ fn unique(names: impl Iterator<Item = String>) -> Vec<String> {
     names.collect::<BTreeSet<_>>().into_iter().collect()
 }
 
-/// `resolveAgentTools`: the machine's servers and skills, then the project's
-/// entries, then the thread's switches.
-pub fn resolve(
-    settings: &ServerSettings,
+/// The servers of a project, switched off ones included: the machine's, with
+/// the project's own added or in their place and its switches applied. Each
+/// with whether it is on.
+pub(crate) fn servers_of<'a>(
+    settings: &'a ServerSettings,
     project_id: Option<&str>,
-    thread: Option<&ThreadToolOverrides>,
-) -> McpTools {
-    let project = project_id.and_then(|id| settings.project_settings_overrides.get(id));
+) -> IndexMap<&'a str, (bool, &'a McpServerTransport)> {
     let mut servers: IndexMap<&str, (bool, &McpServerTransport)> = settings
         .mcp_servers
         .iter()
         .map(|(name, server)| (name.as_str(), (server.enabled, &server.transport)))
         .collect();
+    let project = project_id.and_then(|id| settings.project_settings_overrides.get(id));
     for (name, entry) in project
         .and_then(|project| project.mcp_servers.as_ref())
         .into_iter()
@@ -107,6 +107,31 @@ pub fn resolve(
             *enabled = entry.enabled;
         }
     }
+    servers
+}
+
+/// `mcpServerTransportSummary`, of a saved server: a variable's value can be a
+/// secret.
+pub(crate) fn summary(transport: &McpServerTransport) -> String {
+    match transport {
+        McpServerTransport::McpStdioTransport(stdio) => {
+            let words = std::iter::once(stdio.command.to_string())
+                .chain(stdio.args.iter().map(ToString::to_string));
+            words.collect::<Vec<_>>().join(" ")
+        }
+        McpServerTransport::McpHttpTransport(http) => http.url.to_string(),
+    }
+}
+
+/// `resolveAgentTools`: the machine's servers and skills, then the project's
+/// entries, then the thread's switches.
+pub fn resolve(
+    settings: &ServerSettings,
+    project_id: Option<&str>,
+    thread: Option<&ThreadToolOverrides>,
+) -> McpTools {
+    let project = project_id.and_then(|id| settings.project_settings_overrides.get(id));
+    let mut servers = servers_of(settings, project_id);
     for (name, on) in thread
         .and_then(|thread| thread.mcp_servers.as_ref())
         .into_iter()

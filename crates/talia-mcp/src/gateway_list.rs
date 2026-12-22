@@ -189,24 +189,11 @@ impl GatewayList {
         };
         Some(McpGatewayServer {
             name,
-            summary: summary(&server.saved.transport),
+            summary: agent_tools::summary(&server.saved.transport),
             unavailable,
             icon: None,
             sign_in,
             unreachable_reason: (reach == Some(Reach::UntrustedCertificate)).then(Default::default),
         })
-    }
-}
-
-/// `mcpServerTransportSummary`, of the saved server: a variable's value can be
-/// a secret.
-fn summary(transport: &McpServerTransport) -> String {
-    match transport {
-        McpServerTransport::McpStdioTransport(stdio) => {
-            let words = std::iter::once(stdio.command.to_string())
-                .chain(stdio.args.iter().map(ToString::to_string));
-            words.collect::<Vec<_>>().join(" ")
-        }
-        McpServerTransport::McpHttpTransport(http) => http.url.to_string(),
     }
 }

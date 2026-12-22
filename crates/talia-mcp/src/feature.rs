@@ -13,8 +13,8 @@ use talia_app::{
 };
 use talia_auth::LinkSessions;
 use talia_kernel::{
-    Dispatcher, Env, McpCredentials, OrchestrationRegistry as _, ProjectFolders, Reads,
-    SettingsReader,
+    Dispatcher, Env, McpCredentials, OrchestrationRegistry as _, ProjectFolders, ProviderSnapshots,
+    Reads, SettingsReader,
 };
 use talia_prims::{Random, SystemRandom};
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -31,6 +31,7 @@ use crate::outbound::Outbound;
 use crate::secrets::{self, Secrets};
 use crate::sign_ins::McpSignIns;
 use crate::tool::Tools;
+use crate::tool_list::{self, ToolList};
 
 /// The version upstream's MCP server says it has: the server's own.
 const SERVER_VERSION: &str = "0.1.17";
@@ -83,6 +84,7 @@ impl Feature for McpFeature {
         ));
         watch_settings(app, settings.clone(), Arc::clone(&sessions));
         register_gateway(app, self.variables, self.login_shell);
+        register_tool_list(app);
         app.provides::<McpSessions>(sessions);
         app.provides::<dyn McpCredentials>(credentials.clone());
         register_secrets(app, &self.random);
@@ -134,6 +136,19 @@ fn register_gateway(
     });
     app.unary("mcpGateway.servers", move |request: RpcRequest| {
         gateway_list::rpc(Arc::clone(&list), request)
+    });
+}
+
+/// The servers and skills of a thread or project.
+fn register_tool_list(app: &mut Registry) {
+    let list = Arc::new(ToolList {
+        reads: app.needs::<dyn Reads>(),
+        settings: app.wants::<dyn SettingsReader>(),
+        projects: app.wants::<dyn ProjectFolders>(),
+        providers: app.wants::<dyn ProviderSnapshots>(),
+    });
+    app.unary("tools.list", move |request: RpcRequest| {
+        tool_list::rpc(Arc::clone(&list), request)
     });
 }
 

@@ -279,6 +279,15 @@ pub trait ProviderSnapshots: Send + Sync {
     fn current(&self) -> Vec<ProviderSnapshot>;
     /// Checks one instance first (`refreshInstance`).
     async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot>;
+    /// Finds out what an instance offers in one folder first, unless that is
+    /// known (`refreshWorkspaceSnapshot`).
+    async fn refresh_folder(
+        &self,
+        _instance: &ProviderInstanceId,
+        _cwd: &str,
+    ) -> Vec<ProviderSnapshot> {
+        self.current()
+    }
 }
 
 /// Where the turns of an instance report what its account has left
