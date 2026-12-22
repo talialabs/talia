@@ -567,6 +567,31 @@ async function image(walk) {
   assert.equal(await shown(), 2, "the pictures after a reload");
 }
 
+/** A document goes with a message, and the agent is told where its text is. */
+async function attachedDocument(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  await newThread(walk);
+  const buffer = readFileSync(new URL("../../../talia-web/tests/fixtures/documents/hello.docx", import.meta.url));
+  const mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  await page.locator("input[type=file]").first().setInputFiles({ name: "hello.docx", mimeType, buffer });
+  await settle(800);
+  await shoot("document-attached");
+  const asked = "What does this document say?";
+  await send(page, asked);
+  await said(page, HELLO).waitFor();
+  await settle();
+  await shoot("document-sent");
+  const prompt = readFileSync(sandbox.claudeLog, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line).prompt)
+    // The composer's chip for the file stands before what was typed.
+    .findLast((text) => text?.includes(asked));
+  const [, text] = / \(text extracted to: (.+)\)\]$/.exec(prompt ?? "") ?? [];
+  assert.ok(text, `the agent is told where the text is: ${prompt}`);
+  assert.equal(readFileSync(text, "utf8"), "Hello from a document");
+}
+
 /** A file of the project is found by its name and named in the message. */
 async function mention(walk) {
   const { page, settle, shoot } = walk;
@@ -4235,6 +4260,7 @@ const STEPS = [
   { name: "a permission question", run: permission, needs: ["add a project"] },
   { name: "a question of an MCP server", run: elicitation, needs: ["add a project"] },
   { name: "a picture with a message", run: image, needs: ["add a project"] },
+  { name: "a document with a message", run: attachedDocument, needs: ["add a project"] },
   { name: "a file by name", run: mention, needs: ["add a project"] },
   { name: "changed files of a turn", run: changes, needs: ["add a project"] },
   { name: "two threads at once", run: twoThreads, needs: ["add a project"] },

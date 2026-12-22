@@ -11,6 +11,7 @@ const AGAIN = "these threads after a restart";
 const SECONDS = {
   "a tool, a stop and an answer": 18,
   "a picture with a message": 20,
+  "a document with a message": 10,
   "two threads at once": 14,
   "a queued message": 15,
   "a long thread": 36,
