@@ -10,6 +10,12 @@
 //! asks about it in the next one, leaves a third one behind as a server that
 //! restarts does, and lets a new session resume it.
 //!
+//! Not to be run as it is: it uses whatever Claude configuration the
+//! environment names, with its hooks, plugins and MCP servers. A run needs a
+//! `CLAUDE_CONFIG_DIR` that holds a login only, `--strict-mcp-config
+//! --setting-sources project` as launch arguments, and a check that `init` lists
+//! no MCP servers and no plugins. The last two are not built.
+//!
 //! The model is `claude-haiku-5-5`, or `TALIA_LIVE_MODEL`.
 
 use std::path::{Path, PathBuf};
