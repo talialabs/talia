@@ -2264,6 +2264,9 @@ pub struct OpenedForAgent {
     pub draft: Option<bool>,
     /// The repository has push hooks, and they did not run.
     pub hooks_skipped: bool,
+    /// The base of the request, when it is not the repository's default
+    /// branch.
+    pub stacked_on: Option<String>,
 }
 
 /// Implemented by `talia-git-actions`.
