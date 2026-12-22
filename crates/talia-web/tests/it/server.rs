@@ -2,6 +2,7 @@
 //! step against the recording of upstream's server.
 
 use std::collections::{BTreeMap, HashMap};
+use std::io::Write as _;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -231,6 +232,59 @@ async fn spans_are_taken_only_from_a_client_that_may_operate() {
             .await;
         assert_eq!(answer.status, status, "{token:?}");
         assert_eq!(answer.headers["access-control-allow-origin"], "*");
+    }
+}
+
+#[tokio::test]
+async fn a_batch_of_spans_is_answered_as_upstream_answers_it() {
+    let server = Server::start(None).await;
+    let gzip = |text: &[u8]| {
+        let level = flate2::Compression::new(6);
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), level);
+        encoder.write_all(text).expect("written");
+        encoder.finish().expect("compressed")
+    };
+    let spans = br#"{"resourceSpans":[]}"#.to_vec();
+    let long = [vec![b' '; 2 * 1024 * 1024], spans.clone()].concat();
+    let cases: [(&str, &str, Vec<u8>, u16); 8] = [
+        ("a gzip batch", "gzip", gzip(&spans), 204),
+        ("nothing", "identity", Vec::new(), 204),
+        ("more than one read", "", long.clone(), 204),
+        ("an unknown coding", "br", spans.clone(), 415),
+        ("no gzip in it", "gzip", spans.clone(), 400),
+        ("no JSON in it", "", b"{".to_vec(), 400),
+        ("too much once unpacked", "gzip", gzip(&long), 413),
+        ("too much as sent", "", vec![b' '; 5 * 1024 * 1024], 413),
+    ];
+    for (name, coding, body, status) in cases {
+        let headers = [
+            ("authorization".to_owned(), "Bearer operator".to_owned()),
+            ("content-encoding".to_owned(), coding.to_owned()),
+        ];
+        let answer = server
+            .send(
+                "POST",
+                "/api/observability/v1/traces",
+                &headers,
+                body,
+                false,
+            )
+            .await;
+        assert_eq!(answer.status, status, "{name}");
+    }
+    // The coding is refused before the client is asked who it is.
+    for (coding, status) in [("br", 415), ("gzip", 401)] {
+        let headers = [("content-encoding".to_owned(), coding.to_owned())];
+        let answer = server
+            .send(
+                "POST",
+                "/api/observability/v1/traces",
+                &headers,
+                spans.clone(),
+                false,
+            )
+            .await;
+        assert_eq!(answer.status, status, "{coding}");
     }
 }
 
