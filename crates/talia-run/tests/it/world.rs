@@ -585,6 +585,17 @@ impl ProviderSnapshots for World {
     }
 }
 
+/// Every folder is on the branch upstream's recorder has it on.
+#[async_trait]
+impl VcsStatusRefresh for World {
+    async fn refresh_local_status(&self, _cwd: &str) -> Result<(), Cause> {
+        Ok(())
+    }
+    async fn checked_out_branch(&self, _cwd: &str) -> Option<String> {
+        Some("talia/renamed".to_owned())
+    }
+}
+
 #[async_trait]
 impl Sessions for World {
     async fn open(&self, _: OpenSession) -> Result<Arc<dyn SessionRuntime>, SessionError> {
@@ -789,6 +800,7 @@ impl Feature for Rest {
         app.provides::<dyn SettingsReader>(world());
         app.provides::<dyn CheckpointScopes>(world());
         app.provides::<dyn ProviderSnapshots>(world());
+        app.provides::<dyn VcsStatusRefresh>(world());
         app.provides(Arc::new(Env {
             clock: Arc::new(self.world.clock.clone()) as Arc<dyn Clock>,
             uuids: Arc::new(CountingUuids::default()),

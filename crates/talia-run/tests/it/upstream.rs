@@ -194,6 +194,7 @@ scenarios! {
     interrupted: "interrupt", "interrupted-by-the-agent", "interrupt-with-children",
         "interrupt-settled-elsewhere", "stopped-before-the-turn", "stopped-before-the-prompt";
     ran_out: "failure-usage-limit", "subagent-usage-limit";
+    child_threads: "resumed-subagent", "resumed-subagent-settled-since", "subagent-branch-renamed";
     failed: "failure", "failure-broken-thread", "failure-children-continue", "refused-prompt",
         "refused-resume", "refused-compact", "refused-late", "write-fails", "last-write-fails";
     permission_requests: "approval", "approval-never-answered";

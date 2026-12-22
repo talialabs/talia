@@ -24,7 +24,7 @@ use std::sync::Arc;
 use talia_app::{Feature, Registry};
 use talia_kernel::{
     CheckpointScopes, Dispatcher, Env, EventSink, ProviderSnapshots, Reads, RunExecutor,
-    SessionEventStore, Sessions, SettingsReader,
+    SessionEventStore, Sessions, SettingsReader, VcsStatusRefresh,
 };
 use talia_provider::AppContextNotes;
 use tokio_util::sync::CancellationToken;
@@ -51,6 +51,7 @@ impl Feature for RunFeature {
             dispatcher: app.needs::<dyn Dispatcher>(),
             env: app.needs::<Env>(),
             snapshots: app.wants::<dyn ProviderSnapshots>(),
+            vcs: app.wants::<dyn VcsStatusRefresh>(),
         });
         app.provides::<dyn SessionEventStore>(Arc::clone(&ingestor) as Arc<dyn SessionEventStore>);
         let services = Arc::new(Services {

@@ -34,6 +34,10 @@ that close first look like agents that died.
   that have a default; the run's own copy stays as the adapter sent it, as upstream's does. A turn, or
   a native subagent, that ends on a usage limit asks `ProviderSnapshots` to read the account's limits
   again at once.
+  A native subagent that is taken up again takes its thread out of the settled list, unless it was
+  settled during that work (the thread has no run whose start would do it). The thread made for a
+  subagent in a worktree asks `VcsStatusRefresh` which branch is checked out, because a rename can
+  have run while the thread was made.
 
 ## What others have to do
 
