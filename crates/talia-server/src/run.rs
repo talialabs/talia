@@ -20,7 +20,9 @@ use crate::core::Core;
 use crate::front::{self, Stage, StageSender};
 use crate::methods::{self, MethodLog};
 use crate::options::{DEFAULT_PORT, Options, Port, create_folders};
+use crate::private_network::{self, Rule};
 use crate::runtime_state::Published;
+use crate::serving;
 use crate::test_session::TestSession;
 use crate::tracefile::Traces;
 use crate::ws::{self, Socket};
@@ -67,15 +69,18 @@ impl Error {
 }
 
 /// What assembling the features needs besides [`Core`].
-struct Assembled {
-    app: App,
+pub(crate) struct Assembled {
+    pub app: App,
     sessions: Arc<dyn SessionCheck>,
     /// None with a test session.
     pairing: Option<Arc<dyn StartupPairing>>,
 }
 
 /// Connects `features`. Fails with everything that is wrong at once.
-fn assemble(features: &[Box<dyn Feature>], test_session: bool) -> Result<Assembled, Error> {
+pub(crate) fn assemble(
+    features: &[Box<dyn Feature>],
+    test_session: bool,
+) -> Result<Assembled, Error> {
     struct Transport;
     impl Feature for Transport {
         fn name(&self) -> &'static str {
@@ -119,7 +124,11 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
 
     let (stage, stages) = watch::channel(Stage::Opening(None));
     let stage: StageSender = Arc::new(stage);
-    let opening = tokio::spawn(open_store(options.server.clone(), Arc::clone(&stage)));
+    let opening = tokio::spawn(open_store(
+        options.server.clone(),
+        Arc::clone(&stage),
+        Owner::Server,
+    ));
     let mut opening = std::pin::pin!(opening);
 
     // The first migration, or the open database, shows that this server owns
@@ -142,9 +151,13 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
     let mut server = options.server;
     server.port = listener.port;
     let origin = front::origin(server.host.as_deref(), server.port);
-    let service = front::service(stages, Arc::clone(&env.clock))
-        .into_make_service_with_connect_info::<SocketAddr>();
-    let http = tokio::spawn(async move { axum::serve(listener.socket, service).await });
+    let private = options.private_network_only;
+    let http = serving::start(
+        listener.socket,
+        private.then_some(private_network::accepts as Rule),
+        front::service(stages, Arc::clone(&env.clock)),
+        Arc::clone(&env.clock),
+    );
     tracing::info!("listening on {origin}");
     if server.static_dir.is_none() {
         tracing::info!(
@@ -168,6 +181,7 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         sockets: TaskTracker::new(),
         log: Arc::new(MethodLog::default()),
         headless: options.headless,
+        private_network_only: private,
     };
     let result = running
         .serve(options.test_session, &origin, shutdown.as_mut())
@@ -181,6 +195,13 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
     result
 }
 
+/// Who opens the data.
+#[derive(Clone, Copy)]
+pub(crate) enum Owner {
+    Server,
+    Command,
+}
+
 fn joined(
     opened: Result<talia_store::Result<Store>, tokio::task::JoinError>,
 ) -> Result<Store, Error> {
@@ -190,14 +211,20 @@ fn joined(
     }
 }
 
-async fn open_store(server: ServerOptions, stage: StageSender) -> talia_store::Result<Store> {
+pub(crate) async fn open_store(
+    server: ServerOptions,
+    stage: StageSender,
+    owner: Owner,
+) -> talia_store::Result<Store> {
     let mut store = talia_store::Options::new(StateDir::new(&server.state_dir));
-    store.hostname = Some(
+    // Only a server records this machine as the data's: a command holds it
+    // briefly, and others of a shared home would take it for a server.
+    store.hostname = matches!(owner, Owner::Server).then(|| {
         rustix::system::uname()
             .nodename()
             .to_string_lossy()
-            .into_owned(),
-    );
+            .into_owned()
+    });
     let copying = Arc::clone(&stage);
     store.backup = Some(Box::new(move |what| {
         tracing::info!("{what}");
@@ -270,6 +297,7 @@ struct Running {
     sockets: TaskTracker,
     log: Arc<MethodLog>,
     headless: bool,
+    private_network_only: bool,
 }
 
 type Start = (Phase, &'static str, StartHook);
@@ -337,7 +365,8 @@ impl Running {
             self.start(early).await?;
             self.stage.send_replace(Stage::Ready(Box::new(routes)));
             let started_at = self.env.now().to_string();
-            match Published::write(&self.server, started_at, self.env.uuids.v4()) {
+            let owner = self.env.uuids.v4();
+            match Published::write(&self.server, self.private_network_only, started_at, owner) {
                 Ok(file) => published = Some(file),
                 Err(error) => tracing::warn!(%error, "could not publish the runtime state"),
             }
@@ -365,16 +394,11 @@ impl Running {
         pairing: &dyn StartupPairing,
         origin: &str,
     ) -> Result<(), Error> {
+        let reach = access::Reach::of(self.server.host.as_deref(), self.private_network_only);
         let shown = if self.headless {
-            access::print_details(pairing, self.server.host.as_deref(), self.server.port).await
+            access::print_details(pairing, reach, self.server.port).await
         } else {
-            access::open(
-                pairing,
-                self.server.host.as_deref(),
-                origin,
-                !self.server.no_browser,
-            )
-            .await
+            access::open(pairing, reach, origin, !self.server.no_browser).await
         };
         shown.map_err(|source| Error::Start {
             feature: "auth",

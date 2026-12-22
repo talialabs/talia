@@ -129,7 +129,11 @@ is enough to report a problem**; the times in the log are UTC.
   with that in place of `http://127.0.0.1:4773`. (Tried with a proxy that sends the same
   headers, not with Tailscale: page, sign-in and socket work, and a page of another origin is
   refused. 8443, because T3 Code may have the usual port.)
-- `--host <address>` listens on an address of a network you trust. That is plain HTTP.
+- `--lan` listens on every address and closes every connection that is not from this
+  machine, a local network or the tailnet; `--host <address>` listens on one address and
+  filters nothing. Both are plain HTTP: use them on a network you trust. The filter sees
+  who connects, not where they came from: behind a router, proxy or tunnel that hands the
+  connection on, sign-in is what keeps others out.
 
 ## After an import
 
@@ -185,6 +189,10 @@ in what both work with:
 - `talia methods` lists which of the web app's calls are built, answered by a placeholder or
   missing (`--missing`, `--placeholder`).
 - `talia --help` lists the other options.
+- From a terminal or a script: `talia thread list|start|send|show|configure`, while talia runs
+  (`talia thread start . "fix the test" --wait`), and `talia project add|remove|rename`, also
+  while it does not. `talia browser open <url>` in a thread's terminal opens the page in the
+  thread's browser, else in the machine's. `talia trace summary` says where the server's time goes.
 
 ## What agents get
 

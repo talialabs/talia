@@ -3,7 +3,7 @@
 ## What exists
 
 - `terminal.open`, `attach`, `observe`, `write`, `resize`, `clear`, `close` and `subscribeTerminalMetadata`, with the running command of each shell (looked for every second while a shell runs).
-- One pty per terminal, with upstream's choice of shell, folder, environment (provider instance included) and size. PTY reads have their own thread. Output is batched and bounded as `terminalOutputStream` does it; the acknowledgement window is in `talia-rpc`.
+- One pty per terminal, with upstream's choice of shell, folder, environment (provider instance included) and size. `BROWSER` is a script in `<state>/bin` that runs `talia browser open` (not on macOS), unless someone chose a browser. PTY reads have their own thread. Output is batched and bounded as `terminalOutputStream` does it; the acknowledgement window is in `talia-rpc`.
 - History on disk under `<state>/logs/terminals`, upstream's file names, limits (5000 lines, 8 MiB) and escape-sequence filter. After a restart a terminal comes back with its history when it is opened.
 - At the end of `PATH`: the folders of the agents this server installed, in every terminal, and in a sign-in terminal of Claude, Antigravity or a Codex of the machine's `~/.local/bin`, where the vendors' install scripts put them.
 - `terminal.cleanup` (thread deleted or archived) closes the thread's terminals and deletes their histories. A settled thread loses its idle shells. Removing a worktree closes nothing, as upstream.

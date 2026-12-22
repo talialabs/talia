@@ -31,7 +31,9 @@ that close first look like agents that died.
 - `routing.rs`: which events belong to this run. `streaming.rs`: which text is written now.
 - `ingest.rs`: one adapter event into stored events. `bounds.rs`: limits on what is stored. A thread
   is stored as upstream's decoder leaves it, with `pendingBackgroundTasks`, `goal` and the other keys
-  that have a default; the run's own copy stays as the adapter sent it, as upstream's does.
+  that have a default; the run's own copy stays as the adapter sent it, as upstream's does. A turn, or
+  a native subagent, that ends on a usage limit asks `ProviderSnapshots` to read the account's limits
+  again at once.
 
 ## What others have to do
 

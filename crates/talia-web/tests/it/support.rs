@@ -68,6 +68,19 @@ impl SessionCheck for Cookies {
         })
     }
 
+    async fn authenticate_for(
+        &self,
+        parts: &Parts,
+        scope: talia_contracts::AuthEnvironmentScope,
+    ) -> Result<ClientSession, Response> {
+        let session = self.authenticate(parts).await?;
+        if session.has_scope(scope.as_str()) {
+            Ok(session)
+        } else {
+            Err(StatusCode::FORBIDDEN.into_response())
+        }
+    }
+
     async fn authenticate_upgrade(
         &self,
         parts: &Parts,
@@ -89,7 +102,7 @@ pub struct Server {
     pub app: App,
     pub clock: ManualClock,
     pub state_dir: PathBuf,
-    address: SocketAddr,
+    pub address: SocketAddr,
     serving: tokio::task::JoinHandle<()>,
     _home: Option<tempfile::TempDir>,
 }
