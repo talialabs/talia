@@ -943,6 +943,10 @@ impl Tab {
                     return;
                 }
                 self.navigating.send_replace(false);
+                // The handle of an offered select died with its document.
+                for viewer in self.viewers() {
+                    viewer.withdraw_select_menu(self);
+                }
                 let loading = {
                     let mut state = self.lock();
                     state.main_frame = frame["id"].as_str().unwrap_or_default().to_owned();
