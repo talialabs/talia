@@ -4,10 +4,12 @@
 //! - [`claude`], [`codex`]: how each agent does it.
 //! - [`antigravity`]: the same for Google's agent, which has a state machine of
 //!   its own.
+//! - [`chatgpt`]: a ChatGPT account whose login the server keeps for `codex`.
 //! - [`service`]: which instance a call is about, and the sessions and other
 //!   instances a change concerns.
 
 pub mod antigravity;
+pub mod chatgpt;
 pub mod claude;
 pub mod codex;
 pub mod flow;
@@ -25,7 +27,17 @@ use talia_kernel::{
 };
 use talia_model::ProviderInstanceId;
 
-use service::{CALLS, Needs, SignIns, Source, Subscribe, answer};
+use service::{CALLS, HandOff, Needs, SignIns, Source, Subscribe, answer};
+
+/// As upstream's `Hex.encode`.
+fn hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+
+    bytes.iter().fold(String::new(), |mut hex, byte| {
+        let _ = write!(hex, "{byte:02x}");
+        hex
+    })
+}
 
 /// Something to do after the account may have changed.
 pub type OnChanged = Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>;
@@ -62,13 +74,13 @@ impl Feature for SignInsFeature {
             Arc::clone(built.get_or_init(|| SignIns::new(needs.deps())))
         }));
         app.provides::<dyn SignInGate>(Arc::new(Gate(source.clone())));
-        for name in CALLS {
+        for (method, name) in CALLS {
             let source = source.clone();
-            app.unary(
-                &format!("provider.auth.{name}"),
-                move |request: RpcRequest| answer(source.clone(), name, request),
-            );
+            app.unary(method, move |request: RpcRequest| {
+                answer(source.clone(), name, request)
+            });
         }
+        app.stream("provider.chatgpt.handoff.subscribe", HandOff(source.clone()));
         app.stream(
             "provider.auth.subscribe",
             Subscribe {

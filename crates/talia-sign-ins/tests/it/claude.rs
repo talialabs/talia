@@ -11,7 +11,7 @@ use serde_json::{Value, json};
 use talia_kernel::testing::{CountingUuids, id};
 use talia_prims::{Clock, ManualClock};
 use talia_sign_ins::claude::ClaudeSignIn;
-use talia_sign_ins::flow::{CallbackMode, Controls, Flow, Owner, Refused};
+use talia_sign_ins::flow::{Callback, CallbackMode, Controls, Flow, Owner, Refused};
 use tokio::sync::mpsc;
 
 const PRINTED: &str = "https://claude.ai/oauth/authorize?abc123";
@@ -177,9 +177,10 @@ impl World {
     }
 
     async fn start(&self, method: Option<&str>, mode: CallbackMode) {
+        let callback = Callback { mode: Some(mode), return_url: None };
         let stop = Box::pin(async { Ok(()) });
         let method = method.map(str::to_owned);
-        let started = self.flow.start("me", method, Some(mode), stop).await;
+        let started = self.flow.start("me", method, callback, stop).await;
         self.hear(started).unwrap();
     }
 

@@ -10,7 +10,7 @@ use talia_acp::error::AcpError;
 use talia_kernel::testing::{CountingUuids, id};
 use talia_prims::ManualClock;
 use talia_sign_ins::antigravity::{Attempt, Authorization, Driver, Failure, Flow, Redirect};
-use talia_sign_ins::flow::{Controls, Given, StopSessions, refused};
+use talia_sign_ins::flow::{Callback, Controls, Given, StopSessions, refused};
 use tokio::sync::{mpsc, oneshot};
 use url::Url;
 
@@ -222,7 +222,7 @@ impl World {
         self.answers.push(answer);
         tokio::spawn(async move {
             let result = match what.as_str() {
-                "start" => flow.start(&client, None, None, stop).await,
+                "start" => flow.start(&client, None, Callback::default(), stop).await,
                 "complete" => flow.complete(&client, &last, second.unwrap()).await,
                 "respond" => {
                     let values = |code| Given::Credentials([("code".to_owned(), code)].into());

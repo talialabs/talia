@@ -14,10 +14,11 @@ use talia_contracts::ServerSettings;
 use talia_kernel::testing::id;
 use talia_kernel::*;
 use talia_model::*;
-use talia_prims::ManualClock;
+use talia_prims::{ManualClock, SystemRandom};
 use talia_provider::{AdapterEvents, OpenSession, SessionRuntime};
 use talia_providers::{Host, Timeouts};
-use talia_sign_ins::service::{Deps, SignIns, Source, Subscribe, answer};
+use talia_sign_ins::chatgpt::Place;
+use talia_sign_ins::service::{ChatGpt, Deps, HandOff, SignIns, Source, Subscribe, answer};
 use tokio::sync::{mpsc, watch};
 
 const LINK: &str = "https://claude.ai/oauth/authorize?abc123";
@@ -155,7 +156,7 @@ impl SettingsReader for Settings {
     }
 }
 
-struct World {
+pub struct World {
     clock: ManualClock,
     folder: tempfile::TempDir,
     settings: Arc<Settings>,
@@ -169,8 +170,17 @@ fn settings(instances: &Value) -> Arc<ServerSettings> {
 }
 
 impl World {
-    /// `claudeAgent` and `twin` share a home, `apart` has its own.
     fn new(sessions: Vec<(&'static str, &'static str, &'static str)>) -> Self {
+        let nowhere = Place {
+            discovery: "http://127.0.0.1:9/".to_owned(),
+            ..Place::default()
+        };
+        Self::at(sessions, nowhere)
+    }
+
+    /// `claudeAgent` and `twin` share a home, `apart` has its own. ChatGPT's
+    /// sign-in is at `place`.
+    pub fn at(sessions: Vec<(&'static str, &'static str, &'static str)>, place: Place) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let claude = folder.path().join("claude");
         let script = format!("#!/bin/sh\necho {LINK}\n[ \"$2\" = login ] && read -r code\n");
@@ -201,6 +211,12 @@ impl World {
             sessions: Arc::clone(&released) as _,
             catalogs: Arc::default(),
             snapshots: Some(Arc::clone(&read_again) as _),
+            chatgpt: ChatGpt {
+                place,
+                random: Arc::new(SystemRandom),
+                environment_id: "here".to_owned(),
+                origin: "http://127.0.0.1:3773".to_owned(),
+            },
         });
         let world = Self {
             clock,
@@ -254,6 +270,15 @@ impl World {
         };
         let request = by("me", json!({"instanceId": instance}));
         tokio::spawn(async move { subscribe.run(request, &mut Told(sender)).await });
+        states
+    }
+
+    /// Signs in for another server.
+    pub fn hand_off(&self, payload: Value) -> mpsc::UnboundedReceiver<Value> {
+        let (sender, states) = mpsc::unbounded_channel();
+        let hand_off = HandOff(self.source());
+        let request = by("own", payload);
+        tokio::spawn(async move { hand_off.run(request, &mut Told(sender)).await });
         states
     }
 
@@ -487,20 +512,16 @@ async fn nothing_uses_a_login_that_still_ends() {
 #[tokio::test]
 async fn an_instance_without_a_sign_in_says_so() {
     let world = World::new(Vec::new());
-    // The login of this one is not `codex`'s own, which must not be changed.
-    let managed = json!({"driver": "codex", "config": {"setupMode": "managed"}});
     let other = json!({"driver": "acpRegistry", "enabled": true});
-    world.configure(&json!({"managed": managed, "other": other}));
+    world.configure(&json!({"other": other}));
     let refused = |instance: &str| world.call("start", json!({"instanceId": instance}));
     let unsupported = "This provider does not support sign-in in T3 Code.";
-    for one in ["other", "managed"] {
-        let state = world.follow(one).recv().await.unwrap();
-        assert_eq!(
-            (&state["phase"], &state["methods"]),
-            (&json!("idle"), &json!([]))
-        );
-        assert_eq!(detail(refused(one).await), unsupported);
-    }
+    let state = world.follow("other").recv().await.unwrap();
+    assert_eq!(
+        (&state["phase"], &state["methods"]),
+        (&json!("idle"), &json!([]))
+    );
+    assert_eq!(detail(refused("other").await), unsupported);
     let unknown = "This provider instance is no longer available.";
     assert_eq!(detail(refused("nobody").await), unknown);
     let mut states = Vec::new();

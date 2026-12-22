@@ -20,6 +20,7 @@ use talia_kernel::{
     SignInPass, cause,
 };
 use talia_model::ProviderInstanceId;
+use talia_prims::{Random, SystemRandom};
 use talia_provider::failure::UserFacing;
 use talia_providers::Host;
 use talia_providers::config::{self, CLAUDE, Instance};
@@ -27,10 +28,12 @@ use tokio_util::sync::CancellationToken;
 
 use crate::OnChanged;
 use crate::antigravity::{self, Agy};
+use crate::chatgpt::secrets::{Folder, Memory, Secrets};
+use crate::chatgpt::{self, Account, ChatGptSignIn, Registration, Transferred};
 use crate::claude::ClaudeSignIn;
 use crate::codex::{self, CodexSignIn};
 use crate::flow::{
-    CallbackMode, Controls, Flow, Given, Owner, Refused, SignIn, StopSessions, refused,
+    Callback, CallbackMode, Controls, Flow, Given, Owner, Refused, SignIn, StopSessions, refused,
 };
 
 /// Where the server settings come from.
@@ -47,19 +50,33 @@ pub struct Deps {
     pub snapshots: Option<Arc<dyn ProviderSnapshots>>,
     /// What Antigravity's accounts offer.
     pub catalogs: Arc<Catalogs>,
+    pub chatgpt: ChatGpt,
+}
+
+/// For the ChatGPT accounts whose login the server keeps.
+#[derive(Clone)]
+pub struct ChatGpt {
+    pub place: chatgpt::Place,
+    pub random: Arc<dyn Random>,
+    /// Empty if it could not be read: then none of them can sign in.
+    pub environment_id: String,
+    /// The app on this server.
+    pub origin: String,
 }
 
 const CODEX: &str = "codex";
 const ANTIGRAVITY: &str = "antigravity";
 
-/// A driver that cannot sign in here yet. Nor can a Codex account whose login
-/// the server would keep: the user's own must not be changed in its place.
+/// A driver that cannot sign in here yet.
 fn is_unsupported(instance: &Instance) -> bool {
-    match instance.driver() {
-        CLAUDE | ANTIGRAVITY => false,
-        CODEX => instance.config("setupMode").and_then(Value::as_str) == Some("managed"),
-        _ => true,
-    }
+    !matches!(instance.driver(), CLAUDE | ANTIGRAVITY | CODEX)
+}
+
+/// A Codex account whose login the server keeps. The user's own is never changed
+/// in its place.
+fn is_managed(instance: &Instance) -> bool {
+    instance.driver() == CODEX
+        && instance.config("setupMode").and_then(Value::as_str) == Some("managed")
 }
 
 /// Instances with the same one share a login.
@@ -72,7 +89,14 @@ struct Controller {
     /// As [`runtime`] leaves it.
     instance: Instance,
     credentials: Which,
-    flow: Box<dyn Controls>,
+    flow: Arc<dyn Controls>,
+    chatgpt: Option<Managed>,
+}
+
+/// What a login that the server keeps can do beside signing in and out.
+struct Managed {
+    account: Arc<Account>,
+    flow: Arc<Flow>,
 }
 
 impl Controller {
@@ -110,6 +134,9 @@ pub struct SignIns {
     this: Weak<Self>,
     deps: Deps,
     controllers: Mutex<Controllers>,
+    /// The logins that the server keeps, by instance. All that use one take it
+    /// from here, so that they take turns.
+    accounts: Mutex<BTreeMap<ProviderInstanceId, Arc<Account>>>,
     /// Held while a call starts to change credentials, of whichever instance.
     changing: tokio::sync::Mutex<()>,
 }
@@ -120,6 +147,7 @@ impl SignIns {
             this: Weak::clone(this),
             deps,
             controllers: Mutex::default(),
+            accounts: Mutex::default(),
             changing: tokio::sync::Mutex::new(()),
         })
     }
@@ -131,6 +159,9 @@ impl SignIns {
         let id = instance.id.clone();
         if instance.driver() == ANTIGRAVITY {
             return self.antigravity(instance);
+        }
+        if is_managed(&instance) {
+            return self.managed(instance);
         }
         let owner = Owner::Provider;
         let (credentials, sign_in): (Which, Arc<dyn SignIn>) = if instance.driver() == CLAUDE {
@@ -163,7 +194,66 @@ impl SignIns {
         Some(Controller {
             instance,
             credentials,
-            flow: Box::new(flow),
+            flow: Arc::new(flow),
+            chatgpt: None,
+        })
+    }
+
+    /// The login that the server keeps for the instance `id`.
+    pub fn chatgpt_account(&self, id: &ProviderInstanceId) -> Arc<Account> {
+        let mut accounts = self
+            .accounts
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let account = accounts.entry(id.clone()).or_insert_with(|| {
+            let secrets = Folder {
+                path: self.deps.host.state_dir.join("secrets"),
+                uuids: Arc::clone(&self.deps.env.uuids),
+            };
+            let environment = self.deps.chatgpt.environment_id.clone();
+            let back = format!("{}/welcome", self.deps.chatgpt.origin);
+            Account::new(id.as_str(), self.parts(Arc::new(secrets), environment, back))
+        });
+        Arc::clone(account)
+    }
+
+    fn parts(
+        &self,
+        secrets: Arc<dyn Secrets>,
+        environment_id: String,
+        return_url: String,
+    ) -> chatgpt::Parts {
+        let ChatGpt { place, random, .. } = &self.deps.chatgpt;
+        chatgpt::Parts {
+            secrets,
+            place: place.clone(),
+            env: self.deps.env.clone(),
+            random: Arc::clone(random),
+            environment_id,
+            default_return_url: Some(return_url),
+        }
+    }
+
+    fn managed(&self, instance: Instance) -> Option<Controller> {
+        if self.deps.chatgpt.environment_id.is_empty() {
+            return None;
+        }
+        let id = instance.id.clone();
+        let account = self.chatgpt_account(&id);
+        let key = account.binding().to_owned();
+        let credentials: Which = Arc::new(move || (Owner::T3, key.clone()));
+        let sign_in = ChatGptSignIn {
+            account: Arc::clone(&account),
+            hint: None,
+            on_changed: self.on_changed(&id, &credentials),
+        };
+        let flow = Flow::new(id, Owner::T3, Arc::new(sign_in), self.deps.env.clone());
+        let flow = Arc::new(flow);
+        Some(Controller {
+            instance,
+            credentials,
+            flow: Arc::clone(&flow) as Arc<dyn Controls>,
+            chatgpt: Some(Managed { account, flow }),
         })
     }
 
@@ -201,7 +291,8 @@ impl SignIns {
         Some(Controller {
             instance,
             credentials,
-            flow: Box::new(flow),
+            flow: Arc::new(flow),
+            chatgpt: None,
         })
     }
 
@@ -396,7 +487,7 @@ impl SignIns {
         let text = |key: &str| payload[key].as_str().map(str::to_owned);
         let flow_id = text("flowId").unwrap_or_default();
         // Upstream lets one call at a time begin to change credentials.
-        let changes = matches!(name, "start" | "logout" | "removeMethod");
+        let changes = matches!(name, "start" | "logout" | "removeMethod" | "import");
         let _changing = if changes {
             Some(self.changing.lock().await)
         } else {
@@ -404,7 +495,9 @@ impl SignIns {
         };
         let controller = self.controller(&instance, name)?;
         if changes {
-            self.check_shared(&controller, name)?;
+            // Upstream names an import so.
+            let operation = if name == "import" { "start" } else { name };
+            self.check_shared(&controller, operation)?;
         }
         let flow = &controller.flow;
         match name {
@@ -414,8 +507,10 @@ impl SignIns {
                     Some(_) => Some(CallbackMode::Client),
                     None => None,
                 };
+                let return_url = text("returnUrl");
+                let callback = Callback { mode, return_url };
                 let stop = self.stopping(&controller);
-                flow.start(&client, text("methodId"), mode, stop).await
+                flow.start(&client, text("methodId"), callback, stop).await
             }
             "respond" => {
                 let interaction = text("interactionId").unwrap_or_default();
@@ -428,10 +523,28 @@ impl SignIns {
             }
             "cancel" => flow.cancel(&client, &flow_id).await,
             "logout" => flow.logout(self.stopping(&controller)).await,
-            _ => Err(refused(
-                "removeMethod",
-                "This provider does not support removing saved sign-in methods.",
-            )),
+            "removeMethod" => {
+                let method = text("methodId").unwrap_or_default();
+                flow.remove_method(&method).await
+            }
+            "export" => {
+                let chatgpt = controller.chatgpt.as_ref().ok_or_else(|| no_transfer(name))?;
+                let method = text("methodId").unwrap_or_default();
+                let profile = chatgpt.account.reconnect_profile(&method).await?;
+                Ok(json!(profile))
+            }
+            _ => {
+                let chatgpt = controller.chatgpt.as_ref().ok_or_else(|| no_transfer(name))?;
+                let profile = serde_json::from_value(payload["profile"].clone());
+                // It says nothing of what was in there.
+                let profile: Transferred = profile.map_err(|_| {
+                    refused("import", "The transferred ChatGPT connection is invalid or expired.")
+                })?;
+                let stop = self.stopping(&controller);
+                let done = chatgpt.account.import(profile, &chatgpt.flow, stop).await;
+                self.on_changed(&controller.instance.id, &controller.credentials)().await;
+                done
+            }
         }
     }
 
@@ -477,8 +590,14 @@ impl SignInGate for SignIns {
     }
 }
 
-/// One `provider.auth.*` call.
+fn no_transfer(operation: &'static str) -> Refused {
+    let detail = "This provider does not support ChatGPT profile transfer.";
+    refused(operation, detail)
+}
+
+/// One call about an instance's sign-in.
 struct Call {
+    /// What an error says was tried.
     name: &'static str,
     instance: ProviderInstanceId,
     /// Of whom: the client session.
@@ -516,14 +635,16 @@ fn instance_of(payload: &Value) -> Result<ProviderInstanceId, RpcError> {
 #[derive(Clone)]
 pub struct Source(pub Arc<dyn Fn() -> Arc<SignIns> + Send + Sync>);
 
-/// The one-shot methods, by the last part of their name.
-pub const CALLS: [&str; 6] = [
-    "start",
-    "respond",
-    "complete",
-    "cancel",
-    "removeMethod",
-    "logout",
+/// The one-shot methods, each with what [`Call::name`] is for it.
+pub const CALLS: [(&str, &str); 8] = [
+    ("provider.auth.start", "start"),
+    ("provider.auth.respond", "respond"),
+    ("provider.auth.complete", "complete"),
+    ("provider.auth.cancel", "cancel"),
+    ("provider.auth.removeMethod", "removeMethod"),
+    ("provider.auth.logout", "logout"),
+    ("provider.chatgpt.reconnect-profile", "export"),
+    ("provider.chatgpt.import-profile", "import"),
 ];
 
 pub async fn answer(
@@ -617,6 +738,81 @@ impl Streaming for Subscribe {
     }
 }
 
+/// `provider.chatgpt.handoff.subscribe`: signs in for another server, whose
+/// machine has no browser, and hands the login to the client. Nothing of it
+/// stays here: upstream's `CodexChatGptHandoff.ts`.
+pub struct HandOff(pub Source);
+
+#[async_trait]
+impl Streaming for HandOff {
+    async fn run(&self, request: RpcRequest, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
+        let sign_ins = (self.0.0)();
+        let instance = instance_of(&request.payload)?;
+        let shown = json!(instance);
+        let failed = |error| failure(&shown, error);
+        let text = |key: &str| request.payload[key].as_str().unwrap_or_default().to_owned();
+        let profile: Option<Registration> =
+            serde_json::from_value(request.payload["profile"].clone()).map_err(|_| {
+                failed(refused("start", "This ChatGPT profile is invalid."))
+            })?;
+        let parts = sign_ins.parts(
+            Arc::new(Memory::default()),
+            text("environmentId"),
+            text("returnUrl"),
+        );
+        let account = Account::new(instance.as_str(), parts);
+        let hint = profile.as_ref().and_then(|it| it.id_token_hint.clone());
+        if let Some(profile) = profile {
+            account.remember(profile).await.map_err(failed)?;
+        }
+        let sign_in = ChatGptSignIn {
+            account: Arc::clone(&account),
+            hint,
+            on_changed: Arc::new(|| Box::pin(async {})),
+        };
+        let env = sign_ins.deps.env.clone();
+        let flow = Flow::new(instance.clone(), Owner::T3, Arc::new(sign_in), env);
+        // Gives the attempt up when the client leaves.
+        let flow = Closing(flow);
+        let client = &request.session.session_id;
+        let callback = Callback {
+            mode: Some(CallbackMode::Server),
+            return_url: Some(text("returnUrl")),
+        };
+        let method = Some("chatgpt".to_owned());
+        let started = flow.0.start(client, method, callback, Box::pin(async { Ok(()) }));
+        started.await.map_err(failed)?;
+        let mut states = flow.0.subscribe(client).await;
+        loop {
+            let state = tokio::select! {
+                state = states.recv() => state,
+                () = request.cancelled.cancelled() => None,
+            };
+            let Some(state) = state else { return Ok(()) };
+            if state["phase"] == "succeeded" {
+                let profile = account.export().await.map_err(failed)?;
+                let finished = json!({"phase": "finished", "profile": profile});
+                return Ok(sink.send(vec![finished]).await?);
+            }
+            let is_over = state["phase"] == "failed" || state["phase"] == "cancelled";
+            sink.send(vec![json!({"phase": "auth", "state": state})])
+                .await?;
+            if is_over {
+                return Ok(());
+            }
+        }
+    }
+}
+
+struct Closing(Flow);
+
+impl Drop for Closing {
+    fn drop(&mut self) {
+        // It is told to stop at once; what is left ends on its own.
+        drop(self.0.close());
+    }
+}
+
 /// What [`Deps`] is made of once every feature has registered.
 pub struct Needs {
     pub env: Need<Env>,
@@ -631,9 +827,22 @@ pub struct Needs {
 impl Needs {
     pub fn deps(&self) -> Deps {
         let settings = self.settings.clone();
+        let options = self.options.get();
+        let env = self.env.get();
+        let environment_id = talia_auth::environment_id(&options.state_dir, &*env.uuids);
+        let chatgpt = ChatGpt {
+            place: chatgpt::Place::default(),
+            random: Arc::new(SystemRandom),
+            environment_id: environment_id.unwrap_or_else(|error| {
+                tracing::warn!(%error, "no sign-in with ChatGPT");
+                String::new()
+            }),
+            origin: talia_auth::local_origin(options.host.as_deref(), options.port),
+        };
         Deps {
-            env: (**self.env.get()).clone(),
-            host: Host::current(self.options.get().state_dir.clone()),
+            env: (**env).clone(),
+            host: Host::current(options.state_dir.clone()),
+            chatgpt,
             settings: Arc::new(move || match settings.get() {
                 Some(settings) => settings.current(),
                 None => Arc::new(config::default_settings()),

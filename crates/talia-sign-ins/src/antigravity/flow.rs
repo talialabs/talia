@@ -23,7 +23,7 @@ use url::Url;
 
 use super::link::{self, Authorization, Redirect};
 use crate::flow::{
-    CallbackMode, Controls, Given, Phase, Refused, StopSessions, TIMEOUT, iso, refused,
+    Callback, Controls, Given, Phase, Refused, StopSessions, TIMEOUT, iso, refused,
 };
 
 const LOGOUT_TIMEOUT: Duration = Duration::from_secs(90);
@@ -569,7 +569,7 @@ impl Controls for Flow {
         &self,
         client: &str,
         _method: Option<String>,
-        _callback_mode: Option<CallbackMode>,
+        _callback: Callback,
         stop: StopSessions,
     ) -> Result<Value, Refused> {
         let change = self.inner.changes.token();
