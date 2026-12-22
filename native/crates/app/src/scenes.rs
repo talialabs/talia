@@ -26,6 +26,7 @@ use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::diff_scenes;
+use crate::field::Menu;
 use crate::scheduled_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
@@ -168,6 +169,16 @@ pub const ALL: &[(&str, Scene)] = &[
     ("add-folder-dark", |app| {
         adding_project(app, true, Some(Step::Folder));
     }),
+    ("projects-menu", |app| {
+        tools(app, false);
+        if let Some(main) = app.main_mut() {
+            main.toggle_projects();
+        }
+    }),
+    ("project", |app| a_project(app, false, false)),
+    ("remove-project", |app| a_project(app, false, true)),
+    ("remove-project-dark", |app| a_project(app, true, true)),
+    ("models", two_accounts),
     ("actions", |app| actions(app, false)),
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
@@ -303,6 +314,12 @@ fn shell(first: ThreadState) -> ShellView {
         let mut row = ThreadRow::sample(id, title, project, state, NOW - minutes * MINUTE);
         row.branch = Some("feat/fog-signal".into());
         row.cwd = "/work/lighthouse".into();
+        let id = match project {
+            "Lighthouse" => "p1",
+            "Harbour map" => "p2",
+            _ => "p3",
+        };
+        row.project_id = id.into();
         Arc::new(row)
     };
     let settled = |id: &str, title: &str, project: &str, minutes| {
@@ -314,7 +331,7 @@ fn shell(first: ThreadState) -> ShellView {
             id: id.into(),
             title: title.into(),
             scripts: Vec::new(),
-            workspace_root: String::new(),
+            workspace_root: format!("/work/{}", title.to_lowercase().replace(' ', "-")),
         })
     };
     ShellView {
@@ -358,6 +375,7 @@ fn shell(first: ThreadState) -> ShellView {
             ),
         ],
         loaded: true,
+        sequence: Some(40),
     }
 }
 
@@ -615,6 +633,19 @@ fn adding_project(app: &mut App, dark: bool, source: Option<Step>) {
         serde_json::json!({"parentPath": "/home/k", "entries": entries}),
     );
     main.add_project_key(&KeyEvent::from(Key::Down), NOW);
+}
+
+/// The dialog of a project, or the question before it goes.
+fn a_project(app: &mut App, dark: bool, removing: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.edit_project("p1");
+    if removing {
+        // It has stood long enough to be answered.
+        main.ask_removal(NOW - 1000);
+    }
 }
 
 /// Makes the pixels that were asked for, as the thread beside the window would.
@@ -1192,6 +1223,27 @@ fn field(app: &mut App, dark: bool) {
             main.attach(picture);
         }
     }
+}
+
+/// The list of models with a second provider to take one of.
+fn two_accounts(app: &mut App) {
+    tools(app, false);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    let mut other = main.view.catalog.providers.first().cloned();
+    if let Some(other) = &mut other {
+        "codex".clone_into(&mut other.instance);
+        "Codex".clone_into(&mut other.name);
+        for (model, name) in other.models.iter_mut().zip(["GPT-6", "GPT-6 Mini"]) {
+            name.clone_into(&mut model.name);
+        }
+    }
+    let providers = main.view.catalog.providers.iter().cloned().chain(other);
+    main.view.catalog = Arc::new(Catalog {
+        providers: providers.collect(),
+    });
+    main.open_menu(Menu::Model);
 }
 
 fn catalog() -> Catalog {
