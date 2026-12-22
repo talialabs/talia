@@ -724,12 +724,14 @@ async function deleteWithWorktree(walk) {
 
   const changed = await inNewWorktree(walk, "PARITY WRITE a file nobody has committed", "Wrote parity.txt.");
   await deleteThread(walk);
-  await answerWorktreeToo(walk, /^(Confirm|Delete)/);
   // Upstream removes it with the file.
-  if (isUpstream) return;
+  if (isUpstream) return answerWorktreeToo(walk, /^(Confirm|Delete)/);
+  // Looked for at once: the message goes away by itself, on a slow machine before the app has settled.
+  await question.getByRole("button", { name: /^(Confirm|Delete)/ }).click();
   await page.getByText("Failed to delete worktree", { exact: true }).waitFor();
   await page.getByText(/it has changes that are not committed/).waitFor();
   await shoot("worktree-kept-with-its-changes");
+  await settle();
   assert.equal(readFileSync(join(changed, "parity.txt"), "utf8"), "parity\n", "the agent's file is still there");
 }
 
