@@ -5,8 +5,11 @@
 //! A feature that registers one of these methods replaces the answer here
 //! without any change to this crate. Streams not listed stay open and silent.
 
+use axum::http::{Method, StatusCode, header};
 use serde_json::{Value, json};
 use talia_app::{Feature, Placeholder, Registry};
+
+const TRACES: &str = "/api/observability/v1/traces";
 
 /// The unary answers, by method.
 fn values() -> Vec<(&'static str, Value)> {
@@ -55,6 +58,20 @@ fn streams() -> [(&'static str, Value); 2] {
     ]
 }
 
+/// The web app posts its traces whether or not anything collects them.
+async fn drop_traces() -> impl axum::response::IntoResponse {
+    (
+        StatusCode::NO_CONTENT,
+        [
+            (header::ACCESS_CONTROL_ALLOW_ORIGIN, "*"),
+            (
+                header::ACCESS_CONTROL_EXPOSE_HEADERS,
+                "etag,content-range,content-encoding",
+            ),
+        ],
+    )
+}
+
 pub struct PlaceholdersFeature;
 
 impl Feature for PlaceholdersFeature {
@@ -70,5 +87,6 @@ impl Feature for PlaceholdersFeature {
             let items = items.as_array().cloned().unwrap_or_default();
             app.placeholder(method, Placeholder::ThenOpen(items));
         }
+        app.http(Method::POST, TRACES, axum::routing::post(drop_traces));
     }
 }

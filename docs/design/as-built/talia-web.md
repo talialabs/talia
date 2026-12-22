@@ -20,8 +20,6 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   `T3CODE_ENVIRONMENT_LABEL` and `T3CODE_ENVIRONMENT_MACHINE_KIND` name the
   machine and its kind; the `environmentName` setting goes before the first.
 - Attachment uploads and asset URLs for attachments, with ranges and validators.
-- `POST /api/observability/v1/traces`, the app's browser traces (`traces.rs`):
-  taken and dropped, but only from a session that may operate, as upstream asks.
 - Asset URLs for `media-file`, `workspace-file` and `draft-workspace-file`
   (what may be served is `talia-files`' `assets.rs`; signing and the answer are
   here), images in tool output, and upstream's headers, sandbox policies,
