@@ -96,6 +96,7 @@ impl State {
                     &call,
                     None,
                     |call| flavor.normalize_call(call),
+                    |call| flavor.subagent(call),
                     &mut usage,
                 );
                 state
@@ -158,6 +159,7 @@ impl State {
                     &call,
                     None,
                     |call| flavor.normalize_call(call),
+                    |call| flavor.subagent(call),
                     &mut None,
                 );
             }
