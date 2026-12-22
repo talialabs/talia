@@ -5,13 +5,23 @@ use futures_util::StreamExt as _;
 use futures_util::stream::BoxStream;
 use talia_contracts::NonBlankString;
 use talia_kernel::{
-    Cause, MayWrite, ScriptShell, ScriptTerminal, ScriptTerminals, ShellEvent, cause,
+    Cause, MayWrite, ScriptShell, ScriptTerminal, ScriptTerminals, ShellEvent, TerminalActivity,
+    cause,
 };
+use talia_model::ThreadId;
 
 use crate::feature::Shared;
 use crate::manager::{CloseRequest, OpenRequest, Terminals, WriteRequest};
 
 pub(crate) struct Port(pub Shared);
+
+#[async_trait]
+impl TerminalActivity for Port {
+    async fn has_active_subprocess(&self, thread_id: &ThreadId) -> bool {
+        let terminals = &self.0.get().terminals;
+        terminals.has_active_subprocess(thread_id.as_str()).await
+    }
+}
 
 #[async_trait]
 impl ScriptTerminals for Port {

@@ -360,8 +360,26 @@ pub fn pending_background_work(work: &BackgroundWork<'_>) -> Vec<PendingTask> {
     pending_work_among(work, work.turn_items.iter())
 }
 
+/// [`pending_background_work`] for a caller that has only the status of the
+/// thread's latest run; `work.latest_run` is not read.
+#[must_use]
+pub fn pending_background_work_after(
+    latest: Option<RunStatus>,
+    work: &BackgroundWork<'_>,
+) -> Vec<PendingTask> {
+    pending_work_from(latest, work, work.turn_items.iter())
+}
+
 /// [`pending_background_work`] over some of the rows, ignoring `work.turn_items`.
 pub(crate) fn pending_work_among<'a>(
+    work: &BackgroundWork<'_>,
+    turn_items: impl IntoIterator<Item = &'a TurnItem>,
+) -> Vec<PendingTask> {
+    pending_work_from(work.latest_run.map(|run| run.status), work, turn_items)
+}
+
+fn pending_work_from<'a>(
+    latest: Option<RunStatus>,
     work: &BackgroundWork<'_>,
     turn_items: impl IntoIterator<Item = &'a TurnItem>,
 ) -> Vec<PendingTask> {
@@ -378,10 +396,7 @@ pub(crate) fn pending_work_among<'a>(
     }
     let parse = |task: Map<String, Value>| serde_json::from_value(Value::Object(task)).ok();
     // A rewind leaves the thread's pull request watches in place.
-    let Some(latest_run) = work
-        .latest_run
-        .filter(|run| run.status != RunStatus::RolledBack)
-    else {
+    let Some(latest_status) = latest.filter(|status| *status != RunStatus::RolledBack) else {
         return pull_request_watch_tasks(work.pull_requests)
             .into_iter()
             .filter_map(|(_, task)| parse(task))
@@ -389,7 +404,7 @@ pub(crate) fn pending_work_among<'a>(
     };
     // `waiting` is completed work awaiting checkpoints.
     if !matches!(
-        latest_run.status,
+        latest_status,
         RunStatus::Cancelled
             | RunStatus::Completed
             | RunStatus::Failed

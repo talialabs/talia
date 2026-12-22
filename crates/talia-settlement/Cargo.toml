@@ -1,0 +1,37 @@
+[package]
+name = "talia-settlement"
+version = "0.0.0"
+description = "What the server does by itself for the user: settling quiet threads and resuming after a usage limit"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+talia-rules = { path = "../talia-rules" }
+talia-store = { path = "../talia-store" }
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+talia-cmd-thread = { path = "../talia-cmd-thread" }
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+talia-prims = { path = "../talia-prims" }
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
