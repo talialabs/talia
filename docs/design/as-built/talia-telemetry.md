@@ -56,16 +56,15 @@ address it was saved for, and no redirect is followed.
 - A permission-mode question about a removed managed worktree is not moved to the
   project's folder first.
 - A client's leases end by their time to live, not when its socket closes.
-- A text generator's key that names a secret provider cannot be read (talia has
-  none), and the call says so. Nothing in talia writes titles or commit messages
-  with an API generator yet.
+- A text generator's key that names a secret provider is read through
+  `SecretReader` when the API is asked. Nothing in talia writes titles or commit
+  messages with an API generator yet.
 - talia exports no telemetry, so `checkOtlpEndpoint` only tries the address.
 - `server.getTraceDiagnostics` is still `talia-host`'s placeholder: no trace file
   is written. It needs an observer of socket calls in `talia-app`, a rotated
   `server.trace.ndjson` and upstream's `diagnostics/TraceDiagnostics.ts`.
 - `agentFeedback.answerRequest` is not built (`homeWidgets.*` is in talia-widgets).
-  `server.checkSecretSource` is talia-settings' and says that talia supports no
-  secret provider.
+  `server.checkSecretSource` is talia-settings'.
 
 ## Surprises
 

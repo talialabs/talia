@@ -67,8 +67,9 @@ processes and writes tokens on the other machine, below its `~/.t3/device`), `ss
   stop of the helpers is given 30 s in all. Upstream interrupts its reconnect but waits for a
   call's; here an agent's tool call is not ended by the server stopping (`talia-mcp`), so it
   could hold the stop for as long as an install.
-- No secret providers are read yet: a setting that names one is refused with upstream's
-  message for a secret that cannot be read.
+- A token that a setting names in a secret provider is read through `SecretReader`
+  (`talia-secrets`); one that cannot be read is refused with upstream's message and never
+  replaced by another account's.
 - A Simlock gateway's redirect is not followed; upstream's `fetch` follows it.
 - A hub that exited is 503, and one that takes more than 300 s to start an answer is 500.
 - Not changed from upstream: a WebRTC view goes straight from the browser to the hub once its

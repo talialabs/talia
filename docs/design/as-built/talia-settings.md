@@ -19,7 +19,7 @@ Upstream: `serverSettings.ts`, `shared/serverSettings.ts` (the patch), `shared/b
 
 - A `keybindings.json` that cannot be read serves the defaults; upstream fails the config request.
 - The SSH probe of `deviceHosts` in `ws.ts`; the patch is stored as sent.
-- Left out on purpose: managed policy and secret providers. Writing a secret provider is refused.
+- Left out on purpose: managed policy.
 
 ## Proof
 

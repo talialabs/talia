@@ -34,7 +34,6 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
   with upstream where an engine runs.
 - Word times for xAI and OpenRouter: upstream finds them with a local speech model. Those
   readings carry the loudness (PCM) and no words, as upstream's do without that model.
-- A key that names a secret in a vault is not read (`unreadable-key`).
 - `POST /api/voice/synthesis/local/models/link`, the local model store's downloads.
 - Words for formulas: `synthesis/math` answers `null` for each (KaTeX and Speech Rule Engine are
   JavaScript). The web app says formulas itself; only clients that cannot would ask.
