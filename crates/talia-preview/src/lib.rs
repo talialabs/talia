@@ -4,3 +4,6 @@
 pub mod address;
 pub mod model;
 pub mod sessions;
+pub mod browser;
+pub mod cdp;
+pub mod chrome;

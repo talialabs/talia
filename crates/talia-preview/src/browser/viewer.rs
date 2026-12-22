@@ -1,0 +1,651 @@
+//! Somebody watching a tab: the pictures it gets and the input it may send
+//! (`attachViewer` and `dispatchViewerInput` of `preview/ServerBrowser.ts`).
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use serde_json::{Value, json};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
+
+use super::tab::Tab;
+use super::text;
+use crate::address;
+use crate::cdp::{BROWSER, CdpError};
+use crate::model::Viewport;
+use crate::sessions::Sessions;
+
+/// No more than about 30 pictures a second.
+const FRAME_INTERVAL: Duration = Duration::from_millis(33);
+/// A page that stopped moving gets a sharp still after this.
+const SETTLE: Duration = Duration::from_millis(200);
+
+/// What goes to a viewer's socket.
+#[derive(Debug)]
+pub enum Output {
+    /// A JPEG. `ack` is Chromium's number for it: it sends no more than a few
+    /// pictures that have not been acknowledged.
+    Frame {
+        data: Vec<u8>,
+        ack: Option<i64>,
+    },
+    Message(Value),
+    /// The tab closed.
+    Gone,
+}
+
+#[derive(Default)]
+struct State {
+    max: (u32, u32),
+    paused: bool,
+    screencasting: bool,
+    /// Keys and buttons held down, to let go of when control is given up.
+    keys: BTreeMap<String, (String, String)>,
+    buttons: BTreeMap<String, (f64, f64)>,
+    next_ack: Option<tokio::time::Instant>,
+    /// Counts live pictures, so a still never follows a newer one.
+    live: u64,
+    /// Live pictures Chromium has not had an answer for.
+    in_flight: u32,
+    /// One arrived while another waited, so Chromium may have left the last
+    /// change of a burst out.
+    may_have_dropped: bool,
+    /// The picture sent last.
+    last: Vec<u8>,
+}
+
+pub struct Viewer {
+    pub id: String,
+    pub can_operate: bool,
+    quality: u32,
+    /// The DevTools session of this viewer's screencast and input.
+    session: String,
+    output: mpsc::UnboundedSender<Output>,
+    state: Mutex<State>,
+    /// One screencast change at a time.
+    casting: tokio::sync::Mutex<()>,
+    closed: CancellationToken,
+}
+
+/// What a new viewer asks for.
+#[derive(Clone, Copy, Debug)]
+pub struct Ask {
+    pub max_width: u32,
+    pub max_height: u32,
+    pub quality: u32,
+    pub can_operate: bool,
+    pub paused: bool,
+}
+
+fn number(value: &Value, fallback: f64) -> f64 {
+    value.as_f64().filter(|n| n.is_finite()).unwrap_or(fallback)
+}
+
+fn modifiers(message: &Value) -> u64 {
+    message["modifiers"].as_u64().filter(|m| *m < 16).unwrap_or(0)
+}
+
+/// Linux and headless Chromium need commands for Cmd editing shortcuts and for
+/// Ctrl copy and cut.
+fn editing_command(key: &str, modifiers: u64) -> Option<&'static str> {
+    let modifier = modifiers & 0b0111;
+    if modifier != 2 && modifier != 4 {
+        return None;
+    }
+    match key.to_lowercase().as_str() {
+        "c" => Some("copy"),
+        "x" => Some("cut"),
+        "a" if modifier == 4 => Some("selectAll"),
+        "z" if modifier == 4 => Some(if modifiers & 8 == 0 { "undo" } else { "redo" }),
+        _ => None,
+    }
+}
+
+impl Viewer {
+    fn lock(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn push(&self, output: Output) {
+        // A viewer whose socket is gone is being removed.
+        let _ = self.output.send(output);
+    }
+
+    async fn call(&self, tab: &Tab, method: &str, params: Value) -> Result<Value, CdpError> {
+        tab.browser
+            .connection
+            .send(&self.session, method, params)
+            .await
+    }
+
+    /// Attaches to a tab. The viewer gets the size, who holds control and,
+    /// unless it starts paused, the picture.
+    pub(crate) async fn attach(
+        tab: &Arc<Tab>,
+        ask: Ask,
+    ) -> Result<(Arc<Self>, mpsc::UnboundedReceiver<Output>), CdpError> {
+        let connection = &tab.browser.connection;
+        let session = connection
+            .send(
+                BROWSER,
+                "Target.attachToTarget",
+                json!({ "targetId": tab.target, "flatten": true }),
+            )
+            .await?["sessionId"]
+            .as_str()
+            .unwrap_or_default()
+            .to_owned();
+        let mut events = connection.events(&session);
+        let (output, receiver) = mpsc::unbounded_channel();
+        let viewer = Arc::new(Self {
+            id: tab.uuids.v4(),
+            can_operate: ask.can_operate,
+            quality: ask.quality.clamp(1, 100),
+            session,
+            output,
+            state: Mutex::new(State {
+                max: (ask.max_width.max(1), ask.max_height.max(1)),
+                paused: ask.paused,
+                ..State::default()
+            }),
+            casting: tokio::sync::Mutex::new(()),
+            closed: CancellationToken::new(),
+        });
+        viewer.call(tab, "Page.enable", json!({})).await?;
+        tab.add_viewer(Arc::clone(&viewer));
+        // A person's tab is theirs as soon as they look; an agent's is not.
+        if ask.can_operate
+            && tab.control.agent_id().is_none()
+            && tab.control.viewer().is_none()
+        {
+            let _ = tab.control.take(&viewer.id).await;
+        }
+        tab.broadcast_control();
+        viewer.push(Output::Message(tab.viewport_message()));
+
+        let frames = Arc::clone(&viewer);
+        let page = Arc::clone(tab);
+        tokio::spawn(async move {
+            loop {
+                let dropped = frames.lock().may_have_dropped;
+                tokio::select! {
+                    event = events.recv() => {
+                        let Some(event) = event else { return };
+                        if event.method == "Page.screencastFrame" {
+                            frames.frame(&page, &event.params);
+                        }
+                    }
+                    () = frames.closed.cancelled() => return,
+                    // Starts again with every event, so this is after the last.
+                    () = tokio::time::sleep(SETTLE), if dropped => {
+                        frames.lock().may_have_dropped = false;
+                        frames.still(&page).await;
+                    }
+                }
+            }
+        });
+        if !ask.paused {
+            viewer.cast(tab).await;
+        }
+        Ok((viewer, receiver))
+    }
+
+    fn frame(&self, tab: &Tab, params: &Value) {
+        let ack = params["sessionId"].as_i64();
+        let Ok(data) = STANDARD.decode(params["data"].as_str().unwrap_or_default()) else {
+            return;
+        };
+        let skip = {
+            let mut state = self.lock();
+            state.live += 1;
+            state.may_have_dropped |= state.in_flight > 0;
+            state.in_flight += 1;
+            let skip = state.paused || state.last == data;
+            if !skip {
+                state.last.clone_from(&data);
+            }
+            skip
+        };
+        if skip {
+            self.ack_now(tab, ack);
+        } else {
+            self.push(Output::Frame { data, ack });
+        }
+    }
+
+    fn ack_now(&self, tab: &Tab, ack: Option<i64>) {
+        if let Some(ack) = ack {
+            {
+                let mut state = self.lock();
+                state.in_flight = state.in_flight.saturating_sub(1);
+            }
+            // The answer says nothing.
+            drop(tab.browser.connection.send(
+                &self.session,
+                "Page.screencastFrameAck",
+                json!({ "sessionId": ack }),
+            ));
+        }
+    }
+
+    /// Lets Chromium send the next picture, at its turn.
+    pub(crate) fn ack(self: &Arc<Self>, tab: &Arc<Tab>, ack: Option<i64>) {
+        let Some(ack) = ack else { return };
+        let at = {
+            let mut state = self.lock();
+            let now = tokio::time::Instant::now();
+            let at = state.next_ack.map_or(now, |next| next.max(now));
+            state.next_ack = Some(at + FRAME_INTERVAL);
+            at
+        };
+        let (viewer, tab) = (Arc::clone(self), Arc::clone(tab));
+        tokio::spawn(async move {
+            tokio::time::sleep_until(at).await;
+            viewer.ack_now(&tab, Some(ack));
+        });
+    }
+
+    /// Starts the screencast afresh at the viewer's size.
+    async fn cast(&self, tab: &Tab) {
+        let _turn = self.casting.lock().await;
+        let (width, height, was_casting) = {
+            let state = self.lock();
+            if state.paused {
+                return;
+            }
+            (state.max.0, state.max.1, state.screencasting)
+        };
+        if was_casting {
+            let _ = self.call(tab, "Page.stopScreencast", json!({})).await;
+        }
+        let started = self
+            .call(
+                tab,
+                "Page.startScreencast",
+                json!({
+                    "format": "jpeg",
+                    "quality": self.quality,
+                    "maxWidth": width,
+                    "maxHeight": height,
+                }),
+            )
+            .await;
+        self.lock().screencasting = started.is_ok();
+        // An idle page does not paint again for a new screencast.
+        self.still(tab).await;
+    }
+
+    /// One picture of the page as it is now.
+    async fn still(&self, tab: &Tab) {
+        let live = {
+            let state = self.lock();
+            if state.paused {
+                return;
+            }
+            state.live
+        };
+        if tab.dialog().is_some() {
+            return;
+        }
+        let Ok(metrics) = self.call(tab, "Page.getLayoutMetrics", json!({})).await else {
+            return;
+        };
+        let view = &metrics["cssVisualViewport"];
+        let (width, height) = (
+            number(&view["clientWidth"], 0.0),
+            number(&view["clientHeight"], 0.0),
+        );
+        if width <= 0.0 || height <= 0.0 {
+            return;
+        }
+        let (max_width, max_height) = self.lock().max;
+        let dsf = tab.device_scale();
+        let scale = (f64::from(max_width) / (width * dsf))
+            .min(f64::from(max_height) / (height * dsf))
+            .min(1.0);
+        let shot = self.call(
+            tab,
+            "Page.captureScreenshot",
+            json!({
+                "format": "jpeg",
+                "quality": self.quality,
+                "clip": {
+                    "x": number(&view["pageX"], 0.0),
+                    "y": number(&view["pageY"], 0.0),
+                    "width": width,
+                    "height": height,
+                    "scale": scale,
+                },
+            }),
+        );
+        let shot = tokio::time::timeout(Duration::from_secs(2), shot).await;
+        let Ok(Ok(shot)) = shot else { return };
+        let Ok(data) = STANDARD.decode(shot["data"].as_str().unwrap_or_default()) else {
+            return;
+        };
+        {
+            let mut state = self.lock();
+            // A live picture that came meanwhile is newer than this one.
+            if state.paused || state.live != live || state.last == data {
+                return;
+            }
+            state.last.clone_from(&data);
+        }
+        self.push(Output::Frame { data, ack: None });
+    }
+
+    pub(crate) async fn set_paused(&self, tab: &Tab, paused: bool) {
+        {
+            let mut state = self.lock();
+            if state.paused == paused {
+                return;
+            }
+            state.paused = paused;
+            // A picture resumed to must be sent even if it is the one before.
+            state.last.clear();
+        }
+        if paused {
+            let _ = self.call(tab, "Page.stopScreencast", json!({})).await;
+            self.lock().screencasting = false;
+            if tab.control.viewer().as_deref() == Some(&self.id) {
+                let _ = tab
+                    .control
+                    .human(&self.id, self.let_go(tab))
+                    .await;
+            }
+        } else {
+            self.cast(tab).await;
+        }
+    }
+
+    pub(crate) async fn set_frame_cap(&self, tab: &Tab, width: u32, height: u32) {
+        {
+            let mut state = self.lock();
+            if state.max == (width, height) {
+                return;
+            }
+            state.max = (width, height);
+            state.last.clear();
+            if state.paused {
+                return;
+            }
+        }
+        self.cast(tab).await;
+    }
+
+    /// Releases every held key and button.
+    async fn let_go(&self, tab: &Tab) {
+        let (keys, buttons) = {
+            let mut state = self.lock();
+            (
+                std::mem::take(&mut state.keys),
+                std::mem::take(&mut state.buttons),
+            )
+        };
+        for (_, (key, code)) in keys {
+            let up = json!({ "type": "keyUp", "key": key, "code": code });
+            let _ = self.call(tab, "Input.dispatchKeyEvent", up).await;
+        }
+        for (button, (x, y)) in buttons {
+            let up = json!({
+                "type": "mouseReleased", "button": button, "x": x, "y": y,
+                "buttons": 0, "clickCount": 1,
+            });
+            let _ = self.call(tab, "Input.dispatchMouseEvent", up).await;
+        }
+    }
+
+    /// Takes the viewer off the tab: what it held is let go.
+    pub(crate) async fn detach(&self, tab: &Tab) {
+        if tab.control.viewer().as_deref() == Some(&self.id) {
+            let held = tab.control.release(&self.id).await;
+            if held {
+                self.let_go(tab).await;
+            }
+        }
+        self.closed.cancel();
+        tab.remove_viewer(&self.id);
+        tab.broadcast_control();
+        let connection = &tab.browser.connection;
+        connection.forget(&self.session);
+        let detaching = connection.send(
+            BROWSER,
+            "Target.detachFromTarget",
+            json!({ "sessionId": self.session }),
+        );
+        let _ = detaching.await;
+    }
+
+    /// One message of the viewer's socket. What it may not do is ignored.
+    pub(crate) async fn input(&self, tab: &Arc<Tab>, sessions: &Sessions, message: &Value) {
+        if !self.can_operate || !message.is_object() {
+            return;
+        }
+        if let Err(error) = self.act(tab, sessions, message).await {
+            tracing::debug!(%error, "a viewer's input was not done");
+            tab.broadcast_control();
+        }
+    }
+
+    async fn act(
+        &self,
+        tab: &Arc<Tab>,
+        sessions: &Sessions,
+        message: &Value,
+    ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
+        match message["type"].as_str().unwrap_or_default() {
+            "takeControl" => {
+                let taking = tab.control.take(&self.id);
+                tokio::pin!(taking);
+                // The change of hands is shown at once, before what runs ends.
+                let first = futures_util::poll!(taking.as_mut());
+                tab.broadcast_control();
+                match first {
+                    std::task::Poll::Ready(taken) => taken?,
+                    std::task::Poll::Pending => taking.await?,
+                }
+            }
+            "releaseControl" => {
+                if tab.control.release(&self.id).await {
+                    self.let_go(tab).await;
+                }
+                tab.broadcast_control();
+            }
+            "dialog" => {
+                if tab.control.viewer().as_deref() == Some(&self.id)
+                    && let Some(accept) = message["accept"].as_bool()
+                {
+                    // Not queued: what is running may be waiting for this answer.
+                    tab.answer_dialog(accept, message["promptText"].as_str())
+                        .await?;
+                }
+            }
+            _ => {
+                tab.control
+                    .human(&self.id, self.dispatch(tab, sessions, message))
+                    .await??;
+            }
+        }
+        Ok(())
+    }
+
+    async fn dispatch(
+        &self,
+        tab: &Arc<Tab>,
+        sessions: &Sessions,
+        message: &Value,
+    ) -> Result<(), CdpError> {
+        match message["type"].as_str().unwrap_or_default() {
+            "mouse" => self.mouse(tab, message).await?,
+            "wheel" => {
+                self.call(
+                    tab,
+                    "Input.dispatchMouseEvent",
+                    json!({
+                        "type": "mouseWheel",
+                        "x": number(&message["x"], 0.0),
+                        "y": number(&message["y"], 0.0),
+                        "deltaX": number(&message["deltaX"], 0.0),
+                        "deltaY": number(&message["deltaY"], 0.0),
+                        "modifiers": modifiers(message),
+                    }),
+                )
+                .await?;
+            }
+            "key" => self.key(tab, message).await?,
+            "text" => {
+                if let Some(text) = message["text"].as_str().filter(|t| !t.is_empty()) {
+                    let text = text::cut(text, 10_000);
+                    self.call(tab, "Input.insertText", json!({ "text": text }))
+                        .await?;
+                }
+            }
+            "resize" => {
+                let side = |value: &Value, most: f64| {
+                    let side = number(value, 0.0).round().min(most);
+                    // Clamped above; a negative size is refused below.
+                    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                    let side = side.max(0.0) as u32;
+                    side
+                };
+                let width = side(&message["width"], 3840.0);
+                let height = side(&message["height"], 2160.0);
+                if width >= 100 && height >= 100 {
+                    tab.set_fill_size(width, height).await?;
+                }
+            }
+            "viewport" => {
+                let setting = serde_json::from_value::<Viewport>(message["setting"].clone());
+                if let Some(setting) = setting.ok().filter(Viewport::is_valid) {
+                    // The session is what the browser follows.
+                    let _ = sessions.resize(&tab.thread_id, &tab.tab_id, setting.clone());
+                    tab.set_viewport(setting).await?;
+                }
+            }
+            "navigate" => {
+                if let Some(url) = message["url"].as_str()
+                    && let Ok(url) = address::normalize(url)
+                {
+                    // A stalled page load must not block a corrected address.
+                    let tab = Arc::clone(tab);
+                    tokio::spawn(async move {
+                        let _ = tab.navigate(&url).await;
+                    });
+                }
+            }
+            "history" => {
+                let delta = if number(&message["delta"], 0.0) < 0.0 { -1 } else { 1 };
+                tab.history(delta).await?;
+            }
+            "reload" => tab.reload(message["ignoreCache"] == true).await?,
+            "stopLoading" => tab.stop_loading().await?,
+            "probe" => {
+                let x = number(&message["x"], 0.0);
+                let y = number(&message["y"], 0.0);
+                let expression = format!("({EDITABLE_AT_POINT})({x}, {y})");
+                let result = self
+                    .call(
+                        tab,
+                        "Runtime.evaluate",
+                        json!({ "expression": expression, "returnByValue": true }),
+                    )
+                    .await?;
+                let editable = result["result"]["value"] == true;
+                self.push(Output::Message(
+                    json!({ "type": "probe", "x": x, "y": y, "editable": editable }),
+                ));
+            }
+            _ => {}
+        }
+        Ok(())
+    }
+
+    async fn mouse(&self, tab: &Tab, message: &Value) -> Result<(), CdpError> {
+        let action = message["action"].as_str().unwrap_or_default();
+        let kind = match action {
+            "down" => "mousePressed",
+            "up" => "mouseReleased",
+            _ => "mouseMoved",
+        };
+        let button = match message["button"].as_str().unwrap_or_default() {
+            button @ ("left" | "middle" | "right") => button,
+            _ => "none",
+        };
+        let (x, y) = (number(&message["x"], 0.0), number(&message["y"], 0.0));
+        let clicks = if kind == "mouseMoved" { 0.0 } else { 1.0 };
+        self.call(
+            tab,
+            "Input.dispatchMouseEvent",
+            json!({
+                "type": kind,
+                "x": x,
+                "y": y,
+                "button": button,
+                "buttons": number(&message["buttons"], 0.0),
+                "clickCount": number(&message["clickCount"], clicks),
+                "modifiers": modifiers(message),
+            }),
+        )
+        .await?;
+        if button != "none" {
+            let mut state = self.lock();
+            match action {
+                "down" => {
+                    state.buttons.insert(button.to_owned(), (x, y));
+                }
+                "up" => {
+                    state.buttons.remove(button);
+                }
+                _ => {}
+            }
+        }
+        Ok(())
+    }
+
+    async fn key(&self, tab: &Tab, message: &Value) -> Result<(), CdpError> {
+        let key = message["key"].as_str().unwrap_or_default();
+        let code = message["code"].as_str().unwrap_or_default();
+        let held = if code.is_empty() { key } else { code };
+        let modifiers = modifiers(message);
+        if message["action"] == "up" {
+            let up = json!({ "type": "keyUp", "key": key, "code": code, "modifiers": modifiers });
+            self.call(tab, "Input.dispatchKeyEvent", up).await?;
+            self.lock().keys.remove(held);
+            return Ok(());
+        }
+        let text = message["text"].as_str().filter(|t| !t.is_empty());
+        let fallback = {
+            let mut characters = key.chars();
+            match (characters.next(), characters.next()) {
+                (Some(only), None) => only.to_uppercase().next().map_or(0, u32::from),
+                _ => 0,
+            }
+        };
+        let mut down = json!({
+            "type": if text.is_some() { "keyDown" } else { "rawKeyDown" },
+            "key": key,
+            "code": code,
+            "modifiers": modifiers,
+            "windowsVirtualKeyCode": message["keyCode"].as_u64().unwrap_or(u64::from(fallback)),
+        });
+        if let Some(text) = text {
+            down["text"] = text.into();
+            down["unmodifiedText"] = text.into();
+        }
+        if let Some(command) = editing_command(key, modifiers) {
+            down["commands"] = json!([command]);
+        }
+        self.call(tab, "Input.dispatchKeyEvent", down).await?;
+        self.lock()
+            .keys
+            .insert(held.to_owned(), (key.to_owned(), code.to_owned()));
+        Ok(())
+    }
+}
+
+/// Upstream's `editableAtPoint.raw.js`: whether the on-screen keyboard is
+/// wanted where the person tapped.
+const EDITABLE_AT_POINT: &str = include_str!("../../data/editable_at_point.js");

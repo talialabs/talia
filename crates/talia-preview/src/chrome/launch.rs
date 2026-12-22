@@ -1,0 +1,251 @@
+//! Starting the browser. Security-relevant: these arguments decide who can
+//! drive it and what confines the pages in it.
+//!
+//! - There is **no debugging port**. `--remote-debugging-pipe` puts the
+//!   DevTools protocol on fds 3 and 4, two pipes only this process holds.
+//! - The sandbox is on. Only the operator's `T3CODE_SERVER_BROWSER_SANDBOX=0`
+//!   turns it off; a failed start never does.
+//! - The browser leads a process group of its own, which is killed with it. If
+//!   this process dies, the pipe closes and the browser exits by itself.
+
+use std::ffi::OsString;
+use std::io;
+use std::os::fd::OwnedFd;
+use std::path::PathBuf;
+use std::process::Stdio;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use command_fds::{CommandFdExt, FdMapping};
+use rustix::process::{Pid, Signal, kill_process_group};
+use tokio::io::AsyncReadExt;
+use tokio::net::unix::pipe;
+use tokio::process::{Child, Command};
+
+use crate::cdp::{BROWSER, Connection};
+
+/// What upstream's Playwright and `ServerBrowserContexts.launchOptions` pass.
+const ARGUMENTS: &[&str] = &[
+    "--disable-field-trial-config",
+    "--disable-background-networking",
+    "--disable-background-timer-throttling",
+    "--disable-backgrounding-occluded-windows",
+    "--disable-back-forward-cache",
+    "--disable-breakpad",
+    "--disable-client-side-phishing-detection",
+    "--disable-component-extensions-with-background-pages",
+    "--disable-component-update",
+    "--no-default-browser-check",
+    "--disable-default-apps",
+    "--disable-dev-shm-usage",
+    "--disable-edgeupdater",
+    "--disable-extensions",
+    "--disable-features=AvoidUnnecessaryBeforeUnloadCheckSync,DestroyProfileOnBrowserClose,DialMediaRouteProvider,GlobalMediaControls,HttpsUpgrades,LensOverlay,MediaRouter,PaintHolding,ThirdPartyStoragePartitioning,BlockOriginHeaderModificationOnRedirect,AvoidCorsURLLoaderRestartOnRedirect,Translate,AutoDeElevate,OptimizationHints,NetworkTimeServiceQuerying,AimEnabled",
+    "--enable-features=CDPScreenshotNewSurface",
+    "--allow-pre-commit-input",
+    "--disable-hang-monitor",
+    "--disable-ipc-flooding-protection",
+    "--disable-popup-blocking",
+    "--disable-prompt-on-repost",
+    "--disable-renderer-backgrounding",
+    "--disable-updater-scheduler",
+    "--force-color-profile=srgb",
+    "--metrics-recording-only",
+    "--no-first-run",
+    "--password-store=basic",
+    "--use-mock-keychain",
+    "--no-service-autorun",
+    "--export-tagged-pdf",
+    "--disable-search-engine-choice-screen",
+    "--disable-infobars",
+    "--disable-sync",
+    "--enable-unsafe-swiftshader",
+    "--headless",
+    "--hide-scrollbars",
+    "--mute-audio",
+    "--blink-settings=primaryHoverType=2,availableHoverTypes=2,primaryPointerType=4,availablePointerTypes=4",
+    "--disable-gpu",
+    "--force-device-scale-factor=2",
+    "--disable-blink-features=AutomationControlled",
+    "--no-startup-window",
+    "--remote-debugging-pipe",
+];
+
+/// How long a browser may take to answer its first call.
+const START_TIMEOUT: Duration = Duration::from_secs(30);
+
+/// How long a closing browser may take to save its profile.
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// How much of what the browser says on stderr is kept, to say why it died.
+const STDERR_KEPT: usize = 16 * 1024;
+
+#[derive(Debug, Clone)]
+pub struct Launch {
+    pub executable: PathBuf,
+    /// Cookies and storage of one profile.
+    pub user_data_dir: PathBuf,
+    pub sandbox: bool,
+    pub environment: Vec<(OsString, OsString)>,
+    /// `Chrome/<major>.0.0.0`, which is all a service worker ever sends.
+    pub user_agent: Option<String>,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum LaunchError {
+    #[error("could not start the browser: {0}")]
+    Spawn(#[from] io::Error),
+    /// The browser ended or stayed silent; `output` is what it printed.
+    #[error("the browser did not start: {output}")]
+    Died { output: String },
+}
+
+/// A running browser and the pipes to it.
+pub struct Running {
+    pub connection: Connection,
+    /// `Browser.getVersion`'s product, such as `HeadlessChrome/153.0.1.2`.
+    pub product: String,
+    pub user_agent: String,
+    group: Option<Pid>,
+    child: tokio::sync::Mutex<Child>,
+}
+
+impl Running {
+    /// Asks the browser to close, so it can save the profile, then kills it.
+    pub async fn close(&self) {
+        let ask = self
+            .connection
+            .send(BROWSER, "Browser.close", serde_json::json!({}));
+        let mut child = self.child.lock().await;
+        let gone = tokio::time::timeout(CLOSE_TIMEOUT, async {
+            let _ = ask.await;
+            let _ = child.wait().await;
+        })
+        .await;
+        self.connection.close();
+        self.kill_group();
+        if gone.is_err() {
+            let _ = child.kill().await;
+        }
+    }
+
+    /// Everything the browser started is in its group.
+    fn kill_group(&self) {
+        if let Some(group) = self.group {
+            let _ = kill_process_group(group, Signal::KILL);
+        }
+    }
+}
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.connection.close();
+        self.kill_group();
+    }
+}
+
+fn pipe_pair() -> io::Result<(OwnedFd, OwnedFd)> {
+    let (reader, writer) = io::pipe()?;
+    Ok((reader.into(), writer.into()))
+}
+
+fn keep_tail(tail: &Mutex<String>, chunk: &[u8]) {
+    let mut tail = tail.lock().unwrap_or_else(PoisonError::into_inner);
+    tail.push_str(&String::from_utf8_lossy(chunk));
+    if tail.len() > STDERR_KEPT {
+        let cut = tail.ceil_char_boundary(tail.len() - STDERR_KEPT);
+        tail.drain(..cut);
+    }
+}
+
+pub async fn launch(launch: &Launch) -> Result<Running, LaunchError> {
+    let (their_input, our_output) = pipe_pair()?;
+    let (our_input, their_output) = pipe_pair()?;
+    let mut command = Command::new(&launch.executable);
+    command.args(ARGUMENTS);
+    let mut profile = OsString::from("--user-data-dir=");
+    profile.push(&launch.user_data_dir);
+    command.arg(profile);
+    if let Some(agent) = &launch.user_agent {
+        command.arg(format!("--user-agent={agent}"));
+    }
+    if !launch.sandbox {
+        command.arg("--no-sandbox");
+    }
+    command
+        .env_clear()
+        .envs(launch.environment.iter().cloned())
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .process_group(0)
+        .kill_on_drop(true);
+    command
+        .fd_mappings(vec![
+            FdMapping {
+                parent_fd: their_input,
+                child_fd: 3,
+            },
+            FdMapping {
+                parent_fd: their_output,
+                child_fd: 4,
+            },
+        ])
+        .map_err(io::Error::other)?;
+    let mut child = command.spawn()?;
+    // The command keeps the child's ends; without them gone there is no end of file.
+    drop(command);
+    let group = child
+        .id()
+        .and_then(|id| i32::try_from(id).ok())
+        .and_then(Pid::from_raw);
+    let output = Arc::new(Mutex::new(String::new()));
+    let drained = child.stderr.take().map(|mut stderr| {
+        let output = Arc::clone(&output);
+        tokio::spawn(async move {
+            let mut chunk = [0; 4096];
+            while let Ok(read @ 1..) = stderr.read(&mut chunk).await {
+                keep_tail(&output, &chunk[..read]);
+            }
+        })
+    });
+    let connection = Connection::start(
+        pipe::Receiver::from_owned_fd(our_input)?,
+        pipe::Sender::from_owned_fd(our_output)?,
+    );
+    let version = connection.send(BROWSER, "Browser.getVersion", serde_json::json!({}));
+    let answered = tokio::time::timeout(START_TIMEOUT, version).await;
+    let mut running = Running {
+        connection,
+        product: String::new(),
+        user_agent: String::new(),
+        group,
+        child: tokio::sync::Mutex::new(child),
+    };
+    match answered {
+        Ok(Ok(version)) => {
+            running.product = version["product"].as_str().unwrap_or_default().to_owned();
+            running.user_agent = version["userAgent"].as_str().unwrap_or_default().to_owned();
+            Ok(running)
+        }
+        _ => {
+            running.kill_group();
+            if let Some(drained) = drained {
+                let _ = tokio::time::timeout(Duration::from_secs(1), drained).await;
+            }
+            let output = output
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone();
+            Err(LaunchError::Died { output })
+        }
+    }
+}
+
+/// Whether the operator opted out of the sandbox.
+#[must_use]
+pub fn sandbox_wanted(environment: &[(OsString, OsString)]) -> bool {
+    !environment
+        .iter()
+        .any(|(name, value)| name == "T3CODE_SERVER_BROWSER_SANDBOX" && value == "0")
+}
