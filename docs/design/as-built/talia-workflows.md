@@ -34,12 +34,9 @@ in one sentence, and it is looked for again every 15 seconds. For a review befor
   `onEnd` (retried), a failed step pauses the run, resume by hand or after 5, 20, 80 minutes,
   cancel, replay after a restart.
 
-## How
-
-The host asks the server before anything that must happen once; the server answers from the
-tables and its own journal, so a replayed body does not do it again. Upstream replays from
-Effect's `cluster_*` tables, which talia cannot read: talia has `talia_workflow_journal`, made
-when the switch is first on. A run another server began is held, not replayed.
+The host asks before anything that must happen once, and the server answers from the tables and
+`talia_workflow_journal` (upstream replays from Effect's `cluster_*` tables, which talia cannot
+read). A run another server began is held, not replayed.
 
 ## The host's process
 
@@ -72,13 +69,8 @@ Agent steps have no events of their own: they are ordinary threads and turns.
 - Triggers `every`, `daily`, `issues.opened`, `pullRequests.opened`.
 - The `t3_workflow` tool and the `workflow` CLI.
 - No 403 for upstream's managed policy `webhookTasks`: talia has no managed policy.
-- `talia-schedules` has no webhooks yet; when it has, they share the route `/api/hooks/…` with
-  this crate's `wf-` ids.
-
-## For the rest
-
-`talia-schedules` (`schedule.rs`) for `every` and `daily`; `ServerLaunches` and `CommandIntake`
-for an agent step's thread; `run.output.submit` for its data. Not `talia-cmd-delegation`.
+- For the rest: `talia-schedules` (next times; its webhooks will share `/api/hooks/…`),
+  `ServerLaunches` and `CommandIntake` for an agent step's thread, `run.output.submit`.
 
 ## Compared with upstream
 
