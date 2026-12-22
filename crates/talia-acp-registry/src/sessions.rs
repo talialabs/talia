@@ -38,7 +38,6 @@ use crate::flavor::DRIVER;
 use crate::launch;
 use crate::refusal::Refusal;
 use crate::settings::{Instance, Source};
-use crate::spawner::Marked;
 
 /// `MANAGEMENT_TIMEOUT`
 const TIMEOUT: Duration = Duration::from_secs(60);
@@ -394,7 +393,8 @@ impl Sessions {
             mcp_servers: Vec::new(),
             additional_directories: Vec::new(),
         };
-        let spawner: Arc<dyn Spawner> = Arc::new(Marked(Arc::clone(&self.env.get().uuids)));
+        let uuids = Arc::clone(&self.env.get().uuids);
+        let spawner: Arc<dyn Spawner> = Arc::new(self.agents.spawner(uuids));
         Runtime::start(&*spawner, launch, self.clock(), Arc::new(Deaf))
             .await
             .map_err(|error| failure(operation, &error))

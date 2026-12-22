@@ -1,7 +1,7 @@
 //! Starts an added agent so that nothing it starts outlives it.
 
 use std::ffi::OsStr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -12,7 +12,17 @@ use talia_claude_cli::{Command, ProcessSpawner, Spawner};
 use talia_prims::UuidSource;
 
 /// Names the temporary folder of one launch, which goes when the process does.
+/// Only the launch sets it: whatever else brings the name is dropped.
 pub const RUN_TEMP: &str = "TALIA_ACP_RUN_TEMP";
+/// How the name of such a folder starts.
+pub const RUN_PREFIX: &str = "run-";
+
+/// Whether `folder` is the temporary folder of a launch below `runs`. Nothing
+/// else is ever removed.
+fn is_run(folder: &Path, runs: &Path) -> bool {
+    let name = folder.file_name().and_then(OsStr::to_str);
+    folder.parent() == Some(runs) && name.is_some_and(|name| name.starts_with(RUN_PREFIX))
+}
 
 /// The process, and the folder that is removed with it.
 struct Swept {
@@ -62,7 +72,26 @@ impl Drop for Swept {
 /// Gives every launch a mark of its own, which the process and all that it
 /// starts inherit. Ending the process group does not reach a command or an MCP
 /// server in a group of its own; what carries the mark is ended with the agent.
-pub struct Marked(pub Arc<dyn UuidSource>);
+pub struct Marked {
+    uuids: Arc<dyn UuidSource>,
+    /// Where the temporary folders of launches are.
+    runs: Option<PathBuf>,
+}
+
+impl Marked {
+    #[must_use]
+    pub fn new(uuids: Arc<dyn UuidSource>) -> Self {
+        Self { uuids, runs: None }
+    }
+
+    /// Removes the temporary folder of a launch with its process, if it is one
+    /// of `runs`.
+    #[must_use]
+    pub fn sweeping(mut self, runs: PathBuf) -> Self {
+        self.runs = Some(runs);
+        self
+    }
+}
 
 impl Spawner for Marked {
     fn spawn(
@@ -71,16 +100,20 @@ impl Spawner for Marked {
         stderr: Option<Arc<dyn StderrHandler>>,
     ) -> Result<Connection, Error> {
         let spawner = ProcessSpawner {
-            marker: Some(self.0.v4()),
+            marker: Some(self.uuids.v4()),
             ..ProcessSpawner::default()
         };
         let mut command = command.clone();
-        let folder = command.env.remove(OsStr::new(RUN_TEMP));
+        let folder = command.env.remove(OsStr::new(RUN_TEMP)).map(PathBuf::from);
+        let folder = folder.filter(|folder| {
+            let runs = self.runs.as_deref();
+            runs.is_some_and(|runs| is_run(folder, runs))
+        });
         let mut connection = spawner.spawn(&command, stderr)?;
         if let Some(folder) = folder {
             connection.control = Arc::new(Swept {
                 process: connection.control,
-                folder: folder.into(),
+                folder,
             });
         }
         Ok(connection)
@@ -94,11 +127,27 @@ mod tests {
 
     use super::*;
 
-    #[tokio::test]
-    async fn the_folder_of_a_launch_goes_with_its_process() {
-        let root = tempfile::tempdir().expect("a folder");
-        let folder = root.path().join("run-1");
-        std::fs::create_dir_all(folder.join("unpacked")).expect("a folder");
+    #[test]
+    fn only_a_run_folder_of_the_run_root_is_one() {
+        let runs = Path::new("/data/caches/acp-registry/run");
+        assert!(is_run(&runs.join("run-Ab12"), runs));
+        for other in [
+            "/data/caches/acp-registry/run",
+            "/data/caches/acp-registry/run/other",
+            "/data/caches/acp-registry/run/run-a/deeper",
+            "/data/caches/acp-registry/run/run-a/..",
+            "/data/caches/acp-registry/run/../run-a",
+            "/home/someone/run-a",
+            "run-a",
+            "",
+        ] {
+            assert!(!is_run(Path::new(other), runs), "{other}");
+        }
+    }
+
+    /// Starts a shell that says what it was told, with `folder` named as the
+    /// launch's, and waits until it is gone and dropped.
+    async fn launched(spawner: &Marked, folder: &Path) -> String {
         let command = Command {
             program: "/bin/sh".to_owned(),
             args: vec![
@@ -110,23 +159,53 @@ mod tests {
                 .collect(),
             cwd: None,
         };
-        let uuids = Uuids::new(Arc::new(SystemRandom), Arc::new(ManualClock::at(0)));
-        let spawner = Marked(Arc::new(uuids));
         let mut connection = spawner.spawn(&command, None).expect("started");
         let mut said = String::new();
         let read = tokio::io::AsyncReadExt::read_to_string(&mut connection.stdout, &mut said);
         read.await.expect("read");
-        assert_eq!(said, "unset", "the agent is not told of the name");
-        assert!(folder.exists());
         connection.control.wait().await;
         drop(connection);
+        said
+    }
+
+    fn marked() -> Marked {
+        let uuids = Uuids::new(Arc::new(SystemRandom), Arc::new(ManualClock::at(0)));
+        Marked::new(Arc::new(uuids))
+    }
+
+    async fn gone(folder: &Path) -> bool {
         for _ in 0..1000 {
             if !folder.exists() {
-                return;
+                return true;
             }
             tokio::task::yield_now().await;
             std::thread::yield_now();
         }
-        panic!("the folder stayed");
+        false
+    }
+
+    #[tokio::test]
+    async fn the_folder_of_a_launch_goes_with_its_process() {
+        let root = tempfile::tempdir().expect("a folder");
+        let folder = root.path().join("run-1");
+        std::fs::create_dir_all(folder.join("unpacked")).expect("a folder");
+        let spawner = marked().sweeping(root.path().to_owned());
+        let said = launched(&spawner, &folder).await;
+        assert_eq!(said, "unset", "the agent is not told of the name");
+        assert!(gone(&folder).await, "the folder stayed");
+    }
+
+    #[tokio::test]
+    async fn a_folder_that_is_not_a_launchs_stays() {
+        let root = tempfile::tempdir().expect("a folder");
+        let runs = root.path().join("run");
+        let own = root.path().join("run-of-the-user");
+        std::fs::create_dir_all(&runs).expect("a folder");
+        std::fs::create_dir_all(&own).expect("a folder");
+        for spawner in [marked(), marked().sweeping(runs)] {
+            assert_eq!(launched(&spawner, &own).await, "unset");
+        }
+        tokio::task::yield_now().await;
+        assert!(!gone(&own).await);
     }
 }

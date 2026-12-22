@@ -3,6 +3,7 @@
 //! `AcpRegistrySupport.ts`).
 
 use std::collections::HashMap;
+use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
@@ -13,6 +14,7 @@ use talia_claude_cli::executable::find_on_path;
 use talia_claude_cli::{Command, Env, process_env};
 use talia_contracts_rpc::AcpRegistryOperationErrorReason as Reason;
 use talia_kernel::Env as Kernel;
+use talia_prims::UuidSource;
 
 use crate::binaries::Binaries;
 use crate::catalog::{Catalog, REGISTRY};
@@ -22,7 +24,7 @@ use crate::packages::{Packages, with_first};
 use crate::refusal::Refusal;
 use crate::settings::{Instance, Source};
 use crate::snapshot::Inspection;
-use crate::spawner::RUN_TEMP;
+use crate::spawner::{Marked, RUN_PREFIX, RUN_TEMP};
 
 /// Stands in for the registry, for a test on this computer.
 const OTHER_REGISTRY: &str = "TALIA_ACP_REGISTRY_URL";
@@ -48,12 +50,19 @@ const UNPACKING: [&str; 1] = ["antigravity-acp"];
 /// process.
 fn run_temp(root: &Path, env: &mut Env) -> std::io::Result<()> {
     std::fs::create_dir_all(root)?;
-    let folder = tempfile::Builder::new().prefix("run-").tempdir_in(root)?;
+    let folder = tempfile::Builder::new()
+        .prefix(RUN_PREFIX)
+        .tempdir_in(root)?;
     let folder = folder.keep();
     let named = folder.display().to_string();
     set(env, "TMPDIR", named.as_str());
     set(env, RUN_TEMP, named);
     Ok(())
+}
+
+/// Where the launches of a server have their temporary folders.
+fn run_root(base: &Path) -> PathBuf {
+    base.join("caches").join("acp-registry").join("run")
 }
 
 fn find<'a>(index: &'a Index, id: &str) -> Result<&'a Agent, Refusal> {
@@ -366,6 +375,7 @@ impl Agents {
         for (name, value) in extra {
             set(&mut env, name, value.as_str());
         }
+        env.remove(OsStr::new(RUN_TEMP));
         if let Some(root) = &self.temp
             && UNPACKING.contains(&agent.id.as_str())
         {
@@ -439,10 +449,20 @@ impl Shared {
                     Packages::new(base, Arc::clone(clock)),
                     Binaries::new(base, fetch, Arc::clone(clock)),
                 );
-                agents.with_temp(base.join("caches").join("acp-registry").join("run"))
+                agents.with_temp(run_root(base))
             }));
         }
         self.agents.get()
+    }
+
+    /// What starts an instance's agent.
+    #[must_use]
+    pub fn spawner(&self, uuids: Arc<dyn UuidSource>) -> Marked {
+        let marked = Marked::new(uuids);
+        match &self.server {
+            Some((_, options)) => marked.sweeping(run_root(&options.get().base_dir)),
+            None => marked,
+        }
     }
 
     /// The agent's id, for an instance of a registry agent.

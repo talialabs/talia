@@ -62,7 +62,7 @@ fn status(case: &Value, home: &Path) -> Status {
         id: "kiro".to_owned(),
         instance: Arc::new(instance),
         defaults: Arc::new(Defaults::default()),
-        spawner: Arc::new(Marked(Arc::new(uuids))),
+        spawner: Arc::new(Marked::new(Arc::new(uuids))),
         clock: Arc::new(ManualClock::default()),
         cwd: home.to_string_lossy().into_owned(),
     }

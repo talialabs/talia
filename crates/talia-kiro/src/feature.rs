@@ -52,7 +52,7 @@ impl Driver {
         self.host.get_or_init(|| Host {
             env: (**self.env.get()).clone(),
             random: Arc::new(SystemRandom),
-            spawner: Arc::new(Marked(Arc::clone(&self.env.get().uuids))),
+            spawner: Arc::new(Marked::new(Arc::clone(&self.env.get().uuids))),
             attachments_dir: self.options.get().state_dir.join("attachments"),
             mcp: self.mcp.get().cloned().unwrap_or_default(),
             continuations: self.continuations.get().cloned().unwrap_or_default(),
