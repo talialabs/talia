@@ -332,15 +332,14 @@ async function runOne(name, server) {
   return { ...result, seconds, peak: measured.peak, serverPeak: measured.serverPeak };
 }
 
-/** Compares the pictures two servers gave of one scenario. */
-function comparePictures(name, first, second) {
-  const labels = [...new Set([...first.pictures, ...second.pictures])];
-  for (const label of labels) {
-    const paths = [servers[0], servers[1]].map((server) =>
-      join(out, "shots", server, name, `${label}.png`),
-    );
+const compared = ["upstream", "talia"];
+
+/** Compares the pictures upstream's server and talia gave of one scenario. */
+function comparePictures(name, pictures) {
+  for (const label of new Set(pictures)) {
+    const paths = compared.map((server) => join(out, "shots", server, name, `${label}.png`));
     if (!paths.every(existsSync)) {
-      const missing = servers.filter((_, index) => !existsSync(paths[index]));
+      const missing = compared.filter((_, index) => !existsSync(paths[index]));
       appendFileSync(picturesFile, `${name}\t${label}\t\tonly without ${missing.join(", ")}\n`);
       continue;
     }
@@ -386,7 +385,12 @@ for (const [position, name] of names.entries()) {
         (result.reason ? `\n      ${result.reason}` : ""),
     );
   }
-  if (!skip && servers.length === 2) comparePictures(name, ran[0], ran[1]);
+  if (!skip && compared.every((server) => servers.includes(server))) {
+    comparePictures(
+      name,
+      ran.flatMap((result, index) => (compared.includes(servers[index]) ? result.pictures : [])),
+    );
+  }
 }
 
 rmSync(work, { recursive: true, force: true });

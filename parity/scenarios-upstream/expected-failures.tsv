@@ -1,0 +1,3 @@
+# Scenarios known to fail on talia: scenario<TAB>cause. A failure that is not here makes the run
+# exit 1, so that a scenario which passed once and fails later stands out. Remove a line when its
+# scenario passes.
