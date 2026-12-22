@@ -16,6 +16,7 @@ pub mod output;
 pub mod pairing;
 pub mod requests;
 pub mod rpc;
+pub mod send;
 pub mod shell;
 pub mod store;
 mod term;

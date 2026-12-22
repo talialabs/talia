@@ -12,11 +12,19 @@ pub fn id(kind: &str, random: [u8; 16]) -> String {
     format!("{kind}:{hex}")
 }
 
-/// Sends a message. A turn that runs takes it as a word in between (upstream's `steer`, the web
-/// app's default); otherwise it starts one.
+/// Where a message goes: into the turn that runs (`Steer`, the web app's default), after it
+/// (`Queue`), or nowhere in particular when none runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Delivery {
+    Auto,
+    Steer,
+    Queue,
+}
+
+/// Sends a message.
 #[must_use]
-pub fn message(command: &str, thread: &str, text: &str, running: bool) -> Value {
-    json!({
+pub fn message(command: &str, thread: &str, text: &str, delivery: Delivery) -> Value {
+    let mut value = json!({
         "type": "message.dispatch",
         "commandId": command,
         "createdBy": "user",
@@ -26,8 +34,42 @@ pub fn message(command: &str, thread: &str, text: &str, running: bool) -> Value 
         "messageId": command,
         "text": text,
         "attachments": [],
-        "deliveryIntent": if running { "steer" } else { "auto" },
         "dispatchMode": {"type": "start_immediately"},
+    });
+    match delivery {
+        Delivery::Auto => value["deliveryIntent"] = "auto".into(),
+        Delivery::Steer => value["deliveryIntent"] = "steer".into(),
+        Delivery::Queue => value["dispatchMode"] = json!({"type": "queue_after_active"}),
+    }
+    value
+}
+
+/// Changes what the agent may do without asking.
+#[must_use]
+pub fn access(command: &str, thread: &str, mode: &str) -> Value {
+    json!({
+        "type": "thread.runtime-mode.set",
+        "commandId": command,
+        "threadId": thread,
+        "runtimeMode": mode,
+    })
+}
+
+/// Takes a queued message away.
+#[must_use]
+pub fn unqueue(command: &str, thread: &str, run: &str) -> Value {
+    json!({"type": "queued-run.cancel", "commandId": command, "threadId": thread, "runId": run})
+}
+
+/// Puts a queued message into the turn that runs.
+#[must_use]
+pub fn steer_queued(command: &str, thread: &str, run: &str, into: &str) -> Value {
+    json!({
+        "type": "queued-message.promote-to-steer",
+        "commandId": command,
+        "threadId": thread,
+        "queuedRunId": run,
+        "targetRunId": into,
     })
 }
 
@@ -91,13 +133,22 @@ mod tests {
     #[test]
     fn the_contract_reads_every_command() {
         let id = id("command", [7; 16]);
-        let sent = message(&id, "thread", "Hello", true);
+        let sent = message(&id, "thread", "Hello", Delivery::Steer);
         let read: Command = serde_json::from_value(sent).unwrap();
         let Command::MessageDispatch(read) = read else {
             panic!("{read:?}");
         };
         assert_eq!(read.text, "Hello");
         assert!(read.delivery_intent.is_some());
+        let others = [
+            message(&id, "thread", "Later", Delivery::Queue),
+            access(&id, "thread", "full-access"),
+            unqueue(&id, "thread", "run"),
+            steer_queued(&id, "thread", "run", "now"),
+        ];
+        for sent in others {
+            serde_json::from_value::<Command>(sent).unwrap();
+        }
         let read: Command = serde_json::from_value(stop(&id, "thread")).unwrap();
         assert!(matches!(read, Command::ThreadStop(_)), "{read:?}");
         let declined = decide(&id, "thread", "request", Decision::Decline, Some("No."));

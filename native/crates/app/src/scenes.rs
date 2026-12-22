@@ -7,7 +7,9 @@ use rune::TextEdit;
 use talia_native_client::connection::State as Connection;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
 use talia_native_client::requests::{Approval, Asked, Decision, File, Reply, Waiting};
+use talia_native_client::send::Picture;
 use talia_native_client::shell::{Access, ShellView, ThreadRow, ThreadState};
+use talia_native_client::thread::Queued;
 use talia_native_client::thread::{
     Item, Kind, Older, RunStatus, RunTimes, Status, ThreadView, Tool, ToolKind,
 };
@@ -40,6 +42,8 @@ pub const ALL: &[(&str, Scene)] = &[
         );
         open(app, &["fold:first-words", "run-tests", "edit"]);
     }),
+    ("field", |app| field(app, false)),
+    ("field-dark", |app| field(app, true)),
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
     ("stopped", stopped),
@@ -211,6 +215,7 @@ fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
         older: Older::None,
         loaded: true,
         problem: None,
+        queued: Arc::default(),
     }
 }
 
@@ -642,4 +647,35 @@ fn long(app: &mut App, turns: usize) {
         .map(|id| (id.as_str(), RunStatus::Completed))
         .collect();
     show(app, false, thread_of(items, &runs));
+}
+
+/// The field while a turn runs: a message of several lines with a picture, and one that waits.
+fn field(app: &mut App, dark: bool) {
+    let items = vec![
+        user(
+            "ask",
+            "r1",
+            "The fog signal starts a minute late. Find why.",
+        ),
+        answer(
+            "first",
+            "r1",
+            "I'll look at how the signal decides when to start.",
+        ),
+    ];
+    let mut thread = thread_of(items, &[("r1", RunStatus::Running)]);
+    thread.queued = vec![Queued {
+        run: "r2".into(),
+        text: "Then update the notes for the keeper.".into(),
+        attachments: 0,
+    }]
+    .into();
+    show(app, dark, thread);
+    if let Some(main) = app.main_mut() {
+        main.draft
+            .replace_text("Keep the two clear readings before it stops.\nThis is the screen:");
+        if let Some(picture) = Picture::new("lamp-room.png", b"\x89PNG\r\n\x1a\n".to_vec()) {
+            main.attach(picture);
+        }
+    }
 }

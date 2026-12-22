@@ -12,6 +12,7 @@ use std::thread::JoinHandle;
 use std::time::Duration;
 
 use futures_util::{SinkExt as _, StreamExt as _};
+use serde_json::value::RawValue;
 use serde_json::{Map, Value, json};
 use tokio::sync::{mpsc, watch};
 use tokio::time::Instant;
@@ -24,6 +25,7 @@ use crate::http::{self, HttpError, PROTOCOL};
 use crate::output::Detail;
 use crate::requests::Decision;
 use crate::rpc::{Conversation, Message, Received, Refusal, RequestId, socket_url};
+use crate::send::{Outgoing, Sending};
 use crate::shell::{ShellFold, ShellView};
 use crate::store::Session;
 use crate::thread::{Gap, ThreadFold, ThreadView};
@@ -44,7 +46,13 @@ pub enum Action {
     /// Shows a thread, or none.
     Open(Option<String>),
     /// Sends a message to a thread.
-    Send { thread: String, text: String },
+    Send { thread: String, message: Outgoing },
+    /// Takes a queued message away, or puts it into the turn `into`.
+    Queued {
+        thread: String,
+        run: String,
+        into: Option<String>,
+    },
     /// Stops what runs in a thread.
     Stop { thread: String },
     /// Loads the turns before those of the open thread.
@@ -77,7 +85,7 @@ pub enum Event {
     /// The text did not arrive and belongs back into the message field.
     NotSent {
         thread: String,
-        text: String,
+        message: Outgoing,
         reason: String,
     },
     /// Something else the user asked for did not work.
@@ -193,6 +201,7 @@ type Socket =
 /// A command without an answer yet. It is sent again after a reconnect: the server knows it by its
 /// id and does it once.
 struct Command {
+    method: &'static str,
     payload: serde_json::Value,
     /// Set while it is under way on the open socket.
     request: Option<RequestId>,
@@ -202,10 +211,8 @@ struct Command {
 
 /// What a command was for, to say when it did not work.
 enum Origin {
-    Message {
-        thread: String,
-        text: String,
-    },
+    /// A step of sending a message.
+    Message(Box<Sending>),
     /// An answer to an approval or a question.
     Request {
         thread: String,
@@ -296,8 +303,10 @@ impl Worker {
                     Action::Open(thread) => {
                         self.open(thread);
                     }
-                    Action::Send { thread, text } => self.not_sent(thread, text, "Not connected."),
-                    Action::Stop { .. } | Action::LoadOlder => self.fail("Not connected."),
+                    Action::Send { thread, message } => self.not_sent(thread, message, "Not connected."),
+                    Action::Stop { .. } | Action::Queued { .. } | Action::LoadOlder => {
+                        self.fail("Not connected.");
+                    }
                     Action::Details { item, open } => self.want(item, open),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
@@ -326,8 +335,11 @@ impl Worker {
                     Action::Open(thread) => {
                         self.open(thread);
                     }
-                    Action::Send { thread, text } => self.not_sent(thread, text, "Not connected."),
-                    Action::Stop { .. } | Action::LoadOlder | Action::RetryNow => {}
+                    Action::Send { thread, message } => self.not_sent(thread, message, "Not connected."),
+                    Action::Stop { .. }
+                    | Action::Queued { .. }
+                    | Action::LoadOlder
+                    | Action::RetryNow => {}
                     Action::Details { item, open } => self.want(item, open),
                     action @ (Action::Decide { .. }
                     | Action::Answer { .. }
@@ -563,28 +575,43 @@ impl Worker {
                     // The item may have ended while it was asked about.
                     return self.ask_details(link).await;
                 }
-                self.answered(id, result.map(drop));
-                Ok(())
+                match self.answered(id, result) {
+                    Some(sending) => self.step(link, sending).await,
+                    None => Ok(()),
+                }
             }
         }
     }
 
-    fn answered(&mut self, id: RequestId, result: Result<(), Refusal>) {
-        let command = self
+    /// Returns a message that has a step left to take.
+    fn answered(
+        &mut self,
+        id: RequestId,
+        result: Result<Option<Box<RawValue>>, Refusal>,
+    ) -> Option<Box<Sending>> {
+        let index = self
             .commands
             .iter()
-            .position(|command| command.request == Some(id));
-        let Some(command) = command.map(|index| self.commands.remove(index)) else {
-            return;
-        };
-        if let Err(refusal) = result {
-            self.unsent(command.origin, &refusal.text);
+            .position(|command| command.request == Some(id))?;
+        let command = self.commands.remove(index);
+        match result {
+            Err(refusal) => {
+                self.unsent(command.origin, &refusal.text);
+                None
+            }
+            Ok(value) => {
+                let Origin::Message(mut sending) = command.origin else {
+                    return None;
+                };
+                let value = value.and_then(|value| serde_json::from_str(value.get()).ok());
+                sending.goes_on(value).then_some(sending)
+            }
         }
     }
 
     fn unsent(&self, origin: Origin, reason: &str) {
         match origin {
-            Origin::Message { thread, text } => self.not_sent(thread, text, reason),
+            Origin::Message(sending) => self.not_sent(sending.thread, sending.message, reason),
             Origin::Request {
                 thread,
                 request,
@@ -631,15 +658,22 @@ impl Worker {
                 }
                 self.subscribe_thread(link).await
             }
-            Action::Send { thread, text } => {
+            Action::Send { thread, message } => {
                 let shell = Arc::clone(&self.publisher.borrow().shell);
                 let running = shell
                     .thread(&thread)
                     .is_some_and(|thread| thread.state.is_running());
                 let id = commands::id("command", random());
-                let payload = commands::message(&id, &thread, &text, running);
-                self.command(link, payload, Origin::Message { thread, text })
-                    .await
+                let sending = Sending::new(thread, message, id, running);
+                self.step(link, Box::new(sending)).await
+            }
+            Action::Queued { thread, run, into } => {
+                let id = commands::id("command", random());
+                let payload = match into {
+                    Some(into) => commands::steer_queued(&id, &thread, &run, &into),
+                    None => commands::unqueue(&id, &thread, &run),
+                };
+                self.command(link, payload, Origin::Other).await
             }
             Action::Stop { thread } => {
                 let id = commands::id("command", random());
@@ -690,13 +724,31 @@ impl Worker {
         }
     }
 
+    async fn step(&mut self, link: &mut Link, mut sending: Box<Sending>) -> Result<(), Ended> {
+        let (method, payload) = sending.next(&commands::id("command", random()));
+        let origin = Origin::Message(sending);
+        self.call(link, method, payload, origin).await
+    }
+
     async fn command(
         &mut self,
         link: &mut Link,
         payload: Value,
         origin: Origin,
     ) -> Result<(), Ended> {
+        let method = "orchestration.dispatchCommand";
+        self.call(link, method, payload, origin).await
+    }
+
+    async fn call(
+        &mut self,
+        link: &mut Link,
+        method: &'static str,
+        payload: Value,
+        origin: Origin,
+    ) -> Result<(), Ended> {
         let mut command = Command {
+            method,
             payload,
             request: None,
             deadline: Instant::now() + COMMAND_TIMEOUT,
@@ -750,10 +802,10 @@ impl Worker {
         }
     }
 
-    fn not_sent(&self, thread: String, text: String, reason: &str) {
+    fn not_sent(&self, thread: String, message: Outgoing, reason: &str) {
         self.tell(Event::NotSent {
             thread,
-            text,
+            message,
             reason: reason.to_owned(),
         });
     }
@@ -822,8 +874,7 @@ impl Link {
 
 impl Command {
     async fn send(&mut self, link: &mut Link) -> Result<(), Ended> {
-        let method = "orchestration.dispatchCommand";
-        self.request = Some(link.request(method, &self.payload).await?);
+        self.request = Some(link.request(self.method, &self.payload).await?);
         Ok(())
     }
 }

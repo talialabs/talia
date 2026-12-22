@@ -26,6 +26,15 @@ pub struct ThreadView {
     pub loaded: bool,
     /// Why there is nothing to show.
     pub problem: Option<String>,
+    /// Messages that wait for the running turn to end, the next first.
+    pub queued: Arc<[Queued]>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Queued {
+    pub run: String,
+    pub text: String,
+    pub attachments: usize,
 }
 
 /// The turns before those that are loaded.
@@ -855,6 +864,24 @@ impl ThreadFold {
             })
     }
 
+    fn queued(&self) -> Arc<[Queued]> {
+        let message = |run: &str| {
+            let of_run =
+                |entry: &&Entry| entry.wire.queued && entry.wire.run.as_deref() == Some(run);
+            let item = self.entries.iter().find(of_run)?.item.as_ref()?;
+            let Kind::User { text, attachments } = &item.kind else {
+                return None;
+            };
+            Some(Queued {
+                run: run.to_owned(),
+                text: text.clone(),
+                attachments: *attachments,
+            })
+        };
+        let waiting = self.runs.iter().filter(|run| run.status == "queued");
+        waiting.filter_map(|run| message(&run.id)).collect()
+    }
+
     #[must_use]
     pub fn view(&self) -> ThreadView {
         let items = self.entries.iter().filter_map(|entry| {
@@ -865,6 +892,7 @@ impl ThreadFold {
             id: self.id.clone(),
             items: items.collect(),
             runs: self.runs.iter().map(run_times).collect(),
+            queued: self.queued(),
             older: self.older,
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
             problem: self.problem.clone(),

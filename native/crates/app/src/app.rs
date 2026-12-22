@@ -10,12 +10,14 @@ use talia_native_client::connection::State as Connection;
 use talia_native_client::http::pair_blocking;
 use talia_native_client::output::Detail;
 use talia_native_client::requests::{self, Answer, Approval, Asked, Decision, Reply};
+use talia_native_client::send::{Outgoing, Picture};
 use talia_native_client::shell::{ThreadRow, ThreadState};
 use talia_native_client::thread::{Kind, Older, ThreadView};
 use talia_native_client::time::{Millis, age_changes_in};
 use talia_native_client::timeline::{Row, rows};
 use talia_native_client::{Action, Client, Event, Session, Store, View};
 
+use crate::field::Field;
 use crate::look::Look;
 use crate::printed::WHOLE;
 use crate::thread::SCROLL;
@@ -35,6 +37,8 @@ pub struct App {
     /// Read once per change, so that a picture of a scene is always the same.
     pub now: Millis,
     clock: fn() -> Millis,
+    /// The clipboard's picture, for a paste. Tests give their own.
+    pub clipboard: fn() -> Option<Picture>,
     store: Store,
     waker: Option<Waker>,
 }
@@ -68,6 +72,7 @@ pub enum Server {
 }
 
 pub struct Main {
+    pub field: Field,
     pub server: Server,
     pub view: View,
     /// The thread the user chose. The view follows a moment later.
@@ -173,6 +178,7 @@ impl App {
     pub fn new(store: Store, clock: fn() -> Millis) -> Self {
         Self {
             screen: Screen::Pairing(Box::default()),
+            clipboard: crate::clipboard::picture,
             looks: [Look::new(false), Look::new(true)],
             dark: None,
             nowhere: TextEdit::new(""),
@@ -329,6 +335,7 @@ impl Main {
     #[must_use]
     pub fn new(server: Server) -> Self {
         Self {
+            field: Field::default(),
             server,
             view: View {
                 connection: Connection::START,
@@ -410,19 +417,12 @@ impl Main {
         match event {
             Event::NotSent {
                 thread,
-                text,
+                message,
                 reason,
             } => {
                 self.notice = Some(format!("Not sent. {reason}"));
-                if self.thread_id() != Some(&thread) {
-                    self.drafts.insert(thread, text);
-                } else if self.draft.text.is_empty() {
-                    self.draft.replace_text(text);
-                } else {
-                    // What was typed since stays.
-                    let both = format!("{text}\n\n{}", self.draft.text);
-                    self.draft.replace_text(both);
-                }
+                self.field.give_back(&thread, message.pictures);
+                self.put_back(&thread, message.text);
             }
             Event::Failed { reason } => self.notice = Some(reason),
             Event::NotAnswered {
@@ -440,11 +440,8 @@ impl Main {
                     ask.error = Some(reason.clone());
                 }
                 if let Some(text) = feedback {
-                    self.heard(Event::NotSent {
-                        thread,
-                        text,
-                        reason,
-                    });
+                    self.notice = Some(format!("Not sent. {reason}"));
+                    self.put_back(&thread, text);
                 }
                 self.refold();
             }
@@ -564,7 +561,25 @@ impl Main {
     }
 
     /// What the button beside the field does: the next question, or the message.
+    /// Puts a message that did not arrive back into its thread's field.
+    fn put_back(&mut self, thread: &str, text: String) {
+        if self.thread_id() != Some(thread) {
+            self.drafts.insert(thread.to_owned(), text);
+        } else if self.draft.text.is_empty() {
+            self.draft.replace_text(text);
+        } else {
+            // What was typed since stays.
+            let both = format!("{text}\n\n{}", self.draft.text);
+            self.draft.replace_text(both);
+        }
+    }
+
     pub fn send(&mut self, tx: &mut Tx) {
+        self.send_as(tx, false);
+    }
+
+    /// `queue` has the message wait for the running turn to end.
+    pub fn send_as(&mut self, tx: &mut Tx, queue: bool) {
         if self.asking.is_some() {
             self.advance();
             return;
@@ -573,7 +588,7 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        if text.is_empty() {
+        if text.is_empty() && self.pictures().is_empty() {
             return;
         }
         // Another `TextEdit` would lose the keyboard's focus.
@@ -586,7 +601,9 @@ impl Main {
             .filter(|approval| approval.waiting.reply != Reply::Lost)
             .map(|approval| (approval.request.clone(), approval.waiting.reply))
             .collect();
-        if let Some((request, Reply::LiveFeedback)) = waiting.first() {
+        if let Some((request, Reply::LiveFeedback)) = waiting.first()
+            && self.pictures().is_empty()
+        {
             let request = request.clone();
             self.decide_with(&request, Decision::Decline, Some(text));
             return;
@@ -594,7 +611,14 @@ impl Main {
         for (request, _) in waiting {
             self.decide(&request, Decision::Decline);
         }
-        self.act(Action::Send { thread, text });
+        let message = Outgoing {
+            text,
+            queue,
+            pictures: self.field.take(&thread),
+            model: None,
+            access: None,
+        };
+        self.act(Action::Send { thread, message });
     }
 
     /// The approvals of the open thread that wait.

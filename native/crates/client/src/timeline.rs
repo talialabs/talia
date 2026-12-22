@@ -257,6 +257,7 @@ mod tests {
             older: Older::None,
             loaded: true,
             problem: None,
+            queued: std::sync::Arc::default(),
         }
     }
 
