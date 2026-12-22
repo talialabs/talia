@@ -116,6 +116,14 @@ pub(crate) fn project_scripts(
     }
 }
 
+/// `defaultAutoPull` of a project, with its own settings on top.
+pub(crate) fn auto_pull_enabled(settings: &ServerSettings, project: &str) -> bool {
+    let mut overrides = settings.project_settings_overrides.iter();
+    let own = overrides.find(|(id, _)| id.as_str() == project);
+    own.and_then(|(_, own)| own.default_auto_pull)
+        .unwrap_or(settings.default_auto_pull)
+}
+
 pub(crate) struct ServerPolicy {
     pub settings: Arc<dyn SettingsReader>,
     pub store: Store,
@@ -131,12 +139,12 @@ impl Policy for ServerPolicy {
 
     async fn auto_pull(&self, folder: &str) -> bool {
         let settings = self.settings.current();
-        let own = for_project_at(&self.store, &settings, folder).await;
-        match own {
-            Some(own) => own
-                .and_then(|own| own.default_auto_pull)
-                .unwrap_or(settings.default_auto_pull),
-            None => false,
+        match records::project_at(&self.store, folder).await {
+            Ok(project) => project.is_some_and(|it| auto_pull_enabled(&settings, &it.project_id)),
+            Err(error) => {
+                tracing::warn!(%error, "could not read the project of a folder");
+                false
+            }
         }
     }
 
@@ -144,5 +152,9 @@ impl Policy for ServerPolicy {
         self.background
             .get()
             .is_none_or(|work| work.status_work(folder))
+    }
+
+    fn may_work(&self) -> bool {
+        self.background.get().is_none_or(|work| work.host_work())
     }
 }

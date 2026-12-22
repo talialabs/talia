@@ -18,6 +18,7 @@ use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::actions::GitActionHost;
+use crate::auto_pull;
 use crate::broadcaster::{Broadcaster, follow_branches};
 use crate::leases::Leases;
 use crate::locks::Locks;
@@ -172,6 +173,25 @@ fn follow_in_background(app: &mut Registry, services: &Shared) {
     });
 }
 
+/// Pulls the projects with "Pull automatically" while the server runs.
+fn pull_in_background(app: &mut Registry, services: &Shared) {
+    let (tasks, stop) = (TaskTracker::new(), CancellationToken::new());
+    let (shared, spawned, stopped) = (services.clone(), tasks.clone(), stop.clone());
+    app.on_start(Phase::Background, move |_| {
+        spawned.spawn(auto_pull::run(shared.clone(), stopped.clone()));
+        std::future::ready(Ok(()))
+    });
+    app.on_stop(move || {
+        let (tasks, stop) = (tasks.clone(), stop.clone());
+        async move {
+            stop.cancel();
+            tasks.close();
+            tasks.wait().await;
+            Ok(())
+        }
+    });
+}
+
 /// The `vcs.*` methods and the two streams of a folder's status.
 pub struct VcsFeature {
     environment: Vec<(OsString, OsString)>,
@@ -235,5 +255,6 @@ impl Feature for VcsFeature {
         app.provides::<dyn ThreadWorktrees>(Arc::new(worktrees));
         rpc::register(app, &services);
         follow_in_background(app, &services);
+        pull_in_background(app, &services);
     }
 }

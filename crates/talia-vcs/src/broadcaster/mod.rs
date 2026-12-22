@@ -47,6 +47,10 @@ pub trait Policy: Send + Sync {
     /// Whether the status of this folder, named as a client did, is read again
     /// although nobody asked for it (`shouldRunScopeWork`).
     fn may_poll(&self, folder: &str) -> bool;
+
+    /// Whether work nobody asked for runs on this host now
+    /// (`shouldRunHostWork`).
+    fn may_work(&self) -> bool;
 }
 
 type Refreshed = Result<VcsRefreshStatusResult>;
@@ -657,6 +661,19 @@ impl Broadcaster {
             remote_locks: Locks::default(),
             refreshes: Mutex::default(),
         }))
+    }
+
+    pub(crate) fn fetch_interval(&self) -> Duration {
+        self.0.policy.fetch_interval()
+    }
+
+    pub(crate) fn may_work(&self) -> bool {
+        self.0.policy.may_work()
+    }
+
+    /// Fast-forwards `branch` in `cwd` if it can still be, holding the checkout.
+    pub(crate) async fn pull_behind(&self, cwd: &str, branch: &str) -> Result<AutoPull> {
+        self.0.auto_pull(cwd, branch).await
     }
 
     /// The branch changes of all folders, for the one who records them on the

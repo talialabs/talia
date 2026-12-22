@@ -3,6 +3,7 @@
 
 mod actions;
 mod at_risk;
+mod auto_pull;
 mod broadcaster;
 mod changes;
 mod cleanup;
