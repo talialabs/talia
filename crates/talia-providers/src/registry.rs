@@ -268,6 +268,19 @@ impl Providers {
         self.changed();
     }
 
+    /// What a failed or fruitless update said is old news once the program is
+    /// the latest after all.
+    fn retire_update(&self, instance: &str, advisory: &Value) {
+        if advisory["status"] != "current" {
+            return;
+        }
+        let over = |state: &Value| state["status"] == "unchanged" || state["status"] == "failed";
+        let mut updates = lock(&self.updates);
+        if updates.get(instance).is_some_and(over) {
+            updates.remove(instance);
+        }
+    }
+
     /// Writes the advisory of the instance's snapshot, without keeping a check
     /// waiting for a registry.
     fn advise(&self, slot: &Arc<Slot>) {
@@ -302,9 +315,10 @@ impl Providers {
                     return;
                 }
                 let mut next = snapshot.clone();
-                next["versionAdvisory"] = advisory;
+                next["versionAdvisory"] = advisory.clone();
                 *snapshot = encoded(next);
             }
+            me.retire_update(slot.instance.id.as_str(), &advisory);
             me.changed();
         });
     }
@@ -862,4 +876,39 @@ fn order(
         })
         .then_with(|| collate::locale_compare(&name(a_snapshot), &name(b_snapshot)))
         .then_with(|| collate::locale_compare(a.id.as_str(), b.id.as_str()))
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// `ProviderRegistry.test.ts`: "a $status update result is retired".
+    #[test]
+    fn an_update_that_failed_is_forgotten_once_the_program_is_current() {
+        let providers = Providers::new(
+            crate::Host::current("/nowhere".into()),
+            Arc::new(|| Arc::new(crate::config::default_settings())),
+            Arc::new(|| talia_kernel::DriverList(Vec::new())),
+            || Arc::new(talia_prims::ManualClock::at(0)) as Arc<dyn Clock>,
+        );
+        let shown = || {
+            let list = providers.current();
+            let claude = list.iter().find(|one| one["instanceId"] == "claudeAgent");
+            claude.expect("listed")["updateState"]["status"].clone()
+        };
+        for (status, advisory, kept) in [
+            ("unchanged", "current", false),
+            ("failed", "current", false),
+            ("unchanged", "behind_latest", true),
+            ("running", "current", true),
+        ] {
+            let state = json!({"status": status, "startedAt": null, "finishedAt": null,
+                "message": null, "output": null});
+            providers.show_update(&["claudeAgent".to_owned()], Some(&state));
+            providers.retire_update("claudeAgent", &json!({"status": advisory}));
+            assert_eq!(shown() == status, kept, "{status} {advisory}");
+        }
+    }
 }
