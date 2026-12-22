@@ -4399,7 +4399,7 @@ async function taskFolder(walk) {
  */
 async function repositoryChanges(walk, folder) {
   const { page, settle, shoot } = walk;
-  // Work of one's own that no turn did is no change of the turn.
+  // Work of one's own since the last turn counts with the next, as in one repository.
   writeFileSync(join(folder, "web", "mine.txt"), "my own words\n");
   await send(page, "PARITY WRITE in api a file");
   await said(page, "Wrote parity.txt.").waitFor();
@@ -4412,22 +4412,20 @@ async function repositoryChanges(walk, folder) {
   await panel.getByText("Tool call").click();
   await page.getByRole("menuitemradio", { name: "Latest turn" }).click();
   await panel.getByRole("button", { name: /^Repository: / }).click();
-  await page.getByRole("menuitemradio", { name: /^api\b/ }).waitFor();
-  assert.equal(await page.getByRole("menuitemradio", { name: /^web\b/ }).count(), 0, "the other has no change of the turn");
-  await page.keyboard.press("Escape");
-  const file = panel.getByText("parity.txt", { exact: true }).first();
-  await file.waitFor();
-  await file.click();
+  await page.getByRole("menuitemradio", { name: /^web\b/ }).waitFor();
+  await page.getByRole("menuitemradio", { name: /^api\b/ }).click();
+  await panel.getByText("mine.txt").waitFor({ state: "hidden" });
+  await panel.getByRole("button", { name: /^Expand (api\/)?parity\.txt$/ }).click();
   await panel.getByText(/^\s*parity\s*$/).first().waitFor();
   await settle(800);
   await shoot("task-folder-changes");
   await LOOKS[walk.look].closePanel(page);
 
   writeFileSync(join(folder, "api", "api.txt"), "my own words\n");
-  await takeBack(walk, "Revert files too", "task-folder-undone", /PARITY WRITE in api a file/);
+  await takeBack(walk, "Revert repositories too", "task-folder-undone", /PARITY WRITE in api a file/);
   assert.ok(!existsSync(join(folder, "api", "parity.txt")), "the agent's file is gone from the repository");
   assert.equal(readFileSync(join(folder, "api", "api.txt"), "utf8"), "api\n", "the changed file is as it was");
-  assert.equal(readFileSync(join(folder, "web", "mine.txt"), "utf8"), "my own words\n", "the other repository is left alone");
+  assert.deepEqual(readdirSync(join(folder, "web")).toSorted(), [".git", "web.txt"], "the other repository is as it was");
 }
 
 /** A local page that says to its server what is done to it. */
