@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod commands;
+mod delegates;
 mod feature;
 mod guards;
 mod harness;

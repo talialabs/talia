@@ -102,8 +102,8 @@ thread whose message has no id ("accepted without a durable run"). None sends tw
   passes delete the same rows.
 - Outbox reads that the kernel trait does not have: `get`, `listByCommandId`,
   `listUnsettledSteerEffectIds`, `firstSteers`,
-  `hasUnsettledCheckpointCapture`, `awaitSettled`; and the claim options
-  `delegateFilter` and `excludeRestartContinuations`.
+  `hasUnsettledCheckpointCapture`, `awaitSettled`; and the claim option
+  `excludeRestartContinuations`.
 - A bounded subscription delivers stored events, not upstream's trimmed wire
   form (`WireProjection`), which is for whoever serves the client.
 

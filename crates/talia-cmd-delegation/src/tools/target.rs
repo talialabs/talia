@@ -12,6 +12,7 @@ use talia_model::*;
 use talia_rules as rules;
 
 use super::arguments::Target;
+use super::folder::with_folder_models;
 
 use super::{missing, modes, provider, refusal};
 use crate::Delegation;
@@ -213,8 +214,7 @@ impl Asked<'_> {
 
 impl Delegation {
     /// Checks an instance again before refusing it: health is only looked at
-    /// while a client watches (`resolveTargetRechecking`). The models that only
-    /// a folder's own config adds are missing: no snapshot here has any.
+    /// while a client watches (`resolveTargetRechecking`).
     pub(super) async fn resolve_target(
         &self,
         parent: &Thread,
@@ -234,7 +234,9 @@ impl Delegation {
             capable: adapters.list().await.into_iter().collect(),
             settings: settings.as_deref(),
         };
-        let first = asked.resolve(&providers.current());
+        let folder = self.folder_of(parent).await;
+        let folder = folder.as_deref();
+        let first = asked.resolve(&with_folder_models(providers.current(), folder));
         let instance = match (&target.provider_instance_id, &target.driver_kind) {
             (Some(instance), _) => instance,
             (None, None) => &parent.model_selection.instance_id,
@@ -244,7 +246,11 @@ impl Delegation {
             Err(refusal)
                 if matches!(refusal.code, "provider_unavailable" | "model_unavailable") =>
             {
-                asked.resolve(&providers.refresh(instance).await)
+                let mut found = providers.refresh(instance).await;
+                if let Some(folder) = folder {
+                    found = providers.refresh_folder(instance, folder).await;
+                }
+                asked.resolve(&with_folder_models(found, folder))
             }
             first => first,
         }

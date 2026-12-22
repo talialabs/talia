@@ -109,6 +109,8 @@ impl Config {
             json!({
                 "logsDirectoryPath": state.join("logs").to_string_lossy(),
                 "localTracingEnabled": false,
+                // talia-web's traces route takes gzip.
+                "browserTraceUpload": { "gzip": true, "sampleRoutineSpans": true },
                 "otlpTracesEnabled": false,
                 "otlpMetricsEnabled": false,
                 "otlpLogsEnabled": false,

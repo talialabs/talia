@@ -2,6 +2,7 @@
 //! appends events and updates the read tables, and its events are published
 //! after the commit, in commit order.
 
+mod delegates;
 mod error;
 mod events;
 mod fold;
