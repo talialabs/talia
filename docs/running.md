@@ -14,6 +14,9 @@ given. Do not build it again before the first try: that takes ten minutes or mor
 
        ssh -L 4773:127.0.0.1:4773 <machine>
 
+   `<machine>` is what you always write after `ssh` to get there. If it says that 4773 is in
+   use, on either side, write 4774 for it here and in step 4.
+
 2. **There**, open tmux, so that talia outlives the connection:
 
        tmux -L talia new -As talia
@@ -24,6 +27,9 @@ given. Do not build it again before the first try: that takes ten minutes or mor
 3. **Import, before the first start.** T3 Code can go on running, and nothing of it is changed:
 
        ~/.local/share/talia-app/talia import
+
+   With a large database this takes minutes, and it can be silent for a while: let it run. Do
+   not update T3 Code before it, because the database of a newer one may be refused.
 
    Read what it prints: what was stopped in the copy, which secrets have to be entered again,
    what was left out. What it ends, it ends in the copy: T3 Code and its agents go on. "Nothing
