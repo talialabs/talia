@@ -1478,6 +1478,7 @@
            "isAuthor": true,
            "isCommenter": true,
            "reviewer": {
+            "__typename": "User",
             "login": "toucher",
             "name": "Toucher",
             "avatarUrl": "https://example.test/t.png"
@@ -1487,6 +1488,7 @@
            "isAuthor": false,
            "isCommenter": true,
            "reviewer": {
+            "__typename": "User",
             "login": "reviewer-one",
             "name": null,
             "avatarUrl": ""
@@ -1496,27 +1498,30 @@
            "isAuthor": false,
            "isCommenter": false,
            "reviewer": {
+            "__typename": "User",
             "login": "guessed",
             "name": " ",
-            "avatarUrl": null
+            "avatarUrl": ""
            }
           },
           {
            "isAuthor": true,
            "isCommenter": false,
            "reviewer": {
+            "__typename": "User",
             "login": "asked",
             "name": null,
-            "avatarUrl": null
+            "avatarUrl": ""
            }
           },
           {
            "isAuthor": true,
            "isCommenter": false,
            "reviewer": {
+            "__typename": "User",
             "login": "author-one",
             "name": null,
-            "avatarUrl": null
+            "avatarUrl": ""
            }
           },
           null
@@ -1524,28 +1529,34 @@
          "requestEvents": {
           "nodes": [
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-03T00:00:00Z",
             "requestedReviewer": {
+             "__typename": "User",
              "login": "asked"
             }
            },
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-02T00:00:00Z",
             "requestedReviewer": {
+             "__typename": "User",
              "login": "asked"
             }
            },
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-04T00:00:00Z",
             "requestedReviewer": {
+             "__typename": "Team",
              "slug": "core"
             }
            },
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-05T00:00:00Z",
             "requestedReviewer": null
-           },
-           {}
+           }
           ]
          }
         },
@@ -1582,10 +1593,63 @@
    }
   ],
   "answer": {
-   "error": {
-    "_tag": "PullRequestOperationError",
-    "operation": "reviewerCandidates",
-    "detail": "GitHub returned an unreadable listReviewerCandidates response."
+   "ok": {
+    "candidates": [
+     {
+      "id": "core",
+      "kind": "team",
+      "login": "Acme/core",
+      "name": "Core",
+      "avatarUrl": null,
+      "isRequested": true,
+      "requestedAt": "2026-01-04T00:00:00Z"
+     },
+     {
+      "id": "helper-bot",
+      "kind": "user",
+      "login": "helper-bot",
+      "name": null,
+      "avatarUrl": "https://example.test/h.png",
+      "isRequested": true
+     },
+     {
+      "id": "asked",
+      "kind": "user",
+      "login": "asked",
+      "name": "Asked Already",
+      "avatarUrl": "https://example.test/k.png",
+      "isRequested": true,
+      "requestedAt": "2026-01-03T00:00:00Z"
+     },
+     {
+      "id": "toucher",
+      "kind": "user",
+      "login": "toucher",
+      "name": "Toucher",
+      "avatarUrl": "https://example.test/t.png",
+      "isRequested": false,
+      "suggestion": "touched these files"
+     },
+     {
+      "id": "reviewer-one",
+      "kind": "user",
+      "login": "reviewer-one",
+      "name": null,
+      "avatarUrl": null,
+      "isRequested": false,
+      "suggestion": "commented on these files"
+     },
+     {
+      "id": "guessed",
+      "kind": "user",
+      "login": "guessed",
+      "name": null,
+      "avatarUrl": null,
+      "isRequested": false,
+      "suggestion": "suggested by GitHub"
+     }
+    ],
+    "truncated": false
    }
   }
  },
@@ -1701,6 +1765,7 @@
            "isAuthor": true,
            "isCommenter": true,
            "reviewer": {
+            "__typename": "User",
             "login": "toucher",
             "name": "Toucher",
             "avatarUrl": "https://example.test/t.png"
@@ -1710,6 +1775,7 @@
            "isAuthor": false,
            "isCommenter": true,
            "reviewer": {
+            "__typename": "User",
             "login": "reviewer-one",
             "name": null,
             "avatarUrl": ""
@@ -1719,27 +1785,30 @@
            "isAuthor": false,
            "isCommenter": false,
            "reviewer": {
+            "__typename": "User",
             "login": "guessed",
             "name": " ",
-            "avatarUrl": null
+            "avatarUrl": ""
            }
           },
           {
            "isAuthor": true,
            "isCommenter": false,
            "reviewer": {
+            "__typename": "User",
             "login": "asked",
             "name": null,
-            "avatarUrl": null
+            "avatarUrl": ""
            }
           },
           {
            "isAuthor": true,
            "isCommenter": false,
            "reviewer": {
+            "__typename": "User",
             "login": "author-one",
             "name": null,
-            "avatarUrl": null
+            "avatarUrl": ""
            }
           },
           null
@@ -1747,28 +1816,34 @@
          "requestEvents": {
           "nodes": [
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-03T00:00:00Z",
             "requestedReviewer": {
+             "__typename": "User",
              "login": "asked"
             }
            },
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-02T00:00:00Z",
             "requestedReviewer": {
+             "__typename": "User",
              "login": "asked"
             }
            },
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-04T00:00:00Z",
             "requestedReviewer": {
+             "__typename": "Team",
              "slug": "core"
             }
            },
            {
+            "__typename": "ReviewRequestedEvent",
             "createdAt": "2026-01-05T00:00:00Z",
             "requestedReviewer": null
-           },
-           {}
+           }
           ]
          }
         },
@@ -1805,10 +1880,28 @@
    }
   ],
   "answer": {
-   "error": {
-    "_tag": "PullRequestOperationError",
-    "operation": "reviewerCandidates",
-    "detail": "GitHub returned an unreadable listReviewerCandidates response."
+   "ok": {
+    "candidates": [
+     {
+      "id": "asked",
+      "kind": "user",
+      "login": "asked",
+      "name": "Asked Already",
+      "avatarUrl": "https://example.test/k.png",
+      "isRequested": true,
+      "requestedAt": "2026-01-03T00:00:00Z"
+     },
+     {
+      "id": "reviewer-one",
+      "kind": "user",
+      "login": "reviewer-one",
+      "name": null,
+      "avatarUrl": null,
+      "isRequested": false,
+      "suggestion": "commented on these files"
+     }
+    ],
+    "truncated": false
    }
   }
  },
