@@ -247,7 +247,10 @@ impl Subagents {
     /// Whether the effort of `task` still has to be read from its transcript.
     pub fn lacks_effort(&self, task: &str) -> bool {
         self.by_task.get(task).is_some_and(|child| {
-            child.runs() && child.effort.is_none() && !matches!(child.task.workflow, Some(Some(_)))
+            child.runs()
+                && child.effort.is_none()
+                && child.task.model_selection.is_some()
+                && !matches!(child.task.workflow, Some(Some(_)))
         })
     }
 
@@ -609,6 +612,62 @@ impl ClaudeEvents {
         }
     }
 
+    /// `recoverResumedClaudeSubagent`: a message to a subagent of an earlier
+    /// session names its own call; the files still name the one that started
+    /// it.
+    pub(crate) fn recover_resumed(
+        &mut self,
+        turn: &mut TurnState,
+        task: &str,
+        call: &str,
+        title: &str,
+    ) {
+        if self.find_tool_call(turn, call).is_none()
+            || turn.subagent_tasks.contains(task)
+            || self.subagents.by_task.contains_key(task)
+        {
+            return;
+        }
+        let Some(launch) = self.launch_call(turn, task).filter(|launch| launch != call) else {
+            return;
+        };
+        let mut child = self.new_child(turn, &Change::new(task, Status::Completed));
+        child.task.status = OrchestrationV2SubagentStatus::Completed;
+        child.task.title = Some(title.to_owned());
+        child.task.completed_at = Some(self.now);
+        child.run_tool_use = Some(launch.clone());
+        self.subagents.set_tool_use(&launch, task);
+        self.subagents.by_task.insert(task.to_owned(), child);
+    }
+
+    /// Subagents no line of which named a model, once they ended: their
+    /// transcripts do (`transcriptModel`).
+    pub(crate) fn name_models(&mut self, turn: &mut TurnState) {
+        let tasks: Vec<String> = turn.subagent_tasks.iter().cloned().collect();
+        for task in tasks {
+            let Some(child) = self.subagents.by_task.get(&task) else {
+                continue;
+            };
+            let status = match child.task.status {
+                OrchestrationV2SubagentStatus::Completed => Status::Completed,
+                OrchestrationV2SubagentStatus::Failed => Status::Failed,
+                OrchestrationV2SubagentStatus::Cancelled => Status::Cancelled,
+                _ => continue,
+            };
+            if child.task.model.is_some() {
+                continue;
+            }
+            let Some(model) = self.transcript_model(turn, &task) else {
+                continue;
+            };
+            let change = Change {
+                model: Some(self.config.models.slug(&model)),
+                ..Change::new(&task, status)
+            };
+            self.update_subagent(turn, change);
+        }
+    }
+
     /// `updateClaudeSubagentNode`, without what it reads from Claude's
     /// transcript files.
     pub(crate) fn update_subagent(&mut self, turn: &mut TurnState, change: Change<'_>) {
@@ -686,6 +745,7 @@ impl ClaudeEvents {
             && lifecycle_changed
             && !running
             && !is_new
+            && child.task.model_selection.is_some()
             && !matches!(child.task.workflow, Some(Some(_)))
         {
             child.effort = self.transcript_effort(turn, change.task);
@@ -716,11 +776,14 @@ impl ClaudeEvents {
         }
         task.title = change.title.or(task.title.take());
         task.model = change.model.or(task.model.take());
-        task.model_selection = Some(Some(self.subagent_selection(
-            turn,
-            task.model.as_deref(),
-            child.effort.as_deref(),
-        )));
+        // One that was found again says nothing of how it runs.
+        if is_new || task.model_selection.is_some() {
+            task.model_selection = Some(Some(self.subagent_selection(
+                turn,
+                task.model.as_deref(),
+                child.effort.as_deref(),
+            )));
+        }
         if let Some(progress) = change.progress {
             task.progress = Some(Some(progress));
         }
