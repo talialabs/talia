@@ -65,6 +65,8 @@ impl DriverFactory for ClaudeFactory {
         config: &Value,
     ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
         let (settings, variables) = parse_instance(config).map_err(talia_kernel::cause)?;
+        // Its sessions put talia's own tools' questions to the person.
+        self.host.mcp.approvals.shown_by(instance);
         let places = self.host.places.clone();
         let home = Instance::new(settings, &variables, &self.host.process_env, places);
         Ok(Arc::new(ClaudeAdapter(Arc::new(Adapter {

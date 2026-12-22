@@ -343,9 +343,9 @@ impl Server {
 
 /// What git, the cases and their hooks run.
 const TOOLS: &[&str] = &[
-    "basename", "bash", "cat", "chmod", "cp", "echo", "env", "false", "find", "git", "grep",
-    "head", "ln", "ls", "mkdir", "mkfifo", "mv", "paste", "patch", "printf", "rm", "sed", "seq",
-    "sh", "sleep", "sort", "stat", "tail", "test", "touch", "tr", "true", "wc", "xargs",
+    "basename", "bash", "cat", "chmod", "cp", "dirname", "echo", "env", "false", "find", "git",
+    "grep", "head", "ln", "ls", "mkdir", "mkfifo", "mv", "paste", "patch", "printf", "rm", "sed",
+    "seq", "sh", "sleep", "sort", "stat", "tail", "test", "touch", "tr", "true", "wc", "xargs",
 ];
 
 /// Puts the system's `TOOLS` in `bin`, so that no other program of the machine

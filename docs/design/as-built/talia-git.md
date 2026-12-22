@@ -48,6 +48,16 @@ In this order. Line numbers are in `GitVcsDriverCore.ts` at the pin.
 4. Log (`readRangeContext`; confirm that is what the panel reads).
 5. Clone (`sourceControl`'s repository service, without the forges).
 
+## Approved push hooks
+
+`actions/hooks.rs` is `readPushHooks` and the approved push of
+`GitVcsDriverCore.ts`: what a push would run (`pre-push`,
+`reference-transaction`, the script behind a husky shim, configured hooks), a
+digest of it, and a push that runs only hooks with that digest, started through
+launchers in the server's state directory. `it::upstream`'s `push_hook_files`
+and `push_hook_configuration` compare what is found and what the digest is taken
+over with upstream's driver.
+
 ## Missing
 
 - Pull requests and forges (left out on purpose), so also `GitManager`'s status

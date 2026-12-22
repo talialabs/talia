@@ -4,6 +4,7 @@
 mod apps;
 mod arguments;
 mod background;
+mod client_input;
 mod credentials;
 mod forge;
 mod gateway;

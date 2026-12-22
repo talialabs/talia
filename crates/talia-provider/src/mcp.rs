@@ -12,6 +12,7 @@ use talia_contracts::{
 use talia_model::{ProjectId, ProviderInstanceId, ThreadId};
 use tokio::sync::watch;
 
+use crate::approvals::ApprovalRequests;
 use crate::input::Secret;
 
 /// The name every adapter registers the server under.
@@ -100,6 +101,8 @@ pub struct McpSessions {
     failures: watch::Sender<Vec<StartupFailure>>,
     /// The servers reached through the gateway that wait for a sign-in.
     waiting: Mutex<HashSet<(ThreadId, String)>>,
+    /// What the server's own tools ask the person behind a thread.
+    pub approvals: ApprovalRequests,
 }
 
 impl McpSessions {
@@ -114,6 +117,7 @@ impl McpSessions {
     pub fn set(&self, session: McpSession) {
         let thread_id = session.thread_id.clone();
         self.waiting().retain(|(thread, _)| *thread != thread_id);
+        self.approvals.forget_thread(&thread_id);
         self.sessions().insert(thread_id, Arc::new(session));
     }
 
@@ -144,6 +148,7 @@ impl McpSessions {
         let current = sessions.get(thread_id);
         if current.is_some_and(|session| session.credential_id == credential_id) {
             sessions.remove(thread_id);
+            self.approvals.forget_thread(thread_id);
         }
     }
 

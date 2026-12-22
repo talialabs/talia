@@ -1,0 +1,112 @@
+[
+ {
+  "op": "pushHooks",
+  "ok": null
+ },
+ {
+  "op": "pushHooks",
+  "ok": null
+ },
+ {
+  "op": "pushHooks",
+  "ok": {
+   "files": [
+    "$ROOT/repo/.git/hooks/pre-push"
+   ],
+   "commands": [],
+   "parts": [
+    "$ROOT/repo/.git/hooks/pre-push\u0000a8076d3d28d21e02012b20eaf7dbf75409a6277134439025f282e368e3305abf"
+   ]
+  }
+ },
+ {
+  "op": "pushHooks",
+  "ok": {
+   "files": [
+    "$ROOT/repo/.git/hooks/pre-push",
+    "$ROOT/repo/.git/hooks/reference-transaction"
+   ],
+   "commands": [],
+   "parts": [
+    "$ROOT/repo/.git/hooks/pre-push\u0000a8076d3d28d21e02012b20eaf7dbf75409a6277134439025f282e368e3305abf",
+    "$ROOT/repo/.git/hooks/reference-transaction\u0000f5dd87fa1cf3d592ff0ba84641abfe39bacecaad5e003c74aa181ccb54c2cc9a"
+   ]
+  }
+ },
+ {
+  "op": "pushHooks",
+  "ok": null
+ },
+ {
+  "op": "pushHooks",
+  "ok": {
+   "files": [
+    "$ROOT/repo/.husky/_/pre-push"
+   ],
+   "commands": [],
+   "parts": [
+    "$ROOT/repo/.husky/_/pre-push\u000034fe496008be71d8fdd446b2cce81e4bb0406109c130eafc583fbd9fe33244e2"
+   ]
+  }
+ },
+ {
+  "op": "pushHooks",
+  "ok": {
+   "files": [
+    "$ROOT/repo/.husky/_/pre-push",
+    "$ROOT/repo/.husky/_/h",
+    "$ROOT/repo/.husky/pre-push"
+   ],
+   "commands": [],
+   "parts": [
+    "$ROOT/repo/.husky/_/pre-push\u000034fe496008be71d8fdd446b2cce81e4bb0406109c130eafc583fbd9fe33244e2",
+    "$ROOT/repo/.husky/_/h\u0000d37e17241a63f910992382578a1b9c8c4afee7e3369c9b8063541e9dac92e663",
+    "$ROOT/repo/.husky/pre-push\u0000125225c09f6c6995802bb6ea76ef2e76534c3f745c75fcfb8f5b57d68de80166"
+   ]
+  }
+ },
+ {
+  "op": "pushHooks",
+  "ok": {
+   "files": [
+    "$ROOT/repo/.husky/_/pre-push",
+    "$ROOT/repo/.husky/_/h",
+    "$ROOT/repo/.husky/pre-push"
+   ],
+   "commands": [],
+   "parts": [
+    "$ROOT/repo/.husky/_/pre-push\u0000ea7edbc944af79330e08fb683a5643c0329d003ddfee2b7e4062c29068e0705e",
+    "$ROOT/repo/.husky/_/h\u0000d37e17241a63f910992382578a1b9c8c4afee7e3369c9b8063541e9dac92e663",
+    "$ROOT/repo/.husky/pre-push\u0000125225c09f6c6995802bb6ea76ef2e76534c3f745c75fcfb8f5b57d68de80166"
+   ]
+  }
+ },
+ {
+  "op": "pushHooks",
+  "ok": {
+   "files": [
+    "$ROOT/repo/.husky/_/pre-push"
+   ],
+   "commands": [],
+   "parts": [
+    "$ROOT/repo/.husky/_/pre-push\u0000ec4f95430758e9ffd13caf1b74e7769a8ac5c38369ed0ac8c8b4a1611a3c3052"
+   ]
+  }
+ },
+ {
+  "op": "pushHooks",
+  "ok": null
+ },
+ {
+  "op": "pushHooks",
+  "ok": {
+   "files": [
+    "$ROOT/wt/.husky/pre-push"
+   ],
+   "commands": [],
+   "parts": [
+    "$ROOT/wt/.husky/pre-push\u0000e5937394ef5ce6c5f5285bda1dac67dfd21f9725c4ef522006e295c21158e793"
+   ]
+  }
+ }
+]

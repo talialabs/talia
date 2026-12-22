@@ -100,7 +100,9 @@ async fn stacked() -> anyhow::Result<(Fake, Listing, Waits)> {
     let github = GitHub::new(GitHubConfig {
         gh: GhProcess {
             program: fake.dir.path().join("gh").into(),
-            env: fake.env(),
+            // With a token here `gh` is not asked for one: the clock below
+            // would end that call's time limit before it answered.
+            env: [fake.env(), vec![("GH_TOKEN".into(), "token".into())]].concat(),
             cwd: fake.dir.path().to_owned(),
         },
         clock: Arc::new(clock.clone()),

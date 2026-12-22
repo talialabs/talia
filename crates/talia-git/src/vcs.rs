@@ -237,9 +237,14 @@ impl VcsProcess {
         }
     }
 
-    pub fn without_hooks(mut self) -> Self {
+    pub fn without_hooks(self) -> Self {
+        self.with_hooks_path(OsStr::new("/dev/null"))
+    }
+
+    /// Git takes the repository's hook files from `folder`.
+    pub(crate) fn with_hooks_path(mut self, folder: &OsStr) -> Self {
         let mut settings = (*self.settings).clone();
-        let off = [("core.hooksPath", OsString::from("/dev/null"))];
+        let off = [("core.hooksPath", folder.to_owned())];
         let entries = git_config_entries(&settings.env, &off);
         let entries = entries.into_iter();
         settings

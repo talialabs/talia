@@ -5,6 +5,7 @@
 mod branch;
 mod commit;
 mod context;
+mod hooks;
 mod index;
 mod push;
 mod stage;
@@ -20,6 +21,8 @@ use crate::error::GitCommandError;
 pub use branch::{ChangeRequestBase, Published, RangeContext};
 pub use commit::{CommitOptions, Committed, Stage};
 pub use context::CommitContext;
+pub(crate) use hooks::Approval;
+pub use hooks::{PushHooks, Refusal};
 pub(crate) use push::publish_name;
 pub use push::{PushTarget, Pushed, PushedStatus};
 pub use watch::{GitProgress, ProgressSink};

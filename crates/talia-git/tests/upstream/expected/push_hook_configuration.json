@@ -1,0 +1,121 @@
+[
+ {
+  "op": "pushHooks",
+  "ok": null
+ },
+ {
+  "op": "pushHooks",
+  "ok": null
+ },
+ {
+  "op": "pushHooks",
+  "ok": {
+   "files": [],
+   "commands": [
+    {
+     "name": "lint",
+     "command": "npm run lint"
+    }
+   ],
+   "parts": [
+    "hook\u0000lint\u0000npm run lint\u0000pre-push"
+   ]
+  }
+ },
+ {
+  "op": "pushHooks",
+  "ok": null
+ },
+ {
+  "op": "pushHooks",
+  "ok": {
+   "files": [],
+   "commands": [
+    {
+     "name": "lint",
+     "command": "npm run lint"
+    }
+   ],
+   "parts": [
+    "hook\u0000lint\u0000npm run lint\u0000pre-push"
+   ]
+  }
+ },
+ {
+  "op": "pushHooks",
+  "ok": null
+ },
+ {
+  "op": "pushHooks",
+  "ok": {
+   "files": [],
+   "commands": [
+    {
+     "name": "lint",
+     "command": "npm run lint"
+    }
+   ],
+   "parts": [
+    "hook\u0000lint\u0000npm run lint\u0000reference-transaction"
+   ]
+  }
+ },
+ {
+  "op": "pushHooks",
+  "ok": {
+   "files": [],
+   "commands": [
+    {
+     "name": "lint",
+     "command": "npm run lint"
+    }
+   ],
+   "parts": [
+    "hook\u0000lint\u0000npm run lint\u0000reference-transaction"
+   ]
+  }
+ },
+ {
+  "op": "pushHooks",
+  "ok": {
+   "files": [],
+   "commands": [
+    {
+     "name": "lint",
+     "command": "npm run lint"
+    },
+    {
+     "name": "Audit é",
+     "command": "sh -c \"say \\hi\\\""
+    }
+   ],
+   "parts": [
+    "hook\u0000lint\u0000npm run lint\u0000reference-transaction",
+    "hook\u0000Audit é\u0000sh -c \"say \\hi\\\"\u0000pre-push,reference-transaction"
+   ]
+  }
+ },
+ {
+  "op": "pushHooks",
+  "ok": {
+   "files": [
+    "$ROOT/repo/.git/hooks/pre-push"
+   ],
+   "commands": [
+    {
+     "name": "lint",
+     "command": "npm run lint"
+    },
+    {
+     "name": "Audit é",
+     "command": "sh -c \"say \\hi\\\""
+    }
+   ],
+   "parts": [
+    "$ROOT/repo/.git/hooks/pre-push\u0000f5dd87fa1cf3d592ff0ba84641abfe39bacecaad5e003c74aa181ccb54c2cc9a",
+    "hook\u0000lint\u0000npm run lint\u0000reference-transaction",
+    "hook\u0000Audit é\u0000sh -c \"say \\hi\\\"\u0000pre-push,reference-transaction"
+   ]
+  }
+ }
+]

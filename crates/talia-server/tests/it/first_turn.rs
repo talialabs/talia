@@ -30,6 +30,7 @@ mod forks;
 mod installed;
 mod launch_slots;
 mod limits;
+mod pull_request;
 mod restarts;
 mod resumes;
 mod scheduled;

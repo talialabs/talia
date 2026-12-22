@@ -15,7 +15,8 @@ use talia_kernel::{
 use talia_model::{ProviderInstanceId, ServerSettings, Thread, ThreadId};
 use talia_prims::Random;
 use talia_provider::{
-    AdapterCatalog, McpCapability, McpProject, McpSession, McpSessions, McpTools, Secret,
+    AdapterCatalog, ApprovalRequests, McpCapability, McpProject, McpSession, McpSessions, McpTools,
+    Secret,
 };
 
 use crate::agent_tools;
@@ -83,6 +84,11 @@ impl Credentials {
             preparing: KeyedLocks::default(),
             held: Mutex::default(),
         }))
+    }
+
+    /// What talia's own tools are asking the people behind the threads.
+    pub(crate) fn approvals(&self) -> &ApprovalRequests {
+        &self.0.sessions.approvals
     }
 
     pub fn registry(&self) -> &Registry {

@@ -5,6 +5,7 @@
 //! kernel. The session manager opens sessions and pumps [`AdapterEvent`]s; no
 //! other crate reads an adapter's event stream.
 
+mod approvals;
 mod apps;
 mod continuation;
 mod error;
@@ -23,6 +24,7 @@ pub use event::{
     TurnFailure,
 };
 pub use input::*;
+pub use approvals::{ApprovalRequest, ApprovalRequests, KeptApproval};
 pub use mcp::{
     MCP_SERVER, McpCapability, McpProject, McpServer, McpSession, McpSessions, McpTools,
     StartupFailure,

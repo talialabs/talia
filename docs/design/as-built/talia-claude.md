@@ -167,10 +167,14 @@ comes from reading the code; none of it was run.
 2. **Compaction in the background** (`prepareCompaction`,
    `applyPreparedCompaction`): the Labs setting does nothing.
 3. **Signing an MCP server in through Claude itself** (`talia-mcp.md`).
-4. **Questions of the server's own tools** (`findApprovalRequest`,
-   `pushHooks`): upstream's MCP server asks a person through an elicitation
-   before a push that runs hooks; `talia-mcp` never asks, so there is nothing to
-   recognise.
+
+## Questions of the server's own tools
+
+An elicitation of the `t3-code` server whose message `McpSessions::approvals`
+holds for the thread is talia's own: the card carries `pushHooks` instead of an
+app name, offers no choice for the session, and the person's answer is left with
+the request before the CLI gets one. The MCP request carries no tool name, so it
+is matched by server and message, as upstream does (`it::own_questions`).
 
 ## A CLI that is slow to start
 

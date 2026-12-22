@@ -1,0 +1,950 @@
+{
+  "cases": [
+    {
+      "name": "accepted by the client alone",
+      "instance": "codex",
+      "exchanges": [
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {}
+            }
+          },
+          "headers": {
+            "mcp-session-id": "8df2400c-be1f-4a12-b6a4-ffc4890610c8",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 200,
+          "type": "text/event-stream",
+          "body": "data: {\"jsonrpc\":\"2.0\",\"method\":\"elicitation/create\",\"params\":{\"message\":\"Run it?\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}},\"id\":1}\n\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"answer\\\":\\\"accepted\\\"}\"}],\"structuredContent\":{\"answer\":\"accepted\"},\"isError\":false}}\n\n"
+        },
+        {
+          "label": "reply",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+              "action": "accept"
+            }
+          },
+          "headers": {
+            "mcp-session-id": "8df2400c-be1f-4a12-b6a4-ffc4890610c8",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 202,
+          "type": "application/json",
+          "body": ""
+        }
+      ],
+      "kept": {
+        "message": "Run it?",
+        "state": "state 1"
+      }
+    },
+    {
+      "name": "declined by the client",
+      "instance": "codex",
+      "exchanges": [
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {}
+            }
+          },
+          "headers": {
+            "mcp-session-id": "b96213e8-9aa8-4cf6-a645-2afaf228fd78",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 200,
+          "type": "text/event-stream",
+          "body": "data: {\"jsonrpc\":\"2.0\",\"method\":\"elicitation/create\",\"params\":{\"message\":\"Run it?\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}},\"id\":2}\n\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"answer\\\":\\\"declined\\\"}\"}],\"structuredContent\":{\"answer\":\"declined\"},\"isError\":false}}\n\n"
+        },
+        {
+          "label": "reply",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 2,
+            "result": {
+              "action": "decline"
+            }
+          },
+          "headers": {
+            "mcp-session-id": "b96213e8-9aa8-4cf6-a645-2afaf228fd78",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 202,
+          "type": "application/json",
+          "body": ""
+        }
+      ],
+      "kept": {
+        "message": "Run it?",
+        "state": "state 1"
+      }
+    },
+    {
+      "name": "dismissed by the client",
+      "instance": "codex",
+      "exchanges": [
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {}
+            }
+          },
+          "headers": {
+            "mcp-session-id": "9829465c-c6fc-4d4b-ad7c-6e0133800336",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 200,
+          "type": "text/event-stream",
+          "body": "data: {\"jsonrpc\":\"2.0\",\"method\":\"elicitation/create\",\"params\":{\"message\":\"Run it?\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}},\"id\":3}\n\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"answer\\\":\\\"declined\\\"}\"}],\"structuredContent\":{\"answer\":\"declined\"},\"isError\":false}}\n\n"
+        },
+        {
+          "label": "reply",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 3,
+            "result": {
+              "action": "cancel"
+            }
+          },
+          "headers": {
+            "mcp-session-id": "9829465c-c6fc-4d4b-ad7c-6e0133800336",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 202,
+          "type": "application/json",
+          "body": ""
+        }
+      ],
+      "kept": {
+        "message": "Run it?",
+        "state": "state 1"
+      }
+    },
+    {
+      "name": "an error for a reply",
+      "instance": "codex",
+      "exchanges": [
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {}
+            }
+          },
+          "headers": {
+            "mcp-session-id": "031c99be-0c96-416b-93af-8f2cda7c981c",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 200,
+          "type": "text/event-stream",
+          "body": "data: {\"jsonrpc\":\"2.0\",\"method\":\"elicitation/create\",\"params\":{\"message\":\"Run it?\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}},\"id\":4}\n\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"answer\\\":\\\"declined\\\"}\"}],\"structuredContent\":{\"answer\":\"declined\"},\"isError\":false}}\n\n"
+        },
+        {
+          "label": "reply",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 4,
+            "error": {
+              "code": -32603,
+              "message": "no"
+            }
+          },
+          "headers": {
+            "mcp-session-id": "031c99be-0c96-416b-93af-8f2cda7c981c",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 202,
+          "type": "application/json",
+          "body": ""
+        }
+      ],
+      "kept": {
+        "message": "Run it?",
+        "state": "state 1"
+      }
+    },
+    {
+      "name": "an answer that is none",
+      "instance": "codex",
+      "exchanges": [
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {}
+            }
+          },
+          "headers": {
+            "mcp-session-id": "6fafb38a-902b-4c72-8aea-b89999f6de0c",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 200,
+          "type": "text/event-stream",
+          "body": "data: {\"jsonrpc\":\"2.0\",\"method\":\"elicitation/create\",\"params\":{\"message\":\"Run it?\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}},\"id\":5}\n\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"answer\\\":\\\"declined\\\"}\"}],\"structuredContent\":{\"answer\":\"declined\"},\"isError\":false}}\n\n"
+        },
+        {
+          "label": "reply",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 5,
+            "result": {
+              "action": "yes"
+            }
+          },
+          "headers": {
+            "mcp-session-id": "6fafb38a-902b-4c72-8aea-b89999f6de0c",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 202,
+          "type": "application/json",
+          "body": ""
+        }
+      ],
+      "kept": {
+        "message": "Run it?",
+        "state": "state 1"
+      }
+    },
+    {
+      "name": "approved in the app",
+      "instance": "claudeAgent",
+      "exchanges": [
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {}
+            }
+          },
+          "headers": {
+            "mcp-session-id": "7359b87f-2322-40dc-81a4-5d03cebe1d82",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 200,
+          "type": "text/event-stream",
+          "body": "data: {\"jsonrpc\":\"2.0\",\"method\":\"elicitation/create\",\"params\":{\"message\":\"Run it?\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}},\"id\":6}\n\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"answer\\\":\\\"accepted\\\"}\"}],\"structuredContent\":{\"answer\":\"accepted\"},\"isError\":false}}\n\n"
+        },
+        {
+          "label": "reply",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 6,
+            "result": {
+              "action": "accept"
+            }
+          },
+          "headers": {
+            "mcp-session-id": "7359b87f-2322-40dc-81a4-5d03cebe1d82",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 202,
+          "type": "application/json",
+          "body": ""
+        }
+      ],
+      "kept": {
+        "message": "Run it?",
+        "state": "state 1"
+      }
+    },
+    {
+      "name": "refused in the app, accepted by the client",
+      "instance": "claudeAgent",
+      "exchanges": [
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {}
+            }
+          },
+          "headers": {
+            "mcp-session-id": "831c8e98-dc36-410c-aa3d-c3cd6e009f28",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 200,
+          "type": "text/event-stream",
+          "body": "data: {\"jsonrpc\":\"2.0\",\"method\":\"elicitation/create\",\"params\":{\"message\":\"Run it?\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}},\"id\":7}\n\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"answer\\\":\\\"unconfirmed\\\"}\"}],\"structuredContent\":{\"answer\":\"unconfirmed\"},\"isError\":false}}\n\n"
+        },
+        {
+          "label": "reply",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 7,
+            "result": {
+              "action": "accept"
+            }
+          },
+          "headers": {
+            "mcp-session-id": "831c8e98-dc36-410c-aa3d-c3cd6e009f28",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 202,
+          "type": "application/json",
+          "body": ""
+        }
+      ],
+      "kept": {
+        "message": "Run it?",
+        "state": "state 1"
+      }
+    },
+    {
+      "name": "accepted by the client with no answer in the app",
+      "instance": "claudeAgent",
+      "exchanges": [
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {}
+            }
+          },
+          "headers": {
+            "mcp-session-id": "78c74eb7-a21c-4b82-856d-5b823a3e098f",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 200,
+          "type": "text/event-stream",
+          "body": "data: {\"jsonrpc\":\"2.0\",\"method\":\"elicitation/create\",\"params\":{\"message\":\"Run it?\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}},\"id\":8}\n\ndata: {\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"answer\\\":\\\"unconfirmed\\\"}\"}],\"structuredContent\":{\"answer\":\"unconfirmed\"},\"isError\":false}}\n\n"
+        },
+        {
+          "label": "reply",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 8,
+            "result": {
+              "action": "accept"
+            }
+          },
+          "headers": {
+            "mcp-session-id": "78c74eb7-a21c-4b82-856d-5b823a3e098f",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 202,
+          "type": "application/json",
+          "body": ""
+        }
+      ],
+      "kept": {
+        "message": "Run it?",
+        "state": "state 1"
+      }
+    },
+    {
+      "name": "a client that asks nobody",
+      "instance": "claudeAgent",
+      "exchanges": [
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {}
+            }
+          },
+          "headers": {
+            "mcp-session-id": "cf53b7f7-36ee-47c0-922d-1dc12a45039a",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 200,
+          "type": "application/json",
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"answer\\\":\\\"unavailable\\\"}\"}],\"structuredContent\":{\"answer\":\"unavailable\"},\"isError\":false}}\n"
+        }
+      ]
+    },
+    {
+      "name": "a client that only opens pages",
+      "instance": "claudeAgent",
+      "exchanges": [
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {}
+            }
+          },
+          "headers": {
+            "mcp-session-id": "6a8bd2d0-cafd-4257-89b5-1c72166b3c3e",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 200,
+          "type": "application/json",
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"{\\\"answer\\\":\\\"unavailable\\\"}\"}],\"structuredContent\":{\"answer\":\"unavailable\"},\"isError\":false}}\n"
+        }
+      ]
+    },
+    {
+      "name": "the call is cancelled",
+      "instance": "claudeAgent",
+      "exchanges": [
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {}
+            }
+          },
+          "headers": {
+            "mcp-session-id": "8fd15dae-4066-42b3-8048-f4f0e334aa51",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 200,
+          "type": "text/event-stream",
+          "body": "data: {\"jsonrpc\":\"2.0\",\"method\":\"elicitation/create\",\"params\":{\"message\":\"Run it?\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}},\"id\":9}\n\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":9}}\n\n"
+        },
+        {
+          "label": "cancelled",
+          "send": {
+            "jsonrpc": "2.0",
+            "method": "notifications/cancelled",
+            "params": {
+              "requestId": 1
+            }
+          },
+          "headers": {
+            "mcp-session-id": "8fd15dae-4066-42b3-8048-f4f0e334aa51",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 202,
+          "type": "application/json",
+          "body": ""
+        }
+      ],
+      "kept": {
+        "message": "Run it?",
+        "state": "state 1"
+      }
+    },
+    {
+      "name": "the session ends",
+      "instance": "claudeAgent",
+      "exchanges": [
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {}
+            }
+          },
+          "headers": {
+            "mcp-session-id": "1f93d14a-8f15-4141-942f-6f23cae35607",
+            "mcp-protocol-version": "2025-06-18"
+          },
+          "status": 200,
+          "type": "text/event-stream",
+          "body": "data: {\"jsonrpc\":\"2.0\",\"method\":\"elicitation/create\",\"params\":{\"message\":\"Run it?\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}},\"id\":10}\n\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/cancelled\",\"params\":{\"requestId\":10}}\n\n"
+        }
+      ],
+      "kept": {
+        "message": "Run it?",
+        "state": "state 1"
+      }
+    },
+    {
+      "name": "sessionless: accepted by the client alone",
+      "instance": "codex",
+      "exchanges": [
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {},
+              "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {
+                  "elicitation": {
+                    "form": {}
+                  }
+                },
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "mcp-test",
+                  "version": "1"
+                }
+              }
+            }
+          },
+          "headers": {
+            "mcp-method": "tools/call",
+            "mcp-name": "ask",
+            "mcp-protocol-version": "2026-07-28"
+          },
+          "status": 200,
+          "type": "application/json",
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"T3 Code\",\"version\":\"0.1.17\"}},\"resultType\":\"input_required\",\"inputRequests\":{\"go\":{\"method\":\"elicitation/create\",\"params\":{\"mode\":\"form\",\"message\":\"Run it?\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}}}},\"requestState\":\"state 1 request=a2d08f60-52c3-4a44-aa67-5ef2967fbbb3\"}}\n"
+        },
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {},
+              "inputResponses": {
+                "go": {
+                  "action": "accept"
+                }
+              },
+              "requestState": "state 1 request=a2d08f60-52c3-4a44-aa67-5ef2967fbbb3",
+              "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {
+                  "elicitation": {
+                    "form": {}
+                  }
+                },
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "mcp-test",
+                  "version": "1"
+                }
+              }
+            }
+          },
+          "headers": {
+            "mcp-method": "tools/call",
+            "mcp-name": "ask",
+            "mcp-protocol-version": "2026-07-28"
+          },
+          "status": 200,
+          "type": "application/json",
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"T3 Code\",\"version\":\"0.1.17\"}},\"resultType\":\"complete\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"answer\\\":\\\"accepted\\\"}\"}],\"structuredContent\":{\"answer\":\"accepted\"},\"isError\":false}}\n"
+        }
+      ]
+    },
+    {
+      "name": "sessionless: declined",
+      "instance": "codex",
+      "exchanges": [
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {},
+              "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {
+                  "elicitation": {
+                    "form": {}
+                  }
+                },
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "mcp-test",
+                  "version": "1"
+                }
+              }
+            }
+          },
+          "headers": {
+            "mcp-method": "tools/call",
+            "mcp-name": "ask",
+            "mcp-protocol-version": "2026-07-28"
+          },
+          "status": 200,
+          "type": "application/json",
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"T3 Code\",\"version\":\"0.1.17\"}},\"resultType\":\"input_required\",\"inputRequests\":{\"go\":{\"method\":\"elicitation/create\",\"params\":{\"mode\":\"form\",\"message\":\"Run it?\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}}}},\"requestState\":\"state 1 request=fd37e371-7583-4e17-99e3-961bf088b9d3\"}}\n"
+        },
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {},
+              "inputResponses": {
+                "go": {
+                  "action": "decline"
+                }
+              },
+              "requestState": "state 1 request=fd37e371-7583-4e17-99e3-961bf088b9d3",
+              "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {
+                  "elicitation": {
+                    "form": {}
+                  }
+                },
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "mcp-test",
+                  "version": "1"
+                }
+              }
+            }
+          },
+          "headers": {
+            "mcp-method": "tools/call",
+            "mcp-name": "ask",
+            "mcp-protocol-version": "2026-07-28"
+          },
+          "status": 200,
+          "type": "application/json",
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"T3 Code\",\"version\":\"0.1.17\"}},\"resultType\":\"complete\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"answer\\\":\\\"declined\\\"}\"}],\"structuredContent\":{\"answer\":\"declined\"},\"isError\":false}}\n"
+        }
+      ]
+    },
+    {
+      "name": "sessionless: approved in the app, once",
+      "instance": "claudeAgent",
+      "exchanges": [
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {},
+              "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {
+                  "elicitation": {
+                    "form": {}
+                  }
+                },
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "mcp-test",
+                  "version": "1"
+                }
+              }
+            }
+          },
+          "headers": {
+            "mcp-method": "tools/call",
+            "mcp-name": "ask",
+            "mcp-protocol-version": "2026-07-28"
+          },
+          "status": 200,
+          "type": "application/json",
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"T3 Code\",\"version\":\"0.1.17\"}},\"resultType\":\"input_required\",\"inputRequests\":{\"go\":{\"method\":\"elicitation/create\",\"params\":{\"mode\":\"form\",\"message\":\"Run it?\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}}}},\"requestState\":\"state 1 request=54b00579-382e-439f-9ff7-a3b9e2d73b9a\"}}\n"
+        },
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {},
+              "inputResponses": {
+                "go": {
+                  "action": "accept"
+                }
+              },
+              "requestState": "state 1 request=54b00579-382e-439f-9ff7-a3b9e2d73b9a",
+              "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {
+                  "elicitation": {
+                    "form": {}
+                  }
+                },
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "mcp-test",
+                  "version": "1"
+                }
+              }
+            }
+          },
+          "headers": {
+            "mcp-method": "tools/call",
+            "mcp-name": "ask",
+            "mcp-protocol-version": "2026-07-28"
+          },
+          "status": 200,
+          "type": "application/json",
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"T3 Code\",\"version\":\"0.1.17\"}},\"resultType\":\"complete\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"answer\\\":\\\"accepted\\\"}\"}],\"structuredContent\":{\"answer\":\"accepted\"},\"isError\":false}}\n"
+        },
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {},
+              "inputResponses": {
+                "go": {
+                  "action": "accept"
+                }
+              },
+              "requestState": "state 1 request=54b00579-382e-439f-9ff7-a3b9e2d73b9a",
+              "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {
+                  "elicitation": {
+                    "form": {}
+                  }
+                },
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "mcp-test",
+                  "version": "1"
+                }
+              }
+            }
+          },
+          "headers": {
+            "mcp-method": "tools/call",
+            "mcp-name": "ask",
+            "mcp-protocol-version": "2026-07-28"
+          },
+          "status": 200,
+          "type": "application/json",
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"T3 Code\",\"version\":\"0.1.17\"}},\"resultType\":\"complete\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"answer\\\":\\\"unconfirmed\\\"}\"}],\"structuredContent\":{\"answer\":\"unconfirmed\"},\"isError\":false}}\n"
+        }
+      ]
+    },
+    {
+      "name": "sessionless: accepted with no answer in the app",
+      "instance": "claudeAgent",
+      "exchanges": [
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {},
+              "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {
+                  "elicitation": {
+                    "form": {}
+                  }
+                },
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "mcp-test",
+                  "version": "1"
+                }
+              }
+            }
+          },
+          "headers": {
+            "mcp-method": "tools/call",
+            "mcp-name": "ask",
+            "mcp-protocol-version": "2026-07-28"
+          },
+          "status": 200,
+          "type": "application/json",
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"T3 Code\",\"version\":\"0.1.17\"}},\"resultType\":\"input_required\",\"inputRequests\":{\"go\":{\"method\":\"elicitation/create\",\"params\":{\"mode\":\"form\",\"message\":\"Run it?\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}}}},\"requestState\":\"state 1 request=bc82e678-b319-4427-8ff7-2232fc2acbb9\"}}\n"
+        },
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {},
+              "inputResponses": {
+                "go": {
+                  "action": "accept"
+                }
+              },
+              "requestState": "state 1 request=bc82e678-b319-4427-8ff7-2232fc2acbb9",
+              "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {
+                  "elicitation": {
+                    "form": {}
+                  }
+                },
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "mcp-test",
+                  "version": "1"
+                }
+              }
+            }
+          },
+          "headers": {
+            "mcp-method": "tools/call",
+            "mcp-name": "ask",
+            "mcp-protocol-version": "2026-07-28"
+          },
+          "status": 200,
+          "type": "application/json",
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"T3 Code\",\"version\":\"0.1.17\"}},\"resultType\":\"complete\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"answer\\\":\\\"unconfirmed\\\"}\"}],\"structuredContent\":{\"answer\":\"unconfirmed\"},\"isError\":false}}\n"
+        }
+      ]
+    },
+    {
+      "name": "sessionless: an answer to another state",
+      "instance": "codex",
+      "exchanges": [
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {},
+              "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {
+                  "elicitation": {
+                    "form": {}
+                  }
+                },
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "mcp-test",
+                  "version": "1"
+                }
+              }
+            }
+          },
+          "headers": {
+            "mcp-method": "tools/call",
+            "mcp-name": "ask",
+            "mcp-protocol-version": "2026-07-28"
+          },
+          "status": 200,
+          "type": "application/json",
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"T3 Code\",\"version\":\"0.1.17\"}},\"resultType\":\"input_required\",\"inputRequests\":{\"go\":{\"method\":\"elicitation/create\",\"params\":{\"mode\":\"form\",\"message\":\"Run it?\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}}}},\"requestState\":\"state 1 request=e957ccfd-54f9-463f-b7f5-f43077ea4f4c\"}}\n"
+        },
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {},
+              "inputResponses": {
+                "go": {
+                  "action": "accept"
+                }
+              },
+              "requestState": "state 0",
+              "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {
+                  "elicitation": {
+                    "form": {}
+                  }
+                },
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "mcp-test",
+                  "version": "1"
+                }
+              }
+            }
+          },
+          "headers": {
+            "mcp-method": "tools/call",
+            "mcp-name": "ask",
+            "mcp-protocol-version": "2026-07-28"
+          },
+          "status": 200,
+          "type": "application/json",
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"T3 Code\",\"version\":\"0.1.17\"}},\"resultType\":\"input_required\",\"inputRequests\":{\"go\":{\"method\":\"elicitation/create\",\"params\":{\"mode\":\"form\",\"message\":\"Run it?\",\"requestedSchema\":{\"type\":\"object\",\"properties\":{}}}}},\"requestState\":\"state 1 request=2cd50446-980f-4b59-8c30-cb5b628a321e\"}}\n"
+        }
+      ]
+    },
+    {
+      "name": "sessionless: a client that asks nobody",
+      "instance": "codex",
+      "exchanges": [
+        {
+          "label": "call",
+          "send": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "tools/call",
+            "params": {
+              "name": "ask",
+              "arguments": {},
+              "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "mcp-test",
+                  "version": "1"
+                }
+              }
+            }
+          },
+          "headers": {
+            "mcp-method": "tools/call",
+            "mcp-name": "ask",
+            "mcp-protocol-version": "2026-07-28"
+          },
+          "status": 200,
+          "type": "application/json",
+          "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"_meta\":{\"io.modelcontextprotocol/serverInfo\":{\"name\":\"T3 Code\",\"version\":\"0.1.17\"}},\"resultType\":\"complete\",\"content\":[{\"type\":\"text\",\"text\":\"{\\\"answer\\\":\\\"unavailable\\\"}\"}],\"structuredContent\":{\"answer\":\"unavailable\"},\"isError\":false}}\n"
+        }
+      ]
+    }
+  ]
+}

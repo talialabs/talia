@@ -46,7 +46,7 @@ pub(crate) struct Services {
     pub workspaces: Workspaces,
     /// The folder the server was started in.
     pub cwd: PathBuf,
-    state_dir: PathBuf,
+    pub state_dir: PathBuf,
     env: Env,
     /// The folders that commands are looked for in.
     path: OsString,
