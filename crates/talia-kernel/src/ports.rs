@@ -13,7 +13,8 @@ use serde_json::Value;
 use talia_app::ClientSession;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_contracts::{
-    OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild, Project,
+    OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild,
+    OrchestrationV2ThreadHistoryOrigin, Project,
 };
 use talia_model::*;
 use talia_provider::{
@@ -79,6 +80,9 @@ pub struct DispatchOptions {
     /// Stored behind the command's own events, in the same commit. For whoever
     /// also holds the lock of the thread it is about.
     pub also: Option<Box<EventDraft>>,
+    /// `CanRememberProjectApproval`: the caller may change settings, so an
+    /// answer of theirs may allow a tool for the whole project.
+    pub can_remember_project_approval: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -87,6 +91,41 @@ pub struct Dispatched {
     pub events: Vec<Arc<StoredEvent>>,
     /// The command id had been accepted before.
     pub replayed: bool,
+}
+
+/// Removes what is left of a deleted thread, so that it can be made anew
+/// (`purgeDeletedThread`). `talia-log`.
+#[async_trait]
+pub trait DeletedContent: Send + Sync {
+    async fn purge_deleted_thread(&self, thread_id: &ThreadId) -> Result<(), Cause>;
+}
+
+/// Copies the history of a thread's native session into it
+/// (`importNativeHistory`). The thread is bound to that session already, as a
+/// launch with an imported native thread leaves it. `talia-projects`; asked by
+/// the ACP registry's session import.
+#[async_trait]
+pub trait NativeHistory: Send + Sync {
+    /// How many messages were copied. None once the thread has its history or
+    /// has run a turn ([`native_history_pending`]), so a call after a failed
+    /// read repairs the thread and any later one does nothing. The session is
+    /// opened in the thread's worktree, or else in `workspace_root`.
+    async fn import_native_history(
+        &self,
+        thread_id: &ThreadId,
+        workspace_root: &str,
+    ) -> Result<usize, Cause>;
+}
+
+/// Whether a thread bound to a native session still lacks its history
+/// (`isNativeHistoryPending`): not once a turn has run, the session then
+/// holding that turn too.
+#[must_use]
+pub fn native_history_pending(
+    origin: Option<OrchestrationV2ThreadHistoryOrigin>,
+    has_run: bool,
+) -> bool {
+    origin != Some(OrchestrationV2ThreadHistoryOrigin::V1Import) && !has_run
 }
 
 /// Holds back clients' commands until startup has repaired what the last
@@ -375,6 +414,32 @@ pub trait ThreadShells: Send + Sync {
         let _ = ids;
         Err(cause("no thread rows"))
     }
+}
+
+/// The themes this environment publishes and the look it gives its clients
+/// (`EnvironmentThemeService`). Always `wants`. `talia-themes`.
+#[async_trait]
+pub trait EnvironmentThemes: Send + Sync {
+    /// `{current, sidebarRowLayout, builtIn, themesDir, guide, themes, theme?}`:
+    /// the layout in force written out, each published theme with its id, and
+    /// `theme` the one named `theme_id`.
+    async fn read(&self, theme_id: Option<&str>) -> Result<serde_json::Value, ThemeRefusal>;
+
+    /// `{themeId?, theme?, appearance?, sidebarRowLayout?}`: publishes `theme`
+    /// under `themeId`, then makes what was given the clients' default. A layout
+    /// that does not place every item is refused.
+    async fn apply(&self, input: serde_json::Value) -> Result<(), ThemeRefusal>;
+}
+
+/// Why [`EnvironmentThemes`] did not.
+#[derive(Debug, thiserror::Error)]
+pub enum ThemeRefusal {
+    /// In upstream's words, for the caller.
+    #[error("{0}")]
+    Refused(String),
+    /// Something went wrong here; the text is for the log.
+    #[error("{0}")]
+    Failed(String),
 }
 
 /// The folders threads without a project work in (`ManagedProjectFolders`).
@@ -691,6 +756,9 @@ pub struct WantedWorktree {
     /// The chosen ones were picked for an agent that could not name them, so a
     /// found one that fails is left out.
     pub discovered_optional: bool,
+    /// The default repositories are all of them, past the usual number: a
+    /// scheduled run has nobody to choose.
+    pub uncapped: bool,
     /// When the launch began to look for the base the client did not name.
     pub project_check_started_at: Option<Timestamp>,
     /// The thread of the agent that asked for it, if one did. The project's own
@@ -1553,7 +1621,8 @@ pub trait ProviderStatus: Send + Sync {
     /// Asks the agent. With `usageLimits` when the account's are known.
     async fn check(&self, now: i64) -> serde_json::Value;
     /// The limits alone (`ServerProviderUsageLimits`), for when somebody asks
-    /// again. `None`: this driver has none.
+    /// again. `None`: this driver has none. `auth` beside them names what the
+    /// reading said about the account: `email`, `workspaceId`, `label`.
     async fn limits(&self, _now: i64) -> Option<serde_json::Value> {
         None
     }
@@ -2560,4 +2629,77 @@ pub trait PullRequestActions: Send + Sync {
         method: &str,
         input: serde_json::Value,
     ) -> Result<serde_json::Value, serde_json::Value>;
+}
+
+/// The `issues.*` calls by name, and what only the agents' tools ask besides:
+/// `projectScope`, `resolveUrl` and `linkMetadata`. A failure is the error as
+/// a client reads it. `talia-issues`.
+#[async_trait]
+pub trait IssueActions: Send + Sync {
+    async fn issues(
+        &self,
+        method: &str,
+        input: serde_json::Value,
+    ) -> Result<serde_json::Value, serde_json::Value>;
+}
+
+/// Stopping an agent that ignored Stop (`ThreadManagementService.forceStopThread`),
+/// for `t3_thread_force_stop`. Implemented by `talia-cmd-control`.
+#[async_trait]
+pub trait ThreadForceStop: Send + Sync {
+    /// Upstream's `{outcome, sharedWithThreadIds}`, unless a newer run than
+    /// `run_id` has started.
+    async fn force_stop(
+        &self,
+        thread_id: ThreadId,
+        run_id: RunId,
+    ) -> Result<serde_json::Value, ForceStopRefusal>;
+}
+
+/// Why [`ThreadForceStop`] did not, in upstream's words.
+#[derive(Debug, thiserror::Error)]
+pub enum ForceStopRefusal {
+    #[error("{0}")]
+    Superseded(String),
+    #[error("{0}")]
+    Failed(String),
+}
+
+/// Reports about the app that an agent writes (`FeedbackService.submit`), for
+/// `t3_feedback`. Implemented by `talia-feedback`.
+#[async_trait]
+pub trait AgentFeedback: Send + Sync {
+    /// Upstream's answer: a stored report, or that a card waits for the user.
+    async fn submit(&self, draft: FeedbackDraft) -> Result<serde_json::Value, FeedbackRefusal>;
+}
+
+/// One call of [`AgentFeedback::submit`].
+#[derive(Debug, Clone)]
+pub struct FeedbackDraft {
+    /// The tool's arguments.
+    pub input: serde_json::Value,
+    /// The thread of the calling agent.
+    pub thread: Option<FeedbackThread>,
+    /// `t3 feedback` asks.
+    pub from_cli: bool,
+    /// Every tool this server has, which a report may name.
+    pub tool_names: Vec<String>,
+}
+
+/// What a report needs to know of its thread.
+#[derive(Debug, Clone)]
+pub struct FeedbackThread {
+    pub id: ThreadId,
+    pub active_run_id: Option<RunId>,
+    /// Words that no report may hold: the project's and thread's names and places.
+    pub private: Vec<String>,
+}
+
+/// Why no report was made, in upstream's words.
+#[derive(Debug, thiserror::Error)]
+pub enum FeedbackRefusal {
+    #[error("{0}")]
+    Invalid(String),
+    #[error("{0}")]
+    Failed(String),
 }

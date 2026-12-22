@@ -313,3 +313,26 @@ async fn the_mcp_endpoint_answers_no_browser() {
     assert_eq!(ask("POST", "/mcp").await, (200, false, true));
     assert_eq!(ask("OPTIONS", "/mcp").await, (200, false, true));
 }
+
+#[tokio::test]
+async fn an_uploaded_document_has_its_text_beside_it() {
+    let server = Server::start(None).await;
+    let bytes = include_bytes!("../fixtures/documents/hello.docx").to_vec();
+    let input = json!({
+        "type": "file",
+        "name": "hello.docx",
+        "mimeType": "application/octet-stream",
+        "sizeBytes": bytes.len(),
+    });
+    let issued = call(&server, "attachments.createUploadUrl", input).await;
+    let url = issued["value"]["relativeUrl"].as_str().expect("a URL");
+    let id = issued["value"]["attachmentId"].as_str().expect("an id");
+    let answer = server.send("POST", url, &[], bytes, false).await;
+    assert_eq!(answer.status, 204);
+    let sidecar = server
+        .state_dir
+        .join("attachments")
+        .join(format!("{id}.docx-v33.txt"));
+    let text = std::fs::read_to_string(sidecar).expect("the text is there when the upload ends");
+    assert_eq!(text, "Hello from a document");
+}

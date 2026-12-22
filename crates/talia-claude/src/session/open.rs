@@ -1,6 +1,7 @@
 //! Starting a turn, and the CLI it runs on (`startTurn` and `openQuery`).
 
 use std::convert::Infallible;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -37,9 +38,9 @@ use crate::tail;
 )]
 struct BackgroundWorkBlocksReplacement;
 
-/// The CLI waits up to 30 s for each server.
 /// How long a turn waits to hear whether Claude in Chrome is there.
 const CHROME_WAIT: Duration = Duration::from_millis(250);
+/// The CLI waits up to 30 s for each server.
 const REGISTRATION: Duration = Duration::from_secs(90);
 /// On a busy machine a CLI takes a minute to start.
 const BOOT: Duration = Duration::from_secs(5 * 60);
@@ -437,7 +438,31 @@ impl Shared {
                 !input.resume && head.is_none() && same_policy && same_launch
             })
         };
-        if reusable && let Some(ready) = self.reuse(native, &policy, &selection).await? {
+        // An update put another program where the running one was: another model
+        // than it started with goes to the new one, which knows its own.
+        let started_from = {
+            let state = self.lock();
+            let works = state.events.live_process_works();
+            state
+                .live
+                .as_ref()
+                .filter(|live| {
+                    mine(live)
+                        && live.key == key
+                        && live.started_model != selection.api_model_id
+                        && !input.resume
+                        && !works
+                })
+                .and_then(|live| live.program.clone())
+        };
+        let updated = match started_from {
+            Some(started_from) => self.program().await.is_some_and(|now| now != started_from),
+            None => false,
+        };
+        if reusable
+            && !updated
+            && let Some(ready) = self.reuse(native, &policy, &selection).await?
+        {
             return Ok(ready);
         }
 
@@ -506,6 +531,7 @@ impl Shared {
         let options = self.for_resume_turn(input, native, options).await;
         let mode = options.permission_mode.unwrap_or(policy.permission_mode);
 
+        let program = self.program().await;
         let launched = self.launch(options, mcp.as_ref(), phase).await;
         if launched.is_err() && replaced {
             self.update(|state, now| state.events.abandon_background(native, now));
@@ -535,6 +561,8 @@ impl Shared {
                 thread: input.thread_id.clone(),
                 policy,
                 key,
+                program,
+                started_model: selection.api_model_id.clone(),
                 selection,
                 pending_selection: None,
                 launch_settings: reads.launch_settings,
@@ -545,6 +573,7 @@ impl Shared {
                 ),
                 cwd,
                 prompt_suggestions: suggestions,
+                serves_apps: false,
                 mode: mode.as_str().to_owned(),
                 opened_mode: mode.as_str().to_owned(),
                 initialized: false,
@@ -582,6 +611,18 @@ impl Shared {
             found = look => found.unwrap_or(false),
             () = late => false,
         }
+    }
+
+    /// The file the instance's `claude` leads to; an update points the link
+    /// at another (`claudeProgramReader`).
+    async fn program(&self) -> Option<PathBuf> {
+        let instance = Arc::clone(&self.adapter.instance);
+        let found = blocking(move || {
+            let binary = &instance.settings.binary_path;
+            let found = talia_claude_cli::executable::find_on_path(binary, &instance.env)?;
+            std::fs::canonicalize(found).ok()
+        });
+        found.await.ok().flatten()
     }
 
     /// Makes the running CLI fit the turn. `None` when it does not get there

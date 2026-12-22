@@ -1,0 +1,282 @@
+[
+ {
+  "folder": "plain",
+  "calls": [
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/plain/userdata",
+    "startedFrom": "- Started from: an unknown client (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/plain/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/plain/userdata",
+    "startedFrom": "- Started from: Brave on the desk (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/plain/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/plain/userdata",
+    "startedFrom": "- Started from: Safari version 1.2.3 on macOS in Safari (app.t3.codes) (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/plain/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/plain/userdata",
+    "startedFrom": "- Started from: an unknown client on Linux (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/plain/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/plain/userdata",
+    "startedFrom": "- Started from: an unknown client version 0.0.9 in Chrome (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/plain/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   }
+  ]
+ },
+ {
+  "folder": "with space (1)",
+  "calls": [
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/with space (1)/userdata",
+    "startedFrom": "- Started from: an unknown client (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/with%20space%20%281%29/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/with space (1)/userdata",
+    "startedFrom": "- Started from: Brave on the desk (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/with%20space%20%281%29/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/with space (1)/userdata",
+    "startedFrom": "- Started from: Safari version 1.2.3 on macOS in Safari (app.t3.codes) (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/with%20space%20%281%29/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/with space (1)/userdata",
+    "startedFrom": "- Started from: an unknown client on Linux (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/with%20space%20%281%29/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/with space (1)/userdata",
+    "startedFrom": "- Started from: an unknown client version 0.0.9 in Chrome (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/with%20space%20%281%29/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   }
+  ]
+ },
+ {
+  "folder": "amp & hash # query?",
+  "calls": [
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/amp & hash # query?/userdata",
+    "startedFrom": "- Started from: an unknown client (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/amp%20%26%20hash%20%23%20query%3F/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/amp & hash # query?/userdata",
+    "startedFrom": "- Started from: Brave on the desk (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/amp%20%26%20hash%20%23%20query%3F/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/amp & hash # query?/userdata",
+    "startedFrom": "- Started from: Safari version 1.2.3 on macOS in Safari (app.t3.codes) (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/amp%20%26%20hash%20%23%20query%3F/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/amp & hash # query?/userdata",
+    "startedFrom": "- Started from: an unknown client on Linux (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/amp%20%26%20hash%20%23%20query%3F/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/amp & hash # query?/userdata",
+    "startedFrom": "- Started from: an unknown client version 0.0.9 in Chrome (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/amp%20%26%20hash%20%23%20query%3F/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   }
+  ]
+ },
+ {
+  "folder": "ümlaut é 日本",
+  "calls": [
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/ümlaut é 日本/userdata",
+    "startedFrom": "- Started from: an unknown client (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/%C3%BCmlaut%20%C3%A9%20%E6%97%A5%E6%9C%AC/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/ümlaut é 日本/userdata",
+    "startedFrom": "- Started from: Brave on the desk (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/%C3%BCmlaut%20%C3%A9%20%E6%97%A5%E6%9C%AC/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/ümlaut é 日本/userdata",
+    "startedFrom": "- Started from: Safari version 1.2.3 on macOS in Safari (app.t3.codes) (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/%C3%BCmlaut%20%C3%A9%20%E6%97%A5%E6%9C%AC/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/ümlaut é 日本/userdata",
+    "startedFrom": "- Started from: an unknown client on Linux (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/%C3%BCmlaut%20%C3%A9%20%E6%97%A5%E6%9C%AC/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/ümlaut é 日本/userdata",
+    "startedFrom": "- Started from: an unknown client version 0.0.9 in Chrome (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/%C3%BCmlaut%20%C3%A9%20%E6%97%A5%E6%9C%AC/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   }
+  ]
+ },
+ {
+  "folder": "brack[et]_under*score",
+  "calls": [
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/brack[et]_under*score/userdata",
+    "startedFrom": "- Started from: an unknown client (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/brack%5Bet%5D_under*score/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/brack[et]_under*score/userdata",
+    "startedFrom": "- Started from: Brave on the desk (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/brack%5Bet%5D_under*score/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/brack[et]_under*score/userdata",
+    "startedFrom": "- Started from: Safari version 1.2.3 on macOS in Safari (app.t3.codes) (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/brack%5Bet%5D_under*score/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/brack[et]_under*score/userdata",
+    "startedFrom": "- Started from: an unknown client on Linux (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/brack%5Bet%5D_under*score/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/brack[et]_under*score/userdata",
+    "startedFrom": "- Started from: an unknown client version 0.0.9 in Chrome (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/brack%5Bet%5D_under*score/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   }
+  ]
+ },
+ {
+  "folder": "per%cent $;,:@=+!~'.",
+  "calls": [
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/per%cent $;,:@=+!~'./userdata",
+    "startedFrom": "- Started from: an unknown client (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/per%25cent%20$;,:@=+!~'./userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/per%cent $;,:@=+!~'./userdata",
+    "startedFrom": "- Started from: Brave on the desk (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/per%25cent%20$;,:@=+!~'./userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/per%cent $;,:@=+!~'./userdata",
+    "startedFrom": "- Started from: Safari version 1.2.3 on macOS in Safari (app.t3.codes) (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/per%25cent%20$;,:@=+!~'./userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/per%cent $;,:@=+!~'./userdata",
+    "startedFrom": "- Started from: an unknown client on Linux (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/per%25cent%20$;,:@=+!~'./userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/per%cent $;,:@=+!~'./userdata",
+    "startedFrom": "- Started from: an unknown client version 0.0.9 in Chrome (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/per%25cent%20$;,:@=+!~'./userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   }
+  ]
+ },
+ {
+  "folder": "quote\"<angle>|^`{}",
+  "calls": [
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/quote\"<angle>|^`{}/userdata",
+    "startedFrom": "- Started from: an unknown client (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/quote%22%3Cangle%3E%7C%5E%60%7B%7D/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/quote\"<angle>|^`{}/userdata",
+    "startedFrom": "- Started from: Brave on the desk (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/quote%22%3Cangle%3E%7C%5E%60%7B%7D/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/quote\"<angle>|^`{}/userdata",
+    "startedFrom": "- Started from: Safari version 1.2.3 on macOS in Safari (app.t3.codes) (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/quote%22%3Cangle%3E%7C%5E%60%7B%7D/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/quote\"<angle>|^`{}/userdata",
+    "startedFrom": "- Started from: an unknown client on Linux (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/quote%22%3Cangle%3E%7C%5E%60%7B%7D/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/quote\"<angle>|^`{}/userdata",
+    "startedFrom": "- Started from: an unknown client version 0.0.9 in Chrome (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/quote%22%3Cangle%3E%7C%5E%60%7B%7D/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   }
+  ]
+ },
+ {
+  "folder": "back\\slash",
+  "calls": [
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/back\\slash/userdata",
+    "startedFrom": "- Started from: an unknown client (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/back%5Cslash/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/back\\slash/userdata",
+    "startedFrom": "- Started from: Brave on the desk (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/back%5Cslash/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/back\\slash/userdata",
+    "startedFrom": "- Started from: Safari version 1.2.3 on macOS in Safari (app.t3.codes) (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/back%5Cslash/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/back\\slash/userdata",
+    "startedFrom": "- Started from: an unknown client on Linux (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/back%5Cslash/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   },
+   {
+    "session": "2026-01-02T03-04-05-060Z",
+    "stateDir": "/ROOT/back\\slash/userdata",
+    "startedFrom": "- Started from: an unknown client version 0.0.9 in Chrome (the client the user pressed \"Triage an issue\" in; the bug may have happened on another device)",
+    "prompt": "Read [triage-playbook.md](/ROOT/back%5Cslash/userdata/triage/2026-01-02T03-04-05-060Z/triage-playbook.md) and follow it. "
+   }
+  ]
+ }
+]

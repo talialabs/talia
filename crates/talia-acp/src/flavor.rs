@@ -2,6 +2,7 @@
 //!
 //! Every method has the answer of an agent without peculiarities.
 
+use std::any::Any;
 use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -45,6 +46,8 @@ pub struct Start {
     pub authenticate_eagerly: bool,
     pub client_info: Value,
     pub client_capabilities: Value,
+    /// Kept until the agent has been started: what keeps its program there.
+    pub keep: Option<Arc<dyn Any + Send + Sync>>,
 }
 
 /// What a permission card says beside the tool call.
@@ -287,6 +290,22 @@ pub trait Flavor: Send + Sync {
     /// Whether a mode picked beside the model is applied: the agent's own
     /// option of the category, or the list of its session modes.
     fn mode_choices_allowed(&self, _policy: &RuntimePolicy) -> bool {
+        false
+    }
+    /// Options that follow from the thread's permission level
+    /// (`sessionConfigForPolicy`): each is set to its value where the session
+    /// offers it.
+    fn session_config(&self, _policy: &RuntimePolicy) -> Vec<(&'static str, &'static str)> {
+        Vec::new()
+    }
+    /// Whether [`Self::select_model`] has dealt with this option of the
+    /// selection, so that it is not set again (`ownedModelOptionIds`).
+    fn owns_option(&self, _id: &str) -> bool {
+        false
+    }
+    /// Whether the agent offers its models only after the session opened, and
+    /// can switch among them all the same (`modelOptionArrivesLate`).
+    fn model_option_arrives_late(&self) -> bool {
         false
     }
     fn permission(&self, policy: &Policy, request: &Object) -> Disposition {

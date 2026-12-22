@@ -137,6 +137,11 @@ impl Lookup for Files {
         found.map(|folder| folder.to_string_lossy().into_owned())
     }
 
+    fn agent_launch_call(&self, cwd: Option<&str>, folder: &str, agent: &str) -> Option<String> {
+        let root = self.instance.config_dir_in(cwd).join("projects");
+        workflow_files::read_agent_launch_call(folder, agent, &root)
+    }
+
     fn agent_transcript(
         &self,
         cwd: Option<&str>,

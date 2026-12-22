@@ -64,13 +64,16 @@ talia-cmd-fork = { path = "../talia-cmd-fork" }
 talia-cmd-message = { path = "../talia-cmd-message" }
 talia-cmd-thread = { path = "../talia-cmd-thread" }
 talia-engine = { path = "../talia-engine" }
+talia-feedback = { path = "../talia-feedback" }
 talia-fold = { path = "../talia-fold" }
+talia-issues = { path = "../talia-issues" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 talia-log = { path = "../talia-log" }
 talia-projects = { path = "../talia-projects" }
 talia-pull-requests = { path = "../talia-pull-requests" }
 talia-reads = { path = "../talia-reads" }
 talia-search = { path = "../talia-search" }
+talia-themes = { path = "../talia-themes" }
 tempfile.workspace = true
 tracing-subscriber.workspace = true
 

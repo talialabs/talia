@@ -8,7 +8,19 @@
 // numbers that count events are left out for the whole scenario.
 const LEFT_OUT = "<racing>";
 
-const last = (items, races) => [...items.filter((item) => !races(item)), ...items.filter(races)];
+// What is written for one run says nothing about when another's is, nor does a
+// tool call's about the run itself.
+const writer = ({ runId = "", kind = "" } = {}) => `${runId} ${kind}`;
+
+const byWriter = (events, payloadOf) =>
+  events.map((event) => [writer(payloadOf(event)), event]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, event]) => event);
+
+// Two racing types say nothing about each other either, so each comes by itself.
+const last = (items, typeOf, types, payloadOf) => {
+  const races = (item) => types.has(typeOf(item));
+  const racing = [...types].flatMap((type) => byWriter(items.filter((item) => typeOf(item) === type), payloadOf));
+  return [...items.filter((item) => !races(item)), ...racing];
+};
 
 // An event's own number in a stream, and a snapshot's number of the events before it.
 const uncounted = (item) =>
@@ -17,16 +29,17 @@ const uncounted = (item) =>
 function settled(record, types) {
   const { value } = record;
   if (record.kind === "stream") {
-    const items = last(value.items, (item) => item?.kind === "event" && types.has(item.event.type));
+    const items = last(value.items, (item) => (item?.kind === "event" ? item.event.type : undefined), types, (item) => item.event.payload);
     return { ...record, value: { ...value, items: items.map(uncounted) } };
   }
   if (record.label === "event order") {
     const names = value.map((line) => line.split(" ")[1]);
-    return { ...record, value: last(names, (name) => types.has(name)) };
+    return { ...record, value: last(names, (name) => name, types, () => undefined) };
   }
   if (record.kind === "event") {
     const events = value.map((event) => ({ ...event, stream_version: LEFT_OUT }));
-    return { ...record, value: events, unordered: types.has(record.label.replace(/^event /, "")) };
+    const races = types.has(record.label.replace(/^event /, ""));
+    return { ...record, value: races ? byWriter(events, (event) => event.payload_json) : events, unordered: races };
   }
   if (record.label === "db orchestration_v2_command_receipts" || record.label === "db orchestration_command_receipts") {
     if (!Array.isArray(value)) return record;

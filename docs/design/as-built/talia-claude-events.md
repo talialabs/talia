@@ -42,10 +42,8 @@ What the process side has to do besides the calls in `lib.rs`:
 ## What is missing
 
 The list in order of what a person notices is in `talia-claude.md`. Of it, this
-crate would hold: a subagent resumed after a
-restart and the model of one that no line named, the capture of MCP
-apps, the background compaction threshold, and the comparison after a refusal
-moved the thread to another model.
+crate would hold: the capture of MCP
+apps and the background compaction threshold.
 
 ## Not compared with upstream
 

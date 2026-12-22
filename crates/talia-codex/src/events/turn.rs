@@ -69,6 +69,9 @@ pub(super) struct Turn {
     pub thread: ThreadId,
     pub run: Option<RunId>,
     pub provider_thread: ProviderThread,
+    /// The native thread of the subagent whose turn it is. Such a turn is no
+    /// run's.
+    pub subagent: Option<String>,
     pub id: ProviderTurnId,
     pub ordinal: i64,
     pub node: NodeId,
@@ -128,6 +131,7 @@ impl Turn {
             thread: input.thread_id.clone(),
             run: Some(input.run_id.clone()),
             provider_thread: input.provider_thread.clone(),
+            subagent: None,
             id: derive::provider_turn(&crate::adapter::driver(), native),
             ordinal: input.provider_turn_ordinal,
             node: input.root_node_id.clone(),

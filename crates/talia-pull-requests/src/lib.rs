@@ -39,6 +39,7 @@ mod stats;
 mod summary;
 mod talk;
 mod viewed;
+mod watch;
 
 pub use activity::reactions;
 pub use branch::BranchLookup;
@@ -52,4 +53,5 @@ pub use repository::Locator;
 pub use routing::Route;
 pub use settlement::Settlement;
 pub use sign_in::SignIn;
-pub use summary::{ReadFailure, Summaries};
+pub use summary::{ReadFailure, Reason, Summaries};
+pub use watch::{Fingerprint, WatchHost, WatchedThreads, Watcher};

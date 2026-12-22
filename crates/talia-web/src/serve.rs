@@ -13,6 +13,7 @@ use tokio::io::AsyncReadExt as _;
 
 use crate::Web;
 use crate::assets::{self, Claims, Signed, content_disposition};
+use crate::mcp_app;
 use crate::mime;
 use crate::reply::{Body, Reply};
 use crate::static_files::{http_date, matches_etag, weak_etag};
@@ -49,6 +50,8 @@ struct Asset {
     file_name: Option<String>,
     /// `renderIntent: "file-preview"`.
     preview: bool,
+    /// `renderIntent: "mcp-app"`, with the proof its frame is given.
+    app: Option<Option<String>>,
 }
 
 impl Asset {
@@ -60,6 +63,7 @@ impl Asset {
             download: false,
             file_name: None,
             preview: false,
+            app: None,
         }
     }
 }
@@ -244,6 +248,41 @@ fn read_failed(error: &std::io::Error) -> Reply {
     Reply::text(StatusCode::INTERNAL_SERVER_ERROR, "Internal Server Error")
 }
 
+/// The document of an MCP app, with what it runs on. The proof is never given
+/// to anything but a frame: not to a fetch that could read it, nor to a cache.
+async fn app_document(
+    mut reply: Reply,
+    path: &Path,
+    proof: Option<&str>,
+    request: &HeaderMap,
+) -> Reply {
+    let bytes = match read_bounded(path, mcp_app::MAX_STORED).await {
+        Ok(Some(bytes)) => bytes,
+        Ok(None) => {
+            let message = "MCP app is too large to preview.";
+            return Reply::text(StatusCode::PAYLOAD_TOO_LARGE, message);
+        }
+        Err(error) => return read_failed(&error),
+    };
+    let html = mcp_app::page(&String::from_utf8_lossy(&bytes));
+    if proof.is_some() {
+        reply.set(header::CACHE_CONTROL, "private, no-store");
+    }
+    reply.set(header::REFERRER_POLICY, "no-referrer");
+    let says = |name: &str, otherwise: &'static str| {
+        let value = request.get(name).and_then(|value| value.to_str().ok());
+        value.unwrap_or(otherwise).to_owned()
+    };
+    let framed = says("sec-fetch-mode", "navigate") == "navigate"
+        && says("sec-fetch-dest", "iframe") == "iframe";
+    let html = match proof.is_none() || framed {
+        true => mcp_app::framed(&html, proof),
+        false => html,
+    };
+    reply.body = Body::Bytes(html.into_bytes().into());
+    reply
+}
+
 /// `assetFileResponse`.
 async fn file_response(asset: Asset, method: &Method, request: &HeaderMap, escape: bool) -> Reply {
     let mut reply = Reply::empty(StatusCode::OK);
@@ -253,6 +292,11 @@ async fn file_response(asset: Asset, method: &Method, request: &HeaderMap, escap
         reply.set(header::CACHE_CONTROL, "private, no-cache");
     }
     let page = !asset.download && served == HTML_TYPE;
+    if let Some(proof) = &asset.app
+        && page
+    {
+        return app_document(reply, &asset.path, proof.as_deref(), request).await;
+    }
     let preview_page = asset.preview && page;
     if preview_page {
         match read_bounded(&asset.path, MAX_PAGE).await {
@@ -379,6 +423,7 @@ fn attachment(path: PathBuf, claims: Claims) -> Asset {
         download: claims.download == Some(true),
         file_name: claims.file_name,
         preview: false,
+        app: claims.render_intent.map(|_| None),
     }
 }
 
@@ -404,7 +449,15 @@ pub(crate) async fn serve(
             let Some(path) = store::path_by_id(&attachments, &claims.attachment_id).await else {
                 return Reply::not_found();
             };
-            attachment(path, claims)
+            let proven = claims.mcp_app_document_id.is_some();
+            let mut asset = attachment(path, claims);
+            if proven {
+                match assets::document_proof(web, token).await {
+                    Ok(proof) => asset.app = Some(Some(proof)),
+                    Err(error) => return read_failed(&error),
+                }
+            }
+            asset
         }
         Some(Signed::Favicon(source)) => match favicon(web, &source).await {
             Some(path) if path.to_string_lossy().to_lowercase().ends_with(".icns") => {
@@ -436,6 +489,7 @@ pub(crate) async fn serve(
                 download: found.download,
                 file_name,
                 preview: found.preview,
+                app: None,
             }
         }
         Some(Signed::ToolImage(wanted)) => {

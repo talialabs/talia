@@ -17592,6 +17592,63 @@
       }
     },
     {
+      "name": "math of nothing",
+      "method": "POST",
+      "path": "/api/voice/synthesis/math",
+      "body": "{\"formulas\":[],\"language\":\"en\"}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "words": []
+        }
+      }
+    },
+    {
+      "name": "math without a language",
+      "method": "POST",
+      "path": "/api/voice/synthesis/math",
+      "body": "{\"formulas\":[]}",
+      "type": "application/json",
+      "answer": {
+        "status": 400,
+        "type": "",
+        "body": ""
+      }
+    },
+    {
+      "name": "math of a formula half given",
+      "method": "POST",
+      "path": "/api/voice/synthesis/math",
+      "body": "{\"formulas\":[{\"tex\":\"x\"}],\"language\":\"en\"}",
+      "type": "application/json",
+      "answer": {
+        "status": 400,
+        "type": "",
+        "body": ""
+      }
+    },
+    {
+      "name": "math read only",
+      "method": "POST",
+      "path": "/api/voice/synthesis/math",
+      "body": "{\"formulas\":[],\"language\":\"en\"}",
+      "type": "application/json",
+      "readOnly": true,
+      "answer": {
+        "status": 403,
+        "type": "application/json",
+        "body": {
+          "_tag": "EnvironmentScopeRequiredError",
+          "code": "insufficient_scope",
+          "requiredScope": "orchestration:operate",
+          "requiredPermission": "orchestration:operate",
+          "traceId": "<trace>"
+        }
+      }
+    },
+    {
       "name": "clean up read only",
       "method": "POST",
       "path": "/api/voice/post-process",
@@ -19706,6 +19763,386 @@
           "done": true,
           "durationSeconds": 0.313469387755102
         }
+      },
+      "sent": []
+    },
+    {
+      "name": "key of openrouter removed",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/key",
+      "body": "{\"key\":null}",
+      "type": "application/json",
+      "answer": {
+        "status": 204,
+        "type": "",
+        "body": ""
+      },
+      "sent": []
+    },
+    {
+      "name": "sign in with a callback",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/sign-in",
+      "body": "{\"callbackUrl\":\"https://talia.example.test/api/voice/cloud/openrouter/callback\"}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "authorizationUrl": "https://openrouter.ai/auth?callback_url=https%3A%2F%2Ftalia.example.test%2Fapi%2Fvoice%2Fcloud%2Fopenrouter%2Fcallback&code_challenge=challenge&code_challenge_method=S256&key_label=T3+Code+%28label%29&state=state",
+          "state": "<state>"
+        },
+        "random": {
+          "state": 43,
+          "challenge": 43
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "sign in pending",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/sign-in/status",
+      "body": "{\"state\":\"<state>\"}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "status": "pending"
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "sign in callback without a code",
+      "method": "GET",
+      "path": "/api/voice/cloud/openrouter/callback?state=<state>",
+      "anonymous": true,
+      "answer": {
+        "status": 400,
+        "type": "text/html",
+        "body": "<!doctype html>\n<html>\n  <head>\n    <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\" />\n    <meta name=\"color-scheme\" content=\"light dark\" />\n    <title>T3 Code</title>\n    <style>\n      body {\n        font-family: system-ui;\n        display: grid;\n        place-items: center;\n        min-height: 90vh;\n        margin: 0;\n      }\n      main {\n        max-width: 360px;\n        padding: 32px;\n      }\n      h1 {\n        font-size: 24px;\n      }\n      p {\n        line-height: 1.6;\n        opacity: 0.7;\n      }\n    </style>\n  </head>\n  <body>\n    <main>\n      <h1>OpenRouter sign-in didn’t finish</h1>\n      <p>OpenRouter didn’t send a sign-in. Return to T3 Code and sign in again.</p>\n    </main>\n  </body>\n</html>\n"
+      },
+      "sent": []
+    },
+    {
+      "name": "sign in by a code",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/sign-in/code",
+      "body": "{\"state\":\"<state>\",\"code\":\"  the-code  \"}",
+      "type": "application/json",
+      "fake": {
+        "/openrouter.ai/api/v1/auth/keys": {
+          "body": {
+            "key": "sk-or-signed-in"
+          }
+        }
+      },
+      "answer": {
+        "status": 204,
+        "type": "",
+        "body": ""
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/openrouter.ai/api/v1/auth/keys",
+          "json": {
+            "code": "the-code",
+            "code_verifier": "<verifier of 86>",
+            "code_challenge_method": "S256"
+          }
+        }
+      ]
+    },
+    {
+      "name": "sign in done",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/sign-in/status",
+      "body": "{\"state\":\"<state>\"}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "status": "signed-in"
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "keys after signing in",
+      "method": "GET",
+      "path": "/api/voice/cloud/keys",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "openai": true,
+          "xai": true,
+          "openrouter": true,
+          "elevenlabs": true
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "sign in by a used state",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/sign-in/code",
+      "body": "{\"state\":\"<state>\",\"code\":\"  the-code  \"}",
+      "type": "application/json",
+      "answer": {
+        "status": 422,
+        "type": "application/json",
+        "body": {
+          "_tag": "OpenRouterSignInError",
+          "reason": "expired"
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "sign in still done",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/sign-in/status",
+      "body": "{\"state\":\"<state>\"}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "status": "signed-in"
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "sign in without a callback",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/sign-in",
+      "body": "{\"callbackUrl\":null}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "authorizationUrl": "https://openrouter.ai/auth?code_challenge=challenge&code_challenge_method=S256&key_label=T3+Code+%28label%29&state=state",
+          "state": "<state>"
+        },
+        "random": {
+          "state": 43,
+          "challenge": 43
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "sign in refused at the callback",
+      "method": "GET",
+      "path": "/api/voice/cloud/openrouter/callback?state=<state>&code=c",
+      "anonymous": true,
+      "fake": {
+        "/openrouter.ai/api/v1/auth/keys": {
+          "status": 403,
+          "body": {}
+        }
+      },
+      "answer": {
+        "status": 400,
+        "type": "text/html",
+        "body": "<!doctype html>\n<html>\n  <head>\n    <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\" />\n    <meta name=\"color-scheme\" content=\"light dark\" />\n    <title>T3 Code</title>\n    <style>\n      body {\n        font-family: system-ui;\n        display: grid;\n        place-items: center;\n        min-height: 90vh;\n        margin: 0;\n      }\n      main {\n        max-width: 360px;\n        padding: 32px;\n      }\n      h1 {\n        font-size: 24px;\n      }\n      p {\n        line-height: 1.6;\n        opacity: 0.7;\n      }\n    </style>\n  </head>\n  <body>\n    <main>\n      <h1>OpenRouter sign-in didn’t finish</h1>\n      <p>OpenRouter didn’t accept this sign-in. Sign in again.</p>\n    </main>\n  </body>\n</html>\n"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/openrouter.ai/api/v1/auth/keys",
+          "json": {
+            "code": "c",
+            "code_verifier": "<verifier of 86>",
+            "code_challenge_method": "S256"
+          }
+        }
+      ]
+    },
+    {
+      "name": "sign in was refused",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/sign-in/status",
+      "body": "{\"state\":\"<state>\"}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "status": "rejected"
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "sign in when openrouter fails",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/sign-in",
+      "body": "{\"callbackUrl\":\"http://localhost:5173/api/voice/cloud/openrouter/callback\"}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "authorizationUrl": "https://openrouter.ai/auth?callback_url=http%3A%2F%2Flocalhost%3A5173%2Fapi%2Fvoice%2Fcloud%2Fopenrouter%2Fcallback&code_challenge=challenge&code_challenge_method=S256&key_label=T3+Code+%28label%29&state=state",
+          "state": "<state>"
+        },
+        "random": {
+          "state": 43,
+          "challenge": 43
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "sign in not reached",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/sign-in/code",
+      "body": "{\"state\":\"<state>\",\"code\":\"  the-code  \"}",
+      "type": "application/json",
+      "fake": {
+        "/openrouter.ai/api/v1/auth/keys": {
+          "status": 500,
+          "body": {}
+        }
+      },
+      "answer": {
+        "status": 422,
+        "type": "application/json",
+        "body": {
+          "_tag": "OpenRouterSignInError",
+          "reason": "unavailable"
+        }
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/openrouter.ai/api/v1/auth/keys",
+          "json": {
+            "code": "the-code",
+            "code_verifier": "<verifier of 86>",
+            "code_challenge_method": "S256"
+          }
+        }
+      ]
+    },
+    {
+      "name": "sign in was not reached",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/sign-in/status",
+      "body": "{\"state\":\"<state>\"}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "status": "unavailable"
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "sign in to the callback",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/sign-in",
+      "body": "{\"callbackUrl\":\"https://talia.example.test/api/voice/cloud/openrouter/callback\"}",
+      "type": "application/json",
+      "answer": {
+        "status": 200,
+        "type": "application/json",
+        "body": {
+          "authorizationUrl": "https://openrouter.ai/auth?callback_url=https%3A%2F%2Ftalia.example.test%2Fapi%2Fvoice%2Fcloud%2Fopenrouter%2Fcallback&code_challenge=challenge&code_challenge_method=S256&key_label=T3+Code+%28label%29&state=state",
+          "state": "<state>"
+        },
+        "random": {
+          "state": 43,
+          "challenge": 43
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "signed in at the callback",
+      "method": "GET",
+      "path": "/api/voice/cloud/openrouter/callback?state=<state>&code=c",
+      "anonymous": true,
+      "fake": {
+        "/openrouter.ai/api/v1/auth/keys": {
+          "body": {
+            "key": "sk-or-signed-in"
+          }
+        }
+      },
+      "answer": {
+        "status": 200,
+        "type": "text/html",
+        "body": "<!doctype html>\n<html>\n  <head>\n    <meta name=\"viewport\" content=\"width=device-width,initial-scale=1\" />\n    <meta name=\"color-scheme\" content=\"light dark\" />\n    <title>T3 Code</title>\n    <style>\n      body {\n        font-family: system-ui;\n        display: grid;\n        place-items: center;\n        min-height: 90vh;\n        margin: 0;\n      }\n      main {\n        max-width: 360px;\n        padding: 32px;\n      }\n      h1 {\n        font-size: 24px;\n      }\n      p {\n        line-height: 1.6;\n        opacity: 0.7;\n      }\n    </style>\n  </head>\n  <body>\n    <main>\n      <h1>Signed in to OpenRouter</h1>\n      <p>Return to T3 Code. You can close this tab.</p>\n    </main>\n  </body>\n</html>\n"
+      },
+      "sent": [
+        {
+          "method": "POST",
+          "url": "/openrouter.ai/api/v1/auth/keys",
+          "json": {
+            "code": "c",
+            "code_verifier": "<verifier of 86>",
+            "code_challenge_method": "S256"
+          }
+        }
+      ]
+    },
+    {
+      "name": "sign in with a callback elsewhere",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/sign-in",
+      "body": "{\"callbackUrl\":\"http://talia.example.test/api/voice/cloud/openrouter/callback\"}",
+      "type": "application/json",
+      "answer": {
+        "status": 400,
+        "type": "application/json",
+        "body": {
+          "_tag": "EnvironmentRequestInvalidError",
+          "code": "invalid_request",
+          "reason": "invalid_command",
+          "traceId": "<trace>"
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "sign in with a password in the callback",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/sign-in",
+      "body": "{\"callbackUrl\":\"https://a:b@talia.example.test/api/voice/cloud/openrouter/callback\"}",
+      "type": "application/json",
+      "answer": {
+        "status": 400,
+        "type": "application/json",
+        "body": {
+          "_tag": "EnvironmentRequestInvalidError",
+          "code": "invalid_request",
+          "reason": "invalid_command",
+          "traceId": "<trace>"
+        }
+      },
+      "sent": []
+    },
+    {
+      "name": "sign in by an empty code",
+      "method": "POST",
+      "path": "/api/voice/cloud/openrouter/sign-in/code",
+      "body": "{\"state\":\"<state>\",\"code\":\"   \"}",
+      "type": "application/json",
+      "answer": {
+        "status": 400,
+        "type": "",
+        "body": ""
       },
       "sent": []
     }

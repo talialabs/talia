@@ -10,7 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::detail::{limited, nodes, trimmed};
 use crate::github::{Context, GitHubError, GraphQlRequest};
 use crate::list::{Listing, Repository};
-use crate::summary::ReadFailure;
+use crate::summary::{ReadFailure, Reason};
 
 /// The documents this read sends, one a line.
 const DOCUMENTS: &str = include_str!("github/queries/activity.graphql");
@@ -71,30 +71,53 @@ impl Listing {
             return Ok(activity);
         }
         let repository = self.addressed(input).await?;
-        let failed = |error: GitHubError| {
-            let mut wire = ReadFailure::from(error).wire();
+        let number = input["number"].as_u64().unwrap_or_default();
+        let activity = self.read_activity(&repository, number).await;
+        let activity = activity.map_err(|failure| {
+            let mut wire = failure.wire();
             if wire["_tag"] == "PullRequestOperationError" {
                 wire["operation"] = json!("activity");
             }
             wire
-        };
+        })?;
+        self.hold(key, activity.clone());
+        Ok(activity)
+    }
+
+    /// The conversation as the host has it now, for the watch.
+    pub(crate) async fn fresh_activity(&self, input: &Value) -> Result<Value, ReadFailure> {
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            let activity = self.gitlab_activity(glab, &repository, input).await;
+            return activity.map_err(|error| ReadFailure::of_wire(&error));
+        }
+        let repository = self.addressed(input).await;
+        let repository = repository.map_err(|error| ReadFailure::of_wire(&error))?;
+        let number = input["number"].as_u64().unwrap_or_default();
+        self.read_activity(&repository, number).await
+    }
+
+    async fn read_activity(
+        &self,
+        repository: &Repository,
+        number: u64,
+    ) -> Result<Value, ReadFailure> {
         let Some((owner, name)) = repository.name.split_once('/') else {
-            return Err(json!({
-                "_tag": "PullRequestOperationError",
-                "operation": "activity",
-                "detail": "The repository name is not valid.",
-            }));
+            return Err(ReadFailure {
+                reason: Reason::Failed,
+                detail: "The repository name is not valid.".to_owned(),
+                operation: "activity",
+            });
         };
         let target = Target {
-            repository: &repository,
+            repository,
             owner,
             name,
-            number: input["number"].as_u64().unwrap_or_default(),
+            number,
         };
         let (remarks, threads) = join(self.remarks(&target), self.threads(&target)).await;
         let threads = match threads {
             Ok(threads) => threads,
-            Err(error) if limited(&error) => return Err(failed(error)),
+            Err(error) if limited(&error) => return Err(ReadFailure::from(error)),
             // The conversation is still shown without its threads.
             Err(_) => Threads {
                 truncated: true,
@@ -102,9 +125,11 @@ impl Listing {
                 ..Threads::default()
             },
         };
-        let activity = combine(&repository.host, remarks.map_err(failed)?, threads);
-        self.hold(key, activity.clone());
-        Ok(activity)
+        Ok(combine(
+            &repository.host,
+            remarks.map_err(ReadFailure::from)?,
+            threads,
+        ))
     }
 
     /// Upstream's `pullRequests.threadComments`: the next comments of one

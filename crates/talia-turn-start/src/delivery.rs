@@ -487,6 +487,9 @@ impl SessionRuntime for DeliverySession {
     fn shown_session(&self) -> ProviderSession {
         self.session.shown_session()
     }
+    fn mcp_apps(&self) -> Option<&dyn McpApps> {
+        self.session.mcp_apps()
+    }
     fn features(&self) -> SessionFeatures {
         let mut features = self.session.features();
         // Context turns the resume into a prompt, which needs no native resume.

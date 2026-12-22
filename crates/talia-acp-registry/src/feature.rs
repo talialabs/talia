@@ -18,11 +18,12 @@ use talia_provider::{
     SelectionTransition,
 };
 
+use crate::accounts::{Accounts, Record};
 use crate::agents::Shared;
 use crate::flavor::{DRIVER, Registry};
 use crate::rpc;
+use crate::sessions;
 use crate::settings::Instance;
-use crate::spawner::Marked;
 use crate::status::{Cache, Status};
 use crate::text::Writer;
 
@@ -39,6 +40,15 @@ impl Feature for AcpRegistryFeature {
     fn register(&self, app: &mut App) {
         let shared = Shared::new(app.needs::<Env>(), app.needs::<ServerOptions>());
         rpc::register(app, &shared);
+        sessions::register(app, &shared);
+        let caches = Caches::default();
+        let accounts = Accounts {
+            agents: Arc::clone(&shared),
+            env: app.needs::<Env>(),
+            options: app.needs::<ServerOptions>(),
+            caches: Arc::clone(&caches),
+        };
+        app.provides::<Accounts>(Arc::new(accounts));
         let driver = Driver {
             env: app.needs::<Env>(),
             options: app.needs::<ServerOptions>(),
@@ -46,7 +56,7 @@ impl Feature for AcpRegistryFeature {
             continuations: app.wants::<Continuations>(),
             snapshots: app.wants::<dyn ProviderSnapshots>(),
             host: OnceLock::new(),
-            caches: Mutex::default(),
+            caches,
             agents: shared,
         };
         app.slot::<DriverList>().0.push(Arc::new(driver));
@@ -54,7 +64,7 @@ impl Feature for AcpRegistryFeature {
 }
 
 /// What earlier checks found, by instance and by how its agent is started.
-type Caches = HashMap<(String, String), Arc<Mutex<Cache>>>;
+pub(crate) type Caches = Arc<Mutex<HashMap<(String, String), Arc<Mutex<Cache>>>>>;
 
 struct Driver {
     env: Need<Env>,
@@ -63,7 +73,7 @@ struct Driver {
     continuations: Want<Continuations>,
     snapshots: Want<dyn ProviderSnapshots>,
     host: OnceLock<Host>,
-    caches: Mutex<Caches>,
+    caches: Caches,
     agents: Arc<Shared>,
 }
 
@@ -72,7 +82,7 @@ impl Driver {
         self.host.get_or_init(|| Host {
             env: (**self.env.get()).clone(),
             random: Arc::new(SystemRandom),
-            spawner: Arc::new(Marked(Arc::clone(&self.env.get().uuids))),
+            spawner: Arc::new(self.agents.spawner(Arc::clone(&self.env.get().uuids))),
             attachments_dir: self.options.get().state_dir.join("attachments"),
             mcp: self.mcp.get().cloned().unwrap_or_default(),
             continuations: self.continuations.get().cloned().unwrap_or_default(),
@@ -89,15 +99,23 @@ impl Driver {
         let mut caches = self.caches.lock().unwrap_or_else(PoisonError::into_inner);
         let id = instance.to_string();
         caches.retain(|(other, how), _| *other != id || *how == started);
-        Arc::clone(caches.entry((id, started)).or_default())
+        let record = self.record(&id, own);
+        Arc::clone(caches.entry((id, started)).or_insert_with(|| {
+            let signed_in = record.confirmed();
+            Arc::new(Mutex::new(Cache::of(record.agent_key, signed_in)))
+        }))
     }
 
-    fn read(config: &Value) -> Result<Arc<Instance>, Cause> {
-        let home = std::env::home_dir().unwrap_or_default();
-        let instance =
-            Instance::read(config, &process_env(), &home).map_err(talia_kernel::cause)?;
-        Ok(Arc::new(instance))
+    fn record(&self, id: &str, own: &Instance) -> Record {
+        Record::new(&self.options.get().base_dir, id, own)
     }
+}
+
+/// An instance's entry in the settings, over the server's own environment.
+pub(crate) fn read(config: &Value) -> Result<Arc<Instance>, Cause> {
+    let home = std::env::home_dir().unwrap_or_default();
+    let instance = Instance::read(config, &process_env(), &home).map_err(talia_kernel::cause)?;
+    Ok(Arc::new(instance))
 }
 
 impl DriverFactory for Driver {
@@ -110,7 +128,7 @@ impl DriverFactory for Driver {
         instance: &ProviderInstanceId,
         config: &Value,
     ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
-        let own = Self::read(config)?;
+        let own = read(config)?;
         let flavor = Registry {
             agents: Arc::clone(&self.agents),
             id: instance.clone(),
@@ -128,10 +146,12 @@ impl DriverFactory for Driver {
         instance: &ProviderInstanceId,
         config: &Value,
     ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
-        let own = Self::read(config)?;
+        let own = read(config)?;
         let cache = self.cache(instance, &own);
+        let record = self.record(instance.as_str(), &own);
         let host = self.host();
         Ok(Some(Arc::new(Status {
+            record,
             agents: Arc::clone(&self.agents),
             id: instance.to_string(),
             instance: own,

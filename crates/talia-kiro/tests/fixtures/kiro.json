@@ -1,0 +1,2935 @@
+{
+ "status": [
+  {
+   "name": "signed in",
+   "script": "#!/bin/sh\ncase \"$1\" in\n  --version) printf '%s\\n' 'kiro-cli 2.31.0'; exit 0 ;;\n  whoami) printf '%s\\n' '{\"accountType\":\"BuilderId\",\"email\":\"a@example.com\"}'; exit 0 ;;\n  chat) printf '%s\\n' '{\"default_model\":\"claude-sonnet-5.5\",\"models\":[{\"model_id\":\"auto\"},{\"model_id\":\"claude-sonnet-5.5\",\"model_name\":\"Claude Sonnet 5.5\"},{\"model_id\":\"claude-opus-4.6\",\"model_name\":\"Claude Opus 4.6\"},{\"model_id\":\"gpt-5.6-sol\"},{\"model_id\":\"other-model\",\"model_name\":\"Other\"}]}'; exit 0 ;;\n  acp)\n    while IFS= read -r line; do\n      id=$(printf '%s' \"$line\" | sed -n -E 's/.*\"id\":(\"[^\"]*\"|[0-9]+).*/\\1/p')\n      case \"$line\" in\n        *'\"initialize\"'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}\\n' \"$id\" ;;\n        *'_kiro/config/template'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":%s}\\n' \"$id\" '{\"configOptions\":[{\"id\":\"mode\",\"type\":\"select\",\"currentValue\":\"kiro_default\",\"options\":[{\"value\":\"kiro_default\",\"name\":\"Default\"},{\"value\":\"planner\",\"name\":\" \",\"description\":\"Plans first. \"},{\"value\":\" \",\"name\":\"Blank\"}]},{\"id\":\"autopilot\",\"type\":\"boolean\"}]}' ;;\n      esac\n    done ;;\nesac\n",
+   "config": {
+    "enabled": true
+   },
+   "env": {},
+   "snapshot": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": true,
+    "version": "2.31.0",
+    "status": "ready",
+    "auth": {
+     "status": "authenticated",
+     "label": "Kiro account",
+     "email": "a@example.com"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "models": [
+     {
+      "slug": "auto",
+      "name": "auto",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "default",
+      "name": "Claude Sonnet 5.5",
+      "aliases": [
+       "claude-sonnet-5.5"
+      ],
+      "isCustom": false,
+      "isDefault": true,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "claude-opus-4.6",
+      "name": "Claude Opus 4.6",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "label": "Reasoning",
+         "type": "select",
+         "options": [
+          {
+           "id": "low",
+           "label": "Low"
+          },
+          {
+           "id": "medium",
+           "label": "Medium"
+          },
+          {
+           "id": "high",
+           "label": "High",
+           "isDefault": true
+          },
+          {
+           "id": "max",
+           "label": "Max"
+          }
+         ],
+         "currentValue": "high"
+        },
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "gpt-5.6-sol",
+      "name": "gpt-5.6-sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "label": "Reasoning",
+         "type": "select",
+         "options": [
+          {
+           "id": "none",
+           "label": "None"
+          },
+          {
+           "id": "low",
+           "label": "Low"
+          },
+          {
+           "id": "medium",
+           "label": "Medium"
+          },
+          {
+           "id": "high",
+           "label": "High",
+           "isDefault": true
+          },
+          {
+           "id": "xhigh",
+           "label": "Extra High"
+          },
+          {
+           "id": "max",
+           "label": "Max"
+          }
+         ],
+         "currentValue": "high"
+        },
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "other-model",
+      "name": "Other",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": "2.31.0",
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   },
+   "initial": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": false,
+    "version": null,
+    "status": "warning",
+    "auth": {
+     "status": "unknown"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "message": "Checking Kiro CLI availability...",
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": null,
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   }
+  },
+  {
+   "name": "not installed",
+   "script": null,
+   "config": {
+    "enabled": true
+   },
+   "env": {},
+   "snapshot": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": false,
+    "version": null,
+    "status": "error",
+    "auth": {
+     "status": "unknown"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "message": "Kiro CLI (`kiro-cli`) is not installed or not on PATH.",
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": null,
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   },
+   "initial": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": false,
+    "version": null,
+    "status": "warning",
+    "auth": {
+     "status": "unknown"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "message": "Checking Kiro CLI availability...",
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": null,
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   }
+  },
+  {
+   "name": "version fails",
+   "script": "#!/bin/sh\ncase \"$1\" in\n  --version) printf '%s\\n' 'broken'; exit 3 ;;\n  whoami) printf '%s\\n' '{\"accountType\":\"BuilderId\",\"email\":\"a@example.com\"}'; exit 0 ;;\n  chat) printf '%s\\n' '{\"default_model\":\"claude-sonnet-5.5\",\"models\":[{\"model_id\":\"auto\"},{\"model_id\":\"claude-sonnet-5.5\",\"model_name\":\"Claude Sonnet 5.5\"},{\"model_id\":\"claude-opus-4.6\",\"model_name\":\"Claude Opus 4.6\"},{\"model_id\":\"gpt-5.6-sol\"},{\"model_id\":\"other-model\",\"model_name\":\"Other\"}]}'; exit 0 ;;\n  acp)\n    while IFS= read -r line; do\n      id=$(printf '%s' \"$line\" | sed -n -E 's/.*\"id\":(\"[^\"]*\"|[0-9]+).*/\\1/p')\n      case \"$line\" in\n        *'\"initialize\"'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}\\n' \"$id\" ;;\n        *'_kiro/config/template'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":%s}\\n' \"$id\" '{\"configOptions\":[{\"id\":\"mode\",\"type\":\"select\",\"currentValue\":\"kiro_default\",\"options\":[{\"value\":\"kiro_default\",\"name\":\"Default\"},{\"value\":\"planner\",\"name\":\" \",\"description\":\"Plans first. \"},{\"value\":\" \",\"name\":\"Blank\"}]},{\"id\":\"autopilot\",\"type\":\"boolean\"}]}' ;;\n      esac\n    done ;;\nesac\n",
+   "config": {
+    "enabled": true
+   },
+   "env": {},
+   "snapshot": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": true,
+    "version": null,
+    "status": "error",
+    "auth": {
+     "status": "unknown"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "message": "Kiro CLI is installed but failed to run.",
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": null,
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   },
+   "initial": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": false,
+    "version": null,
+    "status": "warning",
+    "auth": {
+     "status": "unknown"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "message": "Checking Kiro CLI availability...",
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": null,
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   }
+  },
+  {
+   "name": "signed out",
+   "script": "#!/bin/sh\ncase \"$1\" in\n  --version) printf '%s\\n' 'kiro-cli 2.31.0'; exit 0 ;;\n  whoami) printf '%s\\n' '{\"account\":null}'; exit 1 ;;\n  chat) printf '%s\\n' '{\"default_model\":\"claude-sonnet-5.5\",\"models\":[{\"model_id\":\"auto\"},{\"model_id\":\"claude-sonnet-5.5\",\"model_name\":\"Claude Sonnet 5.5\"},{\"model_id\":\"claude-opus-4.6\",\"model_name\":\"Claude Opus 4.6\"},{\"model_id\":\"gpt-5.6-sol\"},{\"model_id\":\"other-model\",\"model_name\":\"Other\"}]}'; exit 0 ;;\n  acp)\n    while IFS= read -r line; do\n      id=$(printf '%s' \"$line\" | sed -n -E 's/.*\"id\":(\"[^\"]*\"|[0-9]+).*/\\1/p')\n      case \"$line\" in\n        *'\"initialize\"'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}\\n' \"$id\" ;;\n        *'_kiro/config/template'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":%s}\\n' \"$id\" '{\"configOptions\":[{\"id\":\"mode\",\"type\":\"select\",\"currentValue\":\"kiro_default\",\"options\":[{\"value\":\"kiro_default\",\"name\":\"Default\"},{\"value\":\"planner\",\"name\":\" \",\"description\":\"Plans first. \"},{\"value\":\" \",\"name\":\"Blank\"}]},{\"id\":\"autopilot\",\"type\":\"boolean\"}]}' ;;\n      esac\n    done ;;\nesac\n",
+   "config": {
+    "enabled": true
+   },
+   "env": {},
+   "snapshot": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": true,
+    "version": "2.31.0",
+    "status": "error",
+    "auth": {
+     "status": "unauthenticated"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "message": "Kiro CLI is installed but not signed in. Run `kiro-cli login`.",
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": "2.31.0",
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   },
+   "initial": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": false,
+    "version": null,
+    "status": "warning",
+    "auth": {
+     "status": "unknown"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "message": "Checking Kiro CLI availability...",
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": null,
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   }
+  },
+  {
+   "name": "whoami fails otherwise",
+   "script": "#!/bin/sh\ncase \"$1\" in\n  --version) printf '%s\\n' 'kiro-cli 2.31.0'; exit 0 ;;\n  whoami) printf '%s\\n' 'boom'; exit 2 ;;\n  chat) printf '%s\\n' '{\"default_model\":\"claude-sonnet-5.5\",\"models\":[{\"model_id\":\"auto\"},{\"model_id\":\"claude-sonnet-5.5\",\"model_name\":\"Claude Sonnet 5.5\"},{\"model_id\":\"claude-opus-4.6\",\"model_name\":\"Claude Opus 4.6\"},{\"model_id\":\"gpt-5.6-sol\"},{\"model_id\":\"other-model\",\"model_name\":\"Other\"}]}'; exit 0 ;;\n  acp)\n    while IFS= read -r line; do\n      id=$(printf '%s' \"$line\" | sed -n -E 's/.*\"id\":(\"[^\"]*\"|[0-9]+).*/\\1/p')\n      case \"$line\" in\n        *'\"initialize\"'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}\\n' \"$id\" ;;\n        *'_kiro/config/template'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":%s}\\n' \"$id\" '{\"configOptions\":[{\"id\":\"mode\",\"type\":\"select\",\"currentValue\":\"kiro_default\",\"options\":[{\"value\":\"kiro_default\",\"name\":\"Default\"},{\"value\":\"planner\",\"name\":\" \",\"description\":\"Plans first. \"},{\"value\":\" \",\"name\":\"Blank\"}]},{\"id\":\"autopilot\",\"type\":\"boolean\"}]}' ;;\n      esac\n    done ;;\nesac\n",
+   "config": {
+    "enabled": true
+   },
+   "env": {},
+   "snapshot": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": true,
+    "version": "2.31.0",
+    "status": "warning",
+    "auth": {
+     "status": "unknown"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "message": "Could not confirm the Kiro sign-in. Run `kiro-cli whoami` to check.",
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": "2.31.0",
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   },
+   "initial": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": false,
+    "version": null,
+    "status": "warning",
+    "auth": {
+     "status": "unknown"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "message": "Checking Kiro CLI availability...",
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": null,
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   }
+  },
+  {
+   "name": "api key account",
+   "script": "#!/bin/sh\ncase \"$1\" in\n  --version) printf '%s\\n' 'kiro-cli 2.31.0'; exit 0 ;;\n  whoami) printf '%s\\n' '{\"accountType\":\"ApiKey\"}'; exit 0 ;;\n  chat) printf '%s\\n' '{\"default_model\":\"claude-sonnet-5.5\",\"models\":[{\"model_id\":\"auto\"},{\"model_id\":\"claude-sonnet-5.5\",\"model_name\":\"Claude Sonnet 5.5\"},{\"model_id\":\"claude-opus-4.6\",\"model_name\":\"Claude Opus 4.6\"},{\"model_id\":\"gpt-5.6-sol\"},{\"model_id\":\"other-model\",\"model_name\":\"Other\"}]}'; exit 0 ;;\n  acp)\n    while IFS= read -r line; do\n      id=$(printf '%s' \"$line\" | sed -n -E 's/.*\"id\":(\"[^\"]*\"|[0-9]+).*/\\1/p')\n      case \"$line\" in\n        *'\"initialize\"'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}\\n' \"$id\" ;;\n        *'_kiro/config/template'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":%s}\\n' \"$id\" '{\"configOptions\":[{\"id\":\"mode\",\"type\":\"select\",\"currentValue\":\"kiro_default\",\"options\":[{\"value\":\"kiro_default\",\"name\":\"Default\"},{\"value\":\"planner\",\"name\":\" \",\"description\":\"Plans first. \"},{\"value\":\" \",\"name\":\"Blank\"}]},{\"id\":\"autopilot\",\"type\":\"boolean\"}]}' ;;\n      esac\n    done ;;\nesac\n",
+   "config": {
+    "enabled": true
+   },
+   "env": {},
+   "snapshot": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": true,
+    "version": "2.31.0",
+    "status": "ready",
+    "auth": {
+     "status": "authenticated",
+     "type": "api_key",
+     "label": "Kiro API key"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "models": [
+     {
+      "slug": "auto",
+      "name": "auto",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "default",
+      "name": "Claude Sonnet 5.5",
+      "aliases": [
+       "claude-sonnet-5.5"
+      ],
+      "isCustom": false,
+      "isDefault": true,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "claude-opus-4.6",
+      "name": "Claude Opus 4.6",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "label": "Reasoning",
+         "type": "select",
+         "options": [
+          {
+           "id": "low",
+           "label": "Low"
+          },
+          {
+           "id": "medium",
+           "label": "Medium"
+          },
+          {
+           "id": "high",
+           "label": "High",
+           "isDefault": true
+          },
+          {
+           "id": "max",
+           "label": "Max"
+          }
+         ],
+         "currentValue": "high"
+        },
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "gpt-5.6-sol",
+      "name": "gpt-5.6-sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "label": "Reasoning",
+         "type": "select",
+         "options": [
+          {
+           "id": "none",
+           "label": "None"
+          },
+          {
+           "id": "low",
+           "label": "Low"
+          },
+          {
+           "id": "medium",
+           "label": "Medium"
+          },
+          {
+           "id": "high",
+           "label": "High",
+           "isDefault": true
+          },
+          {
+           "id": "xhigh",
+           "label": "Extra High"
+          },
+          {
+           "id": "max",
+           "label": "Max"
+          }
+         ],
+         "currentValue": "high"
+        },
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "other-model",
+      "name": "Other",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": "2.31.0",
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   },
+   "initial": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": false,
+    "version": null,
+    "status": "warning",
+    "auth": {
+     "status": "unknown"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "message": "Checking Kiro CLI availability...",
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": null,
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   }
+  },
+  {
+   "name": "api key in the environment",
+   "script": "#!/bin/sh\ncase \"$1\" in\n  --version) printf '%s\\n' 'kiro-cli 2.31.0'; exit 0 ;;\n  whoami) printf '%s\\n' '{\"accountType\":\"BuilderId\",\"email\":\"a@example.com\"}'; exit 0 ;;\n  chat) printf '%s\\n' '{\"default_model\":\"claude-sonnet-5.5\",\"models\":[{\"model_id\":\"auto\"},{\"model_id\":\"claude-sonnet-5.5\",\"model_name\":\"Claude Sonnet 5.5\"},{\"model_id\":\"claude-opus-4.6\",\"model_name\":\"Claude Opus 4.6\"},{\"model_id\":\"gpt-5.6-sol\"},{\"model_id\":\"other-model\",\"model_name\":\"Other\"}]}'; exit 0 ;;\n  acp)\n    while IFS= read -r line; do\n      id=$(printf '%s' \"$line\" | sed -n -E 's/.*\"id\":(\"[^\"]*\"|[0-9]+).*/\\1/p')\n      case \"$line\" in\n        *'\"initialize\"'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}\\n' \"$id\" ;;\n        *'_kiro/config/template'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":%s}\\n' \"$id\" '{\"configOptions\":[{\"id\":\"mode\",\"type\":\"select\",\"currentValue\":\"kiro_default\",\"options\":[{\"value\":\"kiro_default\",\"name\":\"Default\"},{\"value\":\"planner\",\"name\":\" \",\"description\":\"Plans first. \"},{\"value\":\" \",\"name\":\"Blank\"}]},{\"id\":\"autopilot\",\"type\":\"boolean\"}]}' ;;\n      esac\n    done ;;\nesac\n",
+   "config": {
+    "enabled": true
+   },
+   "env": {
+    "KIRO_API_KEY": "key"
+   },
+   "snapshot": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": true,
+    "version": "2.31.0",
+    "status": "ready",
+    "auth": {
+     "status": "authenticated",
+     "type": "api_key",
+     "label": "Kiro API key"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "models": [
+     {
+      "slug": "auto",
+      "name": "auto",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "default",
+      "name": "Claude Sonnet 5.5",
+      "aliases": [
+       "claude-sonnet-5.5"
+      ],
+      "isCustom": false,
+      "isDefault": true,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "claude-opus-4.6",
+      "name": "Claude Opus 4.6",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "label": "Reasoning",
+         "type": "select",
+         "options": [
+          {
+           "id": "low",
+           "label": "Low"
+          },
+          {
+           "id": "medium",
+           "label": "Medium"
+          },
+          {
+           "id": "high",
+           "label": "High",
+           "isDefault": true
+          },
+          {
+           "id": "max",
+           "label": "Max"
+          }
+         ],
+         "currentValue": "high"
+        },
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "gpt-5.6-sol",
+      "name": "gpt-5.6-sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "label": "Reasoning",
+         "type": "select",
+         "options": [
+          {
+           "id": "none",
+           "label": "None"
+          },
+          {
+           "id": "low",
+           "label": "Low"
+          },
+          {
+           "id": "medium",
+           "label": "Medium"
+          },
+          {
+           "id": "high",
+           "label": "High",
+           "isDefault": true
+          },
+          {
+           "id": "xhigh",
+           "label": "Extra High"
+          },
+          {
+           "id": "max",
+           "label": "Max"
+          }
+         ],
+         "currentValue": "high"
+        },
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "other-model",
+      "name": "Other",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": "2.31.0",
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   },
+   "initial": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": false,
+    "version": null,
+    "status": "warning",
+    "auth": {
+     "status": "unknown"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "message": "Checking Kiro CLI availability...",
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": null,
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   }
+  },
+  {
+   "name": "identity center",
+   "script": "#!/bin/sh\ncase \"$1\" in\n  --version) printf '%s\\n' 'kiro-cli 2.31.0'; exit 0 ;;\n  whoami) printf '%s\\n' '{\"accountType\":\"IamIdentityCenter\",\"email\":\"\"}\nProfile:\n  a'; exit 0 ;;\n  chat) printf '%s\\n' '{\"default_model\":\"claude-sonnet-5.5\",\"models\":[{\"model_id\":\"auto\"},{\"model_id\":\"claude-sonnet-5.5\",\"model_name\":\"Claude Sonnet 5.5\"},{\"model_id\":\"claude-opus-4.6\",\"model_name\":\"Claude Opus 4.6\"},{\"model_id\":\"gpt-5.6-sol\"},{\"model_id\":\"other-model\",\"model_name\":\"Other\"}]}'; exit 0 ;;\n  acp)\n    while IFS= read -r line; do\n      id=$(printf '%s' \"$line\" | sed -n -E 's/.*\"id\":(\"[^\"]*\"|[0-9]+).*/\\1/p')\n      case \"$line\" in\n        *'\"initialize\"'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}\\n' \"$id\" ;;\n        *'_kiro/config/template'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":%s}\\n' \"$id\" '{\"configOptions\":[{\"id\":\"mode\",\"type\":\"select\",\"currentValue\":\"kiro_default\",\"options\":[{\"value\":\"kiro_default\",\"name\":\"Default\"},{\"value\":\"planner\",\"name\":\" \",\"description\":\"Plans first. \"},{\"value\":\" \",\"name\":\"Blank\"}]},{\"id\":\"autopilot\",\"type\":\"boolean\"}]}' ;;\n      esac\n    done ;;\nesac\n",
+   "config": {
+    "enabled": true
+   },
+   "env": {},
+   "snapshot": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": true,
+    "version": "2.31.0",
+    "status": "ready",
+    "auth": {
+     "status": "authenticated",
+     "label": "Kiro account"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "models": [
+     {
+      "slug": "auto",
+      "name": "auto",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "default",
+      "name": "Claude Sonnet 5.5",
+      "aliases": [
+       "claude-sonnet-5.5"
+      ],
+      "isCustom": false,
+      "isDefault": true,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "claude-opus-4.6",
+      "name": "Claude Opus 4.6",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "label": "Reasoning",
+         "type": "select",
+         "options": [
+          {
+           "id": "low",
+           "label": "Low"
+          },
+          {
+           "id": "medium",
+           "label": "Medium"
+          },
+          {
+           "id": "high",
+           "label": "High",
+           "isDefault": true
+          },
+          {
+           "id": "max",
+           "label": "Max"
+          }
+         ],
+         "currentValue": "high"
+        },
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "gpt-5.6-sol",
+      "name": "gpt-5.6-sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "label": "Reasoning",
+         "type": "select",
+         "options": [
+          {
+           "id": "none",
+           "label": "None"
+          },
+          {
+           "id": "low",
+           "label": "Low"
+          },
+          {
+           "id": "medium",
+           "label": "Medium"
+          },
+          {
+           "id": "high",
+           "label": "High",
+           "isDefault": true
+          },
+          {
+           "id": "xhigh",
+           "label": "Extra High"
+          },
+          {
+           "id": "max",
+           "label": "Max"
+          }
+         ],
+         "currentValue": "high"
+        },
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "other-model",
+      "name": "Other",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": "2.31.0",
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   },
+   "initial": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": false,
+    "version": null,
+    "status": "warning",
+    "auth": {
+     "status": "unknown"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "message": "Checking Kiro CLI availability...",
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": null,
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   }
+  },
+  {
+   "name": "unreadable list and one agent",
+   "script": "#!/bin/sh\ncase \"$1\" in\n  --version) printf '%s\\n' 'kiro-cli 2.31.0'; exit 0 ;;\n  whoami) printf '%s\\n' '{\"accountType\":\"BuilderId\",\"email\":\"a@example.com\"}'; exit 0 ;;\n  chat) printf '%s\\n' 'nope'; exit 0 ;;\n  acp)\n    while IFS= read -r line; do\n      id=$(printf '%s' \"$line\" | sed -n -E 's/.*\"id\":(\"[^\"]*\"|[0-9]+).*/\\1/p')\n      case \"$line\" in\n        *'\"initialize\"'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}\\n' \"$id\" ;;\n        *'_kiro/config/template'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":%s}\\n' \"$id\" '{\"configOptions\":[]}' ;;\n      esac\n    done ;;\nesac\n",
+   "config": {
+    "enabled": true
+   },
+   "env": {},
+   "snapshot": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": true,
+    "version": "2.31.0",
+    "status": "ready",
+    "auth": {
+     "status": "authenticated",
+     "label": "Kiro account",
+     "email": "a@example.com"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": "2.31.0",
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   },
+   "initial": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": false,
+    "version": null,
+    "status": "warning",
+    "auth": {
+     "status": "unknown"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "message": "Checking Kiro CLI availability...",
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": null,
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   }
+  },
+  {
+   "name": "a default that is not listed",
+   "script": "#!/bin/sh\ncase \"$1\" in\n  --version) printf '%s\\n' 'kiro-cli 2.31.0'; exit 0 ;;\n  whoami) printf '%s\\n' '{\"accountType\":\"BuilderId\",\"email\":\"a@example.com\"}'; exit 0 ;;\n  chat) printf '%s\\n' '{\"models\":[{\"model_id\":\"one\"}]}'; exit 0 ;;\n  acp)\n    while IFS= read -r line; do\n      id=$(printf '%s' \"$line\" | sed -n -E 's/.*\"id\":(\"[^\"]*\"|[0-9]+).*/\\1/p')\n      case \"$line\" in\n        *'\"initialize\"'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}\\n' \"$id\" ;;\n        *'_kiro/config/template'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":%s}\\n' \"$id\" '{\"configOptions\":[{\"id\":\"mode\",\"type\":\"select\",\"currentValue\":\"kiro_default\",\"options\":[{\"value\":\"kiro_default\",\"name\":\"Default\"},{\"value\":\"planner\",\"name\":\" \",\"description\":\"Plans first. \"},{\"value\":\" \",\"name\":\"Blank\"}]},{\"id\":\"autopilot\",\"type\":\"boolean\"}]}' ;;\n      esac\n    done ;;\nesac\n",
+   "config": {
+    "enabled": true
+   },
+   "env": {},
+   "snapshot": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": true,
+    "version": "2.31.0",
+    "status": "ready",
+    "auth": {
+     "status": "authenticated",
+     "label": "Kiro account",
+     "email": "a@example.com"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "aliases": [
+       "auto"
+      ],
+      "isCustom": false,
+      "isDefault": true,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "one",
+      "name": "one",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": "2.31.0",
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   },
+   "initial": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": false,
+    "version": null,
+    "status": "warning",
+    "auth": {
+     "status": "unknown"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "message": "Checking Kiro CLI availability...",
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": null,
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   }
+  },
+  {
+   "name": "custom models",
+   "script": "#!/bin/sh\ncase \"$1\" in\n  --version) printf '%s\\n' 'kiro-cli 2.31.0'; exit 0 ;;\n  whoami) printf '%s\\n' '{\"accountType\":\"BuilderId\",\"email\":\"a@example.com\"}'; exit 0 ;;\n  chat) printf '%s\\n' '{\"default_model\":\"claude-sonnet-5.5\",\"models\":[{\"model_id\":\"auto\"},{\"model_id\":\"claude-sonnet-5.5\",\"model_name\":\"Claude Sonnet 5.5\"},{\"model_id\":\"claude-opus-4.6\",\"model_name\":\"Claude Opus 4.6\"},{\"model_id\":\"gpt-5.6-sol\"},{\"model_id\":\"other-model\",\"model_name\":\"Other\"}]}'; exit 0 ;;\n  acp)\n    while IFS= read -r line; do\n      id=$(printf '%s' \"$line\" | sed -n -E 's/.*\"id\":(\"[^\"]*\"|[0-9]+).*/\\1/p')\n      case \"$line\" in\n        *'\"initialize\"'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}\\n' \"$id\" ;;\n        *'_kiro/config/template'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":%s}\\n' \"$id\" '{\"configOptions\":[{\"id\":\"mode\",\"type\":\"select\",\"currentValue\":\"kiro_default\",\"options\":[{\"value\":\"kiro_default\",\"name\":\"Default\"},{\"value\":\"planner\",\"name\":\" \",\"description\":\"Plans first. \"},{\"value\":\" \",\"name\":\"Blank\"}]},{\"id\":\"autopilot\",\"type\":\"boolean\"}]}' ;;\n      esac\n    done ;;\nesac\n",
+   "config": {
+    "enabled": true,
+    "customModels": [
+     "mine",
+     "claude-sonnet-5.5",
+     " spaced "
+    ]
+   },
+   "env": {},
+   "snapshot": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": true,
+    "version": "2.31.0",
+    "status": "ready",
+    "auth": {
+     "status": "authenticated",
+     "label": "Kiro account",
+     "email": "a@example.com"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "models": [
+     {
+      "slug": "auto",
+      "name": "auto",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "default",
+      "name": "Claude Sonnet 5.5",
+      "aliases": [
+       "claude-sonnet-5.5"
+      ],
+      "isCustom": false,
+      "isDefault": true,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "claude-opus-4.6",
+      "name": "Claude Opus 4.6",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "label": "Reasoning",
+         "type": "select",
+         "options": [
+          {
+           "id": "low",
+           "label": "Low"
+          },
+          {
+           "id": "medium",
+           "label": "Medium"
+          },
+          {
+           "id": "high",
+           "label": "High",
+           "isDefault": true
+          },
+          {
+           "id": "max",
+           "label": "Max"
+          }
+         ],
+         "currentValue": "high"
+        },
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "gpt-5.6-sol",
+      "name": "gpt-5.6-sol",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "reasoningEffort",
+         "label": "Reasoning",
+         "type": "select",
+         "options": [
+          {
+           "id": "none",
+           "label": "None"
+          },
+          {
+           "id": "low",
+           "label": "Low"
+          },
+          {
+           "id": "medium",
+           "label": "Medium"
+          },
+          {
+           "id": "high",
+           "label": "High",
+           "isDefault": true
+          },
+          {
+           "id": "xhigh",
+           "label": "Extra High"
+          },
+          {
+           "id": "max",
+           "label": "Max"
+          }
+         ],
+         "currentValue": "high"
+        },
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "other-model",
+      "name": "Other",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "mine",
+      "name": "mine",
+      "isCustom": true,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "claude-sonnet-5.5",
+      "name": "claude-sonnet-5.5",
+      "isCustom": true,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     },
+     {
+      "slug": "spaced",
+      "name": "spaced",
+      "isCustom": true,
+      "capabilities": {
+       "optionDescriptors": [
+        {
+         "id": "mode",
+         "label": "Agent",
+         "type": "select",
+         "options": [
+          {
+           "id": "kiro_default",
+           "label": "Default",
+           "isDefault": true
+          },
+          {
+           "id": "planner",
+           "label": "planner",
+           "description": "Plans first."
+          }
+         ],
+         "currentValue": "kiro_default"
+        }
+       ]
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": "2.31.0",
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   },
+   "initial": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": true,
+    "installed": false,
+    "version": null,
+    "status": "warning",
+    "auth": {
+     "status": "unknown"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "message": "Checking Kiro CLI availability...",
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     },
+     {
+      "slug": "mine",
+      "name": "mine",
+      "isCustom": true,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     },
+     {
+      "slug": "claude-sonnet-5.5",
+      "name": "claude-sonnet-5.5",
+      "isCustom": true,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     },
+     {
+      "slug": "spaced",
+      "name": "spaced",
+      "isCustom": true,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": null,
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   }
+  },
+  {
+   "name": "disabled",
+   "script": "#!/bin/sh\ncase \"$1\" in\n  --version) printf '%s\\n' 'kiro-cli 2.31.0'; exit 0 ;;\n  whoami) printf '%s\\n' '{\"accountType\":\"BuilderId\",\"email\":\"a@example.com\"}'; exit 0 ;;\n  chat) printf '%s\\n' '{\"default_model\":\"claude-sonnet-5.5\",\"models\":[{\"model_id\":\"auto\"},{\"model_id\":\"claude-sonnet-5.5\",\"model_name\":\"Claude Sonnet 5.5\"},{\"model_id\":\"claude-opus-4.6\",\"model_name\":\"Claude Opus 4.6\"},{\"model_id\":\"gpt-5.6-sol\"},{\"model_id\":\"other-model\",\"model_name\":\"Other\"}]}'; exit 0 ;;\n  acp)\n    while IFS= read -r line; do\n      id=$(printf '%s' \"$line\" | sed -n -E 's/.*\"id\":(\"[^\"]*\"|[0-9]+).*/\\1/p')\n      case \"$line\" in\n        *'\"initialize\"'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":{\"protocolVersion\":1,\"agentCapabilities\":{}}}\\n' \"$id\" ;;\n        *'_kiro/config/template'*) printf '{\"jsonrpc\":\"2.0\",\"id\":%s,\"result\":%s}\\n' \"$id\" '{\"configOptions\":[{\"id\":\"mode\",\"type\":\"select\",\"currentValue\":\"kiro_default\",\"options\":[{\"value\":\"kiro_default\",\"name\":\"Default\"},{\"value\":\"planner\",\"name\":\" \",\"description\":\"Plans first. \"},{\"value\":\" \",\"name\":\"Blank\"}]},{\"id\":\"autopilot\",\"type\":\"boolean\"}]}' ;;\n      esac\n    done ;;\nesac\n",
+   "config": {
+    "enabled": false
+   },
+   "env": {},
+   "snapshot": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": false,
+    "installed": false,
+    "version": null,
+    "status": "disabled",
+    "auth": {
+     "status": "unknown"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "message": "Kiro is disabled in T3 Code settings.",
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": null,
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   },
+   "initial": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+     "approval-required",
+     "full-access"
+    ],
+    "enabled": false,
+    "installed": false,
+    "version": null,
+    "status": "disabled",
+    "auth": {
+     "status": "unknown"
+    },
+    "setup": {
+     "canAuthenticate": false,
+     "canInstall": false
+    },
+    "message": "Kiro is disabled in T3 Code settings.",
+    "models": [
+     {
+      "slug": "default",
+      "name": "Kiro default",
+      "isCustom": false,
+      "capabilities": {
+       "optionDescriptors": []
+      }
+     }
+    ],
+    "slashCommands": [
+     {
+      "name": "compact",
+      "description": "Summarize the conversation and reduce context usage"
+     }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+     "status": "unknown",
+     "currentVersion": null,
+     "latestVersion": null,
+     "updateCommand": null,
+     "canUpdate": false,
+     "canInstallVersion": false,
+     "message": null
+    }
+   }
+  }
+ ],
+ "policies": [
+  {
+   "runtimeMode": "full-access"
+  },
+  {
+   "runtimeMode": "full-access",
+   "approvalPolicy": "on-request"
+  },
+  {
+   "runtimeMode": "approval-required"
+  },
+  {
+   "runtimeMode": "auto-accept-edits"
+  }
+ ],
+ "permissions": [
+  {
+   "request": {
+    "sessionId": "s",
+    "toolCall": {
+     "toolCallId": "c"
+    },
+    "options": [
+     {
+      "optionId": "a",
+      "kind": "allow_once",
+      "name": "a"
+     },
+     {
+      "optionId": "b",
+      "kind": "allow_always",
+      "name": "b"
+     },
+     {
+      "optionId": "c",
+      "kind": "reject_once",
+      "name": "c"
+     }
+    ]
+   },
+   "options": [
+    {
+     "decision": "accept",
+     "label": "Allow once"
+    },
+    {
+     "decision": "decline",
+     "label": "Deny"
+    },
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    }
+   ],
+   "presentation": null,
+   "dispositions": [
+    "allow",
+    "ask",
+    "ask",
+    "ask"
+   ]
+  },
+  {
+   "request": {
+    "sessionId": "s",
+    "toolCall": {
+     "toolCallId": "c"
+    },
+    "options": [
+     {
+      "optionId": "b",
+      "kind": "allow_always",
+      "name": "b"
+     },
+     {
+      "optionId": "c",
+      "kind": "reject_once",
+      "name": "c"
+     }
+    ]
+   },
+   "options": [
+    {
+     "decision": "acceptForSession",
+     "label": "Always allow"
+    },
+    {
+     "decision": "decline",
+     "label": "Deny"
+    },
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    }
+   ],
+   "presentation": null,
+   "dispositions": [
+    "ask",
+    "ask",
+    "ask",
+    "ask"
+   ]
+  },
+  {
+   "request": {
+    "sessionId": "s",
+    "toolCall": {
+     "toolCallId": "c"
+    },
+    "options": [
+     {
+      "optionId": " ",
+      "kind": "allow_once",
+      "name": " "
+     }
+    ]
+   },
+   "options": [
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    }
+   ],
+   "presentation": null,
+   "dispositions": [
+    "ask",
+    "ask",
+    "ask",
+    "ask"
+   ]
+  },
+  {
+   "request": {
+    "sessionId": "s",
+    "toolCall": {
+     "toolCallId": "c"
+    },
+    "options": [
+     {
+      "optionId": "a",
+      "kind": "allow_once",
+      "name": "a"
+     }
+    ],
+    "_meta": {
+     "kiro": {
+      "type": "turn_approval",
+      "files": [
+       "file:///w/a.txt",
+       {
+        "path": "/w/a.txt"
+       },
+       {
+        "path": "/w/b.txt"
+       },
+       " ",
+       3
+      ]
+     }
+    }
+   },
+   "options": [
+    {
+     "decision": "accept",
+     "label": "Allow once"
+    },
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    }
+   ],
+   "presentation": {
+    "requestKind": "file-change",
+    "prompt": "file:///w/a.txt\n/w/b.txt"
+   },
+   "dispositions": [
+    "allow",
+    "ask",
+    "ask",
+    "ask"
+   ]
+  },
+  {
+   "request": {
+    "sessionId": "s",
+    "toolCall": {
+     "toolCallId": "c"
+    },
+    "options": [
+     {
+      "optionId": "a",
+      "kind": "allow_once",
+      "name": "a"
+     }
+    ],
+    "_meta": {
+     "kiro": {
+      "type": "turn_approval",
+      "files": []
+     }
+    }
+   },
+   "options": [
+    {
+     "decision": "accept",
+     "label": "Allow once"
+    },
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    }
+   ],
+   "presentation": {
+    "requestKind": "file-change"
+   },
+   "dispositions": [
+    "allow",
+    "ask",
+    "ask",
+    "ask"
+   ]
+  },
+  {
+   "request": {
+    "sessionId": "s",
+    "toolCall": {
+     "toolCallId": "c"
+    },
+    "options": [
+     {
+      "optionId": "a",
+      "kind": "allow_once",
+      "name": "a"
+     }
+    ],
+    "_meta": {
+     "kiro": {
+      "consent": {
+       "resource": "/w/x",
+       "capability": "fs_write"
+      }
+     }
+    }
+   },
+   "options": [
+    {
+     "decision": "accept",
+     "label": "Allow once"
+    },
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    }
+   ],
+   "presentation": {
+    "requestKind": "file-change",
+    "prompt": "/w/x"
+   },
+   "dispositions": [
+    "allow",
+    "ask",
+    "ask",
+    "ask"
+   ]
+  },
+  {
+   "request": {
+    "sessionId": "s",
+    "toolCall": {
+     "toolCallId": "c"
+    },
+    "options": [
+     {
+      "optionId": "a",
+      "kind": "allow_once",
+      "name": "a"
+     }
+    ],
+    "_meta": {
+     "kiro": {
+      "toolId": "fs_read",
+      "consent": {
+       "resource": "/w/x"
+      }
+     }
+    }
+   },
+   "options": [
+    {
+     "decision": "accept",
+     "label": "Allow once"
+    },
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    }
+   ],
+   "presentation": {
+    "requestKind": "file-read",
+    "prompt": "Read /w/x"
+   },
+   "dispositions": [
+    "allow",
+    "ask",
+    "ask",
+    "ask"
+   ]
+  },
+  {
+   "request": {
+    "sessionId": "s",
+    "toolCall": {
+     "toolCallId": "c1",
+     "kind": "execute",
+     "rawInput": {
+      "command": "ls"
+     }
+    },
+    "options": [
+     {
+      "optionId": "a",
+      "kind": "allow_once",
+      "name": "a"
+     }
+    ],
+    "_meta": {
+     "kiro": {
+      "consent": {
+       "resource": "ls -la"
+      }
+     }
+    }
+   },
+   "options": [
+    {
+     "decision": "accept",
+     "label": "Allow once"
+    },
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    }
+   ],
+   "presentation": null,
+   "dispositions": [
+    "allow",
+    "ask",
+    "ask",
+    "ask"
+   ]
+  },
+  {
+   "request": {
+    "sessionId": "s",
+    "toolCall": {
+     "toolCallId": "c2",
+     "kind": "read",
+     "locations": [
+      {
+       "path": "/w/y"
+      }
+     ]
+    },
+    "options": [
+     {
+      "optionId": "a",
+      "kind": "allow_once",
+      "name": "a"
+     }
+    ],
+    "_meta": {
+     "kiro": {
+      "consent": {
+       "resource": "/w/y"
+      }
+     }
+    }
+   },
+   "options": [
+    {
+     "decision": "accept",
+     "label": "Allow once"
+    },
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    }
+   ],
+   "presentation": null,
+   "dispositions": [
+    "allow",
+    "allow",
+    "allow",
+    "allow"
+   ]
+  },
+  {
+   "request": {
+    "sessionId": "s",
+    "toolCall": {
+     "toolCallId": "c3",
+     "kind": "fetch"
+    },
+    "options": [
+     {
+      "optionId": "a",
+      "kind": "allow_once",
+      "name": "a"
+     }
+    ],
+    "_meta": {
+     "kiro": {
+      "consent": {
+       "resource": "https://example.com"
+      }
+     }
+    }
+   },
+   "options": [
+    {
+     "decision": "accept",
+     "label": "Allow once"
+    },
+    {
+     "decision": "cancel",
+     "label": "Cancel"
+    }
+   ],
+   "presentation": {
+    "prompt": "https://example.com"
+   },
+   "dispositions": [
+    "allow",
+    "ask",
+    "ask",
+    "ask"
+   ]
+  }
+ ],
+ "subagents": [
+  {
+   "call": {
+    "toolCallId": "t1",
+    "status": "inProgress",
+    "data": {
+     "meta": {
+      "kiro": {
+       "agentSubtaskId": "sub-1",
+       "kind": "agent-subtask"
+      }
+     },
+     "rawInput": {
+      "name": "Explorer",
+      "prompt": "Look"
+     }
+    }
+   },
+   "report": {
+    "nativeTaskId": "t1",
+    "childSessionId": "sub-1",
+    "prompt": "Look",
+    "title": "Explorer",
+    "model": null,
+    "status": "running",
+    "result": null
+   }
+  },
+  {
+   "call": {
+    "toolCallId": "t1",
+    "status": "completed",
+    "data": {
+     "meta": {
+      "kiro": {
+       "agentSubtaskId": "sub-1",
+       "kind": "agent-subtask"
+      }
+     },
+     "rawInput": {},
+     "rawOutput": "Done"
+    },
+    "title": "invoke"
+   },
+   "report": {
+    "nativeTaskId": "t1",
+    "childSessionId": "sub-1",
+    "prompt": "invoke",
+    "title": null,
+    "model": null,
+    "status": "completed",
+    "result": "Done"
+   }
+  },
+  {
+   "call": {
+    "toolCallId": "t1",
+    "status": "failed",
+    "data": {
+     "meta": {
+      "kiro": {
+       "agentSubtaskId": "sub-1",
+       "kind": "agent-subtask"
+      }
+     }
+    }
+   },
+   "report": {
+    "nativeTaskId": "t1",
+    "childSessionId": "sub-1",
+    "prompt": "Kiro sub-agent",
+    "title": null,
+    "model": null,
+    "status": "failed",
+    "result": null
+   }
+  },
+  {
+   "call": {
+    "toolCallId": "t1",
+    "status": "inProgress",
+    "data": {
+     "meta": {
+      "kiro": {
+       "agentSubtaskId": "sub-1",
+       "kind": "other"
+      }
+     }
+    }
+   },
+   "report": null
+  },
+  {
+   "call": {
+    "toolCallId": "t1",
+    "status": "inProgress",
+    "data": {}
+   },
+   "report": null
+  }
+ ],
+ "updates": [
+  {
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "x",
+    "_meta": {
+     "kiro": {
+      "agentSubtaskId": "sub-1"
+     }
+    }
+   },
+   "dropped": false,
+   "session": "sub-1"
+  },
+  {
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "x",
+    "_meta": {
+     "kiro": {
+      "agentSubtaskId": "sub-1",
+      "kind": "agent-subtask"
+     }
+    }
+   },
+   "dropped": false,
+   "session": "root"
+  },
+  {
+   "update": {
+    "sessionUpdate": "tool_call",
+    "toolCallId": "cloud",
+    "_meta": {
+     "kiro": {
+      "toolId": "fetch_cloud_config"
+     }
+    }
+   },
+   "dropped": true,
+   "session": "root"
+  },
+  {
+   "update": {
+    "sessionUpdate": "tool_call_update",
+    "toolCallId": "cloud"
+   },
+   "dropped": true,
+   "session": "root"
+  },
+  {
+   "update": {
+    "sessionUpdate": "tool_call_update",
+    "toolCallId": "cloud",
+    "status": "completed"
+   },
+   "dropped": true,
+   "session": "root"
+  },
+  {
+   "update": {
+    "sessionUpdate": "tool_call_update",
+    "toolCallId": "cloud"
+   },
+   "dropped": false,
+   "session": "root"
+  },
+  {
+   "update": {
+    "sessionUpdate": "agent_message_chunk",
+    "content": {
+     "type": "text",
+     "text": "hi"
+    }
+   },
+   "dropped": false,
+   "session": "root"
+  }
+ ]
+}
