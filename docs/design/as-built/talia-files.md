@@ -25,6 +25,11 @@ and `project/ProjectFaviconResolver.ts` answer for them.
   the URL is fetched. Compared with upstream over HTTP in
   `talia-web/tests/it/files.rs`.
 
+- The sizes of the local pictures an answer shows (`media_sizes.rs`, the `MediaSizes` port;
+  `assets/MessageMediaSizes.ts`), so that the app keeps their place while they load. Upstream finds
+  the pictures with the parser the app draws with; here `pulldown-cmark` and a small reader of HTML
+  do. Compared on the 1198 invented answers of `media-sizes.mjs`.
+
 As upstream has it, any signed-in client can read every previewable file of the
 account, and every file at all as a download (`disposition: "attachment"`),
 except the server's `secrets/` and `*.sqlite*`.

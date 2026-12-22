@@ -9,6 +9,7 @@ use talia_prims::{Clock, SystemClock, UuidSource};
 use tokio::sync::{OnceCell, Semaphore};
 use tokio_util::sync::CancellationToken;
 
+use crate::checkpoints::PreparedIndex;
 use crate::core::KeyedLocks;
 use crate::error::{Error, GitCommandError, Result};
 use crate::refs::RefsState;
@@ -128,6 +129,8 @@ pub struct GitDriver {
     pub(crate) branch_list: Arc<RefsState>,
     pub(crate) review: Arc<ReviewState>,
     pub(crate) version: Arc<GitVersion>,
+    /// The index of the next checkpoint of one folder, made ready ahead of it.
+    pub(crate) prepared: PreparedIndex,
     /// The handle's own cancel token, for work that outlives one request.
     pub(crate) lifetime: CancellationToken,
     /// Counts, per repository, what may have moved its refs.
@@ -159,6 +162,7 @@ impl GitDriver {
             branch_list: Arc::default(),
             review: Arc::default(),
             version: Arc::default(),
+            prepared: PreparedIndex::default(),
             refs: Arc::default(),
             lifetime,
         }

@@ -19,9 +19,10 @@ use talia_auth::{Connection, LinkSessions, SessionCheck, TicketUse};
 use talia_cmd_delegation::CmdDelegation;
 use talia_contracts::OrchestrationProjectShell;
 use talia_fold::Fold;
+use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    AgentCaller, AgentLaunch, AgentLaunchError, AgentToolFailure, Cause, Dispatcher, EventSink,
-    LinkedCall, LinkedEnvironment, LinkedEnvironments, PolicyResolver, ProviderSnapshot,
+    AgentCaller, AgentLaunch, AgentLaunchError, AgentToolFailure, Cause, Dispatcher, Env,
+    EventSink, LinkedCall, LinkedEnvironment, LinkedEnvironments, PolicyResolver, ProviderSnapshot,
     ProviderSnapshots, ScratchFolders, ServerLaunch, ServerLaunches, WorkflowFilter,
     WorkflowRefusal, WorkflowRuns, WorktreeRestore, Write, cause,
 };
@@ -675,6 +676,60 @@ async fn groups_and_created_threads_are_upstreams() {
         "projectSettingsOverrides": { "project:one": { "newWorktreesStartFromOrigin": false } },
     });
     replay("wire/thread-groups.json", settings).await;
+}
+
+/// The log then has the receipt of a call but not that a run began. Upstream
+/// sends the prompts again.
+#[tokio::test]
+async fn threads_asked_for_again_when_their_events_are_pruned_run_once() {
+    let settings = json!({ "threadGroupsEnabled": true });
+    let stage = stage("wire/thread-groups.json", settings).await;
+    let (session, _lease) = stage.world.sign_in("t-running").await;
+    let ask = async || {
+        let params = json!({ "name": "create_threads", "arguments": {
+            "threads": [{ "prompt": "Fix the build." }, { "prompt": "Read the notes." }],
+            "clientRequestId": "late",
+        } });
+        let asked = stage.world.ask(&session, "tools/call", params);
+        let answer = stage.passing_time(asked).await;
+        let made = answer["result"]["structuredContent"]["threads"].clone();
+        let made: Vec<Value> = serde_json::from_value(made).unwrap();
+        let run_of = |thread: &Value| (thread["threadId"].clone(), thread["runId"].clone());
+        made.iter().map(run_of).collect::<Vec<_>>()
+    };
+    let count = async |table: &'static str, thread: &'static str, only: &'static str| {
+        let read = stage.stack.store.read(move |conn| {
+            let sql =
+                format!("SELECT count(*) FROM {table} WHERE {thread} LIKE '%:late:%' AND {only}");
+            Ok::<_, talia_store::Error>(conn.query_row(&sql, [], |row| row.get::<_, i64>(0))?)
+        });
+        read.await.unwrap()
+    };
+    let made = ask().await;
+    assert_eq!(made.len(), 2);
+    assert!(made.iter().all(|(_, run)| run.is_string()), "{made:?}");
+
+    let env = Env {
+        clock: Arc::new(stage.world.clock.clone()),
+        uuids: Arc::new(CountingUuids::default()),
+    };
+    let log = talia_log::Log::new((*stage.stack.store).clone(), env);
+    log.prune().await.unwrap();
+    // The agent works on, or its token would run out.
+    for _hour in 0..25 {
+        stage.world.clock.advance(Duration::from_secs(3600)).await;
+        assert!(stage.world.takes(&session).await);
+    }
+    log.prune().await.unwrap();
+    let begun = "event_type = 'run.created'";
+    assert_eq!(count("orchestration_events", "stream_id", begun).await, 0);
+
+    assert_eq!(ask().await, made);
+    assert_eq!(
+        count("orchestration_v2_projection_runs", "thread_id", "1").await,
+        2
+    );
+    assert_eq!(count("orchestration_events", "stream_id", begun).await, 0);
 }
 
 #[tokio::test]
