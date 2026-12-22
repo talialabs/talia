@@ -8,24 +8,20 @@ use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_app::Want;
-use talia_contracts::{
-    OrchestrationProjectShell, OrchestrationV2ThreadLaunchInput, ServerProviderAuthStatus,
-    ServerProviderAvailability, ServerSettings, ThreadEnvMode,
-};
+use talia_contracts::{OrchestrationProjectShell, OrchestrationV2ThreadLaunchInput, ThreadEnvMode};
 use talia_git::project_starts_in_worktree;
 use talia_kernel::{
-    AgentLaunch, AgentLaunchError, DelegatedTasks, InstanceModes, LinkedLaunch, ProviderSnapshot,
-    ProviderSnapshots, ScratchFolders, ServerLaunches, WorktreeRefusal,
+    AgentLaunch, AgentLaunchError, DelegatedTasks, InstanceModes, LinkedLaunch, ProviderSnapshots,
+    ScratchFolders, ServerLaunches, WorktreeRefusal,
 };
 use talia_model::{ModelSelection, ProviderInstanceId, RunId, RuntimeMode, ThreadId};
 use talia_prims::js;
 use talia_provider::McpCapability;
-use talia_rules::{exhausted_usage_window, resolve_project_provider_instance_enabled};
 
-use super::configure::current;
 use super::grouping::SpawnGroups;
 use super::links::thread_link;
 use super::notice::Launched;
+use super::starting;
 use super::{Services, output};
 use crate::caller::Caller;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
@@ -48,8 +44,8 @@ pub(super) struct Launch {
     pub modes: Want<dyn InstanceModes>,
     /// Where `scratch` threads work.
     pub scratch: Want<dyn ScratchFolders>,
-    /// Whose accounts are used up.
-    pub providers: Want<dyn ProviderSnapshots>,
+    /// What is left of each account's allowance.
+    pub accounts: Want<dyn ProviderSnapshots>,
 }
 
 #[async_trait]
@@ -283,6 +279,22 @@ impl Launch {
         Ok(strategy)
     }
 
+    /// The default itself, or the fallback model while its account is used up.
+    fn with_room(&self, project: &str, default: ModelSelection) -> ModelSelection {
+        let settings = self.services.settings.get();
+        let (Some(settings), Some(accounts)) = (settings, self.accounts.get()) else {
+            return default;
+        };
+        let now = self.services.env.get().clock.now_millis();
+        starting::with_room(
+            &settings.current(),
+            project,
+            &accounts.current(),
+            now,
+            default,
+        )
+    }
+
     /// What a caller without a thread starts with: the project's defaults over
     /// the server's (`projectSettings`).
     async fn defaults(&self, project: Option<&OrchestrationProjectShell>) -> Defaults {
@@ -292,14 +304,21 @@ impl Launch {
         };
         let own = project
             .and_then(|project| settings.project_settings_overrides.get(project.id.as_str()));
+        // What the project's row holds applies until it is folded into the settings.
+        let row = project.filter(|_| !settings.project_settings_folded);
         let selection = own.and_then(|own| own.default_model_selection.clone());
+        let selection = selection
+            .or_else(|| row?.default_model_selection.clone().map(Some))
+            .filter(|selection| {
+                let chosen = selection.as_ref().zip(project);
+                chosen.is_none_or(|(chosen, project)| {
+                    starting::offered(&settings, project.id.as_str(), chosen)
+                })
+            });
         let runtime = own.and_then(|own| own.default_runtime_mode);
         let place = own.and_then(|own| own.default_thread_env_mode);
-        let selection = selection.unwrap_or_else(|| settings.default_model_selection.clone());
-        let project_id = project.map(|project| project.id.as_str());
-        let selection =
-            selection.map(|selection| self.or_fallback(selection, &settings, project_id));
-        // Where no setting says, the project's `t3.json` does.
+        let place = place.or_else(|| row?.default_thread_env_mode.flatten());
+        // Where neither the project nor a setting says, its `t3.json` does.
         let in_worktree = match (place.or(settings.default_thread_env_mode), project) {
             (Some(mode), _) => mode == ThreadEnvMode::Worktree,
             (None, Some(project)) => {
@@ -310,47 +329,9 @@ impl Launch {
             (None, None) => false,
         };
         Defaults {
-            selection,
+            selection: selection.unwrap_or_else(|| settings.default_model_selection.clone()),
             runtime_mode: runtime.or(Some(settings.default_runtime_mode)),
             in_worktree,
-        }
-    }
-
-    /// The fallback model, when the account of the default one is used up and
-    /// the fallback's is not (`resolveNewThreadModelSelection`).
-    fn or_fallback(
-        &self,
-        selection: ModelSelection,
-        settings: &ServerSettings,
-        project: Option<&str>,
-    ) -> ModelSelection {
-        let Some(fallback) = &settings.fallback_model_selection else {
-            return selection;
-        };
-        let providers = current(&self.providers);
-        let now = self.services.env.get().clock.now_millis();
-        let of = |wanted: &ModelSelection| {
-            let id = wanted.instance_id.as_str();
-            providers.iter().find(|it| it.instance_id.as_str() == id)
-        };
-        let used_up = |provider: &ProviderSnapshot, wanted: &ModelSelection| {
-            exhausted_usage_window(provider, now, wanted.model.as_str()).is_some()
-        };
-        let is_usable = of(fallback).is_some_and(|it| {
-            it.enabled
-                && it.installed
-                && it.auth.status != ServerProviderAuthStatus::Unauthenticated
-                && it.availability.flatten() != Some(ServerProviderAvailability::Unavailable)
-                && !used_up(it, fallback)
-                && resolve_project_provider_instance_enabled(
-                    settings,
-                    project,
-                    fallback.instance_id.as_str(),
-                )
-        });
-        match of(&selection) {
-            Some(provider) if is_usable && used_up(provider, &selection) => fallback.clone(),
-            _ => selection,
         }
     }
 
@@ -480,8 +461,9 @@ impl Launch {
                 json!(checked)
             }
             (None, None) => {
-                let inherited = thread.as_ref().map(|thread| &thread.model_selection);
-                let selection = inherited.or(defaults.selection.as_ref());
+                let inherited = thread.as_ref().map(|thread| thread.model_selection.clone());
+                let own_default = defaults.selection.map(|it| self.with_room(project_id, it));
+                let selection = inherited.or(own_default);
                 json!(selection.ok_or_else(|| invalid(
                     "Pass modelSelection: the project has no default model. orchestrator_capabilities lists providers and models.",
                 ))?)
