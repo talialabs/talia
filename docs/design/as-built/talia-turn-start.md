@@ -23,10 +23,11 @@ Turns a stored run in status `starting` into a running turn. Upstream:
   count against the length limit, as upstream counts.
 - `handoff.rs`, `history.rs`: what the agent missed. Messages of runs that ended
   before the agent took them go along with the next message, as text, with their
-  files. When the native session is gone or cannot be trusted, a new one gets a
-  summary of the whole thread, and the user sees "Recovered context". This is
-  the part of `ContextHandoffService.ts` and `handoffBudget.ts` for one provider
-  thread.
+  files. A message there that quotes an answer or names a thread says how to
+  read them (`withContextSources`). When the native session is gone or cannot be
+  trusted, a new one gets a summary of the whole thread, and the user sees
+  "Recovered context". This is the part of `ContextHandoffService.ts` and
+  `handoffBudget.ts` for one provider thread.
 - `delivery.rs`: the session wrapper that puts all of this before the user's
   words. A handoff is stored as `pending` before the prompt goes out and as
   `inline` once the agent took it; after a start that failed in between, the
@@ -51,8 +52,6 @@ where possible. The first two are the rest of T28.
 
 - A stopped turn the agent did not keep is not found out (`nativeTurnKept`), so
   its message is not sent again.
-- History that quotes a thread or an answer has no hint on how to read it
-  (`withContextSources`).
 - History always goes into the prompt; `inject_history` (Codex) is not used.
 - `T3CODE_CONTEXT_HANDOFF_TOKEN_CAP` is not read; the cap is upstream's default.
 - Prepared compactions are not used.

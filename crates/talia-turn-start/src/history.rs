@@ -1,12 +1,16 @@
 //! What a prompt tells the agent of earlier turns: which items, in how many
 //! bytes and in which words (`provider-core/src/server/handoffBudget.ts`).
 
+use std::borrow::Cow;
 use std::collections::HashSet;
 
-use serde_json::Value;
-use talia_contracts::OrchestrationV2HistoricalMessageRole as Role;
+use serde_json::{Value, json};
+use talia_contracts::{
+    OrchestrationMessageContextRecordsItem as Record, OrchestrationV2HistoricalMessageRole as Role,
+};
 use talia_model::*;
 use talia_prims::js;
+use talia_rules::collect_composer_context_references;
 
 use crate::prompt;
 
@@ -100,6 +104,57 @@ fn half_at_end(text: &str) -> &str {
         talia_json::utf16::lone_surrogate(ch).is_some_and(|unit| (0xD800..0xDC00).contains(&unit))
     };
     text.strip_suffix(half).unwrap_or(text)
+}
+
+/// A message that quotes an answer or names a thread, with how to read them
+/// after it (`withContextSources`): history holds the links only.
+pub(crate) fn with_context_sources(item: &TurnItem) -> Cow<'_, TurnItem> {
+    let TurnItem::UserMessage(message) = item else {
+        return Cow::Borrowed(item);
+    };
+    let Some(context) = message.context.as_ref().and_then(Option::as_ref) else {
+        return Cow::Borrowed(item);
+    };
+    let mut referenced: HashSet<(&str, &str)> = collect_composer_context_references(&message.text)
+        .iter()
+        .map(|reference| (reference.kind, reference.context_id))
+        .collect();
+    let mut text = message.text.clone();
+    for record in context.records.iter() {
+        let (kind, name, id, source) = match record {
+            Record::ResponseContextRecord(record) => {
+                let citation = &record.citation;
+                let source = json!({
+                    "threadId": citation.thread_id,
+                    "environmentId": citation.environment_id,
+                    "itemId": record.item_id,
+                });
+                ("response", "Reply", &*record.context_id, source)
+            }
+            Record::ThreadContextRecord(record) => {
+                let source = json!({
+                    "threadId": record.thread_id,
+                    "environmentId": record.environment_id,
+                });
+                ("thread", "Thread", &*record.context_id, source)
+            }
+            _ => continue,
+        };
+        // Taken out, so that a record given twice is told once.
+        if referenced.remove(&(kind, id)) {
+            let source = talia_json::stringify(&source)
+                .replace('&', "\\u0026")
+                .replace('<', "\\u003c")
+                .replace('>', "\\u003e");
+            text.push_str(&format!("\n[{name} {id}: t3_thread_read({source})]"));
+        }
+    }
+    if text == message.text {
+        return Cow::Borrowed(item);
+    }
+    let mut message = message.clone();
+    message.text = text;
+    Cow::Owned(TurnItem::UserMessage(message))
 }
 
 /// An item in words, or `None` for one the agent is not told of

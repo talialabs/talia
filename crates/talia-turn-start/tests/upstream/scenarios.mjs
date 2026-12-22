@@ -254,6 +254,49 @@ const chips = {
 const quote =
   "[Assistant quote](t3-citation://v1/env-1/thread%3A1/message%3Aanswer?text=Use+the+%3Cqueue%3E.&start=0&end=15&prefix=&suffix=+Then&comment=Why%3F)";
 
+// A message that quotes an answer and names threads: history tells the agent
+// how to read them.
+const citation = (threadId) => ({
+  version: 1,
+  environmentId: "env-1",
+  threadId,
+  messageId: "message:answer",
+  text: "Use the queue.",
+  start: 0,
+  end: 14,
+  prefix: "",
+  suffix: "",
+});
+const response = (contextId, threadId) =>
+  record("response", contextId, "Answer", {
+    citation: citation(threadId),
+    itemId: "turn-item:answer:1",
+  });
+const otherThread = (contextId, threadId) =>
+  record("thread", contextId, "Queue work", {
+    environmentId: "env-1",
+    threadId,
+    title: "Queue work",
+  });
+const sources = {
+  text: [
+    "See [the thread](t3-context://v1/thread/thread_1) and [this](t3-context://v1/response/reply_1),",
+    "again [the thread](t3-context://v1/thread/thread_1), [odd](t3-context://v1/thread/thread_odd),",
+    "[not a thread](t3-context://v1/thread/reply_2), [gone](t3-context://v1/response/reply_gone)",
+    "and [queue.rs](t3-context://v1/mention/mention_1).",
+  ].join("\n"),
+  context: {
+    version: 1,
+    records: [
+      response("reply_1", "thread:2"),
+      otherThread("thread_1", "thread:3"),
+      otherThread("thread_odd", "thread:<a&b>"),
+      response("reply_2", "thread:4"),
+      otherThread("thread_unused", "thread:5"),
+      record("mention", "mention_1", "queue.rs", { path: "src/queue.rs" }),
+    ],
+  },
+};
 /** An item of a run other than its message. */
 const itemOf = (ordinal, name, place, patch) => {
   const { createdBy, creationSource, messageId: _, inputIntent, text, attachments, ...item } =
@@ -868,6 +911,18 @@ export function scenarios(capabilities) {
       handoff(1, told("native-1", "inline", ["turn-item:user:1"], [])),
       ...last(3),
     ]),
+
+    // Quoted answers and threads of earlier messages come with how to read them.
+    scenario("missed-with-sources", 2, [
+      threads(providerThread()),
+      missed(1, { item: sources, message: { text: sources.text } }),
+      ...last(2),
+    ], { hasConversation: true }),
+    scenario("lost-with-sources", 2, [
+      threads(loaded()),
+      { ...answered(1), turnItems: [userItem(1, sources), said(1, 1, "Done.")] },
+      ...last(2),
+    ], { agent: { resume: "resume" } }),
 
     // The effect gave up on the run.
     scenario("give-up", 1, first(), { fail: gaveUp }),
