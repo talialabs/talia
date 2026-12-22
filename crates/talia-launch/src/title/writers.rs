@@ -6,6 +6,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::{Registry, ServerOptions, Want};
+use talia_claude::ClaudeModels;
 use talia_kernel::{
     DriverList, Env, ModelApis, ProviderSnapshots, SettingsReader, TextGenerator, TextQuestion,
 };
@@ -19,12 +20,14 @@ pub(crate) struct Writers {
     health: Health,
 }
 
-/// What tells whether an instance can write now.
+/// What the writers ask the server for: whether an instance can write now, and
+/// the models Claude is asked with.
 #[derive(Clone)]
 pub(crate) struct Health {
     pub settings: Want<dyn SettingsReader>,
     pub providers: Want<dyn ProviderSnapshots>,
     pub apis: Want<dyn ModelApis>,
+    pub models: Want<ClaudeModels>,
 }
 
 impl Health {
@@ -33,6 +36,7 @@ impl Health {
             settings: app.wants(),
             providers: app.wants(),
             apis: app.wants(),
+            models: app.wants(),
         }
     }
 }
@@ -45,8 +49,12 @@ impl Writers {
         health: &Health,
     ) -> Self {
         let others = drivers.0.iter();
+        let mut claude = claude::of_this_server(options, env);
+        if let Some(models) = health.models.get() {
+            claude = claude.with_models(Arc::clone(models));
+        }
         Self {
-            claude: claude::of_this_server(options, env),
+            claude,
             others: others
                 .filter_map(|driver| driver.text_generator())
                 .collect(),

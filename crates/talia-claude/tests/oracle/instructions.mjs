@@ -11,6 +11,7 @@ exposing(`${adapters}/ClaudeAdapter.ts`, [
 ]);
 const Adapter = await load(`${adapters}/ClaudeAdapter.ts`);
 const Shared = await bare("@t3tools/provider-core/server/orchestrationInstructions");
+const Runtime = await bare("@t3tools/provider-core/server/runtimeInstructions");
 fs.writeFileSync(
   `${crate}data/mcp-instructions.json`,
   `${JSON.stringify(
@@ -22,6 +23,7 @@ fs.writeFileSync(
       browser: Adapter.CLAUDE_BROWSER_INSTRUCTIONS,
       device: Shared.T3_CODE_DEVICE_TOOL_INSTRUCTIONS_WITH_TOOL_SEARCH,
       readOnlyTools: Adapter.CLAUDE_READ_ONLY_T3_MCP_ALLOWED_TOOLS,
+      feedback: Runtime.AGENT_FEEDBACK_INSTRUCTIONS,
     },
     null,
     2,

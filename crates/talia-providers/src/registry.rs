@@ -162,6 +162,8 @@ pub struct Providers {
     slots: Mutex<Vec<Arc<Slot>>>,
     /// Counts the changes to the list.
     changes: watch::Sender<u64>,
+    /// When the manifest of the last check of everything was written.
+    probed: Mutex<Option<String>>,
 }
 
 impl Providers {
@@ -173,7 +175,9 @@ impl Providers {
         drivers: Drivers,
         clock: impl Fn() -> Arc<dyn Clock> + Send + Sync + 'static,
     ) -> Arc<Self> {
+        let probed = host.models.manifest().updated_at.clone();
         Arc::new(Self {
+            probed: Mutex::new(probed),
             host,
             settings,
             drivers,
@@ -361,11 +365,45 @@ impl Providers {
     /// instance leaves it as it is.
     pub async fn refresh(&self, instance: Option<&str>) -> Vec<Value> {
         let slots = self.slots();
+        let written = self.host.models.manifest().updated_at.clone();
         let wanted = slots
             .iter()
             .filter(|slot| instance.is_none_or(|id| slot.instance.id.as_str() == id));
         join_all(wanted.map(|slot| self.check(slot))).await;
+        if instance.is_none() {
+            *lock(&self.probed) = written;
+        }
         self.current()
+    }
+
+    /// Says that turns may wait for the first check of each instance.
+    pub fn expect_probes(&self) {
+        self.host.models.expect_probes();
+    }
+
+    /// Reads the model manifest again however old it is, for somebody who asks
+    /// for the models anew (`invalidateModelCaches`).
+    pub async fn reload_models(&self) {
+        self.host.models.force_refresh().await;
+    }
+
+    /// For somebody who looks at the model list (`refreshModelCatalog`): the
+    /// manifest is downloaded if it is five minutes old, and when the models on
+    /// show are of another one, everything is checked again.
+    pub async fn refresh_model_catalog(&self) {
+        let written = self.host.models.refresh_on_demand().await;
+        let written = written.updated_at.clone();
+        if *lock(&self.probed) == written {
+            return;
+        }
+        let slots = self.slots();
+        // Not a check that runs already: it may have read the older one.
+        join_all(slots.iter().map(|slot| async {
+            let _checking = slot.checking.lock().await;
+            self.check_now(slot).await;
+        }))
+        .await;
+        *lock(&self.probed) = written;
     }
 
     /// Checks an instance after a sign-in or sign-out. Never shares a check that

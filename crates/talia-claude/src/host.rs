@@ -9,6 +9,7 @@ use talia_model::ThreadId;
 use talia_prims::Random;
 use talia_provider::{Continuations, McpSessions};
 
+use crate::models::ClaudeModels;
 use crate::settings::Places;
 
 /// Makes the spawner of one process. It gets a fresh uuid, which marks the
@@ -38,6 +39,8 @@ pub struct Host {
     /// The server's settings, read when they matter. Without them what they
     /// can switch on stays off.
     pub settings: Option<Arc<dyn SettingsReader>>,
+    /// The models on offer, shared with whoever checks the CLIs.
+    pub models: Arc<ClaudeModels>,
 }
 
 impl Host {
@@ -62,6 +65,7 @@ impl Host {
             imported: None,
             rate_limits: None,
             settings: None,
+            models: Arc::new(ClaudeModels::bundled()),
             spawners: Arc::new(|marker| {
                 Arc::new(ProcessSpawner {
                     marker: Some(marker),
