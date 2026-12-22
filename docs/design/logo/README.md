@@ -13,8 +13,8 @@ Six directions to pick from. Nothing is chosen: `assets/icon.svg` is still the p
 | **thread** | A lower-case t drawn as one thread that crosses over itself. | Thin at 16 px, and the only one that is just a letter. |
 | **lamb** | Some name books give *talia* as Aramaic for "lamb". A flock to look after, and an electric sheep. | A mascot more than a logo; needs its own drawing at 16 px. |
 
-**The pick: skyline.** It is the only one that could belong to no other name, it is as sharp at 16 px as it is
-large, and it works in one colour. If it should be more fun than that, **lamb**.
+**The pick: skyline.** It is the only one drawn from the name as it is written, its bars fall exactly on the
+pixels at 16 px, and it works in one colour. If it should be more fun than that, **lamb**.
 
 ## Files
 
