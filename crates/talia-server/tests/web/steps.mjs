@@ -1255,7 +1255,9 @@ async function everySettingsPage(walk) {
   await page.getByRole("button", { name: "Sign in to Codex" }).click();
   await settle();
   await check("add-provider-sign-in");
-  await page.getByText("No in-app sign-in advertised.").waitFor();
+  // Signed in where the Codex step has put one; else nothing to sign in with.
+  const signIn = existsSync(join(sandbox.bin, "codex")) ? "Signed in." : "No in-app sign-in advertised.";
+  await page.getByText(signIn).first().waitFor();
   await page.keyboard.press("Escape");
 
   const since = logged().slice(before);
