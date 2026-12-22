@@ -32,11 +32,31 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("fork_source_run_ids"))
     }
 
+    /// Whether a fork that is not deleted still shows this run of the thread,
+    /// directly or through a fork of its own (`isRunShownByLiveFork`).
+    async fn is_run_shown_by_live_fork(
+        &self,
+        _thread_id: &ThreadId,
+        _run_id: &RunId,
+    ) -> Result<bool, ReadError> {
+        Err(ReadError::NotBuilt("is_run_shown_by_live_fork"))
+    }
+
     async fn turn_item(
         &self,
         thread_id: &ThreadId,
         item_id: &TurnItemId,
     ) -> Result<Option<TurnItem>, ReadError>;
+
+    /// The newest items of some runs and types, newest first; `None` stands for
+    /// items without a run (`getTurnItemTail`).
+    async fn turn_item_tail(
+        &self,
+        _thread_id: &ThreadId,
+        _tail: ItemTail,
+    ) -> Result<Vec<TurnItem>, ReadError> {
+        Err(ReadError::NotBuilt("turn_item_tail"))
+    }
 
     async fn next_turn_item_ordinal(&self, _thread_id: &ThreadId) -> Result<u64, ReadError> {
         Err(ReadError::NotBuilt("next_turn_item_ordinal"))
@@ -189,6 +209,17 @@ pub trait Reads: Send + Sync {
     async fn stored_effect(&self, _effect_id: &str) -> Result<Option<StoredEffect>, ReadError> {
         Err(ReadError::NotBuilt("stored_effect"))
     }
+}
+
+/// See [`Reads::turn_item_tail`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct ItemTail {
+    pub run_ids: Vec<Option<RunId>>,
+    /// Upstream's strings.
+    pub types: Vec<&'static str>,
+    pub limit: u64,
+    /// The ordinal and id of the oldest item that is known already.
+    pub before: Option<(u64, TurnItemId)>,
 }
 
 /// One thread of [`Reads::folder_users`].

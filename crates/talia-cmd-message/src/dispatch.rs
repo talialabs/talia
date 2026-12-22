@@ -19,7 +19,7 @@ use talia_contracts::{
     OrchestrationV2CreationSource as CreationSource,
     OrchestrationV2DelegatedCompletionCohort as Cohort,
     OrchestrationV2DelegatedCompletionCohortDisposition as Disposition,
-    OrchestrationV2IdleCompaction as IdleCompaction,
+    OrchestrationV2IdleCompaction as IdleCompaction, OrchestrationV2Notification as Notification,
     OrchestrationV2ProviderTurnStatus as TurnStatus,
     OrchestrationV2SubagentCompletionWake as CompletionWake,
     OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy, TrimmedNonEmptyString,
@@ -132,7 +132,9 @@ fn refuse_what_is_not_built(
 ) -> Result<(), DispatchError> {
     let what = if value(&message.guest_message_id).is_some() {
         "Sending a guest's message"
-    } else if value(&message.notification).is_some() {
+    } else if value(&message.notification).is_some()
+        && message.creation_source != CreationSource::Provider
+    {
         "Waking a thread with a result"
     } else if value(&message.restart_continuation_of_run_id).is_some()
         || value(&message.usage_limit_continuation_of_run_id).is_some()
@@ -348,6 +350,15 @@ impl Send<'_, '_> {
         let selection = selection.clone();
         let mut ahead = Ahead::default();
         let mut mode = self.resolve_mode(&selection, &mut ahead).await?;
+        // The server's own notices, which can join a turn, are not built.
+        if self.notification().is_some()
+            && !(self.message.created_by == Actor::Agent
+                && matches!(mode, DispatchMode::QueueAfterActive(_)))
+        {
+            return Err(
+                self.fail("Notifications must be server- or provider-created queued messages.")
+            );
+        }
         self.wake = self.owed_wake(&mode)?;
         if let Some(run_id) = self.wake_joins().await? {
             mode = DispatchMode::SteerActive(SteerActive {
@@ -525,6 +536,7 @@ impl Send<'_, '_> {
         });
         let active_on_another_model = records.runs.iter().any(|run| {
             rules::is_active_run(run)
+                && self.notification().is_none()
                 && value(&self.message.delegated_completion).is_none()
                 && !rules::model_selections_equal(&run.model_selection, destination)
         });
@@ -535,12 +547,17 @@ impl Send<'_, '_> {
         Ok(())
     }
 
-    /// `dispatchProviderThread` for a message: a fresh start acts on the active
-    /// session, a wake on the conversation that delegated, any other continues
+    /// What the agent goes on for by itself, with output its session holds.
+    pub fn notification(&self) -> Option<&Notification> {
+        value(&self.message.notification)
+    }
+
+    /// `dispatchProviderThread` for a message: a fresh start and a notification
+    /// act on the active session, a wake on the conversation that delegated, any other continues
     /// the conversation.
     pub fn current_provider_thread(&self) -> Option<&ProviderThread> {
         let records = &self.records;
-        if self.is_fresh() {
+        if self.is_fresh() || self.notification().is_some() {
             return active_provider_thread(records);
         }
         let parent = value(&self.message.delegated_completion);
@@ -632,6 +649,7 @@ impl Send<'_, '_> {
         }
         if value(&self.records.thread.snoozed_until).is_some()
             && value(&self.message.scheduled_task_id).is_none()
+            && self.notification().is_none()
             && value(&self.message.delegated_completion).is_none()
         {
             let now = self.cx.now();
@@ -1097,11 +1115,13 @@ impl Send<'_, '_> {
             behind.is_some() && behind.as_ref().map(|run| &run.id) == source.map(|run| &run.id);
         let setup_failed = missing_worktree.is_some();
 
+        // It goes on with the model it has.
+        let wakes = self.wake.is_some() || self.notification().is_some();
         let names_no_model = value(&self.message.model_selection).is_none();
         let scheduled = value(&self.message.scheduled_task_id).is_some();
         if behind.is_some()
             && !behind_source
-            && self.wake.is_none()
+            && !wakes
             && names_no_model
             && ahead.stop.is_none()
             && ahead.steer_when_ready.is_none()
@@ -1123,8 +1143,7 @@ impl Send<'_, '_> {
             selection,
             // A message that names no model runs on the thread's pick when it
             // starts, not on a copy from now.
-            follows_thread_selection: names_no_model
-                && (scheduled || (behind.is_some() && self.wake.is_none())),
+            follows_thread_selection: names_no_model && (scheduled || (behind.is_some() && !wakes)),
             continued_task,
             ahead,
         };

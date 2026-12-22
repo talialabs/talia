@@ -3,7 +3,7 @@
 
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,7 +16,8 @@ use talia_app::{
 };
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{Env, ImportedWork, SettingsReader};
+use talia_model::ThreadId;
 use talia_prims::clock::Sleep;
 use talia_prims::{Clock, SystemClock};
 use talia_store::{Options, Query, StateDir, Store};
@@ -53,6 +54,23 @@ impl SettingsReader for Settings {
     }
 }
 
+/// As if the worktree `shared` had been imported from another server.
+struct Shared(PathBuf);
+
+impl ImportedWork for Shared {
+    fn has_thread(&self, _: &ThreadId) -> bool {
+        false
+    }
+
+    fn has_native_session(&self, _: &str) -> bool {
+        false
+    }
+
+    fn has_folder(&self, folder: &Path) -> bool {
+        self.0 == folder
+    }
+}
+
 struct Around {
     store: Store,
     options: ServerOptions,
@@ -72,6 +90,8 @@ impl Feature for Around {
             uuids: Arc::new(CountingUuids::default()),
         }));
         app.provides::<dyn SettingsReader>(Arc::new(Settings(Arc::clone(&self.settings))));
+        let shared = Shared(self.options.cwd.join("shared"));
+        app.provides::<dyn ImportedWork>(Arc::new(shared));
     }
 }
 

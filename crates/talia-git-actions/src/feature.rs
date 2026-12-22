@@ -11,9 +11,12 @@ use talia_contracts::DateTimeUtc;
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{Env, SettingsReader};
 use talia_store::Store;
+use talia_vcs::GitActionHost;
 
 use crate::review::Review;
+use crate::stacked::StackedActions;
 use crate::workspaces::Workspaces;
+use crate::writer::CommitWriter;
 
 /// The server's own state files, which no file read serves
 /// (`auth/serverInternalPaths.ts`).
@@ -41,11 +44,17 @@ pub(crate) struct Services {
     pub cwd: PathBuf,
     state_dir: PathBuf,
     env: Env,
+    /// The folders that commands are looked for in.
+    path: OsString,
 }
 
 impl Services {
     pub fn now(&self) -> DateTimeUtc {
         DateTimeUtc::from_epoch_millis(self.env.clock.now_millis()).unwrap_or_default()
+    }
+
+    pub fn has_program(&self, name: &str) -> bool {
+        std::env::split_paths(&self.path).any(|folder| folder.join(name).is_file())
     }
 
     pub async fn internal(&self) -> Internal {
@@ -60,7 +69,13 @@ impl Services {
 /// Made at its first use: features get their services only after all have
 /// registered.
 #[derive(Clone)]
-struct Shared(Arc<LazyLock<Services, Box<dyn FnOnce() -> Services + Send>>>);
+pub(crate) struct Shared(Arc<LazyLock<Services, Box<dyn FnOnce() -> Services + Send>>>);
+
+impl Shared {
+    pub fn get(&self) -> &Services {
+        &self.0
+    }
+}
 
 struct Needs {
     environment: Vec<(OsString, OsString)>,
@@ -75,10 +90,12 @@ impl Needs {
         let env = self.env.get().as_ref().clone();
         let options = self.options.get();
         let base = options.base_dir.clone();
-        let home = self.environment.iter().find(|(name, _)| name == "HOME");
-        let home = home
-            .map(|(_, home)| PathBuf::from(home))
-            .unwrap_or_default();
+        let variable = |wanted: &str| {
+            let found = self.environment.iter().find(|(name, _)| name == wanted);
+            found.map(|(_, value)| value.clone()).unwrap_or_default()
+        };
+        let home = PathBuf::from(variable("HOME"));
+        let path = variable("PATH");
         let mut git = GitSettings::new(self.environment.into_iter().collect());
         // A folder under the state directory never belongs to a repository
         // around it, say after `git init ~`.
@@ -96,11 +113,12 @@ impl Needs {
             cwd: options.cwd.clone(),
             state_dir: options.state_dir.clone(),
             env,
+            path,
         }
     }
 }
 
-/// The `review.*` methods of the diff panel.
+/// The `review.*` methods of the diff panel, and the git menu's actions.
 pub struct GitActionsFeature {
     environment: Vec<(OsString, OsString)>,
 }
@@ -124,7 +142,7 @@ fn die(error: impl std::fmt::Display) -> RpcError {
     RpcError::Die(error.to_string())
 }
 
-fn decode<T: DeserializeOwned>(payload: serde_json::Value) -> Result<T, RpcError> {
+pub(crate) fn decode<T: DeserializeOwned>(payload: serde_json::Value) -> Result<T, RpcError> {
     serde_json::from_value(payload).map_err(die)
 }
 
@@ -172,5 +190,11 @@ impl Feature for GitActionsFeature {
             diff_file_contents
         );
         read!(app, services, "review.getBranchCommits", branch_commits);
+        let actions = StackedActions {
+            services,
+            host: app.wants::<dyn GitActionHost>(),
+            writer: app.wants::<dyn CommitWriter>(),
+        };
+        app.stream("git.runStackedAction", actions);
     }
 }

@@ -686,10 +686,56 @@ const declined = [
   },
 ];
 
-export default [...start, ...queued, ...steered, ...declined];
+// Claude goes on by itself after a turn, and its session holds what it says.
+const wake = (n, over = {}) =>
+  message(n, {
+    commandId: `provider-continuation:message:${n}`,
+    text: "Build completed",
+    notification: {
+      source: { kind: "monitor" },
+      outcome: "completed",
+      summary: "Monitor finished",
+    },
+    createdBy: "agent",
+    creationSource: "provider",
+    ...queue,
+    ...over,
+  });
+const wakes = [
+  { name: "wake", prepare: [...thread, ...finished(1)], command: wake(2) },
+  { name: "wake-while-running", prepare: [...thread, ...running(1)], command: wake(2) },
+  {
+    name: "wake-behind-queue",
+    prepare: [...thread, ...running(1), send(2, { ...queue, modelSelection: sonnet })],
+    command: wake(3),
+  },
+  {
+    name: "wake-held-queue",
+    prepare: [...thread, ...running(1), send(2, auto), send(3, queue), other("queued-run.cancel", { runId: run(2) })],
+    command: wake(4),
+  },
+  {
+    name: "wake-snoozed",
+    prepare: [
+      ...thread,
+      ...finished(1),
+      other("thread.snooze", { snoozedUntil: "1970-01-02T00:00:00.000Z" }),
+    ],
+    command: wake(2),
+  },
+  {
+    name: "wake-changed-model",
+    prepare: [...thread, ...finished(1), other("thread.model-selection.set", { modelSelection: sonnet })],
+    command: wake(2),
+  },
+  { name: "wake-starts", prepare: [...thread, ...finished(1)], command: wake(2, { dispatchMode: { type: "start_immediately" } }) },
+  { name: "wake-of-user", prepare: [...thread, ...finished(1)], command: wake(2, { createdBy: "user" }) },
+];
+
+export default [...start, ...queued, ...steered, ...declined, ...wakes];
 
 /** `queued.mjs` starts from the same threads. */
 export {
-  agent, auto, codex, context, finished, followUp, image, message, other, outbox, project, queue,
+  agent, auto, codex, context, create, finished, followUp, image, message, other, outbox, project, queue,
   restarts, run, running, send, sonnet, stop, thread, threadId, turns, twoProviders,
 };

@@ -9,7 +9,9 @@ use talia_contracts::{
     OrchestrationV2NotificationSource as NotificationSource,
     OrchestrationV2TurnItemNotification as NotificationItem,
 };
-use talia_kernel::{EffectRequest, EffectStatus, FolderUser, ReadError, StoredEffect, cause};
+use talia_kernel::{
+    EffectRequest, EffectStatus, FolderUser, ItemTail, ReadError, StoredEffect, cause,
+};
 use talia_model::*;
 use talia_store::rusqlite::{self, Connection};
 use talia_store::{FromRow, Json};
@@ -304,6 +306,46 @@ pub(crate) fn fork_source_run_ids(
     }
 }
 
+/// `isRunShownByLiveFork`: whether the run is not past the last one that a live
+/// fork shows (`lastRunsShownByLiveForks`).
+pub(crate) fn is_run_shown_by_live_fork(
+    conn: &Connection,
+    thread_id: &ThreadId,
+    run_id: &RunId,
+) -> Result<bool, Failure> {
+    const SHOWN: &str = "WITH RECURSIVE showing(thread_id, deleted_at, through) AS (
+          SELECT fork.thread_id, fork.deleted_at, fork_run.ordinal
+          FROM orchestration_v2_projection_context_transfers AS transfer
+          JOIN orchestration_v2_projection_threads AS fork
+            ON fork.thread_id = transfer.target_thread_id
+          JOIN orchestration_v2_projection_runs AS fork_run
+            ON fork_run.run_id = json_extract(fork.payload_json, '$.forkedFrom.runId')
+          WHERE transfer.source_thread_id = ?1
+            AND transfer.type = 'fork'
+            AND fork_run.thread_id = ?1
+            AND json_extract(fork.payload_json, '$.forkedFrom.type') = 'run'
+            AND json_extract(fork.payload_json, '$.forkedFrom.threadId') = ?1
+            AND json_extract(fork.payload_json, '$.lineage.sideChat') IS NOT 1
+          UNION
+          SELECT child.thread_id, child.deleted_at, showing.through
+          FROM showing
+          JOIN orchestration_v2_projection_context_transfers AS transfer
+            ON transfer.source_thread_id = showing.thread_id AND transfer.type = 'fork'
+          JOIN orchestration_v2_projection_threads AS child
+            ON child.thread_id = transfer.target_thread_id
+          WHERE json_extract(child.payload_json, '$.forkedFrom.type') = 'run'
+            AND json_extract(child.payload_json, '$.forkedFrom.threadId') = showing.thread_id
+            AND json_extract(child.payload_json, '$.lineage.sideChat') IS NOT 1
+        )
+        SELECT EXISTS (
+          SELECT 1 FROM orchestration_v2_projection_runs
+          WHERE thread_id = ?1 AND run_id = ?2
+            AND ordinal <= (SELECT MAX(through) FROM showing WHERE deleted_at IS NULL)
+        )";
+    let mut shown = conn.prepare_cached(SHOWN)?;
+    Ok(shown.query_row([thread_id.as_str(), run_id.as_str()], |row| row.get(0))?)
+}
+
 /// `EffectOutbox.get`, narrowed to the status its callers look at.
 pub(crate) fn effect_is_unsettled(conn: &Connection, effect_id: &str) -> Result<bool, Failure> {
     let mut sql = Sql::new("SELECT 1 FROM orchestration_v2_effect_outbox WHERE effect_id =");
@@ -342,6 +384,55 @@ pub(crate) fn command_has_unsettled_effects(
     sql.bind(command_id.as_str())
         .push("AND status IN ('pending', 'running') LIMIT 1");
     Ok(!sql.column::<i64>(conn)?.is_empty())
+}
+
+/// `getTurnItemTail`. The index is walked backwards from the newest item, so a
+/// page costs its own rows however long the thread is.
+pub(crate) fn turn_item_tail(
+    conn: &Connection,
+    thread_id: &ThreadId,
+    tail: &ItemTail,
+) -> Result<Vec<TurnItem>, Failure> {
+    if tail.run_ids.is_empty() || tail.types.is_empty() {
+        return Ok(Vec::new());
+    }
+    let run_ids: Vec<&RunId> = tail.run_ids.iter().flatten().collect();
+    let with_imported = run_ids.len() < tail.run_ids.len();
+    let mut sql = Sql::new(
+        "SELECT payload_json FROM orchestration_v2_projection_turn_items
+           INDEXED BY orchestration_v2_projection_turn_items_window_ordinal_idx
+         WHERE thread_id =",
+    );
+    sql.bind(thread_id.as_str())
+        .push("AND inline_work_output >= 0 AND type IN")
+        .each(&tail.types)?
+        .push(match with_imported {
+            true => "AND (run_id IS NULL OR run_id IN",
+            false => "AND (run_id IN",
+        })
+        .each(&run_ids)?
+        .push(")");
+    if let Some((ordinal, id)) = &tail.before {
+        sql.push("AND (ordinal, turn_item_id) < (")
+            .integer(*ordinal)
+            .push(",")
+            .bind(id.as_str())
+            .push(")");
+    }
+    if !with_imported {
+        // Ends the walk where the runs begin.
+        sql.push(
+            "AND ordinal >= (SELECT MIN((
+               SELECT MIN(ordinal) FROM orchestration_v2_projection_turn_items
+               WHERE run_id = wanted.value
+             )) FROM json_each(",
+        );
+        sql.bind_list(&run_ids)?;
+        sql.push(") AS wanted)");
+    }
+    sql.push("ORDER BY ordinal DESC, turn_item_id DESC LIMIT")
+        .integer(tail.limit);
+    sql.payloads(conn)
 }
 
 pub(crate) fn turn_item(

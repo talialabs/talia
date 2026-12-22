@@ -278,6 +278,61 @@ async fn a_delegated_task_works_in_a_worktree_of_its_own() {
     assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
 }
 
+/// Whether the project's setup script ran in the worktree of a task whose
+/// parent runs in `mode`.
+async fn sets_up_for_a_parent_in(mode: &str) -> bool {
+    let home = Home::new();
+    use_fake_claude(&home);
+    make_repository(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    let project = path.client.call::<ProjectsMutateRpc>(json!({
+        "type": "project.create", "commandId": "command-project",
+        "projectId": PROJECT, "title": "A project",
+        "workspaceRoot": home.project().display().to_string(),
+        "scripts": [{
+            "id": "setup", "name": "Set up", "command": "echo ran > setup.txt",
+            "icon": "configure", "runOnWorktreeCreate": true, "async": false,
+        }],
+    }));
+    assert!(project.await.is_some(), "{}", path.trouble());
+    let root = json!({"type": "root"});
+    let mut input = launch_input("first", "branch off write child.txt", root);
+    input["runtimeMode"] = mode.into();
+    let launched = path.client.call::<OrchestrationLaunchThreadRpc>(input);
+    assert!(launched.await.is_some(), "{}", path.trouble());
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    watch
+        .until(&mut path.client, "answer to the result", |items| {
+            said(items).len() == 2
+        })
+        .await;
+    quiet(&mut path, &mut watch).await;
+    drop(path);
+    server.stop().await;
+    let stored = Stored::read(&home);
+    let task = the_task(&stored);
+    let mut threads = stored.events.iter().rev().map(|(_, payload)| payload);
+    let child =
+        threads.find(|it| it["id"] == task["childThreadId"] && !it["worktreePath"].is_null());
+    let child = child.expect("a child in a worktree");
+    let folder = Path::new(child["worktreePath"].as_str().expect("a path"));
+    assert!(folder.join("child.txt").exists());
+    folder.join("setup.txt").exists()
+}
+
+/// Below full access an agent's own commands wait for a person, so it must not
+/// get the project's to run by asking for a worktree.
+#[tokio::test]
+async fn a_task_is_set_up_only_for_an_agent_in_full_access() {
+    assert!(sets_up_for_a_parent_in("full-access").await);
+    assert!(!sets_up_for_a_parent_in("auto-accept-edits").await);
+}
+
 #[tokio::test]
 async fn a_task_gets_no_worktree_without_a_repository() {
     let home = Home::new();

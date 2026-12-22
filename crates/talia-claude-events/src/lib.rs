@@ -15,11 +15,13 @@
 
 mod api;
 mod assistant;
+mod background;
 mod failure;
 mod finish;
 mod frames;
 mod handle;
 mod items;
+mod notification;
 mod output;
 mod plans;
 mod present;
@@ -27,12 +29,15 @@ mod session;
 mod steers;
 mod subagents;
 mod text;
+mod timer;
 mod tools;
 mod turn;
 mod usage;
+mod wakes;
 
 pub use api::{
     Action, Config, ListedTask, Lookup, Models, NoLookup, NoModels, OpenedProcess, PermissionMode,
     ProcessExit, ProcessFailure, ProcessId, Steer, Step, Turn, TurnError,
 };
+pub use background::Unmatched;
 pub use session::ClaudeEvents;

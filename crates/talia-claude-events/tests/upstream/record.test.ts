@@ -12,6 +12,7 @@ import {
   MessageId,
   NodeId,
   OrchestrationV2AppThread,
+  OrchestrationV2Notification,
   OrchestrationV2ProviderSession,
   OrchestrationV2ProviderThread,
   ProviderSessionId,
@@ -54,6 +55,7 @@ const START = Date.UTC(2026, 0, 2, 3, 4, 5);
 const sync = <A, I>(schema: Schema.Codec<A, I>) => Schema.encodeUnknownSync(Schema.toCodecJson(schema));
 const encodeEvent = sync(ProviderAdapter.ProviderAdapterEvent as never);
 const encodeAppThread = sync(OrchestrationV2AppThread as never);
+const encodeNotification = sync(OrchestrationV2Notification as never);
 const encodeProviderThread = sync(OrchestrationV2ProviderThread as never);
 const encodeSession = sync(OrchestrationV2ProviderSession as never);
 
@@ -148,6 +150,7 @@ const record = Effect.fn("record")(function* (
   const session = scenario.session ?? "11111111-1111-4111-8111-111111111111";
   let opened: Array<unknown> = [];
   let closed: Array<number> = [];
+  const offers: Array<any> = [];
   const fake = yield* makeFakeClaudeQueryRunner({
     sessionId: session,
     manual: true,
@@ -165,7 +168,8 @@ const record = Effect.fn("record")(function* (
   const adapter = yield* ClaudeAdapter.makeClaudeAdapter({
     instanceId: ClaudeAdapter.CLAUDE_DEFAULT_INSTANCE_ID,
     settings: Schema.decodeSync(ClaudeSettings)({}),
-    environment: { CLAUDE_CONFIG_DIR: CONFIG_DIR },
+    // Without a folder of its own the adapter looks for output in the machine's.
+    environment: { CLAUDE_CONFIG_DIR: CONFIG_DIR, CLAUDE_CODE_TMPDIR: "/nonexistent/tmp" },
     attachmentsDir,
     fileSystem,
     path,
@@ -173,7 +177,7 @@ const record = Effect.fn("record")(function* (
     idAllocator,
     queryRunner: fake.runner,
     resolveSettings: async () => ({ effective: {}, provenance: {}, sources: [] }),
-    continuationRequests: { offer: () => Effect.void },
+    continuationRequests: { offer: (request) => Effect.sync(() => void offers.push(request)) },
   });
   const threadId = ThreadId.make("thread-claude-events");
   const modelSelection = {
@@ -214,8 +218,10 @@ const record = Effect.fn("record")(function* (
     opened = [];
     closed = [];
     const offered = fake.controller.offers().length;
+    const wakes = offers.length;
     let done: Record<string, unknown> = step;
-    if ("turn" in step) {
+    if ("turn" in step || "wake" in step) {
+      const text = "turn" in step ? step.turn : (offers.at(-1)?.detail ?? "Background task completed.");
       turns += 1;
       const attemptId = RunAttemptId.make(`attempt-${turns}`);
       const providerThread =
@@ -239,10 +245,10 @@ const record = Effect.fn("record")(function* (
         rootNodeId: NodeId.make(`node-${turns}`),
         providerThread,
         message: {
-          createdBy: "user",
-          creationSource: "web",
+          createdBy: "wake" in step ? "agent" : "user",
+          creationSource: "wake" in step ? "provider" : "web",
           messageId: MessageId.make(`message-${turns}`),
-          text: step.turn,
+          text,
           attachments: [],
         },
         modelSelection,
@@ -258,7 +264,8 @@ const record = Effect.fn("record")(function* (
           interactionMode: runtimePolicy.interactionMode,
           cwd: runtimePolicy.cwd,
           ordinal: turns,
-          text: step.turn,
+          text,
+          ...("wake" in step ? { wake: true } : {}),
           promptUuid: fake.controller.offers()[offered]?.uuid ?? null,
         },
       };
@@ -270,6 +277,16 @@ const record = Effect.fn("record")(function* (
     } else if ("advance" in step) {
       now += step.advance;
       yield* TestClock.adjust(step.advance);
+    } else if ("retire" in step) {
+      yield* offers[step.retire].clearIfCurrent();
+    } else if ("await" in step) {
+      const matched = yield* harness.session.awaitBackgroundTasks!({
+        providerThread: current!.providerThread,
+        taskIds: step.await,
+        awaited: step.awaited ?? true,
+        ...(step.needsUserAction === undefined ? {} : { needsUserAction: step.needsUserAction }),
+      } as never);
+      done = { ...step, matched };
     } else if ("interrupt" in step) {
       const providerTurnId = idAllocator.derive.providerTurn({
         driver: ClaudeAdapter.CLAUDE_PROVIDER,
@@ -322,6 +339,16 @@ const record = Effect.fn("record")(function* (
       ...done,
       ...(opened.length === 0 ? {} : { opened }),
       ...(closed.length === 0 ? {} : { closed }),
+      ...(offers.length === wakes
+        ? {}
+        : {
+            offers: offers.slice(wakes).map(({ threadId, providerThreadId, detail, notification }) => ({
+              threadId,
+              providerThreadId,
+              detail,
+              notification: notification === undefined ? null : encodeNotification(notification),
+            })),
+          }),
       events: events.slice(seen).map((event) => encodeEvent(event)),
     });
     seen = events.length;
