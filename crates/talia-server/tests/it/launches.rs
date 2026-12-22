@@ -385,7 +385,7 @@ async fn plays(name: &str) {
                 as_just_begun(answer);
             }
         }
-        if ["launch-script", "launch-names", "launch-restored"].contains(&name)
+        if !["launch-worktree", "launch-fails", "launch-cancelled"].contains(&name)
             && step["call"].is_string()
         {
             // Counts what the scripted `claude` of each side wrote before.
@@ -434,4 +434,14 @@ async fn with_a_setup_script() {
 #[tokio::test]
 async fn whose_worktree_is_gone_later() {
     plays("launch-restored").await;
+}
+
+#[tokio::test]
+async fn whose_worktree_cannot_come_back() {
+    plays("launch-restored-refused").await;
+}
+
+#[tokio::test]
+async fn whose_worktree_is_set_up_again() {
+    plays("launch-restored-setup").await;
 }

@@ -1,6 +1,7 @@
 //! Asking the CLI: `claude --version`, and a session that is opened, asked what
 //! it knows and closed without a prompt ever being sent.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use serde_json::{Value, json};
@@ -70,13 +71,17 @@ pub enum Ask {
     Everything,
     /// For a reading of the limits alone.
     Usage,
+    /// For what `initialize` itself says: the commands of a folder.
+    Commands,
 }
 
+/// Asks a CLI that runs in `folder`, or in the server's own.
 pub async fn ask(
     host: &Host,
     executable: &str,
     env: &Env,
     auth_env: AuthEnv,
+    folder: Option<&Path>,
     wanted: Ask,
 ) -> Result<Answer, Failure> {
     let mut env = env.clone();
@@ -91,7 +96,7 @@ pub async fn ask(
     env.remove(std::ffi::OsStr::new("FORCE_CODE_TERMINAL"));
 
     let mut options = Options::new(executable);
-    options.cwd = Some(host.state_dir.clone());
+    options.cwd = Some(folder.unwrap_or(&host.state_dir).to_owned());
     options.env = Some(env);
     options.persist_session = Some(false);
     options.setting_sources = Some(["user", "project", "local"].map(str::to_owned).to_vec());
@@ -148,7 +153,7 @@ async fn run(host: &Host, options: Options, wanted: Ask) -> Result<Answer, Failu
     // Each has its own deadline, so that a slow one costs nothing else. The
     // scan of transcripts behind `behaviors` is skipped: only limits are read.
     let settings = async {
-        if wanted == Ask::Usage {
+        if wanted != Ask::Everything {
             return None;
         }
         tokio::time::timeout(host.timeouts.settings, query.get_settings())
@@ -157,6 +162,9 @@ async fn run(host: &Host, options: Options, wanted: Ask) -> Result<Answer, Failu
             .and_then(Result::ok)
     };
     let usage = async {
+        if wanted == Ask::Commands {
+            return None;
+        }
         tokio::time::timeout(host.timeouts.usage, query.get_usage(true))
             .await
             .ok()

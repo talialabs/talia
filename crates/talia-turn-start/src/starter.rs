@@ -22,6 +22,7 @@ use talia_kernel::{
 };
 use talia_model::*;
 use talia_provider::*;
+use tokio_util::sync::CancellationToken;
 
 use crate::Services;
 use crate::controls::{Controls, Current};
@@ -145,8 +146,11 @@ impl Starter {
         let start = Arc::new(start);
         let ready = start.prepare().await?;
         // From the write on the run must have an owner, also when the caller
-        // stops waiting.
-        match tokio::spawn(start.hand_over(ready)).await {
+        // stops waiting. The executor hears of that: a run that was stopped
+        // must not reach the agent any more.
+        let gone = CancellationToken::new();
+        let _waits = gone.clone().drop_guard();
+        match tokio::spawn(start.hand_over(ready, gone)).await {
             Ok(result) => result,
             Err(error) => Err(Halt::Failed(cause(error))),
         }
@@ -657,7 +661,11 @@ impl Start {
 
     /// Shows the run as running and gives it to the executor. Failures of the
     /// executor are its own to record: a later attempt may be current by then.
-    fn hand_over(self: Arc<Self>, ready: Ready) -> BoxFuture<'static, Result<(), Halt>> {
+    fn hand_over(
+        self: Arc<Self>,
+        ready: Ready,
+        gone: CancellationToken,
+    ) -> BoxFuture<'static, Result<(), Halt>> {
         async move {
             let Ready {
                 session,
@@ -799,7 +807,13 @@ impl Start {
                 runtime_policy: policy,
                 controls: Arc::new(controls) as Arc<dyn RunControls>,
             });
-            if let Err(error) = started.await {
+            // Asked for at least once, which is what gives the run its owner.
+            let started = tokio::select! {
+                biased;
+                started = started => started,
+                () = gone.cancelled() => return Ok(()),
+            };
+            if let Err(error) = started {
                 tracing::warn!(run = run_id.as_str(), %error, "the run failed after it started");
             }
             Ok(())

@@ -1,7 +1,8 @@
 //! Projects: their rows and events (`v2/ProjectStore.ts`,
 //! `v2/ProjectCommands.ts`), creating, updating and deleting them
-//! (`project/ProjectService.ts`), `projects.mutate`, and what the rest of the
-//! server asks about them.
+//! (`project/ProjectService.ts`), `projects.mutate`, the folders the server
+//! manages itself (`project/ManagedProjectFolders.ts`), and what the rest of
+//! the server asks about them.
 
 mod delete;
 mod error;
@@ -10,12 +11,15 @@ mod folders;
 mod http;
 mod identity;
 mod log;
+mod managed;
 mod monogram;
+mod names;
 mod paths;
 mod plan;
 mod rows;
 mod rpc;
 mod service;
+mod workspace;
 
 use std::sync::Arc;
 
@@ -23,17 +27,23 @@ use async_trait::async_trait;
 use axum::http::Method;
 use futures_util::StreamExt as _;
 use futures_util::stream::BoxStream;
-use talia_app::{EnvironmentCapabilities, Feature, HookError, Phase, Registry, ServerOptions};
+use talia_app::{
+    ConfigParts, EnvironmentCapabilities, Feature, HookError, Phase, Registry, ServerOptions,
+};
 use talia_auth::SessionCheck;
 use talia_contracts::OrchestrationProjectShell;
-use talia_kernel::{Cause, ProjectFolders};
+use talia_kernel::{Cause, OrchestrationRegistry, ProjectFolders, ScratchFolders};
 use talia_model::ProjectId;
 use talia_shell::{ProjectChange, ProjectShells};
 use talia_store::Store;
 use tokio::sync::broadcast::error::RecvError;
 
+use managed::{Managed, ManagedConfig};
+use workspace::{AdoptFolder, Ports, Workspace};
+
 pub use error::{Defect, Operation, ProjectError};
 pub use feed::{Change, FeedError};
+pub use managed::GitEnvironment;
 pub use rows::{ProjectRow, RowError};
 pub use service::{Bootstrapped, Parts, Projects};
 
@@ -111,6 +121,52 @@ impl Projects {
 /// `ProjectFolders`, the sidebar's projects and the bootstrap project.
 pub struct ProjectsFeature;
 
+/// The folders the server manages: No project threads, new projects and the
+/// promotion of a thread's folder.
+fn register_managed(app: &mut Registry, projects: &Arc<Projects>) {
+    let managed = Managed::new(
+        Arc::clone(projects),
+        app.needs::<ServerOptions>(),
+        app.needs(),
+        app.wants(),
+    );
+    app.provides::<dyn ScratchFolders>(Arc::clone(&managed) as Arc<dyn ScratchFolders>);
+    app.slot::<ConfigParts>()
+        .0
+        .push(Arc::new(ManagedConfig(Arc::clone(&managed))));
+    app.command(
+        "thread.project.adopt-folder",
+        Arc::new(AdoptFolder(Arc::clone(projects))),
+    );
+    let service = Arc::clone(&managed);
+    app.unary("projects.ensureScratch", move |_| {
+        rpc::ensure_scratch(Arc::clone(&service))
+    });
+    let service = Arc::clone(&managed);
+    app.unary("projects.createNew", move |request| {
+        rpc::create_new(Arc::clone(&service), request)
+    });
+    let workspace = Arc::new(Workspace {
+        managed: Arc::clone(&managed),
+        ports: Ports {
+            reads: app.wants(),
+            dispatcher: app.wants(),
+            tasks: app.wants(),
+        },
+    });
+    app.unary("projects.createFromThread", move |request| {
+        rpc::create_from_thread(Arc::clone(&workspace), request)
+    });
+    // The first client's config names the folder.
+    app.on_start(Phase::Configure, move |_stop| {
+        let managed = Arc::clone(&managed);
+        async move {
+            managed.scratch_root().await;
+            Ok(())
+        }
+    });
+}
+
 impl Feature for ProjectsFeature {
     fn name(&self) -> &'static str {
         "projects"
@@ -130,6 +186,7 @@ impl Feature for ProjectsFeature {
         app.provides::<dyn ProjectFolders>(Arc::clone(&projects) as Arc<dyn ProjectFolders>);
         app.provides::<dyn ProjectShells>(Arc::clone(&projects) as Arc<dyn ProjectShells>);
         app.provides::<Projects>(Arc::clone(&projects));
+        register_managed(app, &projects);
         app.slot::<EnvironmentCapabilities>()
             .announce(&["projectOrganization"]);
         let services = http::Services {

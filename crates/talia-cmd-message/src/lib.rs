@@ -3,7 +3,8 @@
 //!
 //! A message to an idle thread starts a run. One sent while a run is active
 //! joins its turn, restarts it or waits in the queue. What is left out refuses
-//! with a sentence that says so: forks, plans and the server's own wakes. See `docs/design/as-built/talia-cmd-message.md`.
+//! with a sentence that says so: plans and the server's own wakes. See
+//! `docs/design/as-built/talia-cmd-message.md`.
 
 use std::sync::Arc;
 

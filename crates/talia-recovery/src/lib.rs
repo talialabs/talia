@@ -7,10 +7,10 @@
 //! Running it again changes nothing, with upstream's one exception: a prompt that
 //! waits to be sent again gets a new effect in place of the old one.
 //!
-//! What talia leaves out is to carry a cut-off run on by itself. The effect that
-//! asks for it (`provider-runtime.continue`) is stored as upstream stores it;
-//! nobody handles it yet.
+//! Afterwards the server goes on with the runs that were cut off (`carry_on`),
+//! unless the user switched that off.
 
+mod carry_on;
 mod continuation;
 mod items;
 mod names;
@@ -22,10 +22,13 @@ use std::sync::Arc;
 
 use talia_app::{Feature, Phase, Registry};
 use talia_kernel::{
-    CancelEffects, Cause, CommandCommit, EffectRequest, Env, EventSink, Outbox, Reads,
-    RecordFilter, Sessions, SettingsReader, StoredEffect, Write, cause,
+    CancelEffects, Cause, CommandCommit, DelegationHooks, Dispatcher, EffectRequest, Env,
+    EventSink, ImportedWork, OrchestrationRegistry, Outbox, Reads, RecordFilter, Sessions,
+    SettingsReader, StoredEffect, Write, cause,
 };
 use talia_model::*;
+
+pub use carry_on::CarryOn;
 
 /// Why threads are reconciled.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -324,6 +327,15 @@ impl Feature for RecoveryFeature {
         let outbox = app.needs::<dyn Outbox>();
         let settings = app.needs::<dyn SettingsReader>();
         let sessions = app.wants::<dyn Sessions>();
+        let carry_on = CarryOn {
+            env: env.clone(),
+            reads: reads.clone(),
+            settings: settings.clone(),
+            dispatcher: app.needs::<dyn Dispatcher>(),
+            delegation: app.wants::<dyn DelegationHooks>(),
+            imported: app.wants::<dyn ImportedWork>(),
+        };
+        app.effect("provider-runtime.continue", Arc::new(carry_on));
         let recovery = move || {
             Recovery::new(
                 env.get().as_ref().clone(),

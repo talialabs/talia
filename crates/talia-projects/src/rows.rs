@@ -134,6 +134,15 @@ pub(crate) fn active_by_workspace_root(
     )
 }
 
+/// Whether any project, a deleted one too, has this folder.
+pub(crate) fn any_by_workspace_root(
+    conn: &Connection,
+    workspace_root: &str,
+) -> talia_store::Result<bool> {
+    let row: Option<ProjectRow> = conn.first(select!("workspace_root = ?1"), [workspace_root])?;
+    Ok(row.is_some())
+}
+
 /// A value as upstream writes it into a JSON column.
 fn column<T: serde::Serialize>(value: &T) -> Result<String, rusqlite::Error> {
     talia_contracts::stored::to_value(value)
