@@ -17,6 +17,7 @@ use talia_provider::{Continuations, McpSessions, ProviderAdapter};
 use crate::adapter::{ClaudeFactory, DRIVER};
 use crate::host::Host;
 use crate::settings::Places;
+use crate::workflow_files;
 
 /// Adds Claude to the [`DriverList`].
 pub struct ClaudeFeature;
@@ -38,6 +39,10 @@ impl Feature for ClaudeFeature {
             factory: OnceLock::new(),
         };
         app.slot::<DriverList>().0.push(Arc::new(driver));
+        let home = std::env::home_dir().unwrap_or_default();
+        app.unary("orchestration.getWorkflowScript", move |request| {
+            workflow_files::script(home.clone(), request)
+        });
     }
 }
 

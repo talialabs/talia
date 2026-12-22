@@ -1,0 +1,228 @@
+//! The files a workflow leaves in Claude's own folder, its script and what its
+//! agents said, read only from inside that folder
+//! (`orchestration-v2/workflowFileRead.ts`), and
+//! `orchestration.getWorkflowScript`.
+
+use std::io::{self, Read};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+
+use serde_json::{Value, json};
+use talia_app::{RpcError, RpcRequest};
+
+/// The head of a script a client is shown.
+const SCRIPT_CAP: u64 = 256 * 1024;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Reason {
+    InvalidPath,
+    RootUnavailable,
+    NotFound,
+    OutsideRoot,
+    WrongExtension,
+    NotRegularFile,
+    ChangedDuringRead,
+    ReadFailed,
+}
+
+impl Reason {
+    fn name(self) -> &'static str {
+        match self {
+            Self::InvalidPath => "invalid-path",
+            Self::RootUnavailable => "root-unavailable",
+            Self::NotFound => "not-found",
+            Self::OutsideRoot => "outside-root",
+            Self::WrongExtension => "wrong-extension",
+            Self::NotRegularFile => "not-regular-file",
+            Self::ChangedDuringRead => "changed-during-read",
+            Self::ReadFailed => "read-failed",
+        }
+    }
+
+    fn message(self) -> &'static str {
+        match self {
+            Self::InvalidPath => {
+                "Workflow files must be absolute paths with the expected extension."
+            }
+            Self::RootUnavailable => "Workflow file root unavailable.",
+            Self::NotFound => "Workflow file not found.",
+            Self::OutsideRoot => "Path is outside the workflow files root.",
+            Self::WrongExtension => "Resolved file has the wrong extension.",
+            Self::NotRegularFile => "Workflow file is not a regular file.",
+            Self::ChangedDuringRead => "Workflow file changed between resolution and open.",
+            Self::ReadFailed => "Workflow file read failed.",
+        }
+    }
+}
+
+#[derive(Debug)]
+pub(crate) struct Refused {
+    pub reason: Reason,
+    /// Where it was asked for, or where that leads once known.
+    pub path: String,
+    /// Node's words for the file system call that failed.
+    pub failure: Option<String>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct Head {
+    pub path: String,
+    pub contents: String,
+    pub truncated: bool,
+}
+
+/// Node's message for a failed file system call.
+fn node_message(error: &io::Error, call: &str, path: &str) -> String {
+    use rustix::io::Errno;
+    let (code, words) = match Errno::from_io_error(error) {
+        Some(Errno::NOENT) => ("ENOENT", "no such file or directory"),
+        Some(Errno::NOTDIR) => ("ENOTDIR", "not a directory"),
+        Some(Errno::ACCESS) => ("EACCES", "permission denied"),
+        Some(Errno::PERM) => ("EPERM", "operation not permitted"),
+        Some(Errno::LOOP) => ("ELOOP", "too many symbolic links encountered"),
+        Some(Errno::NAMETOOLONG) => ("ENAMETOOLONG", "name too long"),
+        Some(Errno::IO) => ("EIO", "i/o error"),
+        Some(Errno::NXIO) => ("ENXIO", "no such device or address"),
+        _ => ("UNKNOWN", "unknown error"),
+    };
+    format!("{code}: {words}, {call} '{path}'")
+}
+
+/// Claude's folder of transcripts and workflow files: under its configuration
+/// directory, else `~/.claude`.
+pub(crate) fn root(home: &Path, config_dir: Option<&str>) -> PathBuf {
+    let config = config_dir.map(str::trim).filter(|dir| !dir.is_empty());
+    config
+        .map_or_else(|| home.join(".claude"), PathBuf::from)
+        .join("projects")
+}
+
+/// Without the last character where the cap cut it in two.
+fn whole_characters(bytes: &[u8]) -> &[u8] {
+    for back in 1..=bytes.len().min(3) {
+        let tail = &bytes[bytes.len() - back..];
+        let cut = std::str::from_utf8(tail)
+            .is_err_and(|error| error.valid_up_to() == 0 && error.error_len().is_none());
+        if cut {
+            return &bytes[..bytes.len() - back];
+        }
+    }
+    bytes
+}
+
+/// The first `cap` bytes of a file under `root` whose name ends in
+/// `extension`, both as asked for and as it really is.
+pub(crate) fn read_head(
+    path: &str,
+    extension: &str,
+    cap: u64,
+    root: &Path,
+) -> Result<Head, Refused> {
+    let refused = |reason, path: &str, failure| Refused {
+        reason,
+        path: path.to_owned(),
+        failure,
+    };
+    let asked = Path::new(path);
+    let named = |path: &Path| path.extension().is_some_and(|found| found == extension);
+    if !asked.is_absolute() || !named(asked) {
+        return Err(refused(Reason::InvalidPath, path, None));
+    }
+    let root_name = root.to_string_lossy();
+    let root = std::fs::canonicalize(root).map_err(|error| {
+        let message = node_message(&error, "realpath", &root_name);
+        refused(Reason::RootUnavailable, path, Some(message))
+    })?;
+    // The file itself: a folder inside may still hold a link that leaves.
+    let resolved = std::fs::canonicalize(asked).map_err(|error| {
+        let message = node_message(&error, "realpath", path);
+        refused(Reason::NotFound, path, Some(message))
+    })?;
+    let name = resolved.to_string_lossy().into_owned();
+    if !resolved.starts_with(&root) {
+        return Err(refused(Reason::OutsideRoot, &name, None));
+    }
+    if !named(&resolved) {
+        return Err(refused(Reason::WrongExtension, &name, None));
+    }
+    let failed = |call: &'static str| {
+        let name = name.clone();
+        move |error: io::Error| Refused {
+            reason: Reason::ReadFailed,
+            failure: Some(node_message(&error, call, &name)),
+            path: name,
+        }
+    };
+    // Not to wait on a pipe somebody put there.
+    let nonblocking = rustix::fs::OFlags::NONBLOCK.bits();
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(i32::try_from(nonblocking).unwrap_or_default())
+        .open(&resolved)
+        .map_err(failed("open"))?;
+    let open = file.metadata().map_err(failed("fstat"))?;
+    if !open.is_file() {
+        return Err(refused(Reason::NotRegularFile, &name, None));
+    }
+    // A file swapped for another after it was resolved.
+    let found = std::fs::symlink_metadata(&resolved).map_err(failed("lstat"))?;
+    if open.ino() != found.ino() || open.dev() != found.dev() {
+        return Err(refused(Reason::ChangedDuringRead, &name, None));
+    }
+    let truncated = open.len() > cap;
+    let mut bytes = Vec::new();
+    file.take(open.len().min(cap))
+        .read_to_end(&mut bytes)
+        .map_err(failed("read"))?;
+    let shown = if truncated {
+        whole_characters(&bytes)
+    } else {
+        &bytes
+    };
+    Ok(Head {
+        contents: String::from_utf8_lossy(shown).into_owned(),
+        path: name,
+        truncated,
+    })
+}
+
+/// `orchestration.getWorkflowScript`. Only the server's own Claude folder, so
+/// that of another account is outside it, as upstream.
+pub(crate) async fn script(home: PathBuf, request: RpcRequest) -> Result<Value, RpcError> {
+    let asked = request.payload.get("scriptPath").and_then(Value::as_str);
+    let Some(asked) = asked.map(str::trim).filter(|path| !path.is_empty()) else {
+        return Err(RpcError::Die("scriptPath is missing".to_owned()));
+    };
+    let asked = asked.to_owned();
+    let read = tokio::task::spawn_blocking(move || {
+        read_head(&asked, "js", SCRIPT_CAP, &root(&home, None))
+    });
+    match read.await.map_err(|error| RpcError::Die(error.to_string()))? {
+        Ok(head) => Ok(json!({
+            "scriptPath": head.path,
+            "contents": head.contents,
+            "truncated": head.truncated,
+        })),
+        Err(refused) => Err(RpcError::Fail(script_error(&refused))),
+    }
+}
+
+fn script_error(refused: &Refused) -> Value {
+    let reason = match refused.reason {
+        Reason::WrongExtension => "not-js",
+        other => other.name(),
+    };
+    let mut cause = json!({
+        "name": "OrchestrationWorkflowFileError",
+        "message": refused.reason.message(),
+    });
+    if let Some(failure) = &refused.failure {
+        cause["cause"] = json!({"name": "Error", "message": failure});
+    }
+    json!({
+        "_tag": "OrchestrationGetWorkflowScriptError",
+        "reason": reason,
+        "scriptPath": refused.path,
+        "cause": cause,
+    })
+}
