@@ -43,6 +43,9 @@ and needs the `Store` and the `Env`.
   every six hours (`compacted-at-v2` beside the database says when the last one
   ended, as upstream's does), effects every hour. It works a tenth of the time, 50 rows
   a write. Rows are counted first; the log says the count and then what went.
+  A log of 277,000 events (640 MB) lost 238,000 of them in 27 s of work, so in five
+  minutes with the rests; a write held the database 9 ms, the longest 111 ms (debug
+  build, busy machine).
 
 ## Proof
 
