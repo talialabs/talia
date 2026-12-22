@@ -177,6 +177,19 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "projectSettingsFolded": true,
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn"
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "projectSettingsFolded": true,
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn"
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,

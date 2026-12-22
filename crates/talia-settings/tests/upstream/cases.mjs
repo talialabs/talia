@@ -474,6 +474,24 @@ export const cases = [
   refused("rejected-keeps-the-file", '{"defaultRuntimeMode": "careless", "compactIdleThreads": true}', {
     projects: [{ id: "project-row", model: null, envMode: "worktree", autoPull: 1, scripts: [] }],
   }),
+  // The sweep at start: what is left of the entries of projects that are gone.
+  edited("sweep-projects", { projectSettingsFolded: true, projectSettingsOverrides: {
+    live: { defaultAutoPull: true },
+    "deleted-plain": { defaultAutoPull: true },
+    "deleted-cleanup": { worktreeCleanup: { mode: "off" }, defaultAutoPull: true },
+    "deleted-swept": { worktreeCleanup: { mode: "off" }, providerInstances: {} },
+    unknown: { worktreeCleanup: { mode: "off" } },
+  } }, [{ sweep: true }, { sweep: true }], {
+    projects: [
+      { id: "live", model: null, envMode: "local", autoPull: 0, scripts: [] },
+      { id: "deleted-plain", model: null, envMode: "local", autoPull: 0, scripts: [], deleted: true },
+      { id: "deleted-cleanup", model: null, envMode: "local", autoPull: 0, scripts: [], deleted: true },
+      { id: "deleted-swept", model: null, envMode: "local", autoPull: 0, scripts: [], deleted: true },
+    ],
+  }),
+  edited("sweep-nothing", { projectSettingsFolded: true, projectSettingsOverrides: { live: { defaultAutoPull: true } } }, [{ sweep: true }], {
+    projects: [{ id: "live", model: null, envMode: "local", autoPull: 0, scripts: [] }],
+  }),
   load("text-generation-off", { providerInstances: { codex: { driver: "codex", enabled: false } } }),
   load("text-generation-custom", { defaultModelSelection: { instanceId: "claudeAgent", model: "claude-custom" }, providerInstances: { codex: { driver: "codex", enabled: false }, claudeAgent: { driver: "claudeAgent", config: { customModels: [{ slug: " claude-custom ", name: "C" }] } } } }),
   load("text-generation-configured", { providerInstances: { codex: { driver: "codex", enabled: false }, claudeAgent: { driver: "claudeAgent", enabled: false }, work: { driver: "claudeAgent" } } }),

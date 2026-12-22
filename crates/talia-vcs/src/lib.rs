@@ -1,0 +1,23 @@
+//! The branch, the changes and the worktrees of a folder, as clients follow and
+//! change them (`vcs/` and `git/` of upstream's server).
+
+mod broadcaster;
+mod changes;
+mod error;
+mod feature;
+mod guard;
+mod leases;
+mod locks;
+mod places;
+mod provider;
+mod records;
+mod rpc;
+mod settings;
+mod watch;
+mod workflow;
+
+pub use broadcaster::{Broadcaster, Policy};
+pub use error::VcsError;
+pub use feature::VcsFeature;
+pub use leases::{CheckoutLease, Leases};
+pub use workflow::Workflow;

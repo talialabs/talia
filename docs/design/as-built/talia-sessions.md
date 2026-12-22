@@ -18,6 +18,12 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
   Without one, such an event ends the session with an error, as a failed write does upstream.
 - `released.rs`: what a release writes: the session's end, unanswered questions, and the tool calls,
   subagents and background tasks the process took with it, plus the note and effect that wake the run.
+- `idle.rs`: ends a process 2 minutes after its last turn (30 when the agent cannot resume a thread in a
+  new process, or the time the adapter names). Any use begins the time again. Work in the background
+  keeps the process: without a limit when it would end with the process, else for 4 hours after the agent
+  last said something. In a shared process it also unloads each native thread after the same time, and
+  the thread leaves the session. The thread of a finished delegated task is archived instead, once the
+  parent has the result.
 - `retry.rs`: stops a turn whose agent announced a retry and then said nothing for 15 minutes.
 
 How a `turn_events` stream ends:
@@ -41,10 +47,10 @@ failing store.
 
 ## Missing
 
-- Idle release (T26). A session lives until something releases it. `hold_for_turn` and the busy turns are
-  counted already.
-- Unloading one thread of a shared session, which upstream does when the thread is detached or idle.
-- MCP credentials, agent scopes, the port check for agent servers.
+- What else keeps an idle process upstream: a server the agent started that listens on a port (needs agent
+  scopes and the port check), a compaction in the background, and for Codex a user who looks at the thread
+  (`viewedIdlePolicy`). An update of the agent that waits for the process to become idle.
+- MCP credentials and agent scopes. `McpCredentials` is asked by `talia-session-effects`, not here.
 - Live command output and suggested prompts: these events are dropped.
 - Closing the sessions of an instance that was changed, retired or updated.
 - `failure_message` knows the general error categories, not the texts single adapters mark as safe to
@@ -52,15 +58,15 @@ failing store.
 
 ## Tests
 
-- `upstream.rs`: 21 cases run on upstream's own manager (`tests/upstream/record.sh`); what is written is
+- `upstream.rs`: 74 cases run on upstream's own manager (`tests/upstream/record.sh`); what is written is
   compared one by one, in memory and on the real log and read tables.
 - `server.rs`: the real crates from `message.dispatch` to the database, only the agent is played: a turn,
   an interrupt, a process that dies, a restart.
 
 ## Different from upstream
 
-- Detaching the last thread of a shared session ends its process at once. Upstream unloads the thread and
-  leaves the process to its idle timer. What is stored is the same.
+- A turn that is held and running counts twice, so the end of the hold does not make the process idle.
+  Upstream has one entry for both.
 
 ## What surprised me
 
@@ -71,3 +77,10 @@ failing store.
 - Upstream notices when a run has read its stream to the end because the run closes it. A Rust channel
   does not tell that and still end, so the second look for cut-off tool calls comes one second after the
   reader took the last event.
+- When the only thread of a shared process becomes idle, its own timer and that of the process are due at
+  the same time. Upstream usually ends the process first, but both orders happen and both are fine. The
+  test over the database leaves that case out.
+- A thread that got a turn without being loaded first counts as loaded: it leaves the session when it
+  becomes idle.
+- An idle timer that takes itself out of the entry stops itself. `unload_idle` keeps it until it is done;
+  only the test over the real database noticed, because in memory nothing ever waits.

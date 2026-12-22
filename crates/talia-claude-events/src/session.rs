@@ -6,7 +6,9 @@ use std::sync::Arc;
 use indexmap::{IndexMap, IndexSet};
 use serde_json::Value;
 use talia_claude_cli::Message;
-use talia_contracts::OrchestrationV2ProviderThreadNativeMetadataClaudeAttachmentBudget;
+use talia_contracts::{
+    OrchestrationV2ProviderThreadNativeMetadataClaudeAttachmentBudget, TrimmedNonEmptyString,
+};
 use talia_model::*;
 use talia_provider::{AdapterEvent, SteerStatus};
 
@@ -159,6 +161,13 @@ impl ClaudeEvents {
         self.now = now;
         self.report_phase(phase);
         self.take()
+    }
+
+    /// The `startupPhase` of the session as a client should see it now, also
+    /// before the first step was reported.
+    pub fn shown_startup_phase(&self) -> Option<TrimmedNonEmptyString> {
+        let launch = self.next_turn_launches().then_some("launch");
+        self.startup_phase.as_deref().or(launch).and_then(non_blank)
     }
 
     /// A CLI was started, before its first line is read. It takes the place of
@@ -808,12 +817,15 @@ impl ClaudeEvents {
         self.publish_thread_of(&turn.native_thread_id, !turn.ended);
     }
 
+    /// `nextTurnLaunches`: between a turn and the next, what the session shows
+    /// is the launch, unless a CLI is waiting.
+    fn next_turn_launches(&self) -> bool {
+        self.active.is_none() && self.process.as_ref().is_none_or(|process| process.stopping)
+    }
+
     pub(crate) fn report_phase(&mut self, requested: Option<&str>) {
-        // Between a turn and the next, what the session shows is the launch.
-        let launches =
-            self.active.is_none() && self.process.as_ref().is_none_or(|process| process.stopping);
-        let phase = requested.or(launches.then_some("launch"));
-        self.set_phase(phase);
+        let launch = self.next_turn_launches().then_some("launch");
+        self.set_phase(requested.or(launch));
     }
 
     pub(crate) fn set_phase(&mut self, phase: Option<&str>) {

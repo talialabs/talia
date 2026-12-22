@@ -180,9 +180,11 @@ pub(crate) fn open(
     })
 }
 
-/// A record of the contract from its JSON: most have many optional fields.
+/// A record of the contract from its JSON: most have many optional fields. A
+/// key left out here is left out when the record is written, as upstream does.
 fn record<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, AdapterError> {
-    serde_json::from_value(value).map_err(|error| AdapterError::Protocol {
+    let read = talia_contracts::stored::as_written(|| serde_json::from_value(value));
+    read.map_err(|error| AdapterError::Protocol {
         driver: crate::adapter::driver(),
         detail: "Failed to build a provider record".to_owned(),
         reason: None,

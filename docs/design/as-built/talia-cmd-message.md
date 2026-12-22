@@ -44,8 +44,6 @@ run. An answer to a question (`Decide::preserve_queue_hold`) leaves a held queue
   `outputSchema`, guest messages, compaction before the cache expires.
 - A message to a delegated thread that already gave its result (upstream makes it a new task).
 - Resuming a run while the thread waits for a rewind or a worktree.
-- A message with quotes (`t3-citation:`) of more than about 17,000 characters: upstream measures it
-  with the quotes written out, which `talia-rules` cannot do. Shorter ones cannot reach the limit.
 - Restarting a run that carries a delegated task's result.
 
 Different from upstream without a refusal:

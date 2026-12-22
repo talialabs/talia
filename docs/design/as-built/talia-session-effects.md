@@ -18,6 +18,9 @@ What the server does to a live session after a command was stored.
 - `provider-session.apply-model-selection` and
   `provider-session.apply-thread-title`: only for a live session whose
   `SessionFeatures` say it can. Others get it with their next turn.
+- `provider-session.detach`: a thread leaves its session. When a waiting run is to
+  take the thread over and the session does not let go, that run fails with a
+  message instead of running beside it.
 - `runtime-request.respond`: permission answers and questions. When the last
   attempt fails it sends `runtime-request.delivery.fail`.
 - `SessionEffects` registers all of it.
@@ -32,7 +35,8 @@ What the server does to a live session after a command was stored.
 
 ## What is missing
 
-- `provider-session.detach`.
+- Tokens of the MCP server (`McpCredentials`, optional): `provider-session.detach` revokes them when the
+  thread is archived or deleted, but no crate gives any out yet.
 - Notes of MCP apps (`McpAppModelContext`): a steer carries none.
 - Nothing provides `ManagedCeiling`, `InstanceModes`, `ThreadFolders` or
   `ForgeEnvironment` yet. The policy treats them as absent: no managed limit,

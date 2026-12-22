@@ -42,6 +42,8 @@ const WORKSPACE_MISSING: &str = "t3_workspace_missing";
 pub(crate) enum Halt {
     /// Nothing is left to do: the run ended here, or it was stopped meanwhile.
     Settled,
+    /// Earlier turns were settled as dropped, which changes what a start reads.
+    Again,
     Failed(Cause),
 }
 
@@ -150,9 +152,16 @@ impl TurnStarter for Starter {
         will_retry: bool,
     ) -> Result<(), EffectError> {
         let captured = OnceLock::new();
-        let started = self.run(thread_id, run_id, will_retry, &captured).await;
+        let mut started = self.run(thread_id, run_id, will_retry, &captured).await;
+        // Upstream starts again at most twice.
+        for _ in 0..2 {
+            if !matches!(started, Err(Halt::Again)) {
+                break;
+            }
+            started = self.run(thread_id, run_id, will_retry, &captured).await;
+        }
         let error = match started {
-            Ok(()) | Err(Halt::Settled) => return Ok(()),
+            Ok(()) | Err(Halt::Settled | Halt::Again) => return Ok(()),
             Err(Halt::Failed(error)) => error,
         };
         match captured.into_inner() {
@@ -202,7 +211,7 @@ impl TurnStarter for Starter {
         let services = &self.services;
         let (env, sink) = (services.env.get(), services.sink.get());
         match settle(env, &**sink, &state, &records.turn_items, ending).await {
-            Ok(()) | Err(Halt::Settled) => Ok(()),
+            Ok(()) | Err(Halt::Settled | Halt::Again) => Ok(()),
             Err(Halt::Failed(error)) => Err(failed(run_id, error, true)),
         }
     }
@@ -387,6 +396,14 @@ impl Start {
             && self.sessions().get(&self.session_id).await.is_none();
         let session = self.open(&policy, manual).await?;
         self.still_starting().await?;
+        if self.settle_dropped_turns(&session).await? {
+            // The start that follows takes the same baseline; the two must not
+            // write at once.
+            if let Some(baseline) = baseline {
+                baseline.await;
+            }
+            return Err(Halt::Again);
+        }
 
         let resume = manual && unsent_message.is_none();
         let context = self
@@ -809,7 +826,7 @@ impl Start {
         now: Timestamp,
     ) -> Vec<EventDraft> {
         let of_session = [
-            EventBody::ProviderSessionUpdated(Box::new(session.provider_session().clone())),
+            EventBody::ProviderSessionUpdated(Box::new(session.shown_session())),
             EventBody::ProviderThreadUpdated(Box::new(thread.clone())),
         ];
         let of_session = of_session.map(|body| {

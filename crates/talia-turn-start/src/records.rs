@@ -258,6 +258,63 @@ pub(crate) fn latest_started_run<'a>(
     started.reduce(|latest, run| if ran_after(run, latest) { run } else { latest })
 }
 
+/// A turn that was stopped and reached the agent.
+pub(crate) struct StoppedTurn<'a> {
+    pub run: &'a Run,
+    pub turn: &'a ProviderTurn,
+    pub native_turn: &'a str,
+}
+
+/// The last turn of this provider thread before `run`, if it was stopped and
+/// the loaded native session is the one it ran in
+/// (`unsettledStoppedProviderTurn`).
+pub(crate) fn unsettled_stopped_turn<'a>(
+    records: &'a ThreadRecords,
+    run: &Run,
+    provider_thread: &ProviderThread,
+) -> Option<StoppedTurn<'a>> {
+    let mut earlier: Vec<&Run> = records
+        .runs
+        .iter()
+        .filter(|previous| {
+            previous.ordinal < run.ordinal
+                && previous.provider_thread_id.as_ref() == Some(&provider_thread.id)
+                && previous.started_at.is_some()
+        })
+        .collect();
+    earlier.sort_by_key(|previous| std::cmp::Reverse(previous.ordinal));
+    for previous in earlier {
+        let turn = previous.active_attempt_id.as_ref().and_then(|attempt| {
+            records.provider_turns.iter().rfind(|turn| {
+                turn.run_attempt_id.as_ref() == Some(attempt)
+                    && turn.provider_thread_id == provider_thread.id
+            })
+        });
+        let Some(turn) = turn.filter(|turn| is_delivered(turn)) else {
+            continue;
+        };
+        let stopped = matches!(
+            previous.status,
+            RunStatus::Cancelled | RunStatus::Interrupted
+        ) && matches!(
+            turn.status,
+            OrchestrationV2ProviderTurnStatus::Cancelled
+                | OrchestrationV2ProviderTurnStatus::Interrupted
+        );
+        let native_turn = turn.native_turn_ref.as_ref()?.native_id.as_deref()?;
+        let in_session = turn.native_thread_ref.as_ref().and_then(Option::as_ref);
+        let loaded = provider_thread.native_thread_ref.as_ref();
+        let elsewhere = in_session
+            .is_some_and(|theirs| loaded.is_none_or(|ours| ours.native_id != theirs.native_id));
+        return (stopped && !elsewhere).then_some(StoppedTurn {
+            run: previous,
+            turn,
+            native_turn,
+        });
+    }
+    None
+}
+
 /// The run whose message a manual continuation still has to send, when the
 /// agent never got it (`unsentManualContinuationSource`).
 pub(crate) fn unsent_continuation_source<'a>(

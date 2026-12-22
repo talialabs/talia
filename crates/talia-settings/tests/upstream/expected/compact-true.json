@@ -168,6 +168,19 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "providerDisplayNamesMigrated": true,
+   "compactIdleThreads": true,
+   "idleCompaction": "beforeCacheExpires"
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "providerDisplayNamesMigrated": true,
+    "compactIdleThreads": true,
+    "idleCompaction": "beforeCacheExpires"
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,

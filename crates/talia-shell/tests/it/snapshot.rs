@@ -1,6 +1,7 @@
 //! The snapshots, in every form, against upstream's.
 
 use anyhow::{Context, Result};
+use talia_model::{ThreadId, ThreadShell};
 use talia_shell::{Form, Trims};
 
 use crate::fixture::{Filled, same, shell_fixture};
@@ -15,9 +16,15 @@ async fn every_thread_as_upstream_reads_it() -> Result<()> {
         for theirs in fixture["all"][list].as_array().context("rows")? {
             let id = theirs["id"].as_str().context("id")?;
             let ours = reader.thread_shell(id).await?.context("no row")?;
-            same(&ours.into_value(), theirs, id);
+            let ours = ours.into_value();
+            same(&ours, theirs, id);
+            // What the port `ThreadShells` gives other crates.
+            let typed: ThreadShell = serde_json::from_value(ours).context(id.to_owned())?;
+            assert_eq!(typed.id.as_str(), id);
         }
     }
+    let ids = ["t-deleted", "no-such-thread"].map(|id| ThreadId::new(id).unwrap());
+    assert!(reader.thread_shells(&ids).await?.is_empty());
     assert!(reader.thread_shell("t-deleted").await?.is_none());
     Ok(())
 }

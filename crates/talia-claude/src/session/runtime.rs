@@ -191,6 +191,12 @@ impl SessionRuntime for ClaudeSession {
         &self.0.session
     }
 
+    fn shown_session(&self) -> ProviderSession {
+        let mut session = self.0.session.clone();
+        session.startup_phase = self.0.lock().events.shown_startup_phase();
+        session
+    }
+
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             resume_turn: true,

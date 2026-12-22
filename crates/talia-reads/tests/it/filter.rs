@@ -65,6 +65,8 @@ pub fn parse(filter: &Value) -> Result<RecordFilter> {
             "contextTransferStatuses" => parsed.context_transfer_statuses = Some(words(value)?),
             "subagentIds" => parsed.subagent_ids = read(value)?,
             "subagentRunIds" => parsed.subagent_run_ids = read(value)?,
+            "subagentChildThreadIds" => parsed.subagent_child_thread_ids = read(value)?,
+            "delegatedDeliveriesOnly" => parsed.delegated_deliveries_only = read(value)?,
             "subagentStatuses" => parsed.subagent_statuses = Some(words(value)?),
             "nodeIds" => parsed.node_ids = read(value)?,
             "nodeRunId" => parsed.node_run_id = read(value)?,
