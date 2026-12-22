@@ -2694,7 +2694,8 @@ const REGISTRY_AGENTS = [
 ];
 
 /** The agent the registry's `npm` installs: it answers every prompt the same. */
-const WALK_AGENT = `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+const WALK_AGENT = `import { execFileSync, spawn } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
 let waiting;
@@ -2704,12 +2705,38 @@ const answers = ({ id, params }, text) => {
   send({ method: "session/update", params: { sessionId: params.sessionId, update } });
   send({ id, result: { stopReason: "end_turn" } });
 };
+let servers = [];
+// It takes no MCP over HTTP: the server's tools are reached through the command
+// it was given, and through the one its environment names.
+const reaches = async (asked) => {
+  const own = servers.find(({ name }) => name === "t3-code");
+  const env = { ...process.env, ...Object.fromEntries(own.env.map(({ name, value }) => [name, value])) };
+  const bridge = spawn(own.command, own.args, { env, stdio: ["pipe", "pipe", "inherit"] });
+  const lines = createInterface({ input: bridge.stdout })[Symbol.asyncIterator]();
+  const ask = async (message) => {
+    bridge.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+    while (message.id !== undefined) {
+      const answer = JSON.parse((await lines.next()).value);
+      if (answer.id === message.id) return answer;
+    }
+  };
+  const clientInfo = { name: "walk", version: "1" };
+  await ask({ id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo } });
+  await ask({ method: "notifications/initialized" });
+  const called = await ask({ id: 2, method: "tools/call", params: { name: "orchestrator_capabilities", arguments: {} } });
+  bridge.stdin.end();
+  const args = ["acp-mcp-call", "orchestrator_capabilities", "{}"];
+  const typed = JSON.parse(execFileSync(process.env.T3_ACP_MCP_NODE, args, { encoding: "utf8" }));
+  const bridged = called.result !== undefined && called.result.isError !== true;
+  answers(asked, "Through the bridge: " + bridged + ". From the shell: " + (typed.isError !== true) + ".");
+};
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params, result } = JSON.parse(line);
   if (method === "initialize") {
     const agentCapabilities = { loadSession: true, providers: {}, sessionCapabilities: { list: {}, delete: {} } };
     send({ id, result: { protocolVersion: 1, agentCapabilities, authMethods: [] } });
   } else if (method === "session/new") {
+    servers = params.mcpServers;
     send({ id, result: { sessionId: "walk-session" } });
   } else if (method === "session/list") {
     const kept = { sessionId: "kept-session", cwd: params.cwd, title: "A talk the agent kept" };
@@ -2737,6 +2764,8 @@ for await (const line of createInterface({ input: process.stdin })) {
       const page = { mode: "url", url: "https://sign-in.example.test/walk", elicitationId: "walk-page" };
       const asked = { sessionId: params.sessionId, message: "Sign in to the walk router", ...page };
       send({ id: "walk-asks", method: "elicitation/create", params: asked });
+    } else if (params.prompt.some(({ text }) => text?.includes("reach for the server"))) {
+      await reaches({ id, params });
     } else answers({ id, params }, "The registry agent answers.");
   } else if (id === "walk-asks" && !method) {
     answers(waiting, "The page was answered with " + result?.action + ".");
@@ -2910,6 +2939,10 @@ async function registryAgents(walk) {
     await said(page, "The registry agent answers.").waitFor({ timeout: 30_000 });
     await settle();
     await shoot("registry-thread");
+    await send(page, "Now reach for the server.");
+    await said(page, "Through the bridge: true. From the shell: true.").waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("registry-tools");
 
     // A page the agent asks to have opened waits in the provider list.
     await page.context().route("https://sign-in.example.test/**", (route) =>

@@ -211,6 +211,9 @@ impl Flavor for Antigravity {
             .then(|| AcpError::request(INVALID_PARAMS, text))
     }
 
+    fn mcp_over_http(&self) -> bool {
+        true
+    }
     fn accepts_http_mcp(&self) -> bool {
         true
     }

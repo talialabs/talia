@@ -130,6 +130,47 @@ impl Instance {
         }
     }
 
+    /// Whether the agent is to reach the server's tools over HTTP where others
+    /// get a stdio bridge (`useHttpMcpServers`): Copilot rejects stdio servers
+    /// from its client, and Command Code cannot start the bridge on Windows.
+    #[must_use]
+    pub fn wants_http_mcp(&self) -> bool {
+        self.is_copilot() || self.is_command_code()
+    }
+
+    /// How the server's tools are listed for this agent (`deferMcpTools`).
+    /// Claude finds tools on demand by itself, Copilot hears
+    /// `tools/list_changed`, and the others go through `tool_call`.
+    #[must_use]
+    pub fn tool_exposure(&self) -> Option<&'static str> {
+        if self.is_copilot() {
+            return Some("deferred");
+        }
+        let claude = self.is_agent("claude-acp", &["claude-agent-acp"]);
+        (!claude).then_some("deferred-proxy")
+    }
+
+    fn is_copilot(&self) -> bool {
+        let programs = ["copilot", "copilot.exe", "copilot.cmd"];
+        self.is_agent("github-copilot-cli", &programs)
+    }
+
+    /// A local command that is Command Code, by its name or its entry point.
+    fn is_command_code(&self) -> bool {
+        let Some(program) = self.local_program() else {
+            return false;
+        };
+        let program = program.to_ascii_lowercase();
+        let program = program.strip_suffix(".exe").unwrap_or(&program);
+        ["cmdc", "command-code", "commandcode"].contains(&program)
+            || self.command_args.iter().any(|argument| {
+                let path = format!("/{}", argument.replace('\\', "/").to_ascii_lowercase());
+                path.contains("/node_modules/command-code/")
+                    || path.ends_with("/command-code/dist/index.mjs")
+                    || path.ends_with("/command-code/dist/cli.mjs")
+            })
+    }
+
     pub fn expanded(&self, path: &str) -> String {
         expand_home(path, &self.home)
     }

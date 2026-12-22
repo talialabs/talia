@@ -2425,6 +2425,7 @@ dependencies = [
  "serde",
  "serde_json",
  "talia-acp",
+ "talia-acp-bridge",
  "talia-claude",
  "talia-claude-cli",
  "talia-contracts",
@@ -2440,6 +2441,21 @@ dependencies = [
  "tokio-util",
  "tracing",
  "url",
+]
+
+[[package]]
+name = "talia-acp-bridge"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "serde_json",
+ "talia-json",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
@@ -4054,6 +4070,7 @@ dependencies = [
  "serde",
  "serde_json",
  "subtle",
+ "talia-acp-bridge",
  "talia-acp-registry",
  "talia-antigravity",
  "talia-app",
