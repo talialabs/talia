@@ -7,8 +7,10 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use talia_claude_cli::fake::{Script, Step};
-use talia_kernel::{ReadError, Reads, RecordFilter};
-use talia_model::{RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId};
+use talia_kernel::{ProviderSnapshot, ProviderSnapshots, ReadError, Reads, RecordFilter};
+use talia_model::{
+    ProviderInstanceId, RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId,
+};
 use talia_prims::ManualClock;
 use talia_provider::{AdapterError, AwaitTasks, UnmatchedTasks};
 
@@ -1075,4 +1077,67 @@ async fn a_goal_waits_for_a_delegated_task() {
         json!({"continue": false})
     );
     assert_eq!(stop_with_a_goal("completed").await, json!({}));
+}
+
+/// A list that has read `cwd` for Claude, and tells when it is read again.
+struct Listed {
+    cwd: String,
+    reread: tokio::sync::mpsc::UnboundedSender<String>,
+}
+
+#[async_trait::async_trait]
+impl ProviderSnapshots for Listed {
+    fn current(&self) -> Vec<ProviderSnapshot> {
+        let folder = json!({"cwd": self.cwd, "checkedAt": "2026-12-22T10:00:00.000Z",
+            "slashCommands": [], "skills": []});
+        let claude = json!({"instanceId": "claudeAgent", "driver": "claudeAgent",
+            "enabled": true, "installed": true, "version": null, "status": "ready",
+            "auth": {"status": "authenticated"}, "checkedAt": "2026-12-22T10:00:00.000Z",
+            "models": [], "slashCommands": [], "skills": [], "workspaceSnapshots": [folder]});
+        vec![serde_json::from_value(claude).unwrap()]
+    }
+    async fn refresh(&self, _instance: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
+        Vec::new()
+    }
+    async fn rescan_folder(
+        &self,
+        instance: &ProviderInstanceId,
+        cwd: &str,
+    ) -> Vec<ProviderSnapshot> {
+        let _ = self.reread.send(format!("{instance} {cwd}"));
+        Vec::new()
+    }
+}
+
+/// `ClaudeDriver.ts`, `onSessionInit`: a session that starts has its folder
+/// read again, for what its hooks brought, once, and only a folder somebody
+/// has read.
+#[tokio::test]
+async fn a_session_that_starts_has_its_folder_read_again() {
+    for read in [true, false] {
+        let temp = tempfile::tempdir().unwrap();
+        let folder = temp.path().join(if read { "work" } else { "elsewhere" });
+        let (reread, mut rereads) = tokio::sync::mpsc::unbounded_channel();
+        let cwd = folder.display().to_string();
+        let setup = Setup {
+            snapshots: Some(std::sync::Arc::new(Listed { cwd, reread })),
+            ..Setup::default()
+        };
+        let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+        let result = json!({"type": "result", "subtype": "success", "is_error": false,
+            "uuid": "r", "result": ""});
+        let scripts = Scripts::default();
+        let script = Script::new().initialize().expect_user();
+        scripts.push(script.send(init.clone()).send(init).send(result));
+        let mut session = Session::open(temp.path(), setup, scripts).await;
+        session.start(&json!({"text": "Hello"})).await;
+        session.terminal().await;
+        for _ in 0..10 {
+            tokio::task::yield_now().await;
+        }
+        let asked = rereads.try_recv().ok();
+        let expected = read.then(|| format!("claudeAgent {}", temp.path().join("work").display()));
+        assert_eq!(asked, expected);
+        assert!(rereads.try_recv().is_err(), "once a process");
+    }
 }
