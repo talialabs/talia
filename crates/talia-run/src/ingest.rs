@@ -164,6 +164,13 @@ fn opens_question(request: &RuntimeRequest) -> bool {
         && request.provider_turn_id.is_some()
 }
 
+/// The thread as it is stored. Upstream decodes what an adapter reports before it
+/// stores it (`ProviderEventIngestor.ts:325`), which fills every key that has a
+/// decoding default; an adapter builds its records without those keys.
+fn decoded(thread: &ProviderThread) -> Result<ProviderThread, serde_json::Error> {
+    serde_json::from_value(talia_contracts::stored::to_value(thread)?)
+}
+
 pub(crate) fn end_of(status: &TerminalStatus) -> End {
     match status {
         TerminalStatus::Completed { .. } => End::Completed,
@@ -332,7 +339,8 @@ impl Ingestor {
                     return Err(cause(NotBuilt("a conversation rewound by its agent")));
                 }
                 let app_thread = thread.app_thread_id.as_ref().unwrap_or(origin.thread);
-                let body = EventBody::ProviderThreadUpdated(thread.clone());
+                let thread = decoded(thread).map_err(cause)?;
+                let body = EventBody::ProviderThreadUpdated(Box::new(thread));
                 vec![draft(app_thread, None, None, body)]
             }
             AdapterEvent::TurnUpdated {
