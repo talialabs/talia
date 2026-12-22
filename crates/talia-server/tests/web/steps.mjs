@@ -3995,9 +3995,8 @@ async function mcpGatewaySwitch({ page, origin, settle }) {
   await settle();
 }
 
-/** Adds the fake server on the Tools page and returns the sign-in dialog, which
- * starts by itself for a server just added. */
-async function addMcpServer({ page, origin, shoot }, name, url) {
+/** Adds a server by its URL on the Tools page. */
+async function fillMcpServer({ page, origin }, name, url) {
   await page.goto(`${origin}/settings/tools`);
   await page.getByRole("button", { name: "Add server" }).first().click();
   const dialog = page.getByRole("dialog");
@@ -4005,6 +4004,13 @@ async function addMcpServer({ page, origin, shoot }, name, url) {
   await dialog.getByRole("button", { name: "URL", exact: true }).click();
   await dialog.getByRole("textbox", { name: "URL", exact: true }).fill(url);
   await dialog.getByRole("button", { name: "Add server" }).click();
+}
+
+/** Adds the fake server on the Tools page and returns the sign-in dialog, which
+ * starts by itself for a server just added. */
+async function addMcpServer(walk, name, url) {
+  const { page, shoot } = walk;
+  await fillMcpServer(walk, name, url);
   const signIn = page.getByRole("dialog", { name: `Sign in to ${name}` });
   await signIn.getByRole("button", { name: "Open sign-in page" }).waitFor().catch(async (error) => {
     await shoot("mcp-sign-in-missing");
@@ -4107,6 +4113,40 @@ async function mcpThreadSignIn(walk) {
 
     await removeMcpServer(walk, name);
     await mcpGatewaySwitch(walk);
+    await page.goto(origin);
+  } finally {
+    fake.close();
+  }
+}
+
+/** With the gateway off the server stays the agent's, and so does its sign-in:
+ * "Needs attention" hands the pasted address to the agent. */
+async function mcpAgentSignIn(walk) {
+  const { page, origin, settle, shoot } = walk;
+  const fake = await oauthMcpServer();
+  const name = "needs-auth-agent";
+  try {
+    await fillMcpServer(walk, name, `${fake.base}/mcp`);
+    await page.getByRole("button", { name: `Edit ${name}` }).waitFor();
+
+    await page.goto(origin);
+    await newThread(walk);
+    await send(page, "PARITY LOG");
+    await said(page, "Read the log.").waitFor({ timeout: 30_000 });
+    await settle();
+
+    await page.goto(`${origin}/settings/tools`);
+    // The server's own row has a button too, which the gateway's absence disables.
+    const button = page.locator("#mcp-failures").getByRole("button", { name: `Sign in to ${name}` });
+    await button.click();
+    const signIn = page.getByRole("dialog", { name: `Sign in to ${name}` });
+    await approveMcpSignIn(walk, signIn, fake);
+    await page.getByText("needs a sign-in").waitFor({ state: "hidden" });
+    await button.waitFor({ state: "hidden" });
+    await settle();
+    await shoot("mcp-agent-signed-in");
+
+    await removeMcpServer(walk, name);
     await page.goto(origin);
   } finally {
     fake.close();
@@ -4573,6 +4613,7 @@ const STEPS = [
   { name: "an MCP app in a thread", run: mcpApp, needs: ["add a project"] },
   { name: "an MCP server signed in to", run: mcpSignIn, needs: ["add a project"] },
   { name: "an MCP server signed in to for a thread", run: mcpThreadSignIn, needs: ["add a project"] },
+  { name: "an MCP server signed in to by the agent", run: mcpAgentSignIn, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "another login for Antigravity", run: antigravityLogin, needs: ["a thread on Antigravity"] },
