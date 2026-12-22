@@ -19,4 +19,4 @@ mod work;
 
 pub use failure::failure_message;
 pub use feature::SessionsFeature;
-pub use manager::{OwnTurns, SessionDeps, SessionManager};
+pub use manager::{SessionDeps, SessionManager};
