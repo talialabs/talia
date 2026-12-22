@@ -1,5 +1,10 @@
-//! `subscribeThread` against what upstream's own sends for the same database
-//! (`upstream/make-fixtures.mjs`): equal values in equal key order.
+//! `subscribeThread`, `getThreadProjection` and the thread routes against what
+//! upstream's own send for the same database (the scripts in `upstream/`):
+//! equal values in equal key order.
+
+mod http;
+mod projection;
+mod support;
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -13,11 +18,9 @@ use talia_kernel::{
     Subscription, Write, Written,
 };
 use talia_model::{CommandId, StoredEvent, ThreadId};
-use talia_store::rusqlite::params_from_iter;
-use talia_store::rusqlite::types::Value as Sql;
-use talia_store::{Options, StateDir, Store};
 use talia_thread_stream::ThreadStream;
-use tempfile::TempDir;
+
+use crate::support::{database, difference};
 
 /// Serves the fixture's live events, one batch at a time, then ends.
 struct Recorded(Vec<Arc<StoredEvent>>, Vec<usize>);
@@ -67,109 +70,6 @@ impl EventSink for Recorded {
             })
             .boxed()
     }
-}
-
-async fn database(rows: &Value) -> anyhow::Result<(TempDir, Store)> {
-    let directory = tempfile::tempdir()?;
-    let store = Store::open(Options::new(StateDir::new(directory.path()))).await?;
-    let mut tables: Vec<(String, Vec<Vec<Sql>>)> = Vec::new();
-    for (name, table) in rows.as_object().into_iter().flatten() {
-        let rows = table
-            .as_array()
-            .into_iter()
-            .flatten()
-            .map(|row| {
-                row.as_array()
-                    .into_iter()
-                    .flatten()
-                    .map(|value| match value {
-                        Value::Null => Sql::Null,
-                        Value::String(text) => Sql::Text(text.clone()),
-                        Value::Number(number) => match number.as_i64() {
-                            Some(integer) => Sql::Integer(integer),
-                            None => Sql::Real(number.as_f64().unwrap_or_default()),
-                        },
-                        other => Sql::Text(other.to_string()),
-                    })
-                    .collect()
-            })
-            .collect();
-        tables.push((name.clone(), rows));
-    }
-    // Triggers keep the counts; upstream's own rows go in last and replace.
-    tables.sort_by_key(|(name, _)| name.ends_with("_counts") || name.ends_with("_buckets"));
-    store
-        .write(move |tx| {
-            for (name, rows) in tables {
-                let Some((columns, rows)) = rows.split_first() else {
-                    continue;
-                };
-                let columns: Vec<String> = columns
-                    .iter()
-                    .map(|column| match column {
-                        Sql::Text(column) => column.clone(),
-                        _ => String::new(),
-                    })
-                    .collect();
-                let sql = format!(
-                    "INSERT OR REPLACE INTO {name} ({}) VALUES ({})",
-                    columns.join(", "),
-                    vec!["?"; columns.len()].join(", ")
-                );
-                for row in rows {
-                    tx.execute(&sql, params_from_iter(row))?;
-                }
-            }
-            Ok::<_, talia_store::Error>(())
-        })
-        .await?;
-    Ok((directory, store))
-}
-
-/// Where two values first differ.
-fn difference(expected: &Value, actual: &Value, path: &str) -> Option<String> {
-    match (expected, actual) {
-        (Value::Object(left), Value::Object(right)) => {
-            for (key, value) in left {
-                let path = format!("{path}.{key}");
-                let Some(other) = right.get(key) else {
-                    return Some(format!("{path}: missing, expected {}", short(value)));
-                };
-                if let Some(found) = difference(value, other, &path) {
-                    return Some(found);
-                }
-            }
-            if let Some(extra) = right.keys().find(|key| !left.contains_key(*key)) {
-                return Some(format!(
-                    "{path}.{extra}: unexpected {}",
-                    short(&right[extra])
-                ));
-            }
-            (!left.keys().eq(right.keys())).then(|| {
-                format!(
-                    "{path}: key order {:?}, expected {:?}",
-                    right.keys().collect::<Vec<_>>(),
-                    left.keys().collect::<Vec<_>>()
-                )
-            })
-        }
-        (Value::Array(left), Value::Array(right)) => {
-            for (index, (value, other)) in left.iter().zip(right).enumerate() {
-                if let Some(found) = difference(value, other, &format!("{path}[{index}]")) {
-                    return Some(found);
-                }
-            }
-            (left.len() != right.len())
-                .then(|| format!("{path}: {} entries, expected {}", right.len(), left.len()))
-        }
-        _ => (expected != actual)
-            .then(|| format!("{path}: {}, expected {}", short(actual), short(expected))),
-    }
-}
-
-fn short(value: &Value) -> String {
-    let text = value.to_string();
-    text.chars().take(160).collect()
 }
 
 async fn check(name: &str, fixture: &str) -> anyhow::Result<()> {
