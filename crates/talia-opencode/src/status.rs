@@ -458,7 +458,7 @@ impl ProviderStatus for Status {
         }
         let found = self.0.find().await;
         let installed_version = self.0.installed_version(&found).await;
-        let (installed, version) = (found.installed, found.version.clone());
+        let version = found.version.clone();
         let usage = self.usage(now, found.unprobed).await;
         let mut snapshot = self.snapshot(found);
         snapshot["usageLimits"] = usage;
