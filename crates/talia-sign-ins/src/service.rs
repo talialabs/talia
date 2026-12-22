@@ -25,8 +25,8 @@ use talia_codex::settings::NOT_YET;
 use talia_contracts::OrchestrationV2ProviderSessionStatus as SessionStatus;
 use talia_contracts_rpc::AcpRegistryOperationErrorReason as Reason;
 use talia_kernel::{
-    Cause, Env, ProviderSnapshots, Reads, ReleaseReason, Sessions, SettingsReader, SignInGate,
-    SignInPass, cause,
+    Cause, Env, ProviderSnapshots, Reads, ReleaseReason, SecretReader, Sessions, SettingsReader,
+    SignInGate, SignInPass, cause,
 };
 use talia_model::ProviderInstanceId;
 use talia_prims::{Random, SystemRandom, js};
@@ -64,6 +64,8 @@ pub struct Deps {
     pub catalogs: Arc<Catalogs>,
     /// What the agents that a person added over ACP lend for signing in.
     pub acp: Option<Arc<Accounts>>,
+    /// Reads the secrets an instance names.
+    pub secrets: Option<Arc<dyn SecretReader>>,
     /// The folder of the server's own `agy`, and what of it is in use.
     pub runtime: Option<(PathBuf, Arc<Runtimes>)>,
     pub chatgpt: ChatGpt,
@@ -464,6 +466,8 @@ impl SignIns {
             accounts,
             id: id.to_string(),
             instance: own,
+            entry,
+            secrets: self.deps.secrets.clone(),
             env: self.deps.env.clone(),
             on_changed: self.on_changed(&id, &credentials),
         };
@@ -1179,6 +1183,7 @@ pub struct Needs {
     pub snapshots: Want<dyn ProviderSnapshots>,
     pub catalogs: Want<Catalogs>,
     pub acp: Want<Accounts>,
+    pub secrets: Want<dyn SecretReader>,
     pub runtimes: Want<Runtimes>,
     pub programs: Want<dyn Programs>,
     /// See [`ChatGpt::program`].
@@ -1217,6 +1222,7 @@ impl Needs {
             snapshots: self.snapshots.get().cloned(),
             catalogs: self.catalogs.get().cloned().unwrap_or_default(),
             acp: self.acp.get().cloned(),
+            secrets: self.secrets.get().cloned(),
             runtime: self.runtimes.get().map(|runtimes| {
                 let directory = managed::directory(&self.options.get().base_dir);
                 (directory, Arc::clone(runtimes))

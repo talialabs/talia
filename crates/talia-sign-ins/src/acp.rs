@@ -18,7 +18,7 @@ use talia_acp::wire::Later;
 use talia_acp_registry::accounts::Accounts;
 use talia_acp_registry::configuration::{auth_methods, web_url};
 use talia_acp_registry::settings::Instance;
-use talia_kernel::Env;
+use talia_kernel::{Env, SecretReader, resolve_instance, unreadable_instance};
 use talia_prims::clock;
 use talia_prims::js::{trim, trim_end, utf16_len};
 use tokio::sync::mpsc;
@@ -36,7 +36,10 @@ const MOST_MESSAGE: usize = 500;
 pub struct AcpSignIn {
     pub accounts: Arc<Accounts>,
     pub id: String,
+    /// The instance as the settings keep it, without the secrets it names.
     pub instance: Arc<Instance>,
+    pub entry: Value,
+    pub secrets: Option<Arc<dyn SecretReader>>,
     pub env: Env,
     pub on_changed: OnChanged,
 }
@@ -148,9 +151,39 @@ fn offered(initialized: &Value) -> Vec<Method> {
     usable.take(32).collect()
 }
 
+/// The entry with the secrets it names put in.
+async fn hydrated(
+    operation: &'static str,
+    secrets: Option<&dyn SecretReader>,
+    mut entry: Value,
+) -> Result<Value, Refused> {
+    let unreadable = resolve_instance(secrets, &mut entry).await;
+    if !unreadable.is_empty() {
+        return Err(refused(operation, unreadable_instance(&unreadable)));
+    }
+    Ok(entry)
+}
+
 impl AcpSignIn {
-    async fn start(&self, operation: &'static str, ear: Ear) -> Result<Agent, Refused> {
-        let command = self.accounts.command(&self.instance).await;
+    /// The instance as its sessions have it: the agent gets the secrets, and
+    /// the confirmation of a sign-in is kept for what it gets.
+    async fn resolved(&self, operation: &'static str) -> Result<Arc<Instance>, Refused> {
+        // One that is off asks no vault.
+        if !self.instance.enabled {
+            return Ok(Arc::clone(&self.instance));
+        }
+        let entry = hydrated(operation, self.secrets.as_deref(), self.entry.clone()).await?;
+        let instance = self.accounts.instance(&entry);
+        instance.map_err(|_| refused(operation, "Could not prepare the selected ACP agent."))
+    }
+
+    async fn start(
+        &self,
+        instance: &Arc<Instance>,
+        operation: &'static str,
+        ear: Ear,
+    ) -> Result<Agent, Refused> {
+        let command = self.accounts.command(instance).await;
         let command =
             command.map_err(|_| refused(operation, "Could not prepare the selected ACP agent."))?;
         let launch = Launch {
@@ -220,9 +253,14 @@ impl AcpSignIn {
         agent.0.respond(id, Ok(answer));
     }
 
-    async fn sign_in(&self, method: &str, attempt: &Attempt) -> Result<(), Refused> {
+    async fn sign_in(
+        &self,
+        instance: &Arc<Instance>,
+        method: &str,
+        attempt: &Attempt,
+    ) -> Result<(), Refused> {
         let (ear, mut asked) = mpsc::unbounded_channel();
-        let agent = self.start("start", Ear(ear)).await?;
+        let agent = self.start(instance, "start", Ear(ear)).await?;
         let initialized = agent.0.initialized();
         let Some(way) = listed(&initialized).iter().find(|way| way["id"] == method) else {
             let detail = "The agent no longer advertises this sign-in method.";
@@ -265,12 +303,13 @@ impl AcpSignIn {
 #[async_trait]
 impl SignIn for AcpSignIn {
     async fn methods(&self) -> Result<Vec<Method>, Refused> {
-        if !self.accounts.ready(&self.instance).await {
+        let instance = self.resolved("methods").await?;
+        if !self.accounts.ready(&instance).await {
             let detail = "Prepare this ACP agent before signing in.";
             return Err(refused("methods", detail));
         }
         let asked = async {
-            let agent = self.start("methods", Ear::deaf()).await?;
+            let agent = self.start(&instance, "methods", Ear::deaf()).await?;
             Ok(offered(&agent.0.initialized()))
         };
         let asked = clock::timeout(&*self.env.clock, METHODS_WITHIN, asked).await;
@@ -290,18 +329,23 @@ impl SignIn for AcpSignIn {
             let detail = "Enable this provider before signing in.";
             return Err(refused("start", detail));
         }
-        tokio::select! {
-            signed = self.sign_in(method, attempt) => signed?,
+        let instance = tokio::select! {
+            signed = async {
+                let instance = self.resolved("start").await?;
+                self.sign_in(&instance, method, attempt).await?;
+                Ok::<_, Refused>(instance)
+            } => signed?,
             () = attempt.stopped() => return Err(refused("start", "Sign-in was given up.")),
-        }
-        self.accounts.signed_in(&self.id, &self.instance, true);
+        };
+        self.accounts.signed_in(&self.id, &instance, true);
         (self.on_changed)().await;
         Ok(())
     }
 
     async fn logout(&self) -> Result<Option<String>, Refused> {
+        let instance = self.resolved("logout").await?;
         let out = async {
-            let agent = self.start("logout", Ear::deaf()).await?;
+            let agent = self.start(&instance, "logout", Ear::deaf()).await?;
             let answer = agent.0.request("logout", json!({})).await;
             answer.map_err(|error| {
                 let detail =
@@ -315,7 +359,7 @@ impl SignIn for AcpSignIn {
             let detail = "The ACP agent did not finish signing out in time.";
             Err(refused("logout", detail))
         })?;
-        self.accounts.signed_in(&self.id, &self.instance, false);
+        self.accounts.signed_in(&self.id, &instance, false);
         (self.on_changed)().await;
         Ok(None)
     }
@@ -323,7 +367,38 @@ impl SignIn for AcpSignIn {
 
 #[cfg(test)]
 mod tests {
+    use talia_contracts::SecretReference;
+    use talia_provider::Secret;
+
     use super::*;
+
+    struct Vault(Option<&'static str>);
+
+    #[async_trait]
+    impl SecretReader for Vault {
+        async fn read(&self, references: &[SecretReference], _: bool) -> Vec<Option<Secret>> {
+            references.iter().map(|_| self.0.map(Secret::new)).collect()
+        }
+        async fn invalidate(&self, _: Option<&[SecretReference]>) {}
+        fn label(&self, provider: &str) -> String {
+            provider.to_owned()
+        }
+    }
+
+    #[tokio::test]
+    async fn an_agent_is_signed_in_to_with_the_secrets_its_instance_names() {
+        let entry = json!({"driver": "acpRegistry", "environment": [
+            {"name": "KEY", "value": "", "sensitive": true,
+             "secret": {"provider": "vault", "reference": "key"}},
+        ]});
+        let read = hydrated("start", Some(&Vault(Some("made-up"))), entry.clone()).await;
+        assert_eq!(read.unwrap()["environment"][0]["value"], "made-up");
+        let locked = hydrated("start", Some(&Vault(None)), entry).await;
+        assert_eq!(
+            locked.unwrap_err().detail,
+            "Could not read KEY from its secret provider. Unlock it, then refresh."
+        );
+    }
 
     /// As upstream's own scenario `acp-sign-in-error-keeps-whole-characters`
     /// expects it.

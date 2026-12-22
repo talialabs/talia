@@ -34,7 +34,8 @@ use talia_antigravity::managed::Runtimes;
 use talia_app::{Feature, Phase, Registry, RpcRequest, ServerOptions};
 use talia_codex::managed::{Account, Login, Logins, Programs};
 use talia_kernel::{
-    Cause, Env, ProviderSnapshots, Reads, Sessions, SettingsReader, SignInGate, SignInPass,
+    Cause, Env, ProviderSnapshots, Reads, SecretReader, Sessions, SettingsReader, SignInGate,
+    SignInPass,
 };
 use talia_model::ProviderInstanceId;
 
@@ -109,6 +110,7 @@ impl Feature for SignInsFeature {
             snapshots: app.wants::<dyn ProviderSnapshots>(),
             catalogs: app.wants::<Catalogs>(),
             acp: app.wants::<Accounts>(),
+            secrets: app.wants::<dyn SecretReader>(),
             runtimes: app.wants::<Runtimes>(),
             programs: app.wants::<dyn Programs>(),
             // Now: an update can put another file in its place.

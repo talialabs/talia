@@ -247,6 +247,7 @@ impl World {
             sessions: Arc::clone(&released) as _,
             catalogs: Arc::default(),
             acp: None,
+            secrets: None,
             snapshots: Some(Arc::clone(&read_again) as _),
             chatgpt: ChatGpt {
                 is_used,
