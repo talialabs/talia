@@ -23,6 +23,7 @@ if [ "$1" = version ]; then echo "cloudflared version 2026.12.2 (built today)"; 
 echo $$ >> pids
 echo "INF Starting metrics server on ADDRESS/metrics" >&2
 echo "INF Registered tunnel connection connIndex=0 protocol=quic" >&2
+echo 'INF Updated to new configuration config="{}" version=1' >&2
 while :; do sleep 1 & wait $!; done
 "#;
 
@@ -108,6 +109,8 @@ impl Bench {
         std::fs::create_dir(&web).unwrap();
         std::fs::write(web.join("index.html"), "<title>the app</title>").unwrap();
         std::fs::write(home.path().join("key"), token() + "\n").unwrap();
+        let owners = std::fs::Permissions::from_mode(0o600);
+        std::fs::set_permissions(home.path().join("key"), owners).unwrap();
         Self {
             home,
             program,
@@ -226,6 +229,10 @@ async fn a_tunnel_is_taken_up_shown_and_let_go_while_talia_runs() {
     let pids = bench.pids();
     assert!(pids.len() == 1 && runs(&pids[0], true), "{pids:?}");
 
+    // What a setup that broke off can leave.
+    let partial = bench.state("secrets/tunnel-run-token.partial");
+    std::fs::write(&partial, token()).unwrap();
+
     // It does not take a second one in the place of the first.
     std::fs::write(bench.home.path().join("key"), token()).unwrap();
     let (well, said) = bench.set_up().await;
@@ -237,7 +244,7 @@ async fn a_tunnel_is_taken_up_shown_and_let_go_while_talia_runs() {
         "{said}"
     );
     assert!(!runs(&pids[0], false));
-    assert!(!kept.exists());
+    assert!(!kept.exists() && !partial.exists());
     assert_eq!(bench.tunnel(&["status"]).await.1, "No tunnel is set up.\n");
     assert!(
         !server.log.text().contains(&token()),
@@ -245,6 +252,72 @@ async fn a_tunnel_is_taken_up_shown_and_let_go_while_talia_runs() {
     );
     server.stop().await;
     assert_eq!(bench.pids().len(), 1);
+}
+
+#[tokio::test]
+async fn the_token_file_is_the_persons_own_and_closed_to_others() {
+    let bench = Bench::new().await;
+    // Of root, as it is on every machine.
+    let of_root = "/etc/hosts";
+    if !rustix::process::geteuid().is_root() {
+        let address = format!("https://{HOST}");
+        let setup = ["setup", "--token-file", of_root, "--address", &address];
+        let (well, said) = bench.tunnel(&setup).await;
+        assert!(!well && said.contains("belongs to another user"), "{said}");
+    }
+    let key = bench.home.path().join("key");
+    std::fs::set_permissions(&key, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let (well, said) = bench.set_up().await;
+    assert!(
+        well && said.contains("others on this machine can read it (mode 644)"),
+        "{said}"
+    );
+    assert_eq!(mode(&bench.state("secrets/tunnel-run-token.bin")), "600");
+}
+
+/// It still leads to talia's port, and without a setting nothing tells its
+/// requests from those of this machine.
+#[tokio::test]
+async fn one_left_by_a_killed_talia_is_ended_by_whatever_talia_does_next() {
+    let bench = Bench::new().await;
+    bench.set_up().await;
+    let mut ended = 0;
+    let mut left = async || {
+        let (server, _) = bench.start().await;
+        connected(&server).await;
+        server.kill().await;
+        let pid = bench.pids().pop().unwrap();
+        assert!(runs(&pid, true), "it has nobody to end it");
+        ended += 1;
+        assert_eq!(bench.pids().len(), ended);
+        pid
+    };
+
+    // `status`, which could not say otherwise that the tunnel is closed.
+    let pid = left().await;
+    let (well, said) = bench.tunnel(&["status"]).await;
+    assert!(well && said.contains("talia does not run"), "{said}");
+    assert!(!runs(&pid, false), "after status");
+
+    // `setup`, also when it refuses.
+    let pid = left().await;
+    let (well, said) = bench.set_up().await;
+    assert!(!well && said.contains("is set up already"), "{said}");
+    assert!(!runs(&pid, false), "after setup");
+
+    // A server that never opens a tunnel, before it answers anything.
+    let pid = left().await;
+    let server = Server::spawn(command_on(&bench.home, "0")).await;
+    assert!(!runs(&pid, false), "with a session for tests");
+    server.stop().await;
+
+    // One that finds none set up any more.
+    let pid = left().await;
+    let setting = bench.state("tunnel/setting.json");
+    std::fs::remove_file(&setting).unwrap();
+    let (server, _) = bench.start().await;
+    assert!(!runs(&pid, false), "without a setting");
+    server.stop().await;
 }
 
 #[tokio::test]

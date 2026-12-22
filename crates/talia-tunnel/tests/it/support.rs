@@ -19,6 +19,9 @@ pub const HOST: &str = "talia.example.org";
 pub const PORT: u16 = 41_234;
 const PATIENCE: Duration = Duration::from_secs(30);
 
+pub const REGISTERED: &str = "INF Registered tunnel connection connIndex=0 protocol=quic";
+pub const RECONFIGURED: &str = "INF Updated to new configuration config=\"{}\" version=1";
+
 /// `HOME` is talia's folder for the tunnel; so is the working directory.
 const PROGRAM: &str = r#"#!/bin/sh
 if [ "$1" = version ]; then echo "cloudflared version 2026.12.2 (built today)"; exit 0; fi
@@ -188,8 +191,20 @@ impl Bench {
         std::fs::write(self.path("says"), lines.join("\n") + "\n").unwrap();
     }
 
+    /// With settings of Cloudflare's, which come next.
     pub fn registers(&self) {
-        self.says(&["INF Registered tunnel connection connIndex=0 protocol=quic"]);
+        self.says(&[REGISTERED, RECONFIGURED]);
+    }
+
+    /// The program is started by a script, as some packages do, which then
+    /// does `rest`.
+    pub fn wrapped(&self, rest: &str) {
+        let program = self.folder.path().join("cloudflared");
+        std::fs::rename(&program, program.with_extension("real")).unwrap();
+        let script =
+            format!("#!/bin/sh\n[ \"$1\" = version ] && exec \"$0.real\" \"$@\"\n{rest}\n");
+        std::fs::write(&program, script).unwrap();
+        std::fs::set_permissions(&program, std::fs::Permissions::from_mode(0o755)).unwrap();
     }
 
     pub fn quits(&self) {

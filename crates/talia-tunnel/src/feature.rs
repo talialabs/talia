@@ -11,7 +11,7 @@ use tokio::sync::watch;
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
-use crate::connector::{Connector, State};
+use crate::connector::{Connector, NO_CONNECTION, State};
 use crate::files::{Chosen, Files, Told, Word};
 use crate::relay_client::RelayClient;
 use crate::setting::Setting;
@@ -110,6 +110,7 @@ impl Keeper {
     fn tell(&self, chosen: &Chosen, state: &State) {
         let (word, why) = match state {
             State::Starting => (Word::Starting, None),
+            State::NoConnection => (Word::Starting, Some(NO_CONNECTION.to_owned())),
             State::Unrouted => (Word::Unrouted, None),
             State::Connected => (Word::Connected, None),
             State::Failed(failure) => (Word::Failed, Some(failure.to_string())),
@@ -222,6 +223,14 @@ impl Feature for TunnelFeature {
         let public = Arc::new(Public::default());
         app.provides::<dyn PublicHost>(public.clone());
         if !self.allowed {
+            app.on_start(Phase::Welcome, move |_| {
+                let clock = Arc::clone(&env.get().clock);
+                let options = Arc::clone(options.get());
+                async move {
+                    end_leftover(&options.state_dir, clock).await;
+                    Ok(())
+                }
+            });
             return;
         }
 
@@ -243,9 +252,16 @@ impl Feature for TunnelFeature {
                 variables: Arc::new(variable),
                 public: Arc::clone(&public),
             };
-            let run = tokio::spawn(keeper.keep(token.clone()));
-            *task.lock().unwrap_or_else(PoisonError::into_inner) = Some(run);
-            async { Ok(()) }
+            let (task, token) = (Arc::clone(&task), token.clone());
+            async move {
+                // Before the first request is answered, and whatever is set up
+                // now: one that a killed talia left still leads here, and
+                // without a setting its requests would count as local ones.
+                end_leftover(&keeper.options.state_dir, Arc::clone(&keeper.env.clock)).await;
+                let run = tokio::spawn(keeper.keep(token));
+                *task.lock().unwrap_or_else(PoisonError::into_inner) = Some(run);
+                Ok(())
+            }
         });
         app.on_stop(move || {
             stop.cancel();

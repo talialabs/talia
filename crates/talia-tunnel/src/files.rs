@@ -123,7 +123,13 @@ impl Files {
     /// The setting first, so that nothing starts with a token that is going.
     pub(crate) fn forget(&self) -> Result<(), FileError> {
         forget(&self.chosen_path())?;
-        forget(&self.token())
+        forget(&self.token())?;
+        forget(&partial(&self.token()))
+    }
+
+    /// Also of a setup that broke off while it wrote.
+    pub(crate) fn has_token(&self) -> bool {
+        self.token().exists() || partial(&self.token()).exists()
     }
 
     pub(crate) fn told(&self) -> Option<Told> {
@@ -164,6 +170,10 @@ pub(crate) fn read<T: DeserializeOwned>(path: &Path) -> Result<Option<T>, FileEr
     }
 }
 
+fn partial(path: &Path) -> PathBuf {
+    path.with_extension("partial")
+}
+
 /// Whole or not at all, and for the owner only from the first byte on.
 fn write(path: &Path, text: &str) -> Result<(), FileError> {
     let written = || -> io::Result<()> {
@@ -173,7 +183,7 @@ fn write(path: &Path, text: &str) -> Result<(), FileError> {
                 .mode(0o700)
                 .create(folder)?;
         }
-        let partial = path.with_extension("partial");
+        let partial = partial(path);
         // Not into a file that is there, which may be open to others.
         gone(&partial)?;
         let mut file = std::fs::OpenOptions::new()
