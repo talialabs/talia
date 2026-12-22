@@ -8,15 +8,18 @@ use async_trait::async_trait;
 use serde_json::Value;
 use talia_kernel::testing::FakeReads;
 use talia_kernel::{
-    CommandHandler, Decide, DispatchError, ReadError, Reads, RecordFilter, ReleaseReason,
-    SessionError, Sessions, TurnHold,
+    Cause, CommandHandler, Decide, DispatchError, PolicyResolver, ProjectFolders, ReadError, Reads,
+    RecordFilter, ReleaseReason, SessionError, Sessions, TurnHold,
 };
 use talia_model::*;
 use talia_provider::*;
 
 /// [`FakeReads`] with the single questions the thread commands ask.
 #[derive(Default)]
-pub struct TestReads(pub FakeReads);
+pub struct TestReads(
+    pub FakeReads,
+    /** A checkpoint is still being saved. */ pub bool,
+);
 
 #[async_trait]
 impl Reads for TestReads {
@@ -31,6 +34,17 @@ impl Reads for TestReads {
         filter: RecordFilter,
     ) -> Result<ThreadRecords, ReadError> {
         self.0.thread_records(thread_id, fields, filter).await
+    }
+
+    async fn thread_attachment_ids(
+        &self,
+        thread_id: &ThreadId,
+        include_shown_by_live_fork: bool,
+    ) -> Result<Vec<String>, ReadError> {
+        let reads = &self.0;
+        reads
+            .thread_attachment_ids(thread_id, include_shown_by_live_fork)
+            .await
     }
 
     async fn turn_item(
@@ -48,7 +62,7 @@ impl Reads for TestReads {
             .flatten()
             .filter_map(|item| serde_json::to_value(item).ok()?["ordinal"].as_u64())
             .max();
-        Ok(highest.map_or(0, |ordinal| ordinal + 1))
+        Ok(highest.map_or(1, |ordinal| ordinal + 1))
     }
 
     async fn has_provider_thread(
@@ -66,7 +80,7 @@ impl Reads for TestReads {
     }
 
     async fn has_unsettled_capture(&self, _thread_id: &ThreadId) -> Result<bool, ReadError> {
-        Ok(false)
+        Ok(self.1)
     }
 
     async fn live_nested_threads(
@@ -95,6 +109,7 @@ pub struct Adapter {
     instance: ProviderInstanceId,
     driver: ProviderDriverKind,
     transition: SelectionTransition,
+    capabilities: Value,
 }
 
 #[async_trait]
@@ -106,7 +121,8 @@ impl ProviderAdapter for Adapter {
         &self.driver
     }
     async fn capabilities(&self) -> Result<ProviderCapabilities, AdapterError> {
-        unreachable!("the thread commands read the session's capabilities")
+        // Only the message of a continuation asks for them.
+        Ok(serde_json::from_value(self.capabilities.clone()).expect("capabilities"))
     }
     async fn plan_selection_transition(
         &self,
@@ -146,6 +162,7 @@ impl Adapters {
                     driver: talia_kernel::testing::id(driver),
                     instance: instance.clone(),
                     transition,
+                    capabilities: provider["capabilities"].clone(),
                 };
                 (instance, Arc::new(adapter))
             })
@@ -289,5 +306,46 @@ impl CommandHandler for Recorder {
             asked.push(serde_json::to_value(client).unwrap_or_default());
         }
         Ok(())
+    }
+}
+
+/// The projects the cases name. Upstream keeps them in the threads' folder,
+/// which "/" stands for: it only has to be there.
+pub struct Folders;
+
+#[async_trait]
+impl ProjectFolders for Folders {
+    async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause> {
+        let known = ["project:example", "project:other"];
+        Ok(known.contains(&project_id.as_str()).then(|| "/".to_owned()))
+    }
+}
+
+/// Every thread runs in its worktree, or in `/workspace`.
+pub struct Cwd;
+
+#[async_trait]
+impl PolicyResolver for Cwd {
+    async fn resolve(
+        &self,
+        thread: &Thread,
+        _selection: &ModelSelection,
+        _include_workspace: bool,
+    ) -> Result<RuntimePolicy, Cause> {
+        let worktree = thread.worktree_path.as_ref();
+        Ok(RuntimePolicy {
+            runtime_mode: thread.runtime_mode,
+            interaction_mode: thread.interaction_mode,
+            cwd: Some(
+                worktree
+                    .map_or("/workspace", |path| path.as_str())
+                    .to_owned(),
+            ),
+            approval_policy: None,
+            sandbox_policy: None,
+            max_runtime_mode: None,
+            workspace: None,
+            environment: Default::default(),
+        })
     }
 }

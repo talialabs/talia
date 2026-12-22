@@ -378,4 +378,57 @@ add("create-review", [project], createCommand(threadId, {
 }));
 add("create-grouped", [project], createCommand(threadId, { group: { id: "group-one", name: "One" } }));
 
+// `thread.workspace.move`, which only the server sends. "/usr" stands for a
+// folder that is there: upstream and the tests look for it.
+const move = (worktreePath, extra = {}) =>
+  command("thread.workspace.move", {
+    projectId: "project:example",
+    worktreePath,
+    expectedProjectId: "project:example",
+    expectedWorktreePath: null,
+    ...extra,
+  });
+const inTree = [...finished, step("thread.metadata.update", { worktreePath: "/usr", branch: "feature/x" }), later];
+add("move-new", fresh, move("/usr"));
+add("move-finished", finished, move("/usr"));
+add("move-running", turn, move("/usr"));
+add("move-queued", queued, move("/usr"));
+add("move-approval", approval, move("/usr"));
+add("move-saving", [...turn, { emit: ["turnCompleted", threadId] }, later], move("/usr"));
+add("move-back", inTree, move(null, { expectedWorktreePath: "/usr" }));
+add("move-same", finished, move(null));
+add("move-changed-meanwhile", finished, move("/usr", { expectedWorktreePath: "/elsewhere" }));
+add("move-changed-project", finished, move("/usr", { expectedProjectId: "project:none" }));
+add("move-no-folder", finished, move("/usr/no/such/folder"));
+add("move-no-project", finished, move(null, { projectId: "project:none" }));
+add("move-other-project", [{ project: "project:other" }, ...finished], move(null, { projectId: "project:other" }));
+add("move-side-chat-project", [{ project: "project:other" }, ...sideChat], {
+  ...move(null, { projectId: "project:other" }),
+  threadId: "thread:side",
+});
+add("move-archived", archived, move("/usr"));
+add("move-deleted", deleted, move("/usr"));
+
+// An agent moves its own thread into a worktree it made: the follow-up is in
+// the same command.
+const handoff = (continuation) =>
+  command("thread.metadata.update", {
+    branch: "feature/x",
+    worktreePath: "/usr",
+    expectedWorktreePath: null,
+    continuation: { messageId: "message:continuation", ...continuation },
+  });
+const text = { text: "Carry on in the worktree." };
+const resume = (n = 1) => ({ resumeRunId: run(n) });
+add("continue-new", fresh, handoff(text));
+add("continue-finished", finished, handoff(text));
+add("continue-running", turn, handoff(text));
+add("continue-queued", queued, handoff(text));
+add("continue-archived", archived, handoff(text));
+add("continue-deleted", deleted, handoff(text));
+add("continue-resume-running", turn, handoff(resume()));
+add("continue-resume-finished", finished, handoff(resume()));
+add("continue-resume-other-run", turn, handoff(resume(9)));
+add("continue-resume-stopped", [...turn, step("run.interrupt", { runId: run(1) }), later], handoff(resume()));
+
 export default cases;

@@ -20,6 +20,8 @@ use talia_contracts::{
     OrchestrationV2DelegatedCompletionCohort as Cohort,
     OrchestrationV2DelegatedCompletionCohortDisposition as Disposition,
     OrchestrationV2IdleCompaction as IdleCompaction, OrchestrationV2Notification as Notification,
+    OrchestrationV2NotificationSource as NotificationSource,
+    OrchestrationV2NotificationSourceMonitorPullRequestSectionOutcome as Outcome,
     OrchestrationV2ProviderTurnStatus as TurnStatus,
     OrchestrationV2SubagentCompletionWake as CompletionWake,
     OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy, TrimmedNonEmptyString,
@@ -124,6 +126,12 @@ pub(crate) async fn run(
     }
 }
 
+/// The notice that wakes a thread its own agent moved
+/// (`metadataUpdateContinuation`): there is no result to deliver with it.
+fn resumes_a_move(notice: &Notification) -> bool {
+    matches!(notice.source, NotificationSource::System(_)) && notice.outcome == Outcome::Updated
+}
+
 /// Messages of other features. Each needs more than this crate does.
 fn refuse_what_is_not_built(
     cx: &Decide<'_>,
@@ -132,7 +140,7 @@ fn refuse_what_is_not_built(
 ) -> Result<(), DispatchError> {
     let what = if value(&message.guest_message_id).is_some() {
         "Sending a guest's message"
-    } else if value(&message.notification).is_some()
+    } else if value(&message.notification).is_some_and(|notice| !resumes_a_move(notice))
         && message.creation_source != CreationSource::Provider
         && value(&message.restart_continuation_of_run_id).is_none()
         && rules::question_wake_tasks(value(&message.notification)).is_none()

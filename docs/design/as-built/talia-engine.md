@@ -68,6 +68,29 @@ Runs commands, the effects they ask for, and the reactors. Upstream:
   `userFacingDispatchErrorMessage`.
 - The internal commands `thread.pull-request-watch.sync` and `checks-reopen`.
 
+## Effects nobody handled (2026-12-22)
+
+Every type in `EffectRequest` against the `app.effect` registrations. These had
+none, so each ended `failed` ("... is not available on this server yet"):
+
+| Effect | Planned by | Upstream | What a user notices | Who |
+| --- | --- | --- | --- | --- |
+| `attachment.cleanup` | thread delete, project delete, an edit of a queued message that drops a file, guest share (not in talia) | deletes the files | a deleted thread's screenshots and uploads stay on disk | built: `talia-web` |
+| `thread-content.purge` | thread delete, project delete | removes the thread's events, rows and effects; leaves a "Deleted thread" tombstone | deleted conversations stay readable in `state.sqlite`, which only grows | built: `talia-log` |
+| `preview.cleanup` | thread delete | closes the thread's browser previews | nothing: talia has no previews yet | built as a no-op: `talia-placeholders` |
+| `provider-runtime.continue` | recovery after a restart | takes the run up again | a run stopped by a restart stays stopped | T30b |
+
+Upstream also does this without an effect, in its hourly storage sweep
+(`storageCleanup.ts`), which talia does not have:
+
+- Checkpoint refs of deleted threads (`refs/t3/...`) are removed from the
+  repository. **Deliberately not built**: the user's T3 Code and talia work in
+  the same repositories (an imported home), so talia cannot know that a ref
+  belongs to nobody, and deleting one loses a diff or an undo in the other app.
+- Worktrees of deleted and idle threads (T29), old logs and browser artifacts,
+  and pruning of the event log (`ProjectionMaintenance.pruneEventStore`): not
+  built.
+
 ## Different from upstream on purpose
 
 - A lane has one claimer, not one per slot: the same limits with fewer queries.

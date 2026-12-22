@@ -1,0 +1,60 @@
+{
+ "github": true,
+ "setup": [
+  "cat > repo.sh <<'END'\nrepo() {\n  git init -q --bare \"$1.git\"\n  cat > \"$1.ssh\" <<SSH\n#!/bin/sh\nfor last; do :; done\nexec \\${last%% *} \"$PWD/$1.git\"\nSSH\n  chmod +x \"$1.ssh\"\n  git init -q \"$1\" && cd \"$1\"\n  git config core.sshCommand \"$PWD/../$1.ssh\"\n  git config ssh.variant simple\n  printf 'a\\n' > a.txt && git add -A && git commit -qm Start\n  git remote add origin \"git@github.com:acme/$1.git\"\n  git push -qu origin main\n  git remote set-head origin main\n}\ntopic() { git switch -qc \"${1:-topic}\" && printf 'b\\n' >> a.txt; }\ncommitted() { topic && git commit -qam 'Say more'; }\nEND",
+  "touch signed-out",
+  ". ./repo.sh; repo out; committed; git push -qu origin topic",
+  ". ./repo.sh; repo outmain; printf 'b\\n' >> a.txt",
+  ". ./repo.sh; repo outpush; topic"
+ ],
+ "steps": [
+  {
+   "run": {
+    "actionId": "create",
+    "cwd": "$ROOT/out",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C out log --all --format='%D %s' | sort; git -C out status --porcelain"
+  },
+  {
+   "run": {
+    "actionId": "onmain",
+    "cwd": "$ROOT/outmain",
+    "action": "commit_push_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C outmain log --all --format='%D %s' | sort; git -C outmain status --porcelain"
+  },
+  {
+   "run": {
+    "actionId": "push",
+    "cwd": "$ROOT/outpush",
+    "action": "commit_push"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C outpush log --all --format='%D %s' | sort; git -C outpush status --porcelain"
+  }
+ ]
+}

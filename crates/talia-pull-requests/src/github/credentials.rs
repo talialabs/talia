@@ -392,6 +392,16 @@ impl Credentials {
         }
     }
 
+    /// `gh config get http_unix_socket`: the socket `gh` itself sends its
+    /// requests through, for one who set that.
+    pub(crate) async fn unix_socket(&self) -> Option<PathBuf> {
+        let env = [("GH_DEBUG", ""), ("GH_PROMPT_DISABLED", "1")];
+        let args = ["config", "get", "http_unix_socket"];
+        let output = self.run(&args, &env, Duration::from_secs(10)).await.ok()?;
+        let path = talia_prims::js::trim(&output);
+        (!path.is_empty()).then(|| PathBuf::from(path))
+    }
+
     async fn run(
         &self,
         args: &[&str],

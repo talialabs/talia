@@ -392,15 +392,17 @@ fn main() {
         say(&json!({"type": "result", "structured_output": answer}));
         return;
     }
-    let session = args.iter().enumerate().find_map(|(at, arg)| {
-        ["--session-id", "--resume"].iter().find_map(|name| {
+    let given = |name: &str| {
+        args.iter().enumerate().find_map(|(at, arg)| {
             let rest = arg.strip_prefix(name)?;
             match rest.strip_prefix('=') {
                 Some(value) => Some(value.to_owned()),
-                None => args.get(at + 1).cloned(),
+                None if rest.is_empty() => args.get(at + 1).cloned(),
+                None => None,
             }
         })
-    });
+    };
+    let session = given("--session-id").or_else(|| given("--resume"));
     let config = config_folder();
     if session.is_some() {
         let _ = std::fs::create_dir_all(&config);
@@ -421,13 +423,21 @@ fn main() {
         .chars()
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
+    let transcript = { config.join("projects").join(folder) }.join(format!("{session}.jsonl"));
+    // A resumed conversation goes on after its last line, or after the one named.
+    let stored = std::fs::read_to_string(&transcript).unwrap_or_default();
+    let mut stored = stored
+        .lines()
+        .filter_map(|line| talia_json::parse(line).ok());
+    let last = stored.rfind(|line| line["message"].is_object());
+    let parent = match given("--resume-session-at") {
+        Some(at) => json!(at),
+        None => last.map_or(Value::Null, |line| line["uuid"].clone()),
+    };
     let mut cli = Cli {
-        transcript: config
-            .join("projects")
-            .join(folder)
-            .join(format!("{session}.jsonl")),
+        transcript,
         session,
-        parent: Value::Null,
+        parent,
         lines: 0,
         waiting: None,
         tools: Value::Null,

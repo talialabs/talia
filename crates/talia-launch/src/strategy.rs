@@ -31,7 +31,14 @@ pub(crate) struct Checked {
 /// What only the server says of a launch. A client's is the user's.
 pub(crate) struct ServerFields {
     pub created_by: talia_contracts::OrchestrationV2Actor,
-    pub scheduled_task_id: String,
+    /// Set for a scheduled task's launch.
+    pub scheduled_task_id: Option<String>,
+    /// The thread whose agent asked for the launch.
+    pub sender_thread_id: Option<talia_model::ThreadId>,
+    /// The tool switches the new thread starts with.
+    pub tool_overrides: Option<serde_json::Value>,
+    /// Whether the title is one somebody chose, which no model replaces.
+    pub title_renamed: bool,
 }
 
 pub(crate) fn branch(strategy: &WorkspaceStrategy) -> Option<&str> {
@@ -101,6 +108,16 @@ impl Launcher {
             }
             WireStrategy::Worktree(worktree) => worktree,
         };
+        // The No project folder holds no repository: a worktree asked for there
+        // is a launch into the thread's own folder.
+        if let Some(scratch) = self.scratch()
+            && scratch.is_scratch_project(&input.project_id).await
+        {
+            return of(WorkspaceStrategy::Root(Root {
+                r#type: lit::Root,
+                branch: None,
+            }));
+        }
         let services = self.services();
         let Some(worktrees) = services.worktrees.get() else {
             return Err(LaunchError::Unbuilt(NO_WORKTREE));

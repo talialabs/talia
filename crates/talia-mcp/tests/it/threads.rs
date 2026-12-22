@@ -1,0 +1,312 @@
+//! The thread tools over the threads upstream was recorded on
+//! (`tests/upstream/TaliaMcpThreads.test.ts`), with the real log and engine.
+
+use std::fs;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use futures_util::stream::BoxStream;
+use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
+use talia_app::{Feature, Need, Registry};
+use talia_cmd_delegation::CmdDelegation;
+use talia_contracts::OrchestrationProjectShell;
+use talia_fold::Fold;
+use talia_kernel::{
+    AgentLaunch, AgentLaunchError, Cause, EventSink, PolicyResolver, ProviderSnapshot,
+    ProviderSnapshots, ServerLaunch, ServerLaunches, Write,
+};
+use talia_log::LogFeature;
+use talia_model::{Event, ModelSelection, ProviderInstanceId, Thread, ThreadId};
+use talia_provider::RuntimePolicy;
+use talia_reads::ReadsFeature;
+use talia_shell::{ProjectChange, ProjectShells};
+use talia_store::{Options, StateDir, Store};
+
+use crate::support::{World, fixture};
+
+struct Projects;
+
+#[async_trait]
+impl ProjectShells for Projects {
+    async fn list(&self) -> Result<Vec<OrchestrationProjectShell>, Cause> {
+        let project = |id: &str| {
+            let at = "2026-01-01T00:00:00.000Z";
+            serde_json::from_value(json!({
+                "id": id, "title": id, "workspaceRoot": "/work", "repositoryIdentity": null,
+                "defaultModelSelection": null, "scripts": [], "createdAt": at, "updatedAt": at,
+            }))
+            .expect("a project")
+        };
+        Ok(vec![project("project:one"), project("project:two")])
+    }
+
+    fn changes(&self, _after: i64) -> BoxStream<'static, Result<ProjectChange, Cause>> {
+        Box::pin(futures_util::stream::empty())
+    }
+}
+
+/// A thread's folder, which queueing a message asks for.
+struct Folders;
+
+#[async_trait]
+impl PolicyResolver for Folders {
+    async fn resolve(
+        &self,
+        thread: &Thread,
+        _selection: &ModelSelection,
+        _include_workspace: bool,
+    ) -> Result<RuntimePolicy, Cause> {
+        Ok(RuntimePolicy {
+            runtime_mode: thread.runtime_mode,
+            interaction_mode: thread.interaction_mode,
+            cwd: Some("/work".to_owned()),
+            approval_policy: None,
+            sandbox_policy: None,
+            max_runtime_mode: None,
+            workspace: None,
+            environment: Default::default(),
+        })
+    }
+}
+
+/// What the recorded provider list says.
+struct Providers(Vec<ProviderSnapshot>);
+
+#[async_trait]
+impl ProviderSnapshots for Providers {
+    fn current(&self) -> Vec<ProviderSnapshot> {
+        self.0.clone()
+    }
+
+    async fn refresh(&self, _instance: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
+        self.0.clone()
+    }
+}
+
+/// Keeps what a launch was asked for, as upstream's recorder does, and answers
+/// as its launch service did.
+#[derive(Default)]
+struct Launches(Mutex<Vec<Value>>);
+
+#[async_trait]
+impl ServerLaunches for Launches {
+    async fn launch_for_server(&self, _launch: ServerLaunch) -> Result<ThreadId, String> {
+        Err("no server launches".to_owned())
+    }
+
+    async fn launch_for_agent(&self, launch: AgentLaunch) -> Result<Value, AgentLaunchError> {
+        let generated = launch.input.generate_title.flatten() == Some(true);
+        let mut input = json!(launch.input);
+        // What the launch crate adds for an agent.
+        if !generated {
+            input["titleRenamed"] = json!(true);
+        }
+        input["createdBy"] = json!("agent");
+        if !input["initialMessage"].is_null() {
+            input["initialMessage"]["senderThreadId"] = json!(launch.sender_thread_id);
+        }
+        let message = &input["initialMessage"]["messageId"];
+        let runs = match message.is_null() {
+            true => json!([]),
+            false => {
+                json!([{ "id": "run:launched", "userMessageId": message, "status": "preparing" }])
+            }
+        };
+        let result = json!({
+            "threadId": input["threadId"],
+            "projection": {
+                "thread": {
+                    "id": input["threadId"],
+                    "title": input["title"],
+                    "projectId": input["projectId"],
+                    "modelSelection": input["modelSelection"],
+                },
+                "runs": runs,
+            },
+            "resumed": false,
+        });
+        self.0.lock().unwrap().push(input);
+        Ok(result)
+    }
+
+    async fn registered_worktree(&self, _root: &str, path: &str) -> Option<String> {
+        (path == "/work").then(|| path.to_owned())
+    }
+
+    async fn default_worktree_base(&self, _root: &str) -> Option<String> {
+        Some("origin/main".to_owned())
+    }
+}
+
+/// The id a launch with a request id gets.
+fn launch_id(namespace: &str, key: &str) -> String {
+    let pair = talia_json::stringify(&json!([namespace, key]));
+    let digest = Sha256::digest(pair.as_bytes());
+    let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("mcp:launch:{hex}")
+}
+
+struct Stack {
+    store: Arc<Store>,
+    providers: Arc<Providers>,
+    launches: Arc<Launches>,
+    sink: Mutex<Option<Need<dyn EventSink>>>,
+}
+
+impl Feature for Stack {
+    fn name(&self) -> &'static str {
+        "stack"
+    }
+    fn register(&self, app: &mut Registry) {
+        app.provides::<Store>(Arc::clone(&self.store));
+        app.provides::<dyn ProjectShells>(Arc::new(Projects));
+        app.provides::<dyn PolicyResolver>(Arc::new(Folders));
+        LogFeature.register(app);
+        ReadsFeature.register(app);
+        Fold.register(app);
+        talia_engine::EngineFeature.register(app);
+        talia_cmd_message::CmdMessage.register(app);
+        talia_cmd_thread::CmdThread.register(app);
+        app.provides::<dyn ProviderSnapshots>(Arc::clone(&self.providers) as _);
+        app.provides::<dyn ServerLaunches>(Arc::clone(&self.launches) as _);
+        CmdDelegation.register(app);
+        *self.sink.lock().unwrap() = Some(app.needs());
+    }
+}
+
+#[tokio::test]
+async fn lists_reads_sends_waits_and_launches_are_upstreams() {
+    let recorded = fixture("wire/thread-tools.json");
+    let directory = tempfile::tempdir().unwrap();
+    let environment = recorded["environmentId"].as_str().unwrap();
+    fs::write(directory.path().join("environment-id"), environment).unwrap();
+    let store = Store::open(Options::new(StateDir::new(directory.path())));
+    let providers = serde_json::from_value(recorded["providers"].clone()).unwrap();
+    let stack = Stack {
+        providers: Arc::new(Providers(providers)),
+        launches: Arc::default(),
+        store: Arc::new(store.await.unwrap()),
+        sink: Mutex::default(),
+    };
+    let world = World::stored(directory.path(), &stack);
+    let sink = stack.sink.lock().unwrap().take().unwrap();
+    for event in recorded["seed"].as_array().unwrap() {
+        let event: Event = serde_json::from_value(event.clone()).unwrap();
+        let write = Write {
+            events: vec![event],
+            ..Write::default()
+        };
+        sink.get().write(write).await.unwrap();
+    }
+    let (session, _lease) = world.sign_in("t-running").await;
+    let namespace = session.credential_id.clone();
+
+    let mut wrong = Vec::new();
+    for call in recorded["calls"].as_array().unwrap() {
+        let params = json!({ "name": call["tool"], "arguments": call["arguments"] });
+        let asked = world.ask(&session, "tools/call", params);
+        // Time passes for the call that waits for a run that goes on.
+        let done = AtomicBool::new(false);
+        let time = async {
+            while !done.load(Ordering::SeqCst) {
+                if world.clock.sleepers() > 0 {
+                    world.clock.advance(Duration::from_millis(1)).await;
+                }
+                tokio::task::yield_now().await;
+            }
+        };
+        let asked = async {
+            let answer = asked.await;
+            done.store(true, Ordering::SeqCst);
+            answer
+        };
+        let answer = tokio::join!(asked, time).0;
+        // The caller's part of the ids is its own on each side.
+        let key = call["arguments"]["clientRequestId"].as_str();
+        let ours = |text: String| {
+            let text = match key {
+                Some(key) => text.replace(
+                    &launch_id(&namespace, key),
+                    &launch_id("namespace-talia", key),
+                ),
+                None => text,
+            };
+            text.replace(&namespace, "namespace-talia")
+        };
+        let seen = ours(talia_json::stringify(&said(&answer)));
+        let seen: Value = serde_json::from_str(&seen).unwrap();
+        let launched: Vec<Value> = stack.launches.0.lock().unwrap().drain(..).collect();
+        let launched: Value =
+            serde_json::from_str(&ours(talia_json::stringify(&json!(launched)))).unwrap();
+        let asked_of_upstream = match &call["launched"] {
+            Value::Null => json!([]),
+            launched => launched.clone(),
+        };
+        if launched != asked_of_upstream {
+            wrong.push(format!(
+                "{} launches:\n  talia    {launched}\n  upstream {asked_of_upstream}",
+                call["label"]
+            ));
+        }
+        let expected = said(call);
+        if seen != expected {
+            wrong.push(format!(
+                "{}:\n  talia    {seen}\n  upstream {expected}",
+                call["label"]
+            ));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+
+    // The settle the agent asked for above waits for its turn to end.
+    let settled = async || {
+        let read = stack.store.read(|conn| {
+            let sql = "SELECT json_extract(payload_json, '$.settledOverride') \
+                 FROM orchestration_v2_projection_threads WHERE thread_id = 't-running'";
+            let found = conn.query_row(sql, [], |row| row.get::<_, Option<String>>(0))?;
+            Ok::<_, talia_store::Error>(found)
+        });
+        read.await.unwrap().as_deref() == Some("settled")
+    };
+    assert!(!settled().await, "it settled while its turn ran");
+    let seeded = recorded["seed"].as_array().unwrap().iter();
+    let mut ended = seeded
+        .clone()
+        .find(|event| event["type"] == "run.created" && event["threadId"] == "t-running")
+        .expect("the run")
+        .clone();
+    ended["id"] = json!("event:the-turn-ends");
+    ended["type"] = json!("run.updated");
+    ended["payload"]["status"] = json!("completed");
+    ended["payload"]["completedAt"] = json!("2026-01-01T01:00:00.000Z");
+    let write = Write {
+        events: vec![serde_json::from_value(ended).unwrap()],
+        ..Write::default()
+    };
+    sink.get().write(write).await.unwrap();
+    let mut looked = 0;
+    while !settled().await {
+        looked += 1;
+        assert!(looked < 1000, "the thread was never settled");
+        world.clock.advance(Duration::from_secs(1)).await;
+        tokio::task::yield_now().await;
+    }
+}
+
+/// What the agent reads: the refusal of the call, or the text of its result and
+/// whether it failed.
+fn said(answer: &Value) -> Value {
+    if !answer["error"].is_null() {
+        return answer["error"].clone();
+    }
+    let text = answer["result"]["content"][0]["text"].as_str();
+    let text = text.map(|text| serde_json::from_str(text).unwrap_or_else(|_| json!(text)));
+    let mut text = text;
+    if let Some(sequence) = text.as_mut().and_then(|text| text.get_mut("sequence")) {
+        *sequence = json!("a sequence");
+    }
+    json!({ "isError": answer["result"]["isError"], "text": text })
+}

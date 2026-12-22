@@ -151,6 +151,8 @@ impl World {
             terminals: Want::ready(Arc::new(Terminals(busy))),
             shells: Want::absent(),
             pull_requests: Want::ready(pulls.clone()),
+            scripts: Want::absent(),
+            imported: Want::absent(),
         });
         Ok(Self {
             database,

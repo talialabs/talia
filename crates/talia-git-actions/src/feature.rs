@@ -9,7 +9,9 @@ use serde::de::DeserializeOwned;
 use talia_app::{Feature, Need, Registry, RpcError, RpcRequest, ServerOptions};
 use talia_contracts::DateTimeUtc;
 use talia_git::{GitDriver, GitSettings};
-use talia_kernel::{Env, SettingsReader, SourceControlModel};
+use talia_kernel::{
+    Dispatcher, Env, PullRequestCreation, Reads, SettingsReader, SourceControlModel,
+};
 use talia_store::Store;
 use talia_vcs::GitActionHost;
 
@@ -50,6 +52,10 @@ pub(crate) struct Services {
 impl Services {
     pub fn now(&self) -> DateTimeUtc {
         DateTimeUtc::from_epoch_millis(self.env.clock.now_millis()).unwrap_or_default()
+    }
+
+    pub fn new_id(&self) -> String {
+        self.env.uuids.v4()
     }
 
     pub fn has_program(&self, name: &str) -> bool {
@@ -193,6 +199,9 @@ impl Feature for GitActionsFeature {
             services,
             host: app.wants::<dyn GitActionHost>(),
             model: app.wants::<dyn SourceControlModel>(),
+            creation: app.wants::<dyn PullRequestCreation>(),
+            reads: app.wants::<dyn Reads>(),
+            dispatcher: app.wants::<dyn Dispatcher>(),
         };
         app.stream("git.runStackedAction", actions);
     }

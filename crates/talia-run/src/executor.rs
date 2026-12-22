@@ -86,6 +86,14 @@ impl Accepted {
             let _ = caller.send(());
         }
     }
+
+    /// Until the caller no longer waits for an answer.
+    async fn abandoned(&mut self) {
+        match &mut self.0 {
+            Some(caller) => caller.closed().await,
+            None => std::future::pending().await,
+        }
+    }
 }
 
 async fn conduct(services: Arc<Services>, run: RootRun, accepted: oneshot::Sender<()>) {
@@ -160,6 +168,15 @@ enum Started {
     },
 }
 
+/// Until nobody waits for the start any more because the run was stopped or
+/// replaced meanwhile. A run that is still to go on outlives its caller.
+async fn withdrawn(job: &Job, accepted: &mut Accepted) {
+    accepted.abandoned().await;
+    if !matches!(caught(job.controls.should_start_turn()).await, Ok(false)) {
+        std::future::pending().await
+    }
+}
+
 /// False when the server is stopping, which leaves the run to the recovery.
 async fn drive(job: &Arc<Job>, mut run: RootRun, accepted: &mut Accepted) -> bool {
     let baseline = run.baseline.take();
@@ -222,8 +239,9 @@ async fn drive(job: &Arc<Job>, mut run: RootRun, accepted: &mut Accepted) -> boo
         }
     };
     let cancel = CancellationToken::new();
-    let mut start = pin!(start(job, &prompt));
+    let mut start = Box::pin(start(job, &prompt));
     let mut started = None;
+    let mut stopped = false;
     let followed = {
         let mut follow = pin!(caught(turn.follow(&mut events, &cancel)));
         loop {
@@ -239,9 +257,30 @@ async fn drive(job: &Arc<Job>, mut run: RootRun, accepted: &mut Accepted) -> boo
                     }
                     started = Some(result);
                 }
+                () = withdrawn(job, accepted), if started.is_none() => {
+                    stopped = true;
+                    started = Some(Started::NotOurs);
+                    cancel.cancel();
+                }
             }
         }
     };
+    if stopped {
+        // Before it had the prompt the agent must not get it any more. After
+        // that its turn goes on until the stop reaches it.
+        drop(start);
+        if turn.has_begun() && matches!(followed, Ok(Followed::Cancelled)) {
+            let ended = turn.follow(&mut events, &CancellationToken::new()).await;
+            return match ended {
+                Ok(followed) => !matches!(followed, Followed::Stopping),
+                Err(error) => {
+                    turn.end_after(error).await;
+                    true
+                }
+            };
+        }
+        return !matches!(followed, Ok(Followed::Stopping));
+    }
     match (started, followed) {
         (_, Ok(Followed::Stopping)) => return false,
         (Some(Started::Failed { error, ours }), _) => {
@@ -257,7 +296,10 @@ async fn drive(job: &Arc<Job>, mut run: RootRun, accepted: &mut Accepted) -> boo
         (Some(Started::NotOurs | Started::Accepted), Ok(_)) | (Some(Started::NotOurs), Err(_)) => {}
         (Some(Started::Accepted), Err(error)) => turn.end_after(error).await,
         // The run ended before the agent answered that it has the prompt.
-        (None, Ok(_)) => drop(start.await),
+        (None, Ok(_)) => tokio::select! {
+            _ = start => {}
+            () = withdrawn(job, accepted) => {}
+        },
         (None, Err(error)) => {
             let answered = async {
                 start.await;

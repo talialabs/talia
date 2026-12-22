@@ -7,9 +7,11 @@ mod credentials;
 mod errors;
 mod limits;
 mod pulls;
+pub(crate) mod rows;
 mod summary;
 mod transport;
 
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -17,13 +19,15 @@ pub use hyper::Method;
 pub use hyper::header::HeaderMap;
 use hyper::header::{HeaderName, HeaderValue};
 use serde_json::{Value, json};
+pub(crate) use summary::actor;
 use talia_prims::Clock;
-use tokio::sync::Semaphore;
+use tokio::sync::{OnceCell, Semaphore};
 
 pub use credentials::{
     Credential, GhProcess, HostSettings, NoSettings, environment_token, host_accounts_for,
     is_github_host, normalize_host,
 };
+pub(crate) use errors::ACCESS_HINT_STAKES;
 pub use errors::{CredentialError, GitHubError, Source, credential_access_hint, retry_hint};
 pub use limits::{GraphQlProblem, LimitKind, rate_limit_kind};
 pub use pulls::{HeadPullRequest, State, Wanted};
@@ -288,6 +292,8 @@ struct Inner {
     limits: Limits,
     slots: Semaphore,
     http: transport::Transport,
+    /// `gh`'s `http_unix_socket`, asked once (`GitHubHttpClient.ts`).
+    socket: OnceCell<Option<PathBuf>>,
 }
 
 /// Clones share the credentials, the slots and the pauses.
@@ -348,6 +354,7 @@ impl GitHub {
             limits: Limits::default(),
             slots: Semaphore::new(CONCURRENCY),
             http: transport::Transport::default(),
+            socket: OnceCell::new(),
         }))
     }
 
@@ -425,9 +432,18 @@ impl GitHub {
         let max = request.max_bytes.unwrap_or(DEFAULT_MAX_BYTES);
         // One deadline covers the headers and the body: a host that stalls
         // must not hold a shared slot.
+        // `gh`'s socket stands for the TLS connection to a host. A plain
+        // address is only ever a test's own server, gone to as it is.
+        let socket = match url.starts_with("https:") {
+            true => {
+                let asked = || inner.credentials.unix_socket();
+                inner.socket.get_or_init(asked).await.as_deref()
+            }
+            false => None,
+        };
         let exchange = inner
             .http
-            .send(request.method.clone(), &url, headers, body, max);
+            .send(request.method.clone(), &url, headers, body, max, socket);
         let limit = request.timeout.unwrap_or(DEFAULT_TIMEOUT);
         let answer = talia_prims::timeout(inner.clock.as_ref(), limit, exchange)
             .await

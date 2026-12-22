@@ -9,6 +9,7 @@
 
 mod assets;
 pub mod claims;
+mod cleanup;
 mod compress;
 mod environment;
 mod images;
@@ -17,6 +18,7 @@ mod intake;
 mod mime;
 mod persist;
 mod reply;
+mod serve;
 mod signer;
 mod static_files;
 mod store;
@@ -38,7 +40,7 @@ use talia_app::{
     Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcRequest,
     ServerOptions, Want,
 };
-use talia_kernel::{Env, ProjectFavicons, SettingsReader};
+use talia_kernel::{Env, FileAssets, ProjectFavicons, Reads, SettingsReader};
 use talia_prims::{Random, SystemRandom};
 use tokio::sync::OnceCell;
 
@@ -93,6 +95,8 @@ struct Web {
     kept: Kept,
     last_sweep: Mutex<Option<i64>>,
     favicons: Want<dyn ProjectFavicons>,
+    files: Want<dyn FileAssets>,
+    reads: Want<dyn Reads>,
 }
 
 impl Web {
@@ -174,7 +178,8 @@ impl Web {
         }
         if read && raw.starts_with(assets::ROUTE) {
             let suffix = pathname.get(assets::ROUTE.len()..).unwrap_or_default();
-            return assets::serve(self, suffix, &parts.method, &parts.headers).await;
+            let escape = url.query_pairs().any(|(name, _)| name == "t3-fullscreen");
+            return serve::serve(self, suffix, escape, &parts.method, &parts.headers).await;
         }
         if parts.method == Method::POST && raw.starts_with(upload::ROUTE) {
             let token = pathname.get(upload::ROUTE.len()..).unwrap_or_default();
@@ -274,6 +279,8 @@ impl Feature for WebFeature {
             kept: Kept::default(),
             last_sweep: Mutex::new(None),
             favicons: app.wants::<dyn ProjectFavicons>(),
+            files: app.wants::<dyn FileAssets>(),
+            reads: app.wants::<dyn Reads>(),
         });
 
         let handler = web.clone();

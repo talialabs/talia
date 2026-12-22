@@ -153,6 +153,10 @@ pub trait ImportedWork: Send + Sync {
 pub trait ProjectFolders: Send + Sync {
     /// `None` for a project that does not exist or was deleted.
     async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause>;
+    /// Whether the project is put away (`archivedAt`): no thread moves into it.
+    async fn is_archived(&self, _project_id: &ProjectId) -> Result<bool, Cause> {
+        Ok(false)
+    }
 }
 
 /// The thread's mode is above what the organisation allows
@@ -277,6 +281,35 @@ pub trait ThreadShells: Send + Sync {
         let _ = ids;
         Err(cause("no thread rows"))
     }
+}
+
+/// The folders threads without a project work in (`ManagedProjectFolders`).
+/// `talia-projects`.
+#[async_trait]
+pub trait ScratchFolders: Send + Sync {
+    /// Whether this is the No project project.
+    async fn is_scratch_project(&self, project_id: &ProjectId) -> bool;
+
+    /// A new folder for a thread of the No project project, named after `text`;
+    /// `None` for any other project.
+    async fn folder_for_thread(
+        &self,
+        project_id: &ProjectId,
+        thread_id: &ThreadId,
+        text: &str,
+    ) -> Result<Option<String>, Cause>;
+}
+
+/// The scheduled tasks bound to threads. `talia-schedules`.
+#[async_trait]
+pub trait ThreadTasks: Send + Sync {
+    /// Moves the tasks of these threads to the project they now belong to
+    /// (`moveThreadTasks`).
+    async fn move_to_project(
+        &self,
+        thread_ids: &[ThreadId],
+        project_id: &ProjectId,
+    ) -> Result<(), Cause>;
 }
 
 /// A thread an agent's search found (`ThreadSearchHit`).
@@ -935,6 +968,23 @@ pub trait DelegatedTasks: Send + Sync {
         caller: &AgentCaller,
         arguments: serde_json::Map<String, serde_json::Value>,
     ) -> Result<serde_json::Value, AgentToolFailure>;
+
+    /// The selection a new top-level thread may start with when its caller
+    /// names one (`validateLaunchModelSelection`): the model is advertised,
+    /// the options are the model's, and no agent mode above the caller's is
+    /// picked.
+    async fn launch_selection(
+        &self,
+        caller: &Thread,
+        caller_runtime_mode: RuntimeMode,
+        requested: ModelSelection,
+    ) -> Result<ModelSelection, AgentToolFailure> {
+        let _ = (caller, caller_runtime_mode, requested);
+        Err(AgentToolFailure {
+            code: "orchestration_error",
+            message: "The operation could not be completed.".to_owned(),
+        })
+    }
 }
 
 /// Ends the hold when dropped.
@@ -1006,6 +1056,36 @@ pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
 #[async_trait]
 pub trait TerminalActivity: Send + Sync {
     async fn has_active_subprocess(&self, thread_id: &ThreadId) -> bool;
+
+    /// Closes what a settled thread has no further use for
+    /// (`TerminalManager.closeOnSettle`); returns once they are closed.
+    async fn close_on_settle(&self, _thread_id: &ThreadId) {}
+}
+
+/// Runs the settle script of a project (`ProjectSetupScriptRunner.ts`, trigger
+/// `settle`). Always `wants`: without it none runs. `talia-vcs`.
+#[async_trait]
+pub trait SettleScripts: Send + Sync {
+    /// Opens a new terminal of the thread in its worktree and types the
+    /// project's settle script into it once the shell reads. `None` if the
+    /// project has none, or nothing may be run for the thread.
+    async fn start(&self, script: SettleScript) -> Result<Option<SettleRun>, Cause>;
+}
+
+pub struct SettleScript {
+    pub thread_id: ThreadId,
+    pub project_id: ProjectId,
+    pub worktree: String,
+    /// Asked when the shell is ready.
+    pub may_write: MayWrite,
+}
+
+/// A settle script that was started. It goes on when this is dropped.
+pub struct SettleRun {
+    /// False when the script was not typed into the shell.
+    pub written: BoxFuture<'static, bool>,
+    /// Ends when the script did. The terminal of one that worked is closed.
+    pub ended: BoxFuture<'static, ()>,
 }
 
 /// What automatic settlement asks about pull requests: the parts of
@@ -1270,6 +1350,63 @@ pub trait ProjectFavicons: Send + Sync {
     async fn file(&self, source: &FaviconSource) -> Option<PathBuf>;
 }
 
+/// What a signed URL of a file on this machine names (`AssetAccess.ts`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AssetSource {
+    /// One file anywhere, by its identity when the URL was issued.
+    MediaFile {
+        path: String,
+        download: bool,
+        device: String,
+        inode: String,
+    },
+    /// One file of a workspace.
+    WorkspaceFile { root: String, relative: String },
+    /// An HTML page of a workspace and the files beside it. `base` is the
+    /// page's folder, `entry` its name.
+    Preview {
+        root: String,
+        base: String,
+        entry: Option<String>,
+    },
+}
+
+/// A file that may be served, for `assets.createUrl` to sign.
+#[derive(Debug)]
+pub struct LocatedAsset {
+    pub source: AssetSource,
+    /// The last part of the URL.
+    pub name: String,
+    /// The file as it was checked, to read an image's size from.
+    pub image: Option<std::fs::File>,
+    pub revision: Option<String>,
+}
+
+/// The file a signed URL asks for.
+#[derive(Debug)]
+pub struct ServedAsset {
+    pub path: PathBuf,
+    /// Set when the answer must come from this descriptor, not from the path.
+    pub file: Option<std::fs::File>,
+    pub mime_type: Option<&'static str>,
+    pub download: bool,
+    /// A page of a workspace or a file it loads (`file-preview`).
+    pub preview: bool,
+}
+
+/// Files of this machine as assets. `talia-files`; `talia-web` signs and
+/// serves them.
+#[async_trait]
+pub trait FileAssets: Send + Sync {
+    /// For a `media-file`, `workspace-file` or `draft-workspace-file` resource
+    /// as decoded. The error is the wire one.
+    async fn locate(&self, resource: &serde_json::Value)
+    -> Result<LocatedAsset, serde_json::Value>;
+    /// The file to serve under a signed source for the name in the URL, still
+    /// percent-encoded; every check is made again.
+    async fn open(&self, source: &AssetSource, name: &str) -> Option<ServedAsset>;
+}
+
 /// A new thread and its first message, started by the server itself for a
 /// scheduled task: `ThreadLaunchService.launch` with the fields only the
 /// server sets.
@@ -1288,6 +1425,55 @@ pub trait ServerLaunches: Send + Sync {
     /// run's history keeps. Once called, the launch ends even if the future
     /// is dropped.
     async fn launch_for_server(&self, launch: ServerLaunch) -> Result<ThreadId, String>;
+
+    /// The launch of `t3_thread_launch` (`ThreadMessageIntake.launchThread`
+    /// with `createdBy: agent`). Answers the encoded
+    /// `OrchestrationV2ThreadLaunchResult`.
+    async fn launch_for_agent(
+        &self,
+        launch: AgentLaunch,
+    ) -> Result<serde_json::Value, AgentLaunchError> {
+        let _ = launch;
+        Err(AgentLaunchError::Unavailable)
+    }
+
+    /// The registered git worktree of the repository at `root` that `path`
+    /// is, as git names it.
+    async fn registered_worktree(&self, root: &str, path: &str) -> Option<String> {
+        let _ = (root, path);
+        None
+    }
+
+    /// Where a new worktree of the repository at `root` starts when the launch
+    /// names no base: the primary remote's default branch, else the branch
+    /// checked out, else `HEAD`. `None` when git cannot say.
+    async fn default_worktree_base(&self, root: &str) -> Option<String> {
+        let _ = root;
+        None
+    }
+}
+
+/// See [`ServerLaunches::launch_for_agent`].
+#[derive(Debug, Clone)]
+pub struct AgentLaunch {
+    pub input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    /// The thread whose agent asks.
+    pub sender_thread_id: ThreadId,
+    /// The caller's tool switches, which the new thread starts with.
+    pub tool_overrides: Option<serde_json::Value>,
+}
+
+/// Why an agent's launch made no thread.
+#[derive(Debug, Clone)]
+pub enum AgentLaunchError {
+    /// The uploads cannot be claimed (`AttachmentClaimError`).
+    Attachment(String),
+    /// The instance is off for the project, or the mode is above the
+    /// organisation's limit.
+    Refused(String),
+    /// The worktree cannot be made (`checkWorktreeBase`); nothing was stored.
+    Worktree(WorktreeRefusal),
+    Unavailable,
 }
 
 /// The scheduled tasks as the agent tools use them: `list`, `upsert`, `delete`
@@ -1333,4 +1519,78 @@ pub trait SourceControlModel: Send + Sync {
     /// The object the model answered with. The error is upstream's
     /// `TextGenerationError.detail`. Dropping the future stops the model.
     async fn ask(&self, question: ModelQuestion) -> Result<serde_json::Value, String>;
+}
+
+/// Where a branch's commits are published, as a pull request of it names them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PublishedHead {
+    pub local_branch: String,
+    /// The branch's name there.
+    pub head_branch: String,
+    /// The names a listing is asked for, the likeliest first.
+    pub selectors: Vec<String>,
+    pub remote_name: Option<String>,
+    /// `owner/name` of the repository it is published in.
+    pub repository: Option<String>,
+    pub owner: Option<String>,
+    /// Published in another repository than the one requests are opened in.
+    pub cross_repository: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenPullRequest {
+    pub number: i64,
+    pub title: String,
+    pub url: String,
+    pub base: String,
+    pub head: String,
+    pub draft: bool,
+}
+
+/// Why the forge did not answer, as its error goes over the wire.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ForgeFailure {
+    pub operation: &'static str,
+    pub reference: Option<String>,
+    pub detail: String,
+    pub reason: Option<&'static str>,
+    /// The failure underneath: its name and message.
+    pub cause: Option<(&'static str, String)>,
+}
+
+/// What a git action needs of GitHub to open a pull request. Implemented by
+/// `talia-pull-requests`.
+#[async_trait]
+pub trait PullRequestCreation: Send + Sync {
+    /// Where `branch` is published (`resolveBranchHeadContext`).
+    /// `remote_name` is read in place of the branch's configured remote.
+    async fn published_head(
+        &self,
+        cwd: &str,
+        branch: &str,
+        upstream_ref: Option<&str>,
+        remote_name: Option<&str>,
+    ) -> PublishedHead;
+
+    /// The open pull request of that head, and into `base` when one is named
+    /// (`findOpenPr`).
+    async fn open_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: Option<&str>,
+    ) -> Result<Option<OpenPullRequest>, ForgeFailure>;
+
+    /// The default branch of the repository requests are opened in.
+    async fn default_branch(&self, cwd: &str) -> Result<Option<String>, ForgeFailure>;
+
+    /// Opens a pull request of `head` into `base` (`createChangeRequest`).
+    async fn create_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<(), ForgeFailure>;
 }

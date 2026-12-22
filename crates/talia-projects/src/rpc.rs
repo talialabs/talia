@@ -1,15 +1,23 @@
-//! `projects.mutate` (`ws.ts` `projectsMutate`, `project/ProjectMutation.ts`).
+//! `projects.mutate` (`ws.ts` `projectsMutate`, `project/ProjectMutation.ts`),
+//! and the calls that make project folders (`projects.ensureScratch`,
+//! `projects.createNew`, `projects.createFromThread`) and the move of a thread
+//! (`threads.moveWorkspace`).
 
 use std::sync::Arc;
 
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_app::{RpcError, RpcRequest};
 use talia_contracts::{CommandId, lit};
-use talia_contracts_rpc::{ProjectMutation, ProjectMutationError};
+use talia_contracts_rpc::{
+    ProjectCreateFromThreadInput, ProjectCreateNewInput, ProjectMutation, ProjectMutationError,
+    ThreadsMoveWorkspacePayload,
+};
 
 use crate::error::{Defect, Operation, ProjectError};
+use crate::managed::{Managed, Refused};
 use crate::rows::ProjectRow;
 use crate::service::Projects;
+use crate::workspace::Workspace;
 
 /// Makes the change. A client that leaves must not leave it half made.
 pub(crate) async fn apply(
@@ -74,4 +82,75 @@ pub(crate) async fn mutate(
             Err(RpcError::Fail(serde_json::to_value(failure).map_err(die)?))
         }
     }
+}
+
+/// Runs a call to its end even if the client leaves, and answers a refusal as
+/// `ws.ts` does.
+async fn finish<F>(work: F) -> Result<Value, RpcError>
+where
+    F: Future<Output = Result<Value, Refused>> + Send + 'static,
+{
+    match tokio::spawn(work).await {
+        Ok(done) => done.map_err(|refused| RpcError::Fail(refused.into_wire())),
+        Err(error) => Err(die(error)),
+    }
+}
+
+/// `projects.ensureScratch`.
+pub(crate) async fn ensure_scratch(managed: Arc<Managed>) -> Result<Value, RpcError> {
+    finish(async move {
+        let project_id = managed.ensure_scratch().await?;
+        Ok(json!({ "projectId": project_id }))
+    })
+    .await
+}
+
+/// `projects.createNew`.
+pub(crate) async fn create_new(
+    managed: Arc<Managed>,
+    request: RpcRequest,
+) -> Result<Value, RpcError> {
+    let input: ProjectCreateNewInput = serde_json::from_value(request.payload).map_err(die)?;
+    finish(async move {
+        let made = managed.create_named(input.name.as_str()).await?;
+        let mut answer = json!({
+            "projectId": made.project_id,
+            "workspaceRoot": made.workspace_root,
+        });
+        if let Some(why) = made.commit_error {
+            answer["commitError"] = why.into();
+        }
+        Ok(answer)
+    })
+    .await
+}
+
+/// `projects.createFromThread`.
+pub(crate) async fn create_from_thread(
+    workspace: Arc<Workspace>,
+    request: RpcRequest,
+) -> Result<Value, RpcError> {
+    let input: ProjectCreateFromThreadInput =
+        serde_json::from_value(request.payload).map_err(die)?;
+    finish(async move {
+        let project_id = workspace.promote(&input.thread_id).await?;
+        Ok(json!({ "projectId": project_id }))
+    })
+    .await
+}
+
+/// `threads.moveWorkspace`.
+pub(crate) async fn move_workspace(
+    workspace: Arc<Workspace>,
+    request: RpcRequest,
+) -> Result<Value, RpcError> {
+    let input: ThreadsMoveWorkspacePayload =
+        serde_json::from_value(request.payload).map_err(die)?;
+    finish(async move {
+        let moved = workspace
+            .move_workspace(&input.thread_id, &input.target)
+            .await?;
+        Ok(json!({ "projectId": moved.project_id, "cwd": moved.cwd }))
+    })
+    .await
 }

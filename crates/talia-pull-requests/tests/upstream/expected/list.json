@@ -1,0 +1,2168 @@
+[
+ {
+  "name": "open ones of every project",
+  "input": {
+   "state": "open"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "id": 1,
+      "login": "octo"
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSearchWithStacks($q:String!$first:Int!$after:String$stats:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:$first after:$after){pageInfo{hasNextPage endCursor}nodes{__typename...PullRequestRow...PullRequestRowStack}}}fragment PullRequestRow on PullRequest{id number title url author{__typename login avatarUrl...on User{name}}headRefName baseRefName state isDraft mergeable reviewDecision latestReviews(first:20){nodes{state isMinimized author{__typename login}}}additions@include(if:$stats)deletions@include(if:$stats)createdAt updatedAt mergedAt repository{nameWithOwner}reviewRequests(first:20){nodes{requestedReviewer{__typename...on User{login}...on Team{slug}}}}labels(first:20){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}fragment PullRequestRowStack on PullRequest{stack{number size baseRefName}stackEntry{position}}",
+      "operationName": "PullRequestSearchWithStacks",
+      "variables": {
+       "q": "is:pr is:open sort:updated-desc repo:Acme/App repo:acme/tools",
+       "first": 100,
+       "after": null,
+       "stats": false
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": null
+        },
+        "nodes": [
+         {
+          "__typename": "PullRequest",
+          "id": "id-Acme/App-9",
+          "number": 9,
+          "title": "Change 9",
+          "url": "https://github.com/Acme/App/pull/9",
+          "author": {
+           "__typename": "User",
+           "login": "author-one",
+           "avatarUrl": "",
+           "name": "Author One"
+          },
+          "headRefName": "feature/9",
+          "baseRefName": "main",
+          "state": "OPEN",
+          "isDraft": false,
+          "mergeable": "MERGEABLE",
+          "reviewDecision": null,
+          "latestReviews": {
+           "nodes": []
+          },
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:09Z",
+          "mergedAt": null,
+          "repository": {
+           "nameWithOwner": "Acme/App"
+          },
+          "reviewRequests": {
+           "nodes": [
+            {
+             "requestedReviewer": {
+              "__typename": "User",
+              "login": "octo"
+             }
+            }
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug",
+             "color": "d73a4a",
+             "description": ""
+            }
+           ]
+          },
+          "commits": {
+           "nodes": [
+            {
+             "commit": {
+              "statusCheckRollup": {
+               "state": "SUCCESS"
+              }
+             }
+            }
+           ]
+          },
+          "stack": null,
+          "stackEntry": null
+         },
+         {
+          "__typename": "PullRequest",
+          "id": "id-Acme/App-8",
+          "number": 8,
+          "title": "Change 8",
+          "url": "https://github.com/Acme/App/pull/8",
+          "author": {
+           "__typename": "Bot",
+           "login": "helper-bot",
+           "avatarUrl": "https://example.test/b.png"
+          },
+          "headRefName": "feature/8",
+          "baseRefName": "main",
+          "state": "OPEN",
+          "isDraft": true,
+          "mergeable": "MERGEABLE",
+          "reviewDecision": "REVIEW_REQUIRED",
+          "latestReviews": {
+           "nodes": [
+            {
+             "state": "CHANGES_REQUESTED",
+             "isMinimized": false,
+             "author": {
+              "__typename": "User",
+              "login": "r"
+             }
+            }
+           ]
+          },
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:08Z",
+          "mergedAt": null,
+          "repository": {
+           "nameWithOwner": "Acme/App"
+          },
+          "reviewRequests": {
+           "nodes": []
+          },
+          "labels": {
+           "nodes": []
+          },
+          "commits": {
+           "nodes": [
+            {
+             "commit": {
+              "statusCheckRollup": {
+               "state": "PENDING"
+              }
+             }
+            }
+           ]
+          },
+          "stack": {
+           "number": 2,
+           "size": 2,
+           "baseRefName": "main"
+          },
+          "stackEntry": {
+           "position": 1
+          }
+         },
+         {
+          "__typename": "PullRequest",
+          "id": "id-Acme/App-7",
+          "number": 7,
+          "title": "Change 7",
+          "url": "https://github.com/Acme/App/pull/7",
+          "author": {
+           "__typename": "User",
+           "login": "Octo",
+           "avatarUrl": "",
+           "name": null
+          },
+          "headRefName": "feature/7",
+          "baseRefName": "main",
+          "state": "OPEN",
+          "isDraft": false,
+          "mergeable": "MERGEABLE",
+          "reviewDecision": null,
+          "latestReviews": {
+           "nodes": []
+          },
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:07Z",
+          "mergedAt": null,
+          "repository": {
+           "nameWithOwner": "Acme/App"
+          },
+          "reviewRequests": {
+           "nodes": []
+          },
+          "labels": {
+           "nodes": []
+          },
+          "commits": {
+           "nodes": []
+          },
+          "stack": null,
+          "stackEntry": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSearchWithStacks($q:String!$first:Int!$after:String$stats:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:$first after:$after){pageInfo{hasNextPage endCursor}nodes{__typename...PullRequestRow...PullRequestRowStack}}}fragment PullRequestRow on PullRequest{id number title url author{__typename login avatarUrl...on User{name}}headRefName baseRefName state isDraft mergeable reviewDecision latestReviews(first:20){nodes{state isMinimized author{__typename login}}}additions@include(if:$stats)deletions@include(if:$stats)createdAt updatedAt mergedAt repository{nameWithOwner}reviewRequests(first:20){nodes{requestedReviewer{__typename...on User{login}...on Team{slug}}}}labels(first:20){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}fragment PullRequestRowStack on PullRequest{stack{number size baseRefName}stackEntry{position}}",
+      "operationName": "PullRequestSearchWithStacks",
+      "variables": {
+       "q": "is:pr sort:updated-desc repo:acme/tools",
+       "first": 2,
+       "after": null,
+       "stats": false
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": null
+        },
+        "nodes": []
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSearch($q:String!$first:Int!$after:String$stats:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:$first after:$after){pageInfo{hasNextPage endCursor}nodes{__typename...PullRequestRow}}}fragment PullRequestRow on PullRequest{id number title url author{__typename login avatarUrl...on User{name}}headRefName baseRefName state isDraft mergeable reviewDecision latestReviews(first:20){nodes{state isMinimized author{__typename login}}}additions@include(if:$stats)deletions@include(if:$stats)createdAt updatedAt mergedAt repository{nameWithOwner}reviewRequests(first:20){nodes{requestedReviewer{__typename...on User{login}...on Team{slug}}}}labels(first:20){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+      "operationName": "PullRequestSearch",
+      "variables": {
+       "q": "is:pr is:open sort:updated-desc repo:acme/tools",
+       "first": 100,
+       "after": null,
+       "stats": true
+      }
+     }
+    },
+    "reply": {
+     "status": 500,
+     "body": {
+      "message": "unscripted PullRequestSearch"
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestList($owner:String!$name:String!$states:[PullRequestState!]$first:Int!$after:String$stats:Boolean!){rateLimit{cost} repository(owner:$owner name:$name){pullRequests(first:$first after:$after states:$states orderBy:{field:CREATED_AT direction:DESC}){pageInfo{hasNextPage endCursor}nodes{...PullRequestRow}}}}fragment PullRequestRow on PullRequest{id number title url author{__typename login avatarUrl...on User{name}}headRefName baseRefName state isDraft mergeable reviewDecision latestReviews(first:20){nodes{state isMinimized author{__typename login}}}additions@include(if:$stats)deletions@include(if:$stats)createdAt updatedAt mergedAt repository{nameWithOwner}reviewRequests(first:20){nodes{requestedReviewer{__typename...on User{login}...on Team{slug}}}}labels(first:20){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+      "operationName": "PullRequestList",
+      "variables": {
+       "owner": "acme",
+       "name": "tools",
+       "states": [
+        "OPEN"
+       ],
+       "first": 100,
+       "after": null,
+       "stats": true
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequests": {
+         "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": null
+         },
+         "nodes": []
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "viewers": {
+     "github.com": "octo"
+    },
+    "providers": [
+     {
+      "host": "github.com",
+      "kind": "github",
+      "searchesOnHost": true,
+      "actions": [
+       "merge",
+       "ready",
+       "draft",
+       "close",
+       "reopen",
+       "delete-branch",
+       "update-branch",
+       "enable-auto-merge",
+       "disable-auto-merge",
+       "revert",
+       "approve-workflows"
+      ],
+      "projectCount": 2,
+      "configured": true,
+      "detail": null
+     }
+    ],
+    "entries": [
+     {
+      "viewer": "octo",
+      "provider": "github",
+      "host": "github.com",
+      "projectId": "app",
+      "projectTitle": "app",
+      "repository": "Acme/App",
+      "number": 9,
+      "title": "Change 9",
+      "url": "https://github.com/Acme/App/pull/9",
+      "author": {
+       "login": "author-one",
+       "name": "Author One",
+       "avatarUrl": "https://github.com/author-one.png?size=80"
+      },
+      "headBranch": "feature/9",
+      "baseBranch": "main",
+      "state": "open",
+      "isDraft": false,
+      "mergeability": "mergeable",
+      "additions": 0,
+      "deletions": 0,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-02T00:00:09Z",
+      "observedAt": 0,
+      "checksState": "passing",
+      "viewerReviewRequested": true,
+      "labels": [
+       {
+        "name": "bug",
+        "color": "d73a4a",
+        "description": null
+       }
+      ]
+     },
+     {
+      "stack": {
+       "number": 2,
+       "size": 2,
+       "base": "main",
+       "position": 1
+      },
+      "viewer": "octo",
+      "provider": "github",
+      "host": "github.com",
+      "projectId": "app",
+      "projectTitle": "app",
+      "repository": "Acme/App",
+      "number": 8,
+      "title": "Change 8",
+      "url": "https://github.com/Acme/App/pull/8",
+      "author": {
+       "login": "helper-bot",
+       "name": null,
+       "avatarUrl": "https://example.test/b.png",
+       "isBot": true
+      },
+      "headBranch": "feature/8",
+      "baseBranch": "main",
+      "state": "open",
+      "isDraft": true,
+      "mergeability": "mergeable",
+      "additions": 0,
+      "deletions": 0,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-02T00:00:08Z",
+      "observedAt": 0,
+      "checksState": "pending",
+      "viewerReviewRequested": false,
+      "labels": [],
+      "reviewDecision": "changes-requested"
+     },
+     {
+      "viewer": "octo",
+      "provider": "github",
+      "host": "github.com",
+      "projectId": "app",
+      "projectTitle": "app",
+      "repository": "Acme/App",
+      "number": 7,
+      "title": "Change 7",
+      "url": "https://github.com/Acme/App/pull/7",
+      "author": {
+       "login": "Octo",
+       "name": null,
+       "avatarUrl": "https://github.com/Octo.png?size=80"
+      },
+      "headBranch": "feature/7",
+      "baseBranch": "main",
+      "state": "open",
+      "isDraft": false,
+      "mergeability": "mergeable",
+      "additions": 0,
+      "deletions": 0,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-02T00:00:07Z",
+      "observedAt": 0,
+      "viewerReviewRequested": false,
+      "labels": []
+     }
+    ],
+    "errors": [],
+    "truncated": false,
+    "nextCursors": {}
+   }
+  }
+ },
+ {
+  "name": "a first slice that leaves rows behind",
+  "input": {
+   "state": "open",
+   "limit": 2
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "id": 1,
+      "login": "octo"
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSearchWithStacks($q:String!$first:Int!$after:String$stats:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:$first after:$after){pageInfo{hasNextPage endCursor}nodes{__typename...PullRequestRow...PullRequestRowStack}}}fragment PullRequestRow on PullRequest{id number title url author{__typename login avatarUrl...on User{name}}headRefName baseRefName state isDraft mergeable reviewDecision latestReviews(first:20){nodes{state isMinimized author{__typename login}}}additions@include(if:$stats)deletions@include(if:$stats)createdAt updatedAt mergedAt repository{nameWithOwner}reviewRequests(first:20){nodes{requestedReviewer{__typename...on User{login}...on Team{slug}}}}labels(first:20){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}fragment PullRequestRowStack on PullRequest{stack{number size baseRefName}stackEntry{position}}",
+      "operationName": "PullRequestSearchWithStacks",
+      "variables": {
+       "q": "is:pr is:open sort:updated-desc repo:Acme/App repo:acme/tools",
+       "first": 3,
+       "after": null,
+       "stats": false
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": null
+        },
+        "nodes": [
+         {
+          "__typename": "PullRequest",
+          "id": "id-Acme/App-9",
+          "number": 9,
+          "title": "Change 9",
+          "url": "https://github.com/Acme/App/pull/9",
+          "author": {
+           "__typename": "User",
+           "login": "author-one",
+           "avatarUrl": "",
+           "name": "Author One"
+          },
+          "headRefName": "feature/9",
+          "baseRefName": "main",
+          "state": "OPEN",
+          "isDraft": false,
+          "mergeable": "MERGEABLE",
+          "reviewDecision": null,
+          "latestReviews": {
+           "nodes": []
+          },
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:09Z",
+          "mergedAt": null,
+          "repository": {
+           "nameWithOwner": "Acme/App"
+          },
+          "reviewRequests": {
+           "nodes": [
+            {
+             "requestedReviewer": {
+              "__typename": "User",
+              "login": "octo"
+             }
+            }
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug",
+             "color": "d73a4a",
+             "description": ""
+            }
+           ]
+          },
+          "commits": {
+           "nodes": [
+            {
+             "commit": {
+              "statusCheckRollup": {
+               "state": "SUCCESS"
+              }
+             }
+            }
+           ]
+          },
+          "stack": null,
+          "stackEntry": null
+         },
+         {
+          "__typename": "PullRequest",
+          "id": "id-Acme/App-8",
+          "number": 8,
+          "title": "Change 8",
+          "url": "https://github.com/Acme/App/pull/8",
+          "author": {
+           "__typename": "Bot",
+           "login": "helper-bot",
+           "avatarUrl": "https://example.test/b.png"
+          },
+          "headRefName": "feature/8",
+          "baseRefName": "main",
+          "state": "OPEN",
+          "isDraft": true,
+          "mergeable": "MERGEABLE",
+          "reviewDecision": "REVIEW_REQUIRED",
+          "latestReviews": {
+           "nodes": [
+            {
+             "state": "CHANGES_REQUESTED",
+             "isMinimized": false,
+             "author": {
+              "__typename": "User",
+              "login": "r"
+             }
+            }
+           ]
+          },
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:08Z",
+          "mergedAt": null,
+          "repository": {
+           "nameWithOwner": "Acme/App"
+          },
+          "reviewRequests": {
+           "nodes": []
+          },
+          "labels": {
+           "nodes": []
+          },
+          "commits": {
+           "nodes": [
+            {
+             "commit": {
+              "statusCheckRollup": {
+               "state": "PENDING"
+              }
+             }
+            }
+           ]
+          },
+          "stack": {
+           "number": 2,
+           "size": 2,
+           "baseRefName": "main"
+          },
+          "stackEntry": {
+           "position": 1
+          }
+         },
+         {
+          "__typename": "PullRequest",
+          "id": "id-Acme/App-7",
+          "number": 7,
+          "title": "Change 7",
+          "url": "https://github.com/Acme/App/pull/7",
+          "author": {
+           "__typename": "User",
+           "login": "Octo",
+           "avatarUrl": "",
+           "name": null
+          },
+          "headRefName": "feature/7",
+          "baseRefName": "main",
+          "state": "OPEN",
+          "isDraft": false,
+          "mergeable": "MERGEABLE",
+          "reviewDecision": null,
+          "latestReviews": {
+           "nodes": []
+          },
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:07Z",
+          "mergedAt": null,
+          "repository": {
+           "nameWithOwner": "Acme/App"
+          },
+          "reviewRequests": {
+           "nodes": []
+          },
+          "labels": {
+           "nodes": []
+          },
+          "commits": {
+           "nodes": []
+          },
+          "stack": null,
+          "stackEntry": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSearch($q:String!$first:Int!$after:String$stats:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:$first after:$after){pageInfo{hasNextPage endCursor}nodes{__typename...PullRequestRow}}}fragment PullRequestRow on PullRequest{id number title url author{__typename login avatarUrl...on User{name}}headRefName baseRefName state isDraft mergeable reviewDecision latestReviews(first:20){nodes{state isMinimized author{__typename login}}}additions@include(if:$stats)deletions@include(if:$stats)createdAt updatedAt mergedAt repository{nameWithOwner}reviewRequests(first:20){nodes{requestedReviewer{__typename...on User{login}...on Team{slug}}}}labels(first:20){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+      "operationName": "PullRequestSearch",
+      "variables": {
+       "q": "is:pr is:open sort:updated-desc repo:acme/tools",
+       "first": 3,
+       "after": null,
+       "stats": true
+      }
+     }
+    },
+    "reply": {
+     "status": 500,
+     "body": {
+      "message": "unscripted PullRequestSearch"
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestList($owner:String!$name:String!$states:[PullRequestState!]$first:Int!$after:String$stats:Boolean!){rateLimit{cost} repository(owner:$owner name:$name){pullRequests(first:$first after:$after states:$states orderBy:{field:CREATED_AT direction:DESC}){pageInfo{hasNextPage endCursor}nodes{...PullRequestRow}}}}fragment PullRequestRow on PullRequest{id number title url author{__typename login avatarUrl...on User{name}}headRefName baseRefName state isDraft mergeable reviewDecision latestReviews(first:20){nodes{state isMinimized author{__typename login}}}additions@include(if:$stats)deletions@include(if:$stats)createdAt updatedAt mergedAt repository{nameWithOwner}reviewRequests(first:20){nodes{requestedReviewer{__typename...on User{login}...on Team{slug}}}}labels(first:20){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+      "operationName": "PullRequestList",
+      "variables": {
+       "owner": "acme",
+       "name": "tools",
+       "states": [
+        "OPEN"
+       ],
+       "first": 3,
+       "after": null,
+       "stats": true
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequests": {
+         "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": null
+         },
+         "nodes": []
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "viewers": {
+     "github.com": "octo"
+    },
+    "providers": [
+     {
+      "host": "github.com",
+      "kind": "github",
+      "searchesOnHost": true,
+      "actions": [
+       "merge",
+       "ready",
+       "draft",
+       "close",
+       "reopen",
+       "delete-branch",
+       "update-branch",
+       "enable-auto-merge",
+       "disable-auto-merge",
+       "revert",
+       "approve-workflows"
+      ],
+      "projectCount": 2,
+      "configured": true,
+      "detail": null
+     }
+    ],
+    "entries": [
+     {
+      "viewer": "octo",
+      "provider": "github",
+      "host": "github.com",
+      "projectId": "app",
+      "projectTitle": "app",
+      "repository": "Acme/App",
+      "number": 9,
+      "title": "Change 9",
+      "url": "https://github.com/Acme/App/pull/9",
+      "author": {
+       "login": "author-one",
+       "name": "Author One",
+       "avatarUrl": "https://github.com/author-one.png?size=80"
+      },
+      "headBranch": "feature/9",
+      "baseBranch": "main",
+      "state": "open",
+      "isDraft": false,
+      "mergeability": "mergeable",
+      "additions": 0,
+      "deletions": 0,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-02T00:00:09Z",
+      "observedAt": 0,
+      "checksState": "passing",
+      "viewerReviewRequested": true,
+      "labels": [
+       {
+        "name": "bug",
+        "color": "d73a4a",
+        "description": null
+       }
+      ]
+     },
+     {
+      "stack": {
+       "number": 2,
+       "size": 2,
+       "base": "main",
+       "position": 1
+      },
+      "viewer": "octo",
+      "provider": "github",
+      "host": "github.com",
+      "projectId": "app",
+      "projectTitle": "app",
+      "repository": "Acme/App",
+      "number": 8,
+      "title": "Change 8",
+      "url": "https://github.com/Acme/App/pull/8",
+      "author": {
+       "login": "helper-bot",
+       "name": null,
+       "avatarUrl": "https://example.test/b.png",
+       "isBot": true
+      },
+      "headBranch": "feature/8",
+      "baseBranch": "main",
+      "state": "open",
+      "isDraft": true,
+      "mergeability": "mergeable",
+      "additions": 0,
+      "deletions": 0,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-02T00:00:08Z",
+      "observedAt": 0,
+      "checksState": "pending",
+      "viewerReviewRequested": false,
+      "labels": [],
+      "reviewDecision": "changes-requested"
+     }
+    ],
+    "errors": [],
+    "truncated": true,
+    "nextCursors": {
+     "github.com acme/app": "2026-01-02T00:00:08Z|2|8"
+    }
+   }
+  }
+ },
+ {
+  "name": "the slice after it",
+  "input": {
+   "state": "open",
+   "limit": 2,
+   "cursors": {
+    "github.com acme/app": "2026-01-02T00:00:08Z|2|8"
+   }
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "id": 1,
+      "login": "octo"
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSearchWithStacks($q:String!$first:Int!$after:String$stats:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:$first after:$after){pageInfo{hasNextPage endCursor}nodes{__typename...PullRequestRow...PullRequestRowStack}}}fragment PullRequestRow on PullRequest{id number title url author{__typename login avatarUrl...on User{name}}headRefName baseRefName state isDraft mergeable reviewDecision latestReviews(first:20){nodes{state isMinimized author{__typename login}}}additions@include(if:$stats)deletions@include(if:$stats)createdAt updatedAt mergedAt repository{nameWithOwner}reviewRequests(first:20){nodes{requestedReviewer{__typename...on User{login}...on Team{slug}}}}labels(first:20){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}fragment PullRequestRowStack on PullRequest{stack{number size baseRefName}stackEntry{position}}",
+      "operationName": "PullRequestSearchWithStacks",
+      "variables": {
+       "q": "is:pr is:open updated:<=2026-01-02T00:00:08Z sort:updated-desc repo:Acme/App",
+       "first": 4,
+       "after": null,
+       "stats": false
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": null
+        },
+        "nodes": [
+         {
+          "__typename": "PullRequest",
+          "id": "id-Acme/App-9",
+          "number": 9,
+          "title": "Change 9",
+          "url": "https://github.com/Acme/App/pull/9",
+          "author": {
+           "__typename": "User",
+           "login": "author-one",
+           "avatarUrl": "",
+           "name": "Author One"
+          },
+          "headRefName": "feature/9",
+          "baseRefName": "main",
+          "state": "OPEN",
+          "isDraft": false,
+          "mergeable": "MERGEABLE",
+          "reviewDecision": null,
+          "latestReviews": {
+           "nodes": []
+          },
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:09Z",
+          "mergedAt": null,
+          "repository": {
+           "nameWithOwner": "Acme/App"
+          },
+          "reviewRequests": {
+           "nodes": [
+            {
+             "requestedReviewer": {
+              "__typename": "User",
+              "login": "octo"
+             }
+            }
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug",
+             "color": "d73a4a",
+             "description": ""
+            }
+           ]
+          },
+          "commits": {
+           "nodes": [
+            {
+             "commit": {
+              "statusCheckRollup": {
+               "state": "SUCCESS"
+              }
+             }
+            }
+           ]
+          },
+          "stack": null,
+          "stackEntry": null
+         },
+         {
+          "__typename": "PullRequest",
+          "id": "id-Acme/App-8",
+          "number": 8,
+          "title": "Change 8",
+          "url": "https://github.com/Acme/App/pull/8",
+          "author": {
+           "__typename": "Bot",
+           "login": "helper-bot",
+           "avatarUrl": "https://example.test/b.png"
+          },
+          "headRefName": "feature/8",
+          "baseRefName": "main",
+          "state": "OPEN",
+          "isDraft": true,
+          "mergeable": "MERGEABLE",
+          "reviewDecision": "REVIEW_REQUIRED",
+          "latestReviews": {
+           "nodes": [
+            {
+             "state": "CHANGES_REQUESTED",
+             "isMinimized": false,
+             "author": {
+              "__typename": "User",
+              "login": "r"
+             }
+            }
+           ]
+          },
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:08Z",
+          "mergedAt": null,
+          "repository": {
+           "nameWithOwner": "Acme/App"
+          },
+          "reviewRequests": {
+           "nodes": []
+          },
+          "labels": {
+           "nodes": []
+          },
+          "commits": {
+           "nodes": [
+            {
+             "commit": {
+              "statusCheckRollup": {
+               "state": "PENDING"
+              }
+             }
+            }
+           ]
+          },
+          "stack": {
+           "number": 2,
+           "size": 2,
+           "baseRefName": "main"
+          },
+          "stackEntry": {
+           "position": 1
+          }
+         },
+         {
+          "__typename": "PullRequest",
+          "id": "id-Acme/App-7",
+          "number": 7,
+          "title": "Change 7",
+          "url": "https://github.com/Acme/App/pull/7",
+          "author": {
+           "__typename": "User",
+           "login": "Octo",
+           "avatarUrl": "",
+           "name": null
+          },
+          "headRefName": "feature/7",
+          "baseRefName": "main",
+          "state": "OPEN",
+          "isDraft": false,
+          "mergeable": "MERGEABLE",
+          "reviewDecision": null,
+          "latestReviews": {
+           "nodes": []
+          },
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:07Z",
+          "mergedAt": null,
+          "repository": {
+           "nameWithOwner": "Acme/App"
+          },
+          "reviewRequests": {
+           "nodes": []
+          },
+          "labels": {
+           "nodes": []
+          },
+          "commits": {
+           "nodes": []
+          },
+          "stack": null,
+          "stackEntry": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "viewers": {
+     "github.com": "octo"
+    },
+    "providers": [
+     {
+      "host": "github.com",
+      "kind": "github",
+      "searchesOnHost": true,
+      "actions": [
+       "merge",
+       "ready",
+       "draft",
+       "close",
+       "reopen",
+       "delete-branch",
+       "update-branch",
+       "enable-auto-merge",
+       "disable-auto-merge",
+       "revert",
+       "approve-workflows"
+      ],
+      "projectCount": 2,
+      "configured": true,
+      "detail": null
+     }
+    ],
+    "entries": [
+     {
+      "viewer": "octo",
+      "provider": "github",
+      "host": "github.com",
+      "projectId": "app",
+      "projectTitle": "app",
+      "repository": "Acme/App",
+      "number": 9,
+      "title": "Change 9",
+      "url": "https://github.com/Acme/App/pull/9",
+      "author": {
+       "login": "author-one",
+       "name": "Author One",
+       "avatarUrl": "https://github.com/author-one.png?size=80"
+      },
+      "headBranch": "feature/9",
+      "baseBranch": "main",
+      "state": "open",
+      "isDraft": false,
+      "mergeability": "mergeable",
+      "additions": 0,
+      "deletions": 0,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-02T00:00:09Z",
+      "observedAt": 0,
+      "checksState": "passing",
+      "viewerReviewRequested": true,
+      "labels": [
+       {
+        "name": "bug",
+        "color": "d73a4a",
+        "description": null
+       }
+      ]
+     },
+     {
+      "viewer": "octo",
+      "provider": "github",
+      "host": "github.com",
+      "projectId": "app",
+      "projectTitle": "app",
+      "repository": "Acme/App",
+      "number": 7,
+      "title": "Change 7",
+      "url": "https://github.com/Acme/App/pull/7",
+      "author": {
+       "login": "Octo",
+       "name": null,
+       "avatarUrl": "https://github.com/Octo.png?size=80"
+      },
+      "headBranch": "feature/7",
+      "baseBranch": "main",
+      "state": "open",
+      "isDraft": false,
+      "mergeability": "mergeable",
+      "additions": 0,
+      "deletions": 0,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-02T00:00:07Z",
+      "observedAt": 0,
+      "viewerReviewRequested": false,
+      "labels": []
+     }
+    ],
+    "errors": [],
+    "truncated": false,
+    "nextCursors": {}
+   }
+  }
+ },
+ {
+  "name": "ones awaiting the viewer's review",
+  "input": {
+   "state": "open",
+   "involvement": "reviewing",
+   "filters": {
+    "labels": [
+     [
+      "bug"
+     ]
+    ]
+   }
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "id": 1,
+      "login": "octo"
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSearchWithStacks($q:String!$first:Int!$after:String$stats:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:$first after:$after){pageInfo{hasNextPage endCursor}nodes{__typename...PullRequestRow...PullRequestRowStack}}}fragment PullRequestRow on PullRequest{id number title url author{__typename login avatarUrl...on User{name}}headRefName baseRefName state isDraft mergeable reviewDecision latestReviews(first:20){nodes{state isMinimized author{__typename login}}}additions@include(if:$stats)deletions@include(if:$stats)createdAt updatedAt mergedAt repository{nameWithOwner}reviewRequests(first:20){nodes{requestedReviewer{__typename...on User{login}...on Team{slug}}}}labels(first:20){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}fragment PullRequestRowStack on PullRequest{stack{number size baseRefName}stackEntry{position}}",
+      "operationName": "PullRequestSearchWithStacks",
+      "variables": {
+       "q": "is:pr is:open review-requested:octo label:\"bug\" sort:updated-desc repo:Acme/App repo:acme/tools",
+       "first": 100,
+       "after": null,
+       "stats": false
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": null
+        },
+        "nodes": [
+         {
+          "__typename": "PullRequest",
+          "id": "id-Acme/App-9",
+          "number": 9,
+          "title": "Change 9",
+          "url": "https://github.com/Acme/App/pull/9",
+          "author": {
+           "__typename": "User",
+           "login": "author-one",
+           "avatarUrl": "",
+           "name": "Author One"
+          },
+          "headRefName": "feature/9",
+          "baseRefName": "main",
+          "state": "OPEN",
+          "isDraft": false,
+          "mergeable": "MERGEABLE",
+          "reviewDecision": null,
+          "latestReviews": {
+           "nodes": []
+          },
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:09Z",
+          "mergedAt": null,
+          "repository": {
+           "nameWithOwner": "Acme/App"
+          },
+          "reviewRequests": {
+           "nodes": [
+            {
+             "requestedReviewer": {
+              "__typename": "User",
+              "login": "octo"
+             }
+            }
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug",
+             "color": "d73a4a",
+             "description": ""
+            }
+           ]
+          },
+          "commits": {
+           "nodes": [
+            {
+             "commit": {
+              "statusCheckRollup": {
+               "state": "SUCCESS"
+              }
+             }
+            }
+           ]
+          },
+          "stack": null,
+          "stackEntry": null
+         },
+         {
+          "__typename": "PullRequest",
+          "id": "id-Acme/App-8",
+          "number": 8,
+          "title": "Change 8",
+          "url": "https://github.com/Acme/App/pull/8",
+          "author": {
+           "__typename": "Bot",
+           "login": "helper-bot",
+           "avatarUrl": "https://example.test/b.png"
+          },
+          "headRefName": "feature/8",
+          "baseRefName": "main",
+          "state": "OPEN",
+          "isDraft": true,
+          "mergeable": "MERGEABLE",
+          "reviewDecision": "REVIEW_REQUIRED",
+          "latestReviews": {
+           "nodes": [
+            {
+             "state": "CHANGES_REQUESTED",
+             "isMinimized": false,
+             "author": {
+              "__typename": "User",
+              "login": "r"
+             }
+            }
+           ]
+          },
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:08Z",
+          "mergedAt": null,
+          "repository": {
+           "nameWithOwner": "Acme/App"
+          },
+          "reviewRequests": {
+           "nodes": []
+          },
+          "labels": {
+           "nodes": []
+          },
+          "commits": {
+           "nodes": [
+            {
+             "commit": {
+              "statusCheckRollup": {
+               "state": "PENDING"
+              }
+             }
+            }
+           ]
+          },
+          "stack": {
+           "number": 2,
+           "size": 2,
+           "baseRefName": "main"
+          },
+          "stackEntry": {
+           "position": 1
+          }
+         },
+         {
+          "__typename": "PullRequest",
+          "id": "id-Acme/App-7",
+          "number": 7,
+          "title": "Change 7",
+          "url": "https://github.com/Acme/App/pull/7",
+          "author": {
+           "__typename": "User",
+           "login": "Octo",
+           "avatarUrl": "",
+           "name": null
+          },
+          "headRefName": "feature/7",
+          "baseRefName": "main",
+          "state": "OPEN",
+          "isDraft": false,
+          "mergeable": "MERGEABLE",
+          "reviewDecision": null,
+          "latestReviews": {
+           "nodes": []
+          },
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:07Z",
+          "mergedAt": null,
+          "repository": {
+           "nameWithOwner": "Acme/App"
+          },
+          "reviewRequests": {
+           "nodes": []
+          },
+          "labels": {
+           "nodes": []
+          },
+          "commits": {
+           "nodes": []
+          },
+          "stack": null,
+          "stackEntry": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSearchWithStacks($q:String!$first:Int!$after:String$stats:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:$first after:$after){pageInfo{hasNextPage endCursor}nodes{__typename...PullRequestRow...PullRequestRowStack}}}fragment PullRequestRow on PullRequest{id number title url author{__typename login avatarUrl...on User{name}}headRefName baseRefName state isDraft mergeable reviewDecision latestReviews(first:20){nodes{state isMinimized author{__typename login}}}additions@include(if:$stats)deletions@include(if:$stats)createdAt updatedAt mergedAt repository{nameWithOwner}reviewRequests(first:20){nodes{requestedReviewer{__typename...on User{login}...on Team{slug}}}}labels(first:20){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}fragment PullRequestRowStack on PullRequest{stack{number size baseRefName}stackEntry{position}}",
+      "operationName": "PullRequestSearchWithStacks",
+      "variables": {
+       "q": "is:pr sort:updated-desc repo:acme/tools",
+       "first": 2,
+       "after": null,
+       "stats": false
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": null
+        },
+        "nodes": []
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSearch($q:String!$first:Int!$after:String$stats:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:$first after:$after){pageInfo{hasNextPage endCursor}nodes{__typename...PullRequestRow}}}fragment PullRequestRow on PullRequest{id number title url author{__typename login avatarUrl...on User{name}}headRefName baseRefName state isDraft mergeable reviewDecision latestReviews(first:20){nodes{state isMinimized author{__typename login}}}additions@include(if:$stats)deletions@include(if:$stats)createdAt updatedAt mergedAt repository{nameWithOwner}reviewRequests(first:20){nodes{requestedReviewer{__typename...on User{login}...on Team{slug}}}}labels(first:20){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+      "operationName": "PullRequestSearch",
+      "variables": {
+       "q": "is:pr is:open review-requested:octo label:\"bug\" sort:updated-desc repo:acme/tools",
+       "first": 100,
+       "after": null,
+       "stats": true
+      }
+     }
+    },
+    "reply": {
+     "status": 500,
+     "body": {
+      "message": "unscripted PullRequestSearch"
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestList($owner:String!$name:String!$states:[PullRequestState!]$first:Int!$after:String$stats:Boolean!){rateLimit{cost} repository(owner:$owner name:$name){pullRequests(first:$first after:$after states:$states orderBy:{field:CREATED_AT direction:DESC}){pageInfo{hasNextPage endCursor}nodes{...PullRequestRow}}}}fragment PullRequestRow on PullRequest{id number title url author{__typename login avatarUrl...on User{name}}headRefName baseRefName state isDraft mergeable reviewDecision latestReviews(first:20){nodes{state isMinimized author{__typename login}}}additions@include(if:$stats)deletions@include(if:$stats)createdAt updatedAt mergedAt repository{nameWithOwner}reviewRequests(first:20){nodes{requestedReviewer{__typename...on User{login}...on Team{slug}}}}labels(first:20){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+      "operationName": "PullRequestList",
+      "variables": {
+       "owner": "acme",
+       "name": "tools",
+       "states": [
+        "OPEN"
+       ],
+       "first": 100,
+       "after": null,
+       "stats": true
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequests": {
+         "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": null
+         },
+         "nodes": []
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "viewers": {
+     "github.com": "octo"
+    },
+    "providers": [
+     {
+      "host": "github.com",
+      "kind": "github",
+      "searchesOnHost": true,
+      "actions": [
+       "merge",
+       "ready",
+       "draft",
+       "close",
+       "reopen",
+       "delete-branch",
+       "update-branch",
+       "enable-auto-merge",
+       "disable-auto-merge",
+       "revert",
+       "approve-workflows"
+      ],
+      "projectCount": 2,
+      "configured": true,
+      "detail": null
+     }
+    ],
+    "entries": [
+     {
+      "viewer": "octo",
+      "provider": "github",
+      "host": "github.com",
+      "projectId": "app",
+      "projectTitle": "app",
+      "repository": "Acme/App",
+      "number": 9,
+      "title": "Change 9",
+      "url": "https://github.com/Acme/App/pull/9",
+      "author": {
+       "login": "author-one",
+       "name": "Author One",
+       "avatarUrl": "https://github.com/author-one.png?size=80"
+      },
+      "headBranch": "feature/9",
+      "baseBranch": "main",
+      "state": "open",
+      "isDraft": false,
+      "mergeability": "mergeable",
+      "additions": 0,
+      "deletions": 0,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-02T00:00:09Z",
+      "observedAt": 0,
+      "checksState": "passing",
+      "viewerReviewRequested": true,
+      "labels": [
+       {
+        "name": "bug",
+        "color": "d73a4a",
+        "description": null
+       }
+      ]
+     }
+    ],
+    "errors": [],
+    "truncated": false,
+    "nextCursors": {}
+   }
+  }
+ },
+ {
+  "name": "search refused, repositories read one by one",
+  "input": {
+   "state": "open",
+   "projectId": "app"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "id": 1,
+      "login": "octo"
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSearchWithStacks($q:String!$first:Int!$after:String$stats:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:$first after:$after){pageInfo{hasNextPage endCursor}nodes{__typename...PullRequestRow...PullRequestRowStack}}}fragment PullRequestRow on PullRequest{id number title url author{__typename login avatarUrl...on User{name}}headRefName baseRefName state isDraft mergeable reviewDecision latestReviews(first:20){nodes{state isMinimized author{__typename login}}}additions@include(if:$stats)deletions@include(if:$stats)createdAt updatedAt mergedAt repository{nameWithOwner}reviewRequests(first:20){nodes{requestedReviewer{__typename...on User{login}...on Team{slug}}}}labels(first:20){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}fragment PullRequestRowStack on PullRequest{stack{number size baseRefName}stackEntry{position}}",
+      "operationName": "PullRequestSearchWithStacks",
+      "variables": {
+       "q": "is:pr is:open sort:updated-desc repo:Acme/App",
+       "first": 100,
+       "after": null,
+       "stats": false
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "errors": [
+       {
+        "message": "Something went wrong"
+       }
+      ]
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSearch($q:String!$first:Int!$after:String$stats:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:$first after:$after){pageInfo{hasNextPage endCursor}nodes{__typename...PullRequestRow}}}fragment PullRequestRow on PullRequest{id number title url author{__typename login avatarUrl...on User{name}}headRefName baseRefName state isDraft mergeable reviewDecision latestReviews(first:20){nodes{state isMinimized author{__typename login}}}additions@include(if:$stats)deletions@include(if:$stats)createdAt updatedAt mergedAt repository{nameWithOwner}reviewRequests(first:20){nodes{requestedReviewer{__typename...on User{login}...on Team{slug}}}}labels(first:20){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}",
+      "operationName": "PullRequestSearch",
+      "variables": {
+       "q": "is:pr is:open sort:updated-desc repo:Acme/App",
+       "first": 100,
+       "after": null,
+       "stats": true
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": null
+        },
+        "nodes": [
+         {
+          "__typename": "PullRequest",
+          "id": "id-Acme/App-9",
+          "number": 9,
+          "title": "Change 9",
+          "url": "https://github.com/Acme/App/pull/9",
+          "author": {
+           "__typename": "User",
+           "login": "author-one",
+           "avatarUrl": "",
+           "name": "Author One"
+          },
+          "headRefName": "feature/9",
+          "baseRefName": "main",
+          "state": "OPEN",
+          "isDraft": false,
+          "mergeable": "MERGEABLE",
+          "reviewDecision": null,
+          "latestReviews": {
+           "nodes": []
+          },
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:09Z",
+          "mergedAt": null,
+          "repository": {
+           "nameWithOwner": "Acme/App"
+          },
+          "reviewRequests": {
+           "nodes": [
+            {
+             "requestedReviewer": {
+              "__typename": "User",
+              "login": "octo"
+             }
+            }
+           ]
+          },
+          "labels": {
+           "nodes": [
+            {
+             "name": "bug",
+             "color": "d73a4a",
+             "description": ""
+            }
+           ]
+          },
+          "commits": {
+           "nodes": [
+            {
+             "commit": {
+              "statusCheckRollup": {
+               "state": "SUCCESS"
+              }
+             }
+            }
+           ]
+          },
+          "stack": null,
+          "stackEntry": null
+         },
+         {
+          "__typename": "PullRequest",
+          "id": "id-Acme/App-8",
+          "number": 8,
+          "title": "Change 8",
+          "url": "https://github.com/Acme/App/pull/8",
+          "author": {
+           "__typename": "Bot",
+           "login": "helper-bot",
+           "avatarUrl": "https://example.test/b.png"
+          },
+          "headRefName": "feature/8",
+          "baseRefName": "main",
+          "state": "OPEN",
+          "isDraft": true,
+          "mergeable": "MERGEABLE",
+          "reviewDecision": "REVIEW_REQUIRED",
+          "latestReviews": {
+           "nodes": [
+            {
+             "state": "CHANGES_REQUESTED",
+             "isMinimized": false,
+             "author": {
+              "__typename": "User",
+              "login": "r"
+             }
+            }
+           ]
+          },
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:08Z",
+          "mergedAt": null,
+          "repository": {
+           "nameWithOwner": "Acme/App"
+          },
+          "reviewRequests": {
+           "nodes": []
+          },
+          "labels": {
+           "nodes": []
+          },
+          "commits": {
+           "nodes": [
+            {
+             "commit": {
+              "statusCheckRollup": {
+               "state": "PENDING"
+              }
+             }
+            }
+           ]
+          },
+          "stack": {
+           "number": 2,
+           "size": 2,
+           "baseRefName": "main"
+          },
+          "stackEntry": {
+           "position": 1
+          }
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestStackMembership($_0_owner:String!$_0_name:String!$_0_number:Int!$_1_owner:String!$_1_name:String!$_1_number:Int!){rateLimit{cost} _0_repository:repository(owner:$_0_owner name:$_0_name){pullRequest(number:$_0_number){stack{number size baseRefName}stackEntry{position}}}_1_repository:repository(owner:$_1_owner name:$_1_name){pullRequest(number:$_1_number){stack{number size baseRefName}stackEntry{position}}}}",
+      "operationName": "PullRequestStackMembership",
+      "variables": {
+       "_0_owner": "Acme",
+       "_0_name": "App",
+       "_0_number": 9,
+       "_1_owner": "Acme",
+       "_1_name": "App",
+       "_1_number": 8
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "_0_repository": {
+        "pullRequest": {
+         "stack": null,
+         "stackEntry": null
+        }
+       },
+       "_1_repository": {
+        "pullRequest": {
+         "stack": {
+          "number": 2,
+          "size": 2,
+          "baseRefName": "main"
+         },
+         "stackEntry": {
+          "position": 2
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "viewers": {
+     "github.com": "octo"
+    },
+    "providers": [
+     {
+      "host": "github.com",
+      "kind": "github",
+      "searchesOnHost": true,
+      "actions": [
+       "merge",
+       "ready",
+       "draft",
+       "close",
+       "reopen",
+       "delete-branch",
+       "update-branch",
+       "enable-auto-merge",
+       "disable-auto-merge",
+       "revert",
+       "approve-workflows"
+      ],
+      "projectCount": 1,
+      "configured": true,
+      "detail": null
+     }
+    ],
+    "entries": [
+     {
+      "viewer": "octo",
+      "provider": "github",
+      "host": "github.com",
+      "projectId": "app",
+      "projectTitle": "app",
+      "repository": "Acme/App",
+      "number": 9,
+      "title": "Change 9",
+      "url": "https://github.com/Acme/App/pull/9",
+      "author": {
+       "login": "author-one",
+       "name": "Author One",
+       "avatarUrl": "https://github.com/author-one.png?size=80"
+      },
+      "headBranch": "feature/9",
+      "baseBranch": "main",
+      "state": "open",
+      "isDraft": false,
+      "mergeability": "mergeable",
+      "additions": 0,
+      "deletions": 0,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-02T00:00:09Z",
+      "observedAt": 0,
+      "checksState": "passing",
+      "viewerReviewRequested": true,
+      "labels": [
+       {
+        "name": "bug",
+        "color": "d73a4a",
+        "description": null
+       }
+      ]
+     },
+     {
+      "stack": {
+       "number": 2,
+       "size": 2,
+       "base": "main",
+       "position": 2
+      },
+      "viewer": "octo",
+      "provider": "github",
+      "host": "github.com",
+      "projectId": "app",
+      "projectTitle": "app",
+      "repository": "Acme/App",
+      "number": 8,
+      "title": "Change 8",
+      "url": "https://github.com/Acme/App/pull/8",
+      "author": {
+       "login": "helper-bot",
+       "name": null,
+       "avatarUrl": "https://example.test/b.png",
+       "isBot": true
+      },
+      "headBranch": "feature/8",
+      "baseBranch": "main",
+      "state": "open",
+      "isDraft": true,
+      "mergeability": "mergeable",
+      "additions": 0,
+      "deletions": 0,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-02T00:00:08Z",
+      "observedAt": 0,
+      "checksState": "pending",
+      "viewerReviewRequested": false,
+      "labels": [],
+      "reviewDecision": "changes-requested"
+     }
+    ],
+    "errors": [],
+    "truncated": false,
+    "nextCursors": {}
+   }
+  }
+ },
+ {
+  "name": "mergeability GitHub has yet to work out",
+  "input": {
+   "state": "open",
+   "projectId": "app"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "body": {
+      "id": 1,
+      "login": "octo"
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSearchWithStacks($q:String!$first:Int!$after:String$stats:Boolean!){rateLimit{cost} search(query:$q type:ISSUE first:$first after:$after){pageInfo{hasNextPage endCursor}nodes{__typename...PullRequestRow...PullRequestRowStack}}}fragment PullRequestRow on PullRequest{id number title url author{__typename login avatarUrl...on User{name}}headRefName baseRefName state isDraft mergeable reviewDecision latestReviews(first:20){nodes{state isMinimized author{__typename login}}}additions@include(if:$stats)deletions@include(if:$stats)createdAt updatedAt mergedAt repository{nameWithOwner}reviewRequests(first:20){nodes{requestedReviewer{__typename...on User{login}...on Team{slug}}}}labels(first:20){nodes{name color description}}commits(last:1){nodes{commit{statusCheckRollup{state}}}}}fragment PullRequestRowStack on PullRequest{stack{number size baseRefName}stackEntry{position}}",
+      "operationName": "PullRequestSearchWithStacks",
+      "variables": {
+       "q": "is:pr is:open sort:updated-desc repo:Acme/App",
+       "first": 100,
+       "after": null,
+       "stats": false
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "search": {
+        "pageInfo": {
+         "hasNextPage": false,
+         "endCursor": null
+        },
+        "nodes": [
+         {
+          "__typename": "PullRequest",
+          "id": "id-Acme/App-9",
+          "number": 9,
+          "title": "Change 9",
+          "url": "https://github.com/Acme/App/pull/9",
+          "author": {
+           "__typename": "User",
+           "login": "author-one",
+           "avatarUrl": "",
+           "name": "Author One"
+          },
+          "headRefName": "feature/9",
+          "baseRefName": "main",
+          "state": "OPEN",
+          "isDraft": false,
+          "mergeable": "UNKNOWN",
+          "reviewDecision": null,
+          "latestReviews": {
+           "nodes": []
+          },
+          "createdAt": "2026-01-01T00:00:00Z",
+          "updatedAt": "2026-01-02T00:00:09Z",
+          "mergedAt": null,
+          "repository": {
+           "nameWithOwner": "Acme/App"
+          },
+          "reviewRequests": {
+           "nodes": []
+          },
+          "labels": {
+           "nodes": []
+          },
+          "commits": {
+           "nodes": [
+            {
+             "commit": {
+              "statusCheckRollup": {
+               "state": "SUCCESS"
+              }
+             }
+            }
+           ]
+          },
+          "stack": null,
+          "stackEntry": null
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestMergeability($ids:[ID!]!){rateLimit{cost} nodes(ids:$ids){__typename...on PullRequest{id state mergeable updatedAt headRefName baseRefName}}}",
+      "operationName": "PullRequestMergeability",
+      "variables": {
+       "ids": [
+        "id-Acme/App-9"
+       ]
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "nodes": [
+        {
+         "__typename": "PullRequest",
+         "id": "id-Acme/App-9",
+         "state": "OPEN",
+         "headRefName": "feature/9",
+         "baseRefName": "main",
+         "updatedAt": "2026-01-02T00:00:09Z",
+         "mergeable": "CONFLICTING"
+        }
+       ]
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "viewers": {
+     "github.com": "octo"
+    },
+    "providers": [
+     {
+      "host": "github.com",
+      "kind": "github",
+      "searchesOnHost": true,
+      "actions": [
+       "merge",
+       "ready",
+       "draft",
+       "close",
+       "reopen",
+       "delete-branch",
+       "update-branch",
+       "enable-auto-merge",
+       "disable-auto-merge",
+       "revert",
+       "approve-workflows"
+      ],
+      "projectCount": 1,
+      "configured": true,
+      "detail": null
+     }
+    ],
+    "entries": [
+     {
+      "viewer": "octo",
+      "provider": "github",
+      "host": "github.com",
+      "projectId": "app",
+      "projectTitle": "app",
+      "repository": "Acme/App",
+      "number": 9,
+      "title": "Change 9",
+      "url": "https://github.com/Acme/App/pull/9",
+      "author": {
+       "login": "author-one",
+       "name": "Author One",
+       "avatarUrl": "https://github.com/author-one.png?size=80"
+      },
+      "headBranch": "feature/9",
+      "baseBranch": "main",
+      "state": "open",
+      "isDraft": false,
+      "mergeability": "conflicting",
+      "additions": 0,
+      "deletions": 0,
+      "createdAt": "2026-01-01T00:00:00Z",
+      "updatedAt": "2026-01-02T00:00:09Z",
+      "observedAt": 0,
+      "checksState": "passing",
+      "viewerReviewRequested": false,
+      "labels": []
+     }
+    ],
+    "errors": [],
+    "truncated": false,
+    "nextCursors": {}
+   }
+  }
+ },
+ {
+  "name": "not signed in",
+  "input": {
+   "state": "open"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "GET",
+     "path": "/user",
+     "body": null
+    },
+    "reply": {
+     "status": 401,
+     "body": {
+      "message": "Bad credentials"
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestUnavailableError",
+    "reason": "cli-unauthenticated",
+    "provider": "github",
+    "listResult": {
+     "viewers": {},
+     "providers": [
+      {
+       "host": "github.com",
+       "kind": "github",
+       "searchesOnHost": true,
+       "actions": [
+        "merge",
+        "ready",
+        "draft",
+        "close",
+        "reopen",
+        "delete-branch",
+        "update-branch",
+        "enable-auto-merge",
+        "disable-auto-merge",
+        "revert",
+        "approve-workflows"
+       ],
+       "projectCount": 2,
+       "configured": false,
+       "detail": "GitHub has no working credential for this host. Run `gh auth login`, or check the account and hosts in Settings → Source control & issues."
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "app",
+       "projectTitle": "app",
+       "message": "Acme/App could not be read."
+      },
+      {
+       "projectId": "tools",
+       "projectTitle": "tools",
+       "message": "acme/tools could not be read."
+      }
+     ],
+     "truncated": false,
+     "nextCursors": {}
+    },
+    "requirement": "GitHub has no working credential for this host. Run `gh auth login`, or check the account and hosts in Settings → Source control & issues."
+   }
+  }
+ },
+ {
+  "name": "a cursor that says nothing",
+  "input": {
+   "state": "open",
+   "cursors": {
+    "github.com acme/app": "later"
+   }
+  },
+  "exchanges": [],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "list",
+    "detail": "The list could not be carried on from where it left off."
+   }
+  }
+ }
+]

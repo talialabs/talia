@@ -69,14 +69,14 @@ pub(crate) fn manager(
     }
 }
 
-pub(crate) fn unwritten(detail: impl Into<String>) -> Failed {
-    const OPERATION: &str = "generateCommitMessage";
+/// A model that wrote nothing usable for `operation`.
+pub(crate) fn unwritten(operation: &str, detail: impl Into<String>) -> Failed {
     let detail = detail.into();
     Failed {
-        message: format!("Text generation failed in {OPERATION}: {detail}"),
+        message: format!("Text generation failed in {operation}: {detail}"),
         error: errors::fail(TextGenerationError {
             tag: lit::TextGenerationError,
-            operation: OPERATION.to_owned(),
+            operation: operation.to_owned(),
             detail,
             cause: None,
         }),

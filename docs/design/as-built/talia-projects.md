@@ -15,6 +15,11 @@ server asks about them.
   and once for every project when the server starts, as upstream's startup does.
   `upstream/identity.mjs` records upstream's answer for 28 made-up
   repositories.
+- `agentSessions.scan` (`src/history/`), the welcome page's "Find my
+  projects": the folders in which Claude, Codex or Pi have sessions, from every
+  account that is on, a linked worktree counted to its checkout, the server's
+  own folders and temporary ones left out. `upstream/sessions.sh` records
+  upstream's server scanning a made-up home; a test plants the same home.
 - It provides `dyn ProjectFolders`, `dyn ProjectShells` (the sidebar) and
   `Projects`. It needs `Store`, `Env` and `ServerOptions`, and takes
   `dyn ProjectSettings` and `dyn Dispatcher` if somebody provides them.
@@ -22,6 +27,24 @@ server asks about them.
   in, once, in the `Welcome` phase.
 - Deleting a project with `force` deletes its threads first, one
   `thread.delete` each, with upstream's command ids.
+
+- The folders the server manages (`project/ManagedProjectFolders.ts`,
+  `src/managed.rs`): `projects.ensureScratch`, `projects.createNew`,
+  `projects.createFromThread`, `scratchWorkspaceRoot` and `newProjectsRoot` in
+  the server config, the decision of `thread.project.adopt-folder`, and
+  `dyn ScratchFolders` (new port), through which `talia-launch` gives each No
+  project thread a folder of its own.
+  `upstream/make-managed.mjs` records upstream's names, files, icons, refusals
+  and promotions; `tests/it/managed.rs` compares them.
+
+- `threads.moveWorkspace` (`src/workspace/moves.rs`, upstream's
+  `ThreadWorkspaceService.moveWorkspace`): a thread goes to another project, to
+  No project or to another folder on the machine, or its project follows a
+  folder that was renamed. It sends `thread.workspace.move`
+  (`talia-cmd-thread`), takes the scheduled tasks along, and touches no file of
+  the user's. The capability `threadWorkspaceMoves` is announced.
+  `upstream/make-move.mjs` records 32 requests with what upstream answers and
+  sends; `tests/it/moves.rs` compares them.
 
 ## What others have to do
 
@@ -43,13 +66,25 @@ and the settings overrides; `tests/it/scenario.rs` compares all of them.
 
 ## What is missing
 
+- `agentSessions.import`: the welcome page adds the chosen projects and then
+  says "Could not import thread history." The scan reads git's small files
+  itself where upstream runs `cat` with two seconds to answer, so a network
+  folder that hangs holds one blocking thread. It does not know which sessions
+  an import has taken over, so it reads their folder again.
+
 - Favicons are not looked for. Identities are not refined by the forge's API
   (upstream's `refine`: forks and canonical names), not refreshed after a turn
   that adds a first remote, and a config file change does not end the 15
   minutes a found identity is kept.
 - `discoverTrackedFolders` and folder scanning. Folders a client lists are
   stored; the ones upstream finds inside a project folder are not.
-- Cloning, managed (scratch) folders and session import.
+- Cloning and session import.
+- `isScratchProject` is not asked yet by the scheduled tasks or the MCP project
+  tools.
+- If the first Git check of the T3 home fails, the config leaves No project off
+  until the next subscription; upstream sends a later snapshot.
+- Upstream removes a half-made folder when the client of `createNew` leaves;
+  here the call runs to its end.
 - A payload that does not decode is a defect with serde's text, not upstream's
   schema text. The contracts crate does not check upstream's monogram pattern or
   the length limits.
@@ -58,6 +93,9 @@ and the settings overrides; `tests/it/scenario.rs` compares all of them.
 
 ## Surprises
 
+- `ws.ts` answers a failed call with the whole chain of errors behind it as
+  `cause`. The message and the first error are upstream's; a Git or store error
+  further down has talia's text.
 - There is no command that reorders projects: the web app keeps their order
   itself. `listShells` orders by creation time.
 - A refused command is stored with the last log sequence, so a retry is told the

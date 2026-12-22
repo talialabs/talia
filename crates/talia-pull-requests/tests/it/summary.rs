@@ -54,7 +54,7 @@ async fn a_pull_request_is_asked_for_and_read_as_upstream_does() -> anyhow::Resu
 }
 
 /// One project, checked out in `folder`.
-struct Folders(String);
+pub struct Folders(pub String);
 
 #[async_trait]
 impl ProjectFolders for Folders {

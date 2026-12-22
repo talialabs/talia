@@ -3,12 +3,13 @@
 //!
 //! A message to an idle thread starts a run. One sent while a run is active
 //! joins its turn, restarts it or waits in the queue. What is left out refuses
-//! with a sentence that says so: forks, plans and the server's own wakes. See `docs/design/as-built/talia-cmd-message.md`.
+//! with a sentence that says so: plans and the server's own wakes. See
+//! `docs/design/as-built/talia-cmd-message.md`.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use talia_app::{Feature, Registry, Want};
+use talia_app::{EnvironmentCapabilities, Feature, Registry, Want};
 use talia_kernel::{
     CommandHandler, ContextHandoffs, Decide, DelegationHooks, DispatchError, OrchestrationRegistry,
     PolicyResolver, QueueControl, Reads, Sessions, SettingsReader, WorkspaceHolds,
@@ -98,6 +99,8 @@ impl Feature for CmdMessage {
     }
 
     fn register(&self, app: &mut Registry) {
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["freshContext"]);
         let services = Services {
             adapters: app.wants::<dyn AdapterCatalog>(),
             policy: app.wants::<dyn PolicyResolver>(),

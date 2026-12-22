@@ -1,0 +1,332 @@
+//! The feature as the server assembles it, against what upstream's server
+//! answered for the same home (`tests/oracle/usage.mjs`).
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+
+use anyhow::{Context as _, Result, anyhow, ensure};
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use talia_app::{App, Feature, Registry, RpcError, RpcRequest, ServerOptions, assemble};
+use talia_contracts::ServerSettings;
+use talia_kernel::testing::CountingUuids;
+use talia_kernel::{Env, SettingsReader};
+use talia_prims::ManualClock;
+use talia_usage::{Machine, PriceSource, UsageFeature};
+
+/// 2026-12-22T00:00:00.000Z
+const NOW: i64 = 1_797_897_600_000;
+const NOW_TEXT: &str = "2026-12-22T00:00:00.000Z";
+const MINUTE: i64 = 60_000;
+
+struct Settings(Mutex<Arc<ServerSettings>>);
+
+impl SettingsReader for Settings {
+    fn current(&self) -> Arc<ServerSettings> {
+        Arc::clone(&self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+}
+
+/// A price list that counts how often it is asked for.
+#[derive(Default)]
+struct List {
+    document: Mutex<Option<Value>>,
+    asked: AtomicUsize,
+}
+
+#[async_trait]
+impl PriceSource for List {
+    async fn fetch(&self, _: &str, _: &str) -> Option<Value> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        self.document
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
+
+struct Around {
+    clock: ManualClock,
+    root: PathBuf,
+    settings: Arc<Settings>,
+}
+
+impl Feature for Around {
+    fn name(&self) -> &'static str {
+        "around"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        app.provides::<Env>(Arc::new(Env {
+            clock: Arc::new(self.clock.clone()),
+            uuids: Arc::new(CountingUuids::default()),
+        }));
+        app.provides::<ServerOptions>(Arc::new(ServerOptions {
+            host: None,
+            port: 0,
+            base_dir: self.root.join("base"),
+            state_dir: self.root.join("base/userdata"),
+            cwd: self.root.clone(),
+            static_dir: None,
+            no_browser: true,
+            auto_bootstrap_project_from_cwd: false,
+        }));
+        app.provides::<dyn SettingsReader>(Arc::clone(&self.settings) as _);
+    }
+}
+
+struct Server {
+    _folder: tempfile::TempDir,
+    root: PathBuf,
+    recorded: Value,
+    clock: ManualClock,
+    list: Arc<List>,
+    settings: Arc<Settings>,
+    app: App,
+}
+
+fn write(file: &Path, bytes: impl AsRef<[u8]>) -> Result<()> {
+    std::fs::create_dir_all(file.parent().context("no folder")?)?;
+    Ok(std::fs::write(file, bytes)?)
+}
+
+impl Server {
+    fn new() -> Result<Self> {
+        let folder = tempfile::tempdir()?;
+        let root = folder.path().canonicalize()?;
+        let text =
+            include_str!("../fixtures/usage.json").replace("{root}", &root.to_string_lossy());
+        let recorded: Value = serde_json::from_str(&text)?;
+        for (name, text) in recorded["files"].as_object().into_iter().flatten() {
+            write(&root.join(name), text.as_str().context("no text")?)?;
+        }
+        for (name, text) in recorded["compressed"].as_object().into_iter().flatten() {
+            let text = text.as_str().context("no text")?;
+            write(&root.join(name), zstd::encode_all(text.as_bytes(), 0)?)?;
+        }
+        std::os::unix::fs::symlink("second", root.join("home/linked"))?;
+        std::fs::create_dir_all(root.join("base/userdata"))?;
+
+        let mut settings = recorded["settings"].clone();
+        settings["providerInstances"] = recorded["accounts"].clone();
+        let settings = Arc::new(Settings(Mutex::new(Arc::new(serde_json::from_value(
+            settings,
+        )?))));
+        let clock = ManualClock::at(NOW);
+        let list = Arc::new(List::default());
+        let machine = Machine {
+            home: root.join("home"),
+            env: BTreeMap::from([("T3CODE_HOST_ID".into(), "this-machine".into())]),
+            hostname: "a-machine".to_owned(),
+        };
+        let around = Around {
+            clock: clock.clone(),
+            root: root.clone(),
+            settings: Arc::clone(&settings),
+        };
+        let usage = UsageFeature::new(machine, Arc::clone(&list) as _);
+        let app = assemble(&[&around, &usage]).map_err(|error| anyhow!("{error}"))?;
+        Ok(Self {
+            _folder: folder,
+            root,
+            recorded,
+            clock,
+            list,
+            settings,
+            app,
+        })
+    }
+
+    fn save_prices(&self) -> Result<()> {
+        write(
+            &self.root.join("base/userdata/usage-model-rates.json"),
+            json!({ "fetchedAtMs": NOW, "document": self.recorded["prices"] }).to_string(),
+        )
+    }
+
+    fn publish(&self, prices: Option<Value>) {
+        *self
+            .list
+            .document
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = prices;
+    }
+
+    async fn call(&self, method: &'static str, payload: Value) -> Result<Value, RpcError> {
+        self.app.rpc.call(RpcRequest::local(method, payload)).await
+    }
+
+    async fn days(&self) -> Result<Value> {
+        let input = self.recorded["answers"]["three days"]["input"].clone();
+        self.call("server.getUsageSummary", input)
+            .await
+            .map_err(|error| anyhow!("{error:?}"))
+    }
+}
+
+/// The same but for the last digits of a sum, which depend on the order in
+/// which files were read.
+fn same(ours: &Value, theirs: &Value, at: &str) -> Result<()> {
+    match (ours, theirs) {
+        (Value::Object(ours), Value::Object(theirs)) => {
+            let names = |map: &serde_json::Map<String, Value>| {
+                map.keys()
+                    .cloned()
+                    .collect::<std::collections::BTreeSet<_>>()
+            };
+            ensure!(
+                names(ours) == names(theirs),
+                "{at}: {ours:?}\nupstream {theirs:?}"
+            );
+            for (name, value) in ours {
+                same(value, &theirs[name], &format!("{at}.{name}"))?;
+            }
+        }
+        (Value::Array(ours), Value::Array(theirs)) => {
+            ensure!(
+                ours.len() == theirs.len(),
+                "{at}: {ours:#?}\nupstream {theirs:#?}"
+            );
+            for (index, (ours, theirs)) in ours.iter().zip(theirs).enumerate() {
+                same(ours, theirs, &format!("{at}[{index}]"))?;
+            }
+        }
+        (Value::Number(a), Value::Number(b)) => {
+            let (a, b) = (a.as_f64().context("NaN")?, b.as_f64().context("NaN")?);
+            ensure!((a - b).abs() < 1e-9, "{at}: {a}, upstream {b}");
+        }
+        _ => ensure!(ours == theirs, "{at}: {ours}, upstream {theirs}"),
+    }
+    Ok(())
+}
+
+fn cost(answer: &Value) -> f64 {
+    let buckets = answer["buckets"].as_array().into_iter().flatten();
+    buckets.filter_map(|b| b["costUsd"].as_f64()).sum()
+}
+
+#[tokio::test]
+async fn the_sums_are_upstreams() -> Result<()> {
+    let server = Server::new()?;
+    server.save_prices()?;
+    for (name, step) in server.recorded["answers"].as_object().context("none")? {
+        let answer = server
+            .call("server.getUsageSummary", step["input"].clone())
+            .await;
+        let mut answer = match answer {
+            Ok(answer) => answer,
+            Err(RpcError::Fail(error)) => {
+                assert_eq!(
+                    json!([{ "_tag": "Fail", "error": error }]),
+                    step["exit"]["cause"]
+                );
+                continue;
+            }
+            Err(error) => return Err(anyhow!("{name}: {error:?}")),
+        };
+        // Asked with the revision it has, a page gets no buckets.
+        let mut input = step["input"].clone();
+        input["ifRevision"] = answer["revision"].clone();
+        let again = server
+            .call("server.getUsageSummary", input)
+            .await
+            .map_err(|error| anyhow!("{name}: {error:?}"))?;
+        assert_eq!(again["notModified"], true, "{name}");
+        assert_eq!(again["buckets"], json!([]), "{name}");
+        assert_eq!(again["revision"], answer["revision"], "{name}");
+
+        let map = answer.as_object_mut().context("no object")?;
+        assert_eq!(map.remove("readAt"), Some(json!(NOW_TEXT)));
+        assert_eq!(map.remove("scanDurationMs"), Some(json!(0)));
+        map.remove("revision").context("no revision")?;
+        for source in answer["sources"].as_array_mut().into_iter().flatten() {
+            source["fingerprint"]["volumeId"] = json!("");
+        }
+        assert_eq!(answer["pricing"]["fetchedAt"], NOW_TEXT);
+        answer["pricing"]["fetchedAt"] = json!("now");
+        same(&answer, &step["exit"]["value"], name)?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn the_prices_are_fetched_once_a_day_and_kept() -> Result<()> {
+    let server = Server::new()?;
+    // Without a network the tokens are still counted.
+    let offline = server.days().await?;
+    assert_eq!(offline["pricing"]["status"], "unavailable");
+    assert_eq!(offline["buckets"].as_array().map(Vec::len), Some(17));
+    let tries = server.list.asked.load(Ordering::SeqCst);
+    server.publish(Some(server.recorded["prices"].clone()));
+    server.days().await?;
+    assert_eq!(
+        server.list.asked.load(Ordering::SeqCst),
+        tries,
+        "not again within a minute"
+    );
+
+    server
+        .clock
+        .advance(std::time::Duration::from_millis(u64::try_from(MINUTE)?))
+        .await;
+    let online = server.days().await?;
+    assert_eq!(online["pricing"]["status"], "fresh");
+    assert!(cost(&online) > cost(&offline));
+    let saved = std::fs::read(server.root.join("base/userdata/usage-model-rates.json"))?;
+    let saved: Value = serde_json::from_slice(&saved)?;
+    assert_eq!(saved["fetchedAtMs"], NOW + MINUTE);
+    assert_eq!(saved["document"], server.recorded["prices"]);
+
+    let tries = server.list.asked.load(Ordering::SeqCst);
+    let refreshed = server
+        .call("server.refreshUsageRates", json!({}))
+        .await
+        .map_err(|error| anyhow!("{error:?}"))?;
+    assert_eq!(refreshed["status"], "fresh");
+    assert_eq!(server.list.asked.load(Ordering::SeqCst), tries);
+    Ok(())
+}
+
+#[tokio::test]
+async fn nothing_is_read_before_it_is_allowed() -> Result<()> {
+    let server = Server::new()?;
+    *server
+        .settings
+        .0
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner) = Arc::new(serde_json::from_value(json!({}))?);
+    let answer = server.days().await?;
+    assert_eq!(answer["buckets"], json!([]));
+    assert_eq!(answer["sources"], json!([]));
+    assert_eq!(
+        answer["accessRequests"],
+        json!([{
+            "instanceId": "claudeAgent",
+            "driver": "claudeAgent",
+            "provider": "claude",
+            "paths": [server.root.join("home/.claude/projects")],
+        }])
+    );
+    assert_eq!(server.list.asked.load(Ordering::SeqCst), 0);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_transcript_that_grew_is_read_again() -> Result<()> {
+    let server = Server::new()?;
+    server.save_prices()?;
+    let before = server.days().await?;
+    let file = server.root.join("home/second/projects/c/one.jsonl");
+    let text = std::fs::read_to_string(&file)?;
+    let more = text.replace("msg_", "more_").replace("req_", "more_");
+    std::fs::write(&file, format!("{text}{more}"))?;
+    let after = server.days().await?;
+    assert!((cost(&after) - cost(&before) - 0.0006).abs() < 1e-9);
+    // What a deleted transcript said is not forgotten.
+    std::fs::remove_file(&file)?;
+    let deleted = server.days().await?;
+    assert!((cost(&deleted) - cost(&after)).abs() < 1e-9);
+    Ok(())
+}

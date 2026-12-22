@@ -75,6 +75,16 @@ fn comparable(value: &mut Value) {
             }
         }
         Value::Array(values) => values.iter_mut().for_each(comparable),
+        // A newer git writes a `%cI` time in UTC with `Z`, an older one with
+        // `+00:00`; upstream and talia both pass on what theirs says.
+        Value::String(text) => {
+            let time = text.strip_suffix("+00:00").filter(|time| {
+                time.len() == "2026-01-01T00:00:00".len() && time.as_bytes()[10] == b'T'
+            });
+            if let Some(time) = time {
+                *text = format!("{time}Z");
+            }
+        }
         _ => {}
     }
 }
@@ -83,7 +93,8 @@ async fn play(name: &str) -> Result<()> {
     let upstream = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/upstream");
     let case = std::fs::read_to_string(upstream.join(format!("cases/{name}.json")))?;
     let expected = std::fs::read_to_string(upstream.join(format!("expected/{name}.json")))?;
-    let server = Server::scripted().await?;
+    let has_gh = serde_json::from_str::<Value>(&case)?["github"] == true;
+    let server = Server::scripted(has_gh).await?;
     let case: Value = serde_json::from_str(
         &case
             .replace("$ROOT", &server.root)
@@ -124,7 +135,7 @@ async fn play(name: &str) -> Result<()> {
             server.run(payload.clone()).await
         } else if let Some(thread) = text("thread") {
             let project = text("project").context("a thread has a project")?;
-            let worktree = text("worktree").context("a thread has a worktree")?;
+            let worktree = text("worktree");
             server.thread(thread, project, worktree).await?;
             Value::Null
         } else if let Some(project) = text("project") {
@@ -186,6 +197,7 @@ macro_rules! cases {
 
 cases!(changes, limits, states, conversions, workspaces);
 cases!(commit, branches, push, hooks, merges, requests, writing);
+cases!(pulls, pulls_signed_out);
 
 #[tokio::test(flavor = "multi_thread")]
 async fn reading_leaves_no_trace() -> Result<()> {

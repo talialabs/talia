@@ -20,7 +20,9 @@ talia-contracts = { path = "../talia-contracts" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-git = { path = "../talia-git" }
 talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
+talia-rules = { path = "../talia-rules" }
 talia-store = { path = "../talia-store" }
 talia-vcs = { path = "../talia-vcs" }
 tokio.workspace = true
@@ -30,9 +32,13 @@ unicode-segmentation.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true
+axum.workspace = true
 sha2.workspace = true
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+talia-pull-requests = { path = "../talia-pull-requests" }
+talia-reads = { path = "../talia-reads" }
+url.workspace = true
 tempfile.workspace = true
 
 [[test]]

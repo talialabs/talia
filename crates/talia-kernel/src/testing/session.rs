@@ -26,6 +26,8 @@ pub struct FakeSession {
     features: SessionFeatures,
     background_work: bool,
     calls: Mutex<Vec<Call>>,
+    tasks: Vec<String>,
+    awaited: Mutex<Vec<AwaitTasks>>,
 }
 
 impl FakeSession {
@@ -47,6 +49,8 @@ impl FakeSession {
             features: SessionFeatures::default(),
             background_work: false,
             calls,
+            tasks: Vec::new(),
+            awaited: Mutex::default(),
         };
         (session, send, receive)
     }
@@ -63,6 +67,18 @@ impl FakeSession {
         }
     }
 
+    /// The background tasks that are running and can be waited for.
+    pub fn with_tasks(self, tasks: &[&str]) -> Self {
+        let tasks = tasks.iter().map(|task| (*task).to_owned()).collect();
+        Self { tasks, ..self }
+    }
+
+    /// The marks asked for, oldest first.
+    pub fn awaited(&self) -> Vec<AwaitTasks> {
+        let awaited = self.awaited.lock().unwrap_or_else(PoisonError::into_inner);
+        awaited.clone()
+    }
+
     pub fn calls(&self) -> Vec<Call> {
         let calls = self.calls.lock().unwrap_or_else(PoisonError::into_inner);
         calls.clone()
@@ -76,6 +92,20 @@ impl FakeSession {
 
 #[async_trait]
 impl SessionRuntime for FakeSession {
+    async fn await_background_tasks(
+        &self,
+        input: AwaitTasks,
+    ) -> Result<Result<Vec<String>, UnmatchedTasks>, AdapterError> {
+        let mut matched = input.task_ids.clone();
+        matched.retain(|task| self.tasks.contains(task));
+        let mut awaited = self.awaited.lock().unwrap_or_else(PoisonError::into_inner);
+        awaited.push(input);
+        Ok(match matched.is_empty() {
+            true => Err(UnmatchedTasks::NeverListed),
+            false => Ok(matched),
+        })
+    }
+
     fn instance_id(&self) -> &ProviderInstanceId {
         &self.session.provider_instance_id
     }

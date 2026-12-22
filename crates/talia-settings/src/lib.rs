@@ -27,7 +27,10 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use futures_util::stream::BoxStream;
-use talia_app::{ConfigParts, Feature, Phase, Registry, RpcError, RpcRequest, ServerOptions};
+use talia_app::{
+    ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, RpcError, RpcRequest,
+    ServerOptions,
+};
 use talia_contracts::{ProjectId, ServerSettings};
 use talia_kernel::{Cause, ProjectSettings, ProjectSettingsChange, SettingsReader};
 use talia_store::Store;
@@ -55,6 +58,12 @@ impl Feature for Settings {
     }
 
     fn register(&self, app: &mut Registry) {
+        app.slot::<EnvironmentCapabilities>().announce(&[
+            "projectSettingsOverrides",
+            "projectProviderInstanceOverrides",
+            "environmentName",
+            "environmentIcon",
+        ]);
         let service = Arc::new(Lazy {
             options: app.needs::<ServerOptions>(),
             database: app.wants::<Store>(),

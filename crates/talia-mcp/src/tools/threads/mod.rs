@@ -1,0 +1,78 @@
+//! The thread tools (`OrchestratorMcpService`).
+
+mod item;
+mod launch;
+pub(super) mod links;
+mod list;
+mod organize;
+mod read;
+mod rows;
+mod send;
+mod wait;
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use talia_app::Registry;
+
+use super::access::{self, Services};
+pub(super) use super::output;
+use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, add_tool};
+
+/// `THREAD_RESULT_MAX_BYTES`: what one read or list may answer with.
+pub(super) const MAX_RESULT_BYTES: usize = 30_000;
+
+#[derive(Clone, Copy)]
+enum Kind {
+    List,
+    Read,
+    Send,
+    Wait,
+    Organize,
+}
+
+struct ThreadTool {
+    services: Arc<Services>,
+    kind: Kind,
+}
+
+#[async_trait]
+impl Tool for ThreadTool {
+    fn is_available(&self) -> bool {
+        let services = &self.services;
+        let writes = matches!(self.kind, Kind::Send | Kind::Organize);
+        services.reads.get().is_some() && (!writes || services.dispatcher.get().is_some())
+    }
+
+    async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
+        let services = &self.services;
+        let arguments = &call.arguments;
+        match self.kind {
+            Kind::List => services.list_threads(&call.caller, arguments).await,
+            Kind::Read => services.read_thread(&call.caller, arguments).await,
+            Kind::Send => services.send_to_thread(&call.caller, arguments).await,
+            Kind::Wait => services.wait_for_thread(&call.caller, arguments).await,
+            Kind::Organize => services.organize_thread(&call.caller, arguments).await,
+        }
+    }
+}
+
+pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
+    for (name, kind) in [
+        ("t3_thread_list", Kind::List),
+        ("t3_thread_read", Kind::Read),
+        ("t3_thread_send", Kind::Send),
+        ("t3_thread_wait", Kind::Wait),
+        ("t3_thread_organize", Kind::Organize),
+    ] {
+        let services = Arc::clone(services);
+        add_tool(app, name, ThreadTool { services, kind });
+    }
+    let launch = launch::Launch {
+        services: Arc::clone(services),
+        launches: app.wants(),
+        delegated: app.wants(),
+        modes: app.wants(),
+    };
+    add_tool(app, "t3_thread_launch", launch);
+}

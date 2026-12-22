@@ -21,8 +21,8 @@ One thread for a client. Upstream: `ws.ts` (the subscription and
   frames a viewer gets. The session pump feeds it through
   `talia_kernel::CommandOutput`. `commandOutputStreaming` is advertised.
 - `GET /api/orchestration/threads/:id`, `/bounded` (ETag, 304), `/history`
-  (the pages before the window, jumps to an entry or to the start, the
-  conversation view) and `/transcript` (the whole thread uncut, refused past
+  (the pages before the window, jumps to an entry or to the start, a detached
+  page for a far jump, the conversation view) and `/transcript` (the whole thread uncut, refused past
   50 MiB), behind `SessionCheck`. CORS and compression are the
   server's `talia_web::around_routes`, as for every feature route.
   `threadSnapshotPagination` is advertised.
@@ -32,18 +32,16 @@ One thread for a client. Upstream: `ws.ts` (the subscription and
 
 ## Missing
 
-- Deferred work (`deferWork`, `deferTurns`, `view=work`) and detached pages
-  (`detach=1`). The web app asks for them: `deferWork=1` and `deferTurns=1` on
-  every `/bounded` and `/history` request, `acceptDeferredWork` and
-  `acceptDeferredTurns` on `subscribeThread`, `detach=1` on a jump to an entry
-  and to the start, and `view=work` only when it opens a fold the server sent.
-  talia does not look at them, so work comes in full, no fold is ever sent and
-  a jump loads every row on the way. A port needs upstream's
-  `threadHistoryPaging.ts` 284-1000 and `shared/turnFoldReplies.ts`, and in
-  `ProjectionStore.ts` the window (4250-4950), the history read (10704-11602)
-  and `readDetachedHistoryPage` (11603). `inline_work_output` is already
-  maintained. Run status, the latest attempt of a row's root node, and the
-  subagent's `workflow` are the other facts the fold needs.
+- Deferred work (`deferWork`, `deferTurns`, `view=work`). The web app asks for
+  it: `deferWork=1` and `deferTurns=1` on every `/bounded` and `/history`
+  request, `acceptDeferredWork` and `acceptDeferredTurns` on `subscribeThread`,
+  and `view=work` only when it opens a fold the server sent. talia does not
+  look at them, so work comes in full and no fold is ever sent. A port needs
+  upstream's `threadHistoryPaging.ts` 284-1000 and `shared/turnFoldReplies.ts`,
+  and in `ProjectionStore.ts` the window (4250-4950) and the history read
+  (10704-11602). `inline_work_output` is already maintained. Run status, the
+  latest attempt of a row's root node, and the subagent's `workflow` are the
+  other facts the fold needs.
 - The search route.
 - Nothing sends `AdapterEvent::CommandOutput` yet: `talia-claude` has no
   `tailClaudeTaskOutput`, so a Claude command shows its output when it ends.

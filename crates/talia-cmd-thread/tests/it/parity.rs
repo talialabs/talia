@@ -5,15 +5,18 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_app::Want;
+use talia_cmd_fork::Handoffs;
+use talia_cmd_message::MessageDispatch;
 use talia_cmd_thread::{Services, ThreadCommands};
+use talia_fold::MemoryOverlay;
 use talia_kernel::testing::{CountingUuids, FakeReads, UpsertOverlay};
 use talia_kernel::{
     CommandHandler, CommandTable, Decide, DispatchError, Env, KeyedLocks, Overlay, Plan, Reads,
 };
-use talia_model::{ClientCommand, Command, ThreadRecords, Timestamp};
+use talia_model::{ClientCommand, Command, InternalCommand, ThreadRecords, Timestamp};
 use talia_prims::ManualClock;
 
-use crate::fakes::{Adapters, LiveSessions, Recorder, TestReads};
+use crate::fakes::{Adapters, Cwd, Folders, LiveSessions, Recorder, TestReads};
 
 /// Cases where upstream's plan also holds what another handler decided, and
 /// which end of upstream's events is this crate's.
@@ -117,6 +120,22 @@ fn cancelled_of(plan: &Plan) -> Value {
     })
 }
 
+/// A session that did not exist gets a random id from each side.
+fn new_sessions(value: &mut Value, before: &str) {
+    match value {
+        Value::Array(items) => items.iter_mut().for_each(|item| new_sessions(item, before)),
+        Value::Object(fields) => fields
+            .values_mut()
+            .for_each(|field| new_sessions(field, before)),
+        Value::String(text) if text.starts_with("provider-session:") => {
+            if !before.contains(text.as_str()) {
+                *text = "provider-session:new".to_owned();
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The first place two values differ.
 fn difference(path: &str, ours: &Value, theirs: &Value) -> Option<String> {
     match (ours, theirs) {
@@ -158,14 +177,25 @@ async fn decide(name: &str, answer: &Value, busy: bool) -> Decided {
     }
     let mut sessions = LiveSessions::from_threads(fake.threads.values());
     sessions.busy = busy;
+    let adapters = || Arc::new(Adapters::from_answer(&answer["providers"]));
     let services = Services {
         settings: Want::absent(),
-        adapters: Want::ready(Arc::new(Adapters::from_answer(&answer["providers"]))),
+        adapters: Want::ready(adapters()),
+        handoffs: Want::ready(Arc::new(Handoffs {
+            adapters: Want::ready(adapters()),
+        })),
         sessions: Want::ready(Arc::new(sessions)),
     };
-    let command: ClientCommand =
-        serde_json::from_value(answer["command"].clone()).expect("a command");
-    let command = Command::from(command);
+    // Only the server sends a move of the workspace.
+    let command = if answer["command"]["type"] == "thread.workspace.move" {
+        let command: InternalCommand =
+            serde_json::from_value(answer["command"].clone()).expect("a command");
+        Command::from(command)
+    } else {
+        let command: ClientCommand =
+            serde_json::from_value(answer["command"].clone()).expect("a command");
+        Command::from(command)
+    };
 
     let nested = NESTED.iter().find(|(case, ..)| *case == name);
     let recorder = Arc::new(Recorder::default());
@@ -174,8 +204,34 @@ async fn decide(name: &str, answer: &Value, busy: bool) -> Decided {
         table.insert(kind, recorder.clone());
     }
 
-    let reads: Arc<dyn Reads> = Arc::new(TestReads(fake));
-    let overlay: Arc<dyn Overlay> = Arc::new(UpsertOverlay);
+    // A continuation is a message, decided by the handler that decides it for
+    // real, on records that see the move.
+    let continues = name.starts_with("continue-");
+    if continues {
+        let sessions = LiveSessions::from_threads(fake.threads.values());
+        let message = talia_cmd_message::Services {
+            adapters: Want::ready(adapters()),
+            policy: Want::ready(Arc::new(Cwd)),
+            sessions: Want::ready(Arc::new(sessions)),
+            queue: Want::absent(),
+            holds: Want::absent(),
+            settings: Want::absent(),
+            handoffs: Want::ready(Arc::new(Handoffs {
+                adapters: Want::ready(adapters()),
+            })),
+            delegation: Want::absent(),
+        };
+        table.insert("message.dispatch", Arc::new(MessageDispatch::new(message)));
+    }
+
+    // The answers keep no outbox: this case is the one with a capture left in it.
+    let saving = name == "move-saving";
+    let reads: Arc<dyn Reads> = Arc::new(TestReads(fake, saving));
+    let overlay: Arc<dyn Overlay> = if continues {
+        Arc::new(MemoryOverlay)
+    } else {
+        Arc::new(UpsertOverlay)
+    };
     let lock = KeyedLocks::default()
         .thread(command.thread_id().clone())
         .await;
@@ -184,6 +240,7 @@ async fn decide(name: &str, answer: &Value, busy: bool) -> Decided {
         .await
         .expect("the fakes answer");
     let result = ThreadCommands::new(services)
+        .with_projects(Want::ready(Arc::new(Folders)))
         .decide(&mut cx, &command)
         .await;
     let plan = std::mem::take(&mut cx.plan);
@@ -238,8 +295,11 @@ async fn check(name: &str, answer: &Value) -> Option<String> {
         ours.as_object_mut().expect("an object").remove("effects");
         theirs.as_object_mut().expect("an object").remove("effects");
     }
-    normal(&mut ours);
-    normal(&mut theirs);
+    let before = answer["before"].to_string();
+    for side in [&mut ours, &mut theirs] {
+        normal(side);
+        new_sessions(side, &before);
+    }
     difference("plan", &ours, &theirs)
 }
 
@@ -278,7 +338,12 @@ fn answer(name: &str) -> Value {
 /// Upstream's stub agent is never busy, so these have no recorded answer.
 #[tokio::test]
 async fn a_change_that_would_end_background_work_is_refused() {
-    for name in ["model-restart", "runtime-mode-finished", "worktree-ran"] {
+    for name in [
+        "model-restart",
+        "runtime-mode-finished",
+        "worktree-ran",
+        "move-finished",
+    ] {
         let decided = decide(name, &answer(name), true).await;
         let said = format!("{:?}", decided.result);
         assert!(
