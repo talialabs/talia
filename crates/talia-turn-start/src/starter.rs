@@ -374,7 +374,7 @@ impl Start {
         let message = unsent_message.unwrap_or(&self.message);
 
         self.check_message(message).await?;
-        self.check_supported(message).await?;
+        self.check_supported().await?;
         let policy = self.policy().await?;
         self.still_starting().await?;
         self.end_abandoned_turns().await?;

@@ -17,7 +17,8 @@ use talia_model::*;
 use talia_provider::{AdapterError, SteerTurn, TurnMessage};
 use talia_rules::{
     PromptMessage, Sender, is_launch_completion, message_reference,
-    resolve_project_provider_instance_enabled, with_message_sender_note,
+    project_composer_context_for_provider, resolve_project_provider_instance_enabled,
+    with_message_sender_note,
 };
 
 use crate::Services;
@@ -285,14 +286,11 @@ impl Services {
             None
         };
         let text = reference.as_ref().unwrap_or(&message.text);
-        if has_references(text) {
-            // The turn it starts instead tells the user.
-            return Err(ControlError {
-                why: Why::SteerDeclined,
-                ..failed(cause("links to attached context are not supported yet"))
-            });
-        }
-        let text = with_message_sender_note(Sender::of_message(&message), text).into_owned();
+        let context = message.context.as_ref().and_then(Option::as_ref);
+        let records = context.map_or(&[][..], |context| &context.records[..]);
+        // Chips and quoted answers become text for the agent.
+        let text = project_composer_context_for_provider(text, records);
+        let text = with_message_sender_note(Sender::of_message(&message), &text).into_owned();
         let steered = session.steer_turn(SteerTurn {
             thread_id: target.thread_id.clone(),
             run_id: run.id,
@@ -336,10 +334,4 @@ fn completed(status: TurnStatus) -> Why {
     } else {
         Why::Other
     }
-}
-
-/// Links that upstream expands into text for the agent
-/// (`projectComposerContextForProvider`), which is not built.
-fn has_references(text: &str) -> bool {
-    text.contains("](t3-context://v1/") || text.contains("[Assistant quote](t3-citation://v1/")
 }
