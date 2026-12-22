@@ -6,7 +6,8 @@ use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_kernel::{
-    EffectRequest, EffectStatus, ReadError, Reads, RecordFilter, SettledSubagents, StoredEffect,
+    EffectRequest, EffectStatus, ItemTail, ReadError, Reads, RecordFilter, SettledSubagents,
+    StoredEffect,
 };
 use talia_model::*;
 
@@ -287,6 +288,26 @@ impl Reads for Stored {
             }
         }
         Ok(records)
+    }
+
+    async fn fork_source_run_ids(&self, thread_id: &ThreadId) -> Result<Vec<RunId>, ReadError> {
+        let asked = |args: &Value| args[0] == json!(thread_id);
+        let found = self.answered("getForkSourceRunIds", asked);
+        Ok(parse(&found.expect("upstream asked too")))
+    }
+
+    async fn turn_item_tail(
+        &self,
+        thread_id: &ThreadId,
+        tail: ItemTail,
+    ) -> Result<Vec<TurnItem>, ReadError> {
+        let mut asked = json!({ "runIds": tail.run_ids, "types": tail.types, "limit": tail.limit });
+        if let Some((ordinal, id)) = tail.before {
+            asked["before"] = json!({ "ordinal": ordinal, "id": id });
+        }
+        let same = |args: &Value| args[0] == json!(thread_id) && args[1] == asked;
+        let found = self.answered("getTurnItemTail", same);
+        Ok(parse(&found.expect("upstream asked too")))
     }
 
     async fn turn_item(

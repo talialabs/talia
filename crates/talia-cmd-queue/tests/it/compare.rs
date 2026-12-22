@@ -138,6 +138,8 @@ cases! {
     account_back: "account-back",
     imported: "imported",
     imported_account: "imported-account",
+    forked: "forked",
+    forked_account: "forked-account",
     model_changed_meanwhile: "model-changed-meanwhile",
     fresh_context: "fresh-context",
     fresh_then_later: "fresh-then-later",
