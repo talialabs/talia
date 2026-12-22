@@ -1,7 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <path d="M6 10Q32 18 58 10V30C58 47 46 60 32 60S6 47 6 30Z" fill="#facc15" stroke="#facc15" stroke-width="4" stroke-linejoin="round"/>
-  <clipPath id="a"><path d="M32 0H64V64H32Z"/></clipPath>
-  <path d="M6 10Q32 18 58 10V30C58 47 46 60 32 60S6 47 6 30Z" fill="#f59e0b" stroke="#f59e0b" stroke-width="4" stroke-linejoin="round" clip-path="url(#a)"/>
-  <path d="M15 22l8 5.5-8 5.500M49 22l-8 5.5 8 5.5" fill="none" stroke="#1c1917" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round"/>
-  <path d="M17 40H47C46 49 40 54 32 54S18 49 17 40Z" fill="#1c1917"/>
-</svg>
