@@ -1,21 +1,12 @@
 //! Runs as upstream's service makes them: what it asks of the launch and of the
 //! thread, and the rows afterwards (`runs.json`).
 
-use std::time::Duration;
-
 use serde_json::{Value, json};
 use talia_contracts_rpc::{ScheduledTaskSetEnabledInput, ScheduledTaskUpsertInput};
 use talia_kernel::{EventSink as _, Write};
 use talia_model::{EventBody, EventDraft, EventId, Run, ThreadRecords};
-use talia_prims::DateTimeUtc;
 
-use crate::support::{Bench, difference, payload, thread};
-
-fn millis(at: &Value) -> i64 {
-    let text = at.as_str().expect("a time");
-    let zone = talia_prims::Zone::named("UTC").expect("UTC");
-    DateTimeUtc::parse_in(text, &zone).expect("a time").millis()
-}
+use crate::support::{Bench, difference, millis, payload, settled, thread};
 
 /// The calls of a step by command id: runs of one tick go side by side.
 fn sorted(mut calls: Vec<Value>) -> Value {
@@ -133,20 +124,8 @@ async fn runs_as_upstream() {
             let answer = step(&bench, recorded).await;
             assert_eq!(difference(&answer, &recorded["answer"]), None, "{at}");
 
-            // A watch records the end of a turn beside the test.
-            let rows = async {
-                loop {
-                    let rows: Value = bench.rows().await.into();
-                    let Some(differs) = difference(&rows, &recorded["rows"]) else {
-                        return Ok(());
-                    };
-                    tokio::select! {
-                        changed = changes.changed() => changed.expect("the tasks"),
-                        () = tokio::time::sleep(Duration::from_secs(5)) => return Err(differs),
-                    }
-                }
-            };
-            assert_eq!(rows.await, Ok(()), "{at}");
+            let rows = settled(&bench, &mut changes, &recorded["rows"]).await;
+            assert_eq!(rows, Ok(()), "{at}");
 
             let asked = std::mem::take(&mut *bench.stage.asked.lock().expect("asked"));
             let differs = difference(&sorted(asked), &sorted(expected_calls(recorded)));

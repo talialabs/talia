@@ -4,6 +4,7 @@
 mod error;
 mod gate;
 mod outcome;
+mod recovery;
 mod rows;
 mod rpc;
 mod run;
@@ -56,6 +57,14 @@ impl Feature for SchedulesFeature {
         };
         let schedules = Schedules::new(ports, self.zone.clone());
         rpc::register(app, &schedules);
+        let tasks = schedules.clone();
+        app.on_start(Phase::Recover, move |_| {
+            let tasks = tasks.clone();
+            async move {
+                tasks.recover().await;
+                Ok(())
+            }
+        });
         let tasks = schedules.clone();
         app.on_start(Phase::Background, move |_| {
             let tasks = tasks.clone();
