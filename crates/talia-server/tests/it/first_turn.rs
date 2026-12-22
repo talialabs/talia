@@ -43,6 +43,10 @@ const LONGEST_WAIT: Duration = Duration::from_secs(15);
 /// How an answer says that nobody has built it.
 const UNBUILT: &[&str] = &["not available on this server yet", "is not built yet"];
 
+/// A sweep of settlement that met a change of its thread is refused, as
+/// upstream's is, and a later one settles it.
+const RACED: &str = "changed before automatic settlement.";
+
 /// What is allowed to go wrong until its owner has built it.
 const KNOWN_GAPS: &[&str] = &[];
 
@@ -154,8 +158,30 @@ impl Stored {
             .filter(|line| !line.contains("this server has a test session"))
             .map(str::to_owned);
         let all = events.chain(effects).chain(refused).chain(log);
-        all.filter(|line| !KNOWN_GAPS.iter().any(|gap| line.contains(gap)))
+        all.filter(|line| !line.contains(RACED))
+            .filter(|line| !KNOWN_GAPS.iter().any(|gap| line.contains(gap)))
             .collect()
+    }
+
+    /// How many of the events were stored before the server itself went on
+    /// with a turn that a restart cut off.
+    fn before_the_continuation(home: &Home) -> usize {
+        let database = Connection::open_with_flags(
+            home.state_dir().join("statev2.sqlite"),
+            OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .expect("the database");
+        let count: i64 = database
+            .query_row(
+                "SELECT COUNT(*) FROM orchestration_events WHERE sequence < COALESCE(\
+                     (SELECT MIN(sequence) FROM orchestration_events \
+                      WHERE command_id LIKE 'command:restart-continuation:%'), \
+                     9223372036854775807)",
+                [],
+                |row| row.get(0),
+            )
+            .expect("the events");
+        usize::try_from(count).expect("a count")
     }
 
     /// The statuses a run went through.
@@ -1165,8 +1191,11 @@ async fn restart_in_the_middle_of_a_turn(killed: bool) {
         "{trouble}"
     );
     assert_eq!(stored.run(&queued), ["queued"], "{trouble}");
+    // The new server goes on with the turn in a run of its own, which may be
+    // starting while this reads: what that run stores is not left over.
+    let left_over = Stored::before_the_continuation(&home);
     let mut last: std::collections::BTreeMap<&str, (&str, &str)> = Default::default();
-    for (kind, payload) in &stored.events {
+    for (kind, payload) in stored.events.iter().take(left_over) {
         if payload["runId"] == queued.as_str() {
             continue;
         }

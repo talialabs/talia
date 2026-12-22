@@ -66,7 +66,8 @@ in what both work with:
 - `scripts/package.sh` takes `--web <directory>` to pack another built web app than
   upstream's, and a folder to put the package in. To check a package before using it,
   `scripts/acceptance [folder]` walks through its web app in a headless browser, on a
-  temporary home and data: once with a scripted agent, once with the real `claude`.
+  temporary home and data: with a scripted agent, then on a home that `talia import`
+  took from upstream's server, then with the real `claude`.
 - Data is in `~/.talia` (`--base-dir` names another folder). The server neither reads nor
   writes `~/.t3`; what is below it that imported threads work in, such as worktrees, is used
   where it is.

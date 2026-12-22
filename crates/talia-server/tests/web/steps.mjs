@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { connect, createServer } from "node:net";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -977,6 +978,165 @@ async function smallWindow(walk) {
  * real agent takes it too, or only that one. `small`: the same for a window as
  * narrow as a phone's, where the list of threads is not beside the conversation.
  */
+/**
+ * A connection to the server that can be cut off as a laptop's is when its lid
+ * closes: nothing arrives, nothing says so, and on waking the old sockets are
+ * dead.
+ */
+async function lineTo(port) {
+  const sockets = new Set();
+  let asleep = false;
+  const server = createServer((page) => {
+    if (asleep) return page.destroy();
+    const talia = connect(port, "127.0.0.1");
+    for (const [one, other] of [[page, talia], [talia, page]]) {
+      sockets.add(one);
+      one.on("error", () => {});
+      one.on("close", () => {
+        sockets.delete(one);
+        other.destroy();
+      });
+      one.pipe(other);
+    }
+  });
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  return {
+    origin: `http://127.0.0.1:${server.address().port}`,
+    sleep() {
+      asleep = true;
+      for (const socket of sockets) socket.pause();
+    },
+    wake() {
+      for (const socket of sockets) socket.destroy();
+      asleep = false;
+    },
+    close() {
+      for (const socket of sockets) socket.destroy();
+      server.close();
+    },
+  };
+}
+
+/**
+ * The lid is closed while the agent works: the turn goes on without the page,
+ * which shows what happened once it is back, without being loaded again.
+ */
+async function lidClosed(walk) {
+  const { page, sandbox, settle, shoot, origin } = walk;
+  await newThread(walk);
+  await send(page, "Hello before the lid closes");
+  await said(page, HELLO).waitFor();
+  await page.waitForURL((url) => !url.pathname.startsWith("/draft/"));
+  const line = await lineTo(walk.port);
+  const away = await walk.open(await page.context().cookies(), line.origin);
+  try {
+    await away.goto(page.url().replace(origin, line.origin));
+    await said(away, HELLO).waitFor();
+    await send(away, "PARITY WAIT PARITY WRITE a file while the lid is closed");
+    await away.getByRole("button", { name: "Stop generation" }).waitFor();
+    await said(page, "while the lid is closed").waitFor();
+    line.sleep();
+    await away.context().setOffline(true);
+    writeFileSync(`${sandbox.env.PARITY_CLAUDE_LOG}.go`, "");
+    await said(page, "Wrote parity.txt.").waitFor();
+    await settle();
+    assert.equal(await said(away, "Wrote parity.txt.").count(), 0, "the page is cut off");
+    await shoot("lid-closed", away);
+    line.wake();
+    await away.context().setOffline(false);
+    await said(away, "Wrote parity.txt.").waitFor({ timeout: 60_000 });
+    await away.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+    await settle();
+    await shoot("lid-open", away);
+    assert.deepEqual(await conversation(away), await conversation(page), "both pages show the same");
+    // And it can go on from there.
+    await send(away, "Are you there after the lid?");
+    await said(away, "Are you there after the lid?").waitFor();
+    await said(page, "Are you there after the lid?").waitFor();
+    await away.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+    await settle();
+    await remember(walk, "lid");
+  } finally {
+    await away.context().close();
+    line.close();
+  }
+}
+
+// ---- an imported home ---------------------------------------------------------
+
+/** A home that was used may go straight to its threads. */
+async function enter({ page, origin, token, settle, shoot }) {
+  await page.goto(`${origin}/pair#token=${token}`);
+  const start = page.getByRole("button", { name: "Start", exact: true });
+  const search = page.getByRole("combobox", { name: "Search threads" });
+  await start.or(search).first().waitFor();
+  await settle();
+  if (await start.isVisible()) await start.click();
+  await search.waitFor();
+  await settle();
+  await shoot("imported");
+}
+
+/** The long thread is found by its first words and read to its end. */
+async function oldThread(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  await page.getByRole("combobox", { name: "Search threads" }).fill("password is heron");
+  const found = page.getByRole("listbox", { name: "Thread search results" }).getByRole("option");
+  await found.first().waitFor();
+  await found.first().click();
+  await said(page, "The password is heron").waitFor();
+  await settle();
+  await shoot("old-thread-start");
+  await composer(page).click();
+  await page.keyboard.press("End");
+  await said(page, sandbox.last).waitFor();
+  await settle();
+  await shoot("old-thread");
+  walk.old = page.url();
+}
+
+/** The agent goes on with the session it had before the import. */
+async function answerOld(walk) {
+  const { page, settle, shoot } = walk;
+  await send(page, "PARITY RECALL what I told you");
+  await said(page, /I recall heron\./).waitFor();
+  await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+  await settle();
+  await shoot("old-thread-answered");
+}
+
+/** That message is taken back again, the files kept. */
+async function undoOld(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  await page.getByRole("button", { name: "Edit from here" }).last().click();
+  const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
+  await dialog.waitFor();
+  await dialog.getByRole("button", { name: "Revert and keep changes" }).click();
+  await dialog.waitFor({ state: "hidden" });
+  await said(page, /I recall heron\./).waitFor({ state: "hidden" });
+  await said(page, sandbox.last).waitFor();
+  await settle();
+  assert.match(await composer(page).innerText(), /PARITY RECALL/, "the prompt is back in the composer");
+  await composer(page).fill("");
+  await shoot("old-thread-undone");
+  // As it is for a page that was not up the thread: what is compared later.
+  await page.reload();
+  await said(page, sandbox.last).waitFor();
+  await settle();
+  assert.equal(await said(page, "PARITY RECALL").count(), 0, "it is gone for a page loaded again");
+  await remember(walk, "old");
+}
+
+const IMPORTED = [
+  { name: "sign in to the imported home", run: enter },
+  { name: "an old long thread", run: oldThread, needs: ["sign in to the imported home"] },
+  { name: "a message in the old thread", run: answerOld, needs: ["an old long thread"] },
+  { name: "that message taken back", run: undoOld, needs: ["a message in the old thread"] },
+  { name: "a new thread in a worktree of the imported home", run: worktree, needs: ["an old long thread"] },
+  { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["an old long thread"] },
+  { name: "these threads after a restart", run: restartAgain, needs: ["an old long thread"] },
+];
+
 const STEPS = [
   { name: "sign in", run: signIn, real: true, small: true },
   { name: "add a project", run: addProject, needs: ["sign in"], real: true, small: true },
@@ -1006,19 +1166,21 @@ const STEPS = [
   { name: "a fork", run: fork, needs: ["add a project"] },
   { name: "a side chat", run: sideChat, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },
+  { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
 ];
 
 /** The steps to take: all, or those whose name has one of the words and what they need. */
-export function stepsFor({ real, small, only }) {
-  const possible = STEPS.filter((step) => (real ? step.real : step.real !== "only")).filter((step) =>
-    small ? step.small : step.small !== "only",
-  );
+export function stepsFor({ real, small, only, imported }) {
+  const all = imported ? IMPORTED : STEPS;
+  const possible = all
+    .filter((step) => imported || (real ? step.real : step.real !== "only"))
+    .filter((step) => imported || (small ? step.small : step.small !== "only"));
   if (!only) return possible;
   const wanted = new Set();
   const want = (step) => {
     wanted.add(step);
-    for (const name of step.needs ?? []) want(STEPS.find((other) => other.name === name));
+    for (const name of step.needs ?? []) want(all.find((other) => other.name === name));
   };
   possible.filter((step) => only.some((word) => step.name.includes(word))).forEach(want);
   return possible.filter((step) => wanted.has(step));
