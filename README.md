@@ -6,7 +6,7 @@ A server for coding agents, written in Rust. The web app of [T3 Code](https://t3
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="progress/calls-dark.svg">
-  <img src="progress/calls-light.svg" width="760" alt="164 of 281 calls work on talia, over time">
+  <img src="progress/calls-light.svg" width="760" alt="167 of 281 calls work on talia, over time">
 </picture>
 
 <picture>
@@ -35,5 +35,5 @@ Found in review and being fixed. Tests passing doesn’t cover them.
 
 <img src="progress/app-a-thread-light.png" width="760" alt="a thread light">
 
-<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 13:31 UTC. Created in [T3 Code](https://t3.codes).</sub>
-<!-- 164/27/2129/922/app-a-thread-dark.png,app-a-thread-light.png/190 -->
+<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 13:46 UTC. Created in [T3 Code](https://t3.codes).</sub>
+<!-- 167/25/2129/941/app-a-thread-dark.png,app-a-thread-light.png/190 -->
