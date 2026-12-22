@@ -51,6 +51,7 @@ import * as EffectWorker from "./src/orchestration-v2/EffectWorker.ts";
 import * as EventSink from "./src/orchestration-v2/EventSink.ts";
 import * as Orchestrator from "./src/orchestration-v2/Orchestrator.ts";
 import * as ProviderAdapterRegistry from "./src/orchestration-v2/ProviderAdapterRegistry.ts";
+import * as DelegatedTaskQuestionReactor from "./src/orchestration-v2/DelegatedTaskQuestionReactor.ts";
 import * as ProviderRuntimeRecoveryService from "./src/orchestration-v2/ProviderRuntimeRecoveryService.ts";
 import * as ProviderSessionManager from "./src/orchestration-v2/ProviderSessionManager.ts";
 import * as RuntimePolicy from "./src/orchestration-v2/RuntimePolicy.ts";
@@ -411,7 +412,12 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
     ),
     ProviderRuntimeRecoveryService.ProviderRuntimeRecoveryService,
   );
+  const questions = Context.get(
+    yield* Layer.build(DelegatedTaskQuestionReactor.layer.pipe(Layer.provide(Layer.succeedContext(runtime)))),
+    DelegatedTaskQuestionReactor.DelegatedTaskQuestionReactor,
+  );
 
+  const heard = [];
   let given = 0;
   let messages = 0;
   const steps = {
@@ -437,6 +443,22 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
       one === true
         ? orchestrator.recoverDelegatedTasks
         : orchestrator.recoverDelegatedTask(one[0], one[1]),
+    /** The reactor to questions of delegated tasks hears the last stored event of this type. */
+    hear: (type) =>
+      Effect.gen(function* () {
+        const row = (yield* rows(EVENTS, `event_type = '${type}'`)).at(-1);
+        if (row === undefined) throw new Error(`no ${type} is stored`);
+        const event = decodeEvent({
+          ...JSON.parse(row.metadata_json),
+          id: row.event_id,
+          type: row.event_type,
+          threadId: row.stream_id,
+          occurredAt: row.occurred_at,
+          payload: JSON.parse(row.payload_json),
+        });
+        heard.push(row);
+        yield* questions.handle(event);
+      }),
     /** A run is stored again with other fields: `[threadId, runId, changes]`, times as ISO text. */
     run: ([threadId, runId, changes], step) =>
       Effect.gen(function* () {
@@ -646,6 +668,7 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
     return JSON.stringify(output, null, 1).replaceAll(workspace, WORKSPACE);
   }
   if (testCase.watch !== undefined) {
+    heard.length = 0;
     for (const [index, step] of testCase.watch.entries()) yield* perform(step, index);
     const output = {
       name: testCase.name,
@@ -657,6 +680,7 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
       reads: testCase.reads === false ? undefined : log,
       writes,
       ...(testCase.agentCalls === true ? { agentCalls } : {}),
+      ...(heard.length === 0 ? {} : { heard }),
       events: yield* rows(EVENTS, `sequence > ${sequence}`),
       effects: (yield* rows(EFFECTS)).filter((row) => !effectsBefore.has(row.effect_id)),
     };
