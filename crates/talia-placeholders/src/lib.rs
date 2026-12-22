@@ -17,7 +17,6 @@ const TRACES: &str = "/api/observability/v1/traces";
 fn values() -> Vec<(&'static str, Value)> {
     let mut values = vec![
         ("server.refreshProviders", json!({ "providers": [] })),
-        ("preview.reportProfiles", Value::Null),
         (
             "orchestration.getArchivedShellSnapshot",
             json!({ "schemaVersion": 2, "snapshotSequence": 0, "projects": [], "threads": [] }),

@@ -14,7 +14,6 @@ not listed stay open and silent through `talia-app`.
 | Method | Built by | True with several Claude accounts, MCP servers, worktrees, a home? |
 | --- | --- | --- |
 | `agentSessions.import` | no task | Refuses, truly. No account's history is imported; T3 Code's threads come with `talia import`. |
-| `preview.reportProfiles` | no task | True: accepted and dropped. |
 | `provider.install.subscribe` | T48 (sign-ins) | True for every account: nothing is being installed. |
 | `server.getTraceDiagnostics` | no task | Says that no trace files are written. |
 | `server.reclaimDatabaseSpace` | no task | Refuses with the reason. |
