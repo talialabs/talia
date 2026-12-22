@@ -10,18 +10,18 @@ use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 
-fn words(look: &Look, words: impl Into<String>) -> El {
+pub(crate) fn words(look: &Look, words: impl Into<String>) -> El {
     text(words.into())
         .font(SMALL.lh(18.0))
         .color(look.muted)
         .wrap()
 }
 
-fn strong(look: &Look, words: impl Into<String>) -> El {
+pub(crate) fn strong(look: &Look, words: impl Into<String>) -> El {
     text(words.into()).font(TITLE).color(look.text).wrap()
 }
 
-fn alert(look: &Look, words: &str) -> El {
+pub(crate) fn alert(look: &Look, words: &str) -> El {
     text(words.to_owned())
         .role("alert")
         .font(SMALL.lh(18.0))
@@ -29,7 +29,7 @@ fn alert(look: &Look, words: &str) -> El {
         .wrap()
 }
 
-fn button(
+pub(crate) fn button(
     look: &Look,
     key: &str,
     label: &str,
@@ -514,7 +514,13 @@ fn method_picker(
 }
 
 /// A dialog in the middle of the window, over a shade.
-fn over_window(look: &Look, name: &str, width: f32, close: fn(&mut Main), content: El) -> El {
+pub(crate) fn over_window(
+    look: &Look,
+    name: &str,
+    width: f32,
+    close: fn(&mut Main),
+    content: El,
+) -> El {
     let card = col()
         .key(name.to_owned())
         .role("dialog")
