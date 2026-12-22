@@ -1,12 +1,16 @@
 //! Starting threads and what is done with one in the list.
 
+use std::sync::Arc;
+
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::App;
 use talia_native::app::threads::Stage;
+use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with};
+use talia_native_client::connection::State as Connection;
+use talia_native_client::shell::{ThreadRow, ThreadState};
 use talia_native_client::thread::Kind;
-use talia_native_client::{Action, Call, Event, Refusal, Store};
+use talia_native_client::{Action, Call, Event, NOT_REACHED, Refusal, Store};
 use talia_native_testing::{Home, Server};
 
 use crate::server::{now, until};
@@ -51,7 +55,7 @@ fn write_and_send(runtime: &mut Runtime<App>, words: &str) -> String {
         .to_owned();
     // Nothing is streamed for a thread the server has not got.
     assert_eq!(opened(runtime), Some(None));
-    runtime.click("message");
+    // The message field has the keyboard already.
     enter(runtime, words);
     settle(runtime);
     id
@@ -92,6 +96,61 @@ fn a_launch_that_is_refused_gives_the_message_back() {
     );
     let draft = main.new_draft().expect("still a new thread");
     assert_eq!(draft.stage, Stage::Writing);
+}
+
+/// What the client publishes after a reconnect.
+fn connected(runtime: &mut Runtime<App>, listed: Option<&str>) {
+    let main = runtime.state.main_mut().expect("the main screen");
+    let mut view = main.view.clone();
+    view.connection = Connection::Connected { failures: 0 };
+    if let Some(id) = listed {
+        let mut shell = (*view.shell).clone();
+        let row = ThreadRow::sample(id, "Light the lamp", "Lighthouse", ThreadState::Working, 0);
+        shell.threads.insert(0, Arc::new(row));
+        view.shell = Arc::new(shell);
+    }
+    main.show_at_once(view);
+    settle(runtime);
+}
+
+#[test]
+fn a_launch_without_an_answer_is_sent_again_as_it_was() {
+    let lost = || {
+        Err(Refusal {
+            tag: NOT_REACHED.to_owned(),
+            text: "The connection broke.".into(),
+        })
+    };
+    let launches = |runtime: &Runtime<App>| {
+        let all = actions(runtime).iter();
+        all.filter(|action| {
+            matches!(action, Action::Call { call, .. } if call.method == "orchestration.launchThread")
+        })
+        .count()
+    };
+    let mut runtime = scene("tools");
+    let id = write_and_send(&mut runtime, "Light the lamp");
+    let (_, first) = asked(&runtime, "orchestration.launchThread").expect("a launch");
+    answer(&mut runtime, "orchestration.launchThread", lost());
+    // Still on its way: the words are not back, and nothing says that it failed.
+    assert!(runtime.find("sent-message").is_some());
+    assert!(main_of(&runtime).draft.text.is_empty());
+    assert_eq!(main_of(&runtime).notice, None);
+
+    connected(&mut runtime, None);
+    let (_, again) = asked(&runtime, "orchestration.launchThread").expect("a launch");
+    assert_eq!(launches(&runtime), 2);
+    assert_eq!(again.payload, first.payload);
+    // While it is on its way, another change of the view sends nothing.
+    connected(&mut runtime, None);
+    assert_eq!(launches(&runtime), 2);
+
+    // The server had done it, and the list says so before it is asked a third time.
+    answer(&mut runtime, "orchestration.launchThread", lost());
+    connected(&mut runtime, Some(&id));
+    assert_eq!(launches(&runtime), 2);
+    assert_eq!(opened(&runtime), Some(Some(id)));
+    assert!(main_of(&runtime).new_draft().is_none());
 }
 
 #[test]
@@ -166,7 +225,6 @@ fn a_thread_is_started_on_the_real_server() {
         let main = runtime.state.main();
         main.is_some_and(|main| main.selection().is_some_and(|one| !one.model.is_empty()))
     });
-    runtime.click("message");
     enter(&mut runtime, "Is the lamp on?");
     until(&mut runtime, "an answer in the new thread", |runtime| {
         let main = runtime.state.main().expect("the main screen");
@@ -181,6 +239,69 @@ fn a_thread_is_started_on_the_real_server() {
         let main = runtime.state.main().expect("the main screen");
         main.new_draft().is_none() && main.thread_row().is_some_and(|row| !row.title.is_empty())
     });
+    // The server hears that the answer was seen, so no "Done" stays.
+    until(&mut runtime, "the visit", |runtime| {
+        let row = runtime.state.main().and_then(Main::thread_row);
+        row.is_some_and(|row| {
+            let done = row.marks.completed.as_ref();
+            done.is_some() && row.marks.visited.as_ref() >= done
+        })
+    });
     drop(runtime);
     tokio.block_on(server.kill());
+}
+
+/// The visits that were told, as (thread, opened).
+fn visits(runtime: &Runtime<App>) -> Vec<(String, bool)> {
+    let calls = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { call, .. } if call.payload["type"] == "thread.visit" => Some(&call.payload),
+        _ => None,
+    });
+    calls
+        .map(|payload| {
+            let thread = payload["threadId"].as_str().unwrap_or_default();
+            (thread.to_owned(), payload["opened"] == true)
+        })
+        .collect()
+}
+
+#[test]
+fn the_server_hears_of_the_thread_that_is_looked_at() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut shell = (*main.view.shell).clone();
+        for row in &mut shell.threads {
+            Arc::make_mut(row).marks.updated = "2026-12-22T10:00:00.000Z".into();
+        }
+        main.view.shell = Arc::new(shell);
+        // Not while the window is another's.
+        main.set_viewing(false);
+        main.visit(1_000);
+        main.set_viewing(true);
+        main.visit(2_000);
+        main.visit(3_000);
+        main.open_thread("t2");
+        main.visit(4_000);
+    });
+    let told = visits(&runtime);
+    assert_eq!(told, [("t1".to_owned(), true), ("t2".to_owned(), true)]);
+}
+
+#[test]
+fn an_opened_thread_can_be_written_to_at_once() {
+    let mut runtime = scene("tools");
+    let card = runtime.elements().iter().find_map(|element| {
+        let path = &element.path;
+        path.ends_with("t3/card").then(|| path.clone())
+    });
+    runtime.click(&card.expect("another thread's card"));
+    settle(&mut runtime);
+    enter(&mut runtime, "And the buoys?");
+    settle(&mut runtime);
+    let sent = actions(&runtime).iter().find_map(|action| match action {
+        Action::Send { thread, message } => Some((thread.as_str(), message.text.as_str())),
+        _ => None,
+    });
+    assert_eq!(sent, Some(("t3", "And the buoys?")));
 }
