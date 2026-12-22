@@ -189,9 +189,9 @@ impl SettingsWriter for Lazy {
         let payload = serde_json::json!({ "patch": patch });
         let service = self.get();
         let written = service.update(&payload, SettingsClient::default()).await;
-        written.map(drop).map_err(|error| {
-            talia_kernel::cause(std::io::Error::other(format!("{error:?}")))
-        })
+        written
+            .map(drop)
+            .map_err(|error| talia_kernel::cause(std::io::Error::other(format!("{error:?}"))))
     }
 }
 
