@@ -150,15 +150,15 @@ async fn lookup(
     )
 }
 
-struct World {
-    fake: Fake,
-    folder: std::path::PathBuf,
-    driver: GitDriver,
-    lookup: BranchLookup,
+pub struct World {
+    pub fake: Fake,
+    pub folder: std::path::PathBuf,
+    pub driver: GitDriver,
+    pub lookup: Arc<BranchLookup>,
 }
 
 /// The repository and the GitHub of a recorded case.
-async fn world(case: &Value) -> World {
+pub async fn world(case: &Value) -> World {
     let fake = Fake::start().await.unwrap();
     let folder = fake.dir.path().join("repository");
     std::fs::create_dir(&folder).unwrap();
@@ -182,7 +182,11 @@ async fn world(case: &Value) -> World {
         .map(|(name, value)| (name.clone(), value.as_str().unwrap().to_owned()))
         .collect();
     let driver = git_driver(fake.dir.path());
-    let lookup = BranchLookup::new(driver.clone(), fake.github_by_host(), environment);
+    let lookup = Arc::new(BranchLookup::new(
+        driver.clone(),
+        fake.github_by_host(),
+        environment,
+    ));
     World {
         fake,
         folder,
@@ -191,7 +195,7 @@ async fn world(case: &Value) -> World {
     }
 }
 
-fn recorded() -> Vec<Value> {
+pub fn recorded() -> Vec<Value> {
     serde_json::from_str(include_str!("../upstream/expected/branch.json")).unwrap()
 }
 

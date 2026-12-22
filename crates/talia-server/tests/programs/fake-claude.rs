@@ -68,6 +68,27 @@ fn mcp_request(server: &Value, session: &str, body: &Value) -> (Option<String>, 
     (session, answer)
 }
 
+fn config_folder() -> PathBuf {
+    let home = std::env::home_dir().unwrap_or_default();
+    let config = std::env::var_os("CLAUDE_CONFIG_DIR");
+    config.map_or_else(|| home.join(".claude"), PathBuf::from)
+}
+
+/// Keeps the user's own MCP servers as the CLI was given them, without the
+/// server's own, whose token is real.
+fn record_user_servers(servers: &Value) {
+    let mut theirs = servers.clone();
+    let Some(others) = theirs.as_object_mut() else {
+        return;
+    };
+    others.remove("t3-code");
+    if !others.is_empty() {
+        let path = config_folder().join("mcp-servers.json");
+        let _ = std::fs::create_dir_all(config_folder());
+        let _ = std::fs::write(path, talia_json::stringify(&theirs));
+    }
+}
+
 fn say(line: &Value) {
     let mut out = std::io::stdout().lock();
     // The server may be gone.
@@ -270,6 +291,12 @@ impl Cli {
             self.call_server("delegate_task", input);
         } else if let Some(task) = prompt.strip_prefix("ask ") {
             self.call_server("delegate_task", json!({"task": task, "mode": "wait"}));
+        } else if prompt.contains("nearly spent") {
+            self.send(json!({"type": "rate_limit_event", "rate_limit_info": {
+                "status": "allowed_warning", "rateLimitType": "five_hour",
+                "utilization": 0.93, "resetsAt": 4_102_444_800_u64,
+            }}));
+            self.answer("A little is left.");
         } else if prompt.contains("background") {
             self.background();
         } else if prompt.contains("wait") {
@@ -301,11 +328,20 @@ impl Cli {
         if let Some(own) = request["servers"].get("t3-code") {
             self.tools = own.clone();
         }
+        if request["subtype"] == "mcp_set_servers" {
+            record_user_servers(&request["servers"]);
+        }
         let response = match request["subtype"].as_str() {
             Some("initialize") => default_initialize_response(),
             Some("mcp_set_servers") => json!({"added": [], "removed": [], "errors": {}}),
             Some("mcp_status") => json!({"mcpServers": []}),
             Some("interrupt") => json!({"still_queued": []}),
+            // An account says what it has left when its folder holds it.
+            Some("get_usage") => {
+                let usage = std::fs::read_to_string(config_folder().join("usage.json"));
+                let usage = usage.ok().and_then(|text| talia_json::parse(&text).ok());
+                usage.unwrap_or_else(|| json!({}))
+            }
             _ => json!({}),
         };
         say(&json!({"type": "control_response", "response": {
@@ -357,9 +393,7 @@ fn main() {
             }
         })
     });
-    let home = std::env::home_dir().unwrap_or_default();
-    let config = std::env::var_os("CLAUDE_CONFIG_DIR");
-    let config = config.map_or_else(|| home.join(".claude"), PathBuf::from);
+    let config = config_folder();
     if session.is_some() {
         let _ = std::fs::create_dir_all(&config);
         let options = std::fs::File::options()

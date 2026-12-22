@@ -201,3 +201,27 @@ pub(crate) async fn worktrees(store: &Store) -> talia_store::Result<Vec<(String,
         .map(|Bound(thread, path)| (thread, path))
         .collect())
 }
+
+/// Whether the thread works in a folder made for a project of several
+/// repositories (`TaskFolders.find`).
+pub(crate) async fn is_task_folder(store: &Store, path: &str) -> talia_store::Result<bool> {
+    struct Found(bool);
+    impl FromRow for Found {
+        fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+            row.get(0).map(Self)
+        }
+    }
+    let path = path.to_owned();
+    let found: Option<Found> = store
+        .read(move |conn| {
+            conn.first(
+                "SELECT EXISTS (SELECT 1 FROM task_folders
+                   WHERE ?1 IN (root, real_root, project_path)
+                      OR substr(?1, 1, length(root) + 1) = root || '/'
+                      OR substr(?1, 1, length(real_root) + 1) = real_root || '/')",
+                [path],
+            )
+        })
+        .await?;
+    Ok(found.is_some_and(|Found(found)| found))
+}

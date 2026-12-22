@@ -11,8 +11,7 @@ not listed stay open and silent through `talia-app`.
 - `orchestration.*`: shell stream, archive, older settled, thread search, titles.
 - `subscribeAuthAccess`: sign-in; the current session is not listed.
 - `server.getSettings` (upstream's defaults, from `talia-config`),
-  `server.refreshProviders`, `server.discoverSourceControl`,
-  `server.getProviderRuntimeModeLimits` (no limits).
+  `server.refreshProviders`, `server.getProviderRuntimeModeLimits` (no limits).
 - `preview.*`, terminals, scheduled tasks, project clones and content search,
   issues, peer links, MCP servers, prompt suggestions, discovered local servers
   (`scannedAt` is 1970: nothing was ever scanned).

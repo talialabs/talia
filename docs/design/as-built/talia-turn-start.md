@@ -54,6 +54,13 @@ where possible. Both are the rest of T28.
 - A lost native session of a forked thread, whose conversation starts in another
   thread. With attempts left it is loaded again first.
 
+## Worktrees that are gone
+
+`worktree.rs` asks the kernel's `WorktreeRestore` (`talia-vcs`) to check the
+thread's branch out again before anything else is read, runs the project's setup
+script there, and then starts from the beginning. `/compact` does not bring a
+worktree back. `talia-server/tests/it/launches.rs` compares this with upstream.
+
 ## What is missing without an error
 
 - History always goes into the prompt; `inject_history` (Codex) is not used.
@@ -61,9 +68,7 @@ where possible. Both are the rest of T28.
 - `/compact` while the whole summary still waits for a new session is not
   refused ("Nothing to compact yet").
 - Prepared compactions are not used.
-- Removed worktrees are not recreated, and their setup script does not run: the
-  session fails to open with `t3_workspace_missing`. There are no checkout
-  leases and no launch slots for delegated tasks.
+- There are no checkout leases and no launch slots for delegated tasks.
 - After a change of model the stored context usage has no window from the new
   model (`getModelContextWindow`).
 - Codex only: message references, receipts for steers carried into a restart,

@@ -15,6 +15,17 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   sends messages into a running turn and moves calls that take long to the
   background for them; `change.rs` changes the model and the title of an open
   session; `rollback.rs` takes a thread back to an earlier turn or to its start.
+- **Compaction.** `/compact` is a turn whose prompt is `/compact`
+  (`compact_thread`); what Claude says about it, and about a compaction it starts
+  itself, becomes the thread's item in `talia-claude-events`. Compared in
+  `turns.rs` (typed, failed, stopped, dying, by itself, after a restart) and over
+  the wire, live and reloaded, by `parity/run 11-compact`.
+- **Waking the thread.** A command left in the background is on the thread's list of
+  background work. When it ends and no turn runs, Claude goes on by itself: what it
+  says is held back, the session asks for a turn through `talia-provider`'s
+  `Continuations`, and `talia-session-effects` sends the message that starts it. That
+  turn sends no prompt and takes what was held back. `await_background_tasks` marks
+  tasks that the agent waits for (for `t3_background_wait`).
 - `skills/`: `Instance::skills(cwd)` is `discoverClaudeSkills` (the machine's,
   the user's, the project's, those of `--add-dir`, plugins and the claude.ai
   account), and `plan` turns `$name` in a message into the `/name` block that
@@ -56,7 +67,8 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   next turn, and a turn left behind and resumed by a new session. `--steer` sends
   a message and a title into a turn whose command runs, `--ask` allows one
   command and denies another, `--back` takes turns back, `--skill` names a
-  skill of the folder, `--output` watches a slow command print. All of it works with
+  skill of the folder, `--output` watches a slow command print, `--wake` waits for a
+  command in the background, `--compact` and `--auto-compact` compact. All of it works with
   2.1.353; it costs money, so it is not a test.
   It needs `CLAUDE_CONFIG_DIR` and uses only the login of it: `guard.rs` starts
   every `claude` with `--strict-mcp-config --setting-sources=project`, and a first
@@ -71,16 +83,15 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
 
 ## What is missing
 
-- A command moved to the background for a steer is shown as moved, but talia
-  keeps no list of background tasks yet: its end does not wake the thread.
-- Answered with a plain error: compaction, fork, snapshots.
+- Answered with a plain error: fork, snapshots.
   Elicitations are cancelled.
 - The CLI gets this server's MCP server and the user's (`mcp.rs`). The gateway, the
   report of servers that failed to start and the Stop hook for delegated tasks are
   missing (`talia-mcp.md`).
 - Not there at all: agent feedback and the hook for
-  subagents, idle and background compaction, Chrome, turns that
-  a background task starts, the text taken out of attachments, the downloaded
+  subagents, compaction of an idle thread and beside a running one
+  (`prepareCompaction`, `applyPreparedCompaction`), the list of wakes Claude
+  scheduled (they do start a turn), Chrome, the text taken out of attachments, the downloaded
   model manifest and cloud model ids (`withClaudeCodeModelRoutes`), the check
   for a CLI program that was updated, usage limits.
 
@@ -99,6 +110,12 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
 
 ## What surprised us
 
+- `/compact` in a conversation without a message to compact ends as a completed
+  turn that shows nothing: Claude Code only prints an error, which upstream drops.
+- Claude Code reports a compaction twice: `status` ends it, and only the
+  `compact_boundary` after that brings the token counts.
+- A compaction Claude starts itself can fail (`too_few_groups`: too few messages to
+  drop); the turn goes on and the item says "Context compaction failed".
 - Launch arguments are split by rules of their own, not a shell's: outside
   quotes a backslash escapes only quotes and whitespace. Only
   `--append-system-prompt` takes a next word that starts with `--`.

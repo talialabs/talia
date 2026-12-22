@@ -44,7 +44,8 @@ through `talia_kernel::ImportedWork`:
 - `talia-checkpoints` names the refs of an imported thread differently, reads the old ones and never deletes
   or overwrites them. Both servers would otherwise use one name for different turns.
 - `talia-vcs` refuses to remove a listed worktree or one below the source home. Settling, archiving and
-  deleting a thread change only talia's rows.
+  deleting a thread change only talia's rows. An imported thread whose worktree is gone gets it back at the
+  same path, below the source home, so the other server sees it too.
 - If the file cannot be read, everything counts as shared.
 
 Whoever builds automatic worktree cleanup, moving worktrees or settle scripts has to ask it too.

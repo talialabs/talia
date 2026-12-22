@@ -48,6 +48,7 @@ struct Play {
     /// The request and the newest item of each subscription.
     open: HashMap<String, (String, Option<Value>)>,
     worktrees: Vec<(String, String)>,
+    commands: u32,
 }
 
 impl Play {
@@ -126,6 +127,50 @@ impl Play {
         self.client.next(&id).await["exit"].clone()
     }
 
+    async fn dispatch(&mut self, mut command: Value) {
+        self.commands += 1;
+        command["commandId"] = json!(format!("step-{}", self.commands));
+        command["createdBy"] = json!("user");
+        command["creationSource"] = json!("web");
+        let exit = self.call("orchestration.dispatchCommand", command).await;
+        assert_eq!(exit["_tag"], "Success", "{exit}");
+    }
+
+    /// Sends a message and waits for its run to end.
+    async fn say(&mut self, thread: &str, text: &Value) -> Value {
+        let message = format!("message-{}", self.commands + 1);
+        self.dispatch(json!({
+            "type": "message.dispatch", "threadId": thread, "messageId": message,
+            "text": text, "attachments": [], "dispatchMode": {"type": "start_immediately"},
+        }))
+        .await;
+        let begun = Instant::now();
+        loop {
+            let payloads: Vec<Value> = self.stored().into_iter().map(|it| it.2).collect();
+            let mut runs = payloads.iter().rev();
+            let run = runs.find(|it| it["userMessageId"] == message.as_str());
+            let ended = |run: &&Value| {
+                ["completed", "failed", "interrupted", "cancelled"]
+                    .contains(&run["status"].as_str().unwrap_or_default())
+            };
+            if let Some(run) = run.filter(ended) {
+                let errors = payloads.iter();
+                let errors = errors.filter(|it| it["type"] == "error" && it["runId"] == run["id"]);
+                let errors: Vec<&Value> = errors.collect();
+                return self.recorded(&json!({
+                    "status": run["status"], "began": !run["startedAt"].is_null(),
+                    "errors": errors,
+                }));
+            }
+            let log = self.server.log.text();
+            assert!(
+                begun.elapsed() < PATIENCE,
+                "{message} did not end: {run:?}\n{log}"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        }
+    }
+
     /// Looks again until it is as expected: other processes are at work.
     async fn until(&self, expected: &Value, look: impl Fn() -> Value) -> Value {
         let begun = Instant::now();
@@ -191,6 +236,17 @@ impl Play {
             assert_eq!(exit["_tag"], "Success", "{exit}");
         } else if step["notices"] == true {
             return self.until(expected, || self.notices()).await;
+        } else if let Some(thread) = field("say") {
+            return self.say(thread, &step["text"]).await;
+        } else if let Some(thread) = field("thread") {
+            self.dispatch(json!({
+                "type": "thread.create", "threadId": thread, "projectId": step["project"],
+                "title": thread,
+                "modelSelection": {"instanceId": "claudeAgent", "model": "claude-haiku-4-5"},
+                "runtimeMode": "full-access", "interactionMode": "default",
+                "branch": step["branch"], "worktreePath": step["worktree"],
+            }))
+            .await;
         } else if let Some(project) = field("project") {
             let folder = self.root.join(field("folder").expect("a folder"));
             let made = json!({
@@ -223,10 +279,13 @@ impl Play {
     }
 }
 
-/// How often a setup changed depends on how fast git is.
+/// How often a setup changed depends on how fast git is; a terminal's process
+/// is another each time.
 fn without_counts(setup: &mut Value) {
     if let Some(setup) = setup.as_object_mut() {
-        setup.remove("sequence");
+        for name in ["sequence", "pid", "sessionGeneration"] {
+            setup.remove(name);
+        }
     }
 }
 
@@ -242,6 +301,15 @@ fn as_just_begun(answer: &mut Value) {
         }
         Value::Array(items) => items.iter_mut().for_each(as_just_begun),
         _ => {}
+    }
+}
+
+/// git lists worktrees by the names of their folders, which are drawn by lot.
+fn in_one_order(output: &mut Value) {
+    if let Some(text) = output.as_str() {
+        let mut blocks: Vec<&str> = text.split("\n\n").collect();
+        blocks.sort_unstable();
+        *output = json!(blocks.join("\n\n"));
     }
 }
 
@@ -304,6 +372,7 @@ async fn plays(name: &str) {
         root,
         open: HashMap::new(),
         worktrees: Vec::new(),
+        commands: 0,
     };
     for line in case["setup"].as_array().expect("setup lines") {
         play.sh(line.as_str().expect("a line"));
@@ -325,10 +394,17 @@ async fn plays(name: &str) {
                 as_just_begun(answer);
             }
         }
-        if ["launch-script", "launch-names"].contains(&name) && step["call"].is_string() {
+        if ["launch-script", "launch-names", "launch-restored"].contains(&name)
+            && step["call"].is_string()
+        {
             // Counts what the scripted `claude` of each side wrote before.
             for answer in [&mut seen, &mut expected] {
                 without_counts(&mut answer["value"]);
+            }
+        }
+        if step["out"].is_string() {
+            for answer in [&mut seen, &mut expected] {
+                in_one_order(answer);
             }
         }
         let before = found.len();
@@ -367,4 +443,9 @@ async fn whose_branch_gets_a_name() {
 #[tokio::test]
 async fn with_a_setup_script() {
     plays("launch-script").await;
+}
+
+#[tokio::test]
+async fn whose_worktree_is_gone_later() {
+    plays("launch-restored").await;
 }

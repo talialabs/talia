@@ -12,6 +12,7 @@ use url::Url;
 use crate::client::redact_url;
 use crate::error::ServerSettingsError;
 use crate::file;
+use crate::mcp;
 use crate::migrate::normalize;
 use crate::secret_store::SecretFiles;
 use crate::service::materialize;
@@ -189,6 +190,8 @@ struct SecretChange {
     name: String,
     /// `None` removes the file.
     value: Option<String>,
+    /// The secret whose value this one takes over, in place of `value`.
+    copy_from: Option<String>,
     operation: &'static str,
     provider_instance_id: Option<String>,
     environment_variable: Option<String>,
@@ -199,6 +202,7 @@ impl SecretChange {
         Self {
             name: slot.secret_name.clone(),
             value,
+            copy_from: None,
             operation,
             provider_instance_id: slot.provider_instance_id.clone(),
             environment_variable: slot.environment_variable.clone(),
@@ -211,6 +215,22 @@ impl SecretChange {
 
     fn remove(slot: &SecretSlot, operation: &'static str) -> Self {
         Self::new(slot, None, operation)
+    }
+
+    fn mcp(change: mcp::Change) -> Self {
+        let (name, value, copy_from, operation) = match change {
+            mcp::Change::Write { name, value } => (name, Some(value), None, "write-secret"),
+            mcp::Change::Copy { name, from } => (name, None, Some(from), "write-secret"),
+            mcp::Change::Remove { name } => (name, None, None, "remove-secret"),
+        };
+        Self {
+            name,
+            value,
+            copy_from,
+            operation,
+            provider_instance_id: None,
+            environment_variable: None,
+        }
     }
 
     fn failed(&self, operation: &'static str, path: &Path) -> ServerSettingsError {
@@ -319,22 +339,41 @@ fn apply_secrets<'a>(
         secrets,
         previous: Vec::new(),
     };
+    // Every copy reads its source before anything is written or removed, so a
+    // rename that swaps two names, or drops the old one, moves both values.
+    let mut copied = HashMap::new();
     for change in changes {
+        if let Some(from) = &change.copy_from {
+            let value = secrets
+                .get(from)
+                .map_err(|error| change.failed("read-secret", path).because("Error", error))?;
+            copied.insert(change.name.clone(), value);
+        }
+    }
+    for change in changes {
+        // With nothing to copy, the target is removed: its value belongs to
+        // the replaced configuration.
+        let value = match &change.copy_from {
+            Some(_) => copied.get(&change.name).cloned().flatten(),
+            None => change
+                .value
+                .as_ref()
+                .map(|value| value.clone().into_bytes()),
+        };
         let result = secrets
             .get(&change.name)
             .map_err(|error| change.failed("read-secret", path).because("Error", error))
             .and_then(|previous| {
                 // A failed write may still have changed the file.
                 applied.previous.push((change.name.clone(), previous));
-                match &change.value {
-                    Some(value) => secrets.set(&change.name, value.as_bytes()),
-                    None => secrets.remove(&change.name),
-                }
-                .map_err(|error| {
-                    change
-                        .failed(change.operation, path)
-                        .because("Error", error)
-                })
+                let (done, operation) = match &value {
+                    Some(value) => (secrets.set(&change.name, value), change.operation),
+                    None if change.copy_from.is_some() => {
+                        (secrets.remove(&change.name), "remove-secret")
+                    }
+                    None => (secrets.remove(&change.name), change.operation),
+                };
+                done.map_err(|error| change.failed(operation, path).because("Error", error))
             });
         if let Err(error) = result {
             applied.roll_back();
@@ -372,7 +411,10 @@ pub(crate) fn persist(
     drop_redirected(current, &mut updated);
     let mut updated = normalized(&updated)?;
     drop_removed_providers(current, &mut updated);
-    let (planned, changes) = plan_secrets(current, updated);
+    let (mut planned, mut changes) = plan_secrets(current, updated);
+    // MCP server values have secret names of their own, which follow a rename.
+    let servers = mcp::plan(current, &mut planned);
+    changes.extend(servers.into_iter().map(SecretChange::mcp));
     let next = normalized(&planned)?;
 
     let applied = apply_secrets(secrets, &changes, path)?;
