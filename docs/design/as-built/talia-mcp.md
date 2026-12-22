@@ -169,7 +169,7 @@ Not as upstream:
 
 `apps.rs` is `mcpApps.toolInfo`, `.callTool`, `.readResource` and `.updateModelContext` (`McpAppRequests.ts`) and the notes apps leave for the model (`McpAppModelContext.ts`, table `mcp_app_model_context`), which `AppContextNotes` hands to each turn (`talia-run`) and steer (`talia-session-effects`). An app is a tool item whose output holds `t3McpApp`; its requests go to the live session of the item's provider thread (`SessionRuntime::mcp_apps`) and never start one.
 
-Compared with upstream: `tests/upstream/TaliaMcpApps.test.ts` plays `apps-scenarios.py` through upstream's two services and `it::apps` plays the same here (`wire/apps.json`). Only Claude sessions serve apps here (`talia-claude`); upstream's Codex does too.
+Compared with upstream: `tests/upstream/TaliaMcpApps.test.ts` plays `apps-scenarios.py` through upstream's two services and `it::apps` plays the same here (`wire/apps.json`). In a browser: the walk step "an MCP app in a thread". The app's document is served by `talia-web` (`mcp_app.rs`). Only Claude sessions serve apps here (`talia-claude`); upstream's Codex does too.
 
 ## Workflow stop tool
 
