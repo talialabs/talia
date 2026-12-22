@@ -356,16 +356,16 @@ impl GitDriver {
         // `:oldmode 000000 oldoid 0000 D` and the path, by turns.
         let records = split_nul(&missing.stdout, false);
         let mut names = Vec::new();
-        for record in records.chunks_exact(2) {
-            let mut fields = record[0].trim_start_matches(':').split(' ');
+        for [head, name] in records.as_chunks::<2>().0 {
+            let mut fields = head.trim_start_matches(':').split(' ');
             let (mode, oid) = (fields.next(), fields.nth(1));
             let (Some(mode), Some(oid)) = (mode, oid) else {
                 continue;
             };
             // In place of a folder it would drop what the index has below it.
-            let there = tokio::fs::symlink_metadata(staging.cwd.join(&record[1])).await;
+            let there = tokio::fs::symlink_metadata(staging.cwd.join(name)).await;
             if mode != "160000" && there.is_ok_and(|there| !there.is_dir()) {
-                names.push(format!("{mode} {oid}\t{}", record[1]));
+                names.push(format!("{mode} {oid}\t{name}"));
             }
         }
         if names.is_empty() {

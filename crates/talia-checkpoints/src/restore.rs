@@ -29,12 +29,12 @@ pub enum RestoreFailure {
     RefGone,
     /// Nothing was touched.
     #[error("The files could not be saved first.")]
-    NotSaved(#[source] talia_git::Error),
+    NotSaved(#[source] Box<talia_git::Error>),
     /// Everything was put back.
     #[error("The submodule {name} could not be restored.")]
     Submodule {
         name: String,
-        source: talia_git::Error,
+        source: Box<talia_git::Error>,
     },
     /// The folder is partly restored. How it was before is only in the ref
     /// `before`, and in that of its submodules.
@@ -129,7 +129,7 @@ impl Checkpoints {
         let saved = saved.await;
         let saved = saved.map_err(|error| match error.is_cancelled() {
             true => error.into(),
-            false => RestoreFailure::NotSaved(error),
+            false => RestoreFailure::NotSaved(Box::new(error)),
         })?;
         let submodules: Vec<_> = { saved.iter().skip(1) }
             .map(|folder| folder.cwd.clone())
@@ -274,7 +274,7 @@ async fn put(
         match name.filter(|name| *name != Path::new("")) {
             Some(name) => RestoreFailure::Submodule {
                 name: name.display().to_string(),
-                source,
+                source: Box::new(source),
             },
             None => source.into(),
         },
