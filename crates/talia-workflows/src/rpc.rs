@@ -3,17 +3,22 @@
 
 use std::sync::Arc;
 
+use axum::http::Method;
 use serde::Serialize;
 use serde_json::{Value, json};
 use talia_app::{Registry, RpcError, RpcRequest};
 
+use crate::engine::RunError;
 use crate::error::Error;
+use crate::hooks;
 use crate::service::Service;
 use crate::streams::{Counts, Subscribe};
 
 fn wire(error: &Error) -> RpcError {
     match error {
-        Error::Store(error) => RpcError::Die(error.to_string()),
+        Error::Store(error) | Error::Run(RunError::Store(error)) => {
+            RpcError::Die(error.to_string())
+        }
         refused => RpcError::Fail(json!({
             "_tag": "WorkflowRequestError",
             "message": refused.to_string(),
@@ -44,6 +49,7 @@ macro_rules! unary {
 }
 
 pub(crate) fn register(app: &mut Registry, service: &Arc<Service>) {
+    app.http(Method::POST, hooks::ROUTE, hooks::route(service.clone()));
     app.stream("workflows.subscribe", Subscribe(service.clone()));
     app.stream("workflows.counts", Counts(service.clone()));
     unary!(app, service, "workflows.get", |service, request| {
@@ -58,16 +64,22 @@ pub(crate) fn register(app: &mut Registry, service: &Arc<Service>) {
             Err(error) => Err(wire(&error)),
         }
     });
-    // What moves a run is not built: with the switch on there is nothing that
-    // could run one.
+    // Questions are not built: with the switch on there is no run that asks one.
     unary!(app, service, "workflows.answer", |service, request| {
         not_built(&service, &request).await
     });
     unary!(app, service, "workflows.resume", |service, request| {
-        not_built(&service, &request).await
+        match service.resume(&text(&request, "runId")).await {
+            Ok(()) => Ok(Value::Null),
+            Err(error) => Err(wire(&error)),
+        }
     });
     unary!(app, service, "workflows.cancel", |service, request| {
-        not_built(&service, &request).await
+        let reason = request.payload["reason"].as_str().map(str::to_owned);
+        match service.cancel(&text(&request, "runId"), reason).await {
+            Ok(()) => Ok(Value::Null),
+            Err(error) => Err(wire(&error)),
+        }
     });
     unary!(
         app,

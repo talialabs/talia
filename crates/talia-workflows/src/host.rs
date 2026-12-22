@@ -1,9 +1,12 @@
-//! The line protocol with the running host (`host/host.mjs`).
+//! The line protocol with the running host (`host/host.mjs`): what the server
+//! asks of it, and what a running workflow asks of the server.
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError, Weak};
 use std::time::Duration;
+
+use futures_util::future::BoxFuture;
 
 use serde_json::{Map, Value};
 use talia_kernel::Env;
@@ -28,11 +31,28 @@ pub(crate) enum HostError {
     Failed(String),
 }
 
-type Waiting = Arc<Mutex<Option<HashMap<u64, oneshot::Sender<Result<Value, String>>>>>>;
+/// The host's answer to a `run` whose definition it does not hold, which is so
+/// after it was started again.
+pub(crate) const UNKNOWN_LOAD: &str = "unknown load";
+
+pub(crate) type Answer = Result<Value, String>;
+
+/// Who answers what a running workflow asks.
+pub(crate) trait Calls: Send + Sync {
+    fn call(
+        self: Arc<Self>,
+        run: String,
+        op: String,
+        fields: Map<String, Value>,
+    ) -> BoxFuture<'static, Answer>;
+}
+
+type Stdin = Arc<tokio::sync::Mutex<ChildStdin>>;
+type Waiting = Arc<Mutex<Option<HashMap<u64, oneshot::Sender<Answer>>>>>;
 
 /// One `node` process and what is asked of it.
 struct Process {
-    stdin: tokio::sync::Mutex<ChildStdin>,
+    stdin: Stdin,
     /// `None` once the process has ended.
     waiting: Waiting,
     group: Option<rustix::process::Pid>,
@@ -53,6 +73,7 @@ pub(crate) struct Host {
     env: Arc<Env>,
     next: AtomicU64,
     process: tokio::sync::Mutex<Option<Arc<Process>>>,
+    calls: Arc<OnceLock<Weak<dyn Calls>>>,
 }
 
 impl Host {
@@ -62,7 +83,14 @@ impl Host {
             env,
             next: AtomicU64::new(1),
             process: tokio::sync::Mutex::new(None),
+            calls: Arc::default(),
         }
+    }
+
+    /// Who answers the calls of running workflows.
+    pub(crate) fn answer_with(&self, calls: Weak<dyn Calls>) {
+        // One engine per host.
+        let _ = self.calls.set(calls);
     }
 
     async fn process(&self) -> Result<Arc<Process>, HostError> {
@@ -92,8 +120,13 @@ impl Host {
             .and_then(rustix::process::Pid::from_raw);
         tokio::spawn(logged(stderr));
         let answers = waiting.clone();
+        let stdin: Stdin = Arc::new(tokio::sync::Mutex::new(stdin));
+        let asked = Asked {
+            stdin: stdin.clone(),
+            calls: self.calls.clone(),
+        };
         tokio::spawn(async move {
-            read(stdout, &marker, &answers).await;
+            read(stdout, &marker, &answers, &asked).await;
             // Whoever still waits is told that nothing will come.
             locked(&answers).take();
             match child.wait().await {
@@ -103,7 +136,7 @@ impl Host {
             }
         });
         let running = Arc::new(Process {
-            stdin: tokio::sync::Mutex::new(stdin),
+            stdin,
             waiting,
             group,
         });
@@ -111,35 +144,37 @@ impl Host {
         Ok(running)
     }
 
-    /// Asks for `op` with `fields` and waits for the answer, at most `limit`.
+    /// Asks for `op` with `fields` and waits for the answer, at most `limit`;
+    /// a run takes as long as it takes.
     pub(crate) async fn request(
         &self,
         op: &str,
         mut fields: Map<String, Value>,
-        limit: Duration,
+        limit: Option<Duration>,
     ) -> Result<Value, HostError> {
         let process = self.process().await?;
         let id = self.next.fetch_add(1, Ordering::Relaxed);
         fields.insert("id".into(), id.into());
         fields.insert("op".into(), op.into());
-        let mut line = talia_json::stringify(&Value::Object(fields));
-        line.push('\n');
         let (send, answer) = oneshot::channel();
         match locked(&process.waiting).as_mut() {
             Some(waiting) => waiting.insert(id, send),
             None => return Err(HostError::Gone),
         };
-        {
-            let mut stdin = process.stdin.lock().await;
-            if stdin.write_all(line.as_bytes()).await.is_err() || stdin.flush().await.is_err() {
-                return Err(HostError::Gone);
-            }
+        if !send_line(&process.stdin, fields).await {
+            return Err(HostError::Gone);
         }
+        let answered = |answered: Result<Answer, oneshot::error::RecvError>| {
+            answered
+                .map_err(|_| HostError::Gone)?
+                .map_err(HostError::Failed)
+        };
+        let Some(limit) = limit else {
+            return answered(answer.await);
+        };
         let late = self.env.clock.sleep(limit);
         tokio::select! {
-            answered = answer => answered
-                .map_err(|_| HostError::Gone)?
-                .map_err(HostError::Failed),
+            held = answer => answered(held),
             () = late => {
                 // A host that hangs holds everything after it: it is replaced.
                 self.stop().await;
@@ -160,8 +195,52 @@ fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// Answers from stdout; other lines are what a workflow printed.
-async fn read(stdout: impl AsyncRead + Unpin, marker: &str, waiting: &Waiting) {
+async fn send_line(stdin: &Stdin, message: Map<String, Value>) -> bool {
+    let mut line = talia_json::stringify(&Value::Object(message));
+    line.push('\n');
+    let mut stdin = stdin.lock().await;
+    stdin.write_all(line.as_bytes()).await.is_ok() && stdin.flush().await.is_ok()
+}
+
+/// What it takes to answer a call of the host.
+struct Asked {
+    stdin: Stdin,
+    calls: Arc<OnceLock<Weak<dyn Calls>>>,
+}
+
+impl Asked {
+    fn call(&self, number: u64, mut fields: Map<String, Value>) {
+        let text = |fields: &mut Map<String, Value>, name: &str| {
+            fields
+                .remove(name)
+                .and_then(|value| value.as_str().map(str::to_owned))
+                .unwrap_or_default()
+        };
+        let run = text(&mut fields, "run");
+        let op = text(&mut fields, "op");
+        let calls = self.calls.get().and_then(Weak::upgrade);
+        let stdin = self.stdin.clone();
+        tokio::spawn(async move {
+            let answer = match calls {
+                Some(calls) => calls.call(run, op, fields).await,
+                None => Err("Workflows are being turned off.".to_owned()),
+            };
+            let (field, value) = match answer {
+                Ok(value) => ("ok", value),
+                Err(error) => ("error", error.into()),
+            };
+            let reply = Map::from_iter([
+                ("reply".to_owned(), number.into()),
+                (field.to_owned(), value),
+            ]);
+            // A host that is gone waits for nothing.
+            send_line(&stdin, reply).await;
+        });
+    }
+}
+
+/// Answers and calls from stdout; other lines are what a workflow printed.
+async fn read(stdout: impl AsyncRead + Unpin, marker: &str, waiting: &Waiting, asked: &Asked) {
     let mut lines = BufReader::new(stdout).split(b'\n');
     while let Ok(Some(line)) = lines.next_segment().await {
         let line = String::from_utf8_lossy(&line);
@@ -175,6 +254,10 @@ async fn read(stdout: impl AsyncRead + Unpin, marker: &str, waiting: &Waiting) {
             tracing::warn!("the workflow host sent a line that is not an answer");
             continue;
         };
+        if let Some(number) = message.get("call").and_then(Value::as_u64) {
+            asked.call(number, message);
+            continue;
+        }
         let Some(id) = message.get("id").and_then(Value::as_u64) else {
             continue;
         };

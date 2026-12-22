@@ -7,7 +7,7 @@ use talia_store::{FromRow, Query as _, Result};
 /// The most runs waiting on a person the whole list holds, newest first.
 pub(crate) const WAITING_LISTED: usize = 500;
 
-const COLUMNS: &str = "run_id, workflow, idempotency_key, version, engine_tag, title, status, \
+const COLUMNS: &str = "run_id, workflow, version, engine_tag, title, status, \
      detail, parent_run_id, parent_wait, pauses, held, tags_json, subject_json, started_at, \
      updated_at, ended_at";
 
@@ -22,7 +22,6 @@ const OPEN_QUESTION_RUNS: &str =
 pub(crate) struct RunRow {
     pub(crate) run_id: String,
     pub(crate) workflow: String,
-    pub(crate) idempotency_key: String,
     pub(crate) version: i64,
     pub(crate) engine_tag: String,
     pub(crate) title: String,
@@ -45,7 +44,6 @@ impl FromRow for RunRow {
         Ok(Self {
             run_id: row.get("run_id")?,
             workflow: row.get("workflow")?,
-            idempotency_key: row.get("idempotency_key")?,
             version: row.get("version")?,
             engine_tag: row.get("engine_tag")?,
             title: row.get("title")?,
@@ -196,6 +194,98 @@ pub(crate) fn run(conn: &Connection, run_id: &str) -> Result<Option<RunRow>> {
         &format!("SELECT {COLUMNS}, result_json FROM workflow_runs WHERE run_id = ?1"),
         [run_id],
     )
+}
+
+struct Value1(String);
+
+impl FromRow for Value1 {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self(row.get::<_, Option<String>>(0)?.unwrap_or_default()))
+    }
+}
+
+/// The run started under `key`, which names one run of the workflow.
+pub(crate) fn by_key(conn: &Connection, workflow: &str, key: &str) -> Result<Option<RunRow>> {
+    conn.first(
+        &format!(
+            "SELECT {COLUMNS}, result_json FROM workflow_runs \
+             WHERE workflow = ?1 AND idempotency_key = ?2 ORDER BY started_at LIMIT 1"
+        ),
+        [workflow, key],
+    )
+}
+
+/// Whether a run was started under `key`, or one that was and has been deleted.
+pub(crate) fn seen(conn: &Connection, workflow: &str, key: &str) -> Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM workflow_runs WHERE workflow = ?1 AND idempotency_key = ?2) \
+         OR EXISTS (SELECT 1 FROM workflow_opened_run_receipts \
+         WHERE workflow = ?1 AND idempotency_key = ?2)",
+        [workflow, key],
+        |row| row.get(0),
+    )
+    .map_err(Into::into)
+}
+
+/// Every run that has not ended.
+pub(crate) fn unfinished(conn: &Connection) -> Result<Vec<RunRow>> {
+    conn.all(
+        &format!(
+            "SELECT {COLUMNS}, result_json FROM workflow_runs WHERE ended_at IS NULL \
+             ORDER BY started_at, rowid"
+        ),
+        [],
+    )
+}
+
+/// The payload a run was started with, as it is kept.
+pub(crate) fn input(conn: &Connection, run_id: &str) -> Result<Option<String>> {
+    let held: Option<Value1> = conn.first(
+        "SELECT input_json FROM workflow_runs WHERE run_id = ?1",
+        [run_id],
+    )?;
+    Ok(held.map(|held| held.0))
+}
+
+pub(crate) fn step_status(conn: &Connection, run_id: &str, name: &str) -> Result<Option<String>> {
+    let held: Option<Value1> = conn.first(
+        "SELECT status FROM workflow_steps WHERE run_id = ?1 AND name = ?2",
+        [run_id, name],
+    )?;
+    Ok(held.map(|held| held.0))
+}
+
+/// A cancelled run whose cleanup is still to be done, with how many tries it
+/// had and when the last one failed.
+pub(crate) type ToEnd = (String, i64, Option<String>);
+
+struct Ending(ToEnd);
+
+impl FromRow for Ending {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self((row.get(0)?, row.get(1)?, row.get(2)?)))
+    }
+}
+
+/// The cancelled runs of `tags` whose step `step` has not completed in fewer
+/// than `tries` tries.
+pub(crate) fn to_end(
+    conn: &Connection,
+    step: &str,
+    tries: i64,
+    tags: &[String],
+) -> Result<Vec<ToEnd>> {
+    if tags.is_empty() {
+        return Ok(Vec::new());
+    }
+    let found: Vec<Ending> = conn.all(
+        "SELECT r.run_id, COALESCE(s.attempts, 0), s.ended_at FROM workflow_runs r \
+         LEFT JOIN workflow_steps s ON s.run_id = r.run_id AND s.name = ?1 \
+         WHERE r.status = 'cancelled' AND r.engine_tag IN (SELECT value FROM json_each(?2)) \
+         AND (s.status IS NULL OR (s.status != 'completed' AND s.attempts < ?3))",
+        params![step, json_ids(tags), tries],
+    )?;
+    Ok(found.into_iter().map(|found| found.0).collect())
 }
 
 /// The newest runs: skipped ones are counted apart, and runs waiting on a

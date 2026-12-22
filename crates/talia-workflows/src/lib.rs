@@ -2,10 +2,13 @@
 //! runs, waits and threads kept here. `docs/design/as-built/talia-workflows.md`.
 
 mod definitions;
+mod engine;
 mod error;
 mod exec;
+mod hooks;
 mod host;
 mod rpc;
+mod runs;
 mod service;
 mod store;
 mod streams;

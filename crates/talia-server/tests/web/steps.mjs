@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
@@ -2045,25 +2046,46 @@ async function linkMachine(walk) {
   await closeSettings(walk);
 }
 
+/** Turns the Labs switch of workflows, which warns at the first visit. */
+async function switchWorkflows(walk) {
+  const { page, settle } = walk;
+  await openSettings(walk, "Labs");
+  const lab = page.getByRole("switch", { name: "Workflows" });
+  const understood = page.getByRole("button", { name: "I understand" });
+  await understood.or(lab).first().waitFor();
+  if (await understood.isVisible()) await understood.click();
+  await lab.click();
+  await settle();
+  await closeSettings(walk);
+}
+
+async function openWorkflows({ page }) {
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("option", { name: "Open workflows" }).click();
+}
+
+/** Back to a thread, with the sidebar the page of workflows puts away. */
+async function leaveWorkflows({ page, origin, look, settle }) {
+  // A reload on that page keeps the sidebar put away.
+  await page.goto(origin);
+  await composer(page).waitFor();
+  await settle(1_000);
+  // A sidebar put away is still there, off to the side of the window.
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  const box = await settings.boundingBox().catch(() => null);
+  if (box === null || box.x < 0) await LOOKS[look].openThreads(page);
+  await waitUntil(async () => (await settings.boundingBox())?.x >= 0, "the sidebar");
+}
+
 /** The Workflows page: turned on in Labs, a file written there, kept and deleted. */
 async function workflows(walk) {
   const { page, settle, shoot } = walk;
-  const lab = () => page.getByRole("switch", { name: "Workflows" });
-  const open = async () => {
-    await page.keyboard.press("ControlOrMeta+k");
-    await page.getByRole("option", { name: "Open workflows" }).click();
-  };
   const definitions = () => page.getByRole("button", { name: "Definitions", exact: true }).first().click();
   const empty = () => page.getByText("No workflows yet. Make the first file here");
   const listed = () => page.getByRole("button", { name: /^release\.ts/ });
 
-  await openSettings(walk, "Labs");
-  // The first visit warns that nothing here is stable.
-  await page.getByRole("button", { name: "I understand" }).click();
-  await lab().click();
-  await settle();
-  await closeSettings(walk);
-  await open();
+  await switchWorkflows(walk);
+  await openWorkflows(walk);
   await page.getByText("No workflow runs yet").waitFor();
   await shoot("workflows");
   await definitions();
@@ -2086,14 +2108,82 @@ async function workflows(walk) {
   await empty().waitFor();
   await shoot("workflow-deleted");
 
-  // The page of workflows puts the sidebar away, and a reload there keeps it so.
-  await page.goto(walk.origin);
-  await composer(page).waitFor();
-  await LOOKS[walk.look].openThreads(page);
-  await openSettings(walk, "Labs");
-  await lab().click();
-  await settle();
-  await closeSettings(walk);
+  await leaveWorkflows(walk);
+  await switchWorkflows(walk);
+}
+
+/** Runs on the page: one paused by a step and resumed there, one stopped there. */
+async function workflowRuns(walk) {
+  const { page, origin, sandbox, shoot } = walk;
+  const marker = join(sandbox.dir, "workflow-tried");
+  rmSync(marker, { force: true });
+  const file = join(sandbox.base, "workflows", "ship.ts");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    `import { existsSync, writeFileSync } from "node:fs";
+
+const { workflow, step, title, webhook } = T3;
+
+export default workflow(
+  "ship",
+  { version: 1, payload: T3.WebhookRequest, triggers: [webhook("go")] },
+  Effect.fn(function* (request) {
+    yield* title(\`Ship \${request.body}\`);
+    yield* step("check", { returns: Schema.String }, Effect.succeed("checked"));
+    if (request.body === "slowly") yield* step("wait", { returns: Schema.Void }, Effect.sleep("30 seconds"));
+    yield* step(
+      "publish",
+      { returns: Schema.String },
+      Effect.suspend(() => {
+        if (existsSync(${JSON.stringify(marker)})) return Effect.succeed("published");
+        writeFileSync(${JSON.stringify(marker)}, "");
+        return Effect.fail(new Error("the registry said no"));
+      }),
+    );
+  }),
+);
+`,
+  );
+  await switchWorkflows(walk);
+  // The address of the hook is kept with the runs; nothing on the page shows it.
+  let token;
+  await waitUntil(() => {
+    const database = new DatabaseSync(join(sandbox.base, "userdata", "statev2.sqlite"), { readOnly: true });
+    try {
+      token = database.prepare("select token from workflow_hooks where hook_id = 'wf-ship.go'").get()?.token;
+    } finally {
+      database.close();
+    }
+    return token !== undefined;
+  }, "the workflow's hook");
+  const deliver = async (body) => {
+    const answer = await fetch(`${origin}/api/hooks/wf-ship.go/${token}`, { method: "POST", body });
+    assert.equal(answer.status, 202, "the webhook delivery");
+  };
+  // The page reads the run beside the list; the list's title is the first on it.
+  const read = (title) => page.getByText(title, { exact: true }).first().click();
+
+  await deliver("today");
+  await openWorkflows(walk);
+  await read("Ship today");
+  await page.getByText("Paused at publish").waitFor();
+  await page.getByText("the registry said no").first().waitFor();
+  await shoot("run-paused");
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  await page.getByText("Done", { exact: true }).first().waitFor();
+  await shoot("run-done");
+
+  await deliver("slowly");
+  await read("Ship slowly");
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await page.getByText("Cancelled", { exact: true }).first().waitFor();
+  await shoot("run-cancelled");
+
+  await leaveWorkflows(walk);
+  await switchWorkflows(walk);
+  rmSync(file);
 }
 
 const IMPORTED = [
@@ -2237,6 +2327,7 @@ const STEPS = [
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
   { name: "a workflow file", run: workflows, needs: ["add a project"] },
+  { name: "a workflow run", run: workflowRuns, needs: ["add a project"] },
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.

@@ -20,6 +20,10 @@ use tokio::sync::watch;
 use crate::exec::{Folder, is_definition_name};
 use crate::host::Host;
 
+/// The name of the cleanup step, and how often it is tried.
+pub(crate) const END_STEP: &str = "onEnd";
+pub(crate) const END_TRIES: i64 = 5;
+
 const NAMING: &str = "Name the file with letters, digits, dashes, underscores and dots, ending in .ts: for example release.ts.";
 
 /// Longer than the host's own deadline for a file that never finishes loading.
@@ -31,8 +35,6 @@ const LOAD_LIMIT: Duration = Duration::from_secs(30);
 pub(crate) struct Definition {
     pub(crate) name: String,
     pub(crate) version: Number,
-    #[serde(default)]
-    pub(crate) concurrency: Option<u64>,
     #[serde(default)]
     pub(crate) resume_after_ms: Vec<f64>,
     #[serde(default)]
@@ -49,6 +51,9 @@ pub(crate) struct Definition {
 #[derive(Clone, Debug, Deserialize)]
 pub(crate) struct Trigger {
     pub(crate) kind: String,
+    /// A webhook trigger's name.
+    #[serde(default)]
+    pub(crate) name: Option<String>,
     /// In words, as the page lists it.
     pub(crate) text: String,
 }
@@ -85,7 +90,6 @@ pub(crate) struct Registered {
 
 impl Registered {
     /// The newest version of `name`.
-    #[allow(dead_code, reason = "the engine starts runs by it")]
     pub(crate) fn latest(&self, name: &str) -> Option<&Definition> {
         self.definitions
             .iter()
@@ -226,6 +230,12 @@ impl Definitions {
     /// Whether something is to be tried again without a change of the folder.
     pub(crate) async fn retries(&self) -> bool {
         !self.files.lock().await.held.is_empty() || *self.unread.borrow()
+    }
+
+    /// Loads every file anew, for a host that was started again.
+    pub(crate) async fn forget(&self) {
+        self.files.lock().await.seen.clear();
+        self.reload().await;
     }
 
     /// Takes in what is in the folder now; also the first load.
@@ -407,7 +417,7 @@ impl Definitions {
             .collect();
         let loads: Vec<Value> = definitions.iter().map(|d| d.load.into()).collect();
         let fields = Map::from_iter([("loads".to_owned(), Value::Array(loads))]);
-        if let Err(error) = self.host.request("keep", fields, LOAD_LIMIT).await {
+        if let Err(error) = self.host.request("keep", fields, Some(LOAD_LIMIT)).await {
             tracing::warn!(%error, "the workflow host kept old loads");
         }
         // Once there was an engine there is one, as upstream imports it once.
@@ -451,7 +461,7 @@ impl Definitions {
         ]);
         let answer = self
             .host
-            .request("load", fields, LOAD_LIMIT)
+            .request("load", fields, Some(LOAD_LIMIT))
             .await
             .map_err(|error| error.to_string())
             .and_then(|answer| {
@@ -501,16 +511,33 @@ impl Definitions {
         }
     }
 
-    /// What each run that has not ended is a run of.
+    /// What each run that has something left to do is a run of: one that has not
+    /// ended, or one cancelled whose cleanup is not done.
     async fn unfinished(&self) -> Vec<String> {
-        let read = self.store.read(|conn| -> Result<_, talia_store::Error> {
-            conn.all::<Unfinished>(
-                "SELECT workflow, version FROM workflow_runs WHERE ended_at IS NULL",
-                [],
-            )
-        });
+        let on_end: Vec<String> = self
+            .registered
+            .borrow()
+            .definitions
+            .iter()
+            .filter(|definition| definition.on_end)
+            .map(Definition::tag)
+            .collect();
+        let read = self
+            .store
+            .read(move |conn| -> Result<_, talia_store::Error> {
+                let unfinished = conn.all::<Unfinished>(
+                    "SELECT workflow, version FROM workflow_runs WHERE ended_at IS NULL",
+                    [],
+                )?;
+                let cancelled = crate::store::to_end(conn, END_STEP, END_TRIES, &on_end)?;
+                let mut tags: Vec<String> = unfinished.into_iter().map(|run| run.0).collect();
+                for (run_id, ..) in cancelled {
+                    tags.extend(crate::store::run(conn, &run_id)?.map(|run| run.engine_tag));
+                }
+                Ok(tags)
+            });
         match read.await {
-            Ok(runs) => runs.into_iter().map(|run| run.0).collect(),
+            Ok(tags) => tags,
             Err(error) => {
                 tracing::warn!(%error, "the unfinished workflow runs could not be read");
                 Vec::new()

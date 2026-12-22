@@ -16,5 +16,7 @@ pub(crate) enum Error {
     #[error("Workflow run {0} was not found.")]
     RunNotFound(String),
     #[error(transparent)]
+    Run(#[from] crate::engine::RunError),
+    #[error(transparent)]
     Store(#[from] talia_store::Error),
 }

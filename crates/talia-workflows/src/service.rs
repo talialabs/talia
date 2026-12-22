@@ -16,10 +16,12 @@ use tokio::sync::{broadcast, watch};
 use tokio::task::JoinHandle;
 
 use crate::definitions::{Definitions, Registered};
+use crate::engine::Engine;
 use crate::error::{Error, OFF};
 use crate::exec::{Exec, Folder};
+use crate::hooks::{self, Refused};
 use crate::host::Host;
-use crate::{store, view, watcher};
+use crate::{runs, store, view, watcher};
 
 #[derive(Clone)]
 pub(crate) struct Ports {
@@ -32,8 +34,10 @@ pub(crate) struct Ports {
 /// What runs while the switch is on.
 pub(crate) struct Live {
     pub(crate) definitions: Arc<Definitions>,
+    engine: Arc<Engine>,
     host: Arc<Host>,
     watching: JoinHandle<()>,
+    going: JoinHandle<()>,
 }
 
 #[derive(Clone)]
@@ -98,17 +102,30 @@ impl Service {
                     &self.ports.options.get().state_dir,
                 );
                 let host = Arc::new(Host::new(exec, env.clone()));
-                let definitions = Arc::new(Definitions::new(
-                    self.folder(),
+                let store = self.ports.store.get().as_ref().clone();
+                if let Err(error) = runs::prepare(&store).await {
+                    tracing::error!(%error, "workflows cannot keep their runs, so they stay off");
+                    self.switch.send_replace(Switch::Off);
+                    return;
+                }
+                let definitions =
+                    Arc::new(Definitions::new(self.folder(), host.clone(), store.clone()));
+                let engine = Engine::new(
+                    store,
+                    env.clone(),
                     host.clone(),
-                    self.ports.store.get().as_ref().clone(),
-                ));
+                    definitions.clone(),
+                    self.changes.clone(),
+                );
                 definitions.reload().await;
-                let watching = tokio::spawn(watcher::watch(definitions.clone(), env));
+                let watching = tokio::spawn(watcher::watch(definitions.clone(), env.clone()));
+                let going = tokio::spawn(keep_going(engine.clone(), env));
                 self.switch.send_replace(Switch::On(Arc::new(Live {
                     definitions,
+                    engine,
                     host,
                     watching,
+                    going,
                 })));
                 tracing::info!("workflows are on");
             }
@@ -139,7 +156,13 @@ impl Service {
         switch
     }
 
+    /// What runs now. A call made right after the switch was turned finds it
+    /// as the settings say, not as it was.
     async fn live(&self) -> Option<Arc<Live>> {
+        let held = matches!(*self.switch.borrow(), Switch::On(_));
+        if held != self.enabled() {
+            self.turn().await;
+        }
         match self.switched().await.borrow().clone() {
             Switch::On(live) => Some(live),
             Switch::Starting | Switch::Off => None,
@@ -169,7 +192,8 @@ impl Service {
                 let Some(row) = store::run(conn, &id)? else {
                     return Err(Error::RunNotFound(id));
                 };
-                let questions = view::questions(conn, &store::questions_of(conn, std::slice::from_ref(&id))?)?;
+                let questions =
+                    view::questions(conn, &store::questions_of(conn, std::slice::from_ref(&id))?)?;
                 let mut children = store::children(conn, &id)?;
                 view::cut_results(&mut children);
                 let children: Vec<_> = children
@@ -251,6 +275,29 @@ impl Service {
         Ok((live, registered))
     }
 
+    pub(crate) async fn resume(&self, run_id: &str) -> Result<(), Error> {
+        let (live, _) = self.runnable().await?;
+        Ok(live.engine.resume(run_id).await?)
+    }
+
+    pub(crate) async fn cancel(&self, run_id: &str, reason: Option<String>) -> Result<(), Error> {
+        let (live, _) = self.runnable().await?;
+        Ok(live.engine.cancel(run_id, reason).await?)
+    }
+
+    /// A webhook delivery; nothing while workflows are off.
+    pub(crate) async fn deliver(
+        &self,
+        hook_id: &str,
+        token: &str,
+        request: Value,
+    ) -> Result<Option<String>, Refused> {
+        match self.live().await {
+            Some(live) => hooks::deliver(&live.engine, hook_id, token, request).await,
+            None => Ok(None),
+        }
+    }
+
     pub(crate) async fn read_definitions(&self) -> WorkflowDefinitionFiles {
         match self.live().await {
             Some(live) => live.definitions.read().await,
@@ -287,8 +334,37 @@ impl Service {
     }
 }
 
+/// How often runs that nothing drives and pauses that are over are looked for.
+const SWEEP_EVERY: Duration = Duration::from_secs(15);
+
+/// Goes on with the runs: now, whenever the definitions change, and every so
+/// often.
+async fn keep_going(engine: Arc<Engine>, env: Arc<Env>) {
+    let mut registered = engine.definitions.registered();
+    loop {
+        if let Err(error) = engine.reloaded().await {
+            tracing::warn!(%error, "the workflow runs could not be looked over");
+        }
+        loop {
+            tokio::select! {
+                changed = registered.changed() => match changed {
+                    Ok(()) => break,
+                    Err(_) => return,
+                },
+                () = env.clock.sleep(SWEEP_EVERY) => {
+                    if let Err(error) = engine.sweep().await {
+                        tracing::warn!(%error, "the workflow runs could not be looked over");
+                    }
+                }
+            }
+        }
+    }
+}
+
 async fn stop_live(live: &Live) {
     live.watching.abort();
+    live.going.abort();
+    live.engine.stop().await;
     live.host.stop().await;
 }
 

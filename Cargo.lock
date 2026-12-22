@@ -3983,12 +3983,15 @@ name = "talia-workflows"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "axum",
  "futures-util",
  "indexmap",
  "notify",
  "rustix",
  "serde",
  "serde_json",
+ "sha2",
+ "subtle",
  "talia-app",
  "talia-contracts-rpc",
  "talia-fold",

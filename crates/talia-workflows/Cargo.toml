@@ -12,12 +12,15 @@ workspace = true
 
 [dependencies]
 async-trait.workspace = true
+axum.workspace = true
 futures-util.workspace = true
 indexmap.workspace = true
 notify.workspace = true
 rustix.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
 talia-app = { path = "../talia-app" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-fold = { path = "../talia-fold" }

@@ -91,20 +91,22 @@ fn shorten(result: &Value) -> Value {
     }
 }
 
+/// What a list keeps of a large result (`resultPreviewJson`).
+pub(crate) fn preview(json: &str) -> Option<String> {
+    if json.len() <= LISTED_RESULT_BYTES {
+        return None;
+    }
+    let value = talia_json::parse(json).ok()?;
+    Some(talia_json::stringify(&shorten(&value)))
+}
+
 /// The result of each row cut as a list sends it, and the cuts to keep.
 pub(crate) fn cut_results(rows: &mut [RunRow]) -> Vec<(String, String)> {
     let mut cuts = Vec::new();
     for row in rows {
-        let Some(json) = &row.result_json else {
+        let Some(cut) = row.result_json.as_deref().and_then(preview) else {
             continue;
         };
-        if json.len() <= LISTED_RESULT_BYTES {
-            continue;
-        }
-        let Ok(value) = talia_json::parse(json) else {
-            continue;
-        };
-        let cut = talia_json::stringify(&shorten(&value));
         cuts.push((row.run_id.clone(), cut.clone()));
         row.result_json = Some(cut);
     }
