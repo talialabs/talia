@@ -6,8 +6,8 @@ use std::cmp::Ordering;
 use std::collections::HashSet;
 
 use talia_contracts::{
-    OrchestrationV2PendingBackgroundTask as PendingTask,
     OrchestrationV2Actor as Actor, OrchestrationV2DelegatedCompletionTaskDeliveryState as Delivery,
+    OrchestrationV2PendingBackgroundTask as PendingTask,
     OrchestrationV2RestartCancelledBackgroundWorkKind as WorkKind,
     OrchestrationV2SubagentStatus as TaskStatus,
 };
@@ -111,8 +111,8 @@ pub(crate) fn progress(child: &ThreadRecords, unsettled: bool) -> Progress<'_> {
         .filter_map(|message| message.run_id.as_ref())
         .collect();
     let awaits_user_run = { work.iter() }.any(|run| is_held(run) && user_runs.contains(&run.id));
-    let children = child.subagents.iter().any(task_holds_completion)
-        || { child.provider_threads.iter() }
+    let children =
+        child.subagents.iter().any(task_holds_completion) || { child.provider_threads.iter() }
             .any(|thread| background_work_holds_completion(pending_tasks(thread)));
     let result_run = { work.iter().copied() }
         .filter(|run| is_terminal(run) && (run.started_at.is_some() || run.ordinal == 1))

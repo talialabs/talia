@@ -6,7 +6,8 @@
 //! A script is `{"steps": [...]}`, each step one of:
 //!
 //! - `{"expect": {"pattern": {...}, "save": "name"}}`: waits for a line from the
-//!   client containing the pattern, and remembers its `request_id` as `name`.
+//!   client containing the pattern, and remembers its `request_id`, or the
+//!   `uuid` of a prompt, as `name`.
 //!   Lines that do not match stay for a later `expect`.
 //! - `{"reply": {"to": "name", "response": {...}}}` and
 //!   `{"reply_error": {"to": "name", "error": "..."}}`: answer a saved request.
@@ -296,7 +297,8 @@ where
                     return Outcome::Exit(EXPECTATION_FAILED);
                 };
                 if let Some(name) = save
-                    && let Some(id) = found.get("request_id").and_then(Value::as_str)
+                    && let Some(id) = found.get("request_id").or(found.get("uuid"))
+                    && let Some(id) = id.as_str()
                 {
                     player.saved.insert(name.clone(), id.to_owned());
                 }

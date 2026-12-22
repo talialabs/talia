@@ -6,11 +6,12 @@
 //!
 //! - A prompt with `tool` runs one command and then answers.
 //! - A prompt with `wait` starts a command that ends only when interrupted; the
-//!   process then ends the turn and exits, as the real one does.
+//!   process then ends the turn and exits, as the real one does. A message that
+//!   comes meanwhile ends the command too, and is answered in the same turn.
 //! - A prompt `write FILE` adds a line to that file and then answers.
 //! - Any other prompt `X` is answered with `You said: X`.
 
-use std::io::{BufRead, Write};
+use std::io::{BufRead, Read, Write};
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
@@ -21,8 +22,8 @@ struct Cli {
     transcript: PathBuf,
     parent: Value,
     lines: u64,
-    /// The turn waits for an interrupt.
-    waiting: bool,
+    /// The command that the turn waits for, until an interrupt or a message.
+    waiting: Option<String>,
 }
 
 fn say(line: &Value) {
@@ -108,7 +109,29 @@ impl Cli {
         );
     }
 
+    fn printed(&mut self, command: &str, text: &str) {
+        self.send(
+            json!({"type": "user", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": command, "content": text, "is_error": false},
+        ]}, "tool_use_result": {"stdout": text, "stderr": "", "interrupted": false,
+            "isImage": false}}),
+        );
+    }
+
+    /// A message into the turn that waits for `command`.
+    fn steer(&mut self, command: &str, message: &Value) {
+        let read = |state| json!({"type": "command_lifecycle", "command_uuid": message["uuid"], "state": state});
+        self.send(read("queued"));
+        self.printed(command, "");
+        self.send(read("started"));
+        self.record(message);
+        self.answer(&format!("You said: {}", text_of(message)));
+    }
+
     fn prompt(&mut self, message: Value) {
+        if let Some(command) = self.waiting.take() {
+            return self.steer(&command, &message);
+        }
         let prompt = text_of(&message);
         let mut stored = message;
         if !stored["uuid"].is_string() {
@@ -121,16 +144,10 @@ impl Cli {
             "permissionMode": "bypassPermissions", "slash_commands": [],
             "claude_code_version": "2.1.353"}));
         if prompt.contains("wait") {
-            self.command("sleep 600");
-            self.waiting = true;
+            self.waiting = Some(self.command("sleep 600"));
         } else if prompt.contains("tool") {
             let id = self.command("echo hi");
-            self.send(
-                json!({"type": "user", "message": {"role": "user", "content": [
-                {"type": "tool_result", "tool_use_id": id, "content": "hi", "is_error": false},
-            ]}, "tool_use_result": {"stdout": "hi", "stderr": "", "interrupted": false,
-                "isImage": false}}),
-            );
+            self.printed(&id, "hi");
             self.answer("It said hi.");
         } else {
             if let Some(name) = prompt.strip_prefix("write ") {
@@ -156,7 +173,7 @@ impl Cli {
         };
         say(&json!({"type": "control_response", "response": {
             "subtype": "success", "request_id": message["request_id"], "response": response}}));
-        if request["subtype"] != "interrupt" || !std::mem::take(&mut self.waiting) {
+        if request["subtype"] != "interrupt" || self.waiting.take().is_none() {
             return false;
         }
         self.send(
@@ -179,6 +196,14 @@ fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.iter().any(|arg| arg == "--version" || arg == "-v") {
         println!("2.1.353 (Claude Code)");
+        return;
+    }
+    // A run of its own with a set form of answer, which is how a title is asked
+    // for. What it was asked is not looked at.
+    if args.iter().any(|arg| arg == "-p") && args.iter().any(|arg| arg == "--json-schema") {
+        let _ = std::io::stdin().lock().read_to_end(&mut Vec::new());
+        let title = json!({"title": "A title by the fake", "needsRefinement": false});
+        say(&json!({"type": "result", "structured_output": title}));
         return;
     }
     let session = args.iter().enumerate().find_map(|(at, arg)| {
@@ -207,7 +232,7 @@ fn main() {
         session,
         parent: Value::Null,
         lines: 0,
-        waiting: false,
+        waiting: None,
     };
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };

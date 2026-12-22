@@ -18,6 +18,7 @@ mod host;
 pub mod instructions;
 pub mod launch;
 mod lookup;
+pub mod mcp;
 pub mod policy;
 pub mod prompt;
 pub mod query_options;

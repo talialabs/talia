@@ -1,6 +1,8 @@
 //! What the web app calls when the user sends the first message of a new
 //! thread: upstream's `ThreadLaunchService`. The git work of a new worktree is
 //! behind the kernel's `WorktreeLaunches`.
+//! It also writes the thread's title ([`title`]), which upstream does beside
+//! it.
 
 mod attachments;
 mod error;
@@ -11,6 +13,7 @@ mod prepared_run;
 mod projection;
 mod rpc;
 mod strategy;
+pub mod title;
 
 use talia_app::{Feature, Registry};
 use talia_kernel::{CommandGate, OrchestrationRegistry};
@@ -49,6 +52,7 @@ impl Feature for LaunchFeature {
         app.unary("orchestration.launchThread", move |request| {
             rpc::launch_thread(rpc_launcher.clone(), gate.clone(), request)
         });
+        title::register(app);
         app.on_stop(move || {
             let launcher = launcher.clone();
             async move {

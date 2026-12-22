@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::Want;
 use talia_cmd_control::{Control, Services as ControlServices};
-use talia_cmd_message::{MessageDispatch, Services};
+use talia_cmd_message::{MessageDispatch, QueuedMessages, Services};
 use talia_contracts::stored;
 use talia_fold::MemoryOverlay;
 use talia_kernel::testing::id;
@@ -83,6 +83,7 @@ struct Agent {
     driver: ProviderDriverKind,
     capabilities: ProviderCapabilities,
     transition: SelectionTransition,
+    needs_own_turn: bool,
 }
 
 fn transition(agent: &Value) -> SelectionTransition {
@@ -115,6 +116,9 @@ impl ProviderAdapter for Agent {
         _session: &ProviderCapabilities,
     ) -> Result<SelectionTransition, AdapterError> {
         Ok(self.transition.clone())
+    }
+    async fn needs_own_turn(&self, _text: &str, _thread: &ProviderThreadId) -> bool {
+        self.needs_own_turn
     }
     async fn open_session(&self, _input: OpenSession) -> Result<OpenAdapterSession, AdapterError> {
         panic!("a decision opens no session")
@@ -171,6 +175,7 @@ pub fn services(answer: &Value) -> Services {
             driver: id(agent["driver"].as_str().unwrap()),
             capabilities: parse(&agent["capabilities"]),
             transition: transition(agent),
+            needs_own_turn: agent["needsOwnTurn"] == true,
         })
     });
     Services {
@@ -232,12 +237,14 @@ pub async fn decide(answer: &Value, services: Services) -> Decided {
         delegation: Want::absent(),
         settings: Want::absent(),
     }));
+    let queued = Arc::new(QueuedMessages::new(services.clone()));
     let message = Arc::new(MessageDispatch::new(services));
     commands.insert("run.interrupt", control.clone());
     commands.insert("runtime-request.respond", control.clone());
     commands.insert("message.dispatch", message.clone());
     let handler: Arc<dyn CommandHandler> = match answer["command"]["type"].as_str() {
         Some("runtime-request.respond") => control,
+        Some(kind) if QueuedMessages::COMMANDS.contains(&kind) => queued,
         _ => message,
     };
     let locks = KeyedLocks::default();
@@ -249,6 +256,7 @@ pub async fn decide(answer: &Value, services: Services) -> Decided {
             parse(&limit["interactionMode"]),
         ));
     }
+    cx.dispose_whole_cohort = answer["settles"] == true;
     if creates {
         // `thread.create` is another crate's; take what upstream planned for it.
         let created = answer["plan"]["events"][0].clone();

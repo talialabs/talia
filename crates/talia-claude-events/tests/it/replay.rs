@@ -185,7 +185,6 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
         events: Vec::new(),
     };
     let mut current = None;
-    let mut thread = None;
     let mut played = Vec::new();
     for step in lines {
         let now: Timestamp = read(&step["now"]);
@@ -210,7 +209,6 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
             let step = side.claude.start_turn(turn, now).unwrap();
             side.take(step, now);
             side.offered(&native, &prompt, now);
-            thread = Some(native);
         } else if let Some(message) = step.get("message") {
             let process = match step.get("process").and_then(Value::as_u64) {
                 Some(index) => side.processes[usize::try_from(index).unwrap()],
@@ -237,11 +235,14 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
                 message_id: read(&steer["messageId"]),
                 text: text(&steer["text"]),
                 requeued_if_unread: steer["requeuedIfUnread"].as_bool().unwrap(),
+                attachments: (steer["text"].to_string().len() as u64, 0),
+                app_context: None,
             };
-            let prompt = steer.text.clone();
+            let uuid = steer.prompt_uuid.clone();
             let step = side.claude.steer(steer, now).unwrap();
             side.take(step, now);
-            side.offered(thread.as_ref().unwrap(), &prompt, now);
+            let step = side.claude.steer_sent(&uuid, now);
+            side.take(step, now);
         } else if let Some(asked) = step.get("permission") {
             let id = text(&asked["toolUseID"]);
             let input = &asked["toolInput"];

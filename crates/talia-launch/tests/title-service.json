@@ -1,0 +1,5812 @@
+[
+ {
+  "name": "initial",
+  "threadId": "thread:initial",
+  "requestId": "thread:initial:request",
+  "kind": {
+   "type": "initial",
+   "messageId": "thread:initial:first:message"
+  },
+  "records": {
+   "thread:initial": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:initial",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:qj2lmMUsqYQERowGWgBpp2",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:initial"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1969-12-31T23:59:59.999Z",
+     "titleRegeneration": {
+      "requestId": "thread:initial:request",
+      "startedAt": "1970-01-01T00:00:00.000Z"
+     },
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:initial:first:message",
+      "threadId": "thread:initial",
+      "runId": "run:thread:thread%3Ainitial:ordinal:1",
+      "nodeId": "node:run:a7GzDORoXAogd9xs_4YqlC",
+      "role": "user",
+      "text": "Fix the flaky login test",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread:thread%3Ainitial:ordinal:1",
+      "threadId": "thread:initial",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "provider-thread:qj2lmMUsqYQERowGWgBpp2",
+      "userMessageId": "thread:initial:first:message",
+      "rootNodeId": "node:run:a7GzDORoXAogd9xs_4YqlC",
+      "activeAttemptId": "run-attempt:a7GzDORoXAogd9xs_4YqlC:1",
+      "status": "preparing",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {},
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [
+   {
+    "cwd": "/repo",
+    "message": "Fix the flaky login test",
+    "projectTitle": "Project",
+    "attachments": [],
+    "instructions": "",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-5-5",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   }
+  ],
+  "command": {
+   "type": "thread.title.regeneration.complete",
+   "commandId": "thread:initial:request:title-complete",
+   "threadId": "thread:initial",
+   "requestId": "thread:initial:request",
+   "title": "Login test"
+  }
+ },
+ {
+  "name": "initial-placeholder",
+  "threadId": "thread:initial-placeholder",
+  "requestId": "thread:initial-placeholder:request",
+  "kind": {
+   "type": "initial",
+   "messageId": "thread:initial-placeholder:first:message"
+  },
+  "records": {
+   "thread:initial-placeholder": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:initial-placeholder",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:bfMBKuRvG3AwaGj_GaUEoE",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:initial-placeholder"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1969-12-31T23:59:59.999Z",
+     "titleRegeneration": {
+      "requestId": "thread:initial-placeholder:request",
+      "startedAt": "1970-01-01T00:00:00.000Z"
+     },
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:initial-placeholder:first:message",
+      "threadId": "thread:initial-placeholder",
+      "runId": "run:thread:thread%3Ainitial-placeholder:ordinal:1",
+      "nodeId": "node:run:gRM--yWxD-HWE0rbloNU7j",
+      "role": "user",
+      "text": "hm",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread:thread%3Ainitial-placeholder:ordinal:1",
+      "threadId": "thread:initial-placeholder",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "provider-thread:bfMBKuRvG3AwaGj_GaUEoE",
+      "userMessageId": "thread:initial-placeholder:first:message",
+      "rootNodeId": "node:run:gRM--yWxD-HWE0rbloNU7j",
+      "activeAttemptId": "run-attempt:gRM--yWxD-HWE0rbloNU7j:1",
+      "status": "preparing",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {},
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [
+   {
+    "cwd": "/repo",
+    "message": "hm",
+    "projectTitle": "Project",
+    "attachments": [],
+    "instructions": "",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-5-5",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   }
+  ],
+  "command": {
+   "type": "thread.title.regeneration.complete",
+   "commandId": "thread:initial-placeholder:request:title-complete",
+   "threadId": "thread:initial-placeholder",
+   "requestId": "thread:initial-placeholder:request"
+  }
+ },
+ {
+  "name": "initial-same-as-seed",
+  "threadId": "thread:initial-same-as-seed",
+  "requestId": "thread:initial-same-as-seed:request",
+  "kind": {
+   "type": "initial",
+   "messageId": "thread:initial-same-as-seed:first:message"
+  },
+  "records": {
+   "thread:initial-same-as-seed": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:initial-same-as-seed",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:uxoNoOVl_8LxHgpJuNbhL-",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:initial-same-as-seed"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1969-12-31T23:59:59.999Z",
+     "titleRegeneration": {
+      "requestId": "thread:initial-same-as-seed:request",
+      "startedAt": "1970-01-01T00:00:00.000Z"
+     },
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:initial-same-as-seed:first:message",
+      "threadId": "thread:initial-same-as-seed",
+      "runId": "run:thread:thread%3Ainitial-same-as-seed:ordinal:1",
+      "nodeId": "node:run:HPF8_YrExzG1ZzsNmUQke2",
+      "role": "user",
+      "text": "hm",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread:thread%3Ainitial-same-as-seed:ordinal:1",
+      "threadId": "thread:initial-same-as-seed",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "provider-thread:uxoNoOVl_8LxHgpJuNbhL-",
+      "userMessageId": "thread:initial-same-as-seed:first:message",
+      "rootNodeId": "node:run:HPF8_YrExzG1ZzsNmUQke2",
+      "activeAttemptId": "run-attempt:HPF8_YrExzG1ZzsNmUQke2:1",
+      "status": "preparing",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {},
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [
+   {
+    "cwd": "/repo",
+    "message": "hm",
+    "projectTitle": "Project",
+    "attachments": [],
+    "instructions": "",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-5-5",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   }
+  ],
+  "command": {
+   "type": "thread.title.regeneration.complete",
+   "commandId": "thread:initial-same-as-seed:request:title-complete",
+   "threadId": "thread:initial-same-as-seed",
+   "requestId": "thread:initial-same-as-seed:request",
+   "title": "Seed title"
+  }
+ },
+ {
+  "name": "initial-attachment-only",
+  "threadId": "thread:initial-attachment-only",
+  "requestId": "thread:initial-attachment-only:request",
+  "kind": {
+   "type": "initial",
+   "messageId": "thread:initial-attachment-only:first:message"
+  },
+  "records": {
+   "thread:initial-attachment-only": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:initial-attachment-only",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:x8rtMFqbqQiXxMsYgld4jn",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:initial-attachment-only"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1969-12-31T23:59:59.999Z",
+     "titleRegeneration": {
+      "requestId": "thread:initial-attachment-only:request",
+      "startedAt": "1970-01-01T00:00:00.000Z"
+     },
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:initial-attachment-only:first:message",
+      "threadId": "thread:initial-attachment-only",
+      "runId": "run:thread:thread%3Ainitial-attachment-only:ordinal:1",
+      "nodeId": "node:run:wrvwWEeQUuAonQWzKyJrLu",
+      "role": "user",
+      "text": "[User attached one or more files without additional text. Respond using the conversation context and the attached files.]",
+      "attachments": [
+       {
+        "type": "image",
+        "id": "thread-a-00000000-0000-4000-8000-000000000001",
+        "name": "shot.png",
+        "mimeType": "image/png",
+        "sizeBytes": 12
+       }
+      ],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread:thread%3Ainitial-attachment-only:ordinal:1",
+      "threadId": "thread:initial-attachment-only",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "provider-thread:x8rtMFqbqQiXxMsYgld4jn",
+      "userMessageId": "thread:initial-attachment-only:first:message",
+      "rootNodeId": "node:run:wrvwWEeQUuAonQWzKyJrLu",
+      "activeAttemptId": "run-attempt:wrvwWEeQUuAonQWzKyJrLu:1",
+      "status": "preparing",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {},
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [
+   {
+    "cwd": "/repo",
+    "message": "",
+    "projectTitle": "Project",
+    "attachments": [
+     {
+      "type": "image",
+      "id": "thread-a-00000000-0000-4000-8000-000000000001",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 12
+     }
+    ],
+    "instructions": "",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-5-5",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   }
+  ],
+  "command": {
+   "type": "thread.title.regeneration.complete",
+   "commandId": "thread:initial-attachment-only:request:title-complete",
+   "threadId": "thread:initial-attachment-only",
+   "requestId": "thread:initial-attachment-only:request",
+   "title": "A screenshot"
+  }
+ },
+ {
+  "name": "initial-fails",
+  "threadId": "thread:initial-fails",
+  "requestId": "thread:initial-fails:request",
+  "kind": {
+   "type": "initial",
+   "messageId": "thread:initial-fails:first:message"
+  },
+  "records": {
+   "thread:initial-fails": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:initial-fails",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:fbzcbTClmdIxfcvHilx5IX",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:initial-fails"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1969-12-31T23:59:59.999Z",
+     "titleRegeneration": {
+      "requestId": "thread:initial-fails:request",
+      "startedAt": "1970-01-01T00:00:00.000Z"
+     },
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:initial-fails:first:message",
+      "threadId": "thread:initial-fails",
+      "runId": "run:thread:thread%3Ainitial-fails:ordinal:1",
+      "nodeId": "node:run:gZ4m__uOVtZYkQXSy2bNab",
+      "role": "user",
+      "text": "Fix it",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread:thread%3Ainitial-fails:ordinal:1",
+      "threadId": "thread:initial-fails",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "provider-thread:fbzcbTClmdIxfcvHilx5IX",
+      "userMessageId": "thread:initial-fails:first:message",
+      "rootNodeId": "node:run:gZ4m__uOVtZYkQXSy2bNab",
+      "activeAttemptId": "run-attempt:gZ4m__uOVtZYkQXSy2bNab:1",
+      "status": "preparing",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {},
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [
+   {
+    "cwd": "/repo",
+    "message": "Fix it",
+    "projectTitle": "Project",
+    "attachments": [],
+    "instructions": "",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-5-5",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   },
+   {
+    "cwd": "/repo",
+    "message": "Fix it",
+    "projectTitle": "Project",
+    "attachments": [],
+    "instructions": "",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-5-5",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   },
+   {
+    "cwd": "/repo",
+    "message": "Fix it",
+    "projectTitle": "Project",
+    "attachments": [],
+    "instructions": "",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-5-5",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   }
+  ],
+  "command": {
+   "type": "thread.title.regeneration.complete",
+   "commandId": "thread:initial-fails:request:title-complete",
+   "threadId": "thread:initial-fails",
+   "requestId": "thread:initial-fails:request"
+  }
+ },
+ {
+  "name": "initial-refused",
+  "threadId": "thread:initial-refused",
+  "requestId": "thread:initial-refused:request",
+  "kind": {
+   "type": "initial",
+   "messageId": "thread:initial-refused:first:message"
+  },
+  "records": {
+   "thread:initial-refused": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:initial-refused",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:H6P9QzoZTe9veQH5ka5R3Y",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:initial-refused"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1969-12-31T23:59:59.999Z",
+     "titleRegeneration": {
+      "requestId": "thread:initial-refused:request",
+      "startedAt": "1970-01-01T00:00:00.000Z"
+     },
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:initial-refused:first:message",
+      "threadId": "thread:initial-refused",
+      "runId": "run:thread:thread%3Ainitial-refused:ordinal:1",
+      "nodeId": "node:run:kNsw_iul1ZpMYgWQVF1AEy",
+      "role": "user",
+      "text": "Fix it",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread:thread%3Ainitial-refused:ordinal:1",
+      "threadId": "thread:initial-refused",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "provider-thread:H6P9QzoZTe9veQH5ka5R3Y",
+      "userMessageId": "thread:initial-refused:first:message",
+      "rootNodeId": "node:run:kNsw_iul1ZpMYgWQVF1AEy",
+      "activeAttemptId": "run-attempt:kNsw_iul1ZpMYgWQVF1AEy:1",
+      "status": "preparing",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {},
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [
+   {
+    "cwd": "/repo",
+    "message": "Fix it",
+    "projectTitle": "Project",
+    "attachments": [],
+    "instructions": "",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-5-5",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   }
+  ],
+  "command": {
+   "type": "thread.title.regeneration.complete",
+   "commandId": "thread:initial-refused:request:title-complete",
+   "threadId": "thread:initial-refused",
+   "requestId": "thread:initial-refused:request"
+  }
+ },
+ {
+  "name": "initial-quota",
+  "threadId": "thread:initial-quota",
+  "requestId": "thread:initial-quota:request",
+  "kind": {
+   "type": "initial",
+   "messageId": "thread:initial-quota:first:message"
+  },
+  "records": {
+   "thread:initial-quota": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:initial-quota",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:Z58r9vwAScpMmK38ifjhd1",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:initial-quota"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1969-12-31T23:59:59.999Z",
+     "titleRegeneration": {
+      "requestId": "thread:initial-quota:request",
+      "startedAt": "1970-01-01T00:00:00.000Z"
+     },
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:initial-quota:first:message",
+      "threadId": "thread:initial-quota",
+      "runId": "run:thread:thread%3Ainitial-quota:ordinal:1",
+      "nodeId": "node:run:96VW52jDb-v7fiAMAILT1a",
+      "role": "user",
+      "text": "Fix it",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread:thread%3Ainitial-quota:ordinal:1",
+      "threadId": "thread:initial-quota",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "provider-thread:Z58r9vwAScpMmK38ifjhd1",
+      "userMessageId": "thread:initial-quota:first:message",
+      "rootNodeId": "node:run:96VW52jDb-v7fiAMAILT1a",
+      "activeAttemptId": "run-attempt:96VW52jDb-v7fiAMAILT1a:1",
+      "status": "preparing",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {},
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [
+   {
+    "cwd": "/repo",
+    "message": "Fix it",
+    "projectTitle": "Project",
+    "attachments": [],
+    "instructions": "",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-5-5",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   }
+  ],
+  "command": {
+   "type": "thread.title.regeneration.complete",
+   "commandId": "thread:initial-quota:request:title-complete",
+   "threadId": "thread:initial-quota",
+   "requestId": "thread:initial-quota:request"
+  }
+ },
+ {
+  "name": "initial-hangs",
+  "threadId": "thread:initial-hangs",
+  "requestId": "thread:initial-hangs:request",
+  "kind": {
+   "type": "initial",
+   "messageId": "thread:initial-hangs:first:message"
+  },
+  "records": {
+   "thread:initial-hangs": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:initial-hangs",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:HLzA0Yyt177rYwfDuuRrQo",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:initial-hangs"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1969-12-31T23:59:59.999Z",
+     "titleRegeneration": {
+      "requestId": "thread:initial-hangs:request",
+      "startedAt": "1970-01-01T00:00:00.000Z"
+     },
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:initial-hangs:first:message",
+      "threadId": "thread:initial-hangs",
+      "runId": "run:thread:thread%3Ainitial-hangs:ordinal:1",
+      "nodeId": "node:run:nRC3KendShWoccYHkEpMOC",
+      "role": "user",
+      "text": "Fix it",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread:thread%3Ainitial-hangs:ordinal:1",
+      "threadId": "thread:initial-hangs",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "provider-thread:HLzA0Yyt177rYwfDuuRrQo",
+      "userMessageId": "thread:initial-hangs:first:message",
+      "rootNodeId": "node:run:nRC3KendShWoccYHkEpMOC",
+      "activeAttemptId": "run-attempt:nRC3KendShWoccYHkEpMOC:1",
+      "status": "preparing",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {},
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [
+   {
+    "cwd": "/repo",
+    "message": "Fix it",
+    "projectTitle": "Project",
+    "attachments": [],
+    "instructions": "",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-5-5",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   }
+  ],
+  "command": {
+   "type": "thread.title.regeneration.complete",
+   "commandId": "thread:initial-hangs:request:title-complete",
+   "threadId": "thread:initial-hangs",
+   "requestId": "thread:initial-hangs:request"
+  }
+ },
+ {
+  "name": "regenerate",
+  "threadId": "thread:regenerate",
+  "requestId": "thread:regenerate:request",
+  "kind": {
+   "type": "regenerate"
+  },
+  "records": {
+   "thread:regenerate": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:regenerate",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:dXkn4lj6JOdoXskXAPZCMI",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:regenerate"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1969-12-31T23:59:59.999Z",
+     "titleRegeneration": {
+      "requestId": "thread:regenerate:request",
+      "startedAt": "1970-01-01T00:00:00.000Z"
+     },
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:regenerate:first:message",
+      "threadId": "thread:regenerate",
+      "runId": "run:thread:thread%3Aregenerate:ordinal:1",
+      "nodeId": "node:run:p5IhP_5VoPBIusoHXWQDCU",
+      "role": "user",
+      "text": "Investigate the flaky login test",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread:thread%3Aregenerate:ordinal:1",
+      "threadId": "thread:regenerate",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "provider-thread:dXkn4lj6JOdoXskXAPZCMI",
+      "userMessageId": "thread:regenerate:first:message",
+      "rootNodeId": "node:run:p5IhP_5VoPBIusoHXWQDCU",
+      "activeAttemptId": "run-attempt:p5IhP_5VoPBIusoHXWQDCU:1",
+      "status": "preparing",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {},
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [
+   {
+    "cwd": "/repo",
+    "message": "USER:\nInvestigate the flaky login test",
+    "projectTitle": "Project",
+    "attachments": [],
+    "previousTitle": "Seed title",
+    "instructions": "",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-5-5",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   }
+  ],
+  "command": {
+   "type": "thread.title.regeneration.complete",
+   "commandId": "thread:regenerate:request:title-complete",
+   "threadId": "thread:regenerate",
+   "requestId": "thread:regenerate:request",
+   "title": "Fresh title",
+   "outcome": {
+    "status": "renamed"
+   }
+  }
+ },
+ {
+  "name": "regenerate-unchanged",
+  "threadId": "thread:regenerate-unchanged",
+  "requestId": "thread:regenerate-unchanged:request",
+  "kind": {
+   "type": "regenerate"
+  },
+  "records": {
+   "thread:regenerate-unchanged": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:regenerate-unchanged",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:C9LaYhxDzBJ-uhMrS4IKX9",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:regenerate-unchanged"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1969-12-31T23:59:59.999Z",
+     "titleRegeneration": {
+      "requestId": "thread:regenerate-unchanged:request",
+      "startedAt": "1970-01-01T00:00:00.000Z"
+     },
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:regenerate-unchanged:first:message",
+      "threadId": "thread:regenerate-unchanged",
+      "runId": "run:thread:thread%3Aregenerate-unchanged:ordinal:1",
+      "nodeId": "node:run:mCFp8AGxPreWPKxslms0CH",
+      "role": "user",
+      "text": "Seed",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread:thread%3Aregenerate-unchanged:ordinal:1",
+      "threadId": "thread:regenerate-unchanged",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "provider-thread:C9LaYhxDzBJ-uhMrS4IKX9",
+      "userMessageId": "thread:regenerate-unchanged:first:message",
+      "rootNodeId": "node:run:mCFp8AGxPreWPKxslms0CH",
+      "activeAttemptId": "run-attempt:mCFp8AGxPreWPKxslms0CH:1",
+      "status": "preparing",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {},
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [
+   {
+    "cwd": "/repo",
+    "message": "USER:\nSeed",
+    "projectTitle": "Project",
+    "attachments": [],
+    "previousTitle": "Seed title",
+    "instructions": "",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-5-5",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   }
+  ],
+  "command": {
+   "type": "thread.title.regeneration.complete",
+   "commandId": "thread:regenerate-unchanged:request:title-complete",
+   "threadId": "thread:regenerate-unchanged",
+   "requestId": "thread:regenerate-unchanged:request",
+   "outcome": {
+    "status": "unchanged"
+   }
+  }
+ },
+ {
+  "name": "regenerate-fails",
+  "threadId": "thread:regenerate-fails",
+  "requestId": "thread:regenerate-fails:request",
+  "kind": {
+   "type": "regenerate"
+  },
+  "records": {
+   "thread:regenerate-fails": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:regenerate-fails",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:38c9vpyKEGbXLxaE1HGci6",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:regenerate-fails"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1969-12-31T23:59:59.999Z",
+     "titleRegeneration": {
+      "requestId": "thread:regenerate-fails:request",
+      "startedAt": "1970-01-01T00:00:00.000Z"
+     },
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:regenerate-fails:first:message",
+      "threadId": "thread:regenerate-fails",
+      "runId": "run:thread:thread%3Aregenerate-fails:ordinal:1",
+      "nodeId": "node:run:YYbRNv00YH4lxfn6lUVxtv",
+      "role": "user",
+      "text": "Some conversation",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread:thread%3Aregenerate-fails:ordinal:1",
+      "threadId": "thread:regenerate-fails",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "provider-thread:38c9vpyKEGbXLxaE1HGci6",
+      "userMessageId": "thread:regenerate-fails:first:message",
+      "rootNodeId": "node:run:YYbRNv00YH4lxfn6lUVxtv",
+      "activeAttemptId": "run-attempt:YYbRNv00YH4lxfn6lUVxtv:1",
+      "status": "preparing",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {},
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [
+   {
+    "cwd": "/repo",
+    "message": "USER:\nSome conversation",
+    "projectTitle": "Project",
+    "attachments": [],
+    "previousTitle": "Seed title",
+    "instructions": "",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-5-5",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   }
+  ],
+  "command": {
+   "type": "thread.title.regeneration.complete",
+   "commandId": "thread:regenerate-fails:request:title-complete",
+   "threadId": "thread:regenerate-fails",
+   "requestId": "thread:regenerate-fails:request",
+   "outcome": {
+    "status": "failed",
+    "message": "model unavailable"
+   }
+  }
+ },
+ {
+  "name": "regenerate-long-failure",
+  "threadId": "thread:regenerate-long-failure",
+  "requestId": "thread:regenerate-long-failure:request",
+  "kind": {
+   "type": "regenerate"
+  },
+  "records": {
+   "thread:regenerate-long-failure": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:regenerate-long-failure",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:XBUn86eE-qQEp9iCubrW_3",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:regenerate-long-failure"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1969-12-31T23:59:59.999Z",
+     "titleRegeneration": {
+      "requestId": "thread:regenerate-long-failure:request",
+      "startedAt": "1970-01-01T00:00:00.000Z"
+     },
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:regenerate-long-failure:first:message",
+      "threadId": "thread:regenerate-long-failure",
+      "runId": "run:thread:thread%3Aregenerate-long-failure:ordinal:1",
+      "nodeId": "node:run:xWqsHNpkVeq2WH2RdeAvkh",
+      "role": "user",
+      "text": "Some conversation",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread:thread%3Aregenerate-long-failure:ordinal:1",
+      "threadId": "thread:regenerate-long-failure",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "provider-thread:XBUn86eE-qQEp9iCubrW_3",
+      "userMessageId": "thread:regenerate-long-failure:first:message",
+      "rootNodeId": "node:run:xWqsHNpkVeq2WH2RdeAvkh",
+      "activeAttemptId": "run-attempt:xWqsHNpkVeq2WH2RdeAvkh:1",
+      "status": "preparing",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {},
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [
+   {
+    "cwd": "/repo",
+    "message": "USER:\nSome conversation",
+    "projectTitle": "Project",
+    "attachments": [],
+    "previousTitle": "Seed title",
+    "instructions": "",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-5-5",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   }
+  ],
+  "command": {
+   "type": "thread.title.regeneration.complete",
+   "commandId": "thread:regenerate-long-failure:request:title-complete",
+   "threadId": "thread:regenerate-long-failure",
+   "requestId": "thread:regenerate-long-failure:request",
+   "outcome": {
+    "status": "failed",
+    "message": "yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy…"
+   }
+  }
+ },
+ {
+  "name": "regenerate-silent-failure",
+  "threadId": "thread:regenerate-silent-failure",
+  "requestId": "thread:regenerate-silent-failure:request",
+  "kind": {
+   "type": "regenerate"
+  },
+  "records": {
+   "thread:regenerate-silent-failure": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:regenerate-silent-failure",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:3s11tBqP_TY_7g04DVy0Ul",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:regenerate-silent-failure"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1969-12-31T23:59:59.999Z",
+     "titleRegeneration": {
+      "requestId": "thread:regenerate-silent-failure:request",
+      "startedAt": "1970-01-01T00:00:00.000Z"
+     },
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:regenerate-silent-failure:first:message",
+      "threadId": "thread:regenerate-silent-failure",
+      "runId": "run:thread:thread%3Aregenerate-silent-failure:ordinal:1",
+      "nodeId": "node:run:mN5-VL7nU3IqkdjK-tv609",
+      "role": "user",
+      "text": "Some conversation",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread:thread%3Aregenerate-silent-failure:ordinal:1",
+      "threadId": "thread:regenerate-silent-failure",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "provider-thread:3s11tBqP_TY_7g04DVy0Ul",
+      "userMessageId": "thread:regenerate-silent-failure:first:message",
+      "rootNodeId": "node:run:mN5-VL7nU3IqkdjK-tv609",
+      "activeAttemptId": "run-attempt:mN5-VL7nU3IqkdjK-tv609:1",
+      "status": "preparing",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {},
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [
+   {
+    "cwd": "/repo",
+    "message": "USER:\nSome conversation",
+    "projectTitle": "Project",
+    "attachments": [],
+    "previousTitle": "Seed title",
+    "instructions": "",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-5-5",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   }
+  ],
+  "command": {
+   "type": "thread.title.regeneration.complete",
+   "commandId": "thread:regenerate-silent-failure:request:title-complete",
+   "threadId": "thread:regenerate-silent-failure",
+   "requestId": "thread:regenerate-silent-failure:request",
+   "outcome": {
+    "status": "failed",
+    "message": "Title generation failed."
+   }
+  }
+ },
+ {
+  "name": "regenerate-empty",
+  "threadId": "thread:regenerate-empty",
+  "requestId": "thread:regenerate-empty:request",
+  "kind": {
+   "type": "regenerate"
+  },
+  "records": {
+   "thread:regenerate-empty": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:regenerate-empty",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:regenerate-empty"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": null,
+     "titleRegeneration": {
+      "requestId": "thread:regenerate-empty:request",
+      "startedAt": "1970-01-01T00:00:00.000Z"
+     },
+     "deletedAt": null
+    },
+    "messages": [],
+    "runs": []
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {},
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [],
+  "command": {
+   "type": "thread.title.regeneration.complete",
+   "commandId": "thread:regenerate-empty:request:title-complete",
+   "threadId": "thread:regenerate-empty",
+   "requestId": "thread:regenerate-empty:request",
+   "outcome": {
+    "status": "failed",
+    "message": "This thread has no messages to title yet."
+   }
+  }
+ },
+ {
+  "name": "stale",
+  "threadId": "thread:stale",
+  "requestId": "thread:stale:other",
+  "kind": {
+   "type": "initial",
+   "messageId": "thread:stale:first:message"
+  },
+  "records": {
+   "thread:stale": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:stale",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:L3LxzO-jqui_Ylb82yg3B1",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:stale"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1969-12-31T23:59:59.999Z",
+     "titleRegeneration": {
+      "requestId": "thread:stale:request",
+      "startedAt": "1970-01-01T00:00:00.000Z"
+     },
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:stale:first:message",
+      "threadId": "thread:stale",
+      "runId": "run:thread:thread%3Astale:ordinal:1",
+      "nodeId": "node:run:sYg1OujNMAzcW9svMdzxMl",
+      "role": "user",
+      "text": "Fix it",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread:thread%3Astale:ordinal:1",
+      "threadId": "thread:stale",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "provider-thread:L3LxzO-jqui_Ylb82yg3B1",
+      "userMessageId": "thread:stale:first:message",
+      "rootNodeId": "node:run:sYg1OujNMAzcW9svMdzxMl",
+      "activeAttemptId": "run-attempt:sYg1OujNMAzcW9svMdzxMl:1",
+      "status": "preparing",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {},
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [],
+  "command": null
+ },
+ {
+  "name": "fork-first-message",
+  "threadId": "thread:fork-first-message",
+  "requestId": "thread:fork-first-message:request",
+  "kind": {
+   "type": "initial",
+   "messageId": "thread:fork-first-message:first:message"
+  },
+  "records": {
+   "thread:fork-first-message": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:fork-first-message",
+     "projectId": "project:titles",
+     "title": "Seed title fork",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:U-GQkEbE4wNLTX8K3Fjh1a",
+     "lineage": {
+      "parentThreadId": "thread:fork-first-message:source",
+      "relationshipToParent": "fork",
+      "rootThreadId": "thread:fork-first-message:source"
+     },
+     "forkedFrom": {
+      "type": "run",
+      "threadId": "thread:fork-first-message:source",
+      "runId": "thread:fork-first-message:source:run:2"
+     },
+     "createdAt": "1970-01-01T00:00:00.001Z",
+     "updatedAt": "1970-01-01T00:00:00.001Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "unsettledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastSnoozeWakeAt": null,
+     "limitRecovery": null,
+     "guestShare": null,
+     "pinnedAt": null,
+     "autoSettleDisabledAt": null,
+     "pinOrderKey": null,
+     "activeOrderKey": null,
+     "activeOrderAt": null,
+     "lastVisitedAt": "1970-01-01T00:00:00.000Z",
+     "opens": null,
+     "titleRegeneration": {
+      "requestId": "thread:fork-first-message:request",
+      "startedAt": "1970-01-01T00:00:00.001Z"
+     },
+     "lastTitleRegeneration": null,
+     "titleRenamed": false,
+     "rollbackFailure": null,
+     "rollbackUnrestored": null,
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:fork-first-message:first:message",
+      "threadId": "thread:fork-first-message",
+      "runId": "run:thread:thread%3Afork-first-message:ordinal:1",
+      "nodeId": "node:run:wdgWHQSvhwNRfxTM9_HZjr",
+      "role": "user",
+      "text": "Try SQLite instead",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread:thread%3Afork-first-message:ordinal:1",
+      "threadId": "thread:fork-first-message",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "provider-thread:U-GQkEbE4wNLTX8K3Fjh1a",
+      "userMessageId": "thread:fork-first-message:first:message",
+      "rootNodeId": "node:run:wdgWHQSvhwNRfxTM9_HZjr",
+      "activeAttemptId": "run-attempt:wdgWHQSvhwNRfxTM9_HZjr:1",
+      "status": "starting",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.001Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   },
+   "thread:fork-first-message:source": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:fork-first-message:source",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "thread:fork-first-message:source:provider",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:fork-first-message:source"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.001Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:fork-first-message:source:run:1:assistant",
+      "threadId": "thread:fork-first-message:source",
+      "runId": "thread:fork-first-message:source:run:1",
+      "nodeId": null,
+      "role": "assistant",
+      "text": "Discarded.",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     },
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:fork-first-message:source:run:1:user",
+      "threadId": "thread:fork-first-message:source",
+      "runId": "thread:fork-first-message:source:run:1",
+      "nodeId": null,
+      "role": "user",
+      "text": "Rolled back attempt",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     },
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:fork-first-message:source:run:2:assistant",
+      "threadId": "thread:fork-first-message:source",
+      "runId": "thread:fork-first-message:source:run:2",
+      "nodeId": null,
+      "role": "assistant",
+      "text": "They persist now.",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     },
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:fork-first-message:source:run:2:user",
+      "threadId": "thread:fork-first-message:source",
+      "runId": "thread:fork-first-message:source:run:2",
+      "nodeId": null,
+      "role": "user",
+      "text": "Move sessions from Redis to Postgres",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     },
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:fork-first-message:source:run:3:assistant",
+      "threadId": "thread:fork-first-message:source",
+      "runId": "thread:fork-first-message:source:run:3",
+      "nodeId": null,
+      "role": "assistant",
+      "text": "Done.",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     },
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:fork-first-message:source:run:3:user",
+      "threadId": "thread:fork-first-message:source",
+      "runId": "thread:fork-first-message:source:run:3",
+      "nodeId": null,
+      "role": "user",
+      "text": "Later work the fork never saw",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "thread:fork-first-message:source:run:1",
+      "threadId": "thread:fork-first-message:source",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "thread:fork-first-message:source:provider",
+      "userMessageId": "thread:fork-first-message:source:run:1:user",
+      "rootNodeId": null,
+      "activeAttemptId": null,
+      "status": "rolled_back",
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "completedAt": "1970-01-01T00:00:00.000Z",
+      "checkpointId": null,
+      "contextHandoffId": null
+     },
+     {
+      "id": "thread:fork-first-message:source:run:2",
+      "threadId": "thread:fork-first-message:source",
+      "ordinal": 2,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "thread:fork-first-message:source:provider",
+      "userMessageId": "thread:fork-first-message:source:run:2:user",
+      "rootNodeId": null,
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "1970-01-01T00:00:00.001Z",
+      "startedAt": "1970-01-01T00:00:00.001Z",
+      "completedAt": "1970-01-01T00:00:00.001Z",
+      "checkpointId": null,
+      "contextHandoffId": null
+     },
+     {
+      "id": "thread:fork-first-message:source:run:3",
+      "threadId": "thread:fork-first-message:source",
+      "ordinal": 3,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "thread:fork-first-message:source:provider",
+      "userMessageId": "thread:fork-first-message:source:run:3:user",
+      "rootNodeId": null,
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "1970-01-01T00:00:00.001Z",
+      "startedAt": "1970-01-01T00:00:00.001Z",
+      "completedAt": "1970-01-01T00:00:00.001Z",
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {},
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [
+   {
+    "cwd": "/repo",
+    "message": "Try SQLite instead",
+    "projectTitle": "Project",
+    "attachments": [],
+    "forkSource": {
+     "title": "Seed title",
+     "history": "ASSISTANT:\nThey persist now.\n\nUSER:\nMove sessions from Redis to Postgres"
+    },
+    "instructions": "",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-5-5",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   }
+  ],
+  "command": {
+   "type": "thread.title.regeneration.complete",
+   "commandId": "thread:fork-first-message:request:title-complete",
+   "threadId": "thread:fork-first-message",
+   "requestId": "thread:fork-first-message:request",
+   "title": "SQLite sessions"
+  }
+ },
+ {
+  "name": "fork-regenerate",
+  "threadId": "thread:fork-regenerate",
+  "requestId": "thread:fork-regenerate:request",
+  "kind": {
+   "type": "regenerate"
+  },
+  "records": {
+   "thread:fork-regenerate": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:fork-regenerate",
+     "projectId": "project:titles",
+     "title": "Seed title fork",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": "thread:fork-regenerate:source",
+      "relationshipToParent": "fork",
+      "rootThreadId": "thread:fork-regenerate:source"
+     },
+     "forkedFrom": {
+      "type": "run",
+      "threadId": "thread:fork-regenerate:source",
+      "runId": "thread:fork-regenerate:source:run:2"
+     },
+     "createdAt": "1970-01-01T00:00:00.001Z",
+     "updatedAt": "1970-01-01T00:00:00.001Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "unsettledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastSnoozeWakeAt": null,
+     "limitRecovery": null,
+     "guestShare": null,
+     "pinnedAt": null,
+     "autoSettleDisabledAt": null,
+     "pinOrderKey": null,
+     "activeOrderKey": null,
+     "activeOrderAt": null,
+     "lastVisitedAt": null,
+     "opens": null,
+     "titleRegeneration": {
+      "requestId": "thread:fork-regenerate:request",
+      "startedAt": "1970-01-01T00:00:00.001Z"
+     },
+     "lastTitleRegeneration": null,
+     "titleRenamed": false,
+     "rollbackFailure": null,
+     "rollbackUnrestored": null,
+     "deletedAt": null
+    },
+    "messages": [],
+    "runs": []
+   },
+   "thread:fork-regenerate:source": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:fork-regenerate:source",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "thread:fork-regenerate:source:provider",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:fork-regenerate:source"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.001Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:fork-regenerate:source:run:1:assistant",
+      "threadId": "thread:fork-regenerate:source",
+      "runId": "thread:fork-regenerate:source:run:1",
+      "nodeId": null,
+      "role": "assistant",
+      "text": "Discarded.",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     },
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:fork-regenerate:source:run:1:user",
+      "threadId": "thread:fork-regenerate:source",
+      "runId": "thread:fork-regenerate:source:run:1",
+      "nodeId": null,
+      "role": "user",
+      "text": "Rolled back attempt",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     },
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:fork-regenerate:source:run:2:assistant",
+      "threadId": "thread:fork-regenerate:source",
+      "runId": "thread:fork-regenerate:source:run:2",
+      "nodeId": null,
+      "role": "assistant",
+      "text": "They persist now.",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     },
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:fork-regenerate:source:run:2:user",
+      "threadId": "thread:fork-regenerate:source",
+      "runId": "thread:fork-regenerate:source:run:2",
+      "nodeId": null,
+      "role": "user",
+      "text": "Move sessions from Redis to Postgres",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     },
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:fork-regenerate:source:run:3:assistant",
+      "threadId": "thread:fork-regenerate:source",
+      "runId": "thread:fork-regenerate:source:run:3",
+      "nodeId": null,
+      "role": "assistant",
+      "text": "Done.",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     },
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:fork-regenerate:source:run:3:user",
+      "threadId": "thread:fork-regenerate:source",
+      "runId": "thread:fork-regenerate:source:run:3",
+      "nodeId": null,
+      "role": "user",
+      "text": "Later work the fork never saw",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "thread:fork-regenerate:source:run:1",
+      "threadId": "thread:fork-regenerate:source",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "thread:fork-regenerate:source:provider",
+      "userMessageId": "thread:fork-regenerate:source:run:1:user",
+      "rootNodeId": null,
+      "activeAttemptId": null,
+      "status": "rolled_back",
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "completedAt": "1970-01-01T00:00:00.000Z",
+      "checkpointId": null,
+      "contextHandoffId": null
+     },
+     {
+      "id": "thread:fork-regenerate:source:run:2",
+      "threadId": "thread:fork-regenerate:source",
+      "ordinal": 2,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "thread:fork-regenerate:source:provider",
+      "userMessageId": "thread:fork-regenerate:source:run:2:user",
+      "rootNodeId": null,
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "1970-01-01T00:00:00.001Z",
+      "startedAt": "1970-01-01T00:00:00.001Z",
+      "completedAt": "1970-01-01T00:00:00.001Z",
+      "checkpointId": null,
+      "contextHandoffId": null
+     },
+     {
+      "id": "thread:fork-regenerate:source:run:3",
+      "threadId": "thread:fork-regenerate:source",
+      "ordinal": 3,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "thread:fork-regenerate:source:provider",
+      "userMessageId": "thread:fork-regenerate:source:run:3:user",
+      "rootNodeId": null,
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "1970-01-01T00:00:00.001Z",
+      "startedAt": "1970-01-01T00:00:00.001Z",
+      "completedAt": "1970-01-01T00:00:00.001Z",
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {},
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [
+   {
+    "cwd": "/repo",
+    "message": "",
+    "projectTitle": "Project",
+    "attachments": [],
+    "previousTitle": "Seed title fork",
+    "forkSource": {
+     "title": "Seed title",
+     "history": "ASSISTANT:\nThey persist now.\n\nUSER:\nMove sessions from Redis to Postgres"
+    },
+    "instructions": "",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-5-5",
+     "options": [
+      {
+       "id": "reasoningEffort",
+       "value": "low"
+      }
+     ]
+    }
+   }
+  ],
+  "command": {
+   "type": "thread.title.regeneration.complete",
+   "commandId": "thread:fork-regenerate:request:title-complete",
+   "threadId": "thread:fork-regenerate",
+   "requestId": "thread:fork-regenerate:request",
+   "title": "Sessions",
+   "outcome": {
+    "status": "renamed"
+   }
+  }
+ },
+ {
+  "name": "side-chat",
+  "threadId": "thread:side-chat",
+  "requestId": "thread:side-chat:request",
+  "kind": {
+   "type": "regenerate"
+  },
+  "records": {
+   "thread:side-chat": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:side-chat",
+     "projectId": "project:titles",
+     "title": "Seed title fork",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": "thread:side-chat:source",
+      "relationshipToParent": "fork",
+      "rootThreadId": "thread:side-chat:source",
+      "sideChat": true
+     },
+     "forkedFrom": {
+      "type": "run",
+      "threadId": "thread:side-chat:source",
+      "runId": "thread:side-chat:source:run:2"
+     },
+     "createdAt": "1970-01-01T00:00:00.001Z",
+     "updatedAt": "1970-01-01T00:00:00.001Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "unsettledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastSnoozeWakeAt": null,
+     "limitRecovery": null,
+     "guestShare": null,
+     "pinnedAt": null,
+     "autoSettleDisabledAt": null,
+     "pinOrderKey": null,
+     "activeOrderKey": null,
+     "activeOrderAt": null,
+     "lastVisitedAt": null,
+     "opens": null,
+     "titleRegeneration": {
+      "requestId": "thread:side-chat:request",
+      "startedAt": "1970-01-01T00:00:00.001Z"
+     },
+     "lastTitleRegeneration": null,
+     "titleRenamed": false,
+     "rollbackFailure": null,
+     "rollbackUnrestored": null,
+     "deletedAt": null
+    },
+    "messages": [],
+    "runs": []
+   },
+   "thread:side-chat:source": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:side-chat:source",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "thread:side-chat:source:provider",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:side-chat:source"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.001Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:side-chat:source:run:1:assistant",
+      "threadId": "thread:side-chat:source",
+      "runId": "thread:side-chat:source:run:1",
+      "nodeId": null,
+      "role": "assistant",
+      "text": "Discarded.",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     },
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:side-chat:source:run:1:user",
+      "threadId": "thread:side-chat:source",
+      "runId": "thread:side-chat:source:run:1",
+      "nodeId": null,
+      "role": "user",
+      "text": "Rolled back attempt",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     },
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:side-chat:source:run:2:assistant",
+      "threadId": "thread:side-chat:source",
+      "runId": "thread:side-chat:source:run:2",
+      "nodeId": null,
+      "role": "assistant",
+      "text": "They persist now.",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     },
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:side-chat:source:run:2:user",
+      "threadId": "thread:side-chat:source",
+      "runId": "thread:side-chat:source:run:2",
+      "nodeId": null,
+      "role": "user",
+      "text": "Move sessions from Redis to Postgres",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     },
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:side-chat:source:run:3:assistant",
+      "threadId": "thread:side-chat:source",
+      "runId": "thread:side-chat:source:run:3",
+      "nodeId": null,
+      "role": "assistant",
+      "text": "Done.",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     },
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:side-chat:source:run:3:user",
+      "threadId": "thread:side-chat:source",
+      "runId": "thread:side-chat:source:run:3",
+      "nodeId": null,
+      "role": "user",
+      "text": "Later work the fork never saw",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.001Z",
+      "updatedAt": "1970-01-01T00:00:00.001Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "thread:side-chat:source:run:1",
+      "threadId": "thread:side-chat:source",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "thread:side-chat:source:provider",
+      "userMessageId": "thread:side-chat:source:run:1:user",
+      "rootNodeId": null,
+      "activeAttemptId": null,
+      "status": "rolled_back",
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": "1970-01-01T00:00:00.000Z",
+      "completedAt": "1970-01-01T00:00:00.000Z",
+      "checkpointId": null,
+      "contextHandoffId": null
+     },
+     {
+      "id": "thread:side-chat:source:run:2",
+      "threadId": "thread:side-chat:source",
+      "ordinal": 2,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "thread:side-chat:source:provider",
+      "userMessageId": "thread:side-chat:source:run:2:user",
+      "rootNodeId": null,
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "1970-01-01T00:00:00.001Z",
+      "startedAt": "1970-01-01T00:00:00.001Z",
+      "completedAt": "1970-01-01T00:00:00.001Z",
+      "checkpointId": null,
+      "contextHandoffId": null
+     },
+     {
+      "id": "thread:side-chat:source:run:3",
+      "threadId": "thread:side-chat:source",
+      "ordinal": 3,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "thread:side-chat:source:provider",
+      "userMessageId": "thread:side-chat:source:run:3:user",
+      "rootNodeId": null,
+      "activeAttemptId": null,
+      "status": "completed",
+      "requestedAt": "1970-01-01T00:00:00.001Z",
+      "startedAt": "1970-01-01T00:00:00.001Z",
+      "completedAt": "1970-01-01T00:00:00.001Z",
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {},
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [],
+  "command": {
+   "type": "thread.title.regeneration.complete",
+   "commandId": "thread:side-chat:request:title-complete",
+   "threadId": "thread:side-chat",
+   "requestId": "thread:side-chat:request",
+   "outcome": {
+    "status": "failed",
+    "message": "This thread has no messages to title yet."
+   }
+  }
+ },
+ {
+  "name": "project-settings",
+  "threadId": "thread:project-settings",
+  "requestId": "thread:project-settings:request",
+  "kind": {
+   "type": "initial",
+   "messageId": "thread:project-settings:first:message"
+  },
+  "records": {
+   "thread:project-settings": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "thread:project-settings",
+     "projectId": "project:titles",
+     "title": "Seed title",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-5-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": "provider-thread:2f2DCBFLmrKmpChuuDhFNL",
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "thread:project-settings"
+     },
+     "forkedFrom": null,
+     "createdAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:00.000Z",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": "1969-12-31T23:59:59.999Z",
+     "titleRegeneration": {
+      "requestId": "thread:project-settings:request",
+      "startedAt": "1970-01-01T00:00:00.000Z"
+     },
+     "deletedAt": null
+    },
+    "messages": [
+     {
+      "createdBy": "user",
+      "creationSource": "web",
+      "id": "thread:project-settings:first:message",
+      "threadId": "thread:project-settings",
+      "runId": "run:thread:thread%3Aproject-settings:ordinal:1",
+      "nodeId": "node:run:fcnE2otCfKjg00FoiRxbWc",
+      "role": "user",
+      "text": "Fix it",
+      "attachments": [],
+      "streaming": false,
+      "createdAt": "1970-01-01T00:00:00.000Z",
+      "updatedAt": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "runs": [
+     {
+      "id": "run:thread:thread%3Aproject-settings:ordinal:1",
+      "threadId": "thread:project-settings",
+      "ordinal": 1,
+      "providerInstanceId": "claudeAgent",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-haiku-5-5"
+      },
+      "providerThreadId": "provider-thread:2f2DCBFLmrKmpChuuDhFNL",
+      "userMessageId": "thread:project-settings:first:message",
+      "rootNodeId": "node:run:fcnE2otCfKjg00FoiRxbWc",
+      "activeAttemptId": "run-attempt:fcnE2otCfKjg00FoiRxbWc:1",
+      "status": "preparing",
+      "queuePosition": null,
+      "requestedAt": "1970-01-01T00:00:00.000Z",
+      "startedAt": null,
+      "completedAt": null,
+      "checkpointId": null,
+      "contextHandoffId": null
+     }
+    ]
+   }
+  },
+  "settings": {
+   "favorites": null,
+   "providerModelPreferences": null,
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": null,
+   "fallbackModelSelection": null,
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {
+    "project:titles": {
+     "textGenerationModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-sonnet-5-5"
+     },
+     "threadTitleInstructions": "In French."
+    }
+   },
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": false,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "low"
+     }
+    ]
+   },
+   "threadTitleInstructions": "In German.",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": null,
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {},
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "calls": [
+   {
+    "cwd": "/repo",
+    "message": "Fix it",
+    "projectTitle": "Project",
+    "attachments": [],
+    "instructions": "In French.",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-sonnet-5-5"
+    }
+   }
+  ],
+  "command": {
+   "type": "thread.title.regeneration.complete",
+   "commandId": "thread:project-settings:request:title-complete",
+   "threadId": "thread:project-settings",
+   "requestId": "thread:project-settings:request",
+   "title": "Settled"
+  }
+ }
+]

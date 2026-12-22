@@ -9,6 +9,7 @@ use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use futures_util::stream::BoxStream;
 use talia_app::ClientSession;
+pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_model::*;
 use talia_provider::{
     AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, Secret, SessionRuntime, StartTurn,
@@ -207,6 +208,15 @@ pub trait ThreadFolders: Send + Sync {
 #[async_trait]
 pub trait ForgeEnvironment: Send + Sync {
     async fn for_checkout(&self, cwd: &str) -> BTreeMap<String, Secret>;
+}
+
+/// What each provider instance last said of itself, as the web app is told: its
+/// health and its models. Always `wants`. `talia-providers`.
+#[async_trait]
+pub trait ProviderSnapshots: Send + Sync {
+    fn current(&self) -> Vec<ProviderSnapshot>;
+    /// Checks one instance first (`refreshInstance`).
+    async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot>;
 }
 
 /// Threads as the thread list shows them (`readShellRows`). Always `wants`:
@@ -643,13 +653,81 @@ pub trait SessionEventStore: Send + Sync {
     ) -> Result<(), Cause>;
 }
 
-/// The tokens with which agents reach the server's MCP tools. Optional: without
-/// it no token was ever given out. `talia-mcp`.
+/// Signs agents in to the server's own MCP endpoint. `talia-mcp`. Without it
+/// agents get no tools of this server.
 #[async_trait]
 pub trait McpCredentials: Send + Sync {
-    /// Ends every token of the thread (`clearMcpSession`,
+    /// Gives the thread's agent a credential before its session opens or takes
+    /// the thread over; one that still fits is kept (`prepareMcpSession`). The
+    /// adapter finds it in [`talia_provider::McpSessions`].
+    async fn prepare(&self, thread_id: &ThreadId, instance: &ProviderInstanceId) -> McpLease;
+    /// The thread's agent works, so its credential stays valid
+    /// (`touchActiveMcpThread`).
+    fn touch(&self, thread_id: &ThreadId);
+    /// Ends every credential of the thread (`clearMcpSession`,
     /// `ProviderSessionManager.ts:972`).
     async fn revoke_thread(&self, thread_id: &ThreadId);
+}
+
+/// Keeps a credential valid. It is revoked when its last lease is dropped.
+pub struct McpLease(pub Option<Box<dyn FnOnce() + Send + Sync>>);
+
+impl Drop for McpLease {
+    fn drop(&mut self) {
+        if let Some(end) = self.0.take() {
+            end();
+        }
+    }
+}
+
+/// The agent that calls one of the server's own tools: the thread of an
+/// `McpInvocationScope`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentCaller {
+    pub thread_id: ThreadId,
+    pub instance_id: ProviderInstanceId,
+    /// `requestNamespace`: ids made from a key of the agent start with it, so
+    /// that a repeated call finds what the first one did.
+    pub request_namespace: String,
+}
+
+/// `OrchestratorMcpFailure`: why a tool refused, in words for the agent.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{message}")]
+pub struct AgentToolFailure {
+    /// One of upstream's, such as `task_not_found`.
+    pub code: &'static str,
+    pub message: String,
+}
+
+/// The tasks an agent hands to others (`delegateTask`, `taskStatus` and
+/// `cancelTask` of `OrchestratorMcpService.ts`). Always `wants`: without it
+/// agents are not offered these tools. `talia-mcp` calls it.
+///
+/// The arguments fit the tool's input schema, without the ones that were
+/// `null`. `talia-mcp` has checked that the caller's agent still works
+/// (`actsAsCaller`). The result has the fields of the tool's output schema, in
+/// any order. A call is dropped when the agent gives up on it.
+#[async_trait]
+pub trait DelegatedTasks: Send + Sync {
+    /// `delegate_task`. With `mode: "wait"` it takes as long as upstream waits.
+    async fn delegate(
+        &self,
+        caller: &AgentCaller,
+        arguments: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Value, AgentToolFailure>;
+    /// `task_status`. It also takes the result as read.
+    async fn status(
+        &self,
+        caller: &AgentCaller,
+        task_id: &NodeId,
+    ) -> Result<serde_json::Value, AgentToolFailure>;
+    /// `task_cancel`.
+    async fn cancel(
+        &self,
+        caller: &AgentCaller,
+        arguments: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Value, AgentToolFailure>;
 }
 
 /// Ends the hold when dropped.
