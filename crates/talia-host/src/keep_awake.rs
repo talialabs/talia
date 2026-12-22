@@ -321,7 +321,9 @@ mod tests {
 
     async fn run(store: &Store, sql: &'static str) {
         store
-            .write(move |tx| talia_store::Result::Ok(tx.execute_batch(sql)?))
+            .write::<_, talia_store::Error>(move |tx| {
+                talia_store::Result::Ok(tx.execute_batch(sql)?)
+            })
             .await
             .unwrap();
     }
@@ -347,7 +349,7 @@ mod tests {
         ] {
             run(&store, CLEAR).await;
             store
-                .write(move |tx| {
+                .write::<_, talia_store::Error>(move |tx| {
                     let sql = "INSERT INTO orchestration_v2_projection_runs (run_id, thread_id, \
                         ordinal, provider, status, requested_at, payload_json) \
                         VALUES ('r', 't', 1, 'codex', ?1, 'now', '{}')";
@@ -363,7 +365,7 @@ mod tests {
                 run(&store, CLEAR).await;
                 let payload = json!({ "pendingBackgroundTasks": tasks }).to_string();
                 store
-                    .write(move |tx| {
+                    .write::<_, talia_store::Error>(move |tx| {
                         let sql = "INSERT INTO orchestration_v2_projection_provider_threads \
                             (provider_thread_id, thread_id, provider, status, updated_at, \
                             payload_json) VALUES ('p', 't', 'codex', 'idle', 'now', ?1)";
@@ -400,7 +402,7 @@ mod tests {
             run(&store, CLEAR).await;
             let payload = json!({ "pullRequests": [link] }).to_string();
             store
-                .write(move |tx| {
+                .write::<_, talia_store::Error>(move |tx| {
                     let sql = "INSERT INTO orchestration_v2_projection_threads (thread_id, \
                         project_id, title, default_provider, runtime_mode, interaction_mode, \
                         created_at, updated_at, payload_json) VALUES ('t', 'p', 't', 'codex', \
