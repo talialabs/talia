@@ -587,6 +587,134 @@
    },
    "tree": []
   },
+  "leads-up": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 391,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "failed: The Codex archive contains unsafe entries."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 391,
+    "version": "0.166.0",
+    "totalBytes": 391,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The Codex archive contains unsafe entries."
+   },
+   "tree": []
+  },
+  "absolute": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 389,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "failed: The Codex archive contains unsafe entries."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 389,
+    "version": "0.166.0",
+    "totalBytes": 389,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The Codex archive contains unsafe entries."
+   },
+   "tree": []
+  },
+  "empty-part": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 392,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "failed: The Codex archive contains unsafe entries."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 392,
+    "version": "0.166.0",
+    "totalBytes": 392,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The Codex archive contains unsafe entries."
+   },
+   "tree": []
+  },
+  "backslash": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 391,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "failed: The Codex archive contains unsafe entries."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 391,
+    "version": "0.166.0",
+    "totalBytes": 391,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The Codex archive contains unsafe entries."
+   },
+   "tree": []
+  },
   "no-archive": {
    "started": {
     "driver": "codex",

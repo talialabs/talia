@@ -47,8 +47,23 @@ fn sha256(bytes: &[u8]) -> String {
         .collect()
 }
 
-/// A body, and whether the answer stops halfway.
-type Answer = (Vec<u8>, bool);
+/// How an answer goes out.
+#[derive(Clone, Copy)]
+enum Sends {
+    Whole,
+    /// Half of it, and then nothing more.
+    Stalls,
+    /// The connection closes without an answer.
+    HangsUp,
+    /// Half of it before the connection closes; the rest is there for whoever
+    /// asks for it.
+    BreaksOff,
+}
+
+type Answer = (Vec<u8>, Sends);
+
+/// The path of a request, and the byte it wants the answer from.
+type Asked = (String, Option<usize>);
 
 /// What answers on this machine: an answer a path.
 #[derive(Clone, Default)]
@@ -57,6 +72,7 @@ struct Served(Arc<Mutex<HashMap<String, Answer>>>);
 struct Server {
     base: String,
     served: Served,
+    asked: Arc<Mutex<Vec<Asked>>>,
     listens: tokio::task::JoinHandle<()>,
 }
 
@@ -72,11 +88,13 @@ impl Server {
         let base = format!("http://{}/", listener.local_addr().unwrap());
         let served = Served::default();
         let answers = served.clone();
+        let asked = Arc::<Mutex<Vec<Asked>>>::default();
+        let asks = Arc::clone(&asked);
         let listens = tokio::spawn(async move {
             // Kept, so that a stalled answer stays open until the server goes.
             let mut open = tokio::task::JoinSet::new();
             while let Ok((mut client, _)) = listener.accept().await {
-                let answers = answers.clone();
+                let (answers, asks) = (answers.clone(), Arc::clone(&asks));
                 open.spawn(async move {
                     let mut request = Vec::new();
                     let mut chunk = [0; 1024];
@@ -88,19 +106,41 @@ impl Server {
                     }
                     let request = String::from_utf8_lossy(&request);
                     let path = request.split(' ').nth(1).unwrap_or_default().to_owned();
+                    let from = request.lines().find_map(|line| {
+                        let range = line.strip_prefix("range: bytes=")?;
+                        range.strip_suffix('-')?.parse::<usize>().ok()
+                    });
+                    asks.lock().unwrap().push((path.clone(), from));
                     let found = answers.0.lock().unwrap().get(&path).cloned();
-                    let (status, body, stalls) = match found {
-                        Some((body, stalls)) => ("200 OK", body, stalls),
-                        None => ("404 Not Found", b"not here".to_vec(), false),
+                    let (mut body, sends) = found.map_or_else(
+                        || (b"not here".to_vec(), None),
+                        |(body, sends)| (body, Some(sends)),
+                    );
+                    let mut status = match sends {
+                        Some(Sends::HangsUp) => return,
+                        Some(_) => "200 OK".to_owned(),
+                        None => "404 Not Found".to_owned(),
                     };
+                    if let (Some(Sends::BreaksOff), Some(from)) = (sends, from) {
+                        let (last, all) = (body.len() - 1, body.len());
+                        status = format!(
+                            "206 Partial Content\r\ncontent-range: bytes {from}-{last}/{all}"
+                        );
+                        body.drain(..from);
+                    }
                     let head = format!(
                         "HTTP/1.1 {status}\r\ncontent-length: {}\r\nconnection: close\r\n\r\n",
                         body.len()
                     );
-                    let sent = if stalls { body.len() / 2 } else { body.len() };
+                    let halved = match sends {
+                        Some(Sends::Stalls) => true,
+                        Some(Sends::BreaksOff) => from.is_none(),
+                        _ => false,
+                    };
+                    let sent = if halved { body.len() / 2 } else { body.len() };
                     let _ = client.write_all(head.as_bytes()).await;
                     let _ = client.write_all(&body[..sent]).await;
-                    if stalls {
+                    if matches!(sends, Some(Sends::Stalls)) {
                         std::future::pending::<()>().await;
                     }
                     let _ = client.shutdown().await;
@@ -110,19 +150,33 @@ impl Server {
         Self {
             base,
             served,
+            asked,
             listens,
         }
     }
 
     fn serve(&self, path: &str, body: Vec<u8>) {
         let mut served = self.served.0.lock().unwrap();
-        served.insert(path.to_owned(), (body, false));
+        served.insert(path.to_owned(), (body, Sends::Whole));
+    }
+
+    /// Answers `path` differently from now on.
+    fn sends(&self, path: &str, sends: Sends) {
+        self.served.0.lock().unwrap().get_mut(path).unwrap().1 = sends;
+    }
+
+    fn asked(&self) -> Vec<Asked> {
+        self.asked.lock().unwrap().clone()
     }
 
     fn package(&self, version: &str, body: Vec<u8>) {
-        let path = format!("/releases/rust-v{version}/codex-package-{TARGET}.tar.gz");
-        self.serve(&path, body);
+        self.serve(&package_at(version), body);
     }
+}
+
+/// Where the release server has the package of `version`.
+fn package_at(version: &str) -> String {
+    format!("/releases/rust-v{version}/codex-package-{TARGET}.tar.gz")
 }
 
 /// One server's installation in a base folder of its own.
@@ -290,6 +344,8 @@ async fn follow(
             phases.push(said);
         }
         if !running(&state) {
+            // Told before the staging folder is gone: the tree is looked at.
+            codex.close().await;
             return (phases, codex.state());
         }
     }
@@ -367,6 +423,10 @@ async fn what_upstream_refuses_is_refused() {
         "says-other",
         "ends-badly",
         "no-archive",
+        "leads-up",
+        "absolute",
+        "empty-part",
+        "backslash",
     ] {
         let home = Home::new(name).await;
         let codex = loaded(&home).await;
@@ -603,11 +663,7 @@ async fn a_cancelled_download_leaves_the_installed_release() {
     let codex = loaded(&home).await;
     install(&codex).await;
     codex.check_for_update().await;
-    {
-        let path = format!("/releases/rust-v{NEXT}/codex-package-{TARGET}.tar.gz");
-        let mut served = home.server.served.0.lock().unwrap();
-        served.get_mut(&path).unwrap().1 = true;
-    }
+    home.server.sends(&package_at(NEXT), Sends::Stalls);
     let started = codex.start().await.unwrap();
     assert_eq!(started.phase, Phase::Downloading);
     // A second start says what the first does.
@@ -631,6 +687,83 @@ async fn a_cancelled_download_leaves_the_installed_release() {
         .filter(|it| it.starts_with('.'))
         .collect();
     assert_eq!(names, Vec::<String>::new());
+}
+
+/// Where nothing answers, the install fails at once, as upstream's does. What
+/// has begun to arrive is taken up where it broke off, and checked whole.
+#[tokio::test]
+async fn a_download_fails_at_once_or_goes_on_where_it_broke_off() {
+    let path = package_at(NEW);
+    let home = Home::new("new").await;
+    home.server.sends(&path, Sends::HangsUp);
+    let codex = loaded(&home).await;
+    let (_, ended) = install(&codex).await;
+    assert_eq!(ended.phase, Phase::Failed);
+    assert_eq!(home.server.asked(), [(path.clone(), None)]);
+
+    let home = Home::new("new").await;
+    home.server.sends(&path, Sends::BreaksOff);
+    let codex = loaded(&home).await;
+    check(&home, "fresh", &install(&codex).await);
+    let half = fixture("new").len() / 2;
+    assert_eq!(
+        home.server.asked(),
+        [(path.clone(), None), (path, Some(half))]
+    );
+}
+
+/// An install that is asked for while the disk is still being read waits for
+/// that: the release there may be newer than the pinned one.
+#[tokio::test]
+async fn nothing_is_installed_before_the_disk_is_read() {
+    let mut home = Home::new("new").await;
+    home.seed("next", NEXT, true, None);
+    let base = home.base.path().to_owned();
+    let (probing, go) = (base.join("probing"), base.join("go"));
+    for pipe in [&probing, &go] {
+        let made = std::process::Command::new("mkfifo").arg(pipe).status();
+        assert!(made.unwrap().success());
+    }
+    // The first time, the user's `codex` says that it is asked, and waits.
+    home.local(&format!(
+        "#!/bin/sh\n[ -e '{base}/asked' ] && exit 1\n: > '{base}/asked'\necho > '{base}/probing'\nread line < '{base}/go'\nexit 1\n",
+        base = base.display()
+    ));
+    let codex = home.server();
+    let loads = Arc::clone(&codex);
+    let loading = tokio::spawn(async move { loads.load().await });
+    tokio::task::spawn_blocking(move || fs::read(probing))
+        .await
+        .unwrap()
+        .unwrap();
+    let (started, gone) = tokio::join!(
+        codex.start(),
+        tokio::task::spawn_blocking(move || fs::write(go, "\n"))
+    );
+    gone.unwrap().unwrap();
+    loading.await.unwrap();
+    assert_eq!(started.unwrap().phase, Phase::Verifying);
+    codex.close().await;
+    assert!(home.managed().join(NEXT).is_dir());
+    assert!(!home.managed().join(NEW).exists());
+    assert_eq!(home.server.asked(), []);
+}
+
+/// A crash in the middle of a removal leaves the folder under another name.
+#[tokio::test]
+async fn what_a_removal_left_behind_goes_at_the_next_start() {
+    let home = Home::new("new").await;
+    let tools = home.managed().parent().unwrap().to_owned();
+    let ours = tools.join(".remove-codex-4e0c");
+    let again = tools.join(".remove-.remove-codex-4e0c-9a1f");
+    let others = tools.join(".remove-antigravity-77b2");
+    for folder in [&ours, &again, &others] {
+        fs::create_dir_all(folder.join(NEW)).unwrap();
+        fs::write(folder.join(NEW).join("codex"), "x").unwrap();
+    }
+    loaded(&home).await;
+    assert!(!ours.exists() && !again.exists());
+    assert!(others.join(NEW).join("codex").is_file());
 }
 
 /// Nothing is removed through a link, whether the folder itself or a release

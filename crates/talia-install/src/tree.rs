@@ -212,7 +212,10 @@ pub fn remove(directory: &Path, uuids: &dyn UuidSource) -> io::Result<()> {
     let Some(parent) = directory.parent() else {
         return Err(io::Error::other("there is nothing above this folder"));
     };
-    let aside = parent.join(format!(".remove-{}", uuids.v4()));
+    // It says whose it was, should a crash leave it.
+    let name = directory.file_name().and_then(|name| name.to_str());
+    let name = name.unwrap_or_default();
+    let aside = parent.join(format!(".remove-{name}-{}", uuids.v4()));
     match fs::rename(directory, &aside) {
         Ok(()) => {}
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(()),

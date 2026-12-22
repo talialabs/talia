@@ -105,7 +105,9 @@ fn not_shared(account: Option<&Account>) -> Value {
 }
 
 /// What the list says of an update of the Codex the server installed
-/// (`withVersionAdvisory`).
+/// (`withVersionAdvisory`). Upstream says that it `canUpdate`; here
+/// `server.updateProvider` does not install it yet, so the page is not to offer
+/// that.
 fn advisory(program: &Program, latest: &str, now: i64) -> Value {
     let behind = compare_versions(&program.version, latest).is_lt();
     json!({
@@ -113,10 +115,12 @@ fn advisory(program: &Program, latest: &str, now: i64) -> Value {
         "currentVersion": program.version,
         "latestVersion": latest,
         "updateCommand": null,
-        "canUpdate": true,
+        "canUpdate": false,
         "canInstallVersion": false,
         "checkedAt": iso(now),
-        "message": behind.then_some("Install the update now or review provider settings."),
+        "message": behind.then(|| {
+            format!("Version {latest} is out. Use Update Codex in this provider's settings.")
+        }),
     })
 }
 

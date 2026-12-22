@@ -63,9 +63,14 @@ function pack(name, version, change = {}) {
     fs.linkSync(join(folder, to), join(folder, path));
   }
   const names = change.names ?? fs.readdirSync(folder).sort();
+  // Names that tar stores only when it is told to, such as one that leads out.
+  const renamed = Object.entries(change.renamed ?? {}).flatMap(([from, to]) => [
+    "-P",
+    `--transform=s,^${from}$,${to},`,
+  ]);
   const tar = execFileSync(
     "tar",
-    ["--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner", "-cf", "-",
+    ["--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner", ...renamed, "-cf", "-",
       "-C", folder, ...names],
     { env: { ...process.env, LC_ALL: "C" } },
   );
@@ -103,6 +108,19 @@ const archives = {
   }),
   "says-other": pack("says-other", NEW, { files: { "bin/codex": [says("9.9.9"), 0o755] } }),
   "ends-badly": pack("ends-badly", NEW, { files: { "bin/codex": [script("exit 3"), 0o755] } }),
+  "leads-up": pack("leads-up", NEW, {
+    files: { extra: ["x", 0o644] },
+    renamed: { extra: "../extra" },
+  }),
+  absolute: pack("absolute", NEW, {
+    files: { extra: ["x", 0o644] },
+    renamed: { extra: "/extra" },
+  }),
+  "empty-part": pack("empty-part", NEW, {
+    files: { extra: ["x", 0o644] },
+    renamed: { extra: "codex-path//extra" },
+  }),
+  backslash: pack("backslash", NEW, { files: { "codex-path/a\\b": ["x", 0o644] } }),
   "no-archive": Buffer.from("this is not a package\n".repeat(8)),
 };
 fs.writeFileSync(join(fixtures, "no-archive.tar.gz"), archives["no-archive"]);

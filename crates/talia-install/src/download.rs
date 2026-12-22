@@ -48,6 +48,8 @@ pub struct Http {
     client: Client<HttpsConnector<HttpConnector>, Empty<Bytes>>,
     /// Whether this machine may be spoken to without TLS.
     local: bool,
+    /// Whether a download of which nothing has arrived is tried again.
+    retries_unbegun: bool,
 }
 
 /// What `future` brings, unless the connection stays silent too long.
@@ -82,7 +84,19 @@ impl Http {
             .enable_http1()
             .build();
         let client = Client::builder(TokioExecutor::new()).build(connector);
-        Some(Self { client, local })
+        Some(Self {
+            client,
+            local,
+            retries_unbegun: true,
+        })
+    }
+
+    /// Gives a download up at once when it fails before a byte of it is here,
+    /// as upstream's Codex does. One that has begun is still taken up again.
+    #[must_use]
+    pub fn giving_up_unbegun(mut self) -> Self {
+        self.retries_unbegun = false;
+        self
     }
 
     /// The answer to a `GET`, after its redirects; only a successful one.
@@ -234,7 +248,8 @@ impl Http {
                 Ok(()) => return Ok(()),
                 Err(Failed::Interrupted(cause)) => {
                     stalled = if downloaded > before { 0 } else { stalled + 1 };
-                    if stalled > STALLED_RETRIES {
+                    let unbegun = downloaded == 0 && !self.retries_unbegun;
+                    if unbegun || stalled > STALLED_RETRIES {
                         return Err(Failed::Interrupted(cause));
                     }
                     clock

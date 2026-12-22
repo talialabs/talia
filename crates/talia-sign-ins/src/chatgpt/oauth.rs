@@ -49,6 +49,9 @@ pub struct Place {
     pub resource: String,
     /// All addresses must be OpenAI's.
     pub strict: bool,
+    /// A test's sign-in in OpenAI's place: all addresses must be its own, and
+    /// its logins are kept apart from the real ones.
+    pub stand_in: bool,
 }
 
 impl Default for Place {
@@ -57,6 +60,7 @@ impl Default for Place {
             discovery: format!("{ISSUER}/.well-known/openid-configuration"),
             resource: RESOURCE.to_owned(),
             strict: true,
+            stand_in: false,
         }
     }
 }
@@ -76,7 +80,27 @@ impl Place {
             discovery: format!("{url}.well-known/openid-configuration"),
             resource: format!("{url}v1"),
             strict: false,
+            stand_in: true,
         })
+    }
+
+    /// Whether what the sign-in says of itself may be used.
+    fn trusts(&self, found: &Endpoints) -> bool {
+        let all = [
+            Some(&found.authorization_endpoint),
+            Some(&found.token_endpoint),
+            Some(&found.jwks_uri),
+            found.revocation_endpoint.as_ref(),
+        ];
+        let all_at = |whose: Option<&str>| {
+            let is_there = |url: &&String| origin(url).as_deref() == whose;
+            all.iter().flatten().all(is_there)
+        };
+        let is_openai = found.issuer == ISSUER && all_at(Some(ISSUER));
+        // A stand-in may not send a code or a token on to anybody else.
+        let own = origin(&self.discovery);
+        let is_own = origin(&found.issuer) == own && all_at(own.as_deref());
+        (!self.strict || is_openai) && (!self.stand_in || is_own)
     }
 }
 
@@ -292,15 +316,7 @@ impl OAuth {
         }
         let found: Endpoints = serde_json::from_slice(&answer.body)
             .map_err(|_| Failure::from(refused("discover", UNREACHABLE)))?;
-        let all = [
-            Some(&found.authorization_endpoint),
-            Some(&found.token_endpoint),
-            Some(&found.jwks_uri),
-            found.revocation_endpoint.as_ref(),
-        ];
-        let is_openai = |url: &&String| origin(url).as_deref() == Some(ISSUER);
-        let all_openai = all.iter().flatten().all(is_openai);
-        if self.place.strict && (found.issuer != ISSUER || !all_openai) {
+        if !self.place.trusts(&found) {
             let detail = "ChatGPT sign-in configuration could not be verified.";
             return Err(refused("verify", detail).into());
         }
@@ -580,7 +596,39 @@ impl Signed {
 
 #[cfg(test)]
 mod tests {
-    use super::Place;
+    use serde_json::json;
+
+    use super::{Endpoints, Place};
+
+    #[test]
+    fn a_stand_in_names_no_address_but_its_own() {
+        let place = Place::named(Some("http://127.0.0.1:4000/"));
+        let own = json!({
+            "issuer": "http://127.0.0.1:4000/",
+            "authorization_endpoint": "http://127.0.0.1:4000/authorize",
+            "token_endpoint": "http://127.0.0.1:4000/token",
+            "jwks_uri": "http://127.0.0.1:4000/keys",
+            "revocation_endpoint": "http://127.0.0.1:4000/revoke",
+        });
+        let trusts = |found: &serde_json::Value| {
+            let found: Endpoints = serde_json::from_value(found.clone()).unwrap();
+            place.trusts(&found)
+        };
+        assert!(trusts(&own));
+        for name in own.as_object().unwrap().keys() {
+            for other in [
+                "https://auth.openai.com/it",
+                "http://127.0.0.1:4001/it",
+                "http://example.test/it",
+                "http://127.0.0.1:4000@example.test/it",
+                "",
+            ] {
+                let mut found = own.clone();
+                found[name] = json!(other);
+                assert!(!trusts(&found), "{name} at {other}");
+            }
+        }
+    }
 
     #[test]
     fn only_a_sign_in_on_this_machine_takes_openais_place() {
@@ -590,7 +638,7 @@ mod tests {
             "http://127.0.0.1:4000/.well-known/openid-configuration"
         );
         assert_eq!(own.resource, "http://127.0.0.1:4000/v1");
-        assert!(!own.strict);
+        assert!(!own.strict && own.stand_in);
         for address in [
             "https://127.0.0.1:4000/",
             "http://example.test/",
@@ -601,7 +649,7 @@ mod tests {
             "",
         ] {
             let kept = Place::named(Some(address));
-            assert!(kept.strict, "{address}");
+            assert!(kept.strict && !kept.stand_in, "{address}");
             assert_eq!(kept.discovery, Place::default().discovery, "{address}");
         }
     }

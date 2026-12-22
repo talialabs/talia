@@ -149,6 +149,8 @@ pub struct Codex {
     leases: Arc<Leases>,
     known: Mutex<Known>,
     checking: tokio::sync::Mutex<()>,
+    /// Set once what is on the disk has been read.
+    loaded: tokio::sync::OnceCell<()>,
 }
 
 /// How the work of an operation ended, when it did not end well.
@@ -273,7 +275,7 @@ fn resolved(path: &Path) -> PathBuf {
 impl Codex {
     #[must_use]
     pub fn new(setup: Setup) -> Arc<Self> {
-        let http = Http::new(setup.source.is_local());
+        let http = Http::new(setup.source.is_local()).map(Http::giving_up_unbegun);
         let local = local::Finder::new(
             setup.env.clone(),
             setup.managed.clone(),
@@ -292,6 +294,7 @@ impl Codex {
             leases: Arc::default(),
             known: Mutex::default(),
             checking: tokio::sync::Mutex::new(()),
+            loaded: tokio::sync::OnceCell::new(),
         };
         codex.cell.update(|state| codex.offer(state, None));
         Arc::new(codex)
@@ -402,22 +405,33 @@ impl Codex {
     }
 
     /// What is known of the disk when the server starts. An installed release
-    /// that is older than the pin is updated at once.
+    /// that is older than the pin is updated at once. It is read once, and
+    /// whatever changes the folder waits for that: upstream has read it before
+    /// it serves.
     pub async fn load(self: &Arc<Self>) {
-        if self.read_installed().await.is_err() {
-            self.report(Phase::Failed, BROKEN);
-        }
-        // One that installs prunes when it is done, and now could delete what
-        // it is checking.
-        if !self.state().is_running() {
-            self.prune().await;
-        }
+        self.loaded
+            .get_or_init(|| async {
+                if self.read_installed().await.is_err() {
+                    self.report(Phase::Failed, BROKEN);
+                }
+                // One that installs prunes when it is done, and now could
+                // delete what it is checking.
+                if !self.state().is_running() {
+                    self.prune().await;
+                }
+            })
+            .await;
     }
 
     async fn read_installed(self: &Arc<Self>) -> Result<(), Option<Error>> {
         let (managed, uuids) = (self.setup.managed.clone(), Arc::clone(&self.setup.uuids));
         let now = self.setup.clock.now_millis();
         let can_remove = blocking(move || {
+            // What a crash left of a removal of the whole folder.
+            if let (Some(tools), Some(name)) = (managed.parent(), managed.file_name()) {
+                let ours = format!(".remove-{}-", name.to_string_lossy());
+                tree::remove_entries(tools, |name, _| name.contains(&ours), &*uuids);
+            }
             if !managed.exists() {
                 return Ok(false);
             }
@@ -453,7 +467,7 @@ impl Codex {
         // update.
         let pin = self.setup.source.pin();
         if pin.is_some_and(|pin| release::compare(&installed.version, &pin.version).is_lt()) {
-            let _ = self.start().await;
+            let _ = self.begin().await;
         }
         Ok(())
     }
@@ -560,6 +574,13 @@ impl Codex {
     /// # Errors
     /// When there is nothing to install.
     pub async fn start(self: &Arc<Self>) -> Result<InstallState, Error> {
+        // What is installed decides what to install.
+        self.load().await;
+        self.begin().await
+    }
+
+    /// `start`, once the disk has been read.
+    async fn begin(self: &Arc<Self>) -> Result<InstallState, Error> {
         let _gate = self.gate.lock().await;
         let current = self.state();
         if current.is_running() {
@@ -945,7 +966,8 @@ impl Codex {
     ///
     /// # Errors
     /// When that is not the current operation.
-    pub async fn cancel(&self, operation: &str) -> Result<InstallState, Error> {
+    pub async fn cancel(self: &Arc<Self>, operation: &str) -> Result<InstallState, Error> {
+        self.load().await;
         let _gate = self.gate.lock().await;
         if self.state().operation_id.as_deref() != Some(operation) {
             return Err(Error::new(
@@ -982,7 +1004,8 @@ impl Codex {
     ///
     /// # Errors
     /// When something runs from one, or they cannot be removed.
-    pub async fn remove(&self, protected: Vec<PathBuf>) -> Result<InstallState, Error> {
+    pub async fn remove(self: &Arc<Self>, protected: Vec<PathBuf>) -> Result<InstallState, Error> {
+        self.load().await;
         let _gate = self.gate.lock().await;
         if self.state().is_running() || self.leases.any() {
             return Err(Error::new("remove", IN_USE));
