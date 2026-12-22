@@ -9,7 +9,7 @@ use talia_model::{Checkpoint, CheckpointScope};
 use tokio_util::sync::CancellationToken;
 
 use crate::races::{SCOPE, server};
-use crate::support::{Place, Server, env};
+use crate::support::{Place, Server, UNDO, env};
 
 /// Two states of a folder: the checkpoint of run 1, and work done after it.
 struct Halfway {
@@ -99,7 +99,7 @@ async fn a_restore_that_fails_leaves_the_folder_as_it_was() {
     let folder = halfway("exit 1").await;
     let done = folder
         .checkpoints
-        .restore(&folder.scope, &folder.checkpoint)
+        .restore(UNDO, &folder.scope, &folder.checkpoint)
         .await;
     assert!(matches!(done.unwrap_err().source, RestoreFailure::Git(_)));
     // Files, index and refs: also the copy it was put back from is gone.
@@ -108,7 +108,7 @@ async fn a_restore_that_fails_leaves_the_folder_as_it_was() {
     // Nothing of the failure is left in the way of the next one.
     folder
         .checkpoints
-        .restore(&folder.scope, &folder.checkpoint)
+        .restore(UNDO, &folder.scope, &folder.checkpoint)
         .await
         .unwrap();
     assert_eq!(folder.a_txt(), "by the turn\n");
@@ -123,7 +123,7 @@ async fn a_cancelled_restore_leaves_the_folder_as_it_was() {
         let (folder, cancel) = (folder.clone(), cancel.clone());
         async move {
             let checkpoints = folder.checkpoints.with_cancel(cancel);
-            checkpoints.restore(&folder.scope, &folder.checkpoint).await
+            checkpoints.restore(UNDO, &folder.scope, &folder.checkpoint).await
         }
     });
     while folder.place.root.join("once").exists() {
@@ -152,7 +152,7 @@ async fn a_restore_that_fails_does_not_put_back_what_an_earlier_one_left() {
     for fails in [true, false] {
         let done = folder
             .checkpoints
-            .restore(&folder.scope, &folder.checkpoint);
+            .restore(UNDO, &folder.scope, &folder.checkpoint);
         assert_eq!(done.await.is_err(), fails);
         if fails {
             assert_eq!(folder.a_txt(), "by hand\n");
@@ -166,11 +166,19 @@ async fn a_restore_that_fails_does_not_put_back_what_an_earlier_one_left() {
                  test $(git for-each-ref | grep -c pre-rewind) = 1"
             )
         } else {
-            "! git for-each-ref | grep pre-rewind".to_owned()
+            // Only the mark that the files are back, until that is recorded.
+            "test $(git for-each-ref | grep pre-rewind | grep -vc -- -done-) = 0
+             test $(git for-each-ref | grep -c -- -done-) = 1"
+                .to_owned()
         };
         folder.place.sh("repo", &refs);
     }
     assert_eq!(folder.a_txt(), "by the turn\n");
+    let recorded = { folder.checkpoints }.restore_recorded(UNDO, &folder.scope);
+    recorded.await;
+    folder
+        .place
+        .sh("repo", "! git for-each-ref | grep pre-rewind");
 }
 
 /// The repository `sub` is in it, and the turn changed a file there.
@@ -207,8 +215,11 @@ async fn a_submodule_that_fails_is_told_and_loses_nothing() {
     let checkpoints = place.checkpoints(&env().0, Some(git));
     // Once: all of it is as it was.
     std::fs::write(&broken, format!("rm {at}")).unwrap();
-    let done = checkpoints.restore(&scope, &checkpoint).await;
-    assert!(matches!(done.unwrap_err().source, RestoreFailure::Git(_)));
+    let done = checkpoints.restore(UNDO, &scope, &checkpoint).await;
+    assert!(matches!(
+        done.unwrap_err().source,
+        RestoreFailure::Submodule { name, .. } if name == "sub"
+    ));
     assert!(!broken.exists());
     assert_eq!(read("a.txt"), "by hand\n");
     assert_eq!(read("sub/x.txt"), "by hand\n");
@@ -221,7 +232,7 @@ async fn a_submodule_that_fails_is_told_and_loses_nothing() {
 
     // Every time: the snapshot stays.
     std::fs::write(&broken, ":").unwrap();
-    let done = checkpoints.restore(&scope, &checkpoint).await;
+    let done = checkpoints.restore(UNDO, &scope, &checkpoint).await;
     let RestoreFailure::NotPutBack { before, .. } = done.unwrap_err().source else {
         panic!("it is only half put back")
     };
@@ -233,7 +244,7 @@ async fn a_submodule_that_fails_is_told_and_loses_nothing() {
     place.sh("repo", &kept);
 
     std::fs::remove_file(&broken).unwrap();
-    checkpoints.restore(&scope, &checkpoint).await.unwrap();
+    checkpoints.restore(UNDO, &scope, &checkpoint).await.unwrap();
     assert_eq!(read("sub/x.txt"), "by the turn\n");
     place.sh("repo", &gone);
 }
@@ -250,7 +261,7 @@ async fn a_submodule_that_cannot_be_saved_first_is_not_touched() {
     let script = "case \"$* \" in */sub\\ *\" write-tree \"*) exit 1;; esac";
     let git = git_that(&place, script);
     let checkpoints = place.checkpoints(&env().0, Some(git));
-    checkpoints.restore(&scope, &checkpoint).await.unwrap_err();
+    checkpoints.restore(UNDO, &scope, &checkpoint).await.unwrap_err();
     place.sh("repo", "test \"$(cat a.txt sub/x.txt | uniq)\" = 'by hand'");
 }
 
@@ -274,12 +285,15 @@ async fn a_submodule_that_the_turn_unlisted_is_saved_and_put_back_too() {
         );
         let git = git_that(&place, &script);
         let checkpoints = place.checkpoints(&env().0, Some(git));
-        let done = checkpoints.restore(&scope, &checkpoint).await;
-        assert!(matches!(done.unwrap_err().source, RestoreFailure::Git(_)));
+        let done = checkpoints.restore(UNDO, &scope, &checkpoint).await;
+        assert!(matches!(
+            done.unwrap_err().source,
+            RestoreFailure::Submodule { .. }
+        ));
         assert_eq!(read(), "by hand\n", "{unlist}");
         assert!(!place.repo().join(".gitmodules").exists());
 
-        checkpoints.restore(&scope, &checkpoint).await.unwrap();
+        checkpoints.restore(UNDO, &scope, &checkpoint).await.unwrap();
         assert_eq!(read(), "by the turn\n", "{unlist}");
         assert!(place.repo().join(".gitmodules").exists());
         place.sh(
@@ -296,6 +310,191 @@ async fn submodules_that_git_cannot_list_are_put_back_all_the_same() {
     let script = "case \"$*\" in *\"submodule foreach\"*) exit 1;; esac";
     let git = git_that(&place, script);
     let checkpoints = place.checkpoints(&env().0, Some(git));
-    checkpoints.restore(&scope, &checkpoint).await.unwrap();
+    checkpoints.restore(UNDO, &scope, &checkpoint).await.unwrap();
     place.sh("repo", "test \"$(cat sub/x.txt)\" = 'by the turn'");
+}
+
+/// `git $1` fails once when `broken` is there. It is made anew.
+fn failing_once(place: &Place, command: &str) -> (Checkpoints, PathBuf) {
+    let broken = place.root.join("broken");
+    std::fs::write(&broken, "").unwrap();
+    let at = broken.display();
+    let script = format!(
+        "case \" $* \" in *\" {command} \"*) if [ -e {at} ]; then rm {at}; echo cannot >&2; exit 1; fi;; esac"
+    );
+    let git = git_that(place, &script);
+    (place.checkpoints(&env().0, Some(git)), broken)
+}
+
+/// All files with their contents, also those that git ignores.
+fn everything(place: &Place) -> String {
+    place.sh(
+        "repo",
+        "find . -path ./.git -prune -o -type f -print | sort | while read -r file
+         do echo \"$file: $(cat \"$file\")\"; done > ../everything",
+    );
+    std::fs::read_to_string(place.root.join("everything")).unwrap()
+}
+
+/// No snapshot has a file that git ignores. When the ignore file goes, or gets its
+/// old contents, `git clean` deletes what it hid.
+#[tokio::test]
+async fn a_restore_that_fails_keeps_what_the_turn_made_git_ignore() {
+    let place = Place::with_commit();
+    place.sh(
+        "repo",
+        "echo '*.log' > .gitignore; git add .; git commit -qm ignore
+         echo draft > notes.txt; echo old > old.log",
+    );
+    let (scope, checkpoint) = captured(&place).await;
+    let before = everything(&place);
+    place.sh(
+        "repo",
+        "printf '.env\nkeys/\nnotes.txt\n' >> .gitignore
+         echo secret > .env; mkdir -p keys/deep pkg/sub; echo key > keys/deep/key
+         echo longer > notes.txt
+         echo hidden > pkg/.gitignore; echo by-hand > pkg/hidden
+         echo '*' > pkg/sub/.gitignore; echo more > pkg/sub/more; echo new > new.txt",
+    );
+    let work = everything(&place);
+    let refs = place.files(&place.repo());
+    let (checkpoints, broken) = failing_once(&place, "reset --quiet");
+    let done = checkpoints.restore(UNDO, &scope, &checkpoint).await;
+    done.unwrap_err();
+    assert!(!broken.exists());
+    assert_eq!(everything(&place), work);
+    assert_eq!(place.files(&place.repo()), refs);
+
+    // In the end they go, as upstream has it: the turn made them.
+    checkpoints
+        .restore(UNDO, &scope, &checkpoint)
+        .await
+        .unwrap();
+    assert_eq!(everything(&place), before);
+    assert!(!place.repo().join("keys").exists());
+    assert!(!place.repo().join("pkg").exists());
+}
+
+/// `git clean` would delete it, and no snapshot has it.
+#[tokio::test]
+async fn a_folder_with_a_file_that_git_cannot_read_is_not_restored() {
+    let place = Place::with_commit();
+    let (scope, checkpoint) = captured(&place).await;
+    place.sh(
+        "repo",
+        "echo mine > locked.txt; echo 'by hand' > a.txt; git init -q unborn; chmod 0 locked.txt",
+    );
+    let checkpoints = place.checkpoints(&env().0, None);
+    let done = checkpoints.restore(UNDO, &scope, &checkpoint).await;
+    let RestoreFailure::NotSaved(why) = done.unwrap_err().source else {
+        panic!("it was saved")
+    };
+    assert!(why.to_string().contains("locked.txt"), "{why}");
+    place.sh(
+        "repo",
+        "test \"$(cat a.txt)\" = 'by hand'; chmod 600 locked.txt; test $(cat locked.txt) = mine
+         ! git for-each-ref | grep pre-rewind",
+    );
+    checkpoints
+        .restore(UNDO, &scope, &checkpoint)
+        .await
+        .unwrap();
+    assert!(!place.repo().join("locked.txt").exists());
+}
+
+/// The server can stop before it has recorded the rewind.
+#[tokio::test]
+async fn a_restore_that_is_done_is_not_done_again_for_the_same_request() {
+    let place = Place::with_commit();
+    let (scope, checkpoint) = captured(&place).await;
+    let checkpoints = place.checkpoints(&env().0, None);
+    let restore = |request| checkpoints.restore(request, &scope, &checkpoint);
+    place.sh("repo", "echo 'by hand' > a.txt");
+    restore(UNDO).await.unwrap();
+    place.sh("repo", "test $(cat a.txt) = one; echo since > a.txt");
+    restore(UNDO).await.unwrap();
+    place.sh("repo", "test $(cat a.txt) = since");
+    // Another one is.
+    restore("command:other").await.unwrap();
+    place.sh("repo", "test $(cat a.txt) = one; echo since > a.txt");
+    // And the same, if it was recorded: it cannot come again then.
+    checkpoints.restore_recorded(UNDO, &scope).await;
+    restore(UNDO).await.unwrap();
+    place.sh("repo", "test $(cat a.txt) = one");
+}
+
+/// Some can be gone already.
+#[tokio::test]
+async fn a_snapshot_never_takes_the_name_of_one_that_is_left() {
+    let (place, scope, checkpoint) = with_submodule().await;
+    let first = snapshot_of(&checkpoint);
+    let leave = format!(
+        "for name in {first} {first}-3; do git update-ref $name HEAD; git -C sub update-ref $name HEAD; done
+         echo 'by hand' > a.txt"
+    );
+    place.sh("repo", &leave);
+    let names = place.root.join("names");
+    let script = format!(
+        "case \" $* \" in *\" clean \"*) git for-each-ref > {};; esac",
+        names.display()
+    );
+    let git = git_that(&place, &script);
+    let checkpoints = place.checkpoints(&env().0, Some(git));
+    checkpoints
+        .restore(UNDO, &scope, &checkpoint)
+        .await
+        .unwrap();
+    let names = std::fs::read_to_string(names).unwrap();
+    assert!(names.contains(&format!("{first}-4\n")), "{names}");
+    checkpoints.restore_recorded(UNDO, &scope).await;
+    let gone = "! git for-each-ref | grep pre-rewind; ! git -C sub for-each-ref | grep pre-rewind";
+    place.sh("repo", gone);
+}
+
+/// On the way back too git may not list them, and one is in another.
+#[tokio::test]
+async fn a_submodule_in_a_submodule_is_put_back_though_git_lists_none() {
+    let place = Place::with_commit();
+    for name in ["inner", "outer"] {
+        std::fs::create_dir(place.root.join(name)).unwrap();
+        let init = "git init -q .; echo one > x.txt; git add -A; git commit -qm one";
+        place.sh(name, init);
+    }
+    let add = "git -c protocol.file.allow=always submodule --quiet add ../inner in 2>/dev/null
+        git commit -qm in";
+    place.sh("outer", add);
+    place.sh(
+        "repo",
+        "git -c protocol.file.allow=always submodule --quiet add ../outer sub 2>/dev/null
+         git commit -qm sub
+         git -C sub -c protocol.file.allow=always submodule --quiet update --init 2>/dev/null
+         echo 'by the turn' | tee sub/x.txt > sub/in/x.txt",
+    );
+    let (scope, checkpoint) = captured(&place).await;
+    place.sh(
+        "repo",
+        "echo 'by hand' | tee a.txt sub/x.txt > sub/in/x.txt; rm .gitmodules sub/.gitmodules",
+    );
+    let work = everything(&place);
+    for fails in ["sub/in", "sub"] {
+        let broken = place.root.join("broken");
+        std::fs::write(&broken, "").unwrap();
+        let script = format!(
+            "case \"$PWD \" in *\"/repo/{fails} \") case \" $* \" in *\" clean \"*)
+             if [ -e {at} ]; then rm {at}; exit 1; fi;; esac;; esac
+             case \"$*\" in *\"submodule foreach\"*) exit 1;; esac",
+            at = broken.display()
+        );
+        let git = git_that(&place, &script);
+        let checkpoints = place.checkpoints(&env().0, Some(git));
+        let done = checkpoints.restore(UNDO, &scope, &checkpoint).await;
+        assert!(!broken.exists());
+        assert!(matches!(
+            done.unwrap_err().source,
+            RestoreFailure::Submodule { name, .. } if name == fails
+        ));
+        assert_eq!(everything(&place), work);
+        place.sh("repo", "! git for-each-ref | grep pre-rewind");
+        place.sh("repo/sub/in", "! git for-each-ref | grep pre-rewind");
+    }
 }

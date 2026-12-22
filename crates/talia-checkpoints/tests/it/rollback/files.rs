@@ -6,11 +6,14 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
-use talia_app::Want;
+use talia_app::{Feature, Registry, ServerOptions, Want, assemble};
+use talia_checkpoints::CheckpointsFeature;
 use talia_contracts::stored;
 use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::testing::{FakeSession, id};
-use talia_kernel::{Cause, FolderLease, FolderLeases, FolderUser, SessionError};
+use talia_kernel::{
+    Cause, Dispatcher, Env, EventSink, FolderLease, FolderLeases, FolderUser, Reads, SessionError,
+};
 use talia_model::*;
 use talia_vcs::Leases;
 use tokio_util::sync::CancellationToken;
@@ -299,6 +302,128 @@ async fn an_undo_that_is_dropped_keeps_the_folder_until_it_is_whole() {
     drop(folders.turn_in(&repo).await);
     assert_ne!(case.a_txt(), "hand\n");
     assert!(!case.has_late_txt());
+}
+
+/// The rest of a server around the feature.
+struct Rest(Accepted);
+
+impl Feature for Rest {
+    fn name(&self) -> &'static str {
+        "rest"
+    }
+    fn register(&self, app: &mut Registry) {
+        let case = &self.0;
+        app.provides(Arc::new(ServerOptions {
+            host: None,
+            port: 0,
+            base_dir: case.place.root.join("state"),
+            state_dir: case.place.root.join("state/userdata"),
+            cwd: case.place.repo(),
+            static_dir: None,
+            no_browser: true,
+            auto_bootstrap_project_from_cwd: false,
+        }));
+        app.provides::<Env>(Arc::new(case.env.clone()));
+        app.provides::<dyn Reads>(Arc::new(case.threads.clone()));
+        app.provides::<dyn EventSink>(Arc::new(case.sink.clone()));
+        app.provides::<dyn Dispatcher>(case.commands.clone());
+        app.provides(case.rollback.adapters.get().unwrap().clone());
+        app.provides(case.rollback.sessions.get().unwrap().clone());
+        app.provides(case.rollback.policy.get().unwrap().clone());
+        app.provides(case.rollback.projects.get().unwrap().clone());
+        app.provides(case.rollback.shells.get().unwrap().clone());
+        *case.effects.lock().unwrap() = Some(app.needs());
+    }
+}
+
+/// The server stops in the middle of an undo, and starts again after somebody has
+/// worked in the folder.
+#[tokio::test]
+async fn an_undo_in_a_server_that_stops_is_finished_and_not_done_twice() {
+    let case = Accepted::new("restores-files");
+    let (reached, go) = (case.place.root.join("reached"), case.place.root.join("go"));
+    let slow = format!(
+        "mkfifo ../go; echo 'a.txt filter=slow' > .git/info/attributes
+         git config filter.slow.smudge 'if [ -p {go} ]; then echo > {reached}; read -r _ < {go}; rm {go}; fi; cat'",
+        go = go.display(),
+        reached = reached.display()
+    );
+    case.place.sh("repo", &slow);
+    let rest = Rest(case);
+    let app = assemble(&[&CheckpointsFeature, &rest]).unwrap();
+    let case = rest.0;
+    let effects = case.effects.lock().unwrap().take().unwrap();
+    let undo = effects.get().get("provider-thread.rollback").unwrap();
+    tokio::select! {
+        biased;
+        done = undo.execute(&case.effect, true, case.cancel.clone()) => panic!("{done:?}"),
+        () = until(|| reached.exists()) => {}
+    }
+    let mut stopping: Vec<_> = app.stop.iter().map(|(_, stop)| stop()).collect();
+    let stopping = async {
+        for stop in &mut stopping {
+            stop.await.unwrap();
+        }
+    };
+    let mut stopping = std::pin::pin!(stopping);
+    for _ in 0..100 {
+        tokio::select! {
+            biased;
+            () = &mut stopping => panic!("it does not wait"),
+            () = tokio::task::yield_now() => {}
+        }
+    }
+    assert!(case.has_late_txt());
+    tokio::fs::write(&go, "\n").await.unwrap();
+    stopping.await;
+    assert_ne!(case.a_txt(), "hand\n");
+    assert!(!case.has_late_txt());
+    assert!(case.written().is_empty());
+
+    case.place.sh("repo", "echo since > a.txt");
+    case.run(true).await.unwrap();
+    assert_eq!(case.a_txt(), "since\n");
+    assert!(!case.written().is_empty());
+    case.place.sh("repo", "! git for-each-ref | grep pre-rewind");
+}
+
+/// Before: that the provider could not do it, and to look into the logs.
+#[tokio::test]
+async fn an_undo_says_which_submodule_or_file_stopped_it() {
+    let mut case = Accepted::new("restores-files");
+    let refs: Vec<_> = { case.threads.main().checkpoints.iter() }
+        .map(|checkpoint| checkpoint.r#ref.to_string())
+        .collect();
+    let submodule = format!(
+        "git init -q ../lib; git -C ../lib commit -q --allow-empty -m lib
+         git -c protocol.file.allow=always submodule --quiet add ../lib sub 2>/dev/null
+         for name in {}; do
+           git update-ref $name $(git commit-tree -m sub $(git write-tree))
+           git -C sub update-ref $name HEAD
+         done
+         git reset -q",
+        refs.join(" ")
+    );
+    case.place.sh("repo", &submodule);
+    let answers = [
+        (
+            "case \"$PWD $* \" in *\"/repo/sub clean \"*) echo 'no room.' >&2; exit 1;; esac",
+            "The rollback failed in the submodule sub: no room. The files are only partly",
+        ),
+        (
+            "case \" $* \" in *\" add \"*) echo 'cannot read x' >&2; exit 1;; esac",
+            "The files were not rolled back, because git cannot save them as they are now: cannot read x. Nothing in the folder has changed.",
+        ),
+    ];
+    for (script, expected) in answers {
+        let git = git_that(&case.place, script);
+        let checkpoints = case.place.checkpoints(&case.env, Some(git));
+        case.checkpoints = Arc::new(checkpoints.into());
+        case.run(false).await.unwrap_err();
+        let told = case.told().unwrap();
+        assert!(told.starts_with(expected), "{told}");
+        case.commands.sent.lock().unwrap().clear();
+    }
 }
 
 /// The other server's threads are not among the users of the folder.

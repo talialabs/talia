@@ -25,6 +25,9 @@ use talia_model::*;
 use talia_prims::ManualClock;
 use tokio_util::sync::CancellationToken;
 
+/// The request of a rewind that no server recorded.
+pub const UNDO: &str = "command:undo";
+
 const GITCONFIG: &str =
     "[user]\nname = Test\nemail = test@example.com\n[init]\ndefaultBranch = main\n";
 
