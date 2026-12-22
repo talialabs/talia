@@ -1,0 +1,1633 @@
+{
+ "pins": {
+  "new": {
+   "version": "0.166.0",
+   "sha256": "c94cdf6a0ef1e258c705b0f7fe12baab681d9ba069fc906d9c7b70bdd8e1964f",
+   "bytes": 366
+  },
+  "old": {
+   "version": "0.160.0",
+   "sha256": "6917dca7faf5015c09de87b48f25cb363ad352ff599901d963ea7f94c49e277f",
+   "bytes": 365
+  },
+  "next": {
+   "version": "0.170.0",
+   "sha256": "bac8cd311653cf8c368a6a9ac80d5767b8c60faa51b50952367dc86b8c392a18",
+   "bytes": 365
+  }
+ },
+ "pinned": {
+  "darwin-arm64": {
+   "version": "0.166.0",
+   "target": "aarch64-apple-darwin",
+   "url": "https://github.com/openai/codex/releases/download/rust-v0.166.0/codex-package-aarch64-apple-darwin.tar.gz",
+   "sha256": "55a440cb579f970abe7c79ab181e54b0ea4c419be99f333bbd868eebac9c21f0",
+   "archiveBytes": 165951869
+  },
+  "darwin-x64": {
+   "version": "0.166.0",
+   "target": "x86_64-apple-darwin",
+   "url": "https://github.com/openai/codex/releases/download/rust-v0.166.0/codex-package-x86_64-apple-darwin.tar.gz",
+   "sha256": "1cb65690230be5982c654ba2655e3a3b594dce9c55b780e78bfdfeff829d7ad9",
+   "archiveBytes": 180076524
+  },
+  "linux-arm64": {
+   "version": "0.166.0",
+   "target": "aarch64-unknown-linux-musl",
+   "url": "https://github.com/openai/codex/releases/download/rust-v0.166.0/codex-package-aarch64-unknown-linux-musl.tar.gz",
+   "sha256": "7821b77dda2e6283fb1f63f3165177a271da8833e857cf673c6ca1c9db3bfcc6",
+   "archiveBytes": 187370368
+  },
+  "linux-x64": {
+   "version": "0.166.0",
+   "target": "x86_64-unknown-linux-musl",
+   "url": "https://github.com/openai/codex/releases/download/rust-v0.166.0/codex-package-x86_64-unknown-linux-musl.tar.gz",
+   "sha256": "1d44b28bc4ac9937d7d3532264baa68a507ce364956a0d4ebb856f331cdee254",
+   "archiveBytes": 199694962
+  },
+  "win32-arm64": {
+   "version": "0.166.0",
+   "target": "aarch64-pc-windows-msvc",
+   "url": "https://github.com/openai/codex/releases/download/rust-v0.166.0/codex-package-aarch64-pc-windows-msvc.tar.gz",
+   "sha256": "9383152a72f97bb5dd148493c8214e4fed38d805aa2c3297cb3739f7f130becf",
+   "archiveBytes": 187024318
+  },
+  "win32-x64": {
+   "version": "0.166.0",
+   "target": "x86_64-pc-windows-msvc",
+   "url": "https://github.com/openai/codex/releases/download/rust-v0.166.0/codex-package-x86_64-pc-windows-msvc.tar.gz",
+   "sha256": "d559bb88e74d471265857b93b7f19bc250dae527673b9191b33534478093f6bc",
+   "archiveBytes": 202589789
+  }
+ },
+ "cases": {
+  "fresh": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 366,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "verifying: Checking Codex.",
+    "succeeded: null"
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "succeeded",
+    "downloadedBytes": 366,
+    "version": "0.166.0",
+    "totalBytes": null,
+    "installedVersion": "0.166.0",
+    "executablePath": "<base>/tools/codex/0.166.0/bin/codex",
+    "canRemove": true,
+    "message": null,
+    "source": "managed"
+   },
+   "tree": [
+    {
+     "path": "0.166.0",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/.install-complete.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.166.0\",\"target\":\"x86_64-unknown-linux-musl\",\"sha256\":\"c94cdf6a0ef1e258c705b0f7fe12baab681d9ba069fc906d9c7b70bdd8e1964f\"}",
+     "mode": "600"
+    },
+    {
+     "path": "0.166.0/bin",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/bin/codex",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/bin/codex-code-mode-host",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-package.json",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-path",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/codex-path/rg",
+     "kind": "file"
+    },
+    {
+     "path": "active.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.166.0\"}",
+     "mode": "600"
+    }
+   ]
+  },
+  "wrong-sha": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 366,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "failed: The Codex download failed its size or SHA-256 check. Nothing was installed."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 366,
+    "version": "0.166.0",
+    "totalBytes": 366,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The Codex download failed its size or SHA-256 check. Nothing was installed."
+   },
+   "tree": []
+  },
+  "too-large": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 10,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "failed: The Codex download exceeded the expected release size."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 10,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The Codex download exceeded the expected release size."
+   },
+   "tree": []
+  },
+  "too-small": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 1000000,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "failed: The Codex download failed its size or SHA-256 check. Nothing was installed."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 1000000,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The Codex download failed its size or SHA-256 check. Nothing was installed."
+   },
+   "tree": []
+  },
+  "not-found": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 366,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "failed: The Codex download server returned HTTP 404. Try again later."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 366,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The Codex download server returned HTTP 404. Try again later."
+   },
+   "tree": []
+  },
+  "link": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 397,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "failed: The Codex archive contains unsafe entries."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 397,
+    "version": "0.166.0",
+    "totalBytes": 397,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The Codex archive contains unsafe entries."
+   },
+   "tree": []
+  },
+  "hard-link": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 391,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "failed: The Codex archive contains unsafe entries."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 391,
+    "version": "0.166.0",
+    "totalBytes": 391,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The Codex archive contains unsafe entries."
+   },
+   "tree": []
+  },
+  "dot": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 384,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "failed: The Codex archive contains unsafe entries."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 384,
+    "version": "0.166.0",
+    "totalBytes": 384,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The Codex archive contains unsafe entries."
+   },
+   "tree": []
+  },
+  "no-host": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 341,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "verifying: Checking Codex.",
+    "failed: Could not install Codex. Check disk space and directory access, then try again."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 341,
+    "version": "0.166.0",
+    "totalBytes": 341,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "Could not install Codex. Check disk space and directory access, then try again."
+   },
+   "tree": []
+  },
+  "empty-host": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 364,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "verifying: Checking Codex.",
+    "failed: The managed Codex package is incomplete. Reinstall Codex."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 364,
+    "version": "0.166.0",
+    "totalBytes": 364,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The managed Codex package is incomplete. Reinstall Codex."
+   },
+   "tree": []
+  },
+  "plain-rg": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 369,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "verifying: Checking Codex.",
+    "failed: The managed Codex package is incomplete. Reinstall Codex."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 369,
+    "version": "0.166.0",
+    "totalBytes": 369,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The managed Codex package is incomplete. Reinstall Codex."
+   },
+   "tree": []
+  },
+  "other-version": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 367,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "verifying: Checking Codex.",
+    "failed: The downloaded Codex package does not match the expected release."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 367,
+    "version": "0.166.0",
+    "totalBytes": 367,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The downloaded Codex package does not match the expected release."
+   },
+   "tree": []
+  },
+  "other-layout": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 366,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "verifying: Checking Codex.",
+    "failed: Could not install Codex. Check disk space and directory access, then try again."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 366,
+    "version": "0.166.0",
+    "totalBytes": 366,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "Could not install Codex. Check disk space and directory access, then try again."
+   },
+   "tree": []
+  },
+  "says-other": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 365,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "verifying: Checking Codex.",
+    "failed: The downloaded Codex executable has the wrong version."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 365,
+    "version": "0.166.0",
+    "totalBytes": 365,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The downloaded Codex executable has the wrong version."
+   },
+   "tree": []
+  },
+  "ends-badly": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 329,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "verifying: Checking Codex.",
+    "failed: Could not unpack or start the downloaded Codex package."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 329,
+    "version": "0.166.0",
+    "totalBytes": 329,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "Could not unpack or start the downloaded Codex package."
+   },
+   "tree": []
+  },
+  "leads-up": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 391,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "failed: The Codex archive contains unsafe entries."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 391,
+    "version": "0.166.0",
+    "totalBytes": 391,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The Codex archive contains unsafe entries."
+   },
+   "tree": []
+  },
+  "absolute": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 389,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "failed: The Codex archive contains unsafe entries."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 389,
+    "version": "0.166.0",
+    "totalBytes": 389,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The Codex archive contains unsafe entries."
+   },
+   "tree": []
+  },
+  "empty-part": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 392,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "failed: The Codex archive contains unsafe entries."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 392,
+    "version": "0.166.0",
+    "totalBytes": 392,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The Codex archive contains unsafe entries."
+   },
+   "tree": []
+  },
+  "backslash": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 391,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "failed: The Codex archive contains unsafe entries."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 391,
+    "version": "0.166.0",
+    "totalBytes": 391,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The Codex archive contains unsafe entries."
+   },
+   "tree": []
+  },
+  "no-archive": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 176,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "failed: Could not unpack or start the downloaded Codex package."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 176,
+    "version": "0.166.0",
+    "totalBytes": 176,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "Could not unpack or start the downloaded Codex package."
+   },
+   "tree": []
+  },
+  "again": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "verifying",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": null,
+    "installedVersion": "0.166.0",
+    "executablePath": "<base>/tools/codex/0.166.0/bin/codex",
+    "canRemove": true,
+    "message": "Checking Codex.",
+    "source": "managed"
+   },
+   "phases": [
+    "verifying: Checking Codex.",
+    "succeeded: null"
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "succeeded",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": null,
+    "installedVersion": "0.166.0",
+    "executablePath": "<base>/tools/codex/0.166.0/bin/codex",
+    "canRemove": true,
+    "message": null,
+    "source": "managed"
+   },
+   "tree": [
+    {
+     "path": "0.166.0",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/.install-complete.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.166.0\",\"target\":\"x86_64-unknown-linux-musl\",\"sha256\":\"c94cdf6a0ef1e258c705b0f7fe12baab681d9ba069fc906d9c7b70bdd8e1964f\"}",
+     "mode": "600"
+    },
+    {
+     "path": "0.166.0/bin",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/bin/codex",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/bin/codex-code-mode-host",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-package.json",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-path",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/codex-path/rg",
+     "kind": "file"
+    },
+    {
+     "path": "active.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.166.0\"}",
+     "mode": "600"
+    }
+   ]
+  },
+  "there-but-different": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 366,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "failed: The existing managed Codex release differs from the official package. Remove it and reinstall."
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "failed",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 366,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The existing managed Codex release differs from the official package. Remove it and reinstall."
+   },
+   "tree": [
+    {
+     "path": "0.166.0",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/.install-complete.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.166.0\",\"target\":\"x86_64-unknown-linux-musl\",\"sha256\":\"1111111111111111111111111111111111111111111111111111111111111111\"}",
+     "mode": "600"
+    },
+    {
+     "path": "0.166.0/bin",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/bin/codex",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/bin/codex-code-mode-host",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-package.json",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-path",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/codex-path/rg",
+     "kind": "file"
+    }
+   ]
+  },
+  "there-already": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 366,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "Downloading Codex."
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "succeeded: null"
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "succeeded",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": null,
+    "installedVersion": "0.166.0",
+    "executablePath": "<base>/tools/codex/0.166.0/bin/codex",
+    "canRemove": true,
+    "message": null,
+    "source": "managed"
+   },
+   "tree": [
+    {
+     "path": "0.166.0",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/.install-complete.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.166.0\",\"target\":\"x86_64-unknown-linux-musl\",\"sha256\":\"c94cdf6a0ef1e258c705b0f7fe12baab681d9ba069fc906d9c7b70bdd8e1964f\"}",
+     "mode": "600"
+    },
+    {
+     "path": "0.166.0/bin",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/bin/codex",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/bin/codex-code-mode-host",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-package.json",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-path",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/codex-path/rg",
+     "kind": "file"
+    },
+    {
+     "path": "active.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.166.0\"}",
+     "mode": "600"
+    }
+   ]
+  },
+  "removed": {
+   "inside": {
+    "operation": "remove",
+    "detail": "A provider instance uses a custom path inside managed Codex. Clear that path before removing it."
+   },
+   "leased": {
+    "executable": {
+     "executablePath": "<base>/tools/codex/0.166.0/bin/codex",
+     "source": "managed",
+     "version": "0.166.0",
+     "managedVersionDirectory": "<base>/tools/codex/0.166.0"
+    },
+    "refused": {
+     "operation": "remove",
+     "detail": "Stop Codex sessions and sign-in flows before removing its managed runtime."
+    }
+   },
+   "outside": null,
+   "ended": {
+    "driver": "codex",
+    "operationId": null,
+    "phase": "idle",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 366,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": null,
+    "source": null
+   },
+   "tree": []
+  },
+  "older-than-the-pin": {
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "verifying: Checking Codex.",
+    "succeeded: null"
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "succeeded",
+    "downloadedBytes": 366,
+    "version": "0.166.0",
+    "totalBytes": null,
+    "installedVersion": "0.166.0",
+    "executablePath": "<base>/tools/codex/0.166.0/bin/codex",
+    "canRemove": true,
+    "message": null,
+    "source": "managed"
+   },
+   "tree": [
+    {
+     "path": "0.166.0",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/.install-complete.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.166.0\",\"target\":\"x86_64-unknown-linux-musl\",\"sha256\":\"c94cdf6a0ef1e258c705b0f7fe12baab681d9ba069fc906d9c7b70bdd8e1964f\"}",
+     "mode": "600"
+    },
+    {
+     "path": "0.166.0/bin",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/bin/codex",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/bin/codex-code-mode-host",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-package.json",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-path",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/codex-path/rg",
+     "kind": "file"
+    },
+    {
+     "path": "active.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.166.0\"}",
+     "mode": "600"
+    }
+   ]
+  },
+  "newer-than-the-pin": {
+   "loaded": {
+    "driver": "codex",
+    "operationId": null,
+    "phase": "idle",
+    "downloadedBytes": 0,
+    "version": "0.170.0",
+    "totalBytes": null,
+    "installedVersion": "0.170.0",
+    "executablePath": "<base>/tools/codex/0.170.0/bin/codex",
+    "canRemove": true,
+    "message": null,
+    "source": "managed"
+   },
+   "tree": [
+    {
+     "path": "0.170.0",
+     "kind": "folder"
+    },
+    {
+     "path": "0.170.0/.install-complete.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.170.0\",\"target\":\"x86_64-unknown-linux-musl\",\"sha256\":\"bac8cd311653cf8c368a6a9ac80d5767b8c60faa51b50952367dc86b8c392a18\"}",
+     "mode": "600"
+    },
+    {
+     "path": "0.170.0/bin",
+     "kind": "folder"
+    },
+    {
+     "path": "0.170.0/bin/codex",
+     "kind": "file"
+    },
+    {
+     "path": "0.170.0/bin/codex-code-mode-host",
+     "kind": "file"
+    },
+    {
+     "path": "0.170.0/codex-package.json",
+     "kind": "file"
+    },
+    {
+     "path": "0.170.0/codex-path",
+     "kind": "folder"
+    },
+    {
+     "path": "0.170.0/codex-path/rg",
+     "kind": "file"
+    },
+    {
+     "path": "active.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.170.0\"}",
+     "mode": "600"
+    }
+   ]
+  },
+  "broken": {
+   "loaded": {
+    "driver": "codex",
+    "operationId": null,
+    "phase": "failed",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 366,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": true,
+    "message": "The managed Codex runtime is incomplete. Remove it and reinstall."
+   },
+   "resolved": {
+    "operation": "resolve",
+    "detail": "Codex is not installed in T3 Code. Install it to continue."
+   },
+   "tree": [
+    {
+     "path": "0.166.0",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/.install-complete.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.166.0\",\"target\":\"x86_64-unknown-linux-musl\",\"sha256\":\"c94cdf6a0ef1e258c705b0f7fe12baab681d9ba069fc906d9c7b70bdd8e1964f\"}",
+     "mode": "600"
+    },
+    {
+     "path": "0.166.0/bin",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/bin/codex",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/bin/codex-code-mode-host",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-package.json",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-path",
+     "kind": "folder"
+    },
+    {
+     "path": "active.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.166.0\"}",
+     "mode": "600"
+    }
+   ]
+  },
+  "leftovers": {
+   "loaded": {
+    "driver": "codex",
+    "operationId": null,
+    "phase": "idle",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": null,
+    "installedVersion": "0.166.0",
+    "executablePath": "<base>/tools/codex/0.166.0/bin/codex",
+    "canRemove": true,
+    "message": null,
+    "source": "managed"
+   },
+   "tree": [
+    {
+     "path": ".install-now",
+     "kind": "folder"
+    },
+    {
+     "path": ".install-now/file",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/.install-complete.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.166.0\",\"target\":\"x86_64-unknown-linux-musl\",\"sha256\":\"c94cdf6a0ef1e258c705b0f7fe12baab681d9ba069fc906d9c7b70bdd8e1964f\"}",
+     "mode": "600"
+    },
+    {
+     "path": "0.166.0/bin",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/bin/codex",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/bin/codex-code-mode-host",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-package.json",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-path",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/codex-path/rg",
+     "kind": "file"
+    },
+    {
+     "path": "active.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.166.0\"}",
+     "mode": "600"
+    },
+    {
+     "path": "kept",
+     "kind": "folder"
+    },
+    {
+     "path": "kept/file",
+     "kind": "file"
+    }
+   ]
+  },
+  "updated": {
+   "offered": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "succeeded",
+    "downloadedBytes": 366,
+    "version": "0.170.0",
+    "totalBytes": null,
+    "installedVersion": "0.166.0",
+    "executablePath": "<base>/tools/codex/0.166.0/bin/codex",
+    "canRemove": true,
+    "message": null,
+    "source": "managed"
+   },
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.170.0",
+    "totalBytes": null,
+    "installedVersion": "0.166.0",
+    "executablePath": "<base>/tools/codex/0.166.0/bin/codex",
+    "canRemove": true,
+    "message": "Downloading Codex.",
+    "source": "managed"
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "verifying: Checking Codex.",
+    "succeeded: null"
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "succeeded",
+    "downloadedBytes": 0,
+    "version": "0.170.0",
+    "totalBytes": null,
+    "installedVersion": "0.170.0",
+    "executablePath": "<base>/tools/codex/0.170.0/bin/codex",
+    "canRemove": true,
+    "message": null,
+    "source": "managed"
+   },
+   "tree": [
+    {
+     "path": "0.170.0",
+     "kind": "folder"
+    },
+    {
+     "path": "0.170.0/.install-complete.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.170.0\",\"target\":\"x86_64-unknown-linux-musl\",\"sha256\":\"bac8cd311653cf8c368a6a9ac80d5767b8c60faa51b50952367dc86b8c392a18\"}",
+     "mode": "600"
+    },
+    {
+     "path": "0.170.0/bin",
+     "kind": "folder"
+    },
+    {
+     "path": "0.170.0/bin/codex",
+     "kind": "file"
+    },
+    {
+     "path": "0.170.0/bin/codex-code-mode-host",
+     "kind": "file"
+    },
+    {
+     "path": "0.170.0/codex-package.json",
+     "kind": "file"
+    },
+    {
+     "path": "0.170.0/codex-path",
+     "kind": "folder"
+    },
+    {
+     "path": "0.170.0/codex-path/rg",
+     "kind": "file"
+    },
+    {
+     "path": "active.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.170.0\"}",
+     "mode": "600"
+    }
+   ]
+  },
+  "updated-while-leased": {
+   "started": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "downloading",
+    "downloadedBytes": 0,
+    "version": "0.170.0",
+    "totalBytes": null,
+    "installedVersion": "0.166.0",
+    "executablePath": "<base>/tools/codex/0.166.0/bin/codex",
+    "canRemove": true,
+    "message": "Downloading Codex.",
+    "source": "managed"
+   },
+   "phases": [
+    "downloading: Downloading Codex.",
+    "extracting: Extracting Codex.",
+    "verifying: Checking Codex.",
+    "succeeded: null"
+   ],
+   "ended": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "succeeded",
+    "downloadedBytes": 0,
+    "version": "0.170.0",
+    "totalBytes": null,
+    "installedVersion": "0.170.0",
+    "executablePath": "<base>/tools/codex/0.170.0/bin/codex",
+    "canRemove": true,
+    "message": null,
+    "source": "managed"
+   },
+   "tree": [
+    {
+     "path": "0.166.0",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/.install-complete.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.166.0\",\"target\":\"x86_64-unknown-linux-musl\",\"sha256\":\"c94cdf6a0ef1e258c705b0f7fe12baab681d9ba069fc906d9c7b70bdd8e1964f\"}",
+     "mode": "600"
+    },
+    {
+     "path": "0.166.0/bin",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/bin/codex",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/bin/codex-code-mode-host",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-package.json",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-path",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/codex-path/rg",
+     "kind": "file"
+    },
+    {
+     "path": "0.170.0",
+     "kind": "folder"
+    },
+    {
+     "path": "0.170.0/.install-complete.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.170.0\",\"target\":\"x86_64-unknown-linux-musl\",\"sha256\":\"bac8cd311653cf8c368a6a9ac80d5767b8c60faa51b50952367dc86b8c392a18\"}",
+     "mode": "600"
+    },
+    {
+     "path": "0.170.0/bin",
+     "kind": "folder"
+    },
+    {
+     "path": "0.170.0/bin/codex",
+     "kind": "file"
+    },
+    {
+     "path": "0.170.0/bin/codex-code-mode-host",
+     "kind": "file"
+    },
+    {
+     "path": "0.170.0/codex-package.json",
+     "kind": "file"
+    },
+    {
+     "path": "0.170.0/codex-path",
+     "kind": "folder"
+    },
+    {
+     "path": "0.170.0/codex-path/rg",
+     "kind": "file"
+    },
+    {
+     "path": "active.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.170.0\"}",
+     "mode": "600"
+    }
+   ]
+  },
+  "older-on-npm": {
+   "offered": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "succeeded",
+    "downloadedBytes": 366,
+    "version": "0.166.0",
+    "totalBytes": null,
+    "installedVersion": "0.166.0",
+    "executablePath": "<base>/tools/codex/0.166.0/bin/codex",
+    "canRemove": true,
+    "message": null,
+    "source": "managed"
+   },
+   "tree": [
+    {
+     "path": "0.166.0",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/.install-complete.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.166.0\",\"target\":\"x86_64-unknown-linux-musl\",\"sha256\":\"c94cdf6a0ef1e258c705b0f7fe12baab681d9ba069fc906d9c7b70bdd8e1964f\"}",
+     "mode": "600"
+    },
+    {
+     "path": "0.166.0/bin",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/bin/codex",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/bin/codex-code-mode-host",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-package.json",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-path",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/codex-path/rg",
+     "kind": "file"
+    },
+    {
+     "path": "active.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.166.0\"}",
+     "mode": "600"
+    }
+   ]
+  },
+  "a-preview-on-npm": {
+   "offered": {
+    "driver": "codex",
+    "operationId": "<op>",
+    "phase": "succeeded",
+    "downloadedBytes": 366,
+    "version": "0.166.0",
+    "totalBytes": null,
+    "installedVersion": "0.166.0",
+    "executablePath": "<base>/tools/codex/0.166.0/bin/codex",
+    "canRemove": true,
+    "message": null,
+    "source": "managed"
+   },
+   "tree": [
+    {
+     "path": "0.166.0",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/.install-complete.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.166.0\",\"target\":\"x86_64-unknown-linux-musl\",\"sha256\":\"c94cdf6a0ef1e258c705b0f7fe12baab681d9ba069fc906d9c7b70bdd8e1964f\"}",
+     "mode": "600"
+    },
+    {
+     "path": "0.166.0/bin",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/bin/codex",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/bin/codex-code-mode-host",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-package.json",
+     "kind": "file"
+    },
+    {
+     "path": "0.166.0/codex-path",
+     "kind": "folder"
+    },
+    {
+     "path": "0.166.0/codex-path/rg",
+     "kind": "file"
+    },
+    {
+     "path": "active.json",
+     "kind": "file",
+     "text": "{\"version\":\"0.166.0\"}",
+     "mode": "600"
+    }
+   ]
+  },
+  "local-serves": {
+   "loaded": {
+    "driver": "codex",
+    "operationId": null,
+    "phase": "succeeded",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": null,
+    "installedVersion": "0.166.0",
+    "executablePath": "<base>/bin/codex",
+    "canRemove": false,
+    "message": null,
+    "source": "local"
+   },
+   "resolved": {
+    "source": "local",
+    "version": "0.166.0"
+   },
+   "tree": []
+  },
+  "local-old": {
+   "loaded": {
+    "driver": "codex",
+    "operationId": null,
+    "phase": "idle",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 366,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": null
+   },
+   "resolved": {
+    "detail": "Codex is not installed in T3 Code. Install it to continue."
+   },
+   "tree": []
+  },
+  "local-preview": {
+   "loaded": {
+    "driver": "codex",
+    "operationId": null,
+    "phase": "idle",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 366,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": null
+   },
+   "resolved": {
+    "detail": "Codex is not installed in T3 Code. Install it to continue."
+   },
+   "tree": []
+  },
+  "local-without-an-app-server": {
+   "loaded": {
+    "driver": "codex",
+    "operationId": null,
+    "phase": "idle",
+    "downloadedBytes": 0,
+    "version": "0.166.0",
+    "totalBytes": 366,
+    "installedVersion": null,
+    "executablePath": null,
+    "canRemove": false,
+    "message": null
+   },
+   "resolved": {
+    "detail": "Codex is not installed in T3 Code. Install it to continue."
+   },
+   "tree": []
+  }
+ }
+}

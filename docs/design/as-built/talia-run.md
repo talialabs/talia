@@ -54,7 +54,7 @@ that close first look like agents that died.
 
 - Usage is written with every report, as upstream does for a thread somebody looks at. Upstream
   holds it back for the others. Upstream also puts several events into one commit; here each is one.
-- Media sizes of messages, analytics, delegate launches and the cooldown of a limited model, preview
+- Media sizes of messages, analytics, preview
   activity, MCP liveness, app context, the start of a background compaction, `refreshAfterTurn`,
   renaming a child's model when it changes, and the texts for single SQLite errors (the general text
   is used).

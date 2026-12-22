@@ -10,7 +10,7 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_prims::DateTimeUtc;
 
-use crate::records::{Names, Provider, Record, Totals};
+use crate::records::{Names, Provider, Record, Speed, Totals};
 
 /// Every line that carries usage or says how to read it has one of these.
 pub(crate) const MARKERS: [&str; 5] = [
@@ -90,7 +90,7 @@ fn minus(from: &Usage, what: &Usage) -> Option<Usage> {
 struct Attribution {
     at: i64,
     model: Arc<str>,
-    fast: bool,
+    speed: Speed,
 }
 
 #[derive(Clone)]
@@ -103,7 +103,7 @@ struct Request {
 #[derive(Default)]
 pub(crate) struct State {
     model: Option<Arc<str>>,
-    fast: bool,
+    speed: Speed,
     session: Arc<str>,
     saw_meta: bool,
     last_signature: Option<Usage>,
@@ -184,7 +184,7 @@ impl State {
         Some(Attribution {
             at,
             model: Arc::clone(self.model.as_ref()?),
-            fast: self.fast,
+            speed: self.speed,
         })
     }
 
@@ -206,7 +206,7 @@ impl State {
                 reasoning: usage[REASONING],
             },
             cost: None,
-            fast: request.billed.fast,
+            speed: request.billed.speed,
             calls: 0,
             key: key.map(Into::into),
         }
@@ -239,7 +239,11 @@ impl State {
                 let settings = &payload["thread_settings"];
                 if settings.is_object() {
                     let tier = settings["service_tier"].as_str();
-                    self.fast = matches!(tier, Some("priority" | "fast" | "ultrafast"));
+                    self.speed = match tier {
+                        Some("priority" | "fast") => Speed::Fast,
+                        Some("ultrafast") => Speed::Ultrafast,
+                        _ => Speed::Standard,
+                    };
                 }
             }
             _ if payload["type"] == "token_count" => {

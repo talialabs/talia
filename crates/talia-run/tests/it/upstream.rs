@@ -196,6 +196,8 @@ scenarios! {
     ran_out: "failure-usage-limit", "subagent-usage-limit";
     failed: "failure", "failure-broken-thread", "failure-children-continue", "refused-prompt",
         "refused-resume", "refused-compact", "refused-late", "write-fails", "last-write-fails";
+    limits: "limit-retried", "limit-without-a-time", "limit-of-the-account", "limit-of-a-model",
+        "limit-of-both";
     permission_requests: "approval", "approval-never-answered";
     outside_a_turn: "outside-a-turn";
     process_death: "died", "died-before-the-turn", "died-after-the-end", "session-closed",
