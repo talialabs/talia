@@ -91,6 +91,25 @@ pub(crate) fn can_steer(
     ))
 }
 
+/// Refuses to leave a message for the turn of an agent that takes none.
+pub(crate) async fn ensure_steers(
+    services: &Services,
+    cx: &Decide<'_>,
+    command: &Command,
+    instance: &ProviderInstanceId,
+) -> Result<(), DispatchError> {
+    let adapter = ask::dispatch_adapter(services, cx, command, instance).await?;
+    let capabilities = adapter.capabilities().await;
+    let check = CapabilityCheck {
+        command_id: command.command_id(),
+        thread_id: command.thread_id(),
+        provider_instance_id: instance,
+        capabilities: &capabilities.map_err(|error| failed(cx, command, error))?,
+    };
+    let steers = check.decide_steering_execution(false);
+    steers.map(drop).map_err(|error| failed(cx, command, error))
+}
+
 /// A parked steer is delivered later without its sender's limit, into a turn
 /// whose modes are not known yet. Only a caller allowed any turn may leave one
 /// (`limitForbidsParkedSteer`).
