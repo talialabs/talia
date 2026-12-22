@@ -2344,7 +2344,7 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"projectId\":\"project:one\",\"currentThreadId\":\"t-running\",\"threads\":[{\"threadId\":\"t-idle\",\"projectId\":\"project:one\",\"title\":\"Thread t-idle\",\"link\":\"[Thread t-idle](t3-thread://v2/environment-talia-mcp/t-idle)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"idle\",\"latestRunId\":null,\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":true,\"snoozedUntil\":\"2030-01-01T00:00:00.000Z\",\"pinned\":false,\"group\":{\"id\":\"later\",\"name\":\"Later\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-12-22T06:53:10.510Z\"},{\"threadId\":\"t-snoozed\",\"projectId\":\"project:one\",\"title\":\"Thread t-snoozed\",\"link\":\"[Thread t-snoozed](t3-thread://v2/environment-talia-mcp/t-snoozed)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"idle\",\"latestRunId\":null,\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":true,\"snoozedUntil\":\"2030-01-01T00:00:00.000Z\",\"pinned\":false,\"group\":{\"id\":\"later\",\"name\":\"Later\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:18:00.000Z\"}],\"nextCursor\":null,\"total\":2}"
+            "text": "{\"projectId\":\"project:one\",\"currentThreadId\":\"t-running\",\"threads\":[{\"threadId\":\"t-idle\",\"projectId\":\"project:one\",\"title\":\"Thread t-idle\",\"link\":\"[Thread t-idle](t3-thread://v2/environment-talia-mcp/t-idle)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"idle\",\"latestRunId\":null,\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":true,\"snoozedUntil\":\"2030-01-01T00:00:00.000Z\",\"pinned\":false,\"group\":{\"id\":\"later\",\"name\":\"Later\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-12-22T07:07:50.744Z\"},{\"threadId\":\"t-snoozed\",\"projectId\":\"project:one\",\"title\":\"Thread t-snoozed\",\"link\":\"[Thread t-snoozed](t3-thread://v2/environment-talia-mcp/t-snoozed)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"idle\",\"latestRunId\":null,\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":true,\"snoozedUntil\":\"2030-01-01T00:00:00.000Z\",\"pinned\":false,\"group\":{\"id\":\"later\",\"name\":\"Later\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:18:00.000Z\"}],\"nextCursor\":null,\"total\":2}"
           }
         ],
         "structuredContent": {
@@ -2384,7 +2384,7 @@
               "relationshipToParent": null,
               "itemCount": 0,
               "createdAt": "2026-01-01T00:00:00.000Z",
-              "updatedAt": "2026-12-22T06:53:10.510Z"
+              "updatedAt": "2026-12-22T07:07:50.744Z"
             },
             {
               "threadId": "t-snoozed",
@@ -2534,6 +2534,66 @@
           ],
           "nextCursor": null,
           "total": 1
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_thread_launch",
+      "label": "a new worktree under the project's setting",
+      "arguments": {
+        "title": "Fix it",
+        "message": "Go.",
+        "workspaceStrategy": {
+          "type": "worktree"
+        },
+        "clientRequestId": "own"
+      },
+      "launched": [
+        {
+          "commandId": "mcp:launch:3e539c8bd0ac3c54451a139e4bec8949a4baa96f8311b7e0ac43e616fce6636b",
+          "threadId": "mcp:launch:3e539c8bd0ac3c54451a139e4bec8949a4baa96f8311b7e0ac43e616fce6636b",
+          "projectId": "project:one",
+          "title": "Fix it",
+          "titleRenamed": true,
+          "modelSelection": {
+            "instanceId": "codex",
+            "model": "gpt-5.4"
+          },
+          "runtimeMode": "full-access",
+          "interactionMode": "default",
+          "workspaceStrategy": {
+            "type": "worktree",
+            "baseRef": "origin/main",
+            "startFromOrigin": false
+          },
+          "initialMessage": {
+            "messageId": "mcp:launch:3e539c8bd0ac3c54451a139e4bec8949a4baa96f8311b7e0ac43e616fce6636b",
+            "senderThreadId": "t-running",
+            "text": "Go.",
+            "attachments": []
+          },
+          "createdBy": "agent",
+          "creationSource": "mcp"
+        }
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"threadId\":\"mcp:launch:3e539c8bd0ac3c54451a139e4bec8949a4baa96f8311b7e0ac43e616fce6636b\",\"link\":\"[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:3e539c8bd0ac3c54451a139e4bec8949a4baa96f8311b7e0ac43e616fce6636b)\",\"projectId\":\"project:one\",\"modelSelection\":{\"instanceId\":\"codex\",\"model\":\"gpt-5.4\"},\"runId\":\"run:launched\",\"status\":\"preparing\"}"
+          }
+        ],
+        "structuredContent": {
+          "threadId": "mcp:launch:3e539c8bd0ac3c54451a139e4bec8949a4baa96f8311b7e0ac43e616fce6636b",
+          "link": "[Fix it](t3-thread://v2/environment-talia-mcp/mcp:launch:3e539c8bd0ac3c54451a139e4bec8949a4baa96f8311b7e0ac43e616fce6636b)",
+          "projectId": "project:one",
+          "modelSelection": {
+            "instanceId": "codex",
+            "model": "gpt-5.4"
+          },
+          "runId": "run:launched",
+          "status": "preparing"
         },
         "isError": false
       }
@@ -2867,7 +2927,7 @@
         "content": [
           {
             "type": "text",
-            "text": "{\"projectId\":\"project:one\",\"currentThreadId\":\"t-running\",\"threads\":[{\"threadId\":\"t-running\",\"projectId\":\"project:one\",\"title\":\"Thread t-running\",\"link\":\"[Thread t-running](t3-thread://v2/environment-talia-mcp/t-running)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"running\",\"latestRunId\":\"run:t-running:1\",\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"group\":{\"id\":\"acd22a77-4d33-4749-ba70-8f0e14859999\",\"name\":\"Thread t-running\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":7,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-12-22T06:53:10.714Z\"},{\"threadId\":\"thread:mcp:namespace-talia:half:0\",\"projectId\":\"project:one\",\"title\":\"Do it.\",\"link\":\"[Do it.](t3-thread://v2/environment-talia-mcp/thread:mcp:namespace-talia:half:0)\",\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"status\":\"starting\",\"latestRunId\":\"run:thread:thread%3Amcp%3Anamespace-talia%3Ahalf%3A0:ordinal:1\",\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"group\":{\"id\":\"acd22a77-4d33-4749-ba70-8f0e14859999\",\"name\":\"Thread t-running\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":1,\"createdAt\":\"2026-12-22T06:53:10.704Z\",\"updatedAt\":\"2026-12-22T06:53:10.705Z\"},{\"threadId\":\"thread:mcp:namespace-talia:modes:1\",\"projectId\":\"project:one\",\"title\":\"Do it.\",\"link\":\"[Do it.](t3-thread://v2/environment-talia-mcp/thread:mcp:namespace-talia:modes:1)\",\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"status\":\"starting\",\"latestRunId\":\"run:thread:thread%3Amcp%3Anamespace-talia%3Amodes%3A1:ordinal:1\",\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"group\":{\"id\":\"acd22a77-4d33-4749-ba70-8f0e14859999\",\"name\":\"Thread t-running\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":1,\"createdAt\":\"2026-12-22T06:53:10.662Z\",\"updatedAt\":\"2026-12-22T06:53:10.663Z\"},{\"threadId\":\"thread:mcp:namespace-talia:modes:0\",\"projectId\":\"project:one\",\"title\":\"Plan it.\",\"link\":\"[Plan it.](t3-thread://v2/environment-talia-mcp/thread:mcp:namespace-talia:modes:0)\",\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"status\":\"starting\",\"latestRunId\":\"run:thread:thread%3Amcp%3Anamespace-talia%3Amodes%3A0:ordinal:1\",\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"approval-required\",\"interactionMode\":\"plan\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"group\":{\"id\":\"acd22a77-4d33-4749-ba70-8f0e14859999\",\"name\":\"Thread t-running\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":1,\"createdAt\":\"2026-12-22T06:53:10.646Z\",\"updatedAt\":\"2026-12-22T06:53:10.647Z\"},{\"threadId\":\"thread:mcp:namespace-talia:bare:0\",\"projectId\":\"project:one\",\"title\":\"Thread t-running thread 1\",\"link\":\"[Thread t-running thread 1](t3-thread://v2/environment-talia-mcp/thread:mcp:namespace-talia:bare:0)\",\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"status\":\"idle\",\"latestRunId\":null,\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"group\":{\"id\":\"acd22a77-4d33-4749-ba70-8f0e14859999\",\"name\":\"Thread t-running\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":0,\"createdAt\":\"2026-12-22T06:53:10.626Z\",\"updatedAt\":\"2026-12-22T06:53:10.626Z\"},{\"threadId\":\"thread:mcp:namespace-talia:two:1\",\"projectId\":\"project:one\",\"title\":\"Read the notes and say what is missing from them, one point after another, sh...\",\"link\":\"[Read the notes and say what is missing from them, one point after another, sh...](t3-thread://v2/environment-talia-mcp/thread:mcp:namespace-talia:two:1)\",\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"status\":\"starting\",\"latestRunId\":\"run:thread:thread%3Amcp%3Anamespace-talia%3Atwo%3A1:ordinal:1\",\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"group\":{\"id\":\"acd22a77-4d33-4749-ba70-8f0e14859999\",\"name\":\"Thread t-running\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":1,\"createdAt\":\"2026-12-22T06:53:10.576Z\",\"updatedAt\":\"2026-12-22T06:53:10.577Z\"},{\"threadId\":\"thread:mcp:namespace-talia:two:0\",\"projectId\":\"project:one\",\"title\":\"Build\",\"link\":\"[Build](t3-thread://v2/environment-talia-mcp/thread:mcp:namespace-talia:two:0)\",\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"status\":\"starting\",\"latestRunId\":\"run:thread:thread%3Amcp%3Anamespace-talia%3Atwo%3A0:ordinal:1\",\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"group\":{\"id\":\"acd22a77-4d33-4749-ba70-8f0e14859999\",\"name\":\"Thread t-running\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":1,\"createdAt\":\"2026-12-22T06:53:10.554Z\",\"updatedAt\":\"2026-12-22T06:53:10.555Z\"},{\"threadId\":\"t-idle\",\"projectId\":\"project:one\",\"title\":\"Thread t-idle\",\"link\":\"[Thread t-idle](t3-thread://v2/environment-talia-mcp/t-idle)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"idle\",\"latestRunId\":null,\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":true,\"snoozedUntil\":\"2030-01-01T00:00:00.000Z\",\"pinned\":false,\"group\":{\"id\":\"later\",\"name\":\"Later\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-12-22T06:53:10.510Z\"},{\"threadId\":\"t-failed\",\"projectId\":\"project:one\",\"title\":\"Thread t-failed\",\"link\":\"[Thread t-failed](t3-thread://v2/environment-talia-mcp/t-failed)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"failed\",\"latestRunId\":\"run:t-failed:1\",\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"approval-required\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"group\":{\"id\":\"tests\",\"name\":\"Flaky tests\",\"icon\":{\"kind\":\"lucide\",\"name\":\"flask-conical\",\"color\":\"blue\"}},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:30:00.000Z\"},{\"threadId\":\"t-settled\",\"projectId\":\"project:one\",\"title\":\"Thread t-settled\",\"link\":\"[Thread t-settled](t3-thread://v2/environment-talia-mcp/t-settled)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"idle\",\"latestRunId\":null,\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":true,\"settledAt\":\"2026-01-01T00:19:00.000Z\",\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:19:00.000Z\"},{\"threadId\":\"t-snoozed\",\"projectId\":\"project:one\",\"title\":\"Thread t-snoozed\",\"link\":\"[Thread t-snoozed](t3-thread://v2/environment-talia-mcp/t-snoozed)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"idle\",\"latestRunId\":null,\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":true,\"snoozedUntil\":\"2030-01-01T00:00:00.000Z\",\"pinned\":false,\"group\":{\"id\":\"later\",\"name\":\"Later\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:18:00.000Z\"},{\"threadId\":\"t-sub\",\"projectId\":\"project:one\",\"title\":\"Thread t-sub\",\"link\":\"[Thread t-sub](t3-thread://v2/environment-talia-mcp/t-sub)\",\"createdBy\":\"agent\",\"creationSource\":\"web\",\"status\":\"idle\",\"latestRunId\":null,\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":\"t-running\",\"relationshipToParent\":\"subagent\",\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:16:00.000Z\"},{\"threadId\":\"t-worktree\",\"projectId\":\"project:one\",\"title\":\"Thread t-worktree\",\"link\":\"[Thread t-worktree](t3-thread://v2/environment-talia-mcp/t-worktree)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"idle\",\"latestRunId\":null,\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:12:00.000Z\"},{\"threadId\":\"t-native\",\"projectId\":\"project:one\",\"title\":\"Thread t-native\",\"link\":\"[Thread t-native](t3-thread://v2/environment-talia-mcp/t-native)\",\"createdBy\":\"agent\",\"creationSource\":\"provider\",\"status\":\"idle\",\"latestRunId\":null,\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"group\":{\"id\":\"tests\",\"name\":\"Tests\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":\"t-running\",\"relationshipToParent\":\"subagent\",\"readOnly\":true,\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:11:00.000Z\"},{\"threadId\":\"t-delegating\",\"projectId\":\"project:one\",\"title\":\"Thread t-delegating\",\"link\":\"[Thread t-delegating](t3-thread://v2/environment-talia-mcp/t-delegating)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"completed\",\"latestRunId\":\"run:t-delegating:1\",\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:08:00.000Z\"},{\"threadId\":\"t-done\",\"projectId\":\"project:one\",\"title\":\"Ärger with the flaky test\",\"link\":\"[Ärger with the flaky test](t3-thread://v2/environment-talia-mcp/t-done)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"completed\",\"latestRunId\":\"run:t-done:2\",\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":5,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}],\"nextCursor\":null,\"total\":16}"
+            "text": "{\"projectId\":\"project:one\",\"currentThreadId\":\"t-running\",\"threads\":[{\"threadId\":\"t-running\",\"projectId\":\"project:one\",\"title\":\"Thread t-running\",\"link\":\"[Thread t-running](t3-thread://v2/environment-talia-mcp/t-running)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"running\",\"latestRunId\":\"run:t-running:1\",\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"group\":{\"id\":\"da42343b-5610-419a-8d81-c3b121fd4d41\",\"name\":\"Thread t-running\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":7,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-12-22T07:07:50.955Z\"},{\"threadId\":\"thread:mcp:namespace-talia:half:0\",\"projectId\":\"project:one\",\"title\":\"Do it.\",\"link\":\"[Do it.](t3-thread://v2/environment-talia-mcp/thread:mcp:namespace-talia:half:0)\",\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"status\":\"starting\",\"latestRunId\":\"run:thread:thread%3Amcp%3Anamespace-talia%3Ahalf%3A0:ordinal:1\",\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"group\":{\"id\":\"da42343b-5610-419a-8d81-c3b121fd4d41\",\"name\":\"Thread t-running\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":1,\"createdAt\":\"2026-12-22T07:07:50.946Z\",\"updatedAt\":\"2026-12-22T07:07:50.946Z\"},{\"threadId\":\"thread:mcp:namespace-talia:modes:1\",\"projectId\":\"project:one\",\"title\":\"Do it.\",\"link\":\"[Do it.](t3-thread://v2/environment-talia-mcp/thread:mcp:namespace-talia:modes:1)\",\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"status\":\"starting\",\"latestRunId\":\"run:thread:thread%3Amcp%3Anamespace-talia%3Amodes%3A1:ordinal:1\",\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"group\":{\"id\":\"da42343b-5610-419a-8d81-c3b121fd4d41\",\"name\":\"Thread t-running\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":1,\"createdAt\":\"2026-12-22T07:07:50.907Z\",\"updatedAt\":\"2026-12-22T07:07:50.908Z\"},{\"threadId\":\"thread:mcp:namespace-talia:modes:0\",\"projectId\":\"project:one\",\"title\":\"Plan it.\",\"link\":\"[Plan it.](t3-thread://v2/environment-talia-mcp/thread:mcp:namespace-talia:modes:0)\",\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"status\":\"starting\",\"latestRunId\":\"run:thread:thread%3Amcp%3Anamespace-talia%3Amodes%3A0:ordinal:1\",\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"approval-required\",\"interactionMode\":\"plan\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"group\":{\"id\":\"da42343b-5610-419a-8d81-c3b121fd4d41\",\"name\":\"Thread t-running\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":1,\"createdAt\":\"2026-12-22T07:07:50.891Z\",\"updatedAt\":\"2026-12-22T07:07:50.891Z\"},{\"threadId\":\"thread:mcp:namespace-talia:bare:0\",\"projectId\":\"project:one\",\"title\":\"Thread t-running thread 1\",\"link\":\"[Thread t-running thread 1](t3-thread://v2/environment-talia-mcp/thread:mcp:namespace-talia:bare:0)\",\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"status\":\"idle\",\"latestRunId\":null,\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"group\":{\"id\":\"da42343b-5610-419a-8d81-c3b121fd4d41\",\"name\":\"Thread t-running\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":0,\"createdAt\":\"2026-12-22T07:07:50.867Z\",\"updatedAt\":\"2026-12-22T07:07:50.867Z\"},{\"threadId\":\"thread:mcp:namespace-talia:two:1\",\"projectId\":\"project:one\",\"title\":\"Read the notes and say what is missing from them, one point after another, sh...\",\"link\":\"[Read the notes and say what is missing from them, one point after another, sh...](t3-thread://v2/environment-talia-mcp/thread:mcp:namespace-talia:two:1)\",\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"status\":\"starting\",\"latestRunId\":\"run:thread:thread%3Amcp%3Anamespace-talia%3Atwo%3A1:ordinal:1\",\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"group\":{\"id\":\"da42343b-5610-419a-8d81-c3b121fd4d41\",\"name\":\"Thread t-running\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":1,\"createdAt\":\"2026-12-22T07:07:50.826Z\",\"updatedAt\":\"2026-12-22T07:07:50.826Z\"},{\"threadId\":\"thread:mcp:namespace-talia:two:0\",\"projectId\":\"project:one\",\"title\":\"Build\",\"link\":\"[Build](t3-thread://v2/environment-talia-mcp/thread:mcp:namespace-talia:two:0)\",\"createdBy\":\"agent\",\"creationSource\":\"mcp\",\"status\":\"starting\",\"latestRunId\":\"run:thread:thread%3Amcp%3Anamespace-talia%3Atwo%3A0:ordinal:1\",\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"group\":{\"id\":\"da42343b-5610-419a-8d81-c3b121fd4d41\",\"name\":\"Thread t-running\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":1,\"createdAt\":\"2026-12-22T07:07:50.800Z\",\"updatedAt\":\"2026-12-22T07:07:50.801Z\"},{\"threadId\":\"t-idle\",\"projectId\":\"project:one\",\"title\":\"Thread t-idle\",\"link\":\"[Thread t-idle](t3-thread://v2/environment-talia-mcp/t-idle)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"idle\",\"latestRunId\":null,\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":true,\"snoozedUntil\":\"2030-01-01T00:00:00.000Z\",\"pinned\":false,\"group\":{\"id\":\"later\",\"name\":\"Later\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-12-22T07:07:50.744Z\"},{\"threadId\":\"t-failed\",\"projectId\":\"project:one\",\"title\":\"Thread t-failed\",\"link\":\"[Thread t-failed](t3-thread://v2/environment-talia-mcp/t-failed)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"failed\",\"latestRunId\":\"run:t-failed:1\",\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"approval-required\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"group\":{\"id\":\"tests\",\"name\":\"Flaky tests\",\"icon\":{\"kind\":\"lucide\",\"name\":\"flask-conical\",\"color\":\"blue\"}},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:30:00.000Z\"},{\"threadId\":\"t-settled\",\"projectId\":\"project:one\",\"title\":\"Thread t-settled\",\"link\":\"[Thread t-settled](t3-thread://v2/environment-talia-mcp/t-settled)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"idle\",\"latestRunId\":null,\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":true,\"settledAt\":\"2026-01-01T00:19:00.000Z\",\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:19:00.000Z\"},{\"threadId\":\"t-snoozed\",\"projectId\":\"project:one\",\"title\":\"Thread t-snoozed\",\"link\":\"[Thread t-snoozed](t3-thread://v2/environment-talia-mcp/t-snoozed)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"idle\",\"latestRunId\":null,\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":true,\"snoozedUntil\":\"2030-01-01T00:00:00.000Z\",\"pinned\":false,\"group\":{\"id\":\"later\",\"name\":\"Later\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:18:00.000Z\"},{\"threadId\":\"t-sub\",\"projectId\":\"project:one\",\"title\":\"Thread t-sub\",\"link\":\"[Thread t-sub](t3-thread://v2/environment-talia-mcp/t-sub)\",\"createdBy\":\"agent\",\"creationSource\":\"web\",\"status\":\"idle\",\"latestRunId\":null,\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":\"t-running\",\"relationshipToParent\":\"subagent\",\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:16:00.000Z\"},{\"threadId\":\"t-worktree\",\"projectId\":\"project:one\",\"title\":\"Thread t-worktree\",\"link\":\"[Thread t-worktree](t3-thread://v2/environment-talia-mcp/t-worktree)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"idle\",\"latestRunId\":null,\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:12:00.000Z\"},{\"threadId\":\"t-native\",\"projectId\":\"project:one\",\"title\":\"Thread t-native\",\"link\":\"[Thread t-native](t3-thread://v2/environment-talia-mcp/t-native)\",\"createdBy\":\"agent\",\"creationSource\":\"provider\",\"status\":\"idle\",\"latestRunId\":null,\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"group\":{\"id\":\"tests\",\"name\":\"Tests\"},\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":\"t-running\",\"relationshipToParent\":\"subagent\",\"readOnly\":true,\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:11:00.000Z\"},{\"threadId\":\"t-delegating\",\"projectId\":\"project:one\",\"title\":\"Thread t-delegating\",\"link\":\"[Thread t-delegating](t3-thread://v2/environment-talia-mcp/t-delegating)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"completed\",\"latestRunId\":\"run:t-delegating:1\",\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":0,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:08:00.000Z\"},{\"threadId\":\"t-done\",\"projectId\":\"project:one\",\"title\":\"Ärger with the flaky test\",\"link\":\"[Ärger with the flaky test](t3-thread://v2/environment-talia-mcp/t-done)\",\"createdBy\":\"user\",\"creationSource\":\"web\",\"status\":\"completed\",\"latestRunId\":\"run:t-done:2\",\"providerInstanceId\":\"codex\",\"model\":\"gpt-5.4\",\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"linkedPullRequest\":null,\"pullRequests\":[],\"pullRequestCount\":0,\"openPullRequestCount\":0,\"settled\":false,\"settledAt\":null,\"snoozed\":false,\"snoozedUntil\":null,\"pinned\":false,\"blockedOnThreadWait\":false,\"pendingBackgroundTasks\":[],\"waitingForInput\":false,\"parentThreadId\":null,\"relationshipToParent\":null,\"itemCount\":5,\"createdAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\"}],\"nextCursor\":null,\"total\":16}"
           }
         ],
         "structuredContent": {
@@ -2897,7 +2957,7 @@
               "snoozedUntil": null,
               "pinned": false,
               "group": {
-                "id": "acd22a77-4d33-4749-ba70-8f0e14859999",
+                "id": "da42343b-5610-419a-8d81-c3b121fd4d41",
                 "name": "Thread t-running"
               },
               "blockedOnThreadWait": false,
@@ -2907,7 +2967,7 @@
               "relationshipToParent": null,
               "itemCount": 7,
               "createdAt": "2026-01-01T00:00:00.000Z",
-              "updatedAt": "2026-12-22T06:53:10.714Z"
+              "updatedAt": "2026-12-22T07:07:50.955Z"
             },
             {
               "threadId": "thread:mcp:namespace-talia:half:0",
@@ -2932,7 +2992,7 @@
               "snoozedUntil": null,
               "pinned": false,
               "group": {
-                "id": "acd22a77-4d33-4749-ba70-8f0e14859999",
+                "id": "da42343b-5610-419a-8d81-c3b121fd4d41",
                 "name": "Thread t-running"
               },
               "blockedOnThreadWait": false,
@@ -2941,8 +3001,8 @@
               "parentThreadId": null,
               "relationshipToParent": null,
               "itemCount": 1,
-              "createdAt": "2026-12-22T06:53:10.704Z",
-              "updatedAt": "2026-12-22T06:53:10.705Z"
+              "createdAt": "2026-12-22T07:07:50.946Z",
+              "updatedAt": "2026-12-22T07:07:50.946Z"
             },
             {
               "threadId": "thread:mcp:namespace-talia:modes:1",
@@ -2967,7 +3027,7 @@
               "snoozedUntil": null,
               "pinned": false,
               "group": {
-                "id": "acd22a77-4d33-4749-ba70-8f0e14859999",
+                "id": "da42343b-5610-419a-8d81-c3b121fd4d41",
                 "name": "Thread t-running"
               },
               "blockedOnThreadWait": false,
@@ -2976,8 +3036,8 @@
               "parentThreadId": null,
               "relationshipToParent": null,
               "itemCount": 1,
-              "createdAt": "2026-12-22T06:53:10.662Z",
-              "updatedAt": "2026-12-22T06:53:10.663Z"
+              "createdAt": "2026-12-22T07:07:50.907Z",
+              "updatedAt": "2026-12-22T07:07:50.908Z"
             },
             {
               "threadId": "thread:mcp:namespace-talia:modes:0",
@@ -3002,7 +3062,7 @@
               "snoozedUntil": null,
               "pinned": false,
               "group": {
-                "id": "acd22a77-4d33-4749-ba70-8f0e14859999",
+                "id": "da42343b-5610-419a-8d81-c3b121fd4d41",
                 "name": "Thread t-running"
               },
               "blockedOnThreadWait": false,
@@ -3011,8 +3071,8 @@
               "parentThreadId": null,
               "relationshipToParent": null,
               "itemCount": 1,
-              "createdAt": "2026-12-22T06:53:10.646Z",
-              "updatedAt": "2026-12-22T06:53:10.647Z"
+              "createdAt": "2026-12-22T07:07:50.891Z",
+              "updatedAt": "2026-12-22T07:07:50.891Z"
             },
             {
               "threadId": "thread:mcp:namespace-talia:bare:0",
@@ -3037,7 +3097,7 @@
               "snoozedUntil": null,
               "pinned": false,
               "group": {
-                "id": "acd22a77-4d33-4749-ba70-8f0e14859999",
+                "id": "da42343b-5610-419a-8d81-c3b121fd4d41",
                 "name": "Thread t-running"
               },
               "blockedOnThreadWait": false,
@@ -3046,8 +3106,8 @@
               "parentThreadId": null,
               "relationshipToParent": null,
               "itemCount": 0,
-              "createdAt": "2026-12-22T06:53:10.626Z",
-              "updatedAt": "2026-12-22T06:53:10.626Z"
+              "createdAt": "2026-12-22T07:07:50.867Z",
+              "updatedAt": "2026-12-22T07:07:50.867Z"
             },
             {
               "threadId": "thread:mcp:namespace-talia:two:1",
@@ -3072,7 +3132,7 @@
               "snoozedUntil": null,
               "pinned": false,
               "group": {
-                "id": "acd22a77-4d33-4749-ba70-8f0e14859999",
+                "id": "da42343b-5610-419a-8d81-c3b121fd4d41",
                 "name": "Thread t-running"
               },
               "blockedOnThreadWait": false,
@@ -3081,8 +3141,8 @@
               "parentThreadId": null,
               "relationshipToParent": null,
               "itemCount": 1,
-              "createdAt": "2026-12-22T06:53:10.576Z",
-              "updatedAt": "2026-12-22T06:53:10.577Z"
+              "createdAt": "2026-12-22T07:07:50.826Z",
+              "updatedAt": "2026-12-22T07:07:50.826Z"
             },
             {
               "threadId": "thread:mcp:namespace-talia:two:0",
@@ -3107,7 +3167,7 @@
               "snoozedUntil": null,
               "pinned": false,
               "group": {
-                "id": "acd22a77-4d33-4749-ba70-8f0e14859999",
+                "id": "da42343b-5610-419a-8d81-c3b121fd4d41",
                 "name": "Thread t-running"
               },
               "blockedOnThreadWait": false,
@@ -3116,8 +3176,8 @@
               "parentThreadId": null,
               "relationshipToParent": null,
               "itemCount": 1,
-              "createdAt": "2026-12-22T06:53:10.554Z",
-              "updatedAt": "2026-12-22T06:53:10.555Z"
+              "createdAt": "2026-12-22T07:07:50.800Z",
+              "updatedAt": "2026-12-22T07:07:50.801Z"
             },
             {
               "threadId": "t-idle",
@@ -3152,7 +3212,7 @@
               "relationshipToParent": null,
               "itemCount": 0,
               "createdAt": "2026-01-01T00:00:00.000Z",
-              "updatedAt": "2026-12-22T06:53:10.510Z"
+              "updatedAt": "2026-12-22T07:07:50.744Z"
             },
             {
               "threadId": "t-failed",

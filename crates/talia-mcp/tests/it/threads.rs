@@ -334,7 +334,10 @@ async fn groups_and_created_threads_are_upstreams() {
         tracing::subscriber::set_default(tracing_subscriber::fmt().with_test_writer().finish());
     let _log =
         tracing::subscriber::set_default(tracing_subscriber::fmt().with_test_writer().finish());
-    let settings = json!({ "threadGroupsEnabled": true });
+    let settings = json!({
+        "threadGroupsEnabled": true,
+        "projectSettingsOverrides": { "project:one": { "newWorktreesStartFromOrigin": false } },
+    });
     replay("wire/thread-groups.json", settings).await;
 }
 

@@ -227,13 +227,15 @@ impl Launch {
                 }
                 // A stale local branch does not silently become the base.
                 if !replaying && asked["startFromOrigin"].is_null() {
-                    let settings = self
-                        .services
-                        .settings
-                        .get()
-                        .map(|settings| settings.current());
-                    strategy["startFromOrigin"] =
-                        json!(settings.is_none_or(|it| it.new_worktrees_start_from_origin));
+                    let settings = self.services.settings.get();
+                    let settings = settings.map(|settings| settings.current());
+                    strategy["startFromOrigin"] = json!(settings.is_none_or(|settings| {
+                        let own = project.and_then(|project| {
+                            settings.project_settings_overrides.get(project.id.as_str())
+                        });
+                        own.and_then(|own| own.new_worktrees_start_from_origin)
+                            .unwrap_or(settings.new_worktrees_start_from_origin)
+                    }));
                 }
             }
             _ => {}

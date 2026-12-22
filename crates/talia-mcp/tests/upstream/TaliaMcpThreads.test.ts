@@ -573,6 +573,12 @@ const groupCalls = [
   // The launch service here makes no thread, so nothing joins and the caller leaves.
   launch("a launch that nothing joins", { message: "Look.", clientRequestId: "grouped" }),
   list("the caller has no group", { titleContains: "Thread t-running" }),
+  // These settings give the project its own start for new worktrees.
+  launch("a new worktree under the project's setting", {
+    message: "Go.",
+    workspaceStrategy: { type: "worktree" },
+    clientRequestId: "own",
+  }),
   create("two threads", {
     threads: [
       { prompt: "  Fix the build.\nThen say so. ", title: " \n Build \nmore" },
@@ -875,7 +881,10 @@ it.live(
   () =>
     record(
       "wire/thread-groups.json",
-      { threadGroupsEnabled: true },
+      {
+        threadGroupsEnabled: true,
+        projectSettingsOverrides: { "project:one": { newWorktreesStartFromOrigin: false } },
+      },
       { ...scope, threadGroups: true },
       groupCalls,
       [...seed, rootNode],
