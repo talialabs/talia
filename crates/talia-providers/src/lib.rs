@@ -30,8 +30,8 @@ use talia_app::{ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, 
 use talia_claude::ClaudeModels;
 use talia_contracts::{DateTimeUtc, ProviderInstanceId};
 use talia_kernel::{
-    DriverList, Env, InstanceUsage, ProviderSnapshot, ProviderSnapshots, RateLimitReports,
-    Sessions, SettingsReader, UsageReading,
+    CheckpointScopes, DriverList, Env, InstanceUsage, ProviderSnapshot, ProviderSnapshots,
+    RateLimitReports, Sessions, SettingsReader, UsageReading,
 };
 use talia_maintenance::Maintenance;
 use talia_provider::{AdapterCatalog, McpSessions};
@@ -189,7 +189,13 @@ impl Feature for ProvidersFeature {
         });
         app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
         app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
-        app.unary(REFRESH, Refresh(Arc::clone(&providers)));
+        app.unary(
+            REFRESH,
+            Refresh {
+                providers: Arc::clone(&providers),
+                checkpoints: app.wants::<dyn CheckpointScopes>(),
+            },
+        );
         let sessions = app.wants::<dyn Sessions>();
         app.unary(
             maintain::UPDATE,

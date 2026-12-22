@@ -61,8 +61,8 @@ In this order. Line numbers are in `GitVcsDriverCore.ts` at the pin.
   and the untracked cache are never turned back on, and repository paths and the
   base branch are not cached. A failed branch listing is retried at once, where
   upstream repeats the error for 30 seconds.
-- Speed only: upstream's kept capture index and prepared checkpoints
-  (`copyCheckpointRefIfUnchanged` goes with them), its checkout cache, and the
+- Speed only: upstream's kept capture index
+  (`copyCheckpointRefIfUnchanged` goes with it), its checkout cache, and the
   background re-refresh of a new worktree's index (only the waiting form is
   here).
 - Repository hook limits, git-annex's symlinked `.git`, and macOS and Windows
@@ -91,3 +91,12 @@ In this order. Line numbers are in `GitVcsDriverCore.ts` at the pin.
   it, so they hold on both.
 - Effect's `HostProcess` references are read once per process, so a recorder
   must provide them per case.
+
+## Prepared checkpoints
+
+`prepare_checkpoint` (`checkpoints/prepared.rs`) keeps one folder's index read to
+HEAD, made in the git directory with an empty work tree, and the next capture of
+that folder takes it while the user's index, HEAD and the deciding config are what
+they were. Not for a folder inside a repository, a sparse checkout, a repository
+with configured hooks or flagged entries. Proof: the `prepared_draft` case
+against upstream's driver, and `tests/it/prepared.rs` for when it is used.

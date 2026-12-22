@@ -12,6 +12,7 @@ The configured provider instances: the `AdapterCatalog` built from the driver li
 - **Usage limits** (`usage.rs`, upstream's `applyUsageLimitsUpdate`): a signed-in Claude is asked `get_usage` with its check (4 s), a turn's `rate_limit_event` moves a window (`RateLimitReports`), `server.refreshProviders {limitsOnly}` reads them again, and a client that asks gets `/usage-limits`. Another account in the same instance starts empty.
 - **Refresh**: all at once, requests made during a check share it; a failed check after a ready one keeps the models. Checks run at start, when settings change and, while a client watches the list, every `providerHealthRefreshInterval`.
 - **Folders**: `server.refreshProviders` with an `instanceId` and a `cwd` asks the instance what it offers in that folder (skills from `talia_claude`, slash commands from the CLI run there) and puts it into that instance's `workspaceSnapshots`. The composer's `$` list needs it. Up to 16 folders an instance, good for five minutes; simultaneous requests share one scan. A client that asks on demand gets only the folder it named, and its config stream carries none.
+- A client that asks on demand, may operate and does not ask for a fresh scan also has the folder's next checkpoint made ready (`CheckpointScopes`), without waiting for it.
 - **MCP servers that failed to start**: `mcpStartupFailures` of an instance, from `talia_provider::McpSessions`, for clients with `providers:manage`. A change is sent as `providerStatuses`.
 
 ## Proof

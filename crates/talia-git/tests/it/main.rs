@@ -2,6 +2,7 @@
 
 mod creation;
 mod panel_ops;
+mod prepared;
 mod runner;
 mod support;
 mod upstream;

@@ -35,6 +35,7 @@ use talia_kernel::{
 use talia_model::CheckpointScope;
 use talia_prims::{Clock, timeout};
 use talia_provider::AdapterCatalog;
+use tokio::sync::Mutex;
 use tokio_util::task::TaskTracker;
 
 pub use capture::{CaptureEffect, CaptureError};
@@ -47,6 +48,8 @@ pub use service::{CheckpointError, Checkpoints, SnapshotError};
 
 /// How long a stopping server waits for folders that are being put back.
 const RESTORES_LIMIT: Duration = Duration::from_secs(10);
+/// How long a checkpoint may take to be made ready (`CheckpointStore.ts`).
+const PREPARATION_LIMIT: Duration = Duration::from_secs(3);
 
 /// What the effects call.
 #[derive(Clone)]
@@ -67,6 +70,10 @@ pub struct SharedCheckpoints {
     /// The folders that are being put back. Each is a task of its own, which goes
     /// on when the effect that started it is dropped.
     pub(crate) restores: TaskTracker,
+    /// Which folders are a project's: only those are prepared.
+    projects: Option<Want<dyn ProjectFolders>>,
+    /// Held while one checkpoint is made ready; another is not waited for.
+    preparing: Mutex<()>,
 }
 
 impl SharedCheckpoints {
@@ -91,7 +98,17 @@ impl SharedCheckpoints {
         Self {
             made: LazyLock::new(Box::new(make)),
             restores: TaskTracker::new(),
+            projects: None,
+            preparing: Mutex::new(()),
         }
+    }
+
+    /// With the folders of the projects, for
+    /// [`CheckpointScopes::prepare_project_checkpoint`].
+    #[must_use]
+    pub fn with_projects(mut self, projects: Want<dyn ProjectFolders>) -> Self {
+        self.projects = Some(projects);
+        self
     }
 
     pub fn get(&self) -> &Checkpoints {
@@ -129,6 +146,22 @@ impl CheckpointScopes for SharedCheckpoints {
     async fn capture_baseline(&self, input: BaselineInput) -> Result<(), Cause> {
         self.get().capture_baseline(input).await
     }
+
+    async fn prepare_project_checkpoint(&self, cwd: &str) {
+        let Ok(_one) = self.preparing.try_lock() else {
+            return;
+        };
+        let Some(projects) = self.projects.as_ref().and_then(Want::get) else {
+            return;
+        };
+        let checkpoints = self.get();
+        let prepared = async {
+            if matches!(projects.is_active_root(cwd).await, Ok(true)) {
+                checkpoints.prepare(cwd).await;
+            }
+        };
+        timeout(checkpoints.clock(), PREPARATION_LIMIT, prepared).await;
+    }
 }
 
 /// Provides `dyn CheckpointScopes`, handles `checkpoint.capture`, answers the
@@ -153,11 +186,12 @@ impl Feature for CheckpointsFeature {
             ),
         };
         let options = app.needs::<ServerOptions>();
-        let checkpoints = Arc::new(SharedCheckpoints::new(
+        let checkpoints = SharedCheckpoints::new(
             options,
             services.env.clone(),
             app.wants::<dyn ImportedWork>(),
-        ));
+        );
+        let checkpoints = Arc::new(checkpoints.with_projects(app.wants::<dyn ProjectFolders>()));
         let stopped = (services.refreshes.clone(), checkpoints.clone());
         let env = services.env.clone();
         app.on_stop(move || {

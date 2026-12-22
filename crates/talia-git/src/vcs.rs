@@ -237,6 +237,13 @@ impl VcsProcess {
         }
     }
 
+    /// With a limit of its own: what runs here neither waits for the other
+    /// commands nor holds them up.
+    pub(crate) fn apart(mut self) -> Self {
+        self.permits = Arc::new(Semaphore::new(CONCURRENCY));
+        self
+    }
+
     pub fn without_hooks(mut self) -> Self {
         let mut settings = (*self.settings).clone();
         let off = [("core.hooksPath", OsString::from("/dev/null"))];

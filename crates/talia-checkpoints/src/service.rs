@@ -146,6 +146,14 @@ impl Checkpoints {
         &self.git
     }
 
+    pub(crate) fn clock(&self) -> &dyn Clock {
+        self.env.clock.as_ref()
+    }
+
+    pub(crate) async fn prepare(&self, cwd: &str) {
+        self.git.prepare_checkpoint(Path::new(cwd)).await;
+    }
+
     /// Held while git writes: threads can share a folder.
     pub(crate) async fn writer(&self, scope: &CheckpointScope) -> OwnedMutexGuard<()> {
         self.folders.locks.lock(scope.cwd.to_string()).await
