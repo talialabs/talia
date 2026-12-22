@@ -18,7 +18,9 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use talia_app::{Feature, Need, Registry};
-use talia_kernel::{FolderUser, ReadError, Reads, RecordFilter, StoredEffect, TurnStartContext};
+use talia_kernel::{
+    FolderUser, ItemTail, ReadError, Reads, RecordFilter, StoredEffect, TurnStartContext,
+};
 use talia_model::*;
 use talia_store::Store;
 use talia_store::rusqlite::Connection;
@@ -102,6 +104,16 @@ impl Reads for SqlReads {
     ) -> Result<Option<TurnItem>, ReadError> {
         let (thread_id, item_id) = (thread_id.clone(), item_id.clone());
         self.read(move |conn| control::turn_item(conn, &thread_id, &item_id))
+            .await
+    }
+
+    async fn turn_item_tail(
+        &self,
+        thread_id: &ThreadId,
+        tail: ItemTail,
+    ) -> Result<Vec<TurnItem>, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| control::turn_item_tail(conn, &thread_id, &tail))
             .await
     }
 

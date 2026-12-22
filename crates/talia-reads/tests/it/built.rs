@@ -31,6 +31,12 @@ async fn no_read_answers_not_built() -> Result<()> {
     let reads = SqlReads::new(store);
     let thread = ThreadId::new("thread:none")?;
     let run = RunId::new("run:none")?;
+    let tail = talia_kernel::ItemTail {
+        run_ids: vec![Some(run.clone())],
+        types: vec!["user_message"],
+        limit: 3,
+        before: Some((7, talia_model::TurnItemId::new("turn-item:none")?)),
+    };
     let item = TurnItemId::new("item:none")?;
     let provider_thread = ProviderThreadId::new("pt:none")?;
     let command = CommandId::new("command:none")?;
@@ -96,6 +102,10 @@ async fn no_read_answers_not_built() -> Result<()> {
         (
             "is_run_shown_by_live_fork",
             reads.is_run_shown_by_live_fork(&thread, &run).await.err(),
+        ),
+        (
+            "turn_item_tail",
+            { reads.turn_item_tail(&thread, tail).await }.err(),
         ),
         ("folder_users", reads.folder_users().await.err()),
         ("threads_to_recover", reads.threads_to_recover().await.err()),

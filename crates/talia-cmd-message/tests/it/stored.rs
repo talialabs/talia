@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use talia_kernel::{ReadError, Reads, RecordFilter, SettledSubagents};
+use talia_kernel::{ItemTail, ReadError, Reads, RecordFilter, SettledSubagents};
 use talia_model::*;
 
 /// Answers a read with what upstream's store answered to the same read, and
@@ -230,6 +230,24 @@ impl Reads for Stored {
 
     async fn fork_source_run_ids(&self, thread_id: &ThreadId) -> Result<Vec<RunId>, ReadError> {
         Ok(parse(&self.recorded("getForkSourceRunIds", thread_id)))
+    }
+
+    async fn turn_item_tail(
+        &self,
+        thread_id: &ThreadId,
+        tail: ItemTail,
+    ) -> Result<Vec<TurnItem>, ReadError> {
+        let mut asked = json!({ "runIds": tail.run_ids, "types": tail.types, "limit": tail.limit });
+        if let Some((ordinal, id)) = tail.before {
+            asked["before"] = json!({ "ordinal": ordinal, "id": id });
+        }
+        let read = self.reads.iter().find(|read| {
+            read["method"] == "getTurnItemTail"
+                && read["args"][0] == json!(thread_id)
+                && read["args"][1] == asked
+        });
+        let read = read.unwrap_or_else(|| panic!("upstream did not ask for {asked}"));
+        Ok(parse(&read["result"]))
     }
 
     async fn is_run_shown_by_live_fork(
