@@ -15,6 +15,7 @@ use super::act::Actions;
 use super::control::Control;
 use super::engine::Frames;
 use super::profiles;
+use super::recording::Recording;
 use super::snapshot::Refs;
 use super::text;
 use super::viewer::{Output, Viewer};
@@ -150,6 +151,7 @@ pub struct Tab {
     frames: Mutex<Frames>,
     refs: Mutex<Refs>,
     actions: Mutex<Actions>,
+    recording: Mutex<Option<Recording>>,
     /// Cancelled when the tab closes.
     pub(crate) gone: CancellationToken,
     pub(crate) created: u64,
@@ -289,6 +291,7 @@ impl Tab {
             frames: Mutex::default(),
             refs: Mutex::default(),
             actions: Mutex::default(),
+            recording: Mutex::default(),
             gone: CancellationToken::new(),
             created: place.created,
             used_at: AtomicI64::new(now),
@@ -1102,6 +1105,12 @@ impl Tab {
         let _ = navigating.wait_for(|navigating| !*navigating).await;
     }
 
+    pub(crate) fn recording(&self) -> MutexGuard<'_, Option<Recording>> {
+        self.recording
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+    }
+
     pub(crate) fn take_drag(&self) -> Option<Value> {
         self.lock().drag.take()
     }
@@ -1268,6 +1277,10 @@ impl Tab {
         self.gone.cancel();
         for viewer in self.viewers() {
             viewer.push(Output::Gone);
+        }
+        let recording = self.recording().take();
+        if let Some(recording) = recording {
+            self.discard(recording).await;
         }
         let connection = &self.browser.connection;
         connection.forget(&self.session);

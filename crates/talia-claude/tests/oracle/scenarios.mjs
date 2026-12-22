@@ -1593,4 +1593,11 @@ export const scenarios = [
     steps: [hello, again({ selection: sonnet })],
     play: [[[init, fellBack, say(10, "Hi."), result(10, "Hi.")], answer(11, "Hi again.")]],
   },
+  {
+    ...base,
+    name: "mcp with agent feedback",
+    mcp: mcp(1),
+    steps: [{ turn: { ...hello.turn, agentFeedback: "auto" } }],
+  },
+  { ...base, name: "agent feedback without mcp", steps: [{ turn: { ...hello.turn, agentFeedback: "on-request" } }] },
 ];

@@ -15,6 +15,7 @@
 mod digest;
 mod lenient;
 mod number;
+mod object;
 mod parse;
 mod scan;
 mod ser;
@@ -29,6 +30,7 @@ use serde_json::Value;
 pub use digest::canonical_digest;
 pub use lenient::{parse_lenient, strip_lenient};
 pub use number::number_to_string;
+pub use object::first_object;
 pub use parse::{MAX_DEPTH, SyntaxError, parse};
 pub use ser::array_index;
 

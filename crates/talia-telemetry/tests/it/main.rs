@@ -11,6 +11,7 @@ mod otlp;
 mod servers;
 mod signal;
 mod web;
+mod writing;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
