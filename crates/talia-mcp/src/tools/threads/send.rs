@@ -9,9 +9,10 @@ use talia_contracts::{
     OrchestrationV2CreationSource as CreationSource,
 };
 use talia_kernel::{DispatchError, Dispatched, RecordFilter};
-use talia_model::{MessageId, RecordField, Run, RunStatus, ThreadId, TurnItem, derive};
+use talia_model::{CommandId, MessageId, RecordField, Run, RunStatus, ThreadId, TurnItem, derive};
 use talia_prims::ids;
 use talia_provider::McpCapability;
+use talia_rules::is_compaction_command;
 
 use super::links::thread_link;
 use super::{Services, output};
@@ -50,6 +51,14 @@ fn stored(dispatched: &Dispatched, wanted: impl Fn(&Value) -> bool) -> bool {
 }
 
 impl Services {
+    /// Whether this command id was accepted or refused before.
+    async fn received(&self, command_id: &str) -> bool {
+        let (Some(sink), Ok(id)) = (self.sink.get(), CommandId::new(command_id)) else {
+            return false;
+        };
+        matches!(sink.receipt(&id).await, Ok(Some(_)))
+    }
+
     pub(super) async fn send_to_thread(
         &self,
         caller: &Arc<Caller>,
@@ -151,6 +160,19 @@ impl Services {
         let parts = [caller.namespace(), "thread-send", &key];
         let command_id = ids::join("command:mcp", &parts);
         let message_id = ids::join("message:mcp", &parts);
+        // Turn start would fail on its own after the send reported success; a
+        // replay keeps its answer. A live steer and a compaction need no
+        // workspace.
+        if dispatch_mode["type"] != "steer_active"
+            && !is_compaction_command(text, &[])
+            && let Some(worktrees) = self.restore.get()
+            && let Err(error) = worktrees.restore(&target).await
+            && !self.received(&command_id).await
+        {
+            return Err(not_sendable(format!(
+                "Couldn't recreate the missing workspace of thread {id}, so the message was not sent. {error}"
+            )));
+        }
         let mut command = json!({
             "type": "message.dispatch",
             "commandId": command_id,

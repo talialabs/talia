@@ -2,7 +2,7 @@
 //! (`tests/upstream/TaliaMcpThreads.test.ts`), with the real log and engine.
 
 use std::fs;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
@@ -20,7 +20,7 @@ use talia_contracts::OrchestrationProjectShell;
 use talia_fold::Fold;
 use talia_kernel::{
     AgentLaunch, AgentLaunchError, Cause, EventSink, PolicyResolver, ProviderSnapshot,
-    ProviderSnapshots, ServerLaunch, ServerLaunches, Write,
+    ProviderSnapshots, ServerLaunch, ServerLaunches, WorktreeRestore, Write, cause,
 };
 use talia_log::LogFeature;
 use talia_model::{Event, ModelSelection, ProviderInstanceId, Thread, ThreadId};
@@ -182,6 +182,7 @@ struct Stack {
     providers: Arc<Providers>,
     launches: Arc<Launches>,
     links: Arc<Links>,
+    workspaces: Arc<Workspaces>,
     sink: Mutex<Option<Need<dyn EventSink>>>,
 }
 
@@ -194,6 +195,7 @@ impl Feature for Stack {
         app.provides::<dyn ProjectShells>(Arc::new(Projects));
         app.provides::<dyn PolicyResolver>(Arc::new(Folders));
         app.provides::<dyn LinkSessions>(self.links.clone());
+        app.provides::<dyn WorktreeRestore>(self.workspaces.clone());
         LogFeature.register(app);
         ReadsFeature.register(app);
         Fold.register(app);
@@ -245,6 +247,7 @@ pub async fn stage(name: &str, settings: Value) -> Stage {
         providers: Arc::new(Providers(providers)),
         launches: Arc::default(),
         links: Arc::default(),
+        workspaces: Arc::default(),
         store: Arc::new(store.await.unwrap()),
         sink: Mutex::default(),
     };
@@ -298,7 +301,39 @@ async fn passing_time<T>(world: &World, asked: impl Future<Output = T>) -> T {
     tokio::join!(asked, time).0
 }
 
+/// The workspaces of the threads. All are there until `gone` is set.
+#[derive(Default)]
+pub struct Workspaces {
+    pub gone: AtomicBool,
+    pub asked: AtomicUsize,
+}
+
+#[async_trait]
+impl WorktreeRestore for Workspaces {
+    async fn removed(&self, _thread: &Thread) -> Option<String> {
+        None
+    }
+
+    async fn restore(&self, _thread: &Thread) -> Result<(), Cause> {
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        match self.gone.load(Ordering::SeqCst) {
+            true => Err(cause(
+                "Could not recreate the worktree for branch 'b' at /w.",
+            )),
+            false => Ok(()),
+        }
+    }
+
+    async fn set_up(&self, _thread: &Thread) -> Result<bool, Cause> {
+        Ok(false)
+    }
+}
+
 impl Stage {
+    pub fn workspaces(&self) -> &Workspaces {
+        &self.stack.workspaces
+    }
+
     pub fn links(&self) -> &Links {
         &self.stack.links
     }
@@ -445,6 +480,45 @@ async fn lists_reads_sends_waits_and_launches_are_upstreams() {
         world.clock.advance(Duration::from_secs(1)).await;
         tokio::task::yield_now().await;
     }
+}
+
+#[tokio::test]
+async fn a_send_to_a_thread_whose_workspace_cannot_come_back_is_refused() {
+    let stage = stage("wire/thread-tools.json", json!({})).await;
+    let (session, _lease) = stage.world.sign_in("t-running").await;
+    let send = async |message: &str, key: &str| {
+        let arguments = json!({ "threadId": "t-idle", "message": message, "clientRequestId": key });
+        let params = json!({ "name": "t3_thread_send", "arguments": arguments });
+        let asked = stage.world.ask(&session, "tools/call", params);
+        stage.passing_time(asked).await["result"].clone()
+    };
+    let workspaces = stage.workspaces();
+
+    workspaces.gone.store(true, Ordering::SeqCst);
+    let refused = send("Go.", "gone").await;
+    assert_eq!(refused["isError"], json!(true), "{refused}");
+    let said = refused["content"][0]["text"].as_str().unwrap();
+    assert!(said.contains("thread_not_sendable"), "{said}");
+    assert!(
+        said.contains(
+            "Couldn't recreate the missing workspace of thread t-idle, so the message was not sent. Could not recreate the worktree for branch"
+        ),
+        "{said}"
+    );
+
+    // Nothing was stored under the refused send: the same key starts the turn.
+    workspaces.gone.store(false, Ordering::SeqCst);
+    let sent = send("Go.", "gone").await;
+    let said = sent["content"][0]["text"].as_str().unwrap();
+    assert!(said.contains(r#""delivery":"started""#), "{said}");
+
+    // A replay keeps its answer, and compacting needs no workspace.
+    workspaces.gone.store(true, Ordering::SeqCst);
+    let again = send("Go.", "gone").await;
+    assert_eq!(again["isError"], json!(false), "{again}");
+    let asked = workspaces.asked.load(Ordering::SeqCst);
+    send("/compact", "compact").await;
+    assert_eq!(workspaces.asked.load(Ordering::SeqCst), asked);
 }
 
 /// Leaves out what each side makes up: the ids of new groups and the times of
