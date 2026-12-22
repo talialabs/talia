@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use talia_tunnel::{Failure, State};
 
-use crate::support::{Bench, HOST, PORT, mode, token, until};
+use crate::support::{Bench, HOST, PORT, RECONFIGURED, REGISTERED, mode, token, until};
 
 fn connected(state: &State) -> bool {
     *state == State::Connected
@@ -74,7 +74,7 @@ async fn one_that_ends_is_started_again_with_growing_pauses() {
         until("another start", || bench.starts() == starts).await;
     }
     until("a pause", || bench.clock.sleepers() == 1).await;
-    assert_eq!(*bench.state.borrow(), State::Starting);
+    assert_eq!(*bench.state.borrow(), State::NoConnection);
     bench.stop().await;
 }
 
@@ -103,12 +103,10 @@ async fn one_that_would_serve_anything_else_is_ended_for_good() {
 /// A tunnel whose settings are at Cloudflare gets them after it has connected.
 #[tokio::test]
 async fn settings_from_cloudflare_are_looked_at_when_they_come() {
-    let changed = "INF Updated to new configuration config=\"{}\" version=1";
-    let registered = "INF Registered tunnel connection connIndex=0 protocol=quic";
     let mut bench = Bench::new().await;
     // There is no name yet.
     bench.metrics.leads("");
-    bench.says(&[registered, changed]);
+    bench.says(&[REGISTERED, RECONFIGURED]);
     bench.start();
     bench.reaches(|state| *state == State::Unrouted).await;
     // Now there is one, and it leads here.
@@ -127,7 +125,7 @@ async fn settings_from_cloudflare_are_looked_at_when_they_come() {
     // One that has changed and does not say to what is not trusted.
     let mut bench = Bench::new().await;
     bench.metrics.answers("/config", 500, "");
-    bench.says(&[registered, changed]);
+    bench.says(&[REGISTERED, RECONFIGURED]);
     bench.start();
     bench.reaches(elsewhere).await;
     bench.stop().await;
@@ -167,10 +165,84 @@ async fn a_program_without_a_connection_is_started_anew() {
     for _ in 0..6 {
         until("a check to come", || bench.clock.sleepers() == 2).await;
         bench.clock.advance(Duration::from_secs(30)).await;
-        bench.reaches(|state| *state == State::Starting).await;
+        bench.reaches(|state| *state == State::NoConnection).await;
         // The check asks over the network, and only then waits again.
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
     until("another start", || bench.starts() == 2).await;
     bench.stop().await;
+}
+
+/// Cloudflare's settings come a moment after the connection. Until then the
+/// program shows talia's own, which say nothing.
+#[tokio::test]
+async fn it_is_not_open_before_its_settings_can_have_come() {
+    let mut bench = Bench::new().await;
+    bench.says(&[REGISTERED]);
+    bench.start();
+    until("the wait for settings", || bench.clock.sleepers() == 3).await;
+    bench.clock.advance(Duration::from_millis(4999)).await;
+    assert_eq!(*bench.state.borrow(), State::Starting);
+    // None came: the tunnel has none at Cloudflare, and goes by talia's.
+    bench.clock.advance(Duration::from_millis(1)).await;
+    bench.reaches(connected).await;
+    bench.stop().await;
+}
+
+#[tokio::test]
+async fn a_token_cloudflare_refuses_is_named() {
+    let refused = r#"ERR Register tunnel error from server side error="Unauthorized: Invalid tunnel secret" connIndex=0"#;
+    let mut bench = Bench::new().await;
+    // A new tunnel's can be refused at first.
+    bench.says(&[refused; 3]);
+    bench.start();
+    until("a program", || bench.clock.sleepers() == 2).await;
+    bench.clock.advance(Duration::from_secs(1)).await;
+    assert_eq!(*bench.state.borrow(), State::Starting);
+    bench.stop().await;
+
+    let mut bench = Bench::new().await;
+    bench.says(&[refused; 4]);
+    bench.start();
+    let state = bench
+        .reaches(|state| matches!(state, State::Failed(_)))
+        .await;
+    let State::Failed(Failure::Token(why)) = state else {
+        panic!("{state:?}");
+    };
+    assert!(why.contains("does not accept the run token"), "{why}");
+    // It stays so while the program has no connection.
+    bench
+        .metrics
+        .answers("/ready", 503, r#"{"status":503,"readyConnections":0}"#);
+    until("a check to come", || bench.clock.sleepers() == 2).await;
+    bench.clock.advance(Duration::from_secs(30)).await;
+    until("the next check", || bench.clock.sleepers() == 2).await;
+    assert_eq!(*bench.state.borrow(), State::Failed(Failure::Token(why)));
+    bench.stop().await;
+}
+
+/// What is named as the program can be a script that starts the real one.
+#[tokio::test]
+async fn nothing_the_program_started_outlives_it() {
+    let recorded = |bench: &Bench| {
+        let folder = bench.folder.path().join("relay-clients");
+        std::fs::read_dir(folder).unwrap().count()
+    };
+    let mut bench = Bench::new().await;
+    bench.wrapped("\"$0.real\" \"$@\"\nexit $?");
+    bench.start();
+    bench.reaches(connected).await;
+    bench.stop().await;
+    assert_eq!(bench.read("ends"), "ended\n");
+    assert_eq!(recorded(&bench), 0);
+
+    // The script ends by itself, once the real one runs.
+    let mut bench = Bench::new().await;
+    bench.wrapped("\"$0.real\" \"$@\" &\nuntil [ -s starts ]; do sleep 0.01; done\nexit 1");
+    bench.start();
+    until("the end of the first", || bench.read("ends") == "ended\n").await;
+    bench.stop().await;
+    assert_eq!(bench.read("ends").lines().count(), bench.starts());
+    assert_eq!(recorded(&bench), 0);
 }

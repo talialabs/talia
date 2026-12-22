@@ -3,6 +3,7 @@
 //! and at every start from then on.
 
 use std::io::Read as _;
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -65,6 +66,8 @@ pub enum Refused {
         path: PathBuf,
         source: std::io::Error,
     },
+    #[error("{0} belongs to another user, who could put another tunnel's token there.")]
+    AnothersFile(PathBuf),
     #[error(
         "What is in {0} is not the run token of a tunnel. Cloudflare shows it as the long word \
          after `cloudflared service install` or `--token`."
@@ -129,6 +132,11 @@ impl Around {
 /// What stood in the way.
 pub async fn run(command: Command, around: &Around) -> Result<String, Refused> {
     let files = Files::of(&around.state_dir);
+    // A killed talia cannot close its tunnel, and what takes its port then is
+    // public. No other command would know, and `status` would say it is closed.
+    if matches!(around.server_runs(), Ok(false)) {
+        end_leftover(&around.state_dir, Arc::clone(&around.env.clock)).await;
+    }
     match command {
         Command::Setup { host, token_file } => set_up(&files, around, host, &token_file).await,
         Command::Make {
@@ -171,10 +179,21 @@ fn api(around: &Around, token: ApiToken) -> Result<Cloudflare, Refused> {
     Ok(api.map_err(MakeError::from)?)
 }
 
-fn read_token(path: &Path) -> Result<String, Refused> {
-    let token = read_text(path, open(path)?)?;
+/// The run token, and the mode of its file if others can read it.
+fn read_token(path: &Path) -> Result<(String, Option<u32>), Refused> {
+    let file = open(path)?;
+    let about = file.metadata().map_err(|source| Refused::TokenFile {
+        path: path.to_owned(),
+        source,
+    })?;
+    if about.uid() != rustix::process::geteuid().as_raw() {
+        return Err(Refused::AnothersFile(path.to_owned()));
+    }
+    let token = read_text(path, file)?;
     check_token(&token).ok_or_else(|| Refused::NotAToken(path.to_owned()))?;
-    Ok(token)
+    let mode = about.mode() & 0o777;
+    let open = about.is_file() && mode & 0o077 != 0;
+    Ok((token, open.then_some(mode)))
 }
 
 /// The choice of `host`, if no tunnel is set up and none is left over.
@@ -218,13 +237,17 @@ async fn set_up(
     host: HostName,
     token_file: &Path,
 ) -> Result<String, Refused> {
-    let token = read_token(token_file)?;
+    let (token, mode) = read_token(token_file)?;
     let chosen = free(files, around, &host)?;
     files.choose(&chosen, &token)?;
-    let kept = format!(
-        "talia keeps the run token for itself now; {} can be deleted.\n",
-        token_file.display()
-    );
+    let file = token_file.display();
+    let kept = match mode {
+        Some(mode) => format!(
+            "talia keeps the run token for itself now. Delete {file}: others on this machine can \
+             read it (mode {mode:o}), and whoever has the token can answer in talia's place.\n"
+        ),
+        None => format!("talia keeps the run token for itself now; {file} can be deleted.\n"),
+    };
     opened(files, around, &chosen, &kept).await
 }
 
@@ -252,15 +275,20 @@ async fn opened(
             ..
         }) => Ok(format!(
             "The tunnel is open: {address}\n\
+             talia cannot see whether that address leads here: open it once, before you use a \
+             pairing link there.\n\
              Whoever opens it needs a pairing link: Settings > Connections makes one.\n{kept}"
         )),
         Some(told) => Err(Refused::Failed(told.why.unwrap_or_default())),
         None => {
-            let word = files
-                .told()
-                .map_or("it has not begun", |told| told.state.words());
+            let told = files.told();
+            let word = told
+                .as_ref()
+                .map_or("it has not begun", |it| it.state.words());
+            let why = told.and_then(|told| told.why);
+            let why = why.map_or_else(String::new, |why| format!(" {why}"));
             Err(Refused::Failed(format!(
-                "After {} minutes {word}. `talia tunnel status` says how it goes on, and talia's \
+                "After {} minutes {word}.{why} `talia tunnel status` says how it goes on, and talia's \
                  log why.",
                 OPENS.as_secs() / 60
             )))
@@ -333,7 +361,7 @@ async fn remove(
         (Some(_), Some(token)) => Some(api(around, token)?),
         (_, None) => None,
     };
-    if matches!(chosen, Ok(None)) && !files.token().exists() && made.is_none() {
+    if matches!(chosen, Ok(None)) && !files.has_token() && made.is_none() {
         return Ok("No tunnel is set up.\n".to_owned());
     }
     files.forget()?;
@@ -344,8 +372,6 @@ async fn remove(
                 "The run token is forgotten, but talia still holds the tunnel open. Restart talia.",
             ));
         }
-    } else {
-        end_leftover(&around.state_dir, Arc::clone(&around.env.clock)).await;
     }
     let address = match chosen {
         Ok(Some(chosen)) => format!("https://{}", chosen.host),

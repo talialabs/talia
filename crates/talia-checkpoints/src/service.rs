@@ -20,6 +20,7 @@ use talia_kernel::{
     BaselineInput, Cause, CheckpointScopes, Env, ImportedWork, KeyedLocks, RootScopeInput, cause,
 };
 use talia_model::*;
+use talia_prims::Clock;
 use tokio::sync::OwnedMutexGuard;
 use tokio_util::sync::CancellationToken;
 
@@ -144,6 +145,14 @@ impl Checkpoints {
 
     pub(crate) fn git(&self) -> &GitDriver {
         &self.git
+    }
+
+    pub(crate) fn clock(&self) -> &dyn Clock {
+        self.env.clock.as_ref()
+    }
+
+    pub(crate) async fn prepare(&self, cwd: &str) {
+        self.git.prepare_checkpoint(Path::new(cwd)).await;
     }
 
     /// Held while git writes: threads can share a folder.
@@ -472,6 +481,10 @@ fn not_cancelled(error: talia_git::Error) -> Result<talia_git::Error, Checkpoint
 
 #[async_trait]
 impl CheckpointScopes for Checkpoints {
+    /// Nothing: which folders are a project's is not known here. The server
+    /// provides `SharedCheckpoints`, which does this.
+    async fn prepare_project_checkpoint(&self, _cwd: &str) {}
+
     async fn prepare_root_run_scope(
         &self,
         input: RootScopeInput,

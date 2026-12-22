@@ -27,5 +27,6 @@ server.listen(0, "127.0.0.1", () => {
   for (let index = 0; index < 4; index += 1) {
     say(`Registered tunnel connection connIndex=${index} connection=c${index} event=0 ip=198.51.100.1 location=xxx01 protocol=quic`);
   }
+  say('Updated to new configuration config="{}" version=1');
 });
 for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => process.exit(0));

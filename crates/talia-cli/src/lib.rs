@@ -6,6 +6,8 @@ mod auth;
 mod browser;
 mod change;
 mod commands;
+mod doctor;
+mod environment;
 mod failure;
 mod http;
 mod mcp;
@@ -17,6 +19,7 @@ pub mod qr;
 mod rpc;
 mod server;
 mod spec;
+mod theme;
 mod thread;
 mod trace;
 mod usage;
@@ -113,6 +116,9 @@ async fn command(line: &Line, around: &Around) -> Result<(), Failure> {
         Some("trace") => trace::run(line, around),
         Some("mcp") => mcp_url::run(line, around).await,
         Some("usage") => usage::run(line, around).await,
+        Some("doctor") => doctor::run(line, around).await,
+        Some("theme") => theme::run(line, around),
+        Some("environment") => environment::run(line, around).await,
         _ => Err(Failure::new("This command is not available yet.")),
     }
 }

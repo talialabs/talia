@@ -14,11 +14,13 @@ use std::ffi::OsString;
 use std::io;
 use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
 use std::path::{Path, PathBuf};
+use std::pin::Pin;
 use std::process::Stdio;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-use rustix::process::{Pid, Signal, kill_process};
+use rustix::io::Errno;
+use rustix::process::{Pid, Signal, kill_process_group, test_kill_process_group};
 use serde::Deserialize;
 use talia_install::download::{Failed, Http};
 use talia_opencode::ledger::Ledger;
@@ -43,6 +45,10 @@ const NOT_READY_CHECKS: u32 = 6;
 const NOT_READY_CHECKS_MOST: u32 = 60;
 /// A stuck connector can ignore `SIGTERM` for minutes.
 const KILL_AFTER: Duration = Duration::from_secs(5);
+const GROUP_POLL: Duration = Duration::from_millis(10);
+/// How long Cloudflare's own settings may take to come after a connection. A
+/// tunnel that has none there keeps talia's.
+const SETTLES: Duration = Duration::from_secs(5);
 const INSTALL_RETRY: Duration = Duration::from_secs(10 * 60);
 /// How soon a corrected token file is noticed.
 const TOKEN_RETRY: Duration = Duration::from_secs(30);
@@ -150,6 +156,13 @@ fn read(line: &str) -> Line {
     }
 }
 
+pub(crate) const NO_CONNECTION: &str = "cloudflared has no connection to Cloudflare, and talia goes \
+    on trying. Is this machine online, and may it reach port 7844 (UDP or TCP) there? talia's log \
+    has what cloudflared says.";
+const REFUSED_TOKEN: &str = "Cloudflare does not accept the run token: the tunnel was deleted \
+    there, or its token was replaced. Run `talia tunnel remove`, then `talia tunnel setup` with \
+    the token that Cloudflare shows now.";
+
 /// Why there is no tunnel, in words for the log.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Failure {
@@ -166,8 +179,8 @@ impl std::fmt::Display for Failure {
             Self::Elsewhere(where_to) => write!(
                 to,
                 "Its settings at Cloudflare lead {where_to}. talia ended it, as it may only lead \
-                 to this talia. Correct them there, then run `talia tunnel setup` again or \
-                 restart talia."
+                 to this talia. Correct them there, then run `talia tunnel remove` and \
+                 `talia tunnel setup`, or restart talia."
             ),
         }
     }
@@ -176,6 +189,8 @@ impl std::fmt::Display for Failure {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
     Starting,
+    /// The program was started, and has not reached Cloudflare or lost it.
+    NoConnection,
     /// Connected, but Cloudflare names nothing yet that the address leads to.
     Unrouted,
     Connected,
@@ -281,6 +296,8 @@ struct Life {
     quic_starts: u32,
     quic_stalls: Vec<Duration>,
     refusals: u32,
+    /// It was tried since there was a connection, and none came.
+    in_vain: bool,
     not_ready_checks: Option<u32>,
 }
 
@@ -305,8 +322,17 @@ struct Run<'a> {
     ingress: &'a Ingress,
     metrics: Option<String>,
     registered: bool,
+    /// Its rules are those it stays with: Cloudflare's own came, or none did.
+    settled: bool,
     http2: bool,
     not_ready: u32,
+}
+
+impl Run<'_> {
+    /// It is connected, and Cloudflare's settings may still come.
+    fn settles(&self) -> bool {
+        self.registered && !self.settled
+    }
 }
 
 pub struct Connector {
@@ -380,6 +406,17 @@ impl Connector {
         self.set(State::Failed(failure));
     }
 
+    /// The state while there is no connection.
+    fn unconnected(&self, life: &Life) {
+        if life.refusals >= REFUSALS_BEFORE_WORD {
+            self.failed(Failure::Token(REFUSED_TOKEN.to_owned()));
+        } else if life.in_vain {
+            self.set(State::NoConnection);
+        } else {
+            self.set(State::Starting);
+        }
+    }
+
     /// Says that talia is not where the program would look for it.
     pub(crate) fn cannot_be_reached(&self) {
         self.failed(Failure::Program(format!(
@@ -419,7 +456,7 @@ impl Connector {
                     continue;
                 }
             };
-            self.set(State::Starting);
+            self.unconnected(&life);
             let started = self.clock.monotonic();
             let ended = match self.start(&found, life.http2).await {
                 Ok(child) => self.watch(child, &found, &token, &mut life, &stop).await,
@@ -441,7 +478,7 @@ impl Connector {
                 Ended::Exited { registered } => registered,
             };
             if !matches!(*self.state.borrow(), State::Failed(_)) {
-                self.set(State::Starting);
+                self.unconnected(&life);
             }
             if registered && self.clock.monotonic() - started >= STABLE_UPTIME {
                 pause = Duration::ZERO;
@@ -549,6 +586,7 @@ impl Connector {
         let pid = child
             .id()
             .ok_or_else(|| io::Error::other("it ended at once"))?;
+        let group = i32::try_from(pid).ok().and_then(Pid::from_raw);
         let (lines, said) = mpsc::channel(256);
         if let Some(out) = child.stdout.take() {
             tokio::spawn(forward(out, lines.clone()));
@@ -571,6 +609,7 @@ impl Connector {
         Ok(Started {
             child,
             pid,
+            group,
             said,
             entry,
         })
@@ -589,11 +628,15 @@ impl Connector {
             ingress: &self.ingress,
             metrics: None,
             registered: false,
+            settled: false,
             http2: life.http2,
             not_ready: 0,
         };
         let mut registration = self.clock.sleep(REGISTRATION);
         let mut readiness = self.clock.sleep(READINESS);
+        // Begins with the first connection.
+        let mut settling: Pin<Box<dyn Future<Output = ()> + Send>> =
+            Box::pin(std::future::pending());
         let mut talks = true;
         let ended = loop {
             let verdict = tokio::select! {
@@ -601,7 +644,16 @@ impl Connector {
                 () = stop.cancelled() => break Ended::Stopped,
                 line = started.said.recv(), if talks => match line {
                     Some(line) => {
-                        self.heard(pid, &line, token, found, &mut run, life).await
+                        let before = run.settles();
+                        let verdict = self.heard(pid, &line, token, found, &mut run, life).await;
+                        if run.settles() != before {
+                            settling = if before {
+                                Box::pin(std::future::pending())
+                            } else {
+                                self.clock.sleep(SETTLES)
+                            };
+                        }
+                        verdict
                     }
                     None => {
                         talks = false;
@@ -612,6 +664,11 @@ impl Connector {
                     let status = status.map_or_else(|error| error.to_string(), |it| it.to_string());
                     tracing::warn!(pid, status, "Relay client exited; restarting");
                     break Ended::Exited { registered: run.registered };
+                }
+                () = &mut settling => {
+                    settling = Box::pin(std::future::pending());
+                    run.settled = true;
+                    self.look(&run, false).await
                 }
                 () = &mut readiness => {
                     readiness = self.clock.sleep(READINESS);
@@ -640,16 +697,26 @@ impl Connector {
                     };
                 }
                 Verdict::Elsewhere(where_to) => {
-                    let _ = started.child.start_kill();
+                    started.signal(Signal::KILL);
                     break Ended::Elsewhere(where_to);
                 }
             }
         };
-        started.end(&*self.clock).await;
-        if let Some(entry) = &started.entry {
-            self.ledger.forget(entry).await;
+        if started.end(&*self.clock).await {
+            if let Some(entry) = &started.entry {
+                self.ledger.forget(entry).await;
+            }
+            tracing::info!(pid, "Relay client stopped");
+        } else {
+            // It stays written down for the next start of talia.
+            tracing::error!(
+                pid,
+                "The relay client cannot be ended; the tunnel may still be open"
+            );
         }
-        tracing::info!(pid, "Relay client stopped");
+        if !run.registered {
+            life.in_vain = true;
+        }
         if run.http2 && !run.registered {
             // HTTP/2 was no better: the next one chooses for itself again.
             life.http2 = false;
@@ -679,6 +746,7 @@ impl Connector {
                 tracing::info!(pid, output, "Relay client tunnel connection registered");
                 run.registered = true;
                 life.refusals = 0;
+                life.in_vain = false;
                 if quic {
                     life.quic_starts = 0;
                 }
@@ -689,6 +757,7 @@ impl Connector {
             }
             Line::Reconfigured => {
                 tracing::warn!(pid, output, "Relay client was given other settings");
+                run.settled = true;
                 return self.look(run, true).await;
             }
             Line::Unregistered => {
@@ -697,11 +766,9 @@ impl Connector {
             Line::Refused => {
                 tracing::warn!(pid, output, "Relay client reported a transport warning");
                 life.refusals += 1;
-                if life.refusals == REFUSALS_BEFORE_WORD {
-                    tracing::error!(
-                        "Cloudflare does not know this tunnel or its token any more. \
-                         `talia tunnel remove` and `talia tunnel setup` make a new one."
-                    );
+                // Of one that was connected, the next check tells.
+                if !run.registered {
+                    self.unconnected(life);
                 }
             }
             Line::QuicStall => {
@@ -745,7 +812,8 @@ impl Connector {
     }
 
     /// Asks the program where it hands requests to, and says so in the state.
-    /// With `changed`, one that does not answer is ended.
+    /// With `changed`, one that does not answer is ended. It is not said to be
+    /// open before its rules are the ones it stays with.
     async fn look(&self, run: &Run<'_>, changed: bool) -> Verdict {
         let leads = match self.ask(run, "/config").await {
             Some(Ok(config)) => match serde_json::from_value(config) {
@@ -758,8 +826,8 @@ impl Connector {
         };
         match leads {
             Leads::Elsewhere(where_to) => return Verdict::Elsewhere(where_to),
-            Leads::Here if run.registered => self.set(State::Connected),
-            Leads::Nowhere if run.registered => self.set(State::Unrouted),
+            Leads::Here if run.registered && run.settled => self.set(State::Connected),
+            Leads::Nowhere if run.registered && run.settled => self.set(State::Unrouted),
             _ => {}
         }
         Verdict::GoOn
@@ -775,7 +843,8 @@ impl Connector {
                 return self.look(run, false).await;
             }
             Some(Err(Failed::Status(503))) => {
-                self.set(State::Starting);
+                life.in_vain = true;
+                self.unconnected(life);
                 run.not_ready += 1;
                 let limit = life.not_ready_checks.unwrap_or(NOT_READY_CHECKS);
                 if run.not_ready >= limit {
@@ -795,26 +864,43 @@ impl Connector {
 struct Started {
     child: Child,
     pid: u32,
+    /// It leads one of its own, for what is named as the program can be a
+    /// script that starts the real one.
+    group: Option<Pid>,
     said: mpsc::Receiver<String>,
     /// Its place in the ledger.
     entry: Option<PathBuf>,
 }
 
 impl Started {
-    /// Ends the program if it still runs.
-    async fn end(&mut self, clock: &dyn Clock) {
-        if let Some(pid) = self.child.id().and_then(|pid| i32::try_from(pid).ok())
-            && let Some(pid) = Pid::from_raw(pid)
-        {
-            let _ = kill_process(pid, Signal::TERM);
+    fn signal(&self, signal: Signal) {
+        if let Some(group) = self.group {
+            let _ = kill_process_group(group, signal);
         }
+    }
+
+    /// Until nothing of the group is left. While anything is, its number is
+    /// not given to another.
+    async fn gone(&mut self) {
+        let _ = self.child.wait().await;
+        while let Some(group) = self.group
+            && test_kill_process_group(group) != Err(Errno::SRCH)
+        {
+            // An event outside talia, as the end of the child is.
+            tokio::time::sleep(GROUP_POLL).await;
+        }
+    }
+
+    /// Ends whatever still runs of it. Whether that is gone.
+    async fn end(&mut self, clock: &dyn Clock) -> bool {
         self.said.close();
-        if timeout(clock, KILL_AFTER, self.child.wait())
-            .await
-            .is_none()
-        {
-            let _ = self.child.kill().await;
+        for signal in [Signal::TERM, Signal::KILL] {
+            self.signal(signal);
+            if timeout(clock, KILL_AFTER, self.gone()).await.is_some() {
+                return true;
+            }
         }
+        false
     }
 }
 
