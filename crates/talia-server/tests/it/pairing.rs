@@ -26,7 +26,7 @@ async fn pair_browser(server: &Server, code: &str) -> u16 {
     answer.status
 }
 
-/// The scopes of the session that `code` makes.
+/// What the session that `code` makes may do.
 async fn scopes_of(server: &Server, code: &str) -> Value {
     let credential = json!({ "credential": code });
     let line = "POST /api/auth/browser-session";
@@ -34,7 +34,8 @@ async fn scopes_of(server: &Server, code: &str) -> Value {
     assert_eq!(paired.status, 200, "{}", paired.head);
     let cookie = set_cookie(&paired);
     let session = http(server, "GET /api/auth/session", Some(&cookie), None).await;
-    session.body["scopes"].clone()
+    // `scopes` has only the names that older clients know.
+    session.body["permissions"].clone()
 }
 
 #[tokio::test]
@@ -82,6 +83,7 @@ async fn signed_in(server: &Server, token: &str) -> bool {
     session.body["authenticated"] == true
 }
 
+/// What `talia <args>`, which has to print JSON, says.
 async fn json_of(home: &Home, args: &[&str]) -> Value {
     let ran = talia(home, args).await;
     assert_eq!(ran.code, 0, "{args:?}: {}", ran.stderr);
@@ -136,15 +138,16 @@ async fn pairing_codes_and_sessions_are_listed_and_revoked() {
     let listed = json_of(&home, &["auth", "pairing", "list", "--json"]).await;
     let listed = talia_json::stringify(&listed);
     assert!(listed.contains(id) && !listed.contains(code), "{listed}");
+    // Each message ends with a newline of its own, as upstream's does.
     let revoked = talia(&home, &["auth", "pairing", "revoke", id]).await;
     assert_eq!(
         revoked.stdout,
-        format!("Revoked pairing credential {id}.\n")
+        format!("Revoked pairing credential {id}.\n\n")
     );
     let again = talia(&home, &["auth", "pairing", "revoke", id]).await;
     assert_eq!(
         again.stdout,
-        format!("No active pairing credential found for {id}.\n")
+        format!("No active pairing credential found for {id}.\n\n")
     );
     assert_eq!(pair_browser(&server, code).await, 401, "it was revoked");
 
@@ -160,7 +163,7 @@ async fn pairing_codes_and_sessions_are_listed_and_revoked() {
     let revoked = talia(&home, &["auth", "session", "revoke", id]).await;
     assert_eq!(
         revoked.stdout,
-        format!("Revoked session {id}.\n"),
+        format!("Revoked session {id}.\n\n"),
         "{}",
         revoked.stderr
     );
@@ -185,7 +188,7 @@ async fn pairing_codes_and_sessions_are_listed_and_revoked() {
     let revoked = talia(&home, &["auth", "session", "revoke", &id]).await;
     assert_eq!(
         revoked.stdout,
-        format!("Revoked session {id}.\n"),
+        format!("Revoked session {id}.\n\n"),
         "{}",
         revoked.stderr
     );
