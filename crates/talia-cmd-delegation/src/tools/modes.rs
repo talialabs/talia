@@ -2,11 +2,12 @@
 //! (`mcp/delegatedTaskModes.ts`).
 
 use talia_contracts::{ProviderOptionDescriptor, ProviderOptionSelection};
+use talia_kernel::AgentToolFailure;
 use talia_model::*;
 use talia_prims::js;
 
-use super::Failure;
 use super::provider;
+use super::refusal;
 use crate::support::value;
 
 /// The option an agent's session mode is set with, listed or not
@@ -30,12 +31,12 @@ pub(super) fn runtime_mode(
     requested: Option<RuntimeMode>,
     instance: &ProviderInstanceId,
     supported: &[RuntimeMode],
-) -> Result<RuntimeMode, Failure> {
+) -> Result<RuntimeMode, AgentToolFailure> {
     let resolved = requested.unwrap_or(parent);
     let (asked, limit) = (resolved.as_str(), parent.as_str());
     if runtime_rank(resolved) > runtime_rank(parent) {
         let why = format!("Child runtime mode {asked} is broader than parent mode {limit}.");
-        return Err(Failure::new("runtime_mode_escalation_denied", why));
+        return Err(refusal("runtime_mode_escalation_denied", why));
     }
     if supported.is_empty() || supported.contains(&resolved) {
         return Ok(resolved);
@@ -46,7 +47,7 @@ pub(super) fn runtime_mode(
         let why = format!(
             "Provider {instance} does not offer runtime mode {asked}, so it would run as approval-required. Use one of: {offered}."
         );
-        return Err(Failure::new("invalid_request", why));
+        return Err(refusal("invalid_request", why));
     }
     let allowed = { supported.iter().copied() }
         .filter(|mode| runtime_rank(*mode) <= runtime_rank(resolved))
@@ -57,12 +58,12 @@ pub(super) fn runtime_mode(
 pub(super) fn interaction_mode(
     parent: ProviderInteractionMode,
     requested: Option<ProviderInteractionMode>,
-) -> Result<ProviderInteractionMode, Failure> {
+) -> Result<ProviderInteractionMode, AgentToolFailure> {
     let resolved = requested.unwrap_or(parent);
     if parent == ProviderInteractionMode::Plan && resolved != ProviderInteractionMode::Plan {
         let (asked, limit) = (resolved.as_str(), parent.as_str());
         let why = format!("Child interaction mode {asked} is broader than parent mode {limit}.");
-        return Err(Failure::new("interaction_mode_escalation_denied", why));
+        return Err(refusal("interaction_mode_escalation_denied", why));
     }
     Ok(resolved)
 }
@@ -75,7 +76,7 @@ pub(super) fn refuse_agent_mode(
     picked: &[ProviderOptionSelection],
     descriptors: &[ProviderOptionDescriptor],
     held: &[ProviderOptionSelection],
-) -> Result<(), Failure> {
+) -> Result<(), AgentToolFailure> {
     if caller == RuntimeMode::FullAccess {
         return Ok(());
     }
@@ -92,7 +93,7 @@ pub(super) fn refuse_agent_mode(
         pick.id,
         caller.as_str()
     );
-    Err(Failure::new("runtime_mode_escalation_denied", why))
+    Err(refusal("runtime_mode_escalation_denied", why))
 }
 
 /// Providers run a native slash command only when the prompt starts with one
