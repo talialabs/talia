@@ -95,7 +95,8 @@ fn case(delegated: bool, by: &str, valid: &[bool], not_ours: bool) -> Case {
     let mut scenario = Scenario::read(text);
     if delegated {
         let thread = &mut scenario.records["thread"];
-        thread["delegatedFrom"] = json!({"threadId": "thread:lead", "taskId": "task:1"});
+        thread["delegatedFrom"] =
+            json!({"environmentId": "there", "threadId": "thread:lead", "title": "Lead"});
         thread["worktreePath"] = json!("/work/./tree/");
     }
     scenario.records["messages"][1]["createdBy"] = json!(by);

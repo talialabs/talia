@@ -301,7 +301,9 @@ impl Turn {
         };
         let ingestor = &self.job.services.ingestor;
         let stored = ingestor.ingest(&origin.source(), event, condition).await;
-        let stored = !stored.map_err(cause)?.is_empty();
+        let stored = stored.map_err(cause)?;
+        self.job.report_limits(event, &stored).await;
+        let stored = !stored.is_empty();
         self.owner_lost |= condition == While::OwnsThread && !stored;
         Ok(stored)
     }
