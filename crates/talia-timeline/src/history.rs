@@ -2,8 +2,9 @@
 //! `readThreadHistoryPage`): the newest rows before the cursor, cut for the
 //! wire and bounded by what they cost there.
 //!
-//! Upstream reads an index of the rows first and only the page's payloads, and
-//! keeps a shortcut over the newest rows. Here every item of the thread is read.
+//! As upstream, it reads an index of the rows first and in full only those of
+//! the page ([`records::item_index`], [`records::hydrate`]). Upstream also keeps
+//! a shortcut over the newest rows.
 //!
 //! A jump far up gets a page around its target alone (`readDetachedHistoryPage`),
 //! for a client that can hold a gap.

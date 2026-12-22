@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use hyper::Method;
 use hyper::header::{ACCEPT, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue};
@@ -17,10 +18,13 @@ use talia_prims::js::encode_uri_component;
 
 use crate::links::{CLIENT_NAME_PREFIX, Failure, PeerLinks, Reason, Resolved, probe_timeout};
 use crate::threads::EXPIRES_AT;
-use crate::transport::{Body, Reply, bearer};
+use crate::transport::{Body, Reply, bearer, read_unless_silent};
 
 /// The version both ends of a link speak.
 const PROTOCOL: &str = "2025-06-18";
+/// How long Node's `fetch` waits for an answer to begin, and then for more of
+/// it. Without it a machine that lost power is waited for without end.
+const FETCH_SILENCE: Duration = Duration::from_secs(300);
 /// A title can be any length, headers cannot.
 const TITLE_MAX: usize = 200;
 const SESSION: HeaderName = HeaderName::from_static("mcp-session-id");
@@ -236,6 +240,7 @@ impl Client {
         sessions.get(key).cloned()
     }
 
+    /// `None` when no whole answer came.
     async fn post(&self, link: &Resolved, headers: &HeaderMap, body: Value) -> Option<Reply> {
         let mut all = bearer(&link.token)?;
         all.insert(
@@ -245,8 +250,11 @@ impl Client {
         all.extend(headers.clone());
         let url = format!("{}/mcp", link.url);
         let transport = self.links.transport();
-        let sent = transport.send(Method::POST, &url, all, Body::Json(body));
-        sent.await.ok()
+        let opened = transport.open(Method::POST, &url, all, Body::Json(body));
+        let response = self.links.within(FETCH_SILENCE, opened).await?.ok()?;
+        let clock = self.links.clock();
+        let reply = read_unless_silent(response, clock, FETCH_SILENCE);
+        reply.await.ok()
     }
 
     /// The other environment keeps a link that is used, and says until when.
@@ -306,7 +314,7 @@ impl Client {
         Ok(session.to_owned())
     }
 
-    /// Only the handshake is bounded: a call may wait for minutes.
+    /// Only the handshake as a whole is bounded: a call may wait for minutes.
     async fn open(&self, key: &str, link: &Resolved, limits: &HeaderMap) -> Result<String, Lost> {
         let handshake = self.handshake(link, limits);
         let session = self.links.within(probe_timeout(&link.url), handshake).await;
