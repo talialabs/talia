@@ -3,8 +3,10 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 
+use serde::Deserialize;
 use serde_json::{Value, json};
 
+use crate::palette::{Opens, Used};
 use crate::time::{Millis, optional};
 use crate::wire::{Location, ModelSelection, Project, ShellItem, ShellSnapshot, Thread};
 
@@ -123,6 +125,8 @@ pub struct ThreadRow {
     /// When the running turn began.
     pub since: Option<Millis>,
     pub marks: Watermarks,
+    /// What it has been used for, for the command palette's order.
+    pub used: Used,
     /// Listed first, apart from how it is doing.
     pub pinned: bool,
     /// The user has it settled (`settledOverride`), so that it offers "Un-settle".
@@ -167,6 +171,7 @@ impl ThreadRow {
             at,
             since: (state == ThreadState::Working).then_some(at),
             marks: Watermarks::default(),
+            used: Used::default(),
             pinned: false,
             settled: false,
             can_archive: !matches!(state, ThreadState::Working | ThreadState::Starting),
@@ -348,6 +353,7 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             visited: thread.last_visited_at.clone(),
             completed: thread.latest_run_completed_at.clone(),
         },
+        used: used(thread),
         pinned,
         settled: thread.settled_override.as_deref() == Some("settled"),
         can_archive: match thread.status.as_str() {
@@ -362,6 +368,23 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             && !matches!(thread.status.as_str(), "interrupted" | "cancelled"),
         pin_key: thread.pin_order_key.clone().filter(|_| pinned),
         order,
+    }
+}
+
+fn used(thread: &Thread) -> Used {
+    // A record this client cannot read ranks nothing.
+    let opens = thread.opens.as_ref();
+    let opens = opens.and_then(|one| Opens::deserialize(one).ok());
+    let wrote = optional(thread.latest_user_authored_message_at.as_ref());
+    Used {
+        // Agents write in the user's role too; only what the user wrote counts.
+        activity_at: wrote
+            .or_else(|| crate::time::millis(&thread.created_at))
+            .or_else(|| crate::time::millis(&thread.updated_at)),
+        automated: opens.is_none()
+            && thread.latest_user_message_at.is_some()
+            && thread.latest_user_authored_message_at.is_none(),
+        opens,
     }
 }
 
