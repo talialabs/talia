@@ -31,7 +31,7 @@ fn under_the_header(element: &ElementInfo) -> bool {
     element.path.contains("/timeline/rows/") && y + height / 2.0 < 44.0
 }
 
-fn controls(runtime: &Runtime<App>) -> Vec<ElementInfo> {
+pub(crate) fn controls(runtime: &Runtime<App>) -> Vec<ElementInfo> {
     { runtime.elements().into_iter() }
         .filter(|element| {
             CONTROLS.contains(&element.role)
@@ -44,7 +44,7 @@ fn controls(runtime: &Runtime<App>) -> Vec<ElementInfo> {
         .collect()
 }
 
-fn name(element: &ElementInfo) -> String {
+pub(crate) fn name(element: &ElementInfo) -> String {
     let name = element.accessible_name.clone().unwrap_or_default();
     format!("{} {name:?}", element.role)
 }
@@ -95,7 +95,7 @@ fn focused(runtime: &Runtime<App>) -> Option<String> {
 }
 
 /// Whether it is the one of its group that is already chosen, so that a press need not do anything.
-fn chosen(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
+pub(crate) fn chosen(runtime: &Runtime<App>, element: &ElementInfo) -> bool {
     { runtime.accessibility_tree().nodes.into_iter() }.any(|(_, node)| {
         node.label() == element.accessible_name.as_deref()
             && format!("{:?}", node.toggled()) == "Some(True)"

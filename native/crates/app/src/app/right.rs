@@ -19,7 +19,12 @@ pub enum Surface {
     /// A file, by its path in the thread's folder.
     File(String),
     /// A pull request of the thread's project.
-    PullRequest { repository: String, number: u64 },
+    PullRequest {
+        /// Where it is, where that is known: one project may have repositories on several hosts.
+        host: Option<String>,
+        repository: String,
+        number: u64,
+    },
 }
 
 impl Surface {
@@ -30,8 +35,14 @@ impl Surface {
             Self::Diff => "diff".to_owned(),
             Self::Terminal(terminal) => format!("terminal:{terminal}"),
             Self::File(path) => format!("file:{path}"),
-            Self::PullRequest { repository, number } => {
-                format!("pull-request:{repository}#{number}")
+            Self::PullRequest {
+                host,
+                repository,
+                number,
+            } => {
+                let host = host.as_deref().map(|host| format!("{host}/"));
+                let host = host.unwrap_or_default();
+                format!("pull-request:{host}{repository}#{number}")
             }
         }
     }
@@ -160,6 +171,7 @@ impl Main {
     fn shown_surface(&mut self) {
         self.follow_diff();
         self.load_shown_file();
+        self.load_shown_pull();
     }
 
     /// A tab has gone.

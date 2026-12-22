@@ -5,6 +5,7 @@ use rune::{Key, KeyEvent, Mods, Runtime};
 use serde_json::Value;
 use talia_native::app::right::Surface;
 use talia_native::app::{App, Main, Server};
+use talia_native::menu;
 use talia_native_client::Action;
 use talia_native_client::send::Picture;
 
@@ -144,6 +145,27 @@ fn the_letters_of_the_launcher_open_what_they_stand_by() {
 }
 
 #[test]
+fn p_in_the_launcher_opens_the_threads_pull_request() {
+    let mut runtime = scene("pull");
+    runtime.click("add-surface");
+    settle(&mut runtime);
+    // Of another tab: the page itself is not what is asked for.
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.open_diff();
+    });
+    settle(&mut runtime);
+    runtime.click("add-surface");
+    settle(&mut runtime);
+    press(&mut runtime, typed('p'));
+    let surface = main_of(&runtime).surface().cloned();
+    assert!(
+        matches!(surface, Some(Surface::PullRequest { number: 12, .. })),
+        "{surface:?}"
+    );
+}
+
+#[test]
 fn a_letter_typed_elsewhere_opens_nothing() {
     let mut runtime = scene("tools");
     press(&mut runtime, command('d'));
@@ -165,4 +187,48 @@ fn escape_puts_the_launcher_away() {
     press(&mut runtime, KeyEvent::from(Key::Escape));
     assert!(runtime.find("open:diff").is_none());
     assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+}
+
+fn pick(runtime: &mut Runtime<App>, title: &str) {
+    let items = menu::items();
+    let item = items.iter().find(|item| item.title() == title);
+    let item = item.unwrap_or_else(|| panic!("no entry {title}"));
+    runtime.update(|app, tx| assert!(item.invoke(app, tx), "{title} is off"));
+    settle(runtime);
+}
+
+#[test]
+fn every_entry_of_the_menu_bar_does_something() {
+    for item in menu::items() {
+        assert!(item.key_equivalent_shortcut().is_some(), "{}", item.title());
+    }
+    let mut runtime = scene("tools");
+
+    pick(&mut runtime, "Settings…");
+    assert!(main_of(&runtime).settings_page().is_some());
+    let mut runtime = scene("tools");
+
+    pick(&mut runtime, "Toggle Sidebar");
+    assert!(main_of(&runtime).sidebar_hidden);
+    pick(&mut runtime, "Toggle Sidebar");
+    assert!(!main_of(&runtime).sidebar_hidden);
+
+    pick(&mut runtime, "Toggle Diff");
+    assert_eq!(main_of(&runtime).surface(), Some(&Surface::Diff));
+    pick(&mut runtime, "Toggle Right Panel");
+    assert!(runtime.find("right-panel").is_none());
+    pick(&mut runtime, "Toggle Right Panel");
+    assert!(runtime.find("right-panel").is_some());
+    pick(&mut runtime, "Toggle Terminal");
+    assert!(matches!(
+        main_of(&runtime).surface(),
+        Some(Surface::Terminal(_))
+    ));
+    pick(&mut runtime, "Toggle Terminal");
+    assert!(runtime.find("right-panel").is_none());
+
+    let open = main_of(&runtime).thread_id().map(str::to_owned);
+    pick(&mut runtime, "New Thread");
+    assert!(main_of(&runtime).new_draft().is_some());
+    assert_ne!(main_of(&runtime).thread_id().map(str::to_owned), open);
 }
