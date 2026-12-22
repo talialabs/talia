@@ -3,14 +3,17 @@
 //! Only a session tells. Each one that opens is listened to, and the last
 //! answer is kept beside the profile, so that a restart shows it at once.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use talia_acp::js::{Object, head, put, trimmed};
 use talia_acp::runtime::choices;
+
+use crate::flavor::catalog_file;
+use crate::launch::Instance;
 
 /// The model id that means whatever the account starts with.
 pub const DEFAULT_MODEL: &str = "antigravity-default";
@@ -206,7 +209,33 @@ impl Catalog {
         self.change(|known| known.commands = shown);
     }
 
+    /// Nothing is offered any more (`clearAccountMetadata`).
     pub fn signed_out(&self) {
-        self.change(|known| known.signed_in = Some(false));
+        self.change(|known| {
+            *known = Known {
+                signed_in: Some(false),
+                auth_method: std::mem::take(&mut known.auth_method),
+                ..Known::default()
+            };
+        });
+    }
+}
+
+/// The catalogue of every instance: its sessions, its place in the provider
+/// list and its sign-in share one.
+#[derive(Default)]
+pub struct Catalogs(Mutex<HashMap<(String, String), Arc<Catalog>>>);
+
+impl Catalogs {
+    #[must_use]
+    pub fn of(&self, id: &str, instance: &Instance) -> Arc<Catalog> {
+        // By instance and way to sign in.
+        let key = (id.to_owned(), instance.auth_method.clone());
+        let mut catalogs = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let catalog = catalogs.entry(key).or_insert_with(|| {
+            let file = catalog_file(&instance.profile);
+            Arc::new(Catalog::open(file, &instance.auth_method))
+        });
+        Arc::clone(catalog)
     }
 }
