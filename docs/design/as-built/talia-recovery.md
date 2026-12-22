@@ -40,7 +40,7 @@ after its thread was put to rest.
 
 ## Proof
 
-`tests/upstream/run.sh` builds 49 states with upstream's own services in Node (the running turn, approvals,
+`tests/upstream/run.sh` builds 50 states with upstream's own services in Node (the running turn, approvals,
 questions, queues, claimed effects, sessions, subagents, delegated tasks), cuts them off on a database file,
 and records what upstream's recovery writes at the stop, at the start and at a second start, and that each
 thread then takes a message. The tests compare every event, effect and cancellation with ours. The store in
