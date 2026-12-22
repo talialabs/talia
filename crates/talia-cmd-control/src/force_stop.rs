@@ -11,6 +11,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{Need, RpcError, RpcRequest, Want};
 use talia_contracts::{
@@ -20,11 +21,11 @@ use talia_contracts::{
     OrchestrationV2ProviderTurnStatus as ProviderTurnStatus,
 };
 use talia_kernel::{
-    Cause, DispatchOptions, Dispatcher, Env, KeepIf, OwnTurns, Reads, RecordFilter, ReleaseReason,
-    Sessions, ThreadShells,
+    Cause, DispatchOptions, Dispatcher, Env, ForceStopRefusal, KeepIf, OwnTurns, Reads,
+    RecordFilter, ReleaseReason, Sessions, ThreadForceStop, ThreadShells,
 };
 use talia_model::{
-    Command, InternalCommand, ProviderSessionId, RecordField, Run, RunStatus, ThreadId,
+    Command, InternalCommand, ProviderSessionId, RecordField, Run, RunId, RunStatus, ThreadId,
 };
 use talia_rules::is_active_run;
 
@@ -50,6 +51,29 @@ pub enum ForceStopError {
     Superseded,
     #[error("Failed to force stop the agent.")]
     Failed(#[source] Cause),
+}
+
+#[async_trait]
+impl ThreadForceStop for ForceStop {
+    async fn force_stop(
+        &self,
+        thread_id: ThreadId,
+        run_id: RunId,
+    ) -> Result<Value, ForceStopRefusal> {
+        let input = Input {
+            thread_id,
+            run_id: Some(run_id),
+        };
+        let force_stop = self.clone();
+        // A caller that leaves must not leave the agent half stopped.
+        let stopped = tokio::spawn(async move { force_stop.stop(input).await }).await;
+        let stopped = stopped.map_err(|error| ForceStopRefusal::Failed(error.to_string()))?;
+        let stopped = stopped.map_err(|error| match error {
+            ForceStopError::Superseded => ForceStopRefusal::Superseded(error.to_string()),
+            ForceStopError::Failed(_) => ForceStopRefusal::Failed(error.to_string()),
+        })?;
+        serde_json::to_value(stopped).map_err(|error| ForceStopRefusal::Failed(error.to_string()))
+    }
 }
 
 fn failed(error: impl std::error::Error + Send + Sync + 'static) -> ForceStopError {

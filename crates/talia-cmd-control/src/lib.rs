@@ -11,7 +11,7 @@ use async_trait::async_trait;
 use talia_app::{EnvironmentCapabilities, Feature, Registry, Want};
 use talia_kernel::{
     CommandHandler, Decide, DelegationHooks, DispatchError, Dispatcher, EffectRequest, Env,
-    OrchestrationRegistry, Reads, Sessions, SettingsReader, ThreadShells,
+    OrchestrationRegistry, Reads, Sessions, SettingsReader, ThreadForceStop, ThreadShells,
 };
 use talia_model::{ClientCommand, Command, InternalCommand};
 
@@ -171,6 +171,7 @@ impl Feature for CmdControl {
             sessions: app.wants::<dyn Sessions>(),
             shells: app.wants::<dyn ThreadShells>(),
         };
+        app.provides::<dyn ThreadForceStop>(Arc::new(force_stop.clone()));
         app.unary("orchestration.forceStopThread", move |request| {
             force_stop.clone().answer(request)
         });

@@ -1,6 +1,7 @@
 //! The endpoint, the credentials and the tools, against what upstream answered.
 #![allow(clippy::unwrap_used)]
 
+mod apps;
 mod arguments;
 mod background;
 mod credentials;
