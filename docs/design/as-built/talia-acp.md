@@ -50,11 +50,11 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 - After a Stop upstream starts the agent anew, begins a session of its own in it and
   only then reopens the thread's. talia does the same.
 - The step `launch` of a session that waits for a new process is written by another
-  writer than the end of the turn. In `parity/run 17-antigravity-stop` it comes a
+  writer than the end of the turn. In `parity/run 20-antigravity-stop` it comes a
   moment earlier than upstream's, so the live stream sends the last piece of text as
   two changes instead of one (107 of 108 steps equal).
 
 ## Checked by
 
 `tests/it` (the texts of the prompts), `talia-antigravity`'s tests (updates, items,
-policies) and `parity/run` 16 to 19. The session has no tests of its own beside those.
+policies) and `parity/run` 19 to 22. The session has no tests of its own beside those.

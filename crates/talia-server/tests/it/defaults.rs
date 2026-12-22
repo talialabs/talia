@@ -11,9 +11,11 @@ const KNOWN: &[&str] = &[
     // talia-claude: Claude's own are in talia-providers and talia-launch.
     "DriverFactory::status",
     "DriverFactory::text_generator",
-    // talia-antigravity: an account's limits and a folder's skills are not built.
+    // talia-codex and talia-antigravity: not built yet, see their notes in
+    // docs/design/as-built/.
     "ProviderStatus::folder",
     "ProviderStatus::limits",
+    // talia-codex reports windows in the form of the list already.
     "ProviderStatus::reported",
     // talia-turn-start: background work is left out so far.
     "RunControls::inherited_background_items",

@@ -119,6 +119,7 @@ rows by themselves; settings keys and MCP tools need `covers`.
 | `record(label, value)`                     | a comparison point of your own                      |
 | `id(name)`, `now()`, `project`, `model`    | the same ids and folder layout on both sides        |
 | `claudeReceived(match)`, `releaseClaude()` | wait for, and unblock, the fake CLI                 |
+| `codexReceived(match)`, `releaseCodex()`   | the same for the scripted `codex`                   |
 | `restart()`                                | stop the server and start it on the same state      |
 
 Payloads and flows the web app uses are in `scenarios/shared/flows.mjs`. The fake
@@ -129,6 +130,11 @@ Run a new scenario against `upstream` several times before trusting it. Upstream
 records some things in whichever order they happen to finish, so wait for what a
 user would see (the approval card, not the request behind it) before the next
 step; `t.settle()` is for when nothing announces the end.
+
+A scenario with `codex: true` gets `fake-codex/codex.mjs` as its `codex`, and
+`t.model` is a Codex model. The words are `PARITY RUN`, `ITEMS`, `PLAN`, `HOLD`,
+`STEER`, `ASK`, `QUESTION`, `FAIL` and `WAIT`. What the server asked Codex is
+compared too.
 
 Where two writers of the server store events at the same time, no wait helps.
 Such a scenario names the event types and the reason in `racing`; their place

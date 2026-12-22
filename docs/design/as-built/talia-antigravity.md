@@ -47,4 +47,4 @@ the shapes of the rest come from upstream's code and tests, and `parity/fake-agy
 ## Checked by
 
 `tests/it` against upstream's own functions (`tests/oracle/regenerate.sh`), `parity/run`
-16 to 19, and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
+19 to 22, and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.

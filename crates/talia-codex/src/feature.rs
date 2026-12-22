@@ -1,0 +1,83 @@
+//! Puts the driver into the server's list. The driver itself needs what the
+//! server knows only once every feature has registered, so it is built when the
+//! first instance asks for its adapter.
+
+use std::sync::{Arc, OnceLock};
+
+use serde_json::Value;
+use talia_app::{Feature, Need, Registry, ServerOptions, Want};
+use talia_kernel::{Cause, DriverFactory, DriverList, Env, ProviderStatus, RateLimitReports};
+use talia_model::ProviderInstanceId;
+use talia_provider::{Continuations, McpSessions, ProviderAdapter};
+
+use crate::adapter::{CodexFactory, DRIVER};
+use crate::host::Host;
+
+/// Adds Codex to the [`DriverList`].
+pub struct CodexFeature;
+
+impl Feature for CodexFeature {
+    fn name(&self) -> &'static str {
+        "codex"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let driver = Driver {
+            env: app.needs::<Env>(),
+            options: app.needs::<ServerOptions>(),
+            mcp: app.wants::<McpSessions>(),
+            continuations: app.wants::<Continuations>(),
+            rate_limits: app.wants::<dyn RateLimitReports>(),
+            factory: OnceLock::new(),
+        };
+        app.slot::<DriverList>().0.push(Arc::new(driver));
+    }
+}
+
+struct Driver {
+    env: Need<Env>,
+    options: Need<ServerOptions>,
+    mcp: Want<McpSessions>,
+    continuations: Want<Continuations>,
+    rate_limits: Want<dyn RateLimitReports>,
+    factory: OnceLock<CodexFactory>,
+}
+
+impl Driver {
+    fn factory(&self) -> &CodexFactory {
+        self.factory.get_or_init(|| {
+            CodexFactory::new(Host {
+                env: (**self.env.get()).clone(),
+                process_env: std::env::vars_os().collect(),
+                home: std::env::home_dir().unwrap_or_default(),
+                attachments_dir: self.options.get().state_dir.join("attachments"),
+                mcp: self.mcp.get().cloned().unwrap_or_default(),
+                continuations: self.continuations.get().cloned().unwrap_or_default(),
+                rate_limits: self.rate_limits.get().cloned(),
+                spawn: Arc::new(talia_codex_client::spawn),
+            })
+        })
+    }
+}
+
+impl DriverFactory for Driver {
+    fn driver(&self) -> &'static str {
+        DRIVER
+    }
+
+    fn adapter(
+        &self,
+        instance: &ProviderInstanceId,
+        config: &Value,
+    ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
+        self.factory().adapter(instance, config)
+    }
+
+    fn status(
+        &self,
+        instance: &ProviderInstanceId,
+        config: &Value,
+    ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
+        self.factory().status(instance, config)
+    }
+}

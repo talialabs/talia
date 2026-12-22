@@ -256,28 +256,58 @@ pub fn attachment_path(item: &ChatAttachment, dir: &Path) -> Option<PathBuf> {
 /// says of itself.
 #[must_use]
 pub fn text_with_attachments(text: &str, items: &[ChatAttachment], dir: &Path) -> String {
+    let items: Vec<Attachment<'_>> = items.iter().map(|it| attachment(it, dir)).collect();
+    with_paths(text, &items)
+}
+
+/// `providerMessageTextWithAttachmentPaths`.
+fn with_paths(text: &str, attachments: &[Attachment<'_>]) -> String {
     let mut text = text.to_owned();
-    for item in items {
-        name_attachment(&mut text, &attachment(item, dir));
+    for item in attachments {
+        let Attachment { kind, id, name, .. } = item;
+        let line = match &item.path {
+            Some(path) => format!(
+                "[Attached {kind} \"{name}\" is saved at: {}]",
+                path.display()
+            ),
+            None => format!(
+                "[Attached {kind} \"{name}\" is unavailable: could not resolve a saved path for attachment '{id}'.]"
+            ),
+        };
+        if !text.is_empty() {
+            text.push_str("\n\n");
+        }
+        text.push_str(&line);
     }
     text
 }
 
-fn name_attachment(text: &mut String, item: &Attachment<'_>) {
-    let Attachment { kind, id, name, .. } = item;
-    let line = match &item.path {
-        Some(path) => format!(
-            "[Attached {kind} \"{name}\" is saved at: {}]",
-            path.display()
-        ),
-        None => format!(
-            "[Attached {kind} \"{name}\" is unavailable: could not resolve a saved path for attachment '{id}'.]"
-        ),
-    };
-    if !text.is_empty() {
-        text.push_str("\n\n");
+/// A message for an agent that takes its pictures as data URLs: the text with
+/// the place of every attachment, and the pictures. Reads files, so it belongs
+/// on a blocking thread.
+pub fn with_images(
+    text: &str,
+    attachments: &[ChatAttachment],
+    dir: &Path,
+) -> Result<(String, Vec<String>), PromptError> {
+    let attachments: Vec<Attachment<'_>> =
+        attachments.iter().map(|it| attachment(it, dir)).collect();
+    let mut images = Vec::new();
+    for item in &attachments {
+        if item.kind != "image" || !is_supported_image(item.mime) {
+            continue;
+        }
+        let Some(path) = &item.path else {
+            return Err(PromptError::Id(item.id.to_owned()));
+        };
+        let bytes = std::fs::read(path).map_err(|error| PromptError::Unreadable {
+            id: item.id.to_owned(),
+            reason: error.to_string(),
+        })?;
+        let mime = sniff_image(&bytes).unwrap_or(item.mime);
+        images.push(format!("data:{mime};base64,{}", STANDARD.encode(bytes)));
     }
-    text.push_str(&line);
+    Ok((with_paths(text, &attachments), images))
 }
 
 fn blocks(draft: &Draft<'_>, budget: &mut Budget) -> Result<Vec<Value>, PromptError> {
@@ -286,10 +316,7 @@ fn blocks(draft: &Draft<'_>, budget: &mut Budget) -> Result<Vec<Value>, PromptEr
         .iter()
         .map(|item| attachment(item, draft.attachments_dir))
         .collect();
-    let mut text = draft.text.to_owned();
-    for item in &attachments {
-        name_attachment(&mut text, item);
-    }
+    let text = with_paths(draft.text, &attachments);
     let (leading, last) = match dispatch(draft, &text) {
         Some(Dispatch { leading, command }) => (leading, command),
         None => (None, text),

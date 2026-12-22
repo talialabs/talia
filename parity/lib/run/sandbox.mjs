@@ -27,12 +27,22 @@ export function removeRoot(root) {
   rmSync(root, { recursive: true, force: true, maxRetries: 3 });
 }
 
+/** Puts the scripted stand-in of an agent on the PATH of a sandbox. */
+export function addAgent({ bin }, name) {
+  const path = join(bin, name);
+  const script = join(PARITY, `fake-${name}`, `${name}.mjs`);
+  writeFileSync(path, `#!/bin/sh\nexec '${process.execPath}' '${script}' "$@"\n`);
+  chmodSync(path, 0o755);
+}
+
+export const addCodex = (sandbox) => addAgent(sandbox, "codex");
+
 /**
  * A fresh sandbox at `<root>/<side>`; sides of one root have paths of equal
- * length. A scenario may add to the first `settings`, and name another agent
- * whose stand-in is on the `PATH` beside `claude`.
+ * length. A scenario may add to the first `settings`, and have a scripted
+ * `codex` or another `agent` beside the `claude`.
  */
-export function createSandbox(root, side, { settings = {}, agent } = {}) {
+export function createSandbox(root, side, { settings = {}, agent, codex = false } = {}) {
   const dir = join(root, side);
   const paths = {
     dir,
@@ -42,6 +52,7 @@ export function createSandbox(root, side, { settings = {}, agent } = {}) {
     bin: join(dir, "bin"),
     tmp: join(dir, "tmp"),
     claudeLog: join(dir, "claude.log"),
+    codexLog: join(dir, "codex.log"),
     serverLog: join(dir, "server.log"),
   };
   for (const path of [paths.home, paths.base, paths.project, paths.bin, paths.tmp, join(paths.base, "userdata")]) {
@@ -50,11 +61,9 @@ export function createSandbox(root, side, { settings = {}, agent } = {}) {
   writeFileSync(join(paths.base, "userdata", "settings.json"), JSON.stringify({ ...SETTINGS, ...settings }));
 
   symlinkSync(process.execPath, join(paths.bin, "node"));
-  for (const name of ["claude", ...(agent ? [agent] : [])]) {
-    const script = join(PARITY, `fake-${name}`, `${name}.mjs`);
-    writeFileSync(join(paths.bin, name), `#!/bin/sh\nexec '${process.execPath}' '${script}' "$@"\n`);
-    chmodSync(join(paths.bin, name), 0o755);
-  }
+  addAgent(paths, "claude");
+  if (codex) addCodex(paths);
+  if (agent) addAgent(paths, agent);
 
   const gitconfig = join(paths.home, ".gitconfig");
   writeFileSync(
@@ -86,6 +95,7 @@ export function createSandbox(root, side, { settings = {}, agent } = {}) {
     no_proxy: "127.0.0.1,localhost",
     NODE_USE_ENV_PROXY: "1",
     PARITY_CLAUDE_LOG: paths.claudeLog,
+    PARITY_CODEX_LOG: paths.codexLog,
     // How stragglers of this sandbox are found when it is stopped.
     PARITY_SANDBOX: dir,
   };

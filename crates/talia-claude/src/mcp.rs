@@ -207,7 +207,7 @@ fn switches(tools: &McpTools) -> Option<Map<String, Value>> {
 }
 
 /// `mcpServerVariableRecord`: a secret that is not known here is left out.
-fn variables(variables: &[McpServerVariable]) -> Value {
+pub fn variables(variables: &[McpServerVariable]) -> Value {
     let known = variables
         .iter()
         .filter(|variable| variable.value_redacted != Some(true) || !variable.value.is_empty());

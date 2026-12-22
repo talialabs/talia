@@ -10,7 +10,7 @@ use std::collections::HashMap;
 
 use serde::Serialize;
 
-pub use mention::{Dispatch, has_mention, plan};
+pub use mention::{Dispatch, has_mention, plan, with_dollar_signs};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "lowercase")]

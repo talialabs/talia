@@ -118,6 +118,19 @@ pub fn has_mention(text: &str) -> bool {
     mentions(text).next().is_some()
 }
 
+/// `codexSkillMentionText`: any sign before a skill's name becomes a dollar,
+/// the only one Codex knows.
+pub fn with_dollar_signs(text: &str) -> String {
+    let (mut out, mut cursor) = (String::new(), 0);
+    for mention in mentions(text) {
+        out += &text[cursor..mention.start];
+        out += "$";
+        out += mention.name;
+        cursor = mention.end;
+    }
+    out + &text[cursor..]
+}
+
 /// Whether a message can name a skill of this name.
 pub(super) fn can_be_named(name: &str) -> bool {
     mentions(&format!("${name}"))

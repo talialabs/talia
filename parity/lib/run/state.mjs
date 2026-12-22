@@ -156,11 +156,34 @@ function claudeRecords(sandbox) {
   ];
 }
 
+export function codexLog(sandbox) {
+  if (!existsSync(sandbox.codexLog)) return [];
+  return readFileSync(sandbox.codexLog, "utf8").split("\n").filter(Boolean).map(parse);
+}
+
+/** What each `codex app-server` with a thread was asked; probes are left out. */
+function codexRecords(sandbox) {
+  if (!existsSync(sandbox.codexLog)) return [];
+  const processes = new Map();
+  for (const line of readFileSync(sandbox.codexLog, "utf8").split("\n").filter(Boolean)) {
+    // The credential of each session is its own secret.
+    const { pid, ...entry } = parse(line.replaceAll(/"Bearer [^"]+"/gu, '"Bearer <credential>"'));
+    if (!processes.has(pid)) processes.set(pid, []);
+    processes.get(pid).push(entry);
+  }
+  const conversations = [...processes.values()]
+    .filter((entries) => entries.some((entry) => entry.method?.startsWith("thread/")))
+    // Upstream asks the model for prompt suggestions; talia does not yet.
+    .map((entries) => entries.filter((entry) => entry.method !== "thread/sample"));
+  return [{ label: "codex conversations", kind: "claude", scope: "codex", value: conversations }];
+}
+
 export function stateRecords(sandbox, commands) {
   return [
     ...databaseRecords(join(sandbox.base, "userdata", "statev2.sqlite"), commands),
     ...fileRecords(sandbox),
     projectRecord(sandbox),
     ...claudeRecords(sandbox),
+    ...codexRecords(sandbox),
   ];
 }
