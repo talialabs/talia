@@ -398,6 +398,6 @@ async fn what_a_subagent_had_still_to_say_comes_before_the_news_that_it_is_over(
     let Some(AdapterEvent::SubagentUpdated { subagent, .. }) = last else {
         unreachable!();
     };
-    let result = subagent.result.as_ref().map(|it| it.as_str());
+    let result = subagent.result.as_deref();
     assert_eq!(result, Some("It is fine."));
 }

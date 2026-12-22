@@ -34,6 +34,9 @@ export default {
       workspaceStrategy: { type: "root" },
       initialMessage: { messageId: t.id("message-titled"), text, attachments: [] },
     });
+    // Subscribed once the title and the held reply are there: what a client is
+    // told before that depends on how fast each was written.
+    await t.settle(5000);
     const thread = await watchThread(t, threadId);
     await thread.waitFor((item) => JSON.stringify(item).includes(TITLE), "the title");
     await t.settle();
