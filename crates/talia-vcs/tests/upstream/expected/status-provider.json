@@ -1,0 +1,541 @@
+[
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": true,
+   "sourceControlProvider": {
+    "kind": "github",
+    "name": "GitHub",
+    "baseUrl": "https://github.com"
+   },
+   "hasPrimaryRemote": true,
+   "isDefaultRef": true,
+   "refName": "main",
+   "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null,
+   "refsDigest": "2ad75b87fb4d6477103438fb7c981ba6"
+  }
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": true,
+   "sourceControlProvider": {
+    "kind": "github",
+    "name": "GitHub",
+    "baseUrl": "https://github.com"
+   },
+   "hasPrimaryRemote": true,
+   "isDefaultRef": true,
+   "refName": "main",
+   "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null,
+   "refsDigest": "2ad75b87fb4d6477103438fb7c981ba6"
+  }
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": true,
+   "sourceControlProvider": {
+    "kind": "gitlab",
+    "name": "GitLab Self-Hosted",
+    "baseUrl": "https://gitlab.example.com:8443"
+   },
+   "hasPrimaryRemote": true,
+   "isDefaultRef": true,
+   "refName": "main",
+   "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null,
+   "refsDigest": "2ad75b87fb4d6477103438fb7c981ba6"
+  }
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": true,
+   "sourceControlProvider": {
+    "kind": "unknown",
+    "name": "code.example.org",
+    "baseUrl": "https://code.example.org"
+   },
+   "hasPrimaryRemote": true,
+   "isDefaultRef": true,
+   "refName": "main",
+   "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null,
+   "refsDigest": "2ad75b87fb4d6477103438fb7c981ba6"
+  }
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": true,
+   "sourceControlProvider": {
+    "kind": "unknown",
+    "name": "work",
+    "baseUrl": "https://work"
+   },
+   "hasPrimaryRemote": true,
+   "isDefaultRef": true,
+   "refName": "main",
+   "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null,
+   "refsDigest": "2ad75b87fb4d6477103438fb7c981ba6"
+  }
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "isDefaultRef": true,
+   "refName": "main",
+   "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null,
+   "refsDigest": "2ad75b87fb4d6477103438fb7c981ba6"
+  }
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": true,
+   "sourceControlProvider": {
+    "kind": "azure-devops",
+    "name": "Azure DevOps",
+    "baseUrl": "https://ssh.dev.azure.com"
+   },
+   "hasPrimaryRemote": true,
+   "isDefaultRef": true,
+   "refName": "main",
+   "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null,
+   "refsDigest": "2ad75b87fb4d6477103438fb7c981ba6"
+  }
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": true,
+   "sourceControlProvider": {
+    "kind": "bitbucket",
+    "name": "Bitbucket",
+    "baseUrl": "https://bitbucket.org"
+   },
+   "hasPrimaryRemote": true,
+   "isDefaultRef": true,
+   "refName": "main",
+   "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null,
+   "refsDigest": "2ad75b87fb4d6477103438fb7c981ba6"
+  }
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": true,
+   "sourceControlProvider": {
+    "kind": "forgejo",
+    "name": "Forgejo",
+    "baseUrl": "https://codeberg.org"
+   },
+   "hasPrimaryRemote": true,
+   "isDefaultRef": true,
+   "refName": "main",
+   "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null,
+   "refsDigest": "2ad75b87fb4d6477103438fb7c981ba6"
+  }
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": true,
+   "sourceControlProvider": {
+    "kind": "forgejo",
+    "name": "Forgejo",
+    "baseUrl": "https://gitea.example.com"
+   },
+   "hasPrimaryRemote": true,
+   "isDefaultRef": true,
+   "refName": "main",
+   "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null,
+   "refsDigest": "2ad75b87fb4d6477103438fb7c981ba6"
+  }
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": true,
+   "sourceControlProvider": {
+    "kind": "tanstack-source",
+    "name": "TanStack Source",
+    "baseUrl": "https://source.tanstack.com"
+   },
+   "hasPrimaryRemote": true,
+   "isDefaultRef": true,
+   "refName": "main",
+   "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null,
+   "refsDigest": "2ad75b87fb4d6477103438fb7c981ba6"
+  }
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": true,
+   "sourceControlProvider": {
+    "kind": "cursor-origin",
+    "name": "Cursor Origin",
+    "baseUrl": "https://cursor.com/codebase"
+   },
+   "hasPrimaryRemote": true,
+   "isDefaultRef": true,
+   "refName": "main",
+   "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null,
+   "refsDigest": "2ad75b87fb4d6477103438fb7c981ba6"
+  }
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": true,
+   "sourceControlProvider": {
+    "kind": "gitcafe",
+    "name": "GitCafe",
+    "baseUrl": "https://git.cafe"
+   },
+   "hasPrimaryRemote": true,
+   "isDefaultRef": true,
+   "refName": "main",
+   "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null,
+   "refsDigest": "2ad75b87fb4d6477103438fb7c981ba6"
+  }
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": true,
+   "sourceControlProvider": {
+    "kind": "gitlab",
+    "name": "GitLab",
+    "baseUrl": "https://gitlab.com"
+   },
+   "hasPrimaryRemote": true,
+   "isDefaultRef": true,
+   "refName": "main",
+   "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null,
+   "refsDigest": "2ad75b87fb4d6477103438fb7c981ba6"
+  }
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": true,
+   "sourceControlProvider": {
+    "kind": "github",
+    "name": "GitHub Self-Hosted",
+    "baseUrl": "https://corp.ghe.com"
+   },
+   "hasPrimaryRemote": true,
+   "isDefaultRef": true,
+   "refName": "main",
+   "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null,
+   "refsDigest": "2ad75b87fb4d6477103438fb7c981ba6"
+  }
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": true,
+   "sourceControlProvider": {
+    "kind": "azure-devops",
+    "name": "Azure DevOps",
+    "baseUrl": "https://org.visualstudio.com"
+   },
+   "hasPrimaryRemote": true,
+   "isDefaultRef": true,
+   "refName": "main",
+   "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "branchChanges": {
+    "baseRef": null,
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null,
+   "refsDigest": "2ad75b87fb4d6477103438fb7c981ba6"
+  }
+ }
+]

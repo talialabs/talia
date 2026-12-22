@@ -96,8 +96,14 @@ fn any_line(stderr: &str, regex: &Regex) -> bool {
     stderr.split('\n').any(|line| regex.is_match(js_trim(line)))
 }
 
+/// Git 2.53 calls a lost race for a ref a failed fetch of it; older ones cannot
+/// lock it.
+pub(crate) fn is_ref_lock_failure(stderr: &str) -> bool {
+    any_line(stderr, &REF_LOCK)
+}
+
 /// What to tell the user about a failed fetch, without quoting stderr.
-fn fetch_failure_detail(stderr: &str) -> Option<&'static str> {
+pub(crate) fn fetch_failure_detail(stderr: &str) -> Option<&'static str> {
     if any_line(stderr, &AUTH) {
         Some(
             "Git could not authenticate with the remote. Check Git credentials or SSH access on the server, then retry.",

@@ -1,0 +1,153 @@
+{
+ "folders": [
+  "feature",
+  "feature/inside",
+  "feature-two",
+  "Feature"
+ ],
+ "links": {
+  "feature-alias": "feature",
+  "inside-alias": "feature/inside"
+ },
+ "stored": [
+  "$DIR/feature",
+  "$DIR/feature/",
+  "$DIR/feature/inside",
+  "$DIR/feature/gone",
+  "$DIR/feature-two",
+  "$DIR/Feature",
+  "$DIR/feature-alias",
+  "$DIR/inside-alias",
+  "$DIR/feature-alias/gone",
+  "$DIR/feature/../feature-two",
+  " $DIR/feature ",
+  "C:\\work\\Feature",
+  "c:/work/feature/inside/",
+  "\\\\host\\share\\feature",
+  "//host/share/feature"
+ ],
+ "cases": [
+  {
+   "asked": "$DIR/feature",
+   "found": [
+    0,
+    1,
+    2,
+    3,
+    6,
+    7,
+    9,
+    10
+   ]
+  },
+  {
+   "asked": "$DIR/feature/",
+   "found": [
+    0,
+    1,
+    2,
+    3,
+    6,
+    7,
+    9,
+    10
+   ]
+  },
+  {
+   "asked": "$DIR/feature-alias",
+   "found": [
+    0,
+    1,
+    2,
+    3,
+    6,
+    7,
+    8,
+    10
+   ]
+  },
+  {
+   "asked": "$DIR/feature/inside",
+   "found": [
+    2,
+    7
+   ]
+  },
+  {
+   "asked": "$DIR/feature/gone",
+   "found": [
+    3
+   ]
+  },
+  {
+   "asked": "$DIR/feature-two",
+   "found": [
+    4,
+    9
+   ]
+  },
+  {
+   "asked": "$DIR/none",
+   "found": []
+  },
+  {
+   "asked": "$DIR",
+   "found": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  {
+   "asked": "/",
+   "found": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    14
+   ]
+  },
+  {
+   "asked": "C:/WORK/feature",
+   "found": [
+    11,
+    12
+   ]
+  },
+  {
+   "asked": "C:\\",
+   "found": [
+    11,
+    12
+   ]
+  },
+  {
+   "asked": "\\\\HOST/share",
+   "found": [
+    13
+   ]
+  },
+  {
+   "asked": "//host/share",
+   "found": [
+    14
+   ]
+  }
+ ]
+}
