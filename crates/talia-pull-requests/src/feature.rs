@@ -363,6 +363,7 @@ impl Needs {
             self.shells,
             Arc::clone(&env.clock),
         )
+        .with_forgejo(glab_env.clone())
         .with_gitlab(glab_env)
         .with_sign_in(Arc::clone(&sign_in));
         let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));

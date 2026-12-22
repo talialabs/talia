@@ -65,6 +65,11 @@ impl Listing {
             self.hold(key, activity.clone());
             return Ok(activity);
         }
+        if let Some((gt, repository)) = self.on_forgejo(input).await {
+            let activity = self.forgejo_activity(gt, &repository, input).await?;
+            self.hold(key, activity.clone());
+            return Ok(activity);
+        }
         let repository = self.addressed(input).await?;
         let failed = |error: GitHubError| {
             let mut wire = ReadFailure::from(error).wire();
