@@ -495,6 +495,74 @@ async fn a_queued_message_starts_when_the_turn_before_it_ends() {
     );
 }
 
+/// The web app's normal send while Claude works. Claude takes no message into
+/// its turn yet, so it comes back and waits for a turn of its own.
+#[tokio::test]
+async fn a_message_sent_into_a_running_turn_is_answered() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+
+    let wait = path.send("wait", "Now wait").await;
+    watch
+        .until(&mut path.client, "running tool", |items| {
+            items.iter().any(|item| {
+                let payload = &item["event"]["payload"];
+                payload["type"] == "command_execution" && payload["status"] == "running"
+            })
+        })
+        .await;
+    path.dispatch(json!({
+        "type": "message.dispatch", "createdBy": "user", "creationSource": "web",
+        "commandId": "command-during", "threadId": THREAD,
+        "messageId": "message-during", "text": "And this", "attachments": [],
+        "dispatchMode": {"type": "start_immediately"}, "deliveryIntent": "auto",
+    }))
+    .await;
+    let own_run = |items: &[Value]| {
+        let payloads = items.iter().map(|item| &item["event"]["payload"]);
+        let mut runs = payloads
+            .filter(|payload| payload["userMessageId"] == "message-during")
+            .filter_map(|payload| payload["id"].as_str());
+        runs.next().map(str::to_owned)
+    };
+    watch
+        .until(&mut path.client, "run for the message", |items| {
+            own_run(items).is_some()
+        })
+        .await;
+    let during = own_run(&watch.items).expect("a run");
+    let stored = Stored::read(&home);
+    assert_eq!(stored.run(&during), ["queued"], "{}", path.trouble());
+    // It was in the running turn first.
+    let sent_into = { stored.events.iter() }
+        .find(|(kind, payload)| kind == "message.updated" && payload["id"] == "message-during");
+    let sent_into = sent_into.map(|(_, payload)| payload["runId"].clone());
+    assert_eq!(sent_into, Some(json!(wait)), "{}", path.trouble());
+
+    path.dispatch(json!({
+        "type": "run.interrupt", "commandId": "command-stop",
+        "threadId": THREAD, "runId": wait,
+    }))
+    .await;
+    let end = watch.ended(&mut path.client, &during).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    let shown = talia_json::stringify(&json!(watch.items));
+    assert!(shown.contains("You said: And this"), "{shown}");
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+    let problems = Stored::read(&home).problems(&log.text());
+    assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
+}
+
 /// Ends the server while a command runs and a message waits, and looks at the
 /// thread in the next one.
 async fn restart_in_the_middle_of_a_turn(killed: bool) {
