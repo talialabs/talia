@@ -85,8 +85,8 @@ fn grouped(number: usize) -> String {
 }
 
 /// A message to a delegated child that already gave its result becomes a new
-/// task of the parent (`recordSubagentFollowup`, `Orchestrator.ts:11858`). That
-/// is not built, and without it the parent would never hear of the answer.
+/// task of the parent (`recordSubagentFollowup`, `Orchestrator.ts:11858`). On a
+/// server without delegated tasks the parent would never hear of the answer.
 pub(crate) async fn refuse_subagent_follow_up(
     cx: &Decide<'_>,
     command: &Command,

@@ -2613,6 +2613,7 @@ dependencies = [
  "talia-log",
  "talia-model",
  "talia-prims",
+ "talia-rules",
  "talia-store",
  "tempfile",
  "thiserror 2.0.21",
