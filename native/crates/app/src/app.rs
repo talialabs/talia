@@ -230,7 +230,7 @@ impl App {
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
             looks: [Look::new(false), Look::new(true)],
-            dark: None,
+            dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
             no_diff: rune_kit::diff::DiffState::default(),
             now: clock(),

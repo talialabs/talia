@@ -13,6 +13,7 @@ use talia_native_client::time::{Millis, age, working};
 use crate::app::{App, Main, Screen};
 use crate::icons;
 use crate::look::{BADGE, BODY, Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
+use crate::settings_page;
 
 pub const WIDTH: f32 = 256.0;
 /// What is left of a hidden sidebar: room for the window's buttons, and the one that brings it back.
@@ -105,11 +106,8 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 .child(list),
         )
         .children(shelves)
-        .child(
-            col()
-                .min_h(56.0)
-                .child(connection(look, &main.view.connection)),
-        )
+        .child(connection(look, &main.view.connection))
+        .child(settings_page::footer(look))
 }
 
 /// The row with the window's buttons on the left (macOS), and the way back and forth.
