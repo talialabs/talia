@@ -835,6 +835,15 @@ impl Runtime {
         self.wire.kill();
     }
 
+    /// Ends an agent that keeps what it was told when it is asked to end:
+    /// `SIGTERM`, and after `grace` what is left of it is killed
+    /// (`forceKillAfter`).
+    pub async fn terminate(&self, grace: Duration) {
+        self.wire.terminate();
+        let _ = talia_prims::clock::timeout(&*self.clock, grace, self.wire.gone()).await;
+        self.wire.kill();
+    }
+
     #[must_use]
     pub fn is_closed(&self) -> bool {
         self.wire.is_closed()
