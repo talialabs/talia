@@ -26,30 +26,45 @@ const TOO_MANY: &str = "submodule inspection exceeded the limit";
 /// Why a worktree has to stay for its submodules, or the folders of those that
 /// are checked out, also the ones inside others.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum Submodules {
+pub enum SubmoduleWork {
     Keep(String),
     Clean(Vec<PathBuf>),
 }
 
-fn keep(reason: &str) -> Result<Submodules> {
-    Ok(Submodules::Keep(reason.to_owned()))
+/// What else than work counts in submodules.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct CountToo {
+    /// Files that git ignores.
+    pub ignored: bool,
+    /// Undo snapshots of files that no pushed commit has: the undo of a thread
+    /// that is still there reads them. Their repositories are not the
+    /// project's, so nothing else keeps them.
+    pub snapshots: bool,
+}
+
+fn keep(reason: &str) -> Result<SubmoduleWork> {
+    Ok(SubmoduleWork::Keep(reason.to_owned()))
 }
 
 impl GitDriver {
     /// `worktree` is the real path of a worktree in which
-    /// [`Self::unsaved_work`] found nothing but submodules. With `ignored` the
-    /// files that git ignores keep it too. What cannot be found out keeps it.
-    pub async fn submodules(&self, worktree: &Path, ignored: bool) -> Submodules {
-        match self.look_into_submodules(worktree, ignored).await {
+    /// [`Self::unsaved_work`] found nothing but submodules. What cannot be
+    /// found out keeps it.
+    pub async fn submodules(&self, worktree: &Path, count: CountToo) -> SubmoduleWork {
+        match self.look_into_submodules(worktree, count).await {
             Ok(found) => found,
             Err(error) => {
                 tracing::debug!(%error, worktree = %worktree.display(), "a submodule could not be read");
-                Submodules::Keep(NOT_INSPECTED.to_owned())
+                SubmoduleWork::Keep(NOT_INSPECTED.to_owned())
             }
         }
     }
 
-    async fn look_into_submodules(&self, worktree: &Path, ignored: bool) -> Result<Submodules> {
+    async fn look_into_submodules(
+        &self,
+        worktree: &Path,
+        count: CountToo,
+    ) -> Result<SubmoduleWork> {
         let mut checked_out = Vec::new();
         let mut stores = vec![self.admin_of(worktree).await?.join("modules")];
         let mut pending = vec![worktree.to_owned()];
@@ -79,8 +94,8 @@ impl GitDriver {
                 if !declared.as_ref().is_some_and(|all| all.contains(&folder)) {
                     return keep("contains a nested Git repository");
                 }
-                if let Some(reason) = self.submodule_files(&folder, ignored).await? {
-                    return Ok(Submodules::Keep(reason));
+                if let Some(reason) = self.submodule_files(&folder, count.ignored).await? {
+                    return Ok(SubmoduleWork::Keep(reason));
                 }
                 if checked_out.len() >= MOST_FOLDERS {
                     return keep(TOO_MANY);
@@ -90,10 +105,12 @@ impl GitDriver {
                 pending.push(folder);
             }
         }
-        Ok(match self.stored_work(worktree, stores).await? {
-            Some(reason) => Submodules::Keep(reason),
-            None => Submodules::Clean(checked_out),
-        })
+        Ok(
+            match self.stored_work(worktree, stores, count.snapshots).await? {
+                Some(reason) => SubmoduleWork::Keep(reason),
+                None => SubmoduleWork::Clean(checked_out),
+            },
+        )
     }
 
     /// Those that are checked out, as git itself goes through them.
@@ -153,7 +170,7 @@ impl GitDriver {
                     "submodule has uncommitted changes ({files} {noun})"
                 ))
             }
-            Some(UnsavedWork::Commits(_)) => {
+            Some(UnsavedWork::Commits(_) | UnsavedWork::LeftBehind(_)) => {
                 Some("submodule has commits not on a remote-tracking ref".to_owned())
             }
             Some(UnsavedWork::Unchecked(file)) => Some(format!(
@@ -174,6 +191,7 @@ impl GitDriver {
         &self,
         worktree: &Path,
         mut stores: Vec<PathBuf>,
+        snapshots: bool,
     ) -> Result<Option<String>> {
         let reason = |reason: &str| Ok(Some(reason.to_owned()));
         let mut seen = HashSet::new();
@@ -217,7 +235,15 @@ impl GitDriver {
                 ("GIT_DIR".into(), store.clone().into_os_string()),
                 ("GIT_WORK_TREE".into(), worktree.into()),
             ]);
-            let args = [
+            let git = async |args: &[&str]| {
+                let exec = Exec::new(OPERATION, worktree, args)
+                    .env(&env)
+                    .stable()
+                    .max_output(LIST_MAX_BYTES)
+                    .timeout(TIMEOUT);
+                self.stdout(exec).await
+            };
+            let own = git(&[
                 "rev-list",
                 "--max-count=1",
                 "HEAD",
@@ -227,13 +253,24 @@ impl GitDriver {
                 "--reflog",
                 "--not",
                 "--remotes",
-            ];
-            let exec = Exec::new(OPERATION, worktree, args)
-                .env(&env)
-                .stable()
-                .timeout(TIMEOUT);
-            if !strip_newline(&self.stdout(exec).await?).is_empty() {
+            ]);
+            if !strip_newline(&own.await?).is_empty() {
                 return reason("submodule has commits not on a remote-tracking ref");
+            }
+            if snapshots {
+                let taken = git(&["for-each-ref", "--format=%(tree)", "refs/t3"]).await?;
+                let taken: HashSet<&str> = taken.lines().collect();
+                let pushed = match taken.is_empty() {
+                    true => String::new(),
+                    false => {
+                        let log = ["-c", "log.showSignature=false", "log", "--format=%T"];
+                        git(&[&log[..], &["--remotes"]].concat()).await?
+                    }
+                };
+                let pushed: HashSet<&str> = pushed.lines().collect();
+                if !taken.is_subset(&pushed) {
+                    return reason("submodule has undo snapshots of files that were not pushed");
+                }
             }
             stores.push(store.join("modules"));
         }

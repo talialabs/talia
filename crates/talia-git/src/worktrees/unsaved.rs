@@ -21,9 +21,11 @@ pub(super) const NO_MONITOR: [&str; 2] = ["-c", "core.fsmonitor=false"];
 
 /// In a worktree's git folder while something is only half done there. It can
 /// hold work that is nowhere else, such as what `rebase --autostash` put away.
-pub(super) const HALF_DONE: [&str; 7] = [
+pub(super) const HALF_DONE: [&str; 8] = [
     "rebase-merge",
     "rebase-apply",
+    // The rest of several picks, when a conflict was resolved by `git commit`.
+    "sequencer",
     "MERGE_HEAD",
     "MERGE_AUTOSTASH",
     "CHERRY_PICK_HEAD",
@@ -46,6 +48,8 @@ pub enum UnsavedWork {
     /// Commits of a detached `HEAD` that no branch, remote branch or tag has.
     /// Those of a branch are not lost: it stays when its worktree goes.
     Commits(u64),
+    /// Such commits that `HEAD` has left since: only its own log names them.
+    LeftBehind(u64),
     /// This tracked file is there, and `git status` was told not to look at it.
     Unchecked(String),
     /// A submodule was checked out, so it may have commits of its own:
@@ -104,6 +108,54 @@ pub(super) async fn submodule_work(
 }
 
 impl GitDriver {
+    /// How many commits were made in the worktree that only its own log of
+    /// `HEAD` still names, which goes with it. What a rebase made and dropped,
+    /// or an amend on the branch, is none: the branch has a log of its own.
+    async fn commits_left_behind(&self, worktree: &Path, env: &Env) -> Result<u64> {
+        let git = |args| {
+            Exec::new(OPERATION, worktree, args)
+                .env(env)
+                .stable()
+                .max_output(LIST_MAX_BYTES)
+                .timeout(TIMEOUT)
+        };
+        let log = ["-c", "log.showSignature=false", "reflog", "show"];
+        let show = async |format: &str, of: &str| {
+            let args = log.iter().copied().chain([format, of, "--"]);
+            self.stdout(git(args.collect::<Vec<_>>())).await
+        };
+        let moves = show("--format=%H %gs", "HEAD").await?;
+        let made = moves.lines().filter_map(|line| {
+            let (commit, message) = line.split_once(' ')?;
+            message.starts_with("commit").then(|| format!("{commit}\n"))
+        });
+        let mut wanted: String = made.collect();
+        if wanted.is_empty() {
+            return Ok(0);
+        }
+        let branch = git(vec!["symbolic-ref", "--quiet", "HEAD"]).allow_failure();
+        let branch = self.run_git(branch).await?;
+        if branch.exit_code == 0 {
+            let had = show("--format=%H", strip_newline(&branch.stdout)).await?;
+            wanted.extend(had.lines().map(|commit| format!("^{commit}\n")));
+        }
+        let args = vec![
+            "rev-list",
+            "--count",
+            "--stdin",
+            "--not",
+            // Snapshots go with their thread, the others with the worktree.
+            "--exclude=refs/t3/*",
+            "--exclude=refs/bisect/*",
+            "--exclude=refs/worktree/*",
+            "--exclude=refs/rewritten/*",
+            "--all",
+        ];
+        let count = self.stdout(git(args).stdin(wanted.as_bytes())).await?;
+        // Whatever else it says, it is not "none".
+        Ok(js_trim(&count).parse().unwrap_or(u64::MAX))
+    }
+
     /// `worktree` is the top of a worktree. An error means that it is not known.
     /// Repositories in ignored folders are not looked for: git cannot tell.
     pub async fn unsaved_work(&self, worktree: &Path) -> Result<Option<UnsavedWork>> {
@@ -202,6 +254,10 @@ impl GitDriver {
         }
         if unreachable > 0 {
             return Ok(Some(UnsavedWork::Commits(unreachable)));
+        }
+        let left_behind = self.commits_left_behind(worktree, &env).await?;
+        if left_behind > 0 {
+            return Ok(Some(UnsavedWork::LeftBehind(left_behind)));
         }
 
         // `assume-unchanged` (small letters) and `skip-worktree` (`S`). What a

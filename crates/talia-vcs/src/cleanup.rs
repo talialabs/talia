@@ -16,9 +16,10 @@ mod shipped;
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
+use futures_util::FutureExt as _;
 use talia_git::{
-    RemoveWorktree, UnsavedWork, WorktreeState, is_home_in_worktree, is_own_worktree_name,
-    resolve_path, worktrees_directory,
+    CountToo, RemoveWorktree, Unasked, UnsavedWork, WorktreeState, is_home_in_worktree,
+    is_own_worktree_name, resolve_path, worktrees_directory,
 };
 use talia_kernel::{
     Cause, UnneededWorktree, UnusedFolder, WorktreeCleanup, WorktreePlace, WorktreeRemoval,
@@ -73,6 +74,9 @@ fn at_risk(loss: Loss) -> Stop {
             return Stop::Kept(format!("has uncommitted changes ({files} files)"));
         }
         Loss::Work(UnsavedWork::Commits(_)) => "has commits that are on no branch",
+        Loss::Work(UnsavedWork::LeftBehind(_)) => {
+            "has commits that are on no branch, only in `git reflog`"
+        }
         Loss::Work(UnsavedWork::Unchecked(file)) => {
             return Stop::Kept(format!("has files that git status does not check ({file})"));
         }
@@ -261,8 +265,12 @@ impl Services {
             return Err(Stop::Kept(reason));
         }
         let git = &self.workflow.git;
-        let ignored = request.keep_ignored_files;
-        let lost = async || what_would_be_lost_with_submodules(git, &real, ignored).await;
+        let count = CountToo {
+            ignored: request.keep_ignored_files,
+            // The undo of a thread that is still there may need them.
+            snapshots: !request.threads.is_empty(),
+        };
+        let lost = async || what_would_be_lost_with_submodules(git, &real, count).await;
         lost().await.map_err(at_risk)?;
 
         // That took its time. From here on no turn starts in it, and everything
@@ -297,7 +305,21 @@ impl Services {
             force: false,
             allow_untracked: false,
         };
-        let removed = git.remove_worktree_with_submodules(&removal).await;
+        // Those checks took their time, and a program may have come.
+        let came = std::sync::OnceLock::new();
+        let last_look = || {
+            let looked =
+                occupied(&real).map(|found| found.map(|it| came.get_or_init(|| it).clone()));
+            looked.boxed()
+        };
+        let unasked = Unasked {
+            submodules: count,
+            last_look: &last_look,
+        };
+        let removed = git.remove_unasked(&removal, unasked).await;
+        if let (Err(_), Some(reason)) = (&removed, came.get()) {
+            return Err(Stop::Kept(reason.clone()));
+        }
         removed.map_err(git_failed)?;
         Ok(WorktreeRemoval::Removed {
             bytes: Some(bytes),

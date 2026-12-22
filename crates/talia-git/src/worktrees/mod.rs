@@ -37,8 +37,8 @@ use talia_prims::js::trim as js_trim;
 pub use base::WorktreeStart;
 pub use inspect::{ShippedRef, WorktreeState};
 pub use remote::{BaseCommit, RemoteBranch};
-pub use remove::RemoveWorktree;
-pub use submodule_work::Submodules;
+pub use remove::{RemoveWorktree, Unasked};
+pub use submodule_work::{CountToo, SubmoduleWork};
 pub use unsaved::UnsavedWork;
 
 const PROJECT_FILE_NAME: &str = "t3.json";
