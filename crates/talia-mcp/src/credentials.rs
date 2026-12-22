@@ -19,6 +19,7 @@ use talia_provider::{
 };
 
 use crate::agent_tools;
+use crate::gateway::{Gateway, Prepared};
 use crate::login_shell;
 use crate::registry::{Grant, Registry};
 use crate::tool::Tools;
@@ -37,6 +38,8 @@ pub struct Deps {
     pub login_shell: fn() -> Option<PathBuf>,
     /// The tools features brought, for the ones agents must not be told of.
     pub tools: Need<Tools>,
+    /// What a session is pointed at here instead of at a server.
+    pub gateway: Arc<Gateway>,
 }
 
 pub struct Credentials(Arc<Inner>);
@@ -125,6 +128,7 @@ impl Inner {
         if *leases == 0 {
             held.remove(credential_id);
             self.registry().revoke(credential_id);
+            self.deps.gateway.revoke(credential_id);
             self.sessions.clear(thread_id, credential_id);
         }
     }
@@ -242,7 +246,7 @@ impl Inner {
         let _turn = self.preparing.lock(thread_id.clone()).await;
         let thread = self.deps.reads.get().find_thread(thread_id).await;
         let thread = thread.ok().flatten();
-        let access = self.access(thread_id, thread.as_ref()).await;
+        let mut access = self.access(thread_id, thread.as_ref()).await;
         let background_wait = self.background_wait(instance).await;
         let subagent = thread.is_some_and(|thread| {
             thread.lineage.relationship_to_parent == Some(Relationship::Subagent)
@@ -277,6 +281,14 @@ impl Inner {
                     && grant.subagent == subagent
             });
             if fits {
+                let session = Prepared {
+                    thread_id,
+                    instance,
+                    credential_id: &existing.credential_id,
+                    endpoint: &existing.endpoint,
+                    authorization: &existing.authorization,
+                };
+                access.tools = self.through_gateway(session, access.tools).await;
                 // Read again, so that a reopened process sees an edit.
                 self.sessions.set(McpSession {
                     tools: access.tools,
@@ -292,8 +304,25 @@ impl Inner {
             .registry()
             .issue(thread_id, instance, &capabilities, subagent);
         let lease = self.first_lease(thread_id, &grant.credential_id);
-        self.sessions.set(self.session(&grant, &token, access));
+        let mut opened = self.session(&grant, &token, access);
+        let session = Prepared {
+            thread_id,
+            instance,
+            credential_id: &opened.credential_id,
+            endpoint: &opened.endpoint,
+            authorization: &opened.authorization,
+        };
+        let tools = std::mem::take(&mut opened.tools);
+        opened.tools = self.through_gateway(session, tools).await;
+        self.sessions.set(opened);
         lease
+    }
+
+    /// `routeThroughGateway`.
+    async fn through_gateway(&self, session: Prepared<'_>, tools: McpTools) -> McpTools {
+        let settings = self.deps.settings.get().map(|reader| reader.current());
+        let enabled = settings.is_some_and(|settings| settings.mcp_gateway_enabled);
+        self.deps.gateway.route(enabled, session, tools).await
     }
 
     fn session(&self, grant: &Grant, token: &Secret, access: Access) -> McpSession {
@@ -325,6 +354,7 @@ impl McpCredentials for Credentials {
     async fn revoke_thread(&self, thread_id: &ThreadId) {
         let _turn = self.0.preparing.lock(thread_id.clone()).await;
         self.0.registry().revoke_thread(thread_id);
+        self.0.deps.gateway.forget(thread_id);
         if let Some(session) = self.0.sessions.read(thread_id) {
             self.0.sessions.clear(thread_id, &session.credential_id);
         }

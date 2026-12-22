@@ -3,7 +3,7 @@
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use http_body_util::Empty;
+use http_body_util::Full;
 use hyper::body::{Bytes, Incoming};
 use hyper::{Method, Request, Response};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
@@ -44,7 +44,7 @@ pub(crate) enum Reach {
     UntrustedCertificate,
 }
 
-type Pool = Client<HttpsConnector<HttpConnector>, Empty<Bytes>>;
+type Pool = Client<HttpsConnector<HttpConnector>, Full<Bytes>>;
 
 /// The client, made when first needed. It follows no redirects.
 #[derive(Default)]
@@ -70,8 +70,14 @@ impl Outbound {
     /// A plain GET. The caller bounds how long it takes and how much it reads.
     pub(crate) async fn get(&self, url: &Url) -> Option<Response<Incoming>> {
         let pool = self.0.get_or_init(connect).as_ref()?;
-        let request = Request::builder().uri(url.as_str()).body(Empty::new());
+        let request = Request::builder().uri(url.as_str()).body(Full::default());
         pool.request(request.ok()?).await.ok()
+    }
+
+    /// A request as the caller made it. No redirect is followed.
+    pub(crate) async fn send(&self, request: Request<Full<Bytes>>) -> Option<Response<Incoming>> {
+        let pool = self.0.get_or_init(connect).as_ref()?;
+        pool.request(request).await.ok()
     }
 
     /// Asks `url` for its headers only, without any of the server's: a GET
@@ -83,7 +89,7 @@ impl Outbound {
         let request = Request::builder()
             .method(Method::HEAD)
             .uri(url.as_str())
-            .body(Empty::new());
+            .body(Full::default());
         let Ok(request) = request else {
             return Reach::Unreachable;
         };

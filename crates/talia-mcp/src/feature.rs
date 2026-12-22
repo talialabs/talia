@@ -24,11 +24,13 @@ use tokio_util::sync::CancellationToken;
 use crate::agent_tools;
 use crate::credentials::{Credentials, Deps};
 use crate::exposure::Loaded;
+use crate::gateway::{Gateway, McpGatewayRoutes};
 use crate::gateway_list::{self, GatewayList};
 use crate::http::Endpoint;
 use crate::icons::Icons;
 use crate::login_shell;
 use crate::outbound::Outbound;
+use crate::relay::Relay;
 use crate::secrets::{self, Secrets};
 use crate::sign_ins::McpSignIns;
 use crate::tool::Tools;
@@ -68,6 +70,7 @@ impl Feature for McpFeature {
         let settings = app.wants::<dyn SettingsReader>();
         let sessions = Arc::new(McpSessions::default());
         app.slot::<Tools>();
+        let gateway = Arc::new(Gateway::new(app.wants::<dyn McpSignIns>()));
         let credentials = Arc::new(Credentials::new(
             Deps {
                 env: env.clone(),
@@ -80,10 +83,18 @@ impl Feature for McpFeature {
                 variables: self.variables,
                 login_shell: self.login_shell,
                 tools: app.needs::<Tools>(),
+                gateway: Arc::clone(&gateway),
             },
             Arc::clone(&sessions),
         ));
-        watch_settings(app, settings.clone(), Arc::clone(&sessions));
+        watch_settings(
+            app,
+            settings.clone(),
+            Arc::clone(&sessions),
+            Arc::clone(&gateway),
+        );
+        register_relay(app, Arc::clone(&gateway), Arc::clone(&credentials));
+        app.provides::<dyn McpGatewayRoutes>(gateway);
         register_gateway(app, self.variables, self.login_shell);
         register_tool_list(app);
         app.provides::<McpSessions>(sessions);
@@ -145,6 +156,27 @@ fn register_gateway(
     });
 }
 
+/// The addresses agents reach the servers the user is signed in to at.
+fn register_relay(app: &mut Registry, gateway: Arc<Gateway>, credentials: Arc<Credentials>) {
+    let relay = Arc::new(Relay {
+        gateway,
+        credentials,
+        reads: app.needs::<dyn Reads>(),
+        settings: app.wants::<dyn SettingsReader>(),
+        sign_ins: app.wants::<dyn McpSignIns>(),
+        outbound: Outbound::default(),
+    });
+    // Any method: the gateway refuses the ones it does not have itself.
+    for path in ["/mcp/up/", "/mcp/up/{*name}"] {
+        let relay = Arc::clone(&relay);
+        let handler = any(move |request: Request| {
+            let relay = Arc::clone(&relay);
+            async move { relay.handle(request).await }
+        });
+        app.http(Method::POST, path, handler);
+    }
+}
+
 /// The servers and skills of a thread or project.
 fn register_tool_list(app: &mut Registry) {
     let list = Arc::new(ToolList {
@@ -163,14 +195,17 @@ fn watch_settings(
     app: &mut Registry,
     settings: Want<dyn SettingsReader>,
     sessions: Arc<McpSessions>,
+    gateway: Arc<Gateway>,
 ) {
     app.on_start(Phase::Background, move |stop: CancellationToken| {
         let sessions = Arc::clone(&sessions);
+        let gateway = Arc::clone(&gateway);
         if let Some(reader) = settings.get().cloned() {
             let mut changes = reader.changes();
             let mut before = reader.current();
             tokio::spawn(stop.run_until_cancelled_owned(async move {
                 while changes.next().await.is_some() {
+                    gateway.policy_changed();
                     let now = reader.current();
                     sessions.clear_startup_failures(|failure| {
                         agent_tools::settles(&before, &now, failure)

@@ -1,0 +1,1325 @@
+{
+ "routed": [
+  {
+   "name": "docs",
+   "transport": {
+    "type": "http",
+    "url": "{upstream}/mcp",
+    "headers": []
+   }
+  },
+  {
+   "name": "files",
+   "transport": {
+    "type": "stdio",
+    "command": "files-mcp",
+    "args": [],
+    "env": []
+   }
+  },
+  {
+   "name": "logs",
+   "transport": {
+    "type": "http",
+    "url": "http://127.0.0.1:3773/mcp/up/logs",
+    "headers": [
+     {
+      "name": "Authorization",
+      "value": "Bearer session-a",
+      "sensitive": true
+     }
+    ]
+   }
+  },
+  {
+   "name": "moved",
+   "transport": {
+    "type": "http",
+    "url": "http://127.0.0.1:3773/mcp/up/moved",
+    "headers": [
+     {
+      "name": "Authorization",
+      "value": "Bearer session-a",
+      "sensitive": true
+     }
+    ]
+   }
+  }
+ ],
+ "answers": [
+  {
+   "label": "no credential",
+   "method": "POST",
+   "path": "/mcp/up/logs",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream"
+   },
+   "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}",
+   "off": false,
+   "status": 401,
+   "answer": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+    "www-authenticate": "Bearer error=\"invalid_token\""
+   },
+   "text": "{\"error\":\"invalid_mcp_credential\",\"message\":\"A valid T3 Code MCP credential is required.\"}",
+   "sent": []
+  },
+  {
+   "label": "an unknown credential",
+   "method": "POST",
+   "path": "/mcp/up/logs",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer made-up"
+   },
+   "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}",
+   "off": false,
+   "status": 401,
+   "answer": {
+    "cache-control": "no-store",
+    "content-type": "application/json",
+    "www-authenticate": "Bearer error=\"invalid_token\""
+   },
+   "text": "{\"error\":\"invalid_mcp_credential\",\"message\":\"A valid T3 Code MCP credential is required.\"}",
+   "sent": []
+  },
+  {
+   "label": "another thread's credential",
+   "method": "POST",
+   "path": "/mcp/up/logs",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer session-b"
+   },
+   "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}",
+   "off": false,
+   "status": 404,
+   "answer": {},
+   "text": "",
+   "sent": []
+  },
+  {
+   "label": "a replaced credential",
+   "method": "POST",
+   "path": "/mcp/up/logs",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer session-a-old"
+   },
+   "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}",
+   "off": false,
+   "status": 404,
+   "answer": {},
+   "text": "",
+   "sent": []
+  },
+  {
+   "label": "a server without a sign-in",
+   "method": "POST",
+   "path": "/mcp/up/docs",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer session-a"
+   },
+   "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}",
+   "off": false,
+   "status": 404,
+   "answer": {},
+   "text": "",
+   "sent": []
+  },
+  {
+   "label": "a local server",
+   "method": "POST",
+   "path": "/mcp/up/files",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer session-a"
+   },
+   "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}",
+   "off": false,
+   "status": 404,
+   "answer": {},
+   "text": "",
+   "sent": []
+  },
+  {
+   "label": "a longer path",
+   "method": "POST",
+   "path": "/mcp/up/logs/extra",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer session-a"
+   },
+   "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}",
+   "off": false,
+   "status": 404,
+   "answer": {},
+   "text": "",
+   "sent": []
+  },
+  {
+   "label": "no name",
+   "method": "POST",
+   "path": "/mcp/up/",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer session-a"
+   },
+   "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}",
+   "off": false,
+   "status": 404,
+   "answer": {},
+   "text": "",
+   "sent": []
+  },
+  {
+   "label": "from a browser",
+   "method": "POST",
+   "path": "/mcp/up/logs",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer session-a",
+    "origin": "https://evil.example"
+   },
+   "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}",
+   "off": false,
+   "status": 403,
+   "answer": {},
+   "text": "",
+   "sent": []
+  },
+  {
+   "label": "another method",
+   "method": "PUT",
+   "path": "/mcp/up/logs",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer session-a"
+   },
+   "body": null,
+   "off": false,
+   "status": 405,
+   "answer": {
+    "allow": "GET, POST, DELETE"
+   },
+   "text": "",
+   "sent": []
+  },
+  {
+   "label": "a session nobody opened",
+   "method": "POST",
+   "path": "/mcp/up/logs",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer session-a",
+    "mcp-session-id": "someone-elses"
+   },
+   "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}",
+   "off": false,
+   "status": 404,
+   "answer": {},
+   "text": "",
+   "sent": []
+  },
+  {
+   "label": "initialize",
+   "method": "POST",
+   "path": "/mcp/up/logs",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer session-a"
+   },
+   "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}",
+   "off": false,
+   "status": 200,
+   "answer": {
+    "cache-control": "no-store, no-transform",
+    "content-type": "application/json",
+    "mcp-session-id": "upstream-session"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"mock-logs\",\"version\":\"1.0.0\"}}}",
+   "sent": [
+    {
+     "path": "/mcp",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer first",
+      "content-type": "application/json",
+      "x-team": "core"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
+    }
+   ]
+  },
+  {
+   "label": "list the tools",
+   "method": "POST",
+   "path": "/mcp/up/logs",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer session-a",
+    "mcp-session-id": "upstream-session"
+   },
+   "body": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}",
+   "off": false,
+   "status": 200,
+   "answer": {
+    "cache-control": "no-store, no-transform",
+    "content-type": "application/json"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":2,\"result\":{\"tools\":[{\"name\":\"echo\",\"description\":\"Echo the given text back.\",\"inputSchema\":{\"type\":\"object\",\"properties\":{\"text\":{\"type\":\"string\"}}}}]}}",
+   "sent": [
+    {
+     "path": "/mcp",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer first",
+      "content-type": "application/json",
+      "mcp-session-id": "upstream-session",
+      "x-team": "core"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}"
+    }
+   ]
+  },
+  {
+   "label": "which headers go on",
+   "method": "POST",
+   "path": "/mcp/up/logs",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer session-a",
+    "mcp-session-id": "upstream-session",
+    "cookie": "a=b",
+    "x-custom": "1",
+    "x-team": "mine",
+    "mcp-protocol-version": "2025-06-18",
+    "mcp-custom": "y",
+    "last-event-id": "7"
+   },
+   "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}",
+   "off": false,
+   "status": 200,
+   "answer": {
+    "cache-control": "no-store, no-transform",
+    "content-type": "application/json",
+    "mcp-session-id": "upstream-session"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"mock-logs\",\"version\":\"1.0.0\"}}}",
+   "sent": [
+    {
+     "path": "/mcp",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer first",
+      "content-type": "application/json",
+      "last-event-id": "7",
+      "mcp-custom": "y",
+      "mcp-protocol-version": "2025-06-18",
+      "mcp-session-id": "upstream-session",
+      "x-team": "core"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
+    }
+   ]
+  },
+  {
+   "label": "a stream of events",
+   "method": "POST",
+   "path": "/mcp/up/logs",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer session-a",
+    "mcp-session-id": "upstream-session"
+   },
+   "body": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"echo\"}}",
+   "off": false,
+   "status": 200,
+   "answer": {
+    "cache-control": "no-store, no-transform",
+    "content-type": "text/event-stream"
+   },
+   "text": "event: message\ndata: {\"jsonrpc\":\"2.0\",\"method\":\"notifications/progress\",\"params\":{\"progress\":1}}\n\nevent: message\ndata: {\"jsonrpc\":\"2.0\",\"id\":3,\"result\":{\"content\":[{\"type\":\"text\",\"text\":\"done\"}]}}\n\n",
+   "sent": [
+    {
+     "path": "/mcp",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer first",
+      "content-type": "application/json",
+      "mcp-session-id": "upstream-session",
+      "x-team": "core"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"echo\"}}"
+    }
+   ]
+  },
+  {
+   "label": "settings off",
+   "method": "POST",
+   "path": "/mcp/up/logs",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer session-a"
+   },
+   "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}",
+   "off": true,
+   "status": 404,
+   "answer": {},
+   "text": "",
+   "sent": []
+  },
+  {
+   "label": "a redirect",
+   "method": "POST",
+   "path": "/mcp/up/moved",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer session-a"
+   },
+   "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}",
+   "off": false,
+   "status": 502,
+   "answer": {
+    "cache-control": "no-store",
+    "content-type": "application/json"
+   },
+   "text": "{\"error\":\"mcp_upstream_redirect\",\"message\":\"moved answered with a redirect.\"}",
+   "sent": [
+    {
+     "path": "/moved",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer first",
+      "content-type": "application/json",
+      "x-team": "core"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
+    }
+   ]
+  },
+  {
+   "label": "too large",
+   "method": "POST",
+   "path": "/mcp/up/logs",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer session-a"
+   },
+   "body": {
+    "bytes": 8388609
+   },
+   "off": false,
+   "status": 413,
+   "answer": {},
+   "text": "",
+   "sent": []
+  },
+  {
+   "label": "a refused token is renewed",
+   "method": "POST",
+   "path": "/mcp/up/logs",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer session-a"
+   },
+   "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}",
+   "off": false,
+   "status": 200,
+   "answer": {
+    "cache-control": "no-store, no-transform",
+    "content-type": "application/json",
+    "mcp-session-id": "upstream-session"
+   },
+   "text": "{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{\"tools\":{}},\"serverInfo\":{\"name\":\"mock-logs\",\"version\":\"1.0.0\"}}}",
+   "sent": [
+    {
+     "path": "/mcp",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer first",
+      "content-type": "application/json",
+      "x-team": "core"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
+    },
+    {
+     "path": "/mcp",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer second",
+      "content-type": "application/json",
+      "x-team": "core"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{}}"
+    }
+   ]
+  },
+  {
+   "label": "a sign-in that is over",
+   "method": "POST",
+   "path": "/mcp/up/logs",
+   "headers": {
+    "content-type": "application/json",
+    "accept": "application/json, text/event-stream",
+    "authorization": "Bearer session-a"
+   },
+   "body": "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/list\",\"params\":{}}",
+   "off": false,
+   "status": 401,
+   "answer": {
+    "cache-control": "no-store",
+    "content-type": "application/json"
+   },
+   "text": "{\"error\":\"mcp_sign_in_required\",\"message\":\"Sign in to logs in T3 Code, then try again.\"}",
+   "sent": [
+    {
+     "path": "/mcp",
+     "headers": {
+      "accept": "application/json, text/event-stream",
+      "authorization": "Bearer second",
+      "content-type": "application/json",
+      "x-team": "core"
+     },
+     "body": "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/list\",\"params\":{}}"
+    }
+   ]
+  }
+ ],
+ "policy": [
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://example.com/mcp",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://example.com/mcp",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": true
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://example.com/mcp",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://example.com/other",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": false
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://${HOST}/mcp",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://a.example/mcp",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": true
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://${HOST}/mcp",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://a.example/elsewhere",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": false
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://${env:HOST}/${HOST}",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://a/a",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": true
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://${HOST}/${HOST}",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://a/b",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": false
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://${HOST:-d.example}/p",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://d.example/p",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": true
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://${HOST:-d.example}/p",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://other/p",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": true
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/${A}${A}",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/abab",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": true
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/${A}${A}",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/aba",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": false
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/${A:-1}-${A:-2}",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/1-2",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": true
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/${A:-1}-${A:-2}",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/7-7",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": true
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/${A:-1}-${A:-2}",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/7-2",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": false
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/${A}.(b)+[c]",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/yes.(b)+[c]",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": true
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/${A}.(b)+[c]",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/yesXbbc",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": false
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/${1A}",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/y",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": false
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/${A}",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": true
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/${A:-d}",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": false
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/mcp",
+       "headers": [
+        {
+         "name": "Authorization",
+         "value": "Bearer ${T}",
+         "sensitive": false
+        }
+       ]
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/mcp",
+    "headers": [
+     {
+      "name": "Authorization",
+      "value": "Bearer abc",
+      "sensitive": false
+     }
+    ]
+   },
+   "overrides": null,
+   "allowed": true
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": false,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/mcp",
+       "headers": [
+        {
+         "name": "Authorization",
+         "value": "Bearer ${T}",
+         "sensitive": false
+        }
+       ]
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/mcp",
+    "headers": [
+     {
+      "name": "Authorization",
+      "value": "Bearer abc",
+      "sensitive": false
+     }
+    ]
+   },
+   "overrides": null,
+   "allowed": false
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": false,
+      "transport": {
+       "type": "http",
+       "url": "https://x/mcp",
+       "headers": [
+        {
+         "name": "Authorization",
+         "value": "Bearer ${T}",
+         "sensitive": false
+        }
+       ]
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/mcp",
+    "headers": [
+     {
+      "name": "Authorization",
+      "value": "Bearer abc",
+      "sensitive": false
+     }
+    ]
+   },
+   "overrides": null,
+   "allowed": false
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": false,
+      "transport": {
+       "type": "http",
+       "url": "https://x/mcp",
+       "headers": [
+        {
+         "name": "Authorization",
+         "value": "Bearer ${T}",
+         "sensitive": false
+        }
+       ]
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/mcp",
+    "headers": [
+     {
+      "name": "Authorization",
+      "value": "Bearer abc",
+      "sensitive": false
+     }
+    ]
+   },
+   "overrides": {
+    "mcpServers": {
+     "s": true
+    }
+   },
+   "allowed": true
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/mcp",
+       "headers": [
+        {
+         "name": "Authorization",
+         "value": "Bearer ${T}",
+         "sensitive": false
+        }
+       ]
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/mcp",
+    "headers": [
+     {
+      "name": "Authorization",
+      "value": "Bearer abc",
+      "sensitive": false
+     }
+    ]
+   },
+   "overrides": {
+    "mcpServers": {
+     "s": false
+    }
+   },
+   "allowed": false
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {}
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/mcp",
+    "headers": [
+     {
+      "name": "Authorization",
+      "value": "Bearer abc",
+      "sensitive": false
+     }
+    ]
+   },
+   "overrides": null,
+   "allowed": false
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/mcp",
+       "headers": [
+        {
+         "name": "Authorization",
+         "value": "Bearer ${T}",
+         "sensitive": false
+        }
+       ]
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/mcp",
+    "headers": [
+     {
+      "name": "Authorization",
+      "value": "Basic abc",
+      "sensitive": false
+     }
+    ]
+   },
+   "overrides": null,
+   "allowed": false
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/mcp",
+       "headers": [
+        {
+         "name": "Authorization",
+         "value": "Bearer ${T}",
+         "sensitive": false
+        }
+       ]
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/mcp",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": false
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/mcp",
+       "headers": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/mcp",
+    "headers": [
+     {
+      "name": "Authorization",
+      "value": "Bearer abc",
+      "sensitive": false
+     }
+    ]
+   },
+   "overrides": null,
+   "allowed": false
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "stdio",
+       "command": "s",
+       "args": [],
+       "env": []
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/mcp",
+    "headers": [
+     {
+      "name": "Authorization",
+      "value": "Bearer abc",
+      "sensitive": false
+     }
+    ]
+   },
+   "overrides": null,
+   "allowed": false
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/mcp",
+       "headers": [],
+       "oauth": {
+        "clientId": "c",
+        "clientSecret": {
+         "value": "${S}",
+         "sensitive": true
+        }
+       }
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/mcp",
+    "headers": [],
+    "oauth": {
+     "clientId": "c",
+     "clientSecret": {
+      "value": "new",
+      "sensitive": true
+     }
+    }
+   },
+   "overrides": null,
+   "allowed": true
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/mcp",
+       "headers": [],
+       "oauth": {
+        "clientId": "c",
+        "clientSecret": {
+         "value": "old",
+         "sensitive": true
+        }
+       }
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/mcp",
+    "headers": [],
+    "oauth": {
+     "clientId": "c",
+     "clientSecret": {
+      "value": "new",
+      "sensitive": true
+     }
+    }
+   },
+   "overrides": null,
+   "allowed": false
+  },
+  {
+   "settings": {
+    "mcpGatewayEnabled": true,
+    "mcpServers": {
+     "s": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://x/mcp",
+       "headers": [],
+       "oauth": {
+        "clientId": "c",
+        "clientSecret": {
+         "value": "old",
+         "sensitive": true
+        }
+       }
+      }
+     }
+    }
+   },
+   "routed": {
+    "type": "http",
+    "url": "https://x/mcp",
+    "headers": []
+   },
+   "overrides": null,
+   "allowed": false
+  }
+ ]
+}

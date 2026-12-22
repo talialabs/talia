@@ -131,6 +131,12 @@ What the machine's and the project's settings name goes to every session when it
 - `mcpGateway.serverIcons`, and `icon` in the list, are the favicon of a server's site (`icons.rs`): 24 KiB at most, redirects within the origin, kept 6 h (10 min when there is none). Upstream first asks a signed-in server for the icon it advertises in `initialize`; that belongs with signing in and is not built. Compared with upstream by scenario 26.
 - **The seam for signing in** is `McpSignIns` (`sign_ins.rs`): whoever builds `McpClientOAuth` provides it. Until then no sign-in is held and no server offers one, so a server that wants one says `no-sign-in`.
 
+## The gateway for the user's servers
+
+`gateway.rs` is `McpGateway` and `mcpGatewayPolicy`, `relay.rs` is `McpGatewayHttp`. With `mcpGatewayEnabled` on (the default), an HTTP server a sign-in is held for, at an address a token may go to (`outbound::destination`: HTTPS anywhere, HTTP to this machine only), is given to agents as `/mcp/up/<name>` with the session's own credential; the token is added here. **No sign-in can be held yet, so nothing is routed yet.** A request needs that credential, a route of it and settings that still give the thread the server; an open answer is cut off when the credential ends, the settings change or `McpGatewayRoutes::server_changed` is called. Redirects are refused, a refused token is renewed once, and only the protocol headers go either way. Nothing of a request or an answer is logged. `tests/upstream/gateway-cases.tail.ts` records 20 requests and 31 policy cases against upstream's; `it::gateway` and `gateway::tests` compare them (one needs a credential upstream's registry would have revoked, and is skipped). Not recorded: `GET` and `DELETE`.
+
+For whoever builds signing in: provide `McpSignIns` with `holds_token`, `access_token`, `sign_in_required` and `signed_in`, and call `server_changed` after a sign-in or sign-out. Upstream's sign-in prompts in a thread (`signInRequired`, `signInTarget`, `threadsOffering`) are not built.
+
 ## Pending question tool
 
 `t3_pending_request` (`tools/pending.rs`) lists, reads and answers the questions
@@ -145,7 +151,7 @@ talia-server's `first_turn/agent_tools.rs`.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - `t3_thread_send_attachments`, `t3_attachment_prepare_upload`/`_discard`, `t3_thread_transfer`, `t3_submit_output` (and so `outputSchema`).
 - The project tools beyond the list, themes; preview, devices, issues and the pull request tools beyond links.
-- Clients from outside a thread and OAuth; the gateway for other MCP servers (`routeThroughGateway`); the methods for events and skills; signing in to one of the user's servers (`provider.mcpSignIn.*`, `mcpGateway.signIn.*`, `mcpGateway.signOut`), so the web app's button for that fails.
+- Clients from outside a thread and OAuth; the methods for events and skills; signing in to one of the user's servers (`provider.mcpSignIn.*`, `mcpGateway.signIn.*`, `mcpGateway.signOut`), so the web app's button for that fails.
 - `mcpApps.*`.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.

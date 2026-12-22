@@ -231,6 +231,7 @@ pub struct World {
     pub sessions: Arc<McpSessions>,
     app: App,
     handler: MethodRouter,
+    gateway: MethodRouter,
 }
 
 pub struct Answer {
@@ -242,6 +243,11 @@ pub struct Answer {
 impl World {
     pub fn new() -> Self {
         Self::of(false, false, Path::new("/nowhere"), &[])
+    }
+
+    /// The fakes, and `services` besides.
+    pub fn beside(services: &dyn Feature) -> Self {
+        Self::of(false, false, Path::new("/nowhere"), &[services])
     }
 
     /// The server's own tools over these services, without fakes.
@@ -274,9 +280,13 @@ impl World {
             variables: |name| (name == "SET").then(|| "value".to_owned()),
             login_shell: || None,
         };
-        let mut app = talia_app::assemble(&[&[&around as &dyn Feature, &feature], more].concat())
+        let app = talia_app::assemble(&[&[&around as &dyn Feature, &feature], more].concat())
             .expect("they fit");
-        let handler = app.http.remove(0).handler;
+        let handler = |path: &str| {
+            let route = app.http.iter().find(|route| route.path == path);
+            route.expect("it is registered").handler.clone()
+        };
+        let (handler, gateway) = (handler("/mcp"), handler("/mcp/up/{*name}"));
         let needs = around.needs.lock().unwrap().take().unwrap();
         Self {
             clock: around.clock,
@@ -285,6 +295,7 @@ impl World {
             sessions: Arc::clone(needs.sessions.get()),
             app,
             handler,
+            gateway,
         }
     }
 
@@ -321,6 +332,17 @@ impl World {
 
     pub async fn send(&self, request: Request<Body>) -> Answer {
         let response = self.handler.clone().call(request, ()).await;
+        let (parts, body) = response.into_parts();
+        Answer {
+            status: parts.status,
+            headers: parts.headers,
+            body,
+        }
+    }
+
+    /// A request to the gateway for the user's own servers.
+    pub async fn relay(&self, request: Request<Body>) -> Answer {
+        let response = self.gateway.clone().call(request, ()).await;
         let (parts, body) = response.into_parts();
         Answer {
             status: parts.status,
