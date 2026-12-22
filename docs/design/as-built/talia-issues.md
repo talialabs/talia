@@ -39,8 +39,9 @@ asked GitHub, Linear and Jira and ran `glab` with and what they answered, and wh
 commands; `cargo test` replays all of it. The walk has `the issues page`, `the issues of GitLab` and
 `the issue trackers` (Linear: a refused key, connect, bind, list, open, comment, disconnect).
 Forgejo is replayed through a scripted `gt` (`upstream/forgejo.mjs`) and Azure DevOps through a
-scripted `az` (`upstream/azure.mjs`); neither has a walk step, and upstream's scenario
-`issues-refresh-reads-new-azure-state` drives the Azure list.
+scripted `az` (`upstream/azure.mjs`); Azure has no walk step, and upstream's scenario
+`issues-refresh-reads-new-azure-state` drives the Azure list. The walk's `the issues of Forgejo`
+runs a scripted `gt` (`upstream/page-forgejo.mjs`): list, open, comment.
 
 `service/agent.rs` is what only the agents' tools ask (`projectScope`, `resolveUrl`, `linkMetadata`),
 offered with the `issues.*` calls as `talia_kernel::IssueActions`. `tests/upstream/agent.mjs` and

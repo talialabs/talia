@@ -15,6 +15,7 @@ import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actio
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
 import { GITLAB, glabRuns, writeGlab } from "../../../talia-issues/tests/upstream/page-gitlab.mjs";
+import { FORGEJO, gtRuns, writeGt } from "../../../talia-issues/tests/upstream/page-forgejo.mjs";
 import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 import { PUBLISH, publishing, writeSignedInGh } from "../../../talia-pull-requests/tests/upstream/page-publish.mjs";
 import { MERGE, mergeRuns, writeMergeGlab } from "../../../talia-pull-requests/tests/upstream/page-merge.mjs";
@@ -3515,6 +3516,54 @@ async function gitlabIssues(walk) {
 }
 
 /**
+ * The issues of a project on Forgejo, over `gt`: the list, one issue and a
+ * comment on it.
+ */
+async function forgejoIssues(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const log = join(sandbox.dir, "gt.log");
+  writeGt(sandbox.bin, log);
+  writeNoSsh(sandbox.bin);
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", FORGEJO.remote);
+  try {
+    // The server reads where the repository is from as it starts.
+    await walk.restart();
+    const before = walk.calls.list.length;
+    await page.goto(`${origin}/issues`);
+    await page.getByText(FORGEJO.row, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("forgejo-issues");
+    await page.getByText(FORGEJO.row, { exact: true }).first().click();
+    await page.getByText(FORGEJO.body, { exact: true }).first().waitFor();
+    await page.getByText(FORGEJO.remark, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("forgejo-issue");
+    await LOOKS[walk.look].openIssueComment(page);
+    await page.getByPlaceholder("Leave a comment").fill(FORGEJO.said);
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+    const posted = "POST repos/acme/app/issues/7/comments";
+    await waitUntil(() => gtRuns(log).includes(posted), "the comment reaches Forgejo");
+    await settle();
+    // The page may read again the issue of another host that a step before
+    // left open, which this repository no longer has.
+    const failed = walk.calls.list
+      .slice(before)
+      .filter(({ method, payload }) => method !== "issues.detail" || !["github", "gitlab"].includes(payload.tracker))
+      .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(failed, [], "every call of the page is answered");
+    // As after GitLab: an open issue is left closed, and the page with it.
+    await LOOKS[walk.look].closePanel(page);
+    await page.goto(origin);
+  } finally {
+    git("remote", "remove", "origin");
+    rmSync(join(sandbox.bin, "gt"));
+  }
+}
+
+/**
  * Linear: a key is entered in the settings, the project is bound to a team, its
  * issues list on the issues page, and the key is taken away again.
  */
@@ -5099,6 +5148,7 @@ const STEPS = [
   { name: "a task started by a webhook", run: webhookTask, needs: ["add a project"] },
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
   { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
+  { name: "the issues of Forgejo", run: forgejoIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },
