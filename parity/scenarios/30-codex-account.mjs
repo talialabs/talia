@@ -1,5 +1,12 @@
 // A second Codex account: a home with its own login that shares everything else.
 // A thread of the first account goes on with the second.
+//
+// Two orders vary from run to run: whether the end of the resume
+// (`provider-session.updated`) is stored before or after the start of the run
+// (upstream against itself differs there too), and which of the two sessions
+// ends first when the server stops (so far only seen between upstream and
+// talia, within a millisecond). When nothing but the order of events and
+// `stream_version` differs there, run it again.
 import { lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { createThread, openThread, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";

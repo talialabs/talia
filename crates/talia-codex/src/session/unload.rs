@@ -1,0 +1,85 @@
+//! Letting go of a thread. Codex lets one app-server write to a thread, for as
+//! long as the thread is loaded there: another account, or another program, can
+//! go on with it only afterwards.
+
+use std::sync::Arc;
+
+use serde_json::json;
+use talia_model::ProviderThread;
+use talia_prims::clock::timeout;
+use tokio_util::sync::CancellationToken;
+
+use super::{Failed, Shared, State, TEN_SECONDS, required_native_id};
+
+impl Failed {
+    /// Codex refuses to load what it is still unloading.
+    pub(super) fn is_closing(&self) -> bool {
+        regex!(CLOSING, r"(?i)(?-u:\b)thread \S+ is closing(?-u:\b)");
+        self.refusal()
+            .is_some_and(|error| CLOSING.is_match(&error.message))
+    }
+}
+
+impl State {
+    /// `thread/closed`.
+    pub(super) fn closed(&mut self, native: &str) {
+        if let Some(closing) = self.closings.remove(native) {
+            closing.cancel();
+        }
+    }
+}
+
+impl Shared {
+    /// `unloadThread`, without an archive.
+    pub(super) async fn unload(
+        self: &Arc<Self>,
+        thread: &ProviderThread,
+        await_closed: bool,
+    ) -> Result<(), Failed> {
+        let native = required_native_id(thread)?;
+        self.lock().allowed.remove(native);
+        let closing = self.unsubscribe(native).await?;
+        if await_closed {
+            tokio::select! {
+                () = closing.cancelled() => {}
+                // Its threads went with the app-server.
+                () = self.ended.cancelled() => {}
+            }
+        }
+        // Codex reports no end of a turn in a thread that is gone.
+        self.update(|state, now| state.events.unloaded(&thread.id, native, now));
+        Ok(())
+    }
+
+    /// `unsubscribeNativeThread`. The answer is cancelled once Codex has
+    /// unloaded the thread.
+    async fn unsubscribe(&self, native: &str) -> Result<CancellationToken, Failed> {
+        let (closing, waited_for) = {
+            let mut state = self.lock();
+            let waited_for = state.closings.contains_key(native);
+            let closing = state.closings.entry(native.to_owned()).or_default();
+            (closing.clone(), waited_for)
+        };
+        let params = json!({ "threadId": native });
+        let answer = { self.client.request("thread/unsubscribe", Some(params)) }.await?;
+        let nothing_to_close = match answer["status"].as_str() {
+            Some("notLoaded") => true,
+            Some("notSubscribed") => !waited_for,
+            _ => false,
+        };
+        if nothing_to_close {
+            self.lock().closings.remove(native);
+            closing.cancel();
+        }
+        Ok(closing)
+    }
+
+    /// Waits for a thread that is being unloaded, but not for ever.
+    pub(super) async fn until_closed(&self, native: &str) {
+        let closing = self.lock().closings.get(native).cloned();
+        if let Some(closing) = closing {
+            let clock = &self.adapter.host.env.clock;
+            let _ = timeout(&**clock, TEN_SECONDS, closing.cancelled()).await;
+        }
+    }
+}

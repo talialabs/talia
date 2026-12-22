@@ -49,6 +49,12 @@ An account signed in from the provider settings (`setupMode: "managed"`, what
 T3 Code's server, and `codex` would run with the user's own instead. It comes
 with signing in.
 
+Codex lets one app-server write to a thread, for as long as it is loaded there
+(`thread-writer-locks`, which the homes share). So the first account lets go of a
+thread before the second resumes it: `session/unload.rs`. Threads that are idle
+for long are unloaded the same way. Archiving the threads of finished tasks in
+Codex (`archive`) is missing; they are only unloaded.
+
 `talia-terminal` gives a terminal of such an account the same two variables.
 
 ## Proof
@@ -61,7 +67,8 @@ with signing in.
 - `src/home_tests.rs`: homes, arguments and errors, compared with what upstream's
   functions make of the same files (`tests/oracle/home.mjs`), and that nothing
   real is ever gone. `parity/run 30-codex-account`: a thread goes from one
-  account to the other.
+  account to the other (the scripted codex keeps the writer locks). Its order of
+  events varies by chance in two places, which the scenario names.
 - `src/oracle_tests.rs`: what approvals say, answers, permissions, the default
   effort. `tests/oracle/regenerate.sh` records them from upstream's functions.
 - The walk's step "a thread of Codex".
