@@ -13,6 +13,10 @@ Codex as a provider: `CodexDriver.ts` and `CodexAdapter.ts` on top of
 - Items: messages, reasoning, commands, file changes, web search, MCP and other
   tool calls, images, the list of steps, proposed plans, compaction that Codex
   starts itself.
+- Compaction beside the turn (`backgroundCompactionEnabled`, Labs): Codex does it
+  itself and is told so as a session opens (`talia-sessions`). Upstream also
+  reloads a loaded thread when the switch is turned; here that waits for the
+  session to close.
 - Approvals of commands, file changes and permissions, questions, the four
   runtime modes, plan mode.
 - The same thread after a restart of the server (`thread/resume`).

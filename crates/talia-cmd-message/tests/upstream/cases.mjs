@@ -959,6 +959,8 @@ const outputs = [
     prepare: [...thread, ...interrupted(1, asked)],
     command: message(2, { text: "Continue", manualContinuationOfRunId: run(1) }),
   },
+  // The run that goes on after a restart still owes the result.
+  { name: "output-restart-continued", prepare: [...thread, ...running(1, asked), ...cut], command: goOn(2, 1) },
   { name: "output-submit", prepare: [...thread, ...running(1, asked)], command: submit(1) },
   { name: "output-submit-owed", prepare: [...thread, ...finished(1, asked)], command: submit(1) },
   { name: "output-submit-not-asked", prepare: [...thread, ...running(1)], command: submit(1) },

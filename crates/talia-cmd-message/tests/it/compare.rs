@@ -125,6 +125,29 @@ async fn forks_side_chats_and_merges() {
     assert!(count > 30);
 }
 
+/// A turn that declares a result: who owes it, also after a restart cut the run
+/// off, and what is handed in.
+#[tokio::test]
+async fn declared_results() {
+    for name in [
+        "output-asked",
+        "output-asked-busy",
+        "output-asked-steer",
+        "output-asked-command",
+        "output-asked-bad-schema",
+        "output-resumed",
+        "output-restart-continued",
+        "output-submit",
+        "output-submit-owed",
+        "output-submit-not-asked",
+        "output-submit-queued",
+        "output-submit-stopped",
+        "output-submit-interrupted",
+    ] {
+        check(name).await;
+    }
+}
+
 macro_rules! cases {
     ($($test:ident: $name:literal),* $(,)?) => {$(
         #[tokio::test]
