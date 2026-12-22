@@ -178,7 +178,7 @@ impl SessionRuntime for ClaudeSession {
         let native = session.adapter.host.env.uuids.v4();
         let now = session.adapter.host.env.now();
         let mut thread = json!({
-            "id": derive::provider_thread(&driver(), Some(&session.adapter.id), &native),
+            "id": derive::provider_thread(&driver(), None, &native),
             "driver": DRIVER,
             "providerInstanceId": session.adapter.id,
             "providerSessionId": session.session_id,
@@ -218,11 +218,13 @@ impl SessionRuntime for ClaudeSession {
         self.0.start_turn(input).await
     }
 
-    /// Not built yet. The caller keeps the message and sends it as a turn.
+    /// Not built yet. For this error alone the caller sends the message as a
+    /// turn of its own.
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
-        Err(AdapterError::SteerUnsupported {
+        Err(AdapterError::SteerDeclined {
             driver: driver(),
             thread: input.provider_thread.id,
+            turn: input.provider_turn_id,
         })
     }
 

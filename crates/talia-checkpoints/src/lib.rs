@@ -4,10 +4,12 @@
 //!
 //! - [`Checkpoints`]: the snapshots. It is the kernel's `CheckpointScopes`.
 //! - [`CaptureEffect`]: the effect `checkpoint.capture`.
+//! - [`Diffs`]: what turns changed, for the web app.
 //!
 //! What is left out is in `docs/design/as-built/talia-checkpoints.md`.
 
 mod capture;
+mod diff;
 mod records;
 mod service;
 
@@ -23,6 +25,7 @@ use talia_kernel::{
 use talia_model::CheckpointScope;
 
 pub use capture::{CaptureEffect, CaptureError};
+pub use diff::{DiffError, Diffs};
 pub use service::{CheckpointError, Checkpoints, SnapshotError};
 
 /// What the effects call.
@@ -78,7 +81,8 @@ impl CheckpointScopes for SharedCheckpoints {
     }
 }
 
-/// Provides `dyn CheckpointScopes` and handles `checkpoint.capture`.
+/// Provides `dyn CheckpointScopes`, handles `checkpoint.capture` and answers the
+/// two diff requests.
 pub struct CheckpointsFeature;
 
 impl Feature for CheckpointsFeature {
@@ -97,9 +101,17 @@ impl Feature for CheckpointsFeature {
         let options = app.needs::<ServerOptions>();
         let checkpoints = Arc::new(SharedCheckpoints::new(options, services.env.clone()));
         app.provides::<dyn CheckpointScopes>(checkpoints.clone());
+        let diffs = Diffs::new(services.reads.clone(), checkpoints.clone());
         app.effect(
             "checkpoint.capture",
             Arc::new(CaptureEffect::new(services, checkpoints)),
         );
+        let of_turns = diffs.clone();
+        app.unary("orchestration.getTurnDiff", move |request| {
+            of_turns.clone().turns(request)
+        });
+        app.unary("orchestration.getFullThreadDiff", move |request| {
+            diffs.clone().thread(request)
+        });
     }
 }
