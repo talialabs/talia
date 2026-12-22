@@ -10,13 +10,13 @@ use talia_contracts::{
     OrchestrationV2TurnItemUserMessage as UserMessage,
     OrchestrationV2UserMessageInputIntent as InputIntent,
 };
-use talia_kernel::{Decide, DispatchError, RecordFilter};
+use talia_kernel::{Decide, DispatchError};
 use talia_model::*;
 use talia_rules as rules;
 
 use crate::dispatch::{Delivery, Send, Stop, load_runs};
 use crate::records::NewRun;
-use crate::refuse::{failed, optional, projection, value};
+use crate::refuse::{failed, optional, value};
 
 /// `behind` is the run that comes first; `setup_failed` when that one never got
 /// its worktree, `released` when this message resumed a held queue.
@@ -72,7 +72,7 @@ pub(crate) async fn queue(
     } else if instance == &current.provider_instance_id {
         Some(current)
     } else {
-        let compactions = compactions(&send).await?;
+        let compactions = send.compactions().await?;
         let retired = rules::provider_threads_retired_by_compaction(records, &compactions);
         let roots = rules::root_provider_threads_for_provider(records, instance, &retired);
         roots.first().copied()
@@ -288,29 +288,6 @@ pub(crate) async fn stop_run(cx: &mut Decide<'_>, command: &Command, stop: &Stop
     cx.plan.events.extend(theirs.events);
     cx.plan.effects.extend(theirs.effects);
     cx.plan.cancel_effects = theirs.cancel_effects;
-}
-
-/// The compactions that may have retired a provider thread
-/// (`readProviderThreadsRetiredByCompaction`): none while the thread's own
-/// conversation ran on one instance.
-async fn compactions(send: &Send<'_, '_>) -> Result<Vec<TurnItem>, DispatchError> {
-    let records = &send.records;
-    let roots = records.provider_threads.iter().filter(|thread| {
-        thread.app_thread_id.as_ref() == Some(&records.thread.id) && thread.owner_node_id.is_none()
-    });
-    let instances: HashSet<_> = roots.map(|thread| &thread.provider_instance_id).collect();
-    if instances.len() < 2 {
-        return Ok(Vec::new());
-    }
-    let filter = RecordFilter {
-        turn_item_types: Some(vec!["compaction"]),
-        turn_item_statuses: Some(vec!["completed"]),
-        ..Default::default()
-    };
-    let thread_id = &send.message.thread_id;
-    let read = { send.cx.reads }.thread_records(thread_id, &[RecordField::TurnItems], filter);
-    let read = read.await.map_err(|error| projection(thread_id, error))?;
-    Ok(read.turn_items)
 }
 
 /// Where a queued run stands among the messages.

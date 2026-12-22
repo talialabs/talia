@@ -14,6 +14,8 @@ mod context;
 mod delegated;
 mod errors;
 mod graphemes;
+pub mod handoff;
+pub mod history;
 mod interrupt;
 mod mailbox;
 mod messages;

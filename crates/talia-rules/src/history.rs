@@ -7,19 +7,21 @@ use std::collections::HashSet;
 use serde_json::{Value, json};
 use talia_contracts::{
     OrchestrationMessageContextRecordsItem as Record, OrchestrationV2HistoricalMessageRole as Role,
+    OrchestrationV2TurnItemFileChange as FileChange,
 };
 use talia_model::*;
 use talia_prims::js;
-use talia_rules::collect_composer_context_references;
 
-use crate::prompt;
+use crate::composer_context::collect_composer_context_references;
+use crate::mailbox::{Sender, with_message_sender_note};
+use crate::messages::IDLE_COMPACTION_TEXT;
 
 /// `DEFAULT_HANDOFF_TOKEN_CAP`, four bytes a token.
-pub(crate) const BYTE_CAP: i64 = 16_000 * 4;
+pub const BYTE_CAP: i64 = 16_000 * 4;
 const OUTPUT_UNITS: usize = 2_000;
 const LISTED_OMITTED: usize = 20;
 /// `HANDOFF_HISTORY_ITEM_TYPES`: the items [`historical_message`] can say.
-pub(crate) const ITEM_TYPES: [&str; 9] = [
+pub const ITEM_TYPES: [&str; 9] = [
     "user_message",
     "assistant_message",
     "command_execution",
@@ -32,7 +34,8 @@ pub(crate) const ITEM_TYPES: [&str; 9] = [
 ];
 
 /// Without the image's size, 8k tokens; anything else counts 4k.
-pub(crate) fn attachment_tokens(attachments: &[ChatAttachment]) -> i64 {
+#[must_use]
+pub fn attachment_tokens(attachments: &[ChatAttachment]) -> i64 {
     let tokens = attachments.iter().map(|attachment| match attachment {
         ChatAttachment::ChatImageAttachment(_) => 8_192,
         _ => 4_096,
@@ -40,7 +43,8 @@ pub(crate) fn attachment_tokens(attachments: &[ChatAttachment]) -> i64 {
     tokens.sum()
 }
 
-pub(crate) fn text_tokens(text: &str) -> i64 {
+#[must_use]
+pub fn text_tokens(text: &str) -> i64 {
     text.len().div_ceil(4) as i64
 }
 
@@ -50,7 +54,7 @@ fn json_len(text: &str) -> i64 {
 
 /// How full the native session is.
 #[derive(Clone, Copy, Debug)]
-pub(crate) struct Room {
+pub struct Room {
     /// The window of the model that will run, when it is known.
     pub model_window: Option<u64>,
     pub reported_window: Option<u64>,
@@ -62,7 +66,8 @@ pub(crate) struct Room {
 }
 
 /// The bytes of history that fit besides the request (`handoffBudget`).
-pub(crate) fn budget(room: Room, user_text: &str, attachments: &[ChatAttachment]) -> i64 {
+#[must_use]
+pub fn budget(room: Room, user_text: &str, attachments: &[ChatAttachment]) -> i64 {
     let window = room.model_window.or(room.reported_window);
     let window = [
         Some(window.unwrap_or(128_000)),
@@ -89,17 +94,19 @@ fn end_of_output(output: &str) -> String {
         return output.to_owned();
     }
     let tail = js::slice(output, -(OUTPUT_UNITS as i64), None);
-    let mut chars = tail.chars();
+    format!("[truncated]\n{}", without_half_at_start(&tail))
+}
+
+/// `text` without the second half of a character that was cut in two.
+pub(crate) fn without_half_at_start(text: &str) -> &str {
     let half = |ch: char| {
         talia_json::utf16::lone_surrogate(ch).is_some_and(|unit| (0xDC00..0xE000).contains(&unit))
     };
-    if chars.clone().next().is_some_and(half) {
-        chars.next();
-    }
-    format!("[truncated]\n{}", chars.as_str())
+    text.strip_prefix(half).unwrap_or(text)
 }
 
-fn half_at_end(text: &str) -> &str {
+/// `text` without the first half of a character that was cut in two.
+pub(crate) fn half_at_end(text: &str) -> &str {
     let half = |ch: char| {
         talia_json::utf16::lone_surrogate(ch).is_some_and(|unit| (0xD800..0xDC00).contains(&unit))
     };
@@ -108,7 +115,8 @@ fn half_at_end(text: &str) -> &str {
 
 /// A message that quotes an answer or names a thread, with how to read them
 /// after it (`withContextSources`): history holds the links only.
-pub(crate) fn with_context_sources(item: &TurnItem) -> Cow<'_, TurnItem> {
+#[must_use]
+pub fn with_context_sources(item: &TurnItem) -> Cow<'_, TurnItem> {
     let TurnItem::UserMessage(message) = item else {
         return Cow::Borrowed(item);
     };
@@ -159,7 +167,8 @@ pub(crate) fn with_context_sources(item: &TurnItem) -> Cow<'_, TurnItem> {
 
 /// An item in words, or `None` for one the agent is not told of
 /// (`historicalMessage`). `whole` keeps the full output of commands.
-pub(crate) fn historical_message(item: &TurnItem, whole: bool) -> Option<HistoricalMessage> {
+#[must_use]
+pub fn historical_message(item: &TurnItem, whole: bool) -> Option<HistoricalMessage> {
     macro_rules! message {
         ($item:expr, $text:expr) => {
             HistoricalMessage {
@@ -179,12 +188,12 @@ pub(crate) fn historical_message(item: &TurnItem, whole: bool) -> Option<Histori
     }
     let (kind, mut message) = match item {
         TurnItem::UserMessage(item) => {
-            let text = prompt::with_sender(&prompt::Sender::of_item(item), &item.text);
-            let mut message = message!(item, text);
+            let text = with_message_sender_note(Sender::of_item(item), &item.text);
+            let mut message = message!(item, text.into_owned());
             message.role = Role::User;
             // The files are left out below, and with files it is a request.
             message.compaction_command =
-                prompt::is_compact_text(&item.text).then_some(Some(item.attachments.is_empty()));
+                is_compact_text(&item.text).then_some(Some(item.attachments.is_empty()));
             ("user_message", message)
         }
         TurnItem::AssistantMessage(item) => {
@@ -239,17 +248,8 @@ pub(crate) fn historical_message(item: &TurnItem, whole: bool) -> Option<Histori
             ("run_interrupt_result", message!(item, item.message.clone()))
         }
         TurnItem::FileChange(item) => {
-            let changes = item.changes.iter().flatten().flatten();
-            let paths: Vec<&str> = changes.map(|change| change.path.as_str()).collect();
-            let paths = if paths.is_empty() {
-                item.file_name.to_string()
-            } else {
-                paths.join(", ")
-            };
-            (
-                "file_change",
-                message!(item, format!("File change: {paths}")),
-            )
+            let text = format!("File change: {}", changed_paths(item));
+            ("file_change", message!(item, text))
         }
         TurnItem::ProposedPlan(item) => ("proposed_plan", message!(item, item.markdown.clone())),
         _ => return None,
@@ -258,11 +258,26 @@ pub(crate) fn historical_message(item: &TurnItem, whole: bool) -> Option<Histori
     Some(message)
 }
 
+/// The paths of a change, or the one name it has.
+pub(crate) fn changed_paths(item: &FileChange) -> String {
+    let changes = item.changes.iter().flatten().flatten();
+    let paths: Vec<&str> = changes.map(|change| change.path.as_str()).collect();
+    if paths.is_empty() {
+        item.file_name.to_string()
+    } else {
+        paths.join(", ")
+    }
+}
+
+fn is_compact_text(text: &str) -> bool {
+    js::to_lower_case(js::trim(text)) == IDLE_COMPACTION_TEXT
+}
+
 fn is_compaction(message: &HistoricalMessage) -> bool {
     message
         .compaction_command
         .flatten()
-        .unwrap_or_else(|| message.role == Role::User && prompt::is_compact_text(&message.text))
+        .unwrap_or_else(|| message.role == Role::User && is_compact_text(&message.text))
 }
 
 fn heading(message: &HistoricalMessage, previous: Option<&HistoricalMessage>) -> String {
@@ -301,7 +316,8 @@ fn in_words(message: &HistoricalMessage, previous: Option<&HistoricalMessage>) -
 }
 
 /// `renderHistory`
-pub(crate) fn render(messages: &[HistoricalMessage], context: &str) -> String {
+#[must_use]
+pub fn render(messages: &[HistoricalMessage], context: &str) -> String {
     let mut parts = vec![context.to_owned()];
     parts.extend(messages.iter().enumerate().map(|(at, message)| {
         let previous = at.checked_sub(1).map(|at| &messages[at]);
@@ -322,7 +338,8 @@ fn response_item_len(role: Role, text_len: i64) -> i64 {
 
 /// The bytes that history takes in either of the forms it is sent in
 /// (`historyCost`).
-pub(crate) fn cost(messages: &[HistoricalMessage], context: &str) -> i64 {
+#[must_use]
+pub fn cost(messages: &[HistoricalMessage], context: &str) -> i64 {
     let mut items = 2 + response_item_len(Role::User, json_len(context));
     for (at, message) in messages.iter().enumerate() {
         let previous = at.checked_sub(1).map(|at| &messages[at]);
@@ -333,7 +350,7 @@ pub(crate) fn cost(messages: &[HistoricalMessage], context: &str) -> i64 {
 
 /// What was picked, and what was left out.
 #[derive(Clone, Debug)]
-pub(crate) struct Selection {
+pub struct Selection {
     pub messages: Vec<HistoricalMessage>,
     pub context: String,
     pub omitted_ids: Vec<TurnItemId>,
@@ -342,7 +359,7 @@ pub(crate) struct Selection {
 
 /// What earlier selections left out already.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Omitted {
+pub struct Omitted {
     pub count: u64,
     pub ids: Vec<TurnItemId>,
 }
@@ -381,7 +398,8 @@ fn omitted_list(ids: &[&TurnItemId], total: u64, wide: bool) -> String {
 
 /// Picks whole items for the budget, the newest instruction and answer first
 /// (`selectHistory`).
-pub(crate) fn select(
+#[must_use]
+pub fn select(
     messages: Vec<HistoricalMessage>,
     coverage: &str,
     prior: &Omitted,
@@ -498,7 +516,8 @@ impl Picked<'_> {
 }
 
 /// `handoffCoverage`
-pub(crate) fn coverage(
+#[must_use]
+pub fn coverage(
     thread: &ThreadId,
     from: u64,
     to: u64,

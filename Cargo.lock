@@ -2348,6 +2348,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-cmd-fork"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-rules",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "talia-cmd-message"
 version = "0.0.0"
 dependencies = [
@@ -2357,6 +2372,7 @@ dependencies = [
  "serde_json",
  "talia-app",
  "talia-cmd-control",
+ "talia-cmd-fork",
  "talia-contracts",
  "talia-fold",
  "talia-kernel",
@@ -2932,6 +2948,7 @@ dependencies = [
  "talia-claude-cli",
  "talia-cmd-control",
  "talia-cmd-delegation",
+ "talia-cmd-fork",
  "talia-cmd-message",
  "talia-cmd-queue",
  "talia-cmd-thread",

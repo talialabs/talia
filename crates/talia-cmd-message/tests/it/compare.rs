@@ -1,4 +1,4 @@
-//! Every case of `tests/upstream/cases.mjs`, decided here.
+//! Every case of `tests/upstream/*.mjs`, decided here.
 
 use serde_json::{Value, json};
 
@@ -38,7 +38,9 @@ async fn check(name: &str) {
         (Ok(plan), None) => differences("plan", &plan_json(plan), &answer["plan"], &mut wrong),
         (Err(error), Some(theirs)) => {
             let cause = &theirs["cause"];
-            let cause = cause.get("message").unwrap_or(cause);
+            // The user is shown the first cause that has words.
+            let words = cause.get("message").filter(|words| **words != "");
+            let cause = words.or(cause.get("cause")).unwrap_or(cause);
             let theirs =
                 json!({ "tag": theirs["tag"], "message": theirs["message"], "cause": cause });
             let mut ours = error_json(error);
@@ -274,4 +276,26 @@ cases! {
     start_now_usage_limit: "start-now-usage-limit",
     start_now_while_running: "start-now-while-running",
     start_now_ended: "start-now-ended",
+    switch_account: "switch-account",
+    switch_account_back: "switch-account-back",
+    switch_account_back_later: "switch-account-back-later",
+    switch_shared_home: "switch-shared-home",
+    switch_shared_home_busy: "switch-shared-home-busy",
+    switch_account_busy: "switch-account-busy",
+    switch_picked_before: "switch-picked-before",
+    switch_other_agent: "switch-other-agent",
+    switch_after_trouble: "switch-after-trouble",
+    switch_after_compaction: "switch-after-compaction",
+    switch_after_fresh: "switch-after-fresh",
+    switch_fresh: "switch-fresh",
+    switch_long: "switch-long",
+    switch_not_told: "switch-not-told",
+    switch_unknown: "switch-unknown",
+    switch_restart: "switch-restart",
+    switch_restart_back: "switch-restart-back",
+    switch_restart_shared_home: "switch-restart-shared-home",
+    imported: "imported",
+    imported_second: "imported-second",
+    imported_switch: "imported-switch",
+    imported_switch_after_failure: "imported-switch-after-failure",
 }

@@ -1,12 +1,11 @@
 //! A message that starts a run now, on the provider the thread is on
 //! (`Orchestrator.ts:9958-10463`).
 
+use std::sync::Arc;
+
 use talia_contracts::{
     OrchestrationV2Actor as Actor, OrchestrationV2ContextTransferType as TransferType,
-    OrchestrationV2CreationSource as CreationSource, OrchestrationV2Notification as Notification,
-    OrchestrationV2NotificationSource as Source,
-    OrchestrationV2NotificationSourceMonitorPullRequestSectionOutcome as Outcome,
-    OrchestrationV2NotificationSourceSystem as System,
+    OrchestrationV2CreationSource as CreationSource,
     OrchestrationV2ProviderSessionDetached as SessionDetached,
     OrchestrationV2SubagentOrigin as Origin, OrchestrationV2ThreadHistoryOrigin as HistoryOrigin,
     OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy,
@@ -14,15 +13,18 @@ use talia_contracts::{
     OrchestrationV2TurnItemStatus as ItemStatus, OrchestrationV2TurnItemUserMessage as UserMessage,
     OrchestrationV2UserMessageInputIntent as InputIntent,
 };
-use talia_kernel::{DispatchError, EffectRequest, RecordFilter, cause};
+use talia_kernel::{
+    DispatchError, EffectRequest, HandoffRun, ImportedHistory, SwitchPlan, SwitchTransition,
+};
 use talia_model::*;
 use talia_provider::ProviderAdapter;
 use talia_rules as rules;
 
 use crate::ask;
 use crate::dispatch::{Delivery, Send};
+use crate::moved::{self, Leaving};
 use crate::records::NewRun;
-use crate::refuse::{failed, optional, value};
+use crate::refuse::{failed, handing_over, optional, value};
 
 const PREPARING: &str = "Preparing workspace";
 
@@ -33,43 +35,41 @@ pub(crate) async fn start(
     delivery: Delivery,
     deferred: Option<Option<WorkspaceStrategy>>,
 ) -> Result<(), DispatchError> {
-    refuse_other_contexts(&send, &delivery).await?;
+    refuse_other_contexts(&send)?;
     let now = send.cx.now();
     let continued = send.current_provider_thread().cloned();
     update_selection(&mut send, &delivery.selection, now);
-    let detach = sessions_to_detach(&send, continued.as_ref()).await?;
+    let leaves = { continued.as_ref() }
+        .filter(|thread| thread.provider_instance_id != delivery.selection.instance_id);
+    let switch = match leaves {
+        Some(active) => Some(plan_switch(&send, active, &delivery.selection).await?),
+        None => None,
+    };
+    let detach = sessions_to_detach(&send, continued.as_ref(), switch.as_ref()).await?;
+    if !send.is_fresh()
+        && let (Some(active), Some(switch)) = (leaves, switch)
+    {
+        let leaving = Leaving {
+            active: active.clone(),
+            transition: switch.transition,
+            detach,
+        };
+        return moved::start(send, delivery, leaving, now).await;
+    }
 
     let message = send.message;
-    let ordinal = rules::next_run_ordinal(&send.records.runs);
-    let run_id = derive::run(&message.thread_id, ordinal);
-    let resumes = value(&message.manual_continuation_of_run_id).is_some();
-    let new = NewRun {
-        message,
-        text: if resumes { String::new() } else { send.text() },
-        notification: if resumes { resumed() } else { None },
-        wake: send.wake.clone(),
-        follows_thread_selection: delivery.follows_thread_selection,
-        ordinal,
-        attempt_id: derive::run_attempt(&run_id, 1),
-        root_node_id: derive::root_node(&run_id),
-        run_id,
-        now,
-        selection: delivery.selection,
-    };
-
+    let new = NewRun::of(&send, &delivery, now);
+    let ordinal = new.ordinal;
     let instance = &new.selection.instance_id;
     let adapter = ask::adapter(send.services, instance).await;
-    let adapter = adapter.map_err(|error| DispatchError::Adapter {
-        command_id: send.command.command_id().clone(),
-        provider_instance_id: instance.clone(),
-        cause: Some(cause(error)),
-    })?;
-    let reused = continued.filter(|_| !send.is_fresh());
+    let adapter = adapter.map_err(|error| send.adapter_error(instance, error))?;
+    let reused = continued.clone().filter(|_| !send.is_fresh());
     let session = match reused.as_ref().and_then(|t| t.provider_session_id.clone()) {
         Some(session) => session,
         None => new_session_id(&send, &adapter, instance).await?,
     };
-    let provider_thread = match reused {
+    let has_native = { continued.as_ref() }.is_some_and(|t| t.native_thread_ref.is_some());
+    let mut provider_thread = match reused {
         Some(mut thread) => {
             thread.provider_session_id = Some(session.clone());
             thread.last_run_ordinal = Some(ordinal);
@@ -83,6 +83,13 @@ pub(crate) async fn start(
             Some(ordinal),
         ),
     };
+    let imported = match has_native {
+        true => None,
+        false => imported_history(&send, &new, &adapter, &provider_thread.id).await?,
+    };
+    let imported_id = imported.as_ref().map(|handoff| &handoff.id);
+    provider_thread.handoff_ids =
+        rules::append_context_handoff_id(&provider_thread.handoff_ids, imported_id);
     refuse_during_rewind(&send, &provider_thread).await?;
     let scope = match deferred {
         Some(_) => None,
@@ -95,6 +102,7 @@ pub(crate) async fn start(
     let mut run = new.run(&provider_thread.id);
     run.delegated_task_id = delivery.continued_task.map(Some);
     run.work_started_at = wake_work_started_at(&send);
+    run.context_handoff_id = imported_id.cloned();
     if let Some(strategy) = &deferred {
         run.status = RunStatus::Preparing;
         run.workspace_preparation = strategy.clone().map(Some);
@@ -120,6 +128,10 @@ pub(crate) async fn start(
     let mut event = new.draft(body);
     event.driver = Some(adapter.driver().clone());
     cx.emit(event);
+    if let Some(handoff) = imported {
+        let body = EventBody::ContextHandoffUpdated(Box::new(handoff));
+        cx.emit(new.draft(body).run(new.run_id.clone()));
+    }
     new.emit(cx, EventBody::RunCreated(Box::new(run)));
     let attempt = new.attempt(&provider_thread_id);
     new.emit(cx, EventBody::RunAttemptCreated(Box::new(attempt)));
@@ -133,7 +145,7 @@ pub(crate) async fn start(
         new.emit(cx, EventBody::TurnItemUpdated(Box::new(item)));
     }
     for old in detach.into_iter().filter(|old| old.id != session) {
-        detach_session(&mut send, &old, now);
+        detach_session(&mut send, &old, Left::Fresh, now);
     }
     if deferred.is_none() {
         let what = format!("provider-turn.start:{}", new.run_id);
@@ -144,41 +156,72 @@ pub(crate) async fn start(
     Ok(())
 }
 
-/// Forks, merges, provider switches and imported history hand context over to
-/// the new run. None of that is built.
-async fn refuse_other_contexts(
-    send: &Send<'_, '_>,
-    delivery: &Delivery,
-) -> Result<(), DispatchError> {
+/// Forks and merges hand context over to the new run. That is not built.
+fn refuse_other_contexts(send: &Send<'_, '_>) -> Result<(), DispatchError> {
     if send.waits_for_transfer(TransferType::MergeBack) {
         return Err(send.unbuilt("Continuing a thread after a merge"));
     }
     if send.waits_for_transfer(TransferType::Fork) {
         return Err(send.unbuilt("Continuing a forked thread"));
     }
-    let current = send.current_provider_thread();
-    if current.is_some_and(|t| t.provider_instance_id != delivery.selection.instance_id) {
-        return Err(send.unbuilt("Continuing a thread on another provider"));
-    }
-    let records = &send.records;
-    let native = current.is_some_and(|thread| thread.native_thread_ref.is_some());
-    let completed = { records.runs.iter() }.any(|run| run.status == RunStatus::Completed);
-    if value(&records.thread.history_origin) == Some(&HistoryOrigin::V1Import)
-        && !send.is_fresh()
-        && rules::context_boundary_ordinal(records) == 0
-        && !native
-        && !completed
-    {
-        let filter = RecordFilter {
-            turn_item_run_ids: Some(vec![None]),
-            ..Default::default()
-        };
-        let imported = send.read(&[RecordField::TurnItems], filter).await?;
-        if !imported.turn_items.is_empty() {
-            return Err(send.unbuilt("Continuing imported history"));
-        }
-    }
     Ok(())
+}
+
+/// The selection may have moved ahead of the conversation, so the switch is
+/// planned from the instance that holds it.
+async fn plan_switch(
+    send: &Send<'_, '_>,
+    active: &ProviderThread,
+    target: &ModelSelection,
+) -> Result<SwitchPlan, DispatchError> {
+    let Some(handoffs) = send.services.handoffs.get() else {
+        return Err(send.unbuilt("Continuing a thread on another provider"));
+    };
+    let current = ModelSelection {
+        instance_id: active.provider_instance_id.clone(),
+        ..send.records.thread.model_selection.clone()
+    };
+    let plan = handoffs.plan_switch(&send.records, &current, target).await;
+    plan.map_err(|error| send.cx.fail(send.command, error))
+}
+
+/// What an imported thread held, for the first run that is told of it.
+async fn imported_history(
+    send: &Send<'_, '_>,
+    new: &NewRun<'_>,
+    adapter: &Arc<dyn ProviderAdapter>,
+    provider_thread_id: &ProviderThreadId,
+) -> Result<Option<ContextHandoff>, DispatchError> {
+    let (records, instance) = (&send.records, &new.selection.instance_id);
+    let completed = { records.runs.iter() }.any(|run| run.status == RunStatus::Completed);
+    if value(&records.thread.history_origin) != Some(&HistoryOrigin::V1Import) || completed {
+        return Ok(None);
+    }
+    let Some(handoffs) = send.services.handoffs.get() else {
+        return Err(send.unbuilt("Continuing imported history"));
+    };
+    let capabilities = adapter.capabilities().await;
+    let capabilities = capabilities.map_err(|error| send.adapter_error(instance, error))?;
+    let input = ImportedHistory {
+        run: HandoffRun {
+            command_id: send.command.command_id(),
+            run_id: &new.run_id,
+            node_id: &new.root_node_id,
+            selection: &new.selection,
+            capabilities: &capabilities,
+            provider_thread_id,
+            created_by: new.message.created_by,
+            now: new.now,
+        },
+        thread: &records.thread,
+        boundary: match send.is_fresh() {
+            true => new.ordinal,
+            false => rules::context_boundary_ordinal(records),
+        },
+    };
+    let history = handoffs.imported_history(send.cx.reads, send.cx.env, input);
+    let history = history.await;
+    history.map_err(|error| handing_over(send.cx, send.command, error))
 }
 
 /// The thread's model becomes the one the message was sent with.
@@ -202,18 +245,23 @@ fn update_selection(send: &mut Send<'_, '_>, selection: &ModelSelection, now: Ti
     send.cx.emit(event.instance(selection.instance_id.clone()));
 }
 
-/// A provider with one conversation per session would keep the old one alive
-/// after a fresh start. Refuses when that would end background work.
+/// The sessions this start ends: those a switch replaces, and after a fresh
+/// start the old one of a provider with one conversation per session. Refuses
+/// when that would end background work.
 async fn sessions_to_detach(
     send: &Send<'_, '_>,
     current: Option<&ProviderThread>,
+    switch: Option<&SwitchPlan>,
 ) -> Result<Vec<ProviderSession>, DispatchError> {
-    if !send.is_fresh() {
-        return Ok(Vec::new());
-    }
     let sessions = &send.records.provider_sessions;
+    let releases = |session: &&ProviderSession| {
+        switch.is_some_and(|switch| switch.releases.contains(&session.id))
+    };
+    let mut released: Vec<&ProviderSession> = sessions.iter().filter(releases).collect();
+    if send.is_fresh() {
+        released.extend(rules::sessions_released_by_fresh_context(sessions, current));
+    }
     let mut detach = Vec::new();
-    let released = rules::sessions_released_by_fresh_context(sessions, current);
     for session in rules::unique_sessions(&released) {
         let runtime = match send.services.sessions.get() {
             Some(sessions) => sessions.get(&session.id).await,
@@ -223,24 +271,59 @@ async fn sessions_to_detach(
             Some(runtime) => runtime.has_background_work(None).await,
             None => false,
         };
+        let restarts = switch.map(|switch| switch.transition);
+        let restarts = restarts == Some(SwitchTransition::RestartAndResume);
         if !busy {
             detach.push(session.clone());
-        } else if value(&send.message.scheduled_task_id).is_none() {
+        } else if send.is_fresh() && value(&send.message.scheduled_task_id).is_none() {
             return Err(send.fail(
                 "The current session is still running background agents or commands, and a fresh session would end them. Wait for them to finish, or press Stop, then send the message again.",
             ));
+        } else if !send.is_fresh() && restarts {
+            return Err(send.fail(
+                "The previous provider is still running background agents or commands, and switching would end them. Wait for them to finish, or press Stop, then send the message again.",
+            ));
         }
-        // A schedule has nobody to wait or press Stop: its session stays.
+        // A schedule has nobody to wait or press Stop, and a handoff starts a
+        // session of its own: the busy one stays.
     }
     Ok(detach)
 }
 
-fn detach_session(send: &mut Send<'_, '_>, session: &ProviderSession, now: Timestamp) {
-    let reason = rules::FRESH_CONTEXT_DETACH_REASON.to_owned();
+/// Why a session is let go.
+pub(crate) enum Left<'a> {
+    Fresh,
+    /// The conversation goes on elsewhere.
+    Provider,
+    /// Another account takes over the native conversation, this one when it is
+    /// the session's own.
+    Account {
+        provider_thread: Option<&'a ProviderThread>,
+        run_id: &'a RunId,
+    },
+}
+
+pub(crate) fn detach_session(
+    send: &mut Send<'_, '_>,
+    session: &ProviderSession,
+    left: Left<'_>,
+    now: Timestamp,
+) {
+    let (reason, taken) = match left {
+        Left::Fresh => (rules::FRESH_CONTEXT_DETACH_REASON, None),
+        Left::Provider => ("Provider or model selection changed.", None),
+        Left::Account {
+            provider_thread,
+            run_id,
+        } => (
+            "Provider account changed; continuing the native thread.",
+            provider_thread.map(|thread| (thread, run_id)),
+        ),
+    };
     let body = EventBody::ProviderSessionDetached(Box::new(SessionDetached {
         provider_session_id: session.id.clone(),
         detached_at: now,
-        reason: Some(Some(reason.clone())),
+        reason: Some(Some(reason.to_owned())),
     }));
     let event = EventDraft::new(send.message.thread_id.clone(), now, body);
     let mut event = event.instance(session.provider_instance_id.clone());
@@ -248,10 +331,10 @@ fn detach_session(send: &mut Send<'_, '_>, session: &ProviderSession, now: Times
     send.cx.emit(event);
     let request = EffectRequest::SessionDetach {
         provider_session_id: session.id.clone(),
-        detail: Some(reason),
+        detail: Some(reason.to_owned()),
         revoke_mcp_credential: None,
-        handoff_provider_thread: None,
-        handoff_run_id: None,
+        handoff_provider_thread: taken.map(|(thread, _)| Box::new(thread.clone())),
+        handoff_run_id: taken.map(|(_, run_id)| run_id.clone()),
     };
     let what = format!("provider-session.detach:{}", session.id);
     send.cx.effect(send.command, &what, request);
@@ -259,27 +342,18 @@ fn detach_session(send: &mut Send<'_, '_>, session: &ProviderSession, now: Times
 
 /// One session for all threads of an instance, or one of its own
 /// (`providerSessionIdFor`).
-async fn new_session_id(
+pub(crate) async fn new_session_id(
     send: &Send<'_, '_>,
-    adapter: &std::sync::Arc<dyn ProviderAdapter>,
+    adapter: &Arc<dyn ProviderAdapter>,
     instance: &ProviderInstanceId,
 ) -> Result<ProviderSessionId, DispatchError> {
-    let sessions = send.capabilities(adapter).await?.sessions;
-    if sessions.supports_multiple_provider_threads_per_session {
-        return Ok(derive::provider_session(instance));
-    }
-    let uuid = send.cx.env.uuids.v4();
-    let id = talia_prims::ids::provider_session(
-        instance.as_str(),
-        send.message.thread_id.as_str(),
-        &uuid,
-    );
-    ProviderSessionId::new(id).map_err(|error| failed(send.cx, send.command, error))
+    let capabilities = send.capabilities(adapter).await?;
+    ask::new_session_id(send.cx, send.command, &capabilities, instance)
 }
 
 /// A rewind works on the provider thread the thread is on
 /// (`ensureProviderCanChange`).
-async fn refuse_during_rewind(
+pub(crate) async fn refuse_during_rewind(
     send: &Send<'_, '_>,
     next: &ProviderThread,
 ) -> Result<(), DispatchError> {
@@ -298,7 +372,7 @@ async fn refuse_during_rewind(
 
 /// A task's result and a follow-up that its agent sends continue the work that
 /// started with the last run (`wakeWorkStartedAt`).
-fn wake_work_started_at(send: &Send<'_, '_>) -> Option<Option<Timestamp>> {
+pub(crate) fn wake_work_started_at(send: &Send<'_, '_>) -> Option<Option<Timestamp>> {
     let message = send.message;
     let sender = value(&message.sender_thread_id);
     let from_task = message.created_by == Actor::Agent
@@ -319,22 +393,9 @@ fn wake_work_started_at(send: &Send<'_, '_>) -> Option<Option<Timestamp>> {
     Some(work_started.or(previous.started_at))
 }
 
-fn resumed() -> Option<Notification> {
-    Some(Notification {
-        source: Source::System(System {
-            kind: Default::default(),
-            launched_thread_id: None,
-        }),
-        source_run_id: None,
-        outcome: Outcome::Updated,
-        summary: "Resumed thread".to_owned().try_into().ok()?,
-        detail: None,
-    })
-}
-
 /// The message as the timeline shows it, or the notice of a resumed run
 /// (`notificationTurnItem`).
-fn prompt_item(
+pub(crate) fn prompt_item(
     send: &Send<'_, '_>,
     new: &NewRun<'_>,
     provider_thread_id: &ProviderThreadId,
