@@ -8,7 +8,10 @@ talia. The user makes it at Cloudflare; talia only gets its run token.
   no file view of a client opens) and writes `<state>/tunnel/setting.json`. A
   running server sees the setting within two seconds; any other one takes it up
   when it starts, so also under `talia service` after a restart of the machine.
-- `talia tunnel status` shows what the server writes to `tunnel/status.json`.
+  A token file of another user is refused, and one that others can read is told.
+- `talia tunnel status` shows what the server writes to `tunnel/status.json`:
+  also that Cloudflare refuses the token (after the fourth time), or that there
+  is no connection.
 - `talia tunnel remove` forgets both files and waits until the program is gone.
   The tunnel at Cloudflare stays: talia has no right to delete it.
 
@@ -22,9 +25,20 @@ line. The environment is cleared but for a list of names, `HOME` is
 exchange is on, as upstream has it. A program that ends is started again at once
 and then after 1, 2, 4 … 60 seconds; half a minute of service starts the count
 anew. After three failed starts over QUIC, or thirty stalls in five minutes, it
-goes on over HTTP/2. One left by a killed talia is ended by the next start, or by
-`remove`, through the ledger of `talia-opencode`: only a process this state
-folder recorded, with the same pid, start time, group and command line.
+goes on over HTTP/2. What ends is the group, so also what a wrapper script
+started, and the entry in the ledger goes only when the group is empty.
+
+**One left by a killed talia** still leads to talia's port. It is ended by every
+start of talia before the first request is answered, whatever is set up then, and
+by each `talia tunnel` command while no talia runs. This goes through the ledger
+of `talia-opencode`: only a process this state folder recorded, with the same
+pid, start time, group and command line. Until one of these happens it stays
+open; under `talia service` systemd ends it with the service.
+
+**When it is open.** A connection is not enough: the state is `connected` once
+Cloudflare's settings have come and lead here, or five seconds have passed
+without any. Then talia's own rules hold, which always lead here: a mistyped
+address is not noticed, and `setup` says so.
 
 **Where it may lead.** A tunnel configured at Cloudflare (`config_src:
 cloudflare`) sends its rules after it connects, and they replace ours. So talia
