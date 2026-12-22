@@ -6,6 +6,7 @@
 mod credentials;
 mod errors;
 mod limits;
+mod pulls;
 mod transport;
 
 use std::sync::Arc;
@@ -24,6 +25,7 @@ pub use credentials::{
 };
 pub use errors::{CredentialError, GitHubError, Source, credential_access_hint, retry_hint};
 pub use limits::{GraphQlProblem, LimitKind, rate_limit_kind};
+pub use pulls::{HeadPullRequest, State, Wanted};
 
 use credentials::Credentials;
 use limits::{Limits, retry_at_from_header};

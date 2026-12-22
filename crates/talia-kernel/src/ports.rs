@@ -898,3 +898,40 @@ pub enum ShellEvent {
     /// The shell could not be started.
     Failed(String),
 }
+
+/// The pull request of the branch a folder is on, for the folder's status
+/// (`lookupStatusPr`, `GitManager.ts`). Always `wants`: without it no status
+/// names a pull request. `talia-pull-requests`.
+#[async_trait]
+pub trait BranchPullRequests: Send + Sync {
+    /// Never fails: what cannot be read is the last answer for the branch, or
+    /// none. `refresh_missing` asks again if the last answer was that there is
+    /// none, as after a run.
+    async fn branch_pull_request(
+        &self,
+        head: BranchHead<'_>,
+        refresh_missing: bool,
+    ) -> BranchPullRequest;
+
+    /// Drops what was read for the folder, after a change made to it.
+    fn forget(&self, cwd: &str);
+}
+
+/// A branch a folder is on.
+#[derive(Clone, Copy, Debug)]
+pub struct BranchHead<'a> {
+    pub cwd: &'a str,
+    pub branch: &'a str,
+    pub upstream_ref: Option<&'a str>,
+    pub default_branch: Option<&'a str>,
+    pub is_default_branch: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BranchPullRequest {
+    /// The `pr` of the folder's status.
+    pub pr: Option<serde_json::Value>,
+    /// The checked-out commit is what that pull request merged into the default
+    /// branch, so nothing of it is left to ship.
+    pub shipped: bool,
+}

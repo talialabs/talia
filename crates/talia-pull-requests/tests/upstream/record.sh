@@ -8,7 +8,7 @@ here=$(cd "$(dirname "$0")" && pwd)
 . "$here/../../../../scripts/upstream-env.sh"
 node=$(command -v node)
 names=("$@")
-[ ${#names[@]} -gt 0 ] || names=($(cd "$here" && ls *.mjs | sed 's/\.mjs$//' | grep -v '^lib$'))
+[ ${#names[@]} -gt 0 ] || names=($(cd "$here" && ls *.mjs | sed 's/\.mjs$//' | grep -vxE 'lib|harness'))
 for name in "${names[@]}"; do
   env -i PATH="$PATH" HOME=/nonexistent TZ=UTC TALIA_UPSTREAM="$TALIA_UPSTREAM" "$node" "$here/$name.mjs"
 done
