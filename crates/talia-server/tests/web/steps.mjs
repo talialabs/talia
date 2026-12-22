@@ -12,6 +12,38 @@ const HELLO = "This is the second paragraph.";
 /** What is in the conversation; the last one, as the message before may say the same. */
 const said = (page, text) => page.getByRole("region", { name: "Conversation" }).getByText(text).last();
 
+/**
+ * Controls that a redesigned app has in another place or under another name
+ * (`--look`). A step asks for what it wants done, the look knows where.
+ */
+const LOOKS = {
+  upstream: {
+    closePanel: (page) => page.getByRole("button", { name: "Toggle right panel" }).click(),
+  },
+  redesign: {
+    /** The panel is a pane with tabs and goes with the last of them. */
+    closePanel: async (page) => {
+      const panel = page.getByRole("region", { name: "Workspace panel" });
+      while ((await panel.count()) > 0) {
+        const tabs = panel.getByRole("button", { name: /^Close / });
+        const before = await tabs.count();
+        await tabs.first().click();
+        await waitUntil(async () => (await tabs.count()) < before, "the tab is closed");
+      }
+    },
+  },
+};
+
+export const looks = Object.keys(LOOKS);
+
+async function waitUntil(done, what) {
+  const until = Date.now() + 10_000;
+  while (!(await done())) {
+    if (Date.now() > until) throw new Error(`not in time: ${what}`);
+    await delay(100);
+  }
+}
+
 const composer = (page) => page.getByRole("textbox", { name: /^Message/ });
 
 async function send(page, text) {
@@ -267,7 +299,7 @@ async function changes(walk) {
   await file.click();
   await panel.getByText(/^\s*parity\s*$/).first().waitFor();
   await shoot("changed-file");
-  await page.getByRole("button", { name: "Toggle right panel" }).click();
+  await LOOKS[walk.look].closePanel(page);
 }
 
 async function openSettings({ page }, name) {
