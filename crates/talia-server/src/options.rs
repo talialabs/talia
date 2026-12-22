@@ -45,6 +45,8 @@ Usage: talia [start|serve] [options] [cwd]
        talia service status|restart|stop|uninstall
        talia up [--lan|--no-lan] [--yes] [--base-dir <dir>]
        talia status [--json] [--base-dir <dir>]
+       talia tunnel setup --token-file <file> --address https://<host>
+       talia tunnel status|remove
 
   start  (default) opens a browser; `serve` does not, and creates no project
   pair   prints a link and a QR code that let a phone or another computer in to
@@ -93,6 +95,14 @@ Usage: talia [start|serve] [options] [cwd]
     --yes            ask nothing, and keep what is not named
   status shows the service and who can reach it; --json is for scripts.
 
+  tunnel lets you reach talia from anywhere through a Cloudflare tunnel of your
+  own, which leads https://<host> to http://127.0.0.1:4773 (talia's port). talia
+  keeps a copy of the tunnel's run token and holds the tunnel open itself, now
+  and whenever it runs. remove ends that and forgets the token.
+    --token-file <file>  has the run token, and is not needed afterwards
+    --address <url>      the public address, as it is set at Cloudflare
+    --base-dir <dir>     as above
+
   methods lists the calls of the web app as built, placeholder (a fixed, empty
   or refusing answer) or missing.
 
@@ -135,6 +145,8 @@ pub enum Command {
     Import(Import),
     Methods(crate::listing::Show),
     Service(talia_service::Command),
+    /// With the state directory of the server it is for.
+    Tunnel(talia_tunnel::command::Command, PathBuf),
     Help,
     Version,
 }
@@ -615,6 +627,67 @@ fn access(
     }))
 }
 
+/// The arguments after `tunnel`.
+fn tunnel(
+    mut arguments: impl Iterator<Item = OsString>,
+    around: &Surroundings<'_>,
+) -> Result<Command, UsageError> {
+    use talia_tunnel::command::{Command as Tunnel, host_of};
+
+    let (mut what, mut token_file, mut address, mut base_dir) = (None, None, None, None);
+    while let Some(argument) = arguments.next() {
+        let argument = argument.to_string_lossy().into_owned();
+        let (name, inline) = match argument.split_once('=') {
+            Some((name, value)) if name.starts_with("--") => (name, Some(OsString::from(value))),
+            _ => (argument.as_str(), None),
+        };
+        let value = match name {
+            "--token-file" => &mut token_file,
+            "--address" => &mut address,
+            "--base-dir" => &mut base_dir,
+            "-h" | "--help" => return Ok(Command::Help),
+            "setup" | "status" | "remove" if what.is_none() => {
+                what = Some(argument);
+                continue;
+            }
+            _ => return Err(UsageError(format!("tunnel does not take {name}"))),
+        };
+        let given = inline.or_else(|| arguments.next());
+        let given = given.and_then(|value| value.into_string().ok());
+        let given = given.filter(|value| !value.trim().is_empty());
+        *value = Some(given.ok_or_else(|| UsageError(format!("{name} needs a value")))?);
+    }
+    let base_dir = around.base_dir(base_dir.as_deref())?;
+    let command = match what.as_deref() {
+        Some("setup") => Tunnel::Setup {
+            host: address
+                .as_deref()
+                .map(host_of)
+                .unwrap_or_else(|| Err("tunnel setup needs --address https://<host>".to_owned()))
+                .map_err(UsageError)?,
+            token_file: match token_file {
+                Some(file) => around.path(&file)?,
+                None => {
+                    return Err(UsageError(
+                        "tunnel setup needs --token-file, a file with the run token: on the \
+                         command line others on this machine could read it"
+                            .to_owned(),
+                    ));
+                }
+            },
+        },
+        _ if token_file.is_some() || address.is_some() => {
+            return Err(UsageError(
+                "--token-file and --address are for tunnel setup".to_owned(),
+            ));
+        }
+        Some("status") => Tunnel::Status,
+        Some("remove") => Tunnel::Remove,
+        _ => return Err(UsageError("tunnel setup, status or remove?".to_owned())),
+    };
+    Ok(Command::Tunnel(command, base_dir.join("userdata")))
+}
+
 pub fn parse(
     arguments: impl IntoIterator<Item = OsString>,
     around: &Surroundings<'_>,
@@ -628,6 +701,9 @@ pub fn parse(
     }
     if let Some(what) = arguments.next_if(|first| first == "up" || first == "status") {
         return access(what == "up", arguments, around);
+    }
+    if arguments.next_if(|first| first == "tunnel").is_some() {
+        return tunnel(arguments, around);
     }
     if arguments.next_if(|first| first == "methods").is_some() {
         let show = crate::listing::flags(arguments).map_err(UsageError)?;
@@ -783,6 +859,7 @@ mod tests {
             Ok(Command::Import(_)) => Err("import".to_owned()),
             Ok(Command::Methods(_)) => Err("methods".to_owned()),
             Ok(Command::Service(_)) => Err("service".to_owned()),
+            Ok(Command::Tunnel(..)) => Err("tunnel".to_owned()),
             Err(error) => Err(error.to_string()),
         }
     }
@@ -1066,6 +1143,66 @@ mod tests {
                 read(&format!("--base-dir t --{name}"), &[]).unwrap_err(),
                 format!("--{name} is not available on this server yet")
             );
+        }
+    }
+
+    #[test]
+    fn a_tunnel_is_set_up_with_an_address_and_a_file() {
+        use talia_tunnel::command::Command as Tunnel;
+
+        let read = |arguments: &str| {
+            let around = Surroundings {
+                env: &|_| None,
+                home: Some("/home/u".into()),
+                cwd: "/work".into(),
+                program: None,
+            };
+            match parse(arguments.split_whitespace().map(OsString::from), &around) {
+                Ok(Command::Tunnel(command, state)) => Ok((command, state)),
+                Ok(_) => Err("another command".to_owned()),
+                Err(error) => Err(error.to_string()),
+            }
+        };
+        let state = PathBuf::from("/home/u/.talia/userdata");
+        let setup = Tunnel::Setup {
+            host: "talia.example.org".parse().unwrap(),
+            token_file: "/work/key".into(),
+        };
+        for arguments in [
+            "tunnel setup --token-file key --address https://Talia.example.org/",
+            "tunnel setup --address=talia.example.org --token-file=key",
+        ] {
+            assert_eq!(read(arguments), Ok((setup.clone(), state.clone())));
+        }
+        assert_eq!(
+            read("tunnel --base-dir t status"),
+            Ok((Tunnel::Status, "/work/t/userdata".into()))
+        );
+        assert_eq!(read("tunnel remove"), Ok((Tunnel::Remove, state)));
+        for (arguments, why) in [
+            ("tunnel", "setup, status or remove?"),
+            ("tunnel setup --token-file key", "needs --address"),
+            ("tunnel setup --address a.example.org", "needs --token-file"),
+            ("tunnel setup --token eyJh", "does not take --token"),
+            ("tunnel setup --token=eyJh", "does not take --token"),
+            (
+                "tunnel status --address a.example.org",
+                "are for tunnel setup",
+            ),
+            ("tunnel status remove", "does not take remove"),
+            ("tunnel status --base-dir ~/.t3", "the data of T3 Code"),
+            (
+                "tunnel setup --token-file key --address http://a.example.org",
+                "https://",
+            ),
+            (
+                "tunnel setup --token-file key --address https://a.example.org/x",
+                "not a host name",
+            ),
+        ] {
+            let error = read(arguments).unwrap_err();
+            assert!(error.contains(why), "{arguments}: {error}");
+            assert!(!error.contains("eyJh"), "{error}");
         }
     }
 

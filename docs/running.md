@@ -206,6 +206,10 @@ is enough to report a problem**; the times in the log are UTC.
   filters nothing. Both are plain HTTP: use them on a network you trust. The filter sees
   who connects, not where they came from: behind a router, proxy or tunnel that hands the
   connection on, sign-in is what keeps others out.
+- **A Cloudflare tunnel of your own**, for anywhere: make one at Cloudflare that leads
+  `https://<host>` to `http://127.0.0.1:4773` and nothing else, put its run token in a file, and run
+  `talia tunnel setup --token-file <file> --address https://<host>` once. `talia tunnel status`
+  says how it is, and `talia tunnel remove` ends it. talia needs a pairing link there too.
 
 ## After an import
 
