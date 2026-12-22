@@ -16,8 +16,10 @@ use talia_kernel::{
     Cause, DispatchError, DispatchOptions, Dispatched, Dispatcher, ProjectFolders, ReadError,
     Reads, RecordFilter, SettingsReader, ThreadGuard, TitleKind,
 };
+use talia_launch::names::{self, NameRequest, Naming};
 use talia_launch::title::context::{self, Role};
 use talia_launch::title::prompt::{self, ForkSource, PromptInput};
+use talia_launch::title::writer::Writer;
 use talia_launch::title::{
     ClaudeTitles, TitleError, TitleGenerator, TitleRequest, TitleServices, Titles,
 };
@@ -63,6 +65,28 @@ fn the_prompt_is_upstreams() {
             instructions: input["instructions"].as_str(),
         });
         assert_eq!(built, text(&case["prompt"]), "{input}");
+    }
+}
+
+fn read_naming(value: &Value) -> Naming {
+    Naming {
+        mode: parse(&value["mode"]),
+        prefix: text(&value["prefix"]).to_owned(),
+        instructions: text(&value["instructions"]).to_owned(),
+    }
+}
+
+#[test]
+fn the_prompt_for_a_branch_is_upstreams() {
+    for case in list(&recorded()["branchPrompts"]) {
+        let input = &case["input"];
+        let attachments = input["attachments"].as_array().cloned().unwrap_or_default();
+        let ours = names::prompt(
+            &read_naming(&input["naming"]),
+            text(&input["message"]),
+            &attachments,
+        );
+        assert_eq!(ours, text(&case["prompt"]), "{}", input["naming"]);
     }
 }
 
@@ -171,19 +195,34 @@ async fn claude_is_run_as_upstream_runs_it() {
         let titles = claude(&root, &[("FAKE_LOG", &log), ("FAKE_PLAN", &plan)]);
         let mut selection = run["selection"].clone();
         selection["instanceId"] = json!("claudeAgent");
-        let answer = titles
-            .generate(TitleRequest {
-                instance: json!({ "driver": "claudeAgent", "config": config }),
-                selection: parse(&selection),
-                cwd: root.display().to_string(),
+        let instance = json!({ "driver": "claudeAgent", "config": config });
+        let (selection, cwd) = (parse(&selection), root.display().to_string());
+        let answer = if let Some(naming) = run.get("naming") {
+            let request = NameRequest {
+                project_id: ProjectId::new("p").unwrap(),
+                cwd,
+                message: "Fix the login button".to_owned(),
+                attachments,
+            };
+            let writer = Writer {
+                instance,
+                selection,
+            };
+            names::ask(&titles, writer, &read_naming(naming), request).await
+        } else {
+            let request = TitleRequest {
+                instance,
+                selection,
+                cwd,
                 message: "Fix the login button".to_owned(),
                 project_title: run["projectTitle"].as_str().map(str::to_owned),
                 previous_title: run["previousTitle"].as_str().map(str::to_owned),
                 fork_source: None,
                 attachments,
                 instructions: run["instructions"].as_str().map(str::to_owned),
-            })
-            .await;
+            };
+            titles.generate(request).await
+        };
         match answer {
             Ok(title) => assert_eq!(title, text(&run["result"]["title"]), "{name}"),
             Err(TitleError(detail)) => {
@@ -200,9 +239,14 @@ async fn claude_is_run_as_upstream_runs_it() {
             let argv: Vec<&str> = argv.split_terminator('\0').collect();
             assert_eq!(json!(argv), start["argv"], "{name}, start {n}");
             assert_eq!(read("stdin"), text(&start["stdin"]), "{name}, start {n}");
+            // Upstream's base folder is inside the root.
+            let shown = match run.get("naming") {
+                Some(_) => "$ROOT",
+                None => "$BASE",
+            };
             let cwd = read("cwd")
                 .trim()
-                .replace(&root.display().to_string(), "$BASE");
+                .replace(&root.display().to_string(), shown);
             assert_eq!(cwd, text(&start["cwd"]), "{name}");
             let config = read("config-dir").replace(&root.display().to_string(), "$ROOT");
             assert_eq!(config, text(&start["configDir"]), "{name}");

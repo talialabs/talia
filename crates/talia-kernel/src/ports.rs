@@ -414,6 +414,14 @@ pub trait WorktreeLaunches: Send + Sync {
         worktree_path: &str,
         asked_by: Option<ThreadId>,
     ) -> Result<(), Cause>;
+    /// Gives the branch of a worktree another name, with a suffix when that is
+    /// taken, and returns the name it got.
+    async fn rename_branch(
+        &self,
+        worktree_path: &str,
+        branch: &str,
+        wanted: &str,
+    ) -> Result<String, Cause>;
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -460,6 +468,10 @@ impl Drop for WorkspaceHold {
 pub trait WorktreeAttempt: Send + Sync {
     fn cancel(&self);
     fn is_cancelled(&self) -> bool;
+    /// Waits for a cancel.
+    async fn cancelled(&self);
+    /// The branch got this name, which [`WorktreeAttempt::discard`] must know.
+    fn branch_renamed(&self, branch: &str);
     /// Fetches the base and checks out the new branch. Fails soon after a
     /// cancel.
     async fn create(&self) -> Result<MadeWorktree, Cause>;

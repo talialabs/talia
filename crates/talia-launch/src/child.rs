@@ -45,6 +45,14 @@ impl RunPreparations for Launcher {
             run_id: Some(run_id.clone()),
             strategy: in_worktree_of(thread, strategy.clone()),
             asked_by: None,
+            message: None,
+            is_reused: matches!(
+                (&strategy, in_worktree_of(thread, strategy.clone())),
+                (
+                    WorkspaceStrategy::Worktree(_),
+                    WorkspaceStrategy::ExistingWorktree(_)
+                )
+            ),
             project_check_started_at: None,
         };
         if let Err(error) = self.resume(preparation(), false, false).await {
