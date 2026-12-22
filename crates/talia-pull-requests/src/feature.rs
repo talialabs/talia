@@ -105,6 +105,32 @@ impl WatchHost for Shared {
     }
 }
 
+impl Shared {
+    /// `{projectId}` of the project that is a checkout of `{host,
+    /// repository}`, the `preferred` one first.
+    async fn guide_project(&self, input: &Value) -> Value {
+        let mut held = Vec::new();
+        if let Some(projects) = self.0.shells.get()
+            && let Ok(listed) = projects.list().await
+        {
+            for project in listed {
+                let identity = match project.repository_identity.flatten() {
+                    Some(identity) => Some(identity),
+                    None => projects.identity(project.workspace_root.as_str()).await,
+                };
+                if let Some(identity) = identity.and_then(|it| serde_json::to_value(it).ok()) {
+                    held.push((project.id.as_str().to_owned(), identity));
+                }
+            }
+        }
+        let text = |key: &str| input[key].as_str().unwrap_or_default();
+        let preferred = input["preferred"].as_str();
+        let found =
+            guides::project_for_repository(&held, text("host"), text("repository"), preferred);
+        json!({ "projectId": found })
+    }
+}
+
 #[async_trait]
 impl guides::Host for Shared {
     async fn project(&self, id: &str) -> Option<(String, Value)> {
@@ -695,6 +721,8 @@ impl PullRequestActions for Shared {
         let listing = &self.0.listing;
         match method {
             "reviewGuide" => self.0.guides.get(self, &input).await,
+            // For the agents' tools: the project a pull request is read from.
+            "guideProject" => Ok(self.guide_project(&input).await),
             // With `started`, which a client is not told.
             "writeReviewGuide" => {
                 let host = Arc::new(self.clone());

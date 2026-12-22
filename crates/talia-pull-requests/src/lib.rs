@@ -49,6 +49,7 @@ pub use branch::BranchLookup;
 pub use clone::Repositories;
 pub use discovery::Discovery;
 pub use feature::{GitHubClient, PullRequestsFeature};
+pub use guides::project_for_repository;
 pub use linked::linked_threads;
 pub use links::PullRequestCommands;
 pub use list::Listing;
