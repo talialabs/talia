@@ -65,6 +65,7 @@ pub(crate) fn wanted(worktree: &Worktree) -> WantedWorktree {
         start_from_origin: worktree.start_from_origin == Some(Some(true)),
         repositories: repositories.map(|all| all.iter().map(|it| it.path.to_string()).collect()),
         discovered_optional: worktree.discovered_optional == Some(Some(true)),
+        uncapped: false,
         project_check_started_at: None,
         asked_by: None,
     }
@@ -96,6 +97,7 @@ impl Launcher {
     pub(crate) async fn checked_strategy(
         &self,
         input: &LaunchInput,
+        scheduled: bool,
     ) -> Result<Checked, LaunchError> {
         let of = |strategy| {
             Ok(Checked {
@@ -185,8 +187,9 @@ impl Launcher {
         // The retry of an accepted launch only repeats its answer.
         let receipt = self.receipt(&input.command_id).await.unwrap_or(None);
         if receipt.is_none_or(|receipt| receipt.status != ReceiptStatus::Accepted) {
-            { worktrees.check(project_id, &wanted(&worktree)).await }
-                .map_err(LaunchError::Refused)?;
+            let mut asked = wanted(&worktree);
+            asked.uncapped = scheduled;
+            { worktrees.check(project_id, &asked).await }.map_err(LaunchError::Refused)?;
         }
         Ok(Checked {
             strategy: WorkspaceStrategy::Worktree(worktree),
