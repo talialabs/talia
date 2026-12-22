@@ -424,6 +424,20 @@ impl PullRequestCreation for Shared {
             .create_pull_request(cwd, head, base, title, body)
             .await
     }
+
+    async fn create_draft_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<(), ForgeFailure> {
+        let branches = &self.0.branches;
+        branches
+            .create_draft_pull_request(cwd, head, base, title, body)
+            .await
+    }
 }
 
 #[async_trait]
