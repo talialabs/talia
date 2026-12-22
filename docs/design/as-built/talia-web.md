@@ -37,8 +37,8 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   (what may be served is `talia-files`' `assets.rs`; signing and the answer are
   here), images in tool output, and upstream's headers, sandbox policies,
   ranges, validators, the scroll script of previewed pages and the escape
-  script of fullscreen HTML. `github-media` is refused with upstream's error, so
-  the app loads the address as written.
+  script of fullscreen HTML. `github-media` is for pictures of a
+  private pull request (below).
 - The document of an MCP app (`mcp_app.rs`, `renderIntent: "mcp-app"`): the theme, cookie and document scripts, and the proof for the frame's host. The scripts and served bytes are upstream's (`tests/upstream/mcp-app.mjs`).
 - `claims`: pending uploads become a thread's own, also for `talia-launch`.
 - The intake: uploads on messages, queued edits and question answers (with the
@@ -70,8 +70,10 @@ client. An address the host does not claim is refused as before.
 - Text extraction from documents.
   An answer therefore names no extracted text.
 - In the intake: the import of legacy transcripts before a command
-  (`ensureCommandTranscripts`), and `prepared-run.retry` goes to the engine, not
-  to the launch service's `retryPreparation`.
+  (`ensureCommandTranscripts`). `prepared-run.retry` is dispatched and starts
+  the preparation (`RunPreparations`), after waiting for the folder of a stopped
+  run to be free. A client's Stop calls off a retry that still waits; a Stop
+  that another part of the server sends does not.
 - Compression of files over 16 MiB.
 - The advertised capabilities are `attachmentUploads`, `fileAttachments` and
   `wsAckWindow`; each feature adds its own through `EnvironmentCapabilities`.

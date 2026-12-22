@@ -445,10 +445,11 @@ fn is_preparing(records: &ThreadRecords, run_id: &RunId) -> bool {
         .any(|run| run.id == *run_id && run.status == RunStatus::Preparing)
 }
 
-/// `failureDetail`. The progress of a new worktree shows it as it is and cuts
-/// it itself; the run's failure goes through `makeProviderFailure`.
+/// `failureDetail`, with no credentials in it and bounded as a run's failure is:
+/// the progress of a new worktree keeps it, and a later message is refused with
+/// its words.
 fn detail(error: &LaunchError) -> String {
-    match error {
+    let text = match error {
         LaunchError::Operation {
             operation, cause, ..
         } => format!(
@@ -456,5 +457,34 @@ fn detail(error: &LaunchError) -> String {
             operation.replace('-', " ")
         ),
         other => format!("Workspace preparation failed: {other}"),
+    };
+    let failure = provider_failure(FailureInput {
+        message: Some(&text),
+        ..FailureInput::default()
+    });
+    failure.message.to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_kept_of_a_failure_has_no_credentials_and_is_bounded() {
+        let text = format!(
+            "fetch https://me:hunter2@example.com/a.git refused {}",
+            "a".repeat(5000)
+        );
+        let error = LaunchError::Operation {
+            command_id: CommandId::new("command:web").expect("an id"),
+            operation: "create-worktree",
+            cause: Underlying::Port(talia_kernel::cause(text)),
+        };
+        let kept = detail(&error);
+        assert!(kept.starts_with(
+            "Workspace preparation failed during create worktree: \
+             fetch https://example.com/a.git refused"
+        ));
+        assert_eq!(kept.encode_utf16().count(), 4096);
     }
 }

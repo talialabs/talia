@@ -101,6 +101,7 @@ dependencies = [
  "matchit",
  "memchr",
  "mime",
+ "multer",
  "percent-encoding",
  "pin-project-lite",
  "serde_core",
@@ -1508,6 +1509,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "multer"
+version = "3.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "83e87776546dc87511aa5ee218730c92b666d7264ab6ed41f9d215af9cd5224b"
+dependencies = [
+ "bytes",
+ "encoding_rs",
+ "futures-util",
+ "http",
+ "httparse",
+ "memchr",
+ "mime",
+ "spin",
+ "version_check",
+]
+
+[[package]]
 name = "multiversion_no_op"
 version = "1.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2361,6 +2379,12 @@ dependencies = [
 ]
 
 [[package]]
+name = "spin"
+version = "0.9.9"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3763264f6b73151db08c50ff20d7d8a0b8796e021cdea7ceedad07b80155fa0e"
+
+[[package]]
 name = "sqlite-wasm-rs"
 version = "0.6.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2557,6 +2581,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tracing",
  "url",
 ]
@@ -2608,6 +2633,7 @@ name = "talia-checkpoints"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "serde",
  "serde_json",
  "sha2",
@@ -2731,8 +2757,11 @@ dependencies = [
  "talia-json",
  "talia-kernel",
  "talia-prims",
+ "talia-settings",
  "talia-store",
+ "talia-themes",
  "talia-vcs",
+ "talia-web",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3180,6 +3209,7 @@ name = "talia-git"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "encoding_rs",
  "futures-util",
  "icu_normalizer",
  "regex",
@@ -3270,9 +3300,14 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
  "jsonc-parser",
  "regex",
  "rustix",
+ "rustls",
  "serde",
  "serde_json",
  "talia-app",
@@ -3286,12 +3321,14 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-providers",
+ "talia-settings",
  "talia-store",
  "tempfile",
  "tokio",
  "tokio-util",
  "toml",
  "tracing",
+ "url",
 ]
 
 [[package]]
@@ -3632,6 +3669,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-muse"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64 0.22.1",
+ "indexmap",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "talia-acp",
+ "talia-acp-registry",
+ "talia-app",
+ "talia-claude",
+ "talia-claude-events",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-rules",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "talia-opencode"
 version = "0.1.0"
 dependencies = [
@@ -3772,6 +3840,7 @@ dependencies = [
  "hyper",
  "hyper-rustls",
  "hyper-util",
+ "nix 0.32.0",
  "regex",
  "rustix",
  "rustls",
@@ -4192,6 +4261,7 @@ dependencies = [
  "talia-log",
  "talia-mcp",
  "talia-memory",
+ "talia-muse",
  "talia-opencode",
  "talia-peers",
  "talia-pi",
@@ -4208,6 +4278,7 @@ dependencies = [
  "talia-schedules",
  "talia-schema",
  "talia-search",
+ "talia-service",
  "talia-session-effects",
  "talia-sessions",
  "talia-settings",
@@ -4237,6 +4308,19 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+]
+
+[[package]]
+name = "talia-service"
+version = "0.0.0"
+dependencies = [
+ "serde",
+ "talia-json",
+ "talia-prims",
+ "talia-store",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
 ]
 
 [[package]]
@@ -4412,6 +4496,10 @@ dependencies = [
  "unicode-segmentation",
  "url",
 ]
+
+[[package]]
+name = "talia-source-rules"
+version = "0.0.0"
 
 [[package]]
 name = "talia-speech"
@@ -4687,6 +4775,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-rules",
+ "talia-vcs",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
@@ -4721,6 +4810,7 @@ dependencies = [
  "talia-kernel",
  "talia-prims",
  "talia-rules",
+ "talia-settings",
  "tempfile",
  "tokio",
  "tracing",
@@ -4844,6 +4934,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-run-output",
+ "talia-schedules",
  "talia-store",
  "talia-timeline",
  "tempfile",

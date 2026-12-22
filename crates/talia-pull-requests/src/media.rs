@@ -7,19 +7,24 @@
 //! whether it gets the token. What a redirect leads to authorizes with its own
 //! signature.
 
+use std::io;
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
+use std::time::Duration;
 
 use async_trait::async_trait;
 use futures_util::StreamExt as _;
+use futures_util::stream::BoxStream;
 use http_body_util::BodyExt as _;
 use hyper::Method;
 use hyper::header::{
-    ACCEPT_ENCODING, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue, LOCATION,
+    ACCEPT, ACCEPT_ENCODING, AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderName, HeaderValue,
+    LOCATION, USER_AGENT,
 };
 use regex::Regex;
-use serde_json::json;
+use serde_json::{Value, json};
+use talia_contracts::ServerSettings;
 use talia_kernel::{Cause, HostMediaAnswer, HostMediaRequest, HostMediaUrl, cause};
-use talia_prims::Clock;
+use talia_prims::{Clock, timeout};
 use url::Url;
 
 use crate::github::Transport;
@@ -33,6 +38,10 @@ const MAX_REDIRECTS: usize = 3;
 /// GitHub's signed upload links last about five minutes.
 const SIGNED_TTL_MILLIS: i64 = 4 * 60_000;
 const SIGNED_ENTRIES: usize = 64;
+/// How long a host has to begin its answer, and how long it may then send
+/// nothing (`undici`'s `headersTimeout` and `bodyTimeout`). The whole of a film
+/// has no limit.
+const SILENCE_LIMIT: Duration = Duration::from_secs(300);
 
 fn pattern(text: &str) -> Regex {
     // The patterns are constants, and the tests run each of them.
@@ -106,6 +115,14 @@ fn raw_file(fetch_url: String) -> Option<HostMediaUrl> {
             .bytes()
             .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'));
     media(fetch_url, commit)
+}
+
+/// What of `url` this server fetches under `settings`: nothing while GitHub is
+/// switched off.
+pub(crate) fn claimed(settings: &ServerSettings, url: &str) -> Option<HostMediaUrl> {
+    let github = serde_json::to_value(settings.source_control_hosts.get("github"));
+    let off = github.is_ok_and(|github| github["enabled"] == Value::Bool(false));
+    media_url(url).filter(|_| !off)
 }
 
 /// `gitHubMediaUrl`: the one address of the file `url` names, when GitHub may
@@ -265,9 +282,14 @@ impl Fetcher {
                 value.set_sensitive(true);
                 headers.insert(AUTHORIZATION, value);
             }
-            let answer = self.hop.get(&target, headers).await?;
+            let asked = self.hop.get(&target, headers);
+            let answer = timeout(self.clock.as_ref(), SILENCE_LIMIT, asked).await;
+            let answer = answer.ok_or_else(|| cause("Could not fetch media: no answer"))??;
             if answer.status == 304 || !(300..400).contains(&answer.status) {
-                return Ok(Some(answer));
+                return Ok(Some(HostMediaAnswer {
+                    body: ended_when_silent(answer.body, self.clock.clone()),
+                    ..answer
+                }));
             }
             let location = answer.headers.get(LOCATION.as_str());
             let Some(location) = location.filter(|_| hop < MAX_REDIRECTS) else {
@@ -404,12 +426,36 @@ impl Fetcher {
     }
 }
 
+/// The bytes as they arrive, ended with an error once the host has sent nothing
+/// for `SILENCE_LIMIT`. Time in which nobody asks for more does not count.
+fn ended_when_silent(
+    body: BoxStream<'static, io::Result<Vec<u8>>>,
+    clock: Arc<dyn Clock>,
+) -> BoxStream<'static, io::Result<Vec<u8>>> {
+    futures_util::stream::unfold(Some((body, clock)), |state| async move {
+        let (mut body, clock) = state?;
+        match timeout(clock.as_ref(), SILENCE_LIMIT, body.next()).await {
+            Some(chunk) => {
+                let chunk = chunk?;
+                let goes_on = chunk.is_ok();
+                Some((chunk, goes_on.then_some((body, clock))))
+            }
+            None => Some((Err(io::ErrorKind::TimedOut.into()), None)),
+        }
+    })
+    .boxed()
+}
+
 /// The requests themselves.
 struct Https(Transport);
 
 #[async_trait]
 impl Hop for Https {
-    async fn get(&self, url: &Url, headers: HeaderMap) -> Result<HostMediaAnswer, Cause> {
+    async fn get(&self, url: &Url, mut headers: HeaderMap) -> Result<HostMediaAnswer, Cause> {
+        // What `fetch` says by itself. GitHub's API refuses a request that does
+        // not say who asks.
+        headers.insert(USER_AGENT, HeaderValue::from_static("talia"));
+        headers.insert(ACCEPT, HeaderValue::from_static("*/*"));
         let response = self
             .0
             .open(url, headers)
@@ -422,7 +468,7 @@ impl Hop for Https {
             .filter_map(|(name, value)| Some((name.to_string(), value.to_str().ok()?.to_owned())))
             .collect();
         let body = response.into_body().into_data_stream();
-        let body = body.map(|chunk| chunk.map(Into::into).map_err(std::io::Error::other));
+        let body = body.map(|chunk| chunk.map(Into::into).map_err(io::Error::other));
         Ok(HostMediaAnswer {
             status,
             headers,

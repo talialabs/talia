@@ -11,8 +11,9 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   no agent is run.
 - `server.getProcessDiagnostics`: the processes below the server, read from `/proc`
   when asked and named as upstream's monitor names them (never by command line).
-- `server.getHostResources`: CPU since the last asking, memory, and the disk the
-  state is on.
+- `server.getHostResources`: CPU since the last asking, memory, the free room of
+  the disk with the server's files, and the local volumes (`mounts.rs`, checked
+  against upstream's parser by `tests/upstream/make-mounts.mjs`).
 - `server.getDatabaseStorage` and `server.reclaimDatabaseSpace`, with the
   `databaseStorage` capability. The app only speaks up for a database that cannot
   shrink by itself: talia's can, one that `talia import` brought may not. Upstream
@@ -59,6 +60,14 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   machines. `TALIA_PRESSURE_ROOT` puts a folder in place of `/` for the walk.
 - `HostMachine`: how loaded the computer is, for `t3_environment_read`, with
   the levels of the same sampler.
+- OTLP export of traces, metrics and logs (`export/`, `otelEnvironment.ts`,
+  `cli/config.ts`): the `OTEL_*` variables, `T3CODE_OTLP_*` and the saved
+  addresses, read once at start; `http/json` and `http/protobuf`; upstream's
+  batching, retries and pause; `observability` in the config, addresses
+  redacted. Only what `talia.log` and the trace file hold goes out, without
+  secrets. `export/send.rs` alone sends an address and its headers.
+  `service.name` and `service.namespace` are upstream's, so a collector's
+  dashboards keep working; the SDK names itself talia.
 
 ## Missing
 
@@ -68,17 +77,28 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   span for a call, with what was logged while answering it, and a record of its
   own for a warning from elsewhere (`tracefile.rs`).
 - Linux only: elsewhere process diagnostics say so and host resources fail.
-- `server.getHostResources` names only one disk and ignores the cgroup's
-  limits.
+- `server.getHostResources` ignores the cgroup's limits.
 - The warning is for Linux: macOS has upstream's own path through its monitor.
 
 - Icons of servers with an address: upstream fetches them from the network.
 - A broken JSON file names no server; upstream's parser takes what it can read of one.
 - Adding a found server copies it into the settings, as in upstream, but nothing in
   talia hands the settings' `mcpServers` to an agent yet.
+- Metrics: the calls (count by method and outcome, duration), the server's
+  memory and processor share, and failed export attempts; none of upstream's
+  others (git, runs, turns, webhooks, secrets, event loop). The browser's
+  spans are not taken in (they stay in the local trace file) and the config
+  has no `browserTraceUpload`; an untested start on both is parked on branch
+  `feat/otlp-browser-spans` (it touches `talia-web`). A saved
+  address is read at start only; `server.checkOtlpEndpoint` still adds no
+  headers. No address from a desktop bootstrap. An unreadable `T3CODE_OTLP_*`
+  setting warns and stops that export; upstream does not start.
 
 ## Proof
 
 `tests/upstream/record.sh` lays `inputs.json` out below a temporary home, asks
 upstream's server and keeps the answer; `cargo test` asks talia the same and
 compares it as text.
+`tests/upstream/make-export.mjs` records where upstream exports for the
+environments of `export.json` and its protobuf bytes; the sender is tried
+against a collector on the loopback address.
