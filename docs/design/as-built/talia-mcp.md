@@ -63,7 +63,7 @@ Not built, and said so or left out:
 
 ## Scheduled task tools
 
-`tools/schedules.rs` is `schedule_task`, `list_scheduled_tasks`, `delete_scheduled_task` and `run_scheduled_task_now` over `ScheduledTaskTools`, with upstream's access rules: creating needs a working caller, changing and deleting also a task within the caller's modes, running now a full-access/default caller. `TaliaMcpSchedules.test.ts` records 89 calls with what upstream's tools asked its service (a stand-in) and answered; `it::schedules` compares both, with real git repositories for the branch a new task starts from. The 6 calls of a credential without `Orchestration` are skipped: talia gives every credential that capability. The port's own behaviour is `talia-schedules`' to prove, and webhook triggers are refused there.
+`tools/schedules.rs` is `schedule_task`, `list_scheduled_tasks`, `delete_scheduled_task` and `run_scheduled_task_now` over `ScheduledTaskTools`, with upstream's access rules: creating needs a working caller, changing and deleting also a task within the caller's modes, running now a full-access/default caller. `TaliaMcpSchedules.test.ts` records 79 calls with what upstream's tools asked its service (a stand-in) and answered; `it::schedules` compares both, with real git repositories for the branch a new task starts from. The 6 calls of a credential without `Orchestration` are skipped: talia gives every credential that capability. The port's own behaviour is `talia-schedules`' to prove, and webhook triggers are refused there.
 
 ## Missing
 
