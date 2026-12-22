@@ -18,15 +18,13 @@ use talia_claude::catalog::Catalog;
 use talia_claude::settings::{Instance, Places, parse_instance};
 use talia_claude_cli::transport::ProcessControl;
 use talia_claude_cli::{Command, Env, Error, StderrHandler};
-use talia_model::ModelSelection;
+use talia_kernel::{TextGenerator, TextQuestion};
 use talia_prims::{UuidSource, js};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use super::prompt::{self, PromptInput};
-use super::{TitleError, TitleGenerator, TitleRequest};
+use super::TitleError;
 
 const TIMEOUT: Duration = Duration::from_secs(180);
-const JSON_SCHEMA: &str = r#"{"type":"object","properties":{"title":{"type":"string"},"needsRefinement":{"type":"boolean"}},"required":["title","needsRefinement"],"additionalProperties":false}"#;
 const NO_SESSION_PERSISTENCE: &str = "--no-session-persistence";
 /// Claude Code before 2.0.63 exits with this; the run is repeated without.
 const NO_SESSION_REJECTED: &str = "error: unknown option '--no-session-persistence'";
@@ -61,21 +59,6 @@ impl Drop for Kill {
     }
 }
 
-/// One question, answered in the form of `schema`.
-#[derive(Clone, Debug)]
-pub struct Question {
-    /// The provider instance's entry in the settings, `null` for a built-in one.
-    pub instance: Value,
-    pub selection: ModelSelection,
-    pub cwd: String,
-    pub prompt: String,
-    /// As stored; images are shown to the model.
-    pub attachments: Vec<Value>,
-    pub schema: &'static str,
-    /// Run in the folder kept for titles instead of `cwd`.
-    pub for_title: bool,
-}
-
 struct Job<'a> {
     folder: &'a Path,
     schema: &'a str,
@@ -107,7 +90,7 @@ impl ClaudeTitles {
 
     /// The object the model answered with. Whether it fits the schema is for the
     /// caller to check.
-    pub async fn ask(&self, request: &Question) -> Result<Value, TitleError> {
+    async fn answer(&self, request: &TextQuestion) -> Result<Value, TitleError> {
         let (settings, variables) =
             parse_instance(&request.instance).map_err(|error| TitleError(error.to_string()))?;
         let custom = settings.custom_models.clone();
@@ -288,39 +271,13 @@ impl ClaudeTitles {
 }
 
 #[async_trait]
-impl TitleGenerator for ClaudeTitles {
-    async fn generate(&self, request: TitleRequest) -> Result<String, TitleError> {
-        let prompt = prompt::build(&PromptInput {
-            message: &request.message,
-            project_title: request.project_title.as_deref(),
-            previous_title: request.previous_title.as_deref(),
-            fork_source: request.fork_source.as_ref(),
-            attachments: &request.attachments,
-            instructions: request.instructions.as_deref(),
-        });
-        let question = Question {
-            instance: request.instance,
-            selection: request.selection,
-            cwd: request.cwd,
-            prompt,
-            attachments: request.attachments,
-            schema: JSON_SCHEMA,
-            for_title: true,
-        };
-        let answer = self.ask(&question).await?;
-        let refinement = answer.get("needsRefinement");
-        if refinement.is_some_and(|value| !value.is_boolean()) {
-            return Err(invalid());
-        }
-        let title = answer.get("title").and_then(Value::as_str);
-        let title = prompt::sanitize(title.ok_or_else(invalid)?);
-        // Some models echo the key of the schema.
-        if js::to_lower_case(&title) == "title" {
-            return Err(TitleError(
-                "The model returned the placeholder title \"title\".".to_owned(),
-            ));
-        }
-        Ok(title)
+impl TextGenerator for ClaudeTitles {
+    fn writes(&self, driver: &str) -> bool {
+        driver == "claudeAgent"
+    }
+
+    async fn ask(&self, question: &TextQuestion) -> Result<Value, String> {
+        self.answer(question).await.map_err(|error| error.0)
     }
 }
 
@@ -366,11 +323,6 @@ fn refuses_images(output: &str) -> bool {
     REFUSAL.is_match(output)
 }
 
-/// An answer that does not fit the schema.
-pub(crate) fn invalid() -> TitleError {
-    TitleError("Claude returned invalid structured output.".to_owned())
-}
-
 /// The object in the CLI's answer, or what went wrong.
 fn read(ran: &Ran) -> Result<Value, TitleError> {
     if ran.code != Some(0) {
@@ -397,7 +349,9 @@ fn read(ran: &Ran) -> Result<Value, TitleError> {
         }
         _ => return Err(unexpected()),
     };
-    structured.cloned().ok_or_else(invalid)
+    structured
+        .cloned()
+        .ok_or_else(|| TitleError("Claude returned invalid structured output.".to_owned()))
 }
 
 /// The error a failed run reports on stdout, when it does.
