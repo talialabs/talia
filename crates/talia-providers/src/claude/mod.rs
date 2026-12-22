@@ -219,6 +219,8 @@ async fn folder(
     FolderCatalog {
         skills: json!(skills.unwrap_or_default()),
         pending: exists && commands.is_none(),
+        models: None,
+        models_pending: false,
         slash_commands: match commands {
             Some(commands) => commands.into(),
             None => with_compact(machine),
