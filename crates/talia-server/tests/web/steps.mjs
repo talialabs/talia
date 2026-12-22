@@ -1487,8 +1487,12 @@ async function addAccount(walk) {
 /** Moves the open thread or draft to the account of that name, with that model. */
 async function pickAccount({ page }, account, model = /^Claude Opus 5\.5/) {
   const picker = await modelMenu(page);
-  await picker.getByRole("button", { name: account, exact: true }).click();
-  await picker.getByRole("option", { name: model }).first().click();
+  const accounts = picker.getByRole("button", { name: account, exact: true });
+  const models = picker.getByRole("option", { name: model }).first();
+  await models.or(accounts).first().waitFor();
+  // With one account the menu has no list of them.
+  if (await accounts.isVisible()) await accounts.click();
+  await models.click();
   // The menu stays open for the options of the model.
   await page.keyboard.press("Escape");
   await picker.waitFor({ state: "hidden" });
