@@ -507,7 +507,7 @@ async fn a_session_holds_the_program() {
     assert_eq!(Arc::strong_count(&held), 2);
 }
 
-fn mcp() -> Arc<McpSessions> {
+pub fn mcp() -> Arc<McpSessions> {
     let sessions = McpSessions::default();
     sessions.set(McpSession {
         thread_id: from(json!("thread")),

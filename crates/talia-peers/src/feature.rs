@@ -214,6 +214,7 @@ impl Feature for PeersFeature {
             "peerLinkPairingCodes",
             "linkClientPairing",
             "linkPairingForLink",
+            "mcpApprovalCodes",
         ]);
     }
 }

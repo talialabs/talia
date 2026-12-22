@@ -116,8 +116,12 @@ impl Serve {
         if parts.headers.contains_key(header::ORIGIN) {
             return Err(refusal(403, "origin_not_allowed"));
         }
-        let caller = self.sessions.get().authenticate(parts).await;
-        let caller = caller.map_err(|_| refusal(401, "unauthorized"))?;
+        let client = self.sessions.get().authenticate_mcp(parts).await;
+        let client = client.map_err(|_| refusal(401, "unauthorized"))?;
+        if !client.linked {
+            return Err(refusal(403, "not_a_link_session"));
+        }
+        let caller = client.caller;
         let query = query_of(parts);
         let thread = query.get("thread").filter(|id| !id.is_empty());
         let thread = thread.ok_or_else(|| refusal(400, "invalid_request"))?;

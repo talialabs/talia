@@ -112,6 +112,14 @@ The other commands, each after `~/.local/share/talia-app/talia`:
   belong into `systemctl --user edit talia.service`, which install and uninstall leave alone.
 - `service uninstall` stops talia and removes the service; your data stays.
 
+**For your phone or a second computer:** `~/.local/share/talia-app/talia up` asks whether devices on your
+local network and tailnet may connect, sets the service up for it (and installs it if there is none), and
+leaves its other options as they are. `up --lan` and `up --no-lan` do it without the question. Like
+`install` it writes the unit file anew, and says before the restart which lines of yours go. If another
+version was installed since, the restart takes that too: `up` says so first, and with `--yes` it does not
+restart for a version alone. Then `pair` gives the code for the device. `status` shows who can reach talia,
+also one that you started by hand, with `--json` for scripts.
+
 **Back to tmux:** `service uninstall`, then the command that it prints, in tmux as in step 2 of the
 first start.
 
@@ -217,9 +225,11 @@ in what both work with:
   worktree too?" is answered with that. If such a worktree is gone, a message in its thread makes it
   again, in the same place below `~/.t3/worktrees`.
 - After that yes, talia removes a worktree of its own unless something would be lost: changes that are
-  not committed (also those git was told to ignore), a merge or rebase that is not finished, commits
-  that are on no branch, another repository inside it, or a program that still runs there. The branch
-  stays. It also removes none in T3 Code's folders for worktrees, with or without an import.
+  not committed (also those git was told to ignore), a merge, rebase, cherry-pick, revert or bisect that is
+  not finished, commits that are on no branch, another repository inside it, or a program that still
+  runs there. The message says which it is. Two of these T3 Code does not look for: commits that were
+  made on a detached `HEAD` before a branch was checked out again, which only `git reflog` in that
+  worktree still names, and the rest of a series of picks or reverts. The branch stays. It also removes none in T3 Code's folders for worktrees, with or without an import.
 - Settings → Worktrees has rules that remove worktrees by themselves. All are off until you turn one on,
   also after an import. They only ever touch worktrees below `~/.talia/worktrees` or in the folder for
   worktrees that you chose, never one that came with the import, that T3 Code may use or that has
@@ -258,8 +268,10 @@ in what both work with:
   (`talia thread start . "fix the test" --wait`), and `talia project add|remove|rename`, also
   while it does not. `talia browser open <url>` in a thread's terminal opens the page in the
   thread's browser, else in the machine's. `talia trace summary` says where the server's time goes.
+  `talia theme set <id or file>|show|clear` picks the theme of everyone who opens this talia, and
   `talia mcp url` prints the address an outside agent on this machine connects to.
-  `talia usage limits`, `tokens` and `cost` print JSON.
+  `talia usage limits`, `tokens` and `cost` print JSON; `talia doctor` says what to repair in the
+  data folder, and `--fix` does it while talia is stopped.
 
 ## What agents get
 
@@ -290,6 +302,15 @@ Nothing starts by itself unless you ran `talia service install`. To remove talia
 `~/.local/share/talia-app/talia service uninstall` if you did, and delete `~/.local/share/talia-app`, `~/.local/share/talia-apps` and `~/.talia`. (`~/.local/share/talia` holds the Node
 installs of the development tools.)
 
+## Where talia does it differently
+
+- **Pull automatically** leaves a checkout alone where upstream would move it: while a run works
+  there, while a merge, a rebase or `git am` is not finished, when the last fetch failed, and when
+  a new commit would overwrite a file that git ignores there, such as a local `.env`. It
+  fast-forwards to what was just fetched (`git merge --ff-only`) and does not run `git pull`, so
+  it puts no changes aside and asks no remote a second time; with automatic fetching off it moves
+  only to what you fetched yourself.
+
 ## What does not work yet
 
 - **Codex accounts added with "add account"**, in T3 Code or here: talia keeps no login for
@@ -313,10 +334,19 @@ installs of the development tools.)
   Jira and Linear.
 - A **title, commit message or branch name** of a Codex, Antigravity or OpenCode thread is
   written by Claude.
+- **Going back to an earlier turn** in a thread with several repositories puts back only the
+  thread's own folder. The other repositories keep their changes, and the app names each that
+  the turns changed ("Some repositories were not rewound"); T3 Code puts them back in a task
+  folder.
 - **Feedback reports** about talia stay on this machine: nothing is sent.
 
 ## New since the first version
 
+- **An agent elsewhere** (Claude or Codex in a terminal of its own, or on another machine) can
+  use talia's threads: `claude mcp add --transport http talia <address>/mcp`, then sign in from
+  `/mcp` in Claude. The browser asks what it may do; a browser signed in to talia approves with
+  one click. Settings → Sharing & access lists it and ends its access. It signs in again after
+  thirty days.
 - **Old sessions** of Claude, Codex and Pi from the last 30 days in a project's folder can be
   brought in as threads ("Find my projects").
 - **Agents from the ACP Registry** are searched for and installed under "Add provider".
