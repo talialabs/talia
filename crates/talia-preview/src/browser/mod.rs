@@ -18,6 +18,7 @@ pub mod viewer;
 
 use std::collections::HashMap;
 use std::ffi::OsString;
+use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -747,6 +748,30 @@ impl ServerBrowser {
             self.sessions.close(&key.0, Some(&key.1));
             self.end(&key, &slot).await;
         }
+    }
+
+    /// Deletes what a profile keeps. Its tabs close with it, as upstream's do
+    /// with their context; agents' own tabs are not of a profile.
+    pub async fn clear_profile(&self, profile: &str) -> io::Result<()> {
+        if profile == profiles::INCOGNITO {
+            return Ok(());
+        }
+        // Held until the directory is gone, so that no browser starts on it.
+        let mut browsers = self.browsers.lock().await;
+        let held = browsers.remove(&Home::Profile(profile.to_owned()));
+        if let Some(held) = &held {
+            held.browser.close().await;
+        }
+        let directory = profiles::directory(&self.config.state_dir, profile);
+        let removed = match tokio::fs::remove_dir_all(directory).await {
+            Err(error) if error.kind() != io::ErrorKind::NotFound => Err(error),
+            _ => Ok(()),
+        };
+        drop(browsers);
+        if let Some(held) = held {
+            self.browser_gone(&held.browser).await;
+        }
+        removed
     }
 
     /// Ends every page and every browser.

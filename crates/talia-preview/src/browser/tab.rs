@@ -93,6 +93,8 @@ struct State {
     title_watch: Option<(i64, String)>,
     /// The request of the navigation under way, and where it goes.
     navigation: Option<(String, String)>,
+    /// Whether a person stopped that navigation.
+    stopped: bool,
     generation: u64,
     load_error: Option<NavStatus>,
     last_report: Option<Status>,
@@ -709,6 +711,8 @@ impl Tab {
     }
 
     pub(crate) async fn stop_loading(self: &Arc<Self>) -> Result<(), CdpError> {
+        // Before the call: its failed request may be read before its answer.
+        self.lock().stopped = true;
         self.call("Page.stopLoading", json!({})).await?;
         {
             let mut state = self.lock();
@@ -1138,6 +1142,7 @@ impl Tab {
             if main {
                 state.generation += 1;
                 state.navigation = Some((request.to_owned(), url.clone()));
+                state.stopped = false;
                 state.loading = true;
                 state.load_error = None;
             }
@@ -1177,9 +1182,19 @@ impl Tab {
                 .map(|(_, url)| url)
                 .unwrap_or_default();
             state.loading = false;
-            // An aborted navigation is a download or a stop, not a failure.
-            if error_text.contains("ERR_ABORTED") {
+            // An aborted navigation is a download or a stop. It leaves the page
+            // that was there; a tab that had none says that it failed.
+            let blank = state.url.is_empty() || state.url == "about:blank";
+            if error_text.contains("ERR_ABORTED") && (state.stopped || !blank) {
                 None
+            } else if error_text.contains("ERR_ABORTED") {
+                Some(NavStatus::LoadFailed {
+                    url: shown_url(&url),
+                    title: String::new(),
+                    code: -3,
+                    description: "ERR_ABORTED".to_owned(),
+                    download: None,
+                })
             } else {
                 let (code, description) = net_error(error_text);
                 let failed = NavStatus::LoadFailed {

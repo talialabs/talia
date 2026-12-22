@@ -35,7 +35,10 @@ The names of the tools are in talia-mcp's catalogue: `preview_open`, `preview_st
 `preview_navigate`, `preview_snapshot`, `preview_act`, `preview_wait_for`, `preview_evaluate`,
 `preview_resize`, `preview_set_appearance`, `preview_dialog`, `preview_recording_start`,
 `preview_recording_stop`, `t3_preview_list`, `t3_preview_close`. `preview.stopLocalServer` and
-`subscribeDiscoveredLocalServers` are talia-telemetry's already.
+`subscribeDiscoveredLocalServers` are talia-telemetry's already, and `subscribeHtmlPreviewTheme`
+is talia-mcp's.
+
+`preview.clearProfile` closes the profile's browser and its tabs and deletes its directory.
 
 ## Who can reach the browser
 
@@ -83,9 +86,8 @@ still for 60 s. After an install, other versions go, but for the newest of them.
 Not built:
 
 - Downloads and uploads by the person, with their two HTTP routes; an address that is a download
-  ends as `Idle`, where upstream says `LoadFailed` (-3, `ERR_ABORTED`).
+  is a failed load (-3, `ERR_ABORTED`), with no file offered.
 - HTTP sign-in, `<select>` menus, copying to the person's clipboard, PDF pages.
-- `preview.clearProfile` (the settings button has no handler) and `subscribeHtmlPreviewTheme`.
 
 Less than upstream:
 

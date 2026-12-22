@@ -227,3 +227,99 @@ async fn a_page_opened_without_an_opener_is_a_tab_too() -> anyhow::Result<()> {
     no_processes(&server).await?;
     server.stop().await
 }
+
+/// A page whose title is the cookie it was sent, and which leaves one.
+async fn remembering() -> anyhow::Result<String> {
+    use axum::http::{HeaderMap, header};
+
+    let page = |sent: HeaderMap| async move {
+        let cookie = sent.get(header::COOKIE);
+        let cookie = cookie.and_then(|cookie| cookie.to_str().ok());
+        let body = format!("<title>{}</title>", cookie.unwrap_or("none"));
+        let headers = [
+            (header::CONTENT_TYPE, "text/html"),
+            (header::SET_COOKIE, "kept=1; Max-Age=3600"),
+        ];
+        (headers, body)
+    };
+    let router = axum::Router::new().route("/", axum::routing::get(page));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let address = format!("http://{}/", listener.local_addr()?);
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    Ok(address)
+}
+
+#[tokio::test]
+async fn a_cleared_profile_loses_its_tabs_and_its_cookies() -> anyhow::Result<()> {
+    let Some(browser) = browser() else {
+        return skipped();
+    };
+    let site = remembering().await?;
+    let server = Server::start(Some(&browser)).await?;
+    let titled = |title: &'static str| move |tab: &Value| tab["navStatus"]["title"] == title;
+    let first = server.open_tab(&site).await?;
+    server.until(titled("none")).await?;
+    close(&server, &first).await?;
+    server.open_tab(&site).await?;
+    server.until(titled("kept=1")).await?;
+
+    let clear = async |profile: &str| {
+        server
+            .call("preview.clearProfile", json!({ "profileId": profile }))
+            .await
+    };
+    // Neither keeps anything here.
+    for profile in ["incognito", "never-used"] {
+        clear(profile)
+            .await
+            .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    }
+    assert_eq!(tabs(&server).await.len(), 1);
+    assert!(clear("a\u{1}b").await.is_err());
+
+    clear("default")
+        .await
+        .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    until("its tabs close", async || {
+        tabs(&server).await.is_empty().then_some(())
+    })
+    .await?;
+    no_processes(&server).await?;
+    let kept = server
+        .home
+        .path()
+        .join("userdata/server-browser/profiles/default");
+    assert!(!kept.exists());
+
+    server.open_tab(&site).await?;
+    server.until(titled("none")).await?;
+    server.stop().await
+}
+
+/// Downloads are not built: the tab says that its address did not load.
+#[tokio::test]
+async fn an_address_that_is_a_download_is_a_failed_load() -> anyhow::Result<()> {
+    let Some(browser) = browser() else {
+        return skipped();
+    };
+    let file = || async {
+        let kept = (
+            axum::http::header::CONTENT_DISPOSITION,
+            "attachment; filename=a.txt",
+        );
+        ([kept], "kept")
+    };
+    let router = axum::Router::new().route("/", axum::routing::get(file));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let address = format!("http://{}/", listener.local_addr()?);
+    tokio::spawn(async move { axum::serve(listener, router).await });
+    let server = Server::start(Some(&browser)).await?;
+    server.open_tab(&address).await?;
+    let failed = server
+        .until(|tab| tab["navStatus"]["_tag"] == "LoadFailed")
+        .await?;
+    assert_eq!(failed["navStatus"]["code"], -3);
+    assert_eq!(failed["navStatus"]["description"], "ERR_ABORTED");
+    assert_eq!(failed["navStatus"]["url"], address);
+    server.stop().await
+}
