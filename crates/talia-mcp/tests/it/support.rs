@@ -24,6 +24,7 @@ use talia_provider::{
     AdapterCatalog, AdapterError, McpSession, McpSessions, OpenAdapterSession, OpenSession,
     ProviderAdapter, SelectionTransition,
 };
+use tokio::sync::Notify;
 use tokio_util::sync::CancellationToken;
 
 use crate::linked::Links;
@@ -110,7 +111,14 @@ impl AdapterCatalog for Catalog {
     }
 }
 
-pub struct Settings(Mutex<Value>);
+pub struct Settings(Mutex<Value>, Mutex<Option<Arc<Gate>>>);
+
+/// Holds up one change of the settings.
+#[derive(Default)]
+pub struct Gate {
+    pub reached: Notify,
+    pub open: Notify,
+}
 
 impl SettingsReader for Settings {
     fn current(&self) -> Arc<ServerSettings> {
@@ -123,6 +131,11 @@ impl SettingsReader for Settings {
 impl SettingsWriter for Settings {
     /// The patch, field by field; servers one by one, `null` removing one.
     async fn update(&self, patch: Value) -> Result<Arc<ServerSettings>, Cause> {
+        let gate = self.1.lock().unwrap().take();
+        if let Some(gate) = gate {
+            gate.reached.notify_one();
+            gate.open.notified().await;
+        }
         let mut value = self.0.lock().unwrap();
         for (key, held) in patch.as_object().cloned().unwrap_or_default() {
             if key != "mcpServers" {
@@ -327,7 +340,7 @@ impl World {
     ) -> Self {
         let around = Surroundings {
             clock: ManualClock::at(0),
-            settings: Arc::new(Settings(Mutex::new(json!({})))),
+            settings: Arc::new(Settings(Mutex::new(json!({})), Mutex::default())),
             needs: Mutex::default(),
             bare,
             stored,
@@ -360,6 +373,13 @@ impl World {
 
     pub fn set(&self, settings: Value) {
         *self.settings.0.lock().unwrap() = settings;
+    }
+
+    /// The next change of the fake settings waits at the gate.
+    pub fn hold_next_change(&self) -> Arc<Gate> {
+        let gate = Arc::new(Gate::default());
+        *self.settings.1.lock().unwrap() = Some(Arc::clone(&gate));
+        gate
     }
 
     /// What the server runs once it is up.

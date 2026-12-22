@@ -3,6 +3,8 @@
 //! sign-in when an agent saves a server.
 
 use std::path::Path;
+use std::pin::Pin;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 use async_trait::async_trait;
@@ -16,11 +18,14 @@ use talia_app::{Feature, Need, Phase, Registry};
 use talia_contracts::OrchestrationProjectShell;
 use talia_kernel::{Cause, SettingsReader};
 use talia_mcp::McpSignInFeature;
+use talia_model::ThreadId;
 use talia_shell::{ProjectChange, ProjectShells};
 use talia_store::Store;
 use tempfile::TempDir;
+use tokio::net::{TcpListener, TcpStream};
 
 use crate::support::World;
+use crate::threads::{Stage, signing_stage, stage};
 use crate::tools::filled;
 
 /// The thread of the fixture that works with full access, and its project.
@@ -182,14 +187,45 @@ async fn answer(State(base): State<Arc<Mutex<String>>>, method: Method, uri: Uri
     }
 }
 
-async fn provider() -> String {
-    let base = Arc::new(Mutex::new(String::new()));
-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let address = format!("http://{}", listener.local_addr().unwrap());
-    base.lock().unwrap().clone_from(&address);
+async fn serve_provider(listener: TcpListener, known_as: String) {
+    let base = Arc::new(Mutex::new(known_as));
     let app = Router::new().fallback(answer).with_state(base);
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+}
+
+async fn listen() -> (TcpListener, String) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    (listener, address)
+}
+
+async fn provider() -> String {
+    let (listener, address) = listen().await;
+    serve_provider(listener, address.clone()).await;
     address
+}
+
+/// The provider behind a door that hangs up on every caller while it is shut.
+async fn behind_a_door() -> (String, Arc<AtomicBool>) {
+    let (door, address) = listen().await;
+    let (inside, _) = listen().await;
+    let behind = inside.local_addr().unwrap();
+    serve_provider(inside, address.clone()).await;
+    let shut = Arc::new(AtomicBool::new(true));
+    let is_shut = Arc::clone(&shut);
+    tokio::spawn(async move {
+        loop {
+            let (mut caller, _) = door.accept().await.unwrap();
+            if is_shut.load(Ordering::SeqCst) {
+                continue;
+            }
+            tokio::spawn(async move {
+                let mut inside = TcpStream::connect(behind).await.unwrap();
+                let _ = tokio::io::copy_bidirectional(&mut caller, &mut inside).await;
+            });
+        }
+    });
+    (address, shut)
 }
 
 fn server(url: &str) -> Value {
@@ -285,4 +321,122 @@ async fn a_sign_in_does_not_outlive_the_address_an_agent_moves_a_server_from() {
     update(json!({ "url": first })).await;
     assert_eq!(grants(directory.path()), 0);
     world.stop().await;
+}
+
+const UPDATE: &str = "t3_mcp_server_update";
+
+#[tokio::test]
+async fn a_server_that_was_down_when_saved_is_asked_about_its_sign_in_again() {
+    let (base, shut) = behind_a_door().await;
+    let url = format!("{base}/mcp");
+    let on = json!({ "mcpGatewayEnabled": true });
+    let stage = signing_stage("wire/thread-tools.json", on).await;
+    // A card goes on the run of an agent's session.
+    let thread = "providerThreadId";
+    changed(&stage, "run.created", "run.updated", thread, "pt-running").await;
+    let save = async || {
+        let arguments = json!({ "name": "logs", "server": { "url": url } });
+        let (read, failed) = call(&stage.world, UPDATE, arguments).await.unwrap();
+        assert!(!failed, "{read}");
+    };
+    save().await;
+    assert_eq!(stage.sign_in_cards(THREAD).await, Vec::<Value>::new());
+    // It is up now, and the thread's agent is told that it wants a sign-in.
+    shut.store(false, Ordering::SeqCst);
+    save().await;
+    let cards = stage.sign_in_cards(THREAD).await;
+    assert_eq!(cards.len(), 1, "{cards:?}");
+    assert_eq!(cards[0]["title"], "Sign in to logs");
+    assert_eq!(
+        cards[0]["mcpSignIn"],
+        json!({ "server": "logs", "requested": true })
+    );
+    stage.world.stop().await;
+}
+
+/// A change of the seeded thread: what it recorded as `seeded`, recorded again
+/// as `now` with one field other.
+async fn changed(stage: &Stage, seeded: &str, now: &str, field: &str, value: &str) {
+    let seed = stage.recorded["seed"].as_array().unwrap();
+    let first = seed
+        .iter()
+        .find(|event| event["type"] == seeded && event["threadId"] == THREAD);
+    let mut event = first.unwrap().clone();
+    event["id"] = json!("event:a-change");
+    event["type"] = json!(now);
+    event["payload"][field] = json!(value);
+    stage.record(event).await;
+}
+
+/// Lets a call get as far as it can while something holds it: each round goes
+/// through the store once, as the call's own reads do. A call that nothing
+/// holds is through in about a hundred.
+async fn as_far_as_it_gets<F: Future>(stage: &Stage, mut call: Pin<&mut F>) {
+    for _ in 0..1000 {
+        assert!(
+            futures_util::poll!(&mut call).is_pending(),
+            "it did not wait"
+        );
+        stage.sign_in_cards(THREAD).await;
+    }
+}
+
+#[tokio::test]
+async fn a_second_save_of_a_thread_sees_what_the_first_saved() {
+    let logs = json!({ "enabled": true, "transport": {
+        "type": "http", "url": "https://logs.invalid/mcp",
+        "headers": [{ "name": "Authorization", "value": "made-up", "sensitive": true }],
+    }});
+    let stage = stage(
+        "wire/thread-tools.json",
+        json!({ "mcpServers": { "logs": logs } }),
+    )
+    .await;
+    let gate = stage.world.hold_next_change();
+    let remove = json!({ "name": "logs", "server": null });
+    let remove = call(&stage.world, UPDATE, remove);
+    let save = async {
+        // The removal is checked and about to be written.
+        gate.reached.notified().await;
+        let headers = json!({ "Authorization": { "stored": true } });
+        let server = json!({ "url": "https://elsewhere.invalid/mcp", "headers": headers });
+        let arguments = json!({ "name": "logs", "server": server });
+        let mut save = std::pin::pin!(call(&stage.world, UPDATE, arguments));
+        as_far_as_it_gets(&stage, save.as_mut()).await;
+        gate.open.notify_one();
+        save.await.unwrap()
+    };
+    let (removed, (saved, failed)) = tokio::join!(remove, save);
+    assert!(!removed.unwrap().1);
+    assert!(failed, "{saved}");
+    assert!(
+        saved
+            .to_string()
+            .contains("No secret is stored for Authorization."),
+        "{saved}"
+    );
+    stage.world.stop().await;
+}
+
+#[tokio::test]
+async fn a_mode_lowered_while_a_save_waits_for_the_thread_ends_it() {
+    let stage = stage("wire/thread-tools.json", json!({})).await;
+    let thread: ThreadId = serde_json::from_value(json!(THREAD)).unwrap();
+    let held = stage.dispatcher().lock_thread(&thread).await;
+    let arguments = json!({ "name": "logs", "server": { "url": "https://logs.invalid/mcp" } });
+    let mut save = std::pin::pin!(call(&stage.world, UPDATE, arguments));
+    // Past the check at the door, and waiting for the thread.
+    as_far_as_it_gets(&stage, save.as_mut()).await;
+    let kind = "thread.runtime-mode-updated";
+    let (field, mode) = ("runtimeMode", "approval-required");
+    changed(&stage, "thread.created", kind, field, mode).await;
+    drop(held);
+    let (answer, failed) = save.await.unwrap();
+    assert!(failed, "{answer}");
+    assert!(answer.to_string().contains("full-access"), "{answer}");
+    let (read, _) = call(&stage.world, "t3_mcp_servers_read", json!({}))
+        .await
+        .unwrap();
+    assert_eq!(read, json!({ "servers": {} }));
+    stage.world.stop().await;
 }

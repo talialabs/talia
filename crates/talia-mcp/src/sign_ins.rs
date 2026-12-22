@@ -71,10 +71,15 @@ pub trait McpSignIns: Send + Sync {
         Ok(())
     }
 
-    /// After it (`serverSaved`): the old address is signed out of, and the
-    /// thread hears that the new server wants a sign-in.
+    /// After it (`serverSaved`): the old address is signed out of.
     async fn server_saved(&self, change: &ServerChange<'_>) -> Result<(), String> {
         let _ = change;
         Ok(())
+    }
+
+    /// Then the thread hears that the new server wants a sign-in. Telling it
+    /// takes the thread's lock, so the caller holds none.
+    async fn announce_saved(&self, change: &ServerChange<'_>) {
+        let _ = change;
     }
 }

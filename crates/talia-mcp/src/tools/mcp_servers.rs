@@ -442,6 +442,15 @@ impl McpServers {
         let writer = self.writer.get();
         let writer = writer.ok_or_else(|| unavailable("no settings"))?;
 
+        // The check and the save are one for the thread: a second call of its
+        // agent sees what the first saved, and its modes cannot change between
+        // the two.
+        let thread = call.caller.thread_id().cloned();
+        // A server without an engine has no commands to hold off.
+        let held = match (&thread, self.services.dispatcher.get()) {
+            (Some(thread), Some(dispatcher)) => Some(dispatcher.lock_thread(thread).await),
+            _ => None,
+        };
         let calling = self.still_allowed(call).await?;
         let caller_project = calling.own("projectId");
         let caller_project = caller_project.and_then(|id| ProjectId::new(id).ok());
@@ -478,7 +487,6 @@ impl McpServers {
         let previous = transport(existing)?;
         let next = transport(config.as_ref())?;
         let sign_ins = self.sign_ins.get().cloned();
-        let thread = call.caller.thread_id().cloned();
         let owned = name.to_owned();
         let failed = |detail: String| ToolError::orchestrator("orchestration_error", detail);
         if let Some(sign_ins) = &sign_ins {
@@ -500,15 +508,20 @@ impl McpServers {
         let patch = json!({ "mcpServers": { (owned.as_str()): config } });
         let saving = tokio::spawn(async move {
             let saved = writer.update(patch).await.map_err(unavailable)?;
-            if let Some(sign_ins) = sign_ins {
-                let change = ServerChange {
-                    settings: &settings,
-                    name: &owned,
-                    previous: previous.as_ref(),
-                    next: next.as_ref(),
-                    thread: thread.as_ref(),
-                };
+            let change = ServerChange {
+                settings: &settings,
+                name: &owned,
+                previous: previous.as_ref(),
+                next: next.as_ref(),
+                thread: thread.as_ref(),
+            };
+            if let Some(sign_ins) = &sign_ins {
                 sign_ins.server_saved(&change).await.map_err(failed)?;
+            }
+            // Telling the thread takes the lock itself.
+            drop(held);
+            if let Some(sign_ins) = &sign_ins {
+                sign_ins.announce_saved(&change).await;
             }
             Ok::<_, ToolError>(saved)
         });

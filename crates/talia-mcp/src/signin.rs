@@ -179,9 +179,11 @@ impl McpSignIns for SignIns {
     }
 
     async fn server_saved(&self, change: &ServerChange<'_>) -> Result<(), String> {
-        self.leave_old_address(change).await?;
-        self.announce_saved(change).await;
-        Ok(())
+        self.leave_old_address(change).await
+    }
+
+    async fn announce_saved(&self, change: &ServerChange<'_>) {
+        self.announce_new(change).await;
     }
 }
 

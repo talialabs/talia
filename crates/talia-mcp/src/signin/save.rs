@@ -3,18 +3,15 @@
 //! a server moves to or from must not end up with the wrong server.
 
 use std::sync::Arc;
-use std::time::Duration;
 
 use talia_contracts::McpServerTransport;
 use talia_provider::McpServer;
 
 use super::SignIns;
 use crate::gateway::{self, McpGatewayRoutes};
+use crate::gateway_list::Offer;
 use crate::outbound;
 use crate::sign_ins::ServerChange;
-
-/// How long the check whether a saved server wants a sign-in may take.
-const STATUS_WAIT: Duration = Duration::from_secs(10);
 
 fn url(transport: &McpServerTransport) -> Option<&str> {
     match transport {
@@ -130,7 +127,7 @@ impl SignIns {
     }
 
     /// Tells the thread of the agent that the server it saved wants a sign-in.
-    pub(super) async fn announce_saved(&self, change: &ServerChange<'_>) {
+    pub(super) async fn announce_new(&self, change: &ServerChange<'_>) {
         let ServerChange {
             name, next, thread, ..
         } = *change;
@@ -156,15 +153,14 @@ impl SignIns {
         let Some(server) = self.filled(name, &candidate.transport).await else {
             return;
         };
-        let reachable = url(&server.transport).and_then(outbound::destination);
-        if reachable.is_none() || self.oauth.holds_token(&server).await {
+        let Some(destination) = url(&server.transport).and_then(outbound::destination) else {
+            return;
+        };
+        if self.oauth.holds_token(&server).await {
             return;
         }
-        let wants = tokio::select! {
-            wants = self.oauth.offers_sign_in(&server) => wants,
-            () = self.env.get().clock.sleep(STATUS_WAIT) => false,
-        };
-        if wants {
+        let offer = self.list.get().offer(&server, &destination).await;
+        if matches!(offer, Offer::SignIn) {
             self.notices.announce(thread_id, name, true).await;
         }
     }
