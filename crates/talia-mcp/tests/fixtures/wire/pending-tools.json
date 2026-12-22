@@ -1,0 +1,1577 @@
+{
+  "format": 1,
+  "upstreamCommit": "e6cb4d2b65827c6501f672e31905e6acb7667c6a",
+  "environmentId": "environment-talia-mcp",
+  "callers": {
+    "full": {
+      "thread": "t-full"
+    },
+    "limited": {
+      "thread": "t-limited"
+    },
+    "plan": {
+      "thread": "t-plan"
+    },
+    "idle": {
+      "thread": "t-idle"
+    }
+  },
+  "seed": [
+    {
+      "id": "seed:1",
+      "threadId": "t-full",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-full",
+        "projectId": "project:one",
+        "title": "Thread t-full",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-full"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:2",
+      "threadId": "t-full",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "run.created",
+      "payload": {
+        "id": "run:t-full:1",
+        "threadId": "t-full",
+        "ordinal": 1,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-full:1",
+        "rootNodeId": "node:t-full:1",
+        "activeAttemptId": "attempt:t-full:1",
+        "status": "running",
+        "requestedAt": "2026-01-01T00:01:00.000Z",
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
+    },
+    {
+      "id": "seed:3",
+      "threadId": "t-limited",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-limited",
+        "projectId": "project:one",
+        "title": "Thread t-limited",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "approval-required",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-limited"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:4",
+      "threadId": "t-limited",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "run.created",
+      "payload": {
+        "id": "run:t-limited:1",
+        "threadId": "t-limited",
+        "ordinal": 1,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-limited:1",
+        "rootNodeId": "node:t-limited:1",
+        "activeAttemptId": "attempt:t-limited:1",
+        "status": "running",
+        "requestedAt": "2026-01-01T00:01:00.000Z",
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
+    },
+    {
+      "id": "seed:5",
+      "threadId": "t-plan",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-plan",
+        "projectId": "project:one",
+        "title": "Thread t-plan",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "plan",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-plan"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:6",
+      "threadId": "t-plan",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "run.created",
+      "payload": {
+        "id": "run:t-plan:1",
+        "threadId": "t-plan",
+        "ordinal": 1,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-plan:1",
+        "rootNodeId": "node:t-plan:1",
+        "activeAttemptId": "attempt:t-plan:1",
+        "status": "running",
+        "requestedAt": "2026-01-01T00:01:00.000Z",
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
+    },
+    {
+      "id": "seed:7",
+      "threadId": "t-idle",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "user",
+        "creationSource": "web",
+        "id": "t-idle",
+        "projectId": "project:one",
+        "title": "Thread t-idle",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": null,
+          "relationshipToParent": null,
+          "rootThreadId": "t-idle"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:8",
+      "threadId": "t-asker",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "thread.created",
+      "payload": {
+        "createdBy": "agent",
+        "creationSource": "web",
+        "id": "t-asker",
+        "projectId": "project:one",
+        "title": "Thread t-asker",
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "runtimeMode": "full-access",
+        "interactionMode": "default",
+        "branch": null,
+        "worktreePath": null,
+        "activeProviderThreadId": null,
+        "lineage": {
+          "parentThreadId": "t-full",
+          "relationshipToParent": "subagent",
+          "rootThreadId": "t-full"
+        },
+        "forkedFrom": null,
+        "createdAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "archivedAt": null,
+        "settledOverride": null,
+        "settledAt": null,
+        "lastVisitedAt": null,
+        "deletedAt": null
+      }
+    },
+    {
+      "id": "seed:9",
+      "threadId": "t-asker",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "run.created",
+      "payload": {
+        "id": "run:t-asker:1",
+        "threadId": "t-asker",
+        "ordinal": 1,
+        "providerInstanceId": "codex",
+        "modelSelection": {
+          "instanceId": "codex",
+          "model": "gpt-5.4"
+        },
+        "providerThreadId": null,
+        "userMessageId": "message:t-asker:1",
+        "rootNodeId": "node:t-asker:1",
+        "activeAttemptId": "attempt:t-asker:1",
+        "status": "running",
+        "requestedAt": "2026-01-01T00:01:00.000Z",
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": null,
+        "checkpointId": null,
+        "contextHandoffId": null
+      }
+    },
+    {
+      "id": "seed:10",
+      "threadId": "t-asker",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "provider-session.attached",
+      "payload": {
+        "id": "session:t-asker",
+        "driver": "codex",
+        "providerInstanceId": "codex",
+        "status": "waiting",
+        "cwd": "/work/one",
+        "model": "gpt-5.4",
+        "capabilities": {
+          "sessions": {
+            "supportsMultipleProviderThreadsPerSession": true,
+            "supportsModelSwitchInSession": true,
+            "supportsProviderSwitchingViaHandoff": true,
+            "supportsRuntimeModeSwitchInSession": true,
+            "pendingRequestsSurviveRestart": false
+          },
+          "threads": {
+            "canCreateEmptyThread": true,
+            "canReadThreadSnapshot": true,
+            "canRollbackThread": true,
+            "canForkThread": true,
+            "canForkFromTurn": true,
+            "canForkWhileSourceRunning": true,
+            "canForkFromSubagentThread": true,
+            "exposesNativeThreadId": true
+          },
+          "turns": {
+            "exposesNativeTurnId": true,
+            "emitsTurnStarted": true,
+            "emitsTurnCompleted": true,
+            "supportsInterrupt": true,
+            "supportsNativeResume": true,
+            "supportsActiveSteering": true,
+            "activeSteeringDuringCompaction": true,
+            "supportsSteeringByInterruptRestart": true,
+            "supportsQueuedMessages": true,
+            "terminalStatusQuality": "strong"
+          },
+          "streaming": {
+            "streamsAssistantText": true,
+            "streamsReasoning": true,
+            "streamsToolOutput": true,
+            "streamsPlanText": true,
+            "emitsMessageCompleted": true
+          },
+          "tools": {
+            "exposesToolItemIds": true,
+            "emitsToolStarted": true,
+            "emitsToolCompleted": true,
+            "emitsToolOutput": true,
+            "supportsMcpTools": true,
+            "supportsDynamicToolCallbacks": true
+          },
+          "approvals": {
+            "supportsCommandApproval": true,
+            "supportsFileReadApproval": true,
+            "supportsFileChangeApproval": true,
+            "supportsApplyPatchApproval": true,
+            "approvalsHaveNativeRequestIds": true,
+            "approvalCallbacksAreLiveOnly": true,
+            "approvalsCanOriginateFromSubagents": true
+          },
+          "planning": {
+            "emitsPlanUpdated": true,
+            "emitsTodoList": true,
+            "emitsProposedPlan": true,
+            "supportsStructuredQuestions": true,
+            "planDeltasHaveItemIds": true
+          },
+          "subagents": {
+            "supportsSubagents": true,
+            "exposesSubagentThreadIds": true,
+            "emitsSubagentLifecycle": true,
+            "canWaitForSubagents": true,
+            "canCloseSubagents": true,
+            "canForkSubagentThread": true
+          },
+          "context": {
+            "acceptsSystemContext": true,
+            "acceptsDeveloperContext": true,
+            "acceptsSyntheticUserContext": true,
+            "canGenerateSummaries": true,
+            "canConsumeHandoffSummaries": true,
+            "supportsDeltaHandoff": true,
+            "supportsFullThreadHandoff": true,
+            "maxRecommendedHandoffChars": null
+          },
+          "checkpointing": {
+            "appCanCheckpointFilesystem": true,
+            "supportsNestedCheckpointScopes": true,
+            "providerCanRollbackConversation": true,
+            "providerRollbackReturnsSnapshot": true,
+            "providerCanReadConversationSnapshot": true
+          },
+          "identity": {
+            "nativeThreadIds": "strong",
+            "nativeTurnIds": "strong",
+            "nativeItemIds": "strong",
+            "nativeRequestIds": "strong"
+          },
+          "runtimePolicy": {
+            "enforcement": "native"
+          }
+        },
+        "extensionStatuses": [],
+        "createdAt": "2026-01-01T00:01:00.000Z",
+        "updatedAt": "2026-01-01T00:01:00.000Z",
+        "lastError": null
+      }
+    },
+    {
+      "id": "seed:11",
+      "threadId": "t-asker",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "node.updated",
+      "payload": {
+        "id": "node:request:done",
+        "threadId": "t-asker",
+        "runId": "run:t-asker:1",
+        "parentNodeId": null,
+        "rootNodeId": "node:t-asker:1",
+        "kind": "user_input_request",
+        "status": "completed",
+        "countsForRun": false,
+        "providerThreadId": null,
+        "providerTurnId": null,
+        "nativeItemRef": null,
+        "runtimeRequestId": "request:done",
+        "checkpointScopeId": null,
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": "2026-01-01T00:02:00.000Z"
+      }
+    },
+    {
+      "id": "seed:12",
+      "threadId": "t-asker",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "runtime-request.updated",
+      "payload": {
+        "id": "request:done",
+        "nodeId": "node:request:done",
+        "providerTurnId": null,
+        "nativeRequestRef": null,
+        "kind": "user_input",
+        "status": "resolved",
+        "responseCapability": {
+          "type": "live",
+          "providerSessionId": "session:t-asker"
+        },
+        "createdAt": "2026-01-01T00:01:00.000Z",
+        "resolvedAt": "2026-01-01T00:02:00.000Z"
+      }
+    },
+    {
+      "id": "seed:13",
+      "threadId": "t-asker",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "turn-item.updated",
+      "payload": {
+        "id": "item:request:done",
+        "threadId": "t-asker",
+        "runId": "run:t-asker:1",
+        "nodeId": "node:request:done",
+        "providerThreadId": null,
+        "providerTurnId": null,
+        "nativeItemRef": null,
+        "parentItemId": null,
+        "ordinal": 1,
+        "status": "completed",
+        "title": null,
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": "2026-01-01T00:02:00.000Z",
+        "updatedAt": "2026-01-01T00:01:00.000Z",
+        "type": "user_input_request",
+        "requestId": "request:done",
+        "questions": [
+          {
+            "id": "Which color?",
+            "header": "Color",
+            "question": "Which color?",
+            "options": [
+              {
+                "label": "Red",
+                "description": "Like a rose"
+              },
+              {
+                "label": "Blue",
+                "description": "Like the sky",
+                "value": "blue"
+              }
+            ],
+            "multiSelect": false
+          },
+          {
+            "id": "0",
+            "header": "Count",
+            "question": "How many?",
+            "options": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "seed:14",
+      "threadId": "t-asker",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "node.updated",
+      "payload": {
+        "id": "node:request:dropped",
+        "threadId": "t-asker",
+        "runId": "run:t-asker:1",
+        "parentNodeId": null,
+        "rootNodeId": "node:t-asker:1",
+        "kind": "user_input_request",
+        "status": "completed",
+        "countsForRun": false,
+        "providerThreadId": null,
+        "providerTurnId": null,
+        "nativeItemRef": null,
+        "runtimeRequestId": "request:dropped",
+        "checkpointScopeId": null,
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": "2026-01-01T00:02:00.000Z"
+      }
+    },
+    {
+      "id": "seed:15",
+      "threadId": "t-asker",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "runtime-request.updated",
+      "payload": {
+        "id": "request:dropped",
+        "nodeId": "node:request:dropped",
+        "providerTurnId": null,
+        "nativeRequestRef": null,
+        "kind": "user_input",
+        "status": "cancelled",
+        "responseCapability": {
+          "type": "live",
+          "providerSessionId": "session:t-asker"
+        },
+        "createdAt": "2026-01-01T00:01:00.000Z",
+        "resolvedAt": "2026-01-01T00:02:00.000Z"
+      }
+    },
+    {
+      "id": "seed:16",
+      "threadId": "t-asker",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "turn-item.updated",
+      "payload": {
+        "id": "item:request:dropped",
+        "threadId": "t-asker",
+        "runId": "run:t-asker:1",
+        "nodeId": "node:request:dropped",
+        "providerThreadId": null,
+        "providerTurnId": null,
+        "nativeItemRef": null,
+        "parentItemId": null,
+        "ordinal": 2,
+        "status": "completed",
+        "title": null,
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": "2026-01-01T00:02:00.000Z",
+        "updatedAt": "2026-01-01T00:01:00.000Z",
+        "type": "user_input_request",
+        "requestId": "request:dropped",
+        "questions": [
+          {
+            "id": "Which color?",
+            "header": "Color",
+            "question": "Which color?",
+            "options": [
+              {
+                "label": "Red",
+                "description": "Like a rose"
+              },
+              {
+                "label": "Blue",
+                "description": "Like the sky",
+                "value": "blue"
+              }
+            ],
+            "multiSelect": false
+          },
+          {
+            "id": "0",
+            "header": "Count",
+            "question": "How many?",
+            "options": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "seed:17",
+      "threadId": "t-asker",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "node.updated",
+      "payload": {
+        "id": "node:request:allow",
+        "threadId": "t-asker",
+        "runId": "run:t-asker:1",
+        "parentNodeId": null,
+        "rootNodeId": "node:t-asker:1",
+        "kind": "approval_request",
+        "status": "waiting",
+        "countsForRun": false,
+        "providerThreadId": null,
+        "providerTurnId": null,
+        "nativeItemRef": null,
+        "runtimeRequestId": "request:allow",
+        "checkpointScopeId": null,
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": null
+      }
+    },
+    {
+      "id": "seed:18",
+      "threadId": "t-asker",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "runtime-request.updated",
+      "payload": {
+        "id": "request:allow",
+        "nodeId": "node:request:allow",
+        "providerTurnId": null,
+        "nativeRequestRef": null,
+        "kind": "command",
+        "status": "pending",
+        "responseCapability": {
+          "type": "live",
+          "providerSessionId": "session:t-asker"
+        },
+        "createdAt": "2026-01-01T00:01:00.000Z",
+        "resolvedAt": null
+      }
+    },
+    {
+      "id": "seed:19",
+      "threadId": "t-asker",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "turn-item.updated",
+      "payload": {
+        "id": "item:request:allow",
+        "threadId": "t-asker",
+        "runId": "run:t-asker:1",
+        "nodeId": "node:request:allow",
+        "providerThreadId": null,
+        "providerTurnId": null,
+        "nativeItemRef": null,
+        "parentItemId": null,
+        "ordinal": 3,
+        "status": "waiting",
+        "title": null,
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": null,
+        "updatedAt": "2026-01-01T00:01:00.000Z",
+        "type": "approval_request",
+        "requestId": "request:allow",
+        "requestKind": "command",
+        "options": []
+      }
+    },
+    {
+      "id": "seed:20",
+      "threadId": "t-asker",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "node.updated",
+      "payload": {
+        "id": "node:request:one",
+        "threadId": "t-asker",
+        "runId": "run:t-asker:1",
+        "parentNodeId": null,
+        "rootNodeId": "node:t-asker:1",
+        "kind": "user_input_request",
+        "status": "waiting",
+        "countsForRun": false,
+        "providerThreadId": null,
+        "providerTurnId": null,
+        "nativeItemRef": null,
+        "runtimeRequestId": "request:one",
+        "checkpointScopeId": null,
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": null
+      }
+    },
+    {
+      "id": "seed:21",
+      "threadId": "t-asker",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "runtime-request.updated",
+      "payload": {
+        "id": "request:one",
+        "nodeId": "node:request:one",
+        "providerTurnId": null,
+        "nativeRequestRef": null,
+        "kind": "user_input",
+        "status": "pending",
+        "responseCapability": {
+          "type": "live",
+          "providerSessionId": "session:t-asker"
+        },
+        "createdAt": "2026-01-01T00:01:00.000Z",
+        "resolvedAt": null
+      }
+    },
+    {
+      "id": "seed:22",
+      "threadId": "t-asker",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "turn-item.updated",
+      "payload": {
+        "id": "item:request:one",
+        "threadId": "t-asker",
+        "runId": "run:t-asker:1",
+        "nodeId": "node:request:one",
+        "providerThreadId": null,
+        "providerTurnId": null,
+        "nativeItemRef": null,
+        "parentItemId": null,
+        "ordinal": 4,
+        "status": "waiting",
+        "title": null,
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": null,
+        "updatedAt": "2026-01-01T00:01:00.000Z",
+        "type": "user_input_request",
+        "requestId": "request:one",
+        "questions": [
+          {
+            "id": "Which color?",
+            "header": "Color",
+            "question": "Which color?",
+            "options": [
+              {
+                "label": "Red",
+                "description": "Like a rose"
+              },
+              {
+                "label": "Blue",
+                "description": "Like the sky",
+                "value": "blue"
+              }
+            ],
+            "multiSelect": false
+          },
+          {
+            "id": "0",
+            "header": "Count",
+            "question": "How many?",
+            "options": []
+          }
+        ]
+      }
+    },
+    {
+      "id": "seed:23",
+      "threadId": "t-asker",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "node.updated",
+      "payload": {
+        "id": "node:request:two",
+        "threadId": "t-asker",
+        "runId": "run:t-asker:1",
+        "parentNodeId": null,
+        "rootNodeId": "node:t-asker:1",
+        "kind": "user_input_request",
+        "status": "waiting",
+        "countsForRun": false,
+        "providerThreadId": null,
+        "providerTurnId": null,
+        "nativeItemRef": null,
+        "runtimeRequestId": "request:two",
+        "checkpointScopeId": null,
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": null
+      }
+    },
+    {
+      "id": "seed:24",
+      "threadId": "t-asker",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "runtime-request.updated",
+      "payload": {
+        "id": "request:two",
+        "nodeId": "node:request:two",
+        "providerTurnId": null,
+        "nativeRequestRef": null,
+        "kind": "user_input",
+        "status": "pending",
+        "responseCapability": {
+          "type": "live",
+          "providerSessionId": "session:t-asker"
+        },
+        "createdAt": "2026-01-01T00:01:00.000Z",
+        "resolvedAt": null
+      }
+    },
+    {
+      "id": "seed:25",
+      "threadId": "t-asker",
+      "occurredAt": "2026-01-01T00:00:00.000Z",
+      "type": "turn-item.updated",
+      "payload": {
+        "id": "item:request:two",
+        "threadId": "t-asker",
+        "runId": "run:t-asker:1",
+        "nodeId": "node:request:two",
+        "providerThreadId": null,
+        "providerTurnId": null,
+        "nativeItemRef": null,
+        "parentItemId": null,
+        "ordinal": 5,
+        "status": "waiting",
+        "title": null,
+        "startedAt": "2026-01-01T00:01:00.000Z",
+        "completedAt": null,
+        "updatedAt": "2026-01-01T00:01:00.000Z",
+        "type": "user_input_request",
+        "requestId": "request:two",
+        "questions": [
+          {
+            "id": "Which color?",
+            "header": "Color",
+            "question": "Which color?",
+            "options": [
+              {
+                "label": "Red",
+                "description": "Like a rose"
+              },
+              {
+                "label": "Blue",
+                "description": "Like the sky",
+                "value": "blue"
+              }
+            ],
+            "multiSelect": false
+          },
+          {
+            "id": "0",
+            "header": "Count",
+            "question": "How many?",
+            "options": []
+          }
+        ]
+      }
+    }
+  ],
+  "calls": [
+    {
+      "label": "list",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "list",
+        "threadId": "t-asker"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestIds\":[\"request:one\",\"request:two\"]}"
+          }
+        ],
+        "structuredContent": {
+          "requestIds": [
+            "request:one",
+            "request:two"
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "list its own",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "list"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestIds\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "requestIds": []
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "list by a limited caller",
+      "caller": "limited",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "list",
+        "threadId": "t-asker"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestIds\":[\"request:one\",\"request:two\"]}"
+          }
+        ],
+        "structuredContent": {
+          "requestIds": [
+            "request:one",
+            "request:two"
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "list after the run",
+      "caller": "idle",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "list",
+        "threadId": "t-asker"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestIds\":[\"request:one\",\"request:two\"]}"
+          }
+        ],
+        "structuredContent": {
+          "requestIds": [
+            "request:one",
+            "request:two"
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "list a thread that is not there",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "list",
+        "threadId": "t-none"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"thread_not_found\",\"message\":\"The thread was not found. Thread ids belong to one environment: for a thread on a linked one, find it with `t3_environment_links` and pass its `environmentId` to a tool that takes one.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "no action",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {},
+      "error": {
+        "code": -32602,
+        "message": "Invalid parameters for tool 't3_pending_request': Missing key\n  at [\"action\"]"
+      }
+    },
+    {
+      "label": "an action nobody knows",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "answer"
+      },
+      "error": {
+        "code": -32602,
+        "message": "Invalid parameters for tool 't3_pending_request': Expected \"list\" | \"read\" | \"respond\"\n  at [\"action\"]"
+      }
+    },
+    {
+      "label": "read",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "read",
+        "threadId": "t-asker",
+        "requestId": "request:one"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestId\":\"request:one\",\"questions\":[{\"id\":\"Which color?\",\"header\":\"Color\",\"question\":\"Which color?\",\"options\":[{\"label\":\"Red\",\"description\":\"Like a rose\"},{\"label\":\"Blue\",\"description\":\"Like the sky\",\"value\":\"blue\"}],\"multiSelect\":false},{\"id\":\"0\",\"header\":\"Count\",\"question\":\"How many?\",\"options\":[]}]}"
+          }
+        ],
+        "structuredContent": {
+          "requestId": "request:one",
+          "questions": [
+            {
+              "id": "Which color?",
+              "header": "Color",
+              "question": "Which color?",
+              "options": [
+                {
+                  "label": "Red",
+                  "description": "Like a rose"
+                },
+                {
+                  "label": "Blue",
+                  "description": "Like the sky",
+                  "value": "blue"
+                }
+              ],
+              "multiSelect": false
+            },
+            {
+              "id": "0",
+              "header": "Count",
+              "question": "How many?",
+              "options": []
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "read without an id",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "read",
+        "threadId": "t-asker"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This action needs `requestId`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "read one that was answered",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "read",
+        "threadId": "t-asker",
+        "requestId": "request:done"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"The user-input request was already answered.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "read one that was cancelled",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "read",
+        "threadId": "t-asker",
+        "requestId": "request:dropped"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"The user-input request is no longer pending (cancelled).\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "read a permission",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "read",
+        "threadId": "t-asker",
+        "requestId": "request:allow"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"The pending user-input request was not found.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "read one that is not there",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "read",
+        "threadId": "t-asker",
+        "requestId": "request:none"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"The pending user-input request was not found.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "answer without an id",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "respond",
+        "threadId": "t-asker",
+        "answers": {
+          "Which color?": "Red"
+        }
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This action needs `requestId`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "answer without answers",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "respond",
+        "threadId": "t-asker",
+        "requestId": "request:one"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This action needs `answers`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "answers as text",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "respond",
+        "threadId": "t-asker",
+        "requestId": "request:one",
+        "answers": "{\"Which color?\":\"Red\"}"
+      },
+      "error": {
+        "code": -32602,
+        "message": "Invalid parameters for tool 't3_pending_request': Expected object | null\n  at [\"answers\"]"
+      }
+    },
+    {
+      "label": "answer a permission",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "respond",
+        "threadId": "t-asker",
+        "requestId": "request:allow",
+        "answers": {
+          "Which color?": "Red"
+        }
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"The pending user-input request was not found.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "answer one that was answered",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "respond",
+        "threadId": "t-asker",
+        "requestId": "request:done",
+        "answers": {
+          "Which color?": "Red"
+        }
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"The user-input request was already answered.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "answer one that is not there",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "respond",
+        "threadId": "t-asker",
+        "requestId": "request:none",
+        "answers": {
+          "Which color?": "Red"
+        }
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"The pending user-input request was not found.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "answer a question nobody asked",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "respond",
+        "threadId": "t-asker",
+        "requestId": "request:one",
+        "answers": {
+          "colour": "Red"
+        }
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"orchestration_error\",\"message\":\"No question has the id \\\"colour\\\". Key each answer by a question id.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "answer above the caller",
+      "caller": "limited",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "respond",
+        "threadId": "t-asker",
+        "requestId": "request:one",
+        "answers": {
+          "Which color?": "Red"
+        }
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"runtime_mode_escalation_denied\",\"message\":\"Thread \\\"t-asker\\\" runs in full-access/default, above this caller's approval-required/default limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "answer while planning",
+      "caller": "plan",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "respond",
+        "threadId": "t-asker",
+        "requestId": "request:one",
+        "answers": {
+          "Which color?": "Red"
+        }
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"interaction_mode_escalation_denied\",\"message\":\"Thread \\\"t-asker\\\" runs in full-access/default, above this caller's full-access/plan limit. For linked calls, this limit is also capped by the link's approved access. This call does not create an approval request. Have the user act directly in the target thread through an authorized client.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "answer after the run",
+      "caller": "idle",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "respond",
+        "threadId": "t-asker",
+        "requestId": "request:one",
+        "answers": {
+          "Which color?": "Red"
+        }
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"parent_not_active\",\"message\":\"The calling provider no longer owns an active thread run.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "answer",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "respond",
+        "threadId": "t-asker",
+        "requestId": "request:one",
+        "answers": {
+          "Which color?": "Red"
+        }
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":5}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 5
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "answer again",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "respond",
+        "threadId": "t-asker",
+        "requestId": "request:one",
+        "answers": {
+          "Which color?": "Red"
+        }
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"The user-input request was already answered.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "answer with quoted ids",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "respond",
+        "threadId": "t-asker",
+        "requestId": "request:two",
+        "answers": {
+          "\"Which color?\"": "Blue",
+          "\"0\"": "3"
+        }
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"sequence\":10}"
+          }
+        ],
+        "structuredContent": {
+          "sequence": 10
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "list after answering",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "list",
+        "threadId": "t-asker"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestIds\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "requestIds": []
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "list in this environment",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "list",
+        "threadId": "t-asker",
+        "environmentId": "environment-talia-mcp"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"requestIds\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "requestIds": []
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "read a thread that is not there",
+      "caller": "full",
+      "tool": "t3_pending_request",
+      "arguments": {
+        "action": "read",
+        "threadId": "t-none",
+        "requestId": "request:one"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"thread_not_found\",\"message\":\"The thread was not found. Thread ids belong to one environment: for a thread on a linked one, find it with `t3_environment_links` and pass its `environmentId` to a tool that takes one.\"}"
+          }
+        ],
+        "isError": true
+      }
+    }
+  ]
+}

@@ -10,8 +10,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{Result, ensure};
 use async_trait::async_trait;
+use axum::http::request::Parts;
+use axum::response::Response;
 use serde_json::{Map, Value, json};
-use talia_app::{App, Feature, Registry, RpcError, RpcRequest, RpcSink, ServerOptions, assemble};
+use talia_app::{
+    App, ClientSession, Feature, Registry, RpcError, RpcRequest, RpcSink, ServerOptions, assemble,
+};
+use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_contracts::ServerSettings;
 use talia_git_actions::GitActionsFeature;
 use talia_kernel::testing::CountingUuids;
@@ -67,6 +72,29 @@ impl SourceControlModel for Scripted {
     }
 }
 
+/// The pull requests' routes want one; no client connects here.
+struct NoClients;
+
+#[async_trait]
+impl SessionCheck for NoClients {
+    async fn authenticate(&self, _: &Parts) -> Result<ClientSession, Response> {
+        panic!("no client connects here")
+    }
+    async fn authenticate_upgrade(
+        &self,
+        _: &Parts,
+        _: TicketUse,
+    ) -> Result<ClientSession, Response> {
+        panic!("no client connects here")
+    }
+    fn authorize(&self, _: &ClientSession, _: &str, _: &Value) -> Result<(), RpcError> {
+        panic!("no client connects here")
+    }
+    async fn connected(&self, _: &ClientSession) -> Connection {
+        panic!("no client connects here")
+    }
+}
+
 impl Feature for Around {
     fn name(&self) -> &'static str {
         "around"
@@ -74,6 +102,7 @@ impl Feature for Around {
 
     fn register(&self, app: &mut Registry) {
         app.provides::<Store>(Arc::new(self.store.clone()));
+        app.provides::<dyn SessionCheck>(Arc::new(NoClients));
         app.provides::<ServerOptions>(Arc::new(self.options.clone()));
         app.provides::<Env>(Arc::new(Env {
             clock: Arc::new(SystemClock::new()),

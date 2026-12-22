@@ -13,7 +13,9 @@ use talia_contracts::{
     OrchestrationV2ShellThreadStatus as ShellStatus, OrchestrationV2SubagentOrigin as Origin,
     OrchestrationV2SubagentStatus as SubagentStatus,
 };
-use talia_kernel::{Cause, FolderUser, ProjectFolders, Reads, RecordFilter, ThreadShells, cause};
+use talia_kernel::{
+    Cause, FolderUser, ImportedWork, ProjectFolders, Reads, RecordFilter, ThreadShells, cause,
+};
 use talia_model::*;
 
 /// What tool calls that can change files are stored as.
@@ -26,6 +28,8 @@ pub(crate) struct Isolation {
     pub shells: Want<dyn ThreadShells>,
     /// Without it nobody knows where the threads without a worktree work.
     pub projects: Want<dyn ProjectFolders>,
+    /// Whether threads of another server can work there too.
+    pub imported: Want<dyn ImportedWork>,
 }
 
 impl Isolation {
@@ -36,6 +40,14 @@ impl Isolation {
         let folder = resolve(&scope.cwd).await.map_err(cause)?;
         if folder != resolve(worktree).await.map_err(cause)? {
             return Ok(false);
+        }
+        // What the server that was imported from does there cannot be seen from
+        // here, so it always may be working. Also in a thread made since.
+        if let Some(imported) = self.imported.get() {
+            let names = [Path::new(worktree.as_str()), &folder];
+            if names.into_iter().any(|name| imported.has_folder(name)) {
+                return Ok(false);
+            }
         }
         let users = self.reads.folder_users().await.map_err(cause)?;
         // Only threads in exactly this worktree can have an excuse.

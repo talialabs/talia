@@ -4,10 +4,33 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use talia_server::options::{Command, Options, Surroundings, USAGE, parse};
+use talia_server::shell::leave_agent;
 use tokio::signal::unix::{SignalKind, signal};
+use tracing::{Level, Subscriber};
 use tracing_subscriber::EnvFilter;
+use tracing_subscriber::util::SubscriberInitExt as _;
+
+/// What the program writes to its log.
+fn log(level: Level) -> impl Subscriber + Send + Sync {
+    let filter = EnvFilter::builder()
+        .with_default_directive(level.into())
+        .from_env_lossy();
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_writer(std::io::stderr)
+        .with_ansi(std::io::stderr().is_terminal())
+        .finish()
+}
 
 fn main() -> ExitCode {
+    // Before anything else reads the environment.
+    if let Err(error) = tracing::subscriber::with_default(log(Level::INFO), leave_agent) {
+        eprintln!(
+            "Could not start again outside the T3 Code agent whose shell this is: {error}. \
+             Start talia from a terminal of your own."
+        );
+        return ExitCode::from(1);
+    }
     let command = std::env::current_dir()
         .map_err(anyhow::Error::from)
         .and_then(|cwd| {
@@ -33,14 +56,7 @@ fn main() -> ExitCode {
             return ExitCode::from(1);
         }
     };
-    let filter = EnvFilter::builder()
-        .with_default_directive(options.log_level.into())
-        .from_env_lossy();
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_writer(std::io::stderr)
-        .with_ansi(std::io::stderr().is_terminal())
-        .init();
+    log(options.log_level).init();
     let runtime = match tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()

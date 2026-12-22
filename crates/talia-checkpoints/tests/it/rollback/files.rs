@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
+use talia_app::Want;
 use talia_contracts::stored;
 use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::testing::{FakeSession, id};
@@ -13,6 +14,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::execute::Accepted;
 use super::world::parse;
+use crate::imported::All;
 
 const FAILED: &str = "The provider could not roll back this conversation. Try again; if it keeps failing, check the provider and server logs.";
 
@@ -133,6 +135,23 @@ async fn a_thread_that_came_to_the_folder_stops_it_before_the_agent_goes_back() 
     case.run(false).await.unwrap_err();
     assert!(case.agent.opened.lock().unwrap().is_empty());
     case.is_untouched();
+}
+
+/// The other server's threads are not among the users of the folder.
+#[tokio::test]
+async fn files_stay_where_the_server_imported_from_can_work() {
+    let mut case = Accepted::new("restores-files");
+    case.rollback.imported = Want::ready(Arc::new(All) as _);
+    case.run(false).await.unwrap_err();
+    assert!(case.agent.opened.lock().unwrap().is_empty());
+    case.is_untouched();
+
+    let mut case = Accepted::new("keeps-files");
+    case.rollback.imported = Want::ready(Arc::new(All) as _);
+    case.run(false).await.unwrap();
+    assert!(!case.written().is_empty());
+    assert_eq!(case.a_txt(), "hand\n");
+    assert!(case.has_late_txt());
 }
 
 #[tokio::test]
