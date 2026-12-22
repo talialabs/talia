@@ -88,6 +88,14 @@ impl Reads for TestReads {
         Ok(self.1)
     }
 
+    /// Only a rewind that this command asked for is still at work.
+    async fn command_has_unsettled_effects(
+        &self,
+        command_id: &CommandId,
+    ) -> Result<bool, ReadError> {
+        Ok(command_id.as_str() == "command:rewind")
+    }
+
     async fn live_nested_threads(
         &self,
         _thread_id: &ThreadId,

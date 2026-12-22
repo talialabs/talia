@@ -545,6 +545,7 @@ impl Events {
             label: label(task).map(str::to_owned),
             outcome,
             thread: task.child_thread_id.clone(),
+            exit_code: None,
         }]);
         step.actions.push(Action::Wake {
             thread: owner.thread.clone(),

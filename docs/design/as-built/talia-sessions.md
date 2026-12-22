@@ -15,6 +15,8 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
   leaves a shared process (detach, or an idle
   unload) keeps its MCP credential while the process lives; the routes that credential holds through the
   gateway end (`McpLease::end_routes`), unless another lease holds it too.
+- `holds.rs`: while a provider's update holds an instance (`Sessions::hold_instances`) no session of it
+  opens; one that was already opening counts as work. `release_idle` ends those no turn runs on.
 - `exposed.rs`: the session its users get. It attaches the thread, skips loading a native thread that is
   already loaded with the same settings, counts running turns, and limits a Stop to 15 s.
 - `pump.rs`: reads the adapter's events. Events of a turn go to every `turn_events` stream; the run picks
