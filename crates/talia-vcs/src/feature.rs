@@ -54,6 +54,10 @@ pub(crate) struct Services {
     pub environment: Vec<(OsString, OsString)>,
     /// One layout command of a project at a time.
     pub layouts: Locks,
+    /// One rename of a task's branch in a repository at a time.
+    pub branch_renames: Locks,
+    /// Cancelled when the server stops.
+    pub stopping: CancellationToken,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -87,6 +91,7 @@ struct Needs {
     ceiling: Want<dyn ManagedCeiling>,
     imported: Want<dyn ImportedWork>,
     dispatcher: Want<dyn Dispatcher>,
+    stopping: CancellationToken,
 }
 
 impl Needs {
@@ -139,6 +144,8 @@ impl Needs {
             neighbours,
             environment: self.environment,
             layouts: Locks::default(),
+            stopping: self.stopping,
+            branch_renames: Locks::default(),
         }
     }
 }
@@ -190,7 +197,14 @@ impl Feature for VcsFeature {
     fn register(&self, app: &mut Registry) {
         app.slot::<EnvironmentCapabilities>()
             .announce(&["vcsBranchStatus"]);
+        let stopping = CancellationToken::new();
+        let stop = stopping.clone();
+        app.on_stop(move || {
+            stop.cancel();
+            std::future::ready(Ok(()))
+        });
         let needs = Needs {
+            stopping,
             environment: self.environment.clone(),
             options: app.needs::<ServerOptions>(),
             env: app.needs::<Env>(),

@@ -48,7 +48,8 @@ server asks about them.
   `dyn ProjectSettings` and `dyn Dispatcher` if somebody provides them.
 - The repositories inside a project's folder are listed as its tracked folders
   (`src/discovery.rs`, `WorkspaceFolders.projectFolders` and
-  `syncFolders`), at most every 30 s for a project and its folder.
+  `syncFolders`), at most every 30 s for a project and its folder. One folder
+  is looked through at a time, never the same one twice at once.
 - With `auto_bootstrap_project_from_cwd` it adds the folder the server started
   in, once, in the `Welcome` phase.
 - Deleting a project with `force` deletes its threads first, one
