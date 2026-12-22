@@ -25,6 +25,7 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const REFRESH_MARGIN: i64 = 5 * 60_000;
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 const SAVE_ATTEMPTS: usize = 3;
+const SAVE_PAUSE: Duration = Duration::from_millis(250);
 
 /// Where the sign-in pages of a host are. Tests give their own.
 pub type Web = Arc<dyn Fn(&str) -> String + Send + Sync>;
@@ -271,7 +272,10 @@ impl GitHub {
         let next = Session::from_grant(now, access_token, &answer).saved();
         // GitHub has retired the old pair, so an unsaved new one is still the
         // only token that works.
-        for _ in 0..SAVE_ATTEMPTS {
+        for attempt in 0..SAVE_ATTEMPTS {
+            if attempt > 0 {
+                self.clock().sleep(SAVE_PAUSE).await;
+            }
             let written = app
                 .config
                 .store

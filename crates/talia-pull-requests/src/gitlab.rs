@@ -235,12 +235,33 @@ impl Glab {
         args: &[&str],
         stdin: Option<&str>,
     ) -> Result<String, GlabError> {
-        self.execute(cwd, None, None, args, stdin).await
+        self.execute(cwd, None, args, stdin).await
     }
 
-    /// `glab` of `host`, when the caller knows which it means; `named` is a
-    /// host that what it asks about carries itself.
+    /// `glab` of `host`, when the caller knows which it means. For a command
+    /// about no merge request, whose "not found" is only a failed command.
     async fn execute(
+        &self,
+        cwd: &str,
+        host: Option<&str>,
+        args: &[&str],
+        stdin: Option<&str>,
+    ) -> Result<String, GlabError> {
+        let done = self.spawn(cwd, host, None, args, stdin).await;
+        done.map_err(|error| match error {
+            GlabError::NotFound => GlabError::Failed,
+            error => error,
+        })
+    }
+
+    /// A command about the merge request `reference` names, which as a URL
+    /// carries a host of its own.
+    async fn about(&self, cwd: &str, reference: &str, args: &[&str]) -> Result<String, GlabError> {
+        let named = host_named(reference);
+        self.spawn(cwd, None, named.as_deref(), args, None).await
+    }
+
+    async fn spawn(
         &self,
         cwd: &str,
         host: Option<&str>,
@@ -307,7 +328,7 @@ impl Glab {
     /// What GitLab says at `path` of `host`'s API.
     pub(crate) async fn api(&self, cwd: &str, host: &str, path: &str) -> Result<Value, GlabError> {
         let args = ["api", path];
-        let printed = self.execute(cwd, Some(host), None, &args, None).await?;
+        let printed = self.execute(cwd, Some(host), &args, None).await?;
         serde_json::from_str(&printed).map_err(|_| GlabError::Unreadable)
     }
 
@@ -332,7 +353,7 @@ impl Glab {
         ];
         let body = serde_json::json!({ "query": query, "variables": variables }).to_string();
         let body = Some(body.as_str());
-        let printed = self.execute(cwd, Some(host), None, &args, body).await?;
+        let printed = self.execute(cwd, Some(host), &args, body).await?;
         serde_json::from_str(&printed).map_err(|_| GlabError::Unreadable)
     }
 
@@ -344,9 +365,8 @@ impl Glab {
         reference: &str,
     ) -> Result<HeadPullRequest, GlabError> {
         let args = ["mr", "view", "--output", "json", "--", reference];
-        let named = host_named(reference);
-        let printed = self.execute(cwd, None, named.as_deref(), &args, None);
-        let raw = serde_json::from_str(&printed.await?).map_err(|_| GlabError::Unreadable)?;
+        let printed = self.about(cwd, reference, &args).await?;
+        let raw = serde_json::from_str(&printed).map_err(|_| GlabError::Unreadable)?;
         let (mut request, source) = merge_request(&raw).ok_or(GlabError::Unreadable)?;
         if let Some(id) = source {
             let project = self.json(cwd, &["api", &format!("projects/{id}")]).await;
@@ -372,9 +392,7 @@ impl Glab {
     /// Checks a merge request's branch out in `cwd` (`checkoutMergeRequest`).
     pub(crate) async fn check_out(&self, cwd: &str, reference: &str) -> Result<(), GlabError> {
         let args = ["mr", "checkout", "--", reference];
-        let named = host_named(reference);
-        let done = self.execute(cwd, None, named.as_deref(), &args, None);
-        done.await.map(drop)
+        self.about(cwd, reference, &args).await.map(drop)
     }
 
     /// The merge requests whose source branch is `selector`'s
