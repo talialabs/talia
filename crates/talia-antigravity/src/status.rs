@@ -6,19 +6,16 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
-use talia_acp::error::{AcpError, METHOD_NOT_FOUND};
-use talia_acp::flavor::Rewrite;
-use talia_acp::js::Object;
-use talia_acp::runtime::{Launch, Listener, Runtime, choices};
-use talia_acp::wire::Later;
+use talia_acp::error::AcpError;
+use talia_acp::runtime::Runtime;
 use talia_claude_cli::Spawner;
 use talia_kernel::ProviderStatus;
 use talia_prims::{Clock, clock};
 
 use crate::catalog::{Catalog, Known};
-use crate::flavor::{DRIVER, client_info, needs_sign_in};
+use crate::flavor::{DRIVER, needs_sign_in};
 use crate::launch::Instance;
-use crate::normalize::Reports;
+use crate::probe::{self, Look};
 use crate::version;
 
 /// How long `--version` may take.
@@ -48,26 +45,6 @@ struct Checked {
     installed: bool,
     version: Option<String>,
     error: Option<String>,
-}
-
-/// The listener of a session that is opened only to look at it.
-struct Look(Mutex<Reports>);
-
-impl Listener for Look {
-    fn update(&self, _runtime: &Arc<Runtime>, mut params: Object) -> Option<Later> {
-        self.0
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .update(&mut params);
-        None
-    }
-
-    fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, _params: Object) {
-        let text = format!("Method not found: {method}");
-        runtime.respond(id, Err(AcpError::request(METHOD_NOT_FOUND, text)));
-    }
-
-    fn closed(&self, _runtime: &Arc<Runtime>, _error: &AcpError) {}
 }
 
 impl Status {
@@ -127,56 +104,16 @@ impl Status {
                 command: "agy".to_owned(),
                 detail,
             })?;
-        let launch = Launch {
-            command,
-            client_info: client_info(),
-            client_capabilities: json!({
-                "fs": {"readTextFile": false, "writeTextFile": false},
-                "terminal": false,
-                "session": {"notices": {}, "compaction": {}},
-            }),
-            auth_method: Some(self.instance.auth_method.clone()),
-            authenticate_eagerly: true,
-            prefer_resume: true,
-            cwd: folder.display().to_string(),
-            mcp_servers: Vec::new(),
-            additional_directories: Vec::new(),
-        };
-        let ear = Arc::new(Look(Mutex::new(Reports::new(Arc::clone(&self.catalog)))));
-        let runtime = Runtime::start(&*self.spawner, launch, Arc::clone(&self.clock), ear).await?;
-        let looked = self.look_at(&runtime).await;
+        let launch = probe::launch(&self.instance, command, &folder, true);
+        let look = Look::new(Arc::clone(&self.catalog));
+        let runtime = Runtime::start(&*self.spawner, launch, Arc::clone(&self.clock), look).await?;
+        let opened = runtime.open(None, None).await;
+        // A sign-in or a session may have told in the meantime.
+        if opened.is_ok() && self.catalog.known().signed_in.is_none() {
+            probe::learn(&runtime, &self.catalog).await;
+        }
         runtime.kill();
-        looked
-    }
-
-    async fn look_at(&self, runtime: &Arc<Runtime>) -> Result<(), AcpError> {
-        runtime.open(None, None).await?;
-        let options = runtime.config_options();
-        self.catalog.learn(&options, &runtime.modes(), true);
-        // The agent says only of the selected model how it can think.
-        let model = options
-            .iter()
-            .find(|option| option["id"] == "model")
-            .cloned();
-        let model = model.unwrap_or_default();
-        let current = model["currentValue"].as_str().unwrap_or("");
-        for choice in choices(&model) {
-            let Some(slug) = choice["value"].as_str().filter(|slug| *slug != current) else {
-                continue;
-            };
-            if runtime
-                .set_config_option("model", &json!(slug))
-                .await
-                .is_ok()
-            {
-                self.catalog.learn_levels(slug, &runtime.config_options());
-            }
-        }
-        if !current.is_empty() {
-            // Some releases remember the last choice for the next session.
-            let _ = runtime.set_config_option("model", &json!(current)).await;
-        }
-        Ok(())
+        opened.map(drop)
     }
 
     async fn checked(&self, now: i64) -> Checked {
@@ -202,7 +139,8 @@ impl Status {
             );
             return failed(true, found, error);
         }
-        if self.catalog.known().models.is_empty() {
+        // After a sign-in or a sign-out it is known.
+        if self.catalog.known().signed_in.is_none() {
             let due = {
                 let mut found = self.found.lock().unwrap_or_else(PoisonError::into_inner);
                 let due = found.probed_at.is_none_or(|at| now - at >= PROBE_AGAIN_MS);
@@ -212,13 +150,23 @@ impl Status {
                 due
             };
             if due {
-                match clock::timeout(&*self.clock, PROBE, self.look()).await {
-                    Some(Err(error)) if needs_sign_in(&error) => self.catalog.signed_out(),
-                    Some(Err(error)) => {
+                let look = clock::timeout(&*self.clock, PROBE, self.look());
+                match self.catalog.look(look).await {
+                    // The check after the sign-in or the sign-out may look.
+                    None => {
+                        let mut found = self.found.lock().unwrap_or_else(PoisonError::into_inner);
+                        found.probed_at = None;
+                    }
+                    Some(Some(Err(error))) if needs_sign_in(&error) => {
+                        if self.catalog.known().signed_in.is_none() {
+                            self.catalog.signed_out();
+                        }
+                    }
+                    Some(Some(Err(error))) => {
                         tracing::warn!(%error, "Antigravity did not open a session")
                     }
-                    None => tracing::warn!("Antigravity did not open a session in time"),
-                    Some(Ok(())) => {}
+                    Some(None) => tracing::warn!("Antigravity did not open a session in time"),
+                    Some(Some(Ok(()))) => {}
                 }
             }
         }
@@ -241,10 +189,12 @@ impl Status {
             modes.push("auto");
         }
         modes.push("full-access");
+        let (kind, label) = (&self.instance.auth_method, self.instance.auth_label());
         let auth = match known.signed_in {
-            Some(true) => "authenticated",
-            Some(false) => "unauthenticated",
-            None => "unknown",
+            Some(true) => json!({"status": "authenticated", "type": kind, "label": label}),
+            Some(false) if self.instance.uses_browser() => json!({"status": "unauthenticated"}),
+            Some(false) => json!({"status": "unauthenticated", "type": kind, "label": label}),
+            None => json!({"status": "unknown", "type": kind}),
         };
         let offered = |list: Vec<Value>| if checked.installed { list } else { Vec::new() };
         let mut shown = json!({
@@ -256,9 +206,9 @@ impl Status {
             "installed": checked.installed,
             "version": checked.version,
             "status": status,
-            "auth": {"status": auth, "type": self.instance.auth_method},
-            // Neither works through this server yet.
-            "setup": {"canAuthenticate": false, "canInstall": false},
+            "auth": auth,
+            // Installing does not work through this server yet.
+            "setup": {"canAuthenticate": true, "canInstall": false},
             "models": offered(known.models),
             "slashCommands": offered(known.commands),
             "skills": [],
@@ -298,7 +248,8 @@ impl ProviderStatus for Status {
         let checked = self.checked(now).await;
         let known = self.catalog.known();
         let signed_in = known.signed_in == Some(true);
-        let by_browser = self.instance.auth_method.starts_with("oauth-");
+        let by_browser = self.instance.uses_browser();
+        let label = self.instance.auth_label();
         let message = checked
             .error
             .clone()
@@ -309,15 +260,12 @@ impl ProviderStatus for Status {
                     "Antigravity is installed. Google account access is not checked yet."
                         .to_owned(),
                 ),
-                (_, false) => {
-                    let label = match self.instance.auth_method.as_str() {
-                        "gemini-api-key" => "Gemini API key",
-                        _ => "Agent Platform",
-                    };
-                    Some(format!(
-                        "Connect with {label} to use Antigravity and load models."
-                    ))
-                }
+                (Some(false), false) => Some(format!(
+                    "Connect with {label} to use Antigravity and load models."
+                )),
+                (None, false) => Some(format!(
+                    "Antigravity is installed. Connect with {label} to load models."
+                )),
             });
         let status = match (&checked.error, signed_in) {
             (Some(_), _) => "error",

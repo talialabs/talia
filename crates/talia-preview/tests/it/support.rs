@@ -1,0 +1,403 @@
+//! The feature as the server assembles it, behind a real listener, with a
+//! stand-in for sign-in and Playwright's headless browser.
+
+use std::collections::BTreeMap;
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use async_trait::async_trait;
+use axum::Router;
+use axum::http::StatusCode;
+use axum::http::request::Parts;
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::get;
+use futures_util::{SinkExt as _, StreamExt as _};
+use serde_json::{Value, json};
+use talia_app::{
+    App, ClientSession, Feature, Registry, RpcError, RpcRequest, ServerOptions, assemble,
+};
+use talia_auth::{Connection, SessionCheck, TicketUse};
+use talia_kernel::{EffectTable, Env};
+use talia_preview::PreviewFeature;
+use talia_prims::{SeededRandom, SystemClock, Uuids};
+use tokio::net::TcpStream;
+use tokio_tungstenite::tungstenite::Message;
+use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
+use tokio_util::sync::CancellationToken;
+
+/// How long anything may take before a test gives up.
+pub const PATIENCE: Duration = Duration::from_secs(30);
+
+/// Who a ticket stands for, and what it may do.
+struct Tickets(Arc<Mutex<Vec<CancellationToken>>>);
+
+#[async_trait]
+impl SessionCheck for Tickets {
+    async fn authenticate(&self, parts: &Parts) -> Result<ClientSession, Response> {
+        self.authenticate_upgrade(parts, TicketUse::Media).await
+    }
+
+    async fn authenticate_upgrade(
+        &self,
+        parts: &Parts,
+        _route: TicketUse,
+    ) -> Result<ClientSession, Response> {
+        let query = parts.uri.query().unwrap_or_default();
+        let ticket = query.split('&').find_map(|p| p.strip_prefix("wsTicket="));
+        let scopes: &[&str] = match ticket {
+            Some("operator") => &["orchestration:read", "preview:operate"],
+            Some("reader") => &["orchestration:read"],
+            Some("stranger") => &["terminal:operate"],
+            _ => return Err(StatusCode::UNAUTHORIZED.into_response()),
+        };
+        Ok(ClientSession {
+            session_id: ticket.unwrap_or_default().to_owned(),
+            client_id: String::new(),
+            scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
+            query: BTreeMap::new(),
+        })
+    }
+
+    fn authorize(&self, _: &ClientSession, _: &str, _: &Value) -> Result<(), RpcError> {
+        Ok(())
+    }
+
+    async fn connected(&self, _session: &ClientSession) -> Connection {
+        let ended = CancellationToken::new();
+        if let Ok(mut open) = self.0.lock() {
+            open.push(ended.clone());
+        }
+        Connection::new(ended, ())
+    }
+}
+
+/// Stands in for the rest of the server.
+struct Around {
+    options: ServerOptions,
+    open: Arc<Mutex<Vec<CancellationToken>>>,
+}
+
+impl Feature for Around {
+    fn name(&self) -> &'static str {
+        "around"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let clock = Arc::new(SystemClock::new());
+        let random = Arc::new(SeededRandom::from_text("preview"));
+        app.provides(Arc::new(Env {
+            clock: clock.clone(),
+            uuids: Arc::new(Uuids::new(random, clock)),
+        }));
+        app.provides(Arc::new(self.options.clone()));
+        app.provides::<dyn SessionCheck>(Arc::new(Tickets(Arc::clone(&self.open))));
+        app.slot::<EffectTable>();
+    }
+}
+
+/// The newest headless shell of Playwright's cache. Without one the tests that
+/// need it do nothing, except where `TALIA_NEEDS_BROWSER` says that there must be one.
+pub fn installed_browser() -> Option<PathBuf> {
+    let found = newest_browser();
+    let needed = std::env::var_os("TALIA_NEEDS_BROWSER").is_some();
+    assert!(
+        found.is_some() || !needed,
+        "no headless shell in Playwright's cache"
+    );
+    found
+}
+
+fn newest_browser() -> Option<PathBuf> {
+    let cache = std::env::var_os("PLAYWRIGHT_BROWSERS_PATH")
+        .map(PathBuf::from)
+        .or_else(|| {
+            std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".cache/ms-playwright"))
+        })?;
+    let mut found: Vec<(u32, PathBuf)> = std::fs::read_dir(cache)
+        .ok()?
+        .filter_map(|entry| {
+            let entry = entry.ok()?;
+            let name = entry.file_name().into_string().ok()?;
+            let revision = name
+                .strip_prefix("chromium_headless_shell-")?
+                .parse()
+                .ok()?;
+            let binary = ["linux64", "linux"].iter().find_map(|system| {
+                let binary = entry
+                    .path()
+                    .join(format!("chrome-headless-shell-{system}"))
+                    .join("chrome-headless-shell");
+                binary.exists().then_some(binary)
+            })?;
+            Some((revision, binary))
+        })
+        .collect();
+    found.sort();
+    found.pop().map(|(_, binary)| binary)
+}
+
+/// A running server of the preview alone.
+pub struct Server {
+    pub app: App,
+    pub address: std::net::SocketAddr,
+    pub home: tempfile::TempDir,
+    /// One per socket the server took, to end it as a revoked session is.
+    pub open: Arc<Mutex<Vec<CancellationToken>>>,
+    serving: tokio::task::JoinHandle<()>,
+}
+
+impl Server {
+    /// With `browser`, installed where the server looks for one.
+    pub async fn start(browser: Option<&PathBuf>) -> anyhow::Result<Self> {
+        let home = tempfile::tempdir()?;
+        if let Some(browser) = browser {
+            let platform =
+                talia_preview::chrome::platform().ok_or_else(|| anyhow::anyhow!("no platform"))?;
+            let installed = talia_preview::chrome::install_path(home.path(), platform);
+            std::fs::create_dir_all(installed.parent().unwrap_or(home.path()))?;
+            std::os::unix::fs::symlink(browser, installed)?;
+        }
+        let open = Arc::default();
+        let around = Around {
+            options: ServerOptions {
+                host: None,
+                port: 0,
+                base_dir: home.path().to_owned(),
+                state_dir: home.path().join("userdata"),
+                cwd: home.path().to_owned(),
+                static_dir: None,
+                no_browser: true,
+                auto_bootstrap_project_from_cwd: false,
+            },
+            open: Arc::clone(&open),
+        };
+        let environment = vec![
+            (OsString::from("HOME"), home.path().as_os_str().to_owned()),
+            (OsString::from("PATH"), OsString::from("/usr/bin:/bin")),
+            // Test machines forbid the sandbox.
+            (
+                OsString::from("T3CODE_SERVER_BROWSER_SANDBOX"),
+                OsString::from("0"),
+            ),
+        ];
+        let preview = PreviewFeature { environment };
+        let mut app =
+            assemble(&[&around, &preview]).map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
+        for (_, _, hook) in &app.start {
+            hook(CancellationToken::new())
+                .await
+                .map_err(|error| anyhow::anyhow!("{error}"))?;
+        }
+        let mut router = Router::new();
+        for route in std::mem::take(&mut app.http) {
+            router = router.route(&route.path, route.handler);
+        }
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let address = listener.local_addr()?;
+        let serving = tokio::spawn(async move {
+            let _ = axum::serve(listener, router).await;
+        });
+        Ok(Self {
+            app,
+            address,
+            home,
+            open,
+            serving,
+        })
+    }
+
+    pub async fn call(&self, method: &str, payload: Value) -> Result<Value, RpcError> {
+        self.app.rpc.call(RpcRequest::local(method, payload)).await
+    }
+
+    /// Opens a server tab of thread `t1` and gives its id.
+    pub async fn open_tab(&self, url: &str) -> anyhow::Result<String> {
+        let payload = json!({ "threadId": "t1", "url": url, "runtime": "server" });
+        let snapshot = self
+            .call("preview.open", payload)
+            .await
+            .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+        snapshot["tabId"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| anyhow::anyhow!("no tab in {snapshot}"))
+    }
+
+    /// The first tab of thread `t1` as `preview.list` has it.
+    pub async fn tab(&self) -> anyhow::Result<Value> {
+        let list = self
+            .call("preview.list", json!({ "threadId": "t1" }))
+            .await
+            .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+        Ok(list["sessions"][0].clone())
+    }
+
+    /// Waits until the first tab of `t1` is as `wanted` says.
+    pub async fn until(&self, wanted: impl Fn(&Value) -> bool) -> anyhow::Result<Value> {
+        let mut last = Value::Null;
+        let found = tokio::time::timeout(PATIENCE, async {
+            loop {
+                last = self.tab().await?;
+                if wanted(&last) {
+                    return anyhow::Ok(());
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+        })
+        .await;
+        match found {
+            Ok(result) => result.map(|()| last),
+            Err(_) => Err(anyhow::anyhow!("the tab stayed {last}")),
+        }
+    }
+
+    pub async fn connect(&self, query: &str) -> Result<Viewer, u16> {
+        let url = format!("ws://{}/api/preview-stream/ws?{query}", self.address);
+        match tokio_tungstenite::connect_async(url).await {
+            Ok((socket, _)) => Ok(Viewer {
+                socket,
+                said: Vec::new(),
+                pictures: 0,
+            }),
+            Err(tokio_tungstenite::tungstenite::Error::Http(response)) => {
+                Err(response.status().as_u16())
+            }
+            Err(error) => panic!("no socket: {error}"),
+        }
+    }
+
+    pub async fn watch(&self, tab: &str, ticket: &str) -> anyhow::Result<Viewer> {
+        self.connect(&format!(
+            "threadId=t1&tabId={tab}&maxWidth=640&maxHeight=400&wsTicket={ticket}"
+        ))
+        .await
+        .map_err(|status| anyhow::anyhow!("refused with {status}"))
+    }
+
+    pub async fn stop(self) -> anyhow::Result<()> {
+        self.serving.abort();
+        for (_, hook) in &self.app.stop {
+            hook().await.map_err(|error| anyhow::anyhow!("{error}"))?;
+        }
+        Ok(())
+    }
+}
+
+/// A viewer's socket, which answers every picture as the web app does.
+pub struct Viewer {
+    socket: WebSocketStream<MaybeTlsStream<TcpStream>>,
+    /// Every message of the server so far.
+    pub said: Vec<Value>,
+    /// How many pictures came.
+    pub pictures: usize,
+}
+
+impl Viewer {
+    pub async fn send(&mut self, message: Value) -> anyhow::Result<()> {
+        let text = message.to_string();
+        Ok(self.socket.send(Message::text(text)).await?)
+    }
+
+    /// Reads one message; the close code and reason when the server closes.
+    async fn read(&mut self) -> anyhow::Result<Option<(u16, String)>> {
+        let message = tokio::time::timeout(PATIENCE, self.socket.next())
+            .await
+            .map_err(|_| anyhow::anyhow!("nothing came after {:?}", self.said))?;
+        match message {
+            Some(Ok(Message::Binary(data))) => {
+                if !data.is_empty() {
+                    assert_eq!(&data[..2], &[0xff, 0xd8], "a picture is a JPEG");
+                    self.pictures += 1;
+                }
+                self.send(json!({ "type": "ack" })).await?;
+            }
+            Some(Ok(Message::Text(text))) => self.said.push(serde_json::from_str(&text)?),
+            Some(Ok(Message::Close(frame))) => {
+                return Ok(Some(frame.map_or((1005, String::new()), |frame| {
+                    (frame.code.into(), frame.reason.to_string())
+                })));
+            }
+            Some(Ok(_)) => {}
+            Some(Err(error)) => return Err(error.into()),
+            None => anyhow::bail!("the socket ended without a close"),
+        }
+        Ok(None)
+    }
+
+    /// Reads until the server said something `wanted`, now or earlier.
+    pub async fn until_said(&mut self, wanted: impl Fn(&Value) -> bool) -> anyhow::Result<Value> {
+        let mut seen = 0;
+        loop {
+            if let Some(found) = self.said[seen..].iter().find(|said| wanted(said)) {
+                return Ok(found.clone());
+            }
+            seen = self.said.len();
+            if let Some(closed) = self.read().await? {
+                anyhow::bail!("closed with {closed:?} after {:?}", self.said);
+            }
+        }
+    }
+
+    pub async fn until_pictures(&mut self, count: usize) -> anyhow::Result<()> {
+        while self.pictures < count {
+            if let Some(closed) = self.read().await? {
+                anyhow::bail!("closed with {closed:?}");
+            }
+        }
+        Ok(())
+    }
+
+    pub async fn until_closed(&mut self) -> anyhow::Result<(u16, String)> {
+        loop {
+            if let Some(closed) = self.read().await? {
+                return Ok(closed);
+            }
+        }
+    }
+}
+
+/// A local site: a button that retitles the page, a field whose text becomes
+/// the title, and a second page.
+pub async fn site() -> anyhow::Result<String> {
+    const FIRST: &str = "<!doctype html><title>first</title>\
+        <button style='position:fixed;left:0;top:0;width:200px;height:100px' \
+          onclick=\"document.title='clicked'\">press</button>\
+        <input style='position:fixed;left:0;top:120px;width:200px;height:40px' \
+          oninput=\"document.title='typed '+this.value\">";
+    const SECOND: &str = "<!doctype html><title>second</title><p>second page</p>";
+    const OPENER: &str = "<!doctype html><title>opener</title>\
+        <button style='position:fixed;left:0;top:0;width:200px;height:100px' \
+          onclick=\"window.open('/second')\">pop</button>\
+        <button style='position:fixed;left:0;top:120px;width:200px;height:40px' \
+          onclick=\"window.open('/closer')\">pop and close</button>";
+    const CLOSER: &str = "<!doctype html><title>closer</title>\
+        <script>setTimeout(() => window.close(), 500)</script>";
+    let router = Router::new()
+        .route("/opener", get(|| async { Html(OPENER) }))
+        .route("/closer", get(|| async { Html(CLOSER) }))
+        .route("/", get(|| async { Html(FIRST) }))
+        .route("/second", get(|| async { Html(SECOND) }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let address = listener.local_addr()?;
+    tokio::spawn(async move {
+        let _ = axum::serve(listener, router).await;
+    });
+    Ok(format!("http://{address}/"))
+}
+
+/// The processes whose command line names a path under `directory`.
+pub fn processes_under(directory: &std::path::Path) -> Vec<u32> {
+    let wanted = directory.display().to_string();
+    let Ok(entries) = std::fs::read_dir("/proc") else {
+        return Vec::new();
+    };
+    entries
+        .filter_map(|entry| entry.ok()?.file_name().to_str()?.parse::<u32>().ok())
+        .filter(|pid| {
+            std::fs::read(format!("/proc/{pid}/cmdline"))
+                .is_ok_and(|line| String::from_utf8_lossy(&line).contains(&wanted))
+        })
+        .collect()
+}

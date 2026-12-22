@@ -127,6 +127,25 @@ impl Instance {
         })
     }
 
+    /// `antigravityAuthUsesBrowser`: with an account of Google's, rather than
+    /// with a key that the settings have.
+    pub fn uses_browser(&self) -> bool {
+        matches!(
+            self.auth_method.as_str(),
+            "oauth-personal" | "oauth-business"
+        )
+    }
+
+    /// `antigravityAuthLabel`
+    pub fn auth_label(&self) -> &'static str {
+        match self.auth_method.as_str() {
+            "oauth-business" => "Gemini Enterprise",
+            "gemini-api-key" => "Gemini API key",
+            "agent-platform" => "Agent Platform",
+            _ => "Google account",
+        }
+    }
+
     /// What the settings lack for their way to sign in.
     pub fn issue(&self) -> Option<&'static str> {
         let project = !self.gcp_project.is_empty() && !self.gcp_location.is_empty();
