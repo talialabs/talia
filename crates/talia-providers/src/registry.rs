@@ -18,6 +18,7 @@ use talia_kernel::{
 };
 use talia_maintenance::{Maintenance, Program, installed_version};
 use talia_prims::{Clock, collate};
+use talia_provider::Secret;
 use tokio::sync::watch;
 use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
@@ -205,6 +206,8 @@ pub struct Providers {
     secrets: Want<dyn SecretReader>,
     /// Whose sessions are released when a secret changes, once set.
     sessions: OnceLock<Want<dyn Sessions>>,
+    /// Shared with the catalog of adapters, once set.
+    carried: OnceLock<secrets::Carried>,
     /// What each instance that names secrets was last started with.
     started: Mutex<HashMap<ProviderInstanceId, Value>>,
     /// The secret providers' settings as last seen, see [`secrets::vaults`].
@@ -247,6 +250,7 @@ impl Providers {
             updates: Mutex::default(),
             sessions: OnceLock::new(),
             started: Mutex::default(),
+            carried: OnceLock::new(),
         })
     }
 
@@ -259,6 +263,43 @@ impl Providers {
     /// Has the sessions of an instance released when a secret it names changes.
     pub fn releases_sessions(&self, sessions: Want<dyn Sessions>) {
         let _ = self.sessions.set(sessions);
+    }
+
+    /// Has a checked secret reach the adapters of an instance whose other
+    /// secrets cannot be read.
+    pub fn carries(&self, carried: secrets::Carried) {
+        let _ = self.carried.set(carried);
+    }
+
+    fn carried(&self) -> &secrets::Carried {
+        self.carried.get_or_init(secrets::Carried::default)
+    }
+
+    /// `carryCheckedSecret`: a working instance takes the value that was just
+    /// read, also while another of its secrets cannot be. The caller holds
+    /// `slot.checking`.
+    fn carry(&self, slot: &Slot, reference: &SecretReference, value: &Secret) {
+        let Answers::Named(held) = &slot.answers else {
+            return;
+        };
+        let mut held = lock(held);
+        let Some(current) = held.as_ref() else {
+            return;
+        };
+        let Some(carried) = secrets::carried(&slot.instance, &current.entry, reference, value)
+        else {
+            return;
+        };
+        if carried.entry == current.entry {
+            return;
+        }
+        if let Answers::Status(status) = self.answers(&carried) {
+            self.carried().keep(&slot.instance, carried.entry.clone());
+            *held = Some(Hydrated {
+                entry: carried.entry,
+                status,
+            });
+        }
     }
 
     /// Releases the sessions of an instance that names secrets once it would be
@@ -525,6 +566,8 @@ impl Providers {
         let reader = self.secrets.get().map(Arc::as_ref);
         let snapshot = match secrets::hydrate(reader, &slot.instance).await {
             Ok(instance) => {
+                // All are read, by whoever asks: nothing is left to carry.
+                self.carried().forget(&slot.instance.id);
                 if let Some(held) = lock(held).as_ref()
                     && held.entry == instance.entry
                 {
@@ -714,13 +757,14 @@ impl Providers {
 
     /// Checks the instances that name `reference`, which was just read
     /// (`applySecretAndRefresh`). Never shares a check that runs already.
-    pub async fn secret_checked(&self, reference: &SecretReference) {
+    pub async fn secret_checked(&self, reference: &SecretReference, value: &Secret) {
         let slots = self.slots();
         let named = slots
             .iter()
             .filter(|slot| slot.secrets().contains(reference));
         join_all(named.map(|slot| async {
             let _checking = slot.checking.lock().await;
+            self.carry(slot, reference, value);
             self.check_now(slot).await;
         }))
         .await;

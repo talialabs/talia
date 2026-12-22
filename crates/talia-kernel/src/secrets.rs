@@ -191,6 +191,32 @@ pub async fn resolve_instance(reader: Option<&dyn SecretReader>, entry: &mut Val
     place_secrets(entry, values)
 }
 
+/// `carryCheckedSecret`: puts `value` where `named`, an entry as the settings
+/// keep it, has `reference`, in `read`, the same entry with its secrets in.
+pub fn carry_secret(
+    named: &Value,
+    read: &mut Value,
+    reference: &SecretReference,
+    value: &Secret,
+) {
+    let is = |held: &Value| secret_reference(held).as_ref() == Some(reference);
+    // An entry that was read whole has its variables in the same places.
+    let variables = named["environment"].as_array().into_iter().flatten();
+    for (index, variable) in variables.enumerate() {
+        if is(&variable["secret"])
+            && let Some(placed) = read["environment"].get_mut(index)
+        {
+            placed["value"] = json!(value.reveal());
+        }
+    }
+    let driver = named["driver"].as_str().unwrap_or_default();
+    for field in config_fields(driver) {
+        if is(&named["config"][*field]) {
+            read["config"][*field] = json!(value.reveal());
+        }
+    }
+}
+
 /// Takes every reference out of the entry of an instance that is off, which
 /// asks nobody.
 pub fn drop_instance_secrets(entry: &mut Value) {

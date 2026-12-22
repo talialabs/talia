@@ -18,7 +18,8 @@ pub(crate) async fn check(
         None => Vec::new(),
     };
     let value = read.first().and_then(Option::as_ref);
-    if value.is_none_or(|secret| talia_prims::js::trim(secret.reveal()).is_empty()) {
+    let readable = value.filter(|secret| !talia_prims::js::trim(secret.reveal()).is_empty());
+    let Some(value) = readable else {
         let label = secret_label(reader, reference);
         return json!({
             "_tag": "Failed",
@@ -26,9 +27,9 @@ pub(crate) async fn check(
                 "Could not read this secret from \"{label}\". Check the provider's settings and that its store is unlocked."
             ),
         });
-    }
+    };
     if let Some(providers) = providers {
-        providers.secret_checked(reference).await;
+        providers.secret_checked(reference, value).await;
     }
     json!({ "_tag": "Resolved" })
 }

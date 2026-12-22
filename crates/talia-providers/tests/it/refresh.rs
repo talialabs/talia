@@ -1,5 +1,6 @@
 //! Refreshing, settings changes and the config stream.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -15,9 +16,11 @@ use talia_claude::settings::{Instance, Places, parse_instance, set};
 use talia_contracts::{ProviderInstanceId, SecretReference};
 use talia_kernel::{Cause, DriverFactory, DriverList, ProviderStatus, SecretReader, cause};
 use talia_prims::ManualClock;
-use talia_provider::{McpSessions, ProviderAdapter, Secret};
+use talia_provider::{AdapterCatalog, McpSessions, ProviderAdapter, Secret};
 use tokio::sync::Semaphore;
-use talia_providers::{Config, Providers, REFRESH, Refresh, Source, Timeouts};
+use talia_providers::{
+    Adapters, Carried, Config, Drivers, Providers, REFRESH, Refresh, Settings, Source, Timeouts,
+};
 
 use crate::machine::Machine;
 
@@ -468,6 +471,9 @@ impl DriverFactory for NotingDriver {
         instance: &ProviderInstanceId,
         config: &Value,
     ) -> Result<Arc<dyn ProviderAdapter>, Cause> {
+        let value = config["environment"][0]["value"].as_str();
+        let built = format!("adapter {}", value.unwrap_or_default());
+        self.0.seen.lock().unwrap().push(built);
         SilentDriver.adapter(instance, config)
     }
     fn status(
@@ -517,4 +523,72 @@ async fn reloading_secrets_does_not_share_the_check_that_runs() {
     answer.unwrap();
 
     assert_eq!(*noted.seen.lock().unwrap(), ["one", "two"]);
+}
+
+/// A vault of which the test changes and locks one secret at a time.
+struct Shelf(Mutex<HashMap<&'static str, &'static str>>);
+
+#[async_trait]
+impl SecretReader for Shelf {
+    async fn read(&self, references: &[SecretReference], _: bool) -> Vec<Option<Secret>> {
+        let held = self.0.lock().unwrap();
+        let value = |one: &SecretReference| {
+            let name: &str = one.reference.as_ref();
+            held.get(name).copied()
+        };
+        references
+            .iter()
+            .map(|one| value(one).map(Secret::new))
+            .collect()
+    }
+    async fn invalidate(&self, _: Option<&[SecretReference]>) {}
+    fn label(&self, provider: &str) -> String {
+        provider.to_owned()
+    }
+}
+
+#[tokio::test]
+async fn a_checked_secret_reaches_an_instance_that_cannot_read_another() {
+    let machine = Machine::new();
+    let variable = |name: &str| {
+        json!({"name": name, "value": "", "sensitive": true,
+               "secret": {"provider": "vault", "reference": name}})
+    };
+    machine.configure(|instances| {
+        let environment = [variable("first"), variable("second")];
+        let entry = json!({"driver": "kiro", "environment": environment});
+        instances.insert("named".to_owned(), entry);
+    });
+    let noted = Arc::new(Noted {
+        seen: Mutex::default(),
+        gate: Semaphore::new(Semaphore::MAX_PERMITS),
+    });
+    let held = HashMap::from([("first", "one"), ("second", "b")]);
+    let vault = Arc::new(Shelf(Mutex::new(held)));
+    let reader = Want::ready(Arc::clone(&vault) as Arc<dyn SecretReader>);
+    let settings = Arc::clone(&machine.settings);
+    let settings: Settings = Arc::new(move || Arc::clone(&settings.lock().unwrap()));
+    let drivers = DriverList(vec![Arc::new(NotingDriver(Arc::clone(&noted)))]);
+    let drivers: Drivers = Arc::new(move || drivers.clone());
+    let carried = Carried::default();
+    let providers = Providers::new(
+        machine.host(Timeouts::default()),
+        Arc::clone(&settings),
+        Arc::clone(&drivers),
+        || Arc::new(ManualClock::at(NOW)) as Arc<dyn talia_prims::Clock>,
+        reader.clone(),
+    );
+    providers.carries(carried.clone());
+    let catalog = Adapters::new(settings, drivers, reader).carrying(carried);
+    providers.refresh(Some("named")).await;
+
+    *vault.0.lock().unwrap() = HashMap::from([("first", "two")]);
+    let first = serde_json::from_value(variable("first")["secret"].clone()).unwrap();
+    providers.secret_checked(&first, &Secret::new("two")).await;
+    catalog.get(&ProviderInstanceId::new("named").unwrap()).await;
+
+    assert_eq!(
+        *noted.seen.lock().unwrap(),
+        ["one", "two", "adapter two"]
+    );
 }

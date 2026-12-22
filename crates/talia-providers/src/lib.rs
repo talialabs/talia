@@ -18,6 +18,7 @@ pub use adapters::{Adapters, Drivers, Settings};
 pub use claude::read as claude_instance;
 pub use host::{Host, Timeouts};
 pub use registry::Providers;
+pub use secrets::Carried;
 pub use rpc::{Config, REFRESH, Refresh, Source};
 
 use std::sync::{Arc, OnceLock};
@@ -33,7 +34,7 @@ use talia_kernel::{
     SettingsReader,
 };
 use talia_maintenance::Maintenance;
-use talia_provider::{AdapterCatalog, McpSessions};
+use talia_provider::{AdapterCatalog, McpSessions, Secret};
 use tokio_util::sync::CancellationToken;
 
 /// Epoch milliseconds as `Date.toISOString` writes them.
@@ -72,8 +73,8 @@ impl ProviderSnapshots for Snapshots {
         (self.0)().account_changed(instance.as_str()).await;
     }
 
-    async fn secret_checked(&self, reference: &SecretReference) {
-        (self.0)().secret_checked(reference).await;
+    async fn secret_checked(&self, reference: &SecretReference, value: &Secret) {
+        (self.0)().secret_checked(reference, value).await;
     }
 
     fn restate(&self, instance: &ProviderInstanceId) {
@@ -133,11 +134,9 @@ impl Feature for ProvidersFeature {
             })
         };
         let secrets = app.wants::<dyn SecretReader>();
-        app.provides::<dyn AdapterCatalog>(Arc::new(Adapters::new(
-            Arc::clone(&settings),
-            Arc::clone(&drivers),
-            secrets.clone(),
-        )));
+        let carried = Carried::default();
+        let adapters = Adapters::new(Arc::clone(&settings), Arc::clone(&drivers), secrets.clone());
+        app.provides::<dyn AdapterCatalog>(Arc::new(adapters.carrying(carried.clone())));
         // The server's clock and folders are only there once every feature has
         // registered.
         let built = OnceLock::new();
@@ -162,6 +161,7 @@ impl Feature for ProvidersFeature {
                 let registry = Arc::new(Https::default());
                 providers.look_for_releases(Arc::new(Maintenance::new(registry, clock)));
                 providers.releases_sessions(released.clone());
+                providers.carries(carried.clone());
                 providers
             }))
         });

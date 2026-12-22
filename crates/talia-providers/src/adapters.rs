@@ -11,7 +11,7 @@ use talia_kernel::{DriverList, SecretReader};
 use talia_provider::{AdapterCatalog, InstanceMetadata, ProviderAdapter};
 
 use crate::config::{self, Instance};
-use crate::secrets;
+use crate::secrets::{self, Carried};
 
 /// Where the server settings come from.
 pub type Settings = Arc<dyn Fn() -> Arc<ServerSettings> + Send + Sync>;
@@ -33,6 +33,7 @@ pub struct Adapters {
     settings: Settings,
     drivers: Drivers,
     secrets: Want<dyn SecretReader>,
+    carried: Carried,
     built: Mutex<HashMap<ProviderInstanceId, Built>>,
 }
 
@@ -42,8 +43,16 @@ impl Adapters {
             settings,
             drivers,
             secrets,
+            carried: Carried::default(),
             built: Mutex::new(HashMap::new()),
         }
+    }
+
+    /// Takes from `carried` what the registry read when this cannot.
+    #[must_use]
+    pub fn carrying(mut self, carried: Carried) -> Self {
+        self.carried = carried;
+        self
     }
 
     /// The instance as the settings have it now.
@@ -91,6 +100,7 @@ impl Adapters {
             }
             instance = now;
         };
+        let hydrated = hydrated.or_else(|names| self.carried.of(&instance).ok_or(names));
         let drivers = (self.drivers)();
         let factory = drivers
             .0

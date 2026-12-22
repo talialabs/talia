@@ -373,7 +373,7 @@ pub trait ProviderSnapshots: Send + Sync {
     /// A person had this secret read once more and it could be
     /// (`applySecretAndRefresh`): the instances that read it take the new value
     /// and are checked.
-    async fn secret_checked(&self, _reference: &SecretReference) {}
+    async fn secret_checked(&self, _reference: &SecretReference, _value: &Secret) {}
     /// Publishes what an instance has to add to its entry by now
     /// ([`ProviderStatus::restate`]), also while it is being checked.
     fn restate(&self, _instance: &ProviderInstanceId) {}
