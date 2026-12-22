@@ -7,6 +7,7 @@ pub mod claude;
 pub mod context;
 pub mod prompt;
 pub mod writer;
+mod writers;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, OnceLock};
@@ -22,9 +23,9 @@ use talia_contracts::{
     OrchestrationV2ThreadHistoryOrigin,
 };
 use talia_kernel::{
-    Cause, DispatchError, DispatchOptions, Dispatcher, EffectError, EffectHandler, EffectRequest,
-    Env, OrchestrationRegistry, PendingEffect, ProjectFolders, ReadError, Reads, RecordFilter,
-    SettingsReader, TitleKind, cause,
+    Cause, DispatchError, DispatchOptions, Dispatcher, DriverList, EffectError, EffectHandler,
+    EffectRequest, Env, OrchestrationRegistry, PendingEffect, ProjectFolders, ReadError, Reads,
+    RecordFilter, SettingsReader, TextGenerator, TextQuestion, TitleKind, cause,
 };
 use talia_model::*;
 use talia_prims::js;
@@ -33,9 +34,12 @@ use tokio_util::sync::CancellationToken;
 
 pub use claude::ClaudeTitles;
 pub use prompt::ForkSource;
+use prompt::PromptInput;
+pub(crate) use writers::{Writers, invalid};
 
 /// Bounds all attempts at a first title: runners otherwise wait minutes each.
 const INITIAL_TIMEOUT: Duration = Duration::from_secs(45);
+const JSON_SCHEMA: &str = r#"{"type":"object","properties":{"title":{"type":"string"},"needsRefinement":{"type":"boolean"}},"required":["title","needsRefinement"],"additionalProperties":false}"#;
 const RETRIES: [Duration; 2] = [Duration::from_secs(2), Duration::from_secs(4)];
 const MAX_FAILURE: usize = 300;
 
@@ -63,7 +67,53 @@ pub struct TitleError(pub String);
 
 #[async_trait]
 pub trait TitleGenerator: Send + Sync {
+    /// Whether it writes for instances of this driver.
+    fn writes(&self, driver: &str) -> bool {
+        driver == "claudeAgent"
+    }
     async fn generate(&self, request: TitleRequest) -> Result<String, TitleError>;
+}
+
+/// Everybody who can write is asked the same way.
+#[async_trait]
+impl<T: TextGenerator> TitleGenerator for T {
+    fn writes(&self, driver: &str) -> bool {
+        TextGenerator::writes(self, driver)
+    }
+
+    async fn generate(&self, request: TitleRequest) -> Result<String, TitleError> {
+        let prompt = prompt::build(&PromptInput {
+            message: &request.message,
+            project_title: request.project_title.as_deref(),
+            previous_title: request.previous_title.as_deref(),
+            fork_source: request.fork_source.as_ref(),
+            attachments: &request.attachments,
+            instructions: request.instructions.as_deref(),
+        });
+        let question = TextQuestion {
+            instance: request.instance,
+            selection: request.selection,
+            cwd: request.cwd,
+            prompt,
+            attachments: request.attachments,
+            schema: JSON_SCHEMA,
+            for_title: true,
+        };
+        let answer = self.ask(&question).await.map_err(TitleError)?;
+        let refinement = answer.get("needsRefinement");
+        if refinement.is_some_and(|value| !value.is_boolean()) {
+            return Err(invalid(&question));
+        }
+        let title = answer.get("title").and_then(Value::as_str);
+        let title = prompt::sanitize(title.ok_or_else(|| invalid(&question))?);
+        // Some models echo the key of the schema.
+        if js::to_lower_case(&title) == "title" {
+            return Err(TitleError(
+                "The model returned the placeholder title \"title\".".to_owned(),
+            ));
+        }
+        Ok(title)
+    }
 }
 
 /// What the service reads and writes.
@@ -266,7 +316,10 @@ impl Titles {
         let settings = serde_json::to_value(&*self.services.settings.current())
             .map_err(|error| Failure::Other(cause(error)))?;
         let typed = self.services.settings.current();
-        let writer = writer::choose(&typed, &settings, project.as_str(), None)?;
+        let writer = {
+            let writes = |driver: &str| self.generator.writes(driver);
+            writer::choose(&typed, &settings, project.as_str(), None, &writes)?
+        };
         let overrides = &settings["projectSettingsOverrides"][project.as_str()];
         let instructions = { overrides.get("threadTitleInstructions") }
             .or_else(|| settings.get("threadTitleInstructions"))
@@ -405,6 +458,7 @@ struct Handler {
     settings: Want<dyn SettingsReader>,
     folders: Want<dyn ProjectFolders>,
     shells: Want<dyn ProjectShells>,
+    drivers: Need<DriverList>,
     titles: OnceLock<Titles>,
 }
 
@@ -420,7 +474,8 @@ impl Handler {
             folders: Arc::clone(self.folders.get()?),
             shells: self.shells.get().map(Arc::clone),
         };
-        let generator = claude::of_this_server(self.options.get(), self.env.get());
+        let generator =
+            Writers::of_this_server(self.options.get(), self.env.get(), self.drivers.get());
         Some(self.titles.get_or_init(|| Titles {
             services,
             generator: Arc::new(generator),
@@ -466,6 +521,7 @@ pub(crate) fn register(app: &mut Registry) {
         settings: app.wants(),
         folders: app.wants(),
         shells: app.wants(),
+        drivers: app.needs(),
         titles: OnceLock::new(),
     };
     app.effect("thread-title.generate", Arc::new(handler));

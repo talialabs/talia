@@ -36,6 +36,10 @@ pub struct Window {
     pub resets_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub window_duration_mins: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model_ids: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub provider_ids: Option<Vec<String>>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,6 +52,8 @@ pub enum Reason {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Unavailable {
     pub reason: Reason,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -57,6 +63,8 @@ pub struct Limits {
     pub windows: Vec<Window>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zero_spend_cap: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reset_credits: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unavailable: Option<Unavailable>,
 }
@@ -96,7 +104,11 @@ fn unavailable(checked_at: &str, reason: Reason) -> Limits {
         checked_at: checked_at.to_owned(),
         windows: Vec::new(),
         zero_spend_cap: None,
-        unavailable: Some(Unavailable { reason }),
+        reset_credits: None,
+        unavailable: Some(Unavailable {
+            reason,
+            message: None,
+        }),
     }
 }
 
@@ -151,6 +163,8 @@ fn plan_window(id: &str, used: f64, resets_at: Option<String>) -> Option<Window>
         used_percent: clamp_percent(used),
         resets_at,
         window_duration_mins: Some(minutes),
+        model_ids: None,
+        provider_ids: None,
     })
 }
 
@@ -162,6 +176,8 @@ fn scoped_window(name: &str, used: f64, resets_at: Option<String>) -> Window {
         used_percent: clamp_percent(used),
         resets_at,
         window_duration_mins: Some(WEEK_MINS),
+        model_ids: None,
+        provider_ids: None,
     }
 }
 
@@ -268,12 +284,15 @@ pub fn response_limits(response: &Value, checked_at: &str) -> (Limits, Option<St
             used_percent,
             resets_at: None,
             window_duration_mins: None,
+            model_ids: None,
+            provider_ids: None,
         });
     }
     let extra = &limits["extra_usage"];
     let limits = Limits {
         checked_at: checked_at.to_owned(),
         windows: sorted(windows),
+        reset_credits: None,
         zero_spend_cap: (extra["is_enabled"] == true
             && extra["monthly_limit"].as_f64() == Some(0.0))
         .then_some(true),
@@ -361,15 +380,18 @@ impl Published {
         if self.reported_over.is_none() || previous.is_none() {
             self.reported_over = Some(previous.clone().map(Box::new));
         }
-        let (zero_spend_cap, unavailable) = match previous {
+        let (zero_spend_cap, reset_credits, unavailable) = match previous {
             Some(previous) => (
                 previous.zero_spend_cap.filter(|cap| *cap),
+                previous.reset_credits,
                 previous.unavailable,
             ),
             None => (
                 None,
+                None,
                 Some(Unavailable {
                     reason: Reason::ProbeFailed,
+                    message: None,
                 }),
             ),
         };
@@ -377,6 +399,7 @@ impl Published {
             checked_at: checked_at.to_owned(),
             windows: sorted(merged),
             zero_spend_cap,
+            reset_credits,
             unavailable,
         });
         self.reports += 1;
