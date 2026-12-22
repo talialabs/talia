@@ -46,6 +46,10 @@ The list is grouped by cause.
   fixed word and animations are stopped;
 - every scenario gets a server and a home of its own.
 
+The home is one fixed folder in the copy, so runs that share a copy take turns,
+a scenario at a time (`.talia-run.lock` in the copy). `TALIA_SCN_COPY` names
+another copy for a run that should not wait.
+
 The environment of a run is built from nothing: a temporary `HOME`, no
 `XDG_RUNTIME_DIR`, no tailscale, no agent CLIs, and a proxy that refuses every
 outgoing request.

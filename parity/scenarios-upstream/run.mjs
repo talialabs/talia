@@ -11,6 +11,7 @@ import {
   readFileSync,
   readlinkSync,
   rmSync,
+  statSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -274,7 +275,54 @@ function oneLine(message) {
   );
 }
 
+function alive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === "EPERM";
+  }
+}
+
+/** One scenario at a time in a copy: the T3 home there is one fixed folder, which
+ * a second run would wipe from under the first. Waits for a live holder and takes
+ * over from a dead one. Returns what lets go. */
+async function holdCopy() {
+  const lock = join(copy, ".talia-run.lock");
+  for (let turn = 0; ; turn += 1) {
+    try {
+      writeFileSync(lock, String(process.pid), { flag: "wx" });
+      return () => rmSync(lock, { force: true });
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+    }
+    let holder, written;
+    try {
+      holder = Number(readFileSync(lock, "utf8"));
+      written = statSync(lock).mtimeMs;
+    } catch {
+      continue; // let go meanwhile
+    }
+    // An empty file is one being written, unless it stays so.
+    if (holder ? !alive(holder) : Date.now() - written > 10_000) {
+      rmSync(lock, { force: true });
+      continue;
+    }
+    if (turn === 0) console.log(`waiting: run ${holder} is using ${copy}`);
+    await new Promise((done) => setTimeout(done, 500 + Math.random() * 1000));
+  }
+}
+
 async function runOne(name, server) {
+  const release = await holdCopy();
+  try {
+    return await runAlone(name, server);
+  } finally {
+    release();
+  }
+}
+
+async function runAlone(name, server) {
   const env = environment(server, name);
   const output = `.e2e-talia/${server}/${name}`;
   rmSync(join(scripts, output), { recursive: true, force: true });
