@@ -46,6 +46,19 @@ impl SessionRuntime for CodexSession {
         self.0.lock().events.startup.session()
     }
 
+    /// `canReuseCodexContextUsage`: another reasoning effort keeps the tokenizer
+    /// and the window; any other change needs what the new model reports.
+    fn can_reuse_context_usage(&self, previous: &ModelSelection, next: &ModelSelection) -> bool {
+        let without_effort = |selection: &ModelSelection| {
+            let mut selection = selection.clone();
+            if let Some(options) = &mut selection.options {
+                options.retain(|option| option.id.as_str() != "reasoningEffort");
+            }
+            selection
+        };
+        talia_rules::model_selections_equal(&without_effort(previous), &without_effort(next))
+    }
+
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             resume_turn: true,

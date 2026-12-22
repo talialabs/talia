@@ -152,6 +152,12 @@ impl SessionRuntime for Exposed {
     fn idle_timeout_ms(&self) -> Option<u64> {
         self.runtime().idle_timeout_ms()
     }
+    fn model_context_window(&self, selection: &ModelSelection) -> Option<u64> {
+        self.runtime().model_context_window(selection)
+    }
+    fn can_reuse_context_usage(&self, previous: &ModelSelection, next: &ModelSelection) -> bool {
+        self.runtime().can_reuse_context_usage(previous, next)
+    }
     fn mcp_apps(&self) -> Option<&dyn McpApps> {
         self.runtime().mcp_apps()
     }

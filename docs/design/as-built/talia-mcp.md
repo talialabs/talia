@@ -221,7 +221,7 @@ talia-server's `first_turn/agent_tools.rs`.
 - The rest of preview; the rest of devices (interaction, recording); review guides.
 - The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills; signing in through an agent's own OAuth.
 - MCP apps of Codex sessions.
-- The Stop hook that lets a turn end while a delegated task will still wake the thread.
+- For Codex: ending a turn while a delegated task will still wake the thread (`talia-claude` does it).
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
 - `schedule_task` decodes the fields of each schedule kind itself (`decoded_schedule`), since the advertised schema lists them all as optional; it names one problem at a time. A webhook schedule is passed on as it is.
 - 418 of the 2,639 argument sets are refused in other words than upstream's (`KNOWN` in `arguments.rs`): the unions with a tag. They are refused all the same.

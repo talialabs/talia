@@ -19,3 +19,4 @@ mod support;
 mod titles;
 mod usage;
 mod usage_windows;
+mod wakes;

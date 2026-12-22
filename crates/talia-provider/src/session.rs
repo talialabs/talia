@@ -81,6 +81,16 @@ pub trait SessionRuntime: Send + Sync {
     fn idle_timeout_ms(&self) -> Option<u64> {
         None
     }
+    /// The context window of a selection, when the adapter knows it before the
+    /// agent has answered with it (`getModelContextWindow`).
+    fn model_context_window(&self, _selection: &ModelSelection) -> Option<u64> {
+        None
+    }
+    /// Whether the window reported under `previous` holds under `next`
+    /// (`canReuseContextUsage`).
+    fn can_reuse_context_usage(&self, _previous: &ModelSelection, _next: &ModelSelection) -> bool {
+        false
+    }
     /// None when the agent cannot serve MCP apps.
     fn mcp_apps(&self) -> Option<&dyn McpApps> {
         None
