@@ -59,8 +59,12 @@ const LOOKS = {
     openBranches: (page) => page.getByRole("combobox", { name: /^Branch: / }).first().click(),
     /** Shows the lines of a file above its first hunk. */
     expandAbove: (page) => page.locator("[data-expand-button]").first().click(),
+    /** The folder, in the editor of the server's machine. */
+    openInEditor: (page) => page.getByRole("button", { name: "Open in VS Code" }).first().click(),
   },
   redesign: {
+    /** The panel does not show the button for a new thread; the shortcut works there. */
+    openInEditor: (page) => page.keyboard.press("ControlOrMeta+o"),
     expandAbove: (page) => page.getByText("19 unmodified lines").first().click(),
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
     /** The panel is a pane with tabs and goes with the last of them. */
@@ -2423,6 +2427,31 @@ eval "exec $last"
   git(sandbox.dir, "config", "--global", "--unset", "core.sshCommand");
 }
 
+/** The server's machine has an editor, a script that writes down how it was started. */
+async function openInEditor(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const log = join(sandbox.dir, "editor.log");
+  const editor = join(sandbox.bin, "code");
+  writeFileSync(editor, `#!/bin/sh\nprintf '%s\\n' "$@" >> '${log}'\n`, { mode: 0o755 });
+  try {
+    await walk.restart();
+    await page.goto(origin);
+    await newThread(walk);
+    await page.getByText("Changes").first().waitFor();
+    await settle();
+    await shoot("open-in-editor");
+    await LOOKS[walk.look].openInEditor(page);
+    await waitUntil(() => existsSync(log) && readFileSync(log, "utf8").endsWith("\n"), "the editor is started");
+    // The folder of the project or of the thread's worktree, in a window of its own.
+    const [flag, folder] = readFileSync(log, "utf8").split("\n");
+    assert.equal(flag, "--new-window");
+    assert.ok(folder.startsWith(sandbox.dir), "the folder is opened");
+    assert.ok(walk.calls.list.some(({ method, status }) => method === "shell.openInEditor" && status === "ok"));
+  } finally {
+    rmSync(editor, { force: true });
+  }
+}
+
 /**
  * `needs`: the steps before it that it cannot work without. `real`: whether the
  * real agent takes it too, or only that one. `small`: the same for a window as
@@ -2477,6 +2506,7 @@ const STEPS = [
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
+  { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: it leaves the app in a project of its own.
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
