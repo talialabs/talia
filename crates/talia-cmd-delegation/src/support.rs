@@ -31,6 +31,37 @@ pub(crate) async fn read(
     records.map_err(|error| projection(thread_id, error))
 }
 
+/// What a step reads with, in a command's decision or outside one.
+#[derive(Clone, Copy)]
+pub(crate) struct Records<'a> {
+    pub env: &'a Env,
+    pub reads: &'a Arc<dyn Reads>,
+}
+
+impl Records<'_> {
+    pub async fn of(
+        &self,
+        thread_id: &ThreadId,
+        fields: &[RecordField],
+        filter: RecordFilter,
+    ) -> Result<ThreadRecords, DispatchError> {
+        read(self.reads, thread_id, fields, filter).await
+    }
+
+    pub async fn message_count(&self, thread_id: &ThreadId) -> Result<u64, DispatchError> {
+        let count = self.reads.message_count(thread_id).await;
+        count.map_err(|error| projection(thread_id, error))
+    }
+
+    /// A restart, or a failed start, still owes this run a continuation
+    /// (`awaitsRestartContinuation`).
+    pub async fn awaits_continuation(&self, run: &Run) -> Result<bool, DispatchError> {
+        let effect = format!("effect:restart-continuation:{}", run.id);
+        let unsettled = self.reads.effect_is_unsettled(&effect).await;
+        unsettled.map_err(|error| projection(&run.thread_id, error))
+    }
+}
+
 pub(crate) async fn thread(
     reads: &Arc<dyn Reads>,
     thread_id: &ThreadId,
@@ -144,9 +175,10 @@ pub(crate) async fn adapter(
     found.ok_or_else(|| DispatchError::Adapter {
         command_id: command.command_id().clone(),
         provider_instance_id: instance.clone(),
-        cause: Some(cause(format!(
-            "No orchestration provider adapter is registered for {instance}."
-        ))),
+        cause: Some(cause(match instance.as_str() {
+            "grok" => "The legacy Grok Build ACP integration was retired. Choose another provider to continue.".to_owned(),
+            _ => format!("No orchestration provider adapter is registered for {instance}."),
+        })),
     })
 }
 
