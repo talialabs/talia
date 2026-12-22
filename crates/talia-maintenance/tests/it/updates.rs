@@ -590,6 +590,72 @@ async fn homebrew_runs_at_home_with_download_limits_under_the_shared_lock() {
 }
 
 /// A package manager that hangs has children, which go with it.
+/// `info` reads what `metadata` says, which `update` brings up to `released`
+/// and `upgrade` does too unless it is told not to, as Homebrew does. A file
+/// `next` comes out right after an `update`.
+const MOVING_BREW: &str = r#"#!/bin/sh
+case "$1" in
+--prefix) echo "$ROOT/brew" ;;
+config) cat "$ROOT/config" 2>/dev/null || echo 'HOMEBREW_VERSION: 4' ;;
+info) echo "{\"formulae\":[{\"versions\":{\"stable\":\"$(cat "$ROOT/metadata")\"}}]}" ;;
+update)
+    cp "$ROOT/released" "$ROOT/metadata"
+    if [ -e "$ROOT/next" ]; then mv "$ROOT/next" "$ROOT/released"; fi ;;
+upgrade)
+    if [ -z "$HOMEBREW_NO_AUTO_UPDATE" ]; then cp "$ROOT/released" "$ROOT/metadata"; fi
+    cp "$ROOT/metadata" "$ROOT/installed"
+    : > "$ROOT/updated" ;;
+esac
+"#;
+
+/// OpenCode 1.14.0 from a Homebrew whose metadata says so.
+fn moving_brew(root: &Path, released: &str) -> Arc<Machine> {
+    folders(root);
+    let keg = "brew/Cellar/opencode/1.14.0/bin/opencode";
+    link(root, keg, "brew/bin/opencode");
+    executable(&root.join("brew/bin/brew"), MOVING_BREW);
+    std::fs::write(root.join("metadata"), "1.14.0").unwrap();
+    std::fs::write(root.join("released"), released).unwrap();
+    Arc::new(Machine {
+        root: root.to_owned(),
+        driver: "opencode",
+        bin: "brew/bin",
+        before: "1.14.0",
+        ..Machine::default()
+    })
+}
+
+#[tokio::test]
+async fn homebrew_is_refreshed_before_it_is_asked_for_its_release() {
+    let (_folder, root) = folder();
+    let states = update(&moving_brew(&root, "2.0.20")).await;
+    assert_eq!(last(&states), ("failed", INCOMPATIBLE));
+    assert!(!root.join("installed").exists());
+}
+
+#[tokio::test]
+async fn brew_upgrade_installs_the_release_that_was_checked_and_no_later_one() {
+    let (_folder, root) = folder();
+    let machine = moving_brew(&root, "1.15.0");
+    std::fs::write(root.join("next"), "2.0.20").unwrap();
+    update(&machine).await;
+    let installed = std::fs::read_to_string(root.join("installed")).unwrap();
+    assert_eq!(installed, "1.15.0");
+}
+
+#[tokio::test]
+async fn homebrew_is_not_refreshed_where_the_user_turned_that_off() {
+    let (_folder, root) = folder();
+    let machine = moving_brew(&root, "1.15.0");
+    std::fs::write(root.join("config"), "HOMEBREW_NO_AUTO_UPDATE: set\n").unwrap();
+    assert_eq!(
+        last(&update(&machine).await),
+        ("succeeded", "Already up to date.")
+    );
+    let metadata = std::fs::read_to_string(root.join("metadata")).unwrap();
+    assert_eq!(metadata, "1.14.0");
+}
+
 #[tokio::test]
 async fn a_question_that_is_given_up_leaves_no_process() {
     let (_folder, root) = folder();

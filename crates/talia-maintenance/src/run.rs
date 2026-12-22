@@ -485,6 +485,11 @@ impl Runner {
         let program = which(&update.executable, &update.env)
             .unwrap_or_else(|| update.executable.clone().into());
         let mut env = update.env.clone();
+        if update.lock_key == "homebrew" {
+            // `brew upgrade` would refresh first and install another release
+            // than the one that was checked.
+            env.insert("HOMEBREW_NO_AUTO_UPDATE".into(), "1".into());
+        }
         let brew_limits = std::ffi::OsString::from("HOMEBREW_CURLRC");
         // Removed when the command has ended.
         let _limits = if update.lock_key == "homebrew" && !env.contains_key(&brew_limits) {

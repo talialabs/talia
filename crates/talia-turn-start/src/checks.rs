@@ -2,14 +2,17 @@
 //! sent, and the history that waits for a turn.
 
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use talia_contracts::{
-    OrchestrationV2Actor as Actor, OrchestrationV2ContextHandoffDeliveryStatus as Delivery,
+    OrchestrationV2Actor as Actor, OrchestrationV2ContextHandoffDeliveryStatus as DeliveryStatus,
     OrchestrationV2ContextHandoffStatus as Status,
+    OrchestrationV2ContextHandoffStrategy as Strategy,
     OrchestrationV2ContextTransferType as TransferType,
 };
 use talia_model::*;
 use talia_prims::js;
+use talia_provider::SessionRuntime;
 use talia_rules::expand_assistant_citations_for_provider;
 
 use crate::failure::{self, Class};
@@ -77,6 +80,47 @@ impl Start {
             outcome,
             item_provider_thread: Some(native.id.clone()),
             instance: Some(native.provider_instance_id.clone()),
+            started: true,
+            provider_thread: Some(at_rest(&self.provider_thread, self.env().now())),
+        };
+        Err(self.settle(ending).await)
+    }
+
+    /// A compaction carries no inline history, so while the whole summary of
+    /// the conversation still waits, there is nothing for it to summarise.
+    pub async fn check_compaction(
+        &self,
+        message: &Message,
+        session: &Arc<dyn SessionRuntime>,
+    ) -> Result<(), Halt> {
+        if session.features().inject_history
+            || !message.attachments.is_empty()
+            || !prompt::is_compact_text(&message.text)
+        {
+            return Ok(());
+        }
+        let native = records::native_id(&self.provider_thread);
+        let waits = self.carried.iter().any(|handoff| {
+            handoff.strategy == Strategy::FullThreadSummary
+                && delivery(handoff).is_none_or(|delivery| {
+                    native != Some(delivery.native_thread_id.as_str())
+                        || delivery.status == DeliveryStatus::Pending
+                })
+        });
+        if !waits {
+            return Ok(());
+        }
+        let outcome = Outcome::NothingToCompact {
+            driver: session.driver().clone(),
+            summary: "This thread's earlier conversation reaches the agent with your next \
+                      message. Send a message before compacting.",
+        };
+        let ending = Ending {
+            signal: "empty-compaction",
+            title: "Nothing to compact yet",
+            outcome,
+            item_provider_thread: Some(self.provider_thread.id.clone()),
+            instance: None,
             started: true,
             provider_thread: Some(at_rest(&self.provider_thread, self.env().now())),
         };
@@ -173,7 +217,7 @@ pub(crate) fn is_pending(
     };
     let from = &handoff.from_provider_thread_ids;
     let delivery = delivery(handoff);
-    let settled = delivery.is_some_and(|delivery| delivery.status != Delivery::Pending)
+    let settled = delivery.is_some_and(|delivery| delivery.status != DeliveryStatus::Pending)
         && !from.is_empty()
         && from.iter().all(own_thread);
     to.is_none_or(|to| handoff.to_provider_thread_id == *to)

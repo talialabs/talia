@@ -2732,7 +2732,8 @@ const REGISTRY_AGENTS = [
 ];
 
 /** The agent the registry's `npm` installs: it answers every prompt the same. */
-const WALK_AGENT = `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+const WALK_AGENT = `import { execFileSync, spawn } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
 let waiting;
@@ -2742,12 +2743,38 @@ const answers = ({ id, params }, text) => {
   send({ method: "session/update", params: { sessionId: params.sessionId, update } });
   send({ id, result: { stopReason: "end_turn" } });
 };
+let servers = [];
+// It takes no MCP over HTTP: the server's tools are reached through the command
+// it was given, and through the one its environment names.
+const reaches = async (asked) => {
+  const own = servers.find(({ name }) => name === "t3-code");
+  const env = { ...process.env, ...Object.fromEntries(own.env.map(({ name, value }) => [name, value])) };
+  const bridge = spawn(own.command, own.args, { env, stdio: ["pipe", "pipe", "inherit"] });
+  const lines = createInterface({ input: bridge.stdout })[Symbol.asyncIterator]();
+  const ask = async (message) => {
+    bridge.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+    while (message.id !== undefined) {
+      const answer = JSON.parse((await lines.next()).value);
+      if (answer.id === message.id) return answer;
+    }
+  };
+  const clientInfo = { name: "walk", version: "1" };
+  await ask({ id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo } });
+  await ask({ method: "notifications/initialized" });
+  const called = await ask({ id: 2, method: "tools/call", params: { name: "orchestrator_capabilities", arguments: {} } });
+  bridge.stdin.end();
+  const args = ["acp-mcp-call", "orchestrator_capabilities", "{}"];
+  const typed = JSON.parse(execFileSync(process.env.T3_ACP_MCP_NODE, args, { encoding: "utf8" }));
+  const bridged = called.result !== undefined && called.result.isError !== true;
+  answers(asked, "Through the bridge: " + bridged + ". From the shell: " + (typed.isError !== true) + ".");
+};
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params, result } = JSON.parse(line);
   if (method === "initialize") {
     const agentCapabilities = { loadSession: true, providers: {}, sessionCapabilities: { list: {}, delete: {} } };
     send({ id, result: { protocolVersion: 1, agentCapabilities, authMethods: [] } });
   } else if (method === "session/new") {
+    servers = params.mcpServers;
     send({ id, result: { sessionId: "walk-session" } });
   } else if (method === "session/list") {
     const kept = { sessionId: "kept-session", cwd: params.cwd, title: "A talk the agent kept" };
@@ -2775,6 +2802,8 @@ for await (const line of createInterface({ input: process.stdin })) {
       const page = { mode: "url", url: "https://sign-in.example.test/walk", elicitationId: "walk-page" };
       const asked = { sessionId: params.sessionId, message: "Sign in to the walk router", ...page };
       send({ id: "walk-asks", method: "elicitation/create", params: asked });
+    } else if (params.prompt.some(({ text }) => text?.includes("reach for the server"))) {
+      await reaches({ id, params });
     } else answers({ id, params }, "The registry agent answers.");
   } else if (id === "walk-asks" && !method) {
     answers(waiting, "The page was answered with " + result?.action + ".");
@@ -2948,6 +2977,10 @@ async function registryAgents(walk) {
     await said(page, "The registry agent answers.").waitFor({ timeout: 30_000 });
     await settle();
     await shoot("registry-thread");
+    await send(page, "Now reach for the server.");
+    await said(page, "Through the bridge: true. From the shell: true.").waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("registry-tools");
 
     // A page the agent asks to have opened waits in the provider list.
     await page.context().route("https://sign-in.example.test/**", (route) =>
@@ -3618,6 +3651,94 @@ async function pullRequestsPage(walk) {
 }
 
 /**
+ * A review guide: asked for on the pull request's page, written by the agent
+ * from a checkout of the pull request's head, and shown stop by stop.
+ */
+async function reviewGuide(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: sandbox.env, encoding: "utf8" }).trim();
+  const project = (...args) => git(sandbox.project, ...args);
+  const github = join(sandbox.dir, "github-guide");
+  mkdirSync(github);
+  const socket = join(github, "api.sock");
+  writeGh(sandbox.bin, github, socket);
+  // GitHub's repository is a folder here, which `ssh` serves.
+  const bare = join(github, "app.git");
+  git(github, "init", "-q", "--bare", "-b", "main", bare);
+  project("push", "-q", bare, "HEAD:refs/heads/main");
+  // Somebody's pull request 7, kept as GitHub keeps one.
+  const author = join(github, "author");
+  git(github, "clone", "-q", bare, author);
+  mkdirSync(join(author, "greeting"));
+  writeFileSync(join(author, "greeting", "hello.txt"), "Good morning\nGood evening\nGood night\n");
+  writeFileSync(join(author, "greeting", "readme.md"), "Who is greeted, and when.\n");
+  git(author, "add", "greeting");
+  git(author, "-c", "user.name=Walk", "-c", "user.email=walk@localhost", "commit", "-q", "-m", "Greet");
+  git(author, "push", "-q", "origin", "HEAD:refs/pull/7/head", "HEAD:refs/heads/feature/one");
+  const head = git(author, "rev-parse", "HEAD");
+  const diff = `${git(author, "diff", "origin/main...HEAD")}\n`;
+  writeFileSync(join(sandbox.bin, "ssh"), `#!/bin/sh\nfor last; do :; done\nexec \${last%% *} '${bare}'\n`, { mode: 0o755 });
+  if (project("remote").includes("origin")) project("remote", "remove", "origin");
+  project("remote", "add", "origin", "git@github.com:Acme/App.git");
+  const core = replies("detail", "an open one with checks, reviewers and labels").get("PullRequestCore");
+  const ofHead = JSON.parse(JSON.stringify(core).replaceAll("1".repeat(40), head));
+  const fake = await servePage(socket, (name, body, { accept }) => {
+    if (name === "PullRequestCore") return ofHead;
+    if (name === "GET /repos/Acme/App/pulls/7" && accept.includes("diff")) return diff;
+  });
+  const switched = page.getByRole("switch", { name: "Review guides" });
+  const enable = async (on) => {
+    await page.goto(`${origin}/settings/source-control`);
+    await switched.click();
+    await switched.and(page.locator(`[aria-checked="${on}"]`)).waitFor();
+    await settle();
+  };
+  const openGuide = async () => {
+    await page.goto(`${origin}/pull-requests`);
+    await page.getByText(PAGE.row, { exact: true }).first().click();
+    await page.getByText(PAGE.title, { exact: true }).first().waitFor();
+    await page.getByRole("tab", { name: "Guide" }).or(page.getByRole("button", { name: "Guide", exact: true })).first().click();
+  };
+  // A narrow panel holds the list of stops hidden, with the same words.
+  const seen = (text) => page.getByText(text).filter({ visible: true }).first().waitFor();
+  const shown = async () => {
+    await seen("Parity: where to start");
+    await seen("Parity: the call to make");
+    // The excerpt, cut from the diff the page reads of GitHub.
+    await seen("Good evening");
+    await seen("Parity: why this way?");
+    await settle();
+  };
+  try {
+    // Upstream asks `gh` for its socket once, as it starts.
+    await walk.restart();
+    await enable(true);
+    const worktrees = project("worktree", "list");
+    await openGuide();
+    await page.getByText("No review guide yet", { exact: true }).waitFor();
+    await shoot("review-guide-none");
+    await page.getByRole("button", { name: "Write guide", exact: true }).first().click();
+    await shown();
+    await shoot("review-guide");
+    assert.equal(project("worktree", "list"), worktrees, "the checkout made for the agent is gone");
+    assert.equal(project("for-each-ref", "refs/t3/review-guide"), "", "and so is the ref");
+    // It is kept: a server started again still shows it.
+    await walk.restart();
+    await openGuide();
+    await shown();
+    const calls = walk.calls.list
+      .filter(({ method, status }) => /eviewGuide$/.test(method) && (status === "FAILS" || status === "missing"))
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(calls, [], "every call about the guide is answered");
+    await enable(false);
+  } finally {
+    fake.close();
+    writeNoSsh(sandbox.bin);
+    project("remote", "remove", "origin");
+  }
+}
+
+/**
  * The issues of a project on GitHub: the list, one issue, a comment on it, and
  * a thread linked to it from there.
  */
@@ -3847,7 +3968,8 @@ async function watchedPullRequest(walk) {
     // Upstream asks `gh` for its socket once, as it starts.
     await walk.restart();
     await page.reload();
-    await composer(page).waitFor();
+    // The step before may have left a page without a composer; a new thread has one.
+    await settle(1_000);
     await newThread(walk);
     await send(page, "A pull request to watch");
     await said(page, HELLO).waitFor();
@@ -4224,9 +4346,14 @@ async function openWorkflows({ page, look }) {
 }
 
 /** Back to a thread, with the sidebar the page of workflows puts away. */
-async function leaveWorkflows({ page, origin, look, settle }) {
+async function leaveWorkflows(walk) {
+  const { page, origin, look, settle } = walk;
   // A reload on that page keeps the sidebar put away.
   await page.goto(origin);
+  await settle(1_000);
+  // A page that a step before left in front stays there; a new thread goes before it.
+  const close = page.getByRole("button", { name: "Close Workflows" });
+  if (!(await composer(page).isVisible()) && !(await close.isVisible())) await newThread(walk);
   await LOOKS[look].closeWorkflows(page);
   await composer(page).waitFor();
   await settle(1_000);
@@ -5437,6 +5564,7 @@ const STEPS = [
   { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
+  { name: "a review guide of a pull request", run: reviewGuide, needs: ["add a project"] },
   { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },
   { name: "an MCP app in a thread", run: mcpApp, needs: ["add a project"] },
   { name: "an MCP server signed in to", run: mcpSignIn, needs: ["add a project"] },

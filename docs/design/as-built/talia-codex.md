@@ -13,6 +13,10 @@ Codex as a provider: `CodexDriver.ts` and `CodexAdapter.ts` on top of
 - Items: messages, reasoning, commands, file changes, web search, MCP and other
   tool calls, images, the list of steps, proposed plans, compaction that Codex
   starts itself.
+- Compaction beside the turn (`backgroundCompactionEnabled`, Labs): Codex does it
+  itself and is told so as a session opens (`talia-sessions`). Upstream also
+  reloads a loaded thread when the switch is turned; here that waits for the
+  session to close.
 - Approvals of commands, file changes and permissions, questions, the four
   runtime modes, plan mode.
 - The same thread after a restart of the server (`thread/resume`).
@@ -208,6 +212,21 @@ Codex". Not covered by any: several at once in one `wait`, a subagent that fails
 Proof: parity scenario `44-codex-provider`, walk step "a shorter context in
 Codex".
 
+## A second try
+
+`events/again.rs` and `session/again.rs` (`retryTerminalFailure`). When Codex
+gives a turn up because its model is overloaded, a new turn without a prompt goes
+on in the same run after 2, 4, 8, 16 and 30 seconds; the thread shows one row
+that counts the tries. The same, twice, after an interrupt that came too late for
+Codex's upstream connection. `Events.runs` keeps which native turns make up a
+run: a Stop, a steer and a subagent can still name an earlier one. Between the
+end of one turn and the name of the next the run is in `Events.continuing`; a
+Stop then keeps the next turn from being sent, or stops it once Codex names it. A
+steer waits for the next turn. Proof: `tests/it/again.rs`, after upstream's own
+cases, and parity scenario `48-codex-overloaded`. Scenario `49-codex-agent-tools`
+compares one wait for two subagents, one that fails, `closeAgent` and
+`resumeAgent`.
+
 ## What is missing
 
 - Goals, `/feedback`, prompt suggestions (`thread/sample`).
@@ -220,14 +239,11 @@ Codex".
   not fetched. Redeeming a reset credit. A `codex login` in a terminal is noticed
   at the next check only. A check stops Codex at once, even while it still
   fetches plugins.
-- A second try for a turn refused because Codex is overloaded, or because the
-  thread is just closing. Reading the config again after servers were removed.
-  Giving the context back after a compaction by Codex before 0.171. MCP apps.
+- Reading the config again after servers were removed. Giving the context back after a compaction by Codex before 0.171. MCP apps.
   Audio as audio. Embeds of generated images are simplified.
 
-Order the coordinator set for what is left: goals, `/feedback`, prompt
-suggestions and the second try, then the rest and the recorded sessions (see
-Proof). The next parity scenario of Codex is 48.
+Order the coordinator set for what is left: goals, prompt suggestions and
+`/feedback`, then the rest and the recorded sessions (see Proof).
 
 Where to begin, in `CodexAdapter.ts` of the pin:
 
@@ -239,13 +255,11 @@ Where to begin, in `CodexAdapter.ts` of the pin:
 - Prompt suggestions: `samplePromptSuggestion`. The stand-in for Codex does not
   answer `thread/sample`, and `codexRecords` in `parity/lib/run/state.mjs`
   leaves the calls out.
-- The second try: 8636–8800 (`serverOverloaded`, `turnContinuations`); the
-  context after an old compaction: 8812–8825.
+- The context after an old compaction: 8812–8825.
 - Old approvals: 7526–7668. Reading the config again: 2751–2770 and 9181–9200.
   `thread/inject_items`: 10046. Archiving threads: about 10290.
 
-Not compared with upstream: several subagents in one `wait`, a subagent that
-fails, `resumeAgent` and `closeAgent`. The label of the account that a turn's
+The label of the account that a turn's
 limits belong to (`usageAuthLabel`) is not kept.
 
 ## Deliberate differences
