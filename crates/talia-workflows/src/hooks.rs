@@ -80,8 +80,8 @@ fn part(text: &str) -> String {
 
 pub(crate) struct Hook {
     pub(crate) id: String,
-    name: String,
-    definition: Definition,
+    pub(crate) name: String,
+    pub(crate) definition: Definition,
 }
 
 /// The hooks of the newest version of each workflow.
