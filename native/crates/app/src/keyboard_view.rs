@@ -48,8 +48,9 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             main.sidebar_hidden = false;
             tx.focus_when_shown(SEARCH, false);
         }
-        "thread.settle" => return main.thread_key("s"),
-        "thread.pin" => return main.thread_key("p"),
+        // Not while a page covers the thread.
+        "thread.settle" if main.page().is_none() => return main.thread_key("s"),
+        "thread.pin" if main.page().is_none() => return main.thread_key("p"),
         command => {
             let number = command.strip_prefix("thread.jump.");
             let Some(number) = number.and_then(|number| number.parse().ok()) else {
