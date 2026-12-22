@@ -101,8 +101,6 @@ impl Searcher {
 #[derive(Default)]
 pub struct State {
     pub(super) list: Searcher,
-    /// The thread whose row Return opens; none: the first.
-    highlighted: Option<String>,
     /// The message of a thread that a result led to and that is not on the screen yet.
     target: Option<Target>,
     /// Thread and item that a result led to.
@@ -113,9 +111,7 @@ pub struct State {
     store: Option<Store>,
     /// The projects the list is filtered by, as the user chose them; none means all.
     scope: Vec<String>,
-    /// The project filter's list is open.
-    pub menu: bool,
-    /// What that list is searched for.
+    /// What the project filter's list is searched for.
     pub menu_query: TextEdit,
     /// The thread last looked at for whether the filter hides it.
     revealed: Option<String>,
@@ -187,7 +183,6 @@ impl Main {
     /// reaches other projects.
     pub fn set_scope(&mut self, projects: Vec<String>, now: Millis) -> Option<Millis> {
         self.find.scope = projects;
-        self.find.highlighted = None;
         if let Some(store) = &self.find.store
             && let Err(error) = store.keep_project_scope(&self.find.scope)
         {
@@ -225,8 +220,9 @@ impl Main {
         }
     }
 
+    /// Opens the list of the projects, or closes it.
     pub fn open_scope_menu(&mut self) {
-        self.find.menu = !self.find.menu;
+        self.toggle_projects();
         self.find.menu_query.replace_text(String::new());
     }
 
@@ -239,11 +235,8 @@ impl Main {
     /// The field was edited. Returns when [`Main::search_tick`] is due.
     pub fn search_changed(&mut self, now: Millis) -> Option<Millis> {
         let query = self.thread_query();
-        if query != self.find.list.query {
-            self.find.highlighted = None;
-            if query.is_empty() {
-                self.find.marked = None;
-            }
+        if query.is_empty() && !self.find.list.query.is_empty() {
+            self.find.marked = None;
         }
         self.find.list.changed(query, now)
     }
@@ -298,38 +291,8 @@ impl Main {
         }
     }
 
-    /// The row that Return opens, among `rows`.
-    #[must_use]
-    pub fn highlighted(&self, rows: &[Found]) -> usize {
-        let at = |id: &String| rows.iter().position(|row| row.thread.id == *id);
-        self.find.highlighted.as_ref().and_then(at).unwrap_or(0)
-    }
-
-    /// Down or up in the results, around the end. Returns the thread now highlighted.
-    pub fn search_move(&mut self, down: bool) -> Option<String> {
-        let rows = self.search_results().rows;
-        let count = rows.len();
-        if count == 0 {
-            return None;
-        }
-        let step = if down { 1 } else { count - 1 };
-        let next = (self.highlighted(&rows) + step) % count;
-        let id = rows[next].thread.id.clone();
-        self.find.highlighted = Some(id.clone());
-        Some(id)
-    }
-
-    /// Opens the highlighted result.
-    pub fn open_highlighted(&mut self) {
-        let rows = self.search_results().rows;
-        if let Some(row) = rows.get(self.highlighted(&rows)) {
-            let id = row.thread.id.clone();
-            self.open_found(&id);
-        }
-    }
-
     /// Opens a result, at the message it was found by.
-    pub fn open_found(&mut self, thread: &str) {
+    pub fn open_result(&mut self, thread: &str) {
         let rows = self.search_results().rows;
         let found = rows.into_iter().find(|row| row.thread.id == thread);
         let message = found.and_then(|row| row.hit).and_then(|hit| hit.message_id);
@@ -345,11 +308,6 @@ impl Main {
             message,
         });
         self.find_target();
-    }
-
-    pub fn clear_search(&mut self) {
-        self.search.replace_text(String::new());
-        self.search_changed(0);
     }
 
     /// Looks for the message a result led to, opening the fold it is in and loading older turns.

@@ -4,7 +4,7 @@ use rune::{Key, KeyEvent, Tx};
 use talia_native_client::keyboard::{Context, Pressed, command, rules};
 
 use crate::app::{App, Main};
-use crate::{composer, field, terminal_view};
+use crate::{composer, field, find_view, terminal_view};
 
 /// The key of the sidebar's search field.
 const SEARCH: &str = "search";
@@ -132,18 +132,19 @@ pub fn search_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     };
     let plain = !(event.mods.cmd || event.mods.alt || event.mods.ctrl || event.mods.shift);
     match event.key {
-        Key::Up | Key::Down if plain && !main.sought().is_empty() => {
+        Key::Up | Key::Down if plain && !main.thread_query().is_empty() => {
             if let Some(id) = main.move_found(event.key == Key::Up) {
-                tx.scroll_into_view_in("sidebar", id);
+                tx.scroll_into_view(find_view::row_key(&id));
             }
         }
-        Key::Enter if plain && !main.sought().is_empty() => {
+        Key::Enter if plain && !main.thread_query().is_empty() => {
             if main.open_found() {
                 composer::focus(tx);
+                find_view::show(main, tx);
             }
         }
         // The first Escape empties the field, the next one leaves it.
-        Key::Escape if main.sought().is_empty() => composer::focus(tx),
+        Key::Escape if main.thread_query().is_empty() => composer::focus(tx),
         Key::Escape => main.end_search(),
         _ => return false,
     }
