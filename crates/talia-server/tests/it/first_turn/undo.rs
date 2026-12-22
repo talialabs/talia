@@ -142,8 +142,8 @@ async fn an_undo_makes_the_worktree_of_its_thread_again() {
         }
     }
     let made = git(&home.project(), &["worktree", "list", "--porcelain"]);
-    let folders = made.lines().filter_map(|it| it.strip_prefix("worktree "));
-    let tree = std::path::PathBuf::from(folders.last().expect("a worktree"));
+    let mut folders = made.lines().filter_map(|it| it.strip_prefix("worktree "));
+    let tree = std::path::PathBuf::from(folders.next_back().expect("a worktree"));
     assert!(tree.join("third.txt").is_file(), "{made}");
 
     let undone = |count: usize| {

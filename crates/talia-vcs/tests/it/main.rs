@@ -1,4 +1,5 @@
 mod agent_folders;
+mod branch_sync;
 mod cleanup;
 mod fixture;
 mod guard;
@@ -7,6 +8,7 @@ mod losses;
 mod neighbours;
 mod restore;
 mod scan;
+mod task_launches;
 mod task_losses;
 mod tasks;
 mod undo;

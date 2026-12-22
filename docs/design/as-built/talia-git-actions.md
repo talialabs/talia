@@ -81,7 +81,7 @@ As upstream, by its recorded answers (`cases/pr_*.json`), but for the last two p
 - Forges other than GitHub without a login answer with a sentence of our own, not compared.
 - Text in GB18030 or EUC-KR is read as UTF-8 with replacement characters.
 - Upstream keeps a copy of the index with fresh stats between reads. That only saves time.
-- `branchChanges` of the status (`readBranchChangeTotals`) is `talia-vcs`'s.
+- `branchChanges` of the status (`readBranchChangeTotals`) is `talia-git`'s (`status/branch.rs`).
 
 ## Surprises
 
