@@ -97,6 +97,8 @@ pub struct Thread {
     pub branch: Option<String>,
     pub worktree_path: Option<String>,
     pub lineage: Lineage,
+    /// `provider` for what an agent's own program started.
+    pub creation_source: String,
     pub active_run_id: Option<String>,
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
@@ -228,6 +230,8 @@ pub struct Projection {
     pub checkpoints: Vec<crate::changes::Checkpoint>,
     #[serde(default)]
     pub runtime_requests: Vec<RuntimeRequest>,
+    #[serde(default)]
+    pub subagents: Vec<crate::thread::agent::Record>,
 }
 
 /// A message of the conversation, as far as the queue needs it.
@@ -312,6 +316,9 @@ pub struct HistoryPage {
     pub items: Vec<VisibleItem>,
     pub next_cursor: Option<String>,
     pub has_more_history: bool,
+    /// Of the page's subagent rows.
+    #[serde(default)]
+    pub subagents: Vec<crate::thread::agent::Record>,
 }
 
 /// An event of a thread. The payload is read once the type is known.
@@ -432,6 +439,13 @@ pub struct TurnItem {
     pub patterns: Option<Vec<String>>,
     pub prompt: Option<String>,
     pub result: Option<String>,
+
+    // Subagents, with `result` above.
+    pub subagent_id: Option<String>,
+    pub child_thread_id: Option<String>,
+    pub progress: Option<String>,
+    pub provider_instance_id: Option<String>,
+    pub driver: Option<String>,
 
     // Notices.
     pub message: Option<String>,

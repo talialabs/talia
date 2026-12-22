@@ -110,6 +110,9 @@ pub struct ThreadRow {
     pub project_id: String,
     /// The lists show it: not a subagent, a side chat or a workflow's step.
     pub listed: bool,
+    /// The thread that started it, for a subagent run by its provider's own program. Such a one
+    /// takes no messages (`isProviderNativeSubagentThread`).
+    pub runs_under: Option<String>,
     /// The project's folder.
     pub root: String,
     /// The project's actions.
@@ -159,6 +162,7 @@ impl ThreadRow {
             worktree: false,
             project_id: "p".to_owned(),
             listed: true,
+            runs_under: None,
             root: String::new(),
             actions: Arc::default(),
             state,
@@ -327,6 +331,10 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         listed: thread.lineage.relationship_to_parent.as_deref() != Some("subagent")
             && thread.lineage.side_chat != Some(true)
             && thread.lineage.workflow_step != Some(true),
+        runs_under: (thread.lineage.relationship_to_parent.as_deref() == Some("subagent")
+            && thread.creation_source == "provider")
+            .then(|| thread.lineage.parent_thread_id.clone())
+            .flatten(),
         project_id: thread.project_id.clone(),
         root: project.map_or_else(String::new, |project| project.workspace_root.clone()),
         actions: project.map_or_else(Arc::default, |project| {

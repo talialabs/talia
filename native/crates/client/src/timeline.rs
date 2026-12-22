@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use crate::changes;
 use crate::requests::Reply;
+use crate::thread::agent::State;
 use crate::thread::{Item, Kind, Older, RunStatus, RunTimes, ThreadView, Tool};
 use crate::time::{Millis, duration};
 use crate::work::{self, Sign};
@@ -42,6 +43,12 @@ pub enum Row {
         /// The lines the turn added and removed.
         diff: Option<(u64, u64)>,
     },
+    /// The subagents of a turn beyond the first few: how many, and whether they are all shown.
+    More {
+        key: String,
+        count: usize,
+        open: bool,
+    },
     /// A turn runs; since when, and since when it has waited for the user.
     Working {
         since: Option<Millis>,
@@ -56,7 +63,10 @@ impl Row {
         match self {
             Self::Older(_) => "older",
             Self::Item(item) | Self::Answer(item) | Self::Member(item) => &item.id,
-            Self::Fold { key, .. } | Self::Group { key, .. } | Self::Live { key, .. } => key,
+            Self::Fold { key, .. }
+            | Self::Group { key, .. }
+            | Self::Live { key, .. }
+            | Self::More { key, .. } => key,
             Self::Working { .. } => "working",
         }
     }
@@ -142,6 +152,7 @@ pub fn rows(thread: &ThreadView, open: &HashSet<String>, asks: bool) -> Vec<Row>
         );
     }
     mark_answers(&mut rows, thread);
+    limit_agents(&mut rows, open);
     gather(rows, thread, open)
 }
 
@@ -218,6 +229,86 @@ fn push_steps(rows: &mut Vec<Row>, steps: &mut Vec<Arc<Item>>, live: bool, open:
         rows.extend(steps.drain(..).map(Row::Member));
     }
     steps.clear();
+}
+
+/// How many subagents of a turn are listed before the rest is asked for (`INLINE_AGENT_LIMIT`).
+const AGENTS_SHOWN: usize = 3;
+
+/// Keeps a turn with many subagents short. Those that failed or wait are always there; of the
+/// others the working ones come first.
+fn limit_agents(rows: &mut Vec<Row>, open: &HashSet<String>) {
+    let mut turns: Vec<Option<String>> = Vec::new();
+    for row in rows.iter() {
+        if let Row::Item(item) = row
+            && matches!(item.kind, Kind::Agent(_))
+            && !turns.contains(&item.run)
+        {
+            turns.push(item.run.clone());
+        }
+    }
+    for run in turns {
+        let of_turn = |row: &Row| match row {
+            Row::Item(item) if item.run == run => match &item.kind {
+                Kind::Agent(agent) => Some((item.id.clone(), agent.state)),
+                _ => None,
+            },
+            _ => None,
+        };
+        let mut counted: Vec<(String, State)> = { rows.iter() }
+            .filter_map(of_turn)
+            .filter(|(_, state)| !matches!(state, State::Failed | State::Waiting))
+            .collect();
+        let Some(count) = counted
+            .len()
+            .checked_sub(AGENTS_SHOWN)
+            .filter(|over| *over > 0)
+        else {
+            continue;
+        };
+        counted.sort_by_key(|(_, state)| !state.is_live());
+        let key = format!("agents:{}", run.as_deref().unwrap_or_default());
+        let is_open = open.contains(&key);
+        if !is_open {
+            let beyond: HashSet<&str> = { counted[AGENTS_SHOWN..].iter() }
+                .map(|(id, _)| id.as_str())
+                .collect();
+            rows.retain(|row| !matches!(row, Row::Item(item) if beyond.contains(&*item.id)));
+        }
+        if let Some(last) = rows.iter().rposition(|row| of_turn(row).is_some()) {
+            let more = Row::More {
+                key,
+                count,
+                open: is_open,
+            };
+            rows.insert(last + 1, more);
+        }
+    }
+}
+
+/// The subagents of a turn that is over which stay in sight beside its fold: a batch of one
+/// provider turn that is small and still has one at work (`liveSubagentCardEntryIds`), and any
+/// that failed or waits.
+fn agents_in_sight(segment: &[Arc<Item>]) -> HashSet<&str> {
+    let agent = |item: &Arc<Item>| match &item.kind {
+        Kind::Agent(agent) => Some((agent.turn.clone(), agent.state)),
+        _ => None,
+    };
+    let mut seen = HashSet::new();
+    for batch in segment.chunk_by(|one, next| match (agent(one), agent(next)) {
+        (Some((one, _)), Some((next, _))) => one == next,
+        _ => false,
+    }) {
+        let states = batch.iter().filter_map(agent).map(|(_, state)| state);
+        let live = batch.len() <= AGENTS_SHOWN && states.clone().any(State::is_live);
+        for item in batch {
+            if let Some((_, state)) = agent(item)
+                && (live || matches!(state, State::Failed | State::Waiting))
+            {
+                seen.insert(item.id.as_str());
+            }
+        }
+    }
+    seen
 }
 
 /// What the provider says its edits of a run changed, for a turn without a checkpoint.
@@ -302,6 +393,7 @@ fn segment_rows(
     let answer = segment
         .iter()
         .rposition(|item| matches!(item.kind, Kind::Assistant { .. }));
+    let in_sight = agents_in_sight(segment);
     let hides = |index: usize| {
         let waits = match &segment[index].kind {
             Kind::Approval(approval) => approval.waiting.pending,
@@ -309,7 +401,8 @@ fn segment_rows(
             _ => false,
         };
         let work = !waits && !matches!(segment[index].kind, Kind::Error(_) | Kind::Plan { .. });
-        work && answer.is_none_or(|answer| index < answer)
+        let kept = in_sight.contains(segment[index].id.as_str());
+        work && !kept && answer.is_none_or(|answer| index < answer)
     };
     if !(0..segment.len()).any(hides) {
         return all(rows);
@@ -357,6 +450,7 @@ fn fold_label(segment: &[Arc<Item>], run: Option<&RunTimes>, continued: bool) ->
 mod tests {
     use super::*;
     use crate::requests::{Approval, Waiting};
+    use crate::thread::agent::Agent;
     use crate::thread::{Status, ToolKind};
 
     fn item(id: &str, run: &str, kind: Kind) -> Arc<Item> {
@@ -629,5 +723,63 @@ mod tests {
             .collect();
         // Not the earlier words of the same turn, and none of the turn that still runs.
         assert_eq!(answers, ["answer"]);
+    }
+
+    fn agent(id: &str, state: State) -> Arc<Item> {
+        let kind = Kind::Agent(Box::new(Agent {
+            turn: Some("turn".into()),
+            state,
+            ..Agent::default()
+        }));
+        item(id, "a", kind)
+    }
+
+    #[test]
+    fn a_long_list_of_subagents_is_cut_with_the_working_ones_first() {
+        let items = vec![
+            user("ask", "a"),
+            agent("one", State::Completed),
+            agent("two", State::Running),
+            agent("three", State::Completed),
+            agent("four", State::Failed),
+            agent("five", State::Running),
+        ];
+        let running = thread(items.clone(), &[("a", RunStatus::Running)]);
+        assert_eq!(
+            shown(&running, &[]),
+            ["ask", "working", "one", "two", "four", "five", "agents:a"]
+        );
+        assert_eq!(
+            shown(&running, &["agents:a"]),
+            [
+                "ask", "working", "one", "two", "three", "four", "five", "agents:a"
+            ]
+        );
+        // Once the turn is over a large batch goes under its fold, but for what failed.
+        let items = [items, vec![answer("said", "a")]].concat();
+        let over = thread(items, &[("a", RunStatus::Completed)]);
+        assert_eq!(
+            shown(&over, &[]),
+            ["ask", "Worked for 1.6s", "four", "said"]
+        );
+    }
+
+    #[test]
+    fn a_small_batch_of_subagents_with_one_at_work_stays_beside_the_fold() {
+        let with = |second: State| {
+            let items = vec![
+                user("ask", "a"),
+                tool("tool", "a"),
+                agent("one", State::Completed),
+                agent("two", second),
+                answer("said", "a"),
+            ];
+            shown(&thread(items, &[("a", RunStatus::Completed)]), &[])
+        };
+        assert_eq!(
+            with(State::Running),
+            ["ask", "Worked for 1.6s", "one", "two", "said"]
+        );
+        assert_eq!(with(State::Completed), ["ask", "Worked for 1.6s", "said"]);
     }
 }

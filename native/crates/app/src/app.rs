@@ -42,6 +42,7 @@ use talia_native_client::{Action, Client, Event, Session, Store, View};
 use crate::field::Field;
 use crate::look::Look;
 use crate::printed::WHOLE;
+use crate::subagent;
 use crate::thread::SCROLL;
 
 /// The one timer of the window.
@@ -197,6 +198,15 @@ pub struct Entry {
     pub aside: Aside,
 }
 
+impl Entry {
+    /// The row of a subagent at work, which says how long it has been.
+    #[must_use]
+    pub fn counts_seconds(&self) -> bool {
+        matches!(&self.row, Row::Item(item)
+            if matches!(&item.kind, Kind::Agent(agent) if agent.state.is_live()))
+    }
+}
+
 /// What a row draws besides what is in it.
 #[derive(Clone, Default)]
 pub struct Aside {
@@ -208,6 +218,8 @@ pub struct Aside {
     pub whole: bool,
     /// What the last action on a proposed plan did, and whether it failed.
     pub said: Option<(String, bool)>,
+    /// Of a subagent's row.
+    pub agent: Option<subagent::Told>,
 }
 
 impl PartialEq for Aside {
@@ -220,6 +232,7 @@ impl PartialEq for Aside {
         self.card == other.card
             && self.whole == other.whole
             && self.said == other.said
+            && self.agent == other.agent
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -359,8 +372,9 @@ impl App {
                 None => next(row.at),
             })
             .min();
-        let second = { main.works_since().or_else(|| main.setup_since()) }
-            .map(|_| self.now - self.now % 1_000 + 1_000);
+        let counts = main.works_since().is_some() || main.setup_since().is_some();
+        let second = (counts || main.rows.iter().any(Entry::counts_seconds))
+            .then(|| self.now - self.now % 1_000 + 1_000);
         let git = main.git_changes_at(self.now);
         let tasks = main.scheduled_changes_at(self.now);
         { ages.into_iter().chain(second).chain(git).chain(tasks) }

@@ -18,7 +18,7 @@ use crate::app::conversation::Loaded;
 use crate::app::{App, Aside};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
 use crate::media;
-use crate::{approval, ask, diff_stat, icons, plan, printed, tables};
+use crate::{approval, ask, diff_stat, icons, plan, printed, subagent, tables};
 
 /// What a row needs besides itself.
 pub struct Shown<'a> {
@@ -79,6 +79,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             open,
             diff,
         } => fold(look, key, label, *open, *diff),
+        Row::More { key, count, open } => subagent::more(look, key, *count, *open),
         Row::Working { since, paused } => {
             // Whole seconds: a tenth would ask for ten frames a second.
             let took = |from: Millis, to: Millis| {
@@ -192,6 +193,7 @@ fn item_row(item: &Item, shown: &Shown) -> El {
             worked(item, shown, &line, detail)
         }
         Kind::Tool(tool) => tool_row(item, tool, shown),
+        Kind::Agent(agent) => subagent::line(item, agent, shown),
         Kind::Approval(approval) if approval.waiting.pending => approval::card(approval, shown),
         Kind::Approval(approval) => approval::answered(approval, item.status == Status::Done, look),
         Kind::Question(asked) => {
@@ -383,7 +385,11 @@ fn code_bar(look: &Look) -> impl Fn(El, &CodeFrame<'_>) -> El + 'static {
 /// Whether the row is one step among the agent's work.
 pub fn is_step(item: &Item) -> bool {
     match &item.kind {
-        Kind::Tool(_) | Kind::Reasoning { .. } | Kind::Todo(_) | Kind::Question(_) => true,
+        Kind::Tool(_)
+        | Kind::Agent(_)
+        | Kind::Reasoning { .. }
+        | Kind::Todo(_)
+        | Kind::Question(_) => true,
         Kind::Approval(approval) => !approval.waiting.pending,
         _ => false,
     }
@@ -397,7 +403,6 @@ fn sign_icon(sign: Sign) -> &'static Icon {
         Sign::One(Did::Read) => &icons::EYE,
         Sign::One(Did::Search) => &icons::SEARCH,
         Sign::One(Did::Web) => &icons::GLOBE,
-        Sign::One(Did::Agent) => &icons::AGENT,
         Sign::One(Did::Other) => &icons::TOOL,
         Sign::Mixed => &icons::HAMMER,
     }
