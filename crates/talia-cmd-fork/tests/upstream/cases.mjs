@@ -56,20 +56,6 @@ const detach = (over = {}) => ({
 // Drawn from the same stream in every run.
 const sessionOf =
   "provider-session:provider-instance:claudeAgent:thread:thread%3Amessage:f2604e9d-55b7-45de-a716-838867faae7e";
-const adopt = (projectId, over = {}) => ({
-  type: "thread.project.adopt-folder", commandId: "command:adopt", threadId, projectId, ...over,
-});
-const target = { project: "project:new" };
-const rooted = (id, root) => ({
-  sql: `UPDATE projection_projects SET workspace_root = '${root}' WHERE project_id = '${id}'`,
-});
-const gone = (id) => ({
-  sql: `UPDATE projection_projects SET deleted_at = '1970-01-01T00:00:01.000Z' WHERE project_id = '${id}'`,
-});
-const adopted = (name, over = {}) => ({
-  name: `adopt-${name}`, prepare: [...thread, target, ...finished(1)],
-  command: adopt("project:new"), tables: ["projection_projects"], ...over,
-});
 const forked = { name: "fork", settings: ungrouped, prepare: [...thread, ...finished(1)], command: fork() };
 const named = (name, over) => ({ ...forked, name, ...over });
 
@@ -191,18 +177,4 @@ export default [
   { name: "detach", prepare: [...thread, ...finished(1)], command: detach({ providerSessionId: sessionOf, reason: "Enough." }) },
   { name: "detach-running", prepare: [...thread, ...running(1)], command: detach({ providerSessionId: sessionOf }) },
   { name: "detach-unknown", prepare: [...thread, ...finished(1)], command: detach() },
-  adopted("plain"),
-  adopted("worktree", {
-    prepare: [project, create({ branch: "feat/a", worktreePath: "/elsewhere" }), target, rooted("project:new", "/elsewhere")],
-  }),
-  adopted("other-folder", { prepare: [...thread, target, rooted("project:new", "/elsewhere")] }),
-  adopted("missing", { command: adopt("project:none") }),
-  adopted("deleted-project", { prepare: [...thread, target, gone("project:new")] }),
-  adopted("from-deleted-project", { prepare: [...thread, target, gone("project:message")] }),
-  adopted("deleted", { prepare: [...thread, target, other("thread.delete")] }),
-  adopted("side-chat", {
-    prepare: [...thread, target, ...finished(1), { dispatch: fork({ sideChat: true }) }],
-    command: adopt("project:new", { threadId: forkId }),
-  }),
-  adopted("busy", { prepare: [...thread, target, ...running(1)] }),
 ];

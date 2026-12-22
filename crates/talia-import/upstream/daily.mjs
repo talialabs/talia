@@ -5,6 +5,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { createThread, eventOf, sendMessage, threadPayload, watchThread } from "../../../parity/scenarios/shared/flows.mjs";
+import { SECRET } from "./home.mjs";
 
 const ENDS = ["completed", "failed", "cancelled", "interrupted"];
 
@@ -42,6 +43,25 @@ export const daily = (sandbox, seen) => ({
     const status = (folder) => execFileSync("git", ["status", "--porcelain"], { cwd: folder, env: sandbox.env, encoding: "utf8" });
     await t.connect();
     const projection = async (threadId) => (await t.call(`projection of ${threadId}`, "orchestration.getThreadProjection", { threadId })).value;
+
+    // Asked for by the import's report; on upstream's server it changes nothing.
+    const entered = await t.call("enter the secrets again", "server.updateSettings", {
+      patch: {
+        mcpServers: {
+          tracker: {
+            enabled: false,
+            transport: {
+              type: "http",
+              url: "https://mcp.invalid/mcp",
+              headers: [{ name: "Authorization", value: SECRET, sensitive: true }],
+            },
+          },
+        },
+      },
+    });
+    seen["a secret of an MCP server is entered again"] = entered.ok
+      ? entered.value.mcpServers.tracker.transport.headers
+      : { refused: JSON.stringify(entered.exit).slice(0, 300) };
 
     const long = t.id("long");
     const thread = await watchThread(t, long, "long");

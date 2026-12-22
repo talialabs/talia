@@ -23,8 +23,8 @@ mod version;
 mod worktrees;
 
 pub use actions::{
-    CommitContext, CommitOptions, Committed, GitProgress, ProgressSink, PushTarget, Pushed,
-    PushedStatus, Stage,
+    ChangeRequestBase, CommitContext, CommitOptions, Committed, GitProgress, ProgressSink,
+    Published, PushTarget, Pushed, PushedStatus, RangeContext, Stage,
 };
 pub use checkpoints::{
     CHECKPOINT_DIFF_MAX_OUTPUT_BYTES, CHECKPOINT_REFS_PREFIX, Capture, CheckpointDiff,

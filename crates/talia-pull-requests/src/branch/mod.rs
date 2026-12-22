@@ -1,6 +1,7 @@
 //! The pull request of the branch a checkout is on, as its status shows it
 //! (`lookupStatusPr` and `findLatestPrForHeadContext`, `GitManager.ts`).
 
+mod creation;
 mod head;
 mod ids;
 mod repo;

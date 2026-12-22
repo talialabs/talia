@@ -115,6 +115,11 @@ const readTranscript = () => {
   const lines = existsSync(transcript) ? readFileSync(transcript, "utf8").split("\n").filter(Boolean) : [];
   return lines.map((line) => JSON.parse(line));
 };
+// A fork begins as a copy of the session it resumes, which stays as it is.
+if (args.includes("--fork-session")) {
+  const source = join(transcripts, `${flag("--resume")}.jsonl`);
+  if (existsSync(source)) copyFileSync(source, transcript);
+}
 // A resumed conversation goes on after its last line, or after the one named.
 let lastLine = flag("--resume-session-at") ?? readTranscript().findLast(({ message }) => message)?.uuid ?? null;
 function remember(type, message) {
@@ -239,15 +244,13 @@ async function callServer(name, input) {
   return !failed;
 }
 
-// A fork begins as a copy of the session it resumes, which stays as it is.
-if (args.includes("--fork-session")) {
-  const source = join(transcripts, `${flag("--resume")}.jsonl`);
-  if (existsSync(source)) copyFileSync(source, join(transcripts, `${session}.jsonl`));
-}
-
-/** Every `The password is <word>` this agent was told: in its transcript, or in this prompt. */
+/** Every `The password is <word>` this agent was told: in its conversation up to now, or in this prompt. */
 function recalled(prompt) {
-  const told = readTranscript().filter(({ type }) => type === "user");
+  const lines = new Map(readTranscript().map((line) => [line.uuid, line]));
+  const told = [];
+  for (let line = lines.get(lastLine); line; line = lines.get(line.parentUuid)) {
+    if (line.type === "user") told.unshift(line);
+  }
   const texts = told.map(({ message }) => (typeof message.content === "string" ? message.content : ""));
   const words = [...texts, prompt].flatMap((text) => [...text.matchAll(/The password is (\w+)/g)].map((found) => found[1]));
   return [...new Set(words)];

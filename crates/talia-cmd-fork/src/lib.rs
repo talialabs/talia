@@ -2,8 +2,8 @@
 //! is told what happened so far when it cannot read the native conversation.
 //! See `docs/design/as-built/talia-cmd-fork.md`.
 //!
-//! [`Forks`] decides `thread.fork`, `thread.merge_back`, `provider-session.detach`
-//! and `thread.project.adopt-folder`. The decisions that start turns
+//! [`Forks`] decides `thread.fork`, `thread.merge_back` and
+//! `provider-session.detach`. The decisions that start turns
 //! (`talia-cmd-message`, `talia-cmd-queue`) ask for what the next agent is told
 //! through [`ContextHandoffs`].
 
@@ -14,18 +14,18 @@ use talia_app::{Feature, Registry, Want};
 use talia_kernel::{
     Cause, CommandHandler, ContextHandoffs, Decide, DispatchError, Env, ForkHandoffs, ForkHistory,
     ForkPlan, ForkStart, HandoffError, ImportedHistory, MergeHandoff, MergeHistory,
-    OrchestrationRegistry, Outbox, ProjectFolders, ReadError, Reads, RestartHistory,
-    SettingsReader, SwitchHandoff, SwitchHandoffs, SwitchHistory, SwitchPlan, WorkspaceHolds,
+    OrchestrationRegistry, Outbox, ReadError, Reads, RestartHistory, SettingsReader, SwitchHandoff,
+    SwitchHandoffs, SwitchHistory, SwitchPlan, WorkspaceHolds,
 };
 use talia_model::*;
 use talia_provider::AdapterCatalog;
 
 mod capture;
+mod detach;
 mod fork;
 mod helpers;
 mod history;
 mod merge;
-mod place;
 mod start;
 mod switch;
 
@@ -128,8 +128,6 @@ pub struct Services {
     pub holds: Want<dyn WorkspaceHolds>,
     /// Without it a fork right after a turn does not wait for its checkpoint.
     pub outbox: Want<dyn Outbox>,
-    /// Without it no project exists.
-    pub folders: Want<dyn ProjectFolders>,
 }
 
 /// The handler of [`Forks::COMMANDS`].
@@ -138,11 +136,10 @@ pub struct Forks {
 }
 
 impl Forks {
-    pub const COMMANDS: [&str; 4] = [
+    pub const COMMANDS: [&str; 3] = [
         "thread.fork",
         "thread.merge_back",
         "provider-session.detach",
-        "thread.project.adopt-folder",
     ];
 
     #[must_use]
@@ -163,17 +160,11 @@ impl CommandHandler for Forks {
                     merge::merge_back(cx, command, merge).await
                 }
                 ClientCommand::ProviderSessionDetach(detach) => {
-                    place::detach(cx, command, detach).await
+                    detach::detach(cx, command, detach).await
                 }
                 _ => Err(helpers::unbuilt(cx, command)),
             },
-            Command::Internal(internal) => match internal.as_ref() {
-                InternalCommand::ThreadProjectAdoptFolder { project_id, .. } => {
-                    place::adopt_folder(&self.services, cx, command, project_id).await
-                }
-                _ => Err(helpers::unbuilt(cx, command)),
-            },
-            Command::InterruptEvenIfSettled(_) => Err(helpers::unbuilt(cx, command)),
+            _ => Err(helpers::unbuilt(cx, command)),
         }
     }
 
@@ -201,7 +192,6 @@ impl Feature for CmdFork {
             settings: app.wants::<dyn SettingsReader>(),
             holds: app.wants::<dyn WorkspaceHolds>(),
             outbox: app.wants::<dyn Outbox>(),
-            folders: app.wants::<dyn ProjectFolders>(),
         }));
         for command in Forks::COMMANDS {
             app.command(command, forks.clone());
