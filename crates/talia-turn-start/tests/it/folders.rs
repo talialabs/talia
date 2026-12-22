@@ -221,8 +221,9 @@ async fn a_start_whose_folder_cannot_be_read_is_tried_again() {
     let (world, folder) = (world(), Arc::new(Folder::default()));
     folder.is_unreadable.store(true, Ordering::Relaxed);
     let run = world.scenario.run_id.clone();
-    let failed = starter(&world, &folder).start(&world.thread_id(), &run, true);
-    assert!(failed.await.unwrap_err().retry);
+    let (starter, thread) = (starter(&world, &folder), world.thread_id());
+    let failed = starter.start(&thread, &run, true).await;
+    assert!(failed.unwrap_err().retry);
     assert_eq!(world.called(), [""; 0]);
     assert_eq!(world.writes().len(), 0);
 }
