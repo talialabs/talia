@@ -726,7 +726,10 @@ async fn a_question_between_turns_is_dismissed() {
         }
     };
     let answer = soon("the answer", answer).await;
-    assert_eq!(answer["response"]["response"], json!({ "action": "cancel" }));
+    assert_eq!(
+        answer["response"]["response"],
+        json!({ "action": "cancel" })
+    );
     let mut events = session.events.iter();
     assert!(events.all(|event| event["type"] != "runtime_request.updated"));
 }

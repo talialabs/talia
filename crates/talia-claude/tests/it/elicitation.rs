@@ -20,8 +20,8 @@ fn a_yes_and_a_choice_for_the_session_are_upstreams() {
             "requested_schema": asked["requestedSchema"],
         }))
         .unwrap();
-        let answer = acceptance(&request)
-            .map(|content| json!({ "action": "accept", "content": content }));
+        let answer =
+            acceptance(&request).map(|content| json!({ "action": "accept", "content": content }));
         assert_eq!(json!(answer), case["acceptance"], "{asked}");
         assert_eq!(json!(offers_session(&request)), case["session"], "{asked}");
     }

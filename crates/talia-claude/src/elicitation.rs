@@ -42,9 +42,9 @@ fn optional<'a>(object: &'a Map<String, Value>, key: &str) -> Option<Option<&'a 
 fn texts(value: Option<&Value>) -> Option<Option<Vec<&str>>> {
     match value {
         None | Some(Value::Null) => Some(None),
-        Some(Value::Array(items)) => {
-            Some(Some(items.iter().map(Value::as_str).collect::<Option<_>>()?))
-        }
+        Some(Value::Array(items)) => Some(Some(
+            items.iter().map(Value::as_str).collect::<Option<_>>()?,
+        )),
         Some(_) => None,
     }
 }
@@ -161,9 +161,26 @@ const SCOPE_WORDS: &[&str] = &[
 ];
 
 const APPROVING_WORDS: &[&str] = &[
-    "accept", "accepted", "allow", "allowed", "approve", "approved", "enable", "enabled", "grant",
-    "granted", "ok", "permit", "permitted", "persist", "remember", "trust", "trusted", "unblock",
-    "unblocked", "yes",
+    "accept",
+    "accepted",
+    "allow",
+    "allowed",
+    "approve",
+    "approved",
+    "enable",
+    "enabled",
+    "grant",
+    "granted",
+    "ok",
+    "permit",
+    "permitted",
+    "persist",
+    "remember",
+    "trust",
+    "trusted",
+    "unblock",
+    "unblocked",
+    "yes",
 ];
 
 const NEGATING_WORDS: &[&str] = &[
