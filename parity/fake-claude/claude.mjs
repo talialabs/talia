@@ -8,6 +8,7 @@
 //   PARITY WRITE   write parity.txt in the working directory; with `PARITY
 //                  HOLD` as well, then wait to be interrupted
 //   PARITY PLAN    write a two-step to-do list
+//   PARITY LOG     run a command that prints a long log
 //   PARITY DELEGATE <task>  hand the task to a child thread with the server's
 //                  own `delegate_task`; PARITY BRANCH <task> gives the child a
 //                  worktree of its own
@@ -274,7 +275,7 @@ async function turn(prompt) {
   // A result quotes the task, which may hold a word of its own.
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(prompt);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(prompt);
-  const word = /PARITY (HOLD|TOOL|WRITE|PLAN|RECALL)\b/.exec(prompt)?.[1];
+  const word = /PARITY (HOLD|TOOL|WRITE|PLAN|RECALL|LOG)\b/.exec(prompt)?.[1];
   if (result) {
     const reply = `The task ${result[1]} and came back with: ${result[2].trim().split("\n")[0]}`;
     await text(reply);
@@ -331,6 +332,15 @@ async function turn(prompt) {
     }
     await text("Wrote parity.txt.");
     await finish("Wrote parity.txt.");
+  } else if (word === "LOG") {
+    const id = nextId("toolu");
+    const input = { command: "cat build.log", description: "Show the log" };
+    await say({ type: "tool_use", id, name: "Bash", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
+    const lines = Array.from({ length: 200 }, (_, n) => `step ${n} of an invented build: widget ${(n * 7919) % 1000} polished`);
+    toolResult(id, lines.join("\n"), false);
+    await beat();
+    await text("Read the log.");
+    await finish("Read the log.");
   } else if (word === "PLAN") {
     const id = nextId("toolu");
     const input = {
