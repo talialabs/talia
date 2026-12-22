@@ -104,5 +104,6 @@ pub fn handler(answer: &Value) -> Arc<dyn CommandHandler> {
         queue: Want::absent(),
         holds: Want::absent(),
         settings: Want::absent(),
+        delegation: Want::absent(),
     }))
 }

@@ -150,3 +150,65 @@ async fn a_call_that_waits_returns_the_result_of_the_task() {
     let problems = stored.problems(&log.text());
     assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
 }
+
+/// The web app shows the child as a thread of its own, and a person writes
+/// there after it has answered.
+#[tokio::test]
+async fn a_message_to_a_finished_child_wakes_the_parent_again() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    path.send("first", "ask Count the files").await;
+    let delivered = |tasks: usize| {
+        move |items: &[Value]| {
+            let mut found: Vec<&Value> = Vec::new();
+            for item in items {
+                let payload = &item["event"]["payload"];
+                let state = &payload["completionDelivery"]["state"];
+                let is_over = state == "delivered" || state == "acknowledged";
+                if is_over && !found.contains(&&payload["id"]) {
+                    found.push(&payload["id"]);
+                }
+            }
+            found.len() == tasks
+        }
+    };
+    watch
+        .until(&mut path.client, "first result", delivered(1))
+        .await;
+
+    let child = the_task(&Stored::read(&home))["childThreadId"].clone();
+    path.dispatch(json!({
+        "type": "message.dispatch", "createdBy": "user", "creationSource": "web",
+        "commandId": "command-more", "threadId": child, "messageId": "message-more",
+        "text": "And the folders", "attachments": [],
+        "dispatchMode": {"type": "start_immediately"},
+    }))
+    .await;
+    watch
+        .until(&mut path.client, "second result", |items| {
+            delivered(2)(items) && said(items).len() == 2
+        })
+        .await;
+    let answers = said(&watch.items);
+    assert_eq!(answers.len(), 2, "{answers:?}");
+    assert!(
+        answers[1].contains("Delegated task \"Count the files\" [completed]")
+            && answers[1].contains("You said: And the folders"),
+        "{answers:?}"
+    );
+
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
+    let problems = Stored::read(&home).problems(&log.text());
+    assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
+}

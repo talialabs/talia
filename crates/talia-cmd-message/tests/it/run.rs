@@ -185,6 +185,7 @@ pub fn services(answer: &Value) -> Services {
         queue: Want::absent(),
         holds: Want::absent(),
         settings: Want::absent(),
+        delegation: Want::absent(),
     }
 }
 

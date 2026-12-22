@@ -22,5 +22,6 @@ reactions! {
     joins_wake: "complete-joins-wake" after 2,
     working_child: "complete-working-child" after 2,
     child_worker_ends: "complete-child-worker-ends" after 1,
+    followup: "followup-answered" after 4,
     archived_parent: "complete-archived-parent" after 2,
 }

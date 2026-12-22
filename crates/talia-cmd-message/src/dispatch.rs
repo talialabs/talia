@@ -116,7 +116,10 @@ pub(crate) async fn run(
     };
     send.dispatch().await?;
     match thread {
-        Some(thread) => guards::refuse_subagent_follow_up(cx, command, &message, &thread).await,
+        Some(thread) => match services.delegation.get() {
+            Some(delegation) => delegation.message_sent(cx, command, &message).await,
+            None => guards::refuse_subagent_follow_up(cx, command, &message, &thread).await,
+        },
         None => Ok(()),
     }
 }
