@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
+use process_wrap::tokio::{CommandWrap, ProcessSession};
 use rustix::process::{Pid, Signal, kill_process_group};
 use talia_prims::Clock;
 use talia_prims::clock::timeout;
@@ -194,6 +195,18 @@ pub(crate) async fn referenced(
     }
 }
 
+/// The process group of a shell that has not ended: a lookup that times out or
+/// is dropped midway takes what the profile started with it.
+struct Unfinished(Option<Pid>);
+
+impl Drop for Unfinished {
+    fn drop(&mut self) {
+        if let Some(group) = self.0.take() {
+            let _gone = kill_process_group(group, Signal::KILL);
+        }
+    }
+}
+
 /// The named variables as the login shell has them. Nothing when the shell
 /// cannot be run, fails, takes longer than five seconds, or a name is not one a
 /// shell can be asked for. Variables it does not have or has empty are left out.
@@ -211,42 +224,45 @@ pub async fn read_variables(
         return HashMap::new();
     }
     let path = std::env::var("PATH").unwrap_or_default();
-    let child = Command::new(shell)
+    let mut command = Command::new(shell);
+    command
         .arg("-ilc")
         .arg(capture_command(shell, names, &path))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
-        // Its own group: an interactive shell must not take the server's
-        // terminal, and what its profile starts ends with it.
-        .process_group(0)
-        .kill_on_drop(true)
-        .spawn();
-    let mut child = match child {
+        .kill_on_drop(true);
+    // A session of its own, as upstream's detached spawn has. With only a group
+    // of its own an interactive shell is a background job of the terminal the
+    // server was started on, and stops itself.
+    let mut command = CommandWrap::from(command);
+    let mut child = match command.wrap(ProcessSession).spawn() {
         Ok(child) => child,
         Err(error) => {
             tracing::warn!(shell = %shell_name, %error, "could not run the login shell");
             return HashMap::new();
         }
     };
-    let group = child
-        .id()
-        .and_then(|id| i32::try_from(id).ok())
-        .and_then(Pid::from_raw);
-    let stdout = child.stdout.take();
+    // Declared after the child, so dropped before it: the group's id is still
+    // the child's while it is killed.
+    let mut unfinished = Unfinished(
+        child
+            .id()
+            .and_then(|id| i32::try_from(id).ok())
+            .and_then(Pid::from_raw),
+    );
+    let stdout = child.stdout().take();
     let read = async {
         let mut output = Vec::new();
         if let Some(mut stdout) = stdout {
             stdout.read_to_end(&mut output).await?;
         }
         let status = child.wait().await?;
+        // What a profile leaves running after its shell ended is its business.
+        unfinished.0 = None;
         Ok::<_, std::io::Error>((status, output))
     };
-    let outcome = timeout(clock, TIMEOUT, read).await;
-    let Some(Ok((status, output))) = outcome else {
-        if let Some(group) = group {
-            let _gone = kill_process_group(group, Signal::KILL);
-        }
+    let Some(Ok((status, output))) = timeout(clock, TIMEOUT, read).await else {
         tracing::warn!(shell = %shell_name, "could not read the login shell's variables in time");
         return HashMap::new();
     };
@@ -263,8 +279,10 @@ pub async fn read_variables(
 
 #[cfg(test)]
 mod tests {
+    use std::io::{BufRead as _, Read as _};
     use std::os::unix::fs::PermissionsExt as _;
 
+    use portable_pty::{CommandBuilder, PtySize, native_pty_system};
     use talia_prims::{ManualClock, SystemClock};
 
     use super::*;
@@ -326,6 +344,80 @@ mod tests {
             clock.advance(TIMEOUT).await;
         }
         assert!(read.await.unwrap().is_empty());
+    }
+
+    /// A server started from a terminal or tmux has a controlling terminal, and
+    /// a real interactive shell must answer it all the same. This test runs
+    /// itself again as the leader of a session on a terminal of its own.
+    #[test]
+    fn an_interactive_shell_answers_a_server_that_has_a_terminal() {
+        if let Some(answer) = std::env::var_os("TALIA_TEST_ON_A_TERMINAL") {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            let names = asked(&["FROM_PROFILE"]);
+            let clock = SystemClock::new();
+            let read = runtime.block_on(read_variables(Path::new("/bin/sh"), &names, &clock));
+            let value = read.get("FROM_PROFILE").map_or("", String::as_str);
+            std::fs::write(answer, value).unwrap();
+            return;
+        }
+        let home = tempfile::tempdir().unwrap();
+        let profile = "FROM_PROFILE=read; export FROM_PROFILE\n";
+        std::fs::write(home.path().join(".profile"), profile).unwrap();
+        let answer = home.path().join("answer");
+        let terminal = native_pty_system().openpty(PtySize::default()).unwrap();
+        let mut again = CommandBuilder::new(std::env::current_exe().unwrap());
+        again.args([
+            "login_shell::tests::an_interactive_shell_answers_a_server_that_has_a_terminal",
+            "--exact",
+        ]);
+        again.env("HOME", home.path());
+        again.env("TALIA_TEST_ON_A_TERMINAL", &answer);
+        again.env_remove("ENV");
+        let mut child = terminal.slave.spawn_command(again).unwrap();
+        drop(terminal.slave);
+        let mut output = terminal.master.try_clone_reader().unwrap();
+        let mut said = Vec::new();
+        // It ends with an error once the last process on the terminal is gone.
+        let _ended = output.read_to_end(&mut said);
+        let said = String::from_utf8_lossy(&said);
+        assert!(child.wait().unwrap().success(), "{said}");
+        assert_eq!(std::fs::read_to_string(answer).unwrap(), "read", "{said}");
+    }
+
+    #[tokio::test]
+    async fn a_lookup_dropped_midway_ends_what_the_profile_started() {
+        let folder = tempfile::tempdir().unwrap();
+        let fifo = folder.path().join("held");
+        let made = std::process::Command::new("mkfifo").arg(&fifo).status();
+        assert!(made.unwrap().success());
+        // Both sleeps hold the fifo open for writing until they are killed.
+        let body = format!(
+            "exec 3>'{}'; /bin/sleep 600 & echo started >&3; exec /bin/sleep 600",
+            fifo.display()
+        );
+        let shell = shell(folder.path(), "bash", &body);
+        let clock = ManualClock::default();
+        let read =
+            tokio::spawn(async move { read_variables(&shell, &asked(&["HOME"]), &clock).await });
+        let held = tokio::task::spawn_blocking(move || {
+            let mut held = std::io::BufReader::new(std::fs::File::open(fifo).unwrap());
+            let mut line = String::new();
+            held.read_line(&mut line).unwrap();
+            held
+        });
+        let mut held = held.await.unwrap();
+        read.abort();
+        assert!(read.await.unwrap_err().is_cancelled());
+        // A thread of its own, not one the runtime waits for when a run fails.
+        let (ended, end) = std::sync::mpsc::channel();
+        std::thread::spawn(move || ended.send(held.read_to_end(&mut Vec::new())));
+        // Only a run that fails waits this long.
+        let end = end.recv_timeout(Duration::from_secs(20));
+        end.expect("a process of the profile is still running")
+            .unwrap();
     }
 
     #[test]

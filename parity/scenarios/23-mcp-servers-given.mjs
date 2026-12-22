@@ -26,7 +26,7 @@ export default {
   async run(t) {
     const home = join(dirname(t.project), "home");
     // A variable only the login shell has, and one that is empty there.
-    writeFileSync(join(home, ".profile"), "export FROM_PROFILE=of-the-login-shell\nexport EMPTY_THERE=\n");
+    writeFileSync(join(home, ".profile"), "export FROM_PROFILE=of-the-login-shell\nexport EMPTY_THERE=\nexport NOT_THE_DEFAULT=of-the-profile\n");
     // A server of Antigravity's own file, by a name the settings use too.
     mkdirSync(join(home, ".gemini", "config"), { recursive: true });
     writeFileSync(
@@ -38,7 +38,7 @@ export default {
     const mcpServers = {
       // Found on PATH: Antigravity is given the whole path.
       local: stdio("node", {
-        args: ["--dir", "/data/${USER}", "${NOT_SET:-a default}"],
+        args: ["--dir", "/data/${USER}", "${NOT_SET:-a default}", "${NOT_THE_DEFAULT:-a default}"],
         env: [variable("PLAIN", "${env:FROM_PROFILE}"), variable("TOKEN", "stored-token", true)],
       }),
       nowhere: stdio("no-such-program", { env: [variable("SAME", "first"), variable("SAME", "last")] }),

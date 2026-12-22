@@ -124,7 +124,7 @@ The worktree tools are `tools/worktrees.rs` over the kernel's `ThreadWorktrees` 
 
 What the machine's and the project's settings name goes to every session when it opens (`agent_tools.rs`, `McpSession`), each adapter handing it over in its own words. A change in the settings reaches a session that runs only when it opens again, as upstream. `parity/scenarios/23-mcp-servers-given.mjs` compares what the three scripted agents are given.
 
-- `${NAME}`: the server's environment first, then the login shell for what it lacks (`login_shell.rs`), read each time. A server that names a variable neither has, without a default, is left out.
+- `${NAME}`: the server's environment first, then the login shell for what it lacks (`login_shell.rs`), read each time. A server that names a variable neither has, without a default, is left out. The shell is started as the leader of its own session (`process-wrap`, for `setsid` without `unsafe` and on macOS too): in a process group only, an interactive shell of a server started from a terminal stops itself. A lookup that times out or is dropped kills that group.
 - Values of headers and variables are in the settings' secret store, in what the agent is handed (on its standard input or in a file of its own, never a command line) and nowhere else.
 - `mcpGateway.servers` (`gateway_list.rs`) is what Settings → Tools lists. A server that is reached over HTTP is asked for its headers only (`outbound.rs`), to tell `unreachable` apart.
 - **The seam for signing in** is `McpSignIns` (`sign_ins.rs`): whoever builds `McpClientOAuth` provides it. Until then no sign-in is held and no server offers one, so a server that wants one says `no-sign-in`.

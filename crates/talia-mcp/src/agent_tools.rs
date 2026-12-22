@@ -2,6 +2,7 @@
 //! (`resolveAgentTools.ts`, `mcpEnvironmentReferences.ts`, and the parts of
 //! `shared/agentTools.ts` and `shared/projectSettings.ts` they use).
 
+use std::cell::RefCell;
 use std::collections::BTreeSet;
 
 use indexmap::{IndexMap, IndexSet};
@@ -222,15 +223,21 @@ fn reference(inside: &str) -> Option<(Reference<'_>, usize)> {
 /// The variables the servers name, each once, in the order they come
 /// (`environmentReferenceNames`).
 pub fn reference_names(tools: &McpTools) -> Vec<String> {
-    let mut names = IndexSet::new();
+    let names = RefCell::new(IndexSet::new());
+    // Every name that is looked up, also one with a default: it may be set in
+    // the login shell only.
+    let note = |name: &str| {
+        names.borrow_mut().insert(name.to_owned());
+        None
+    };
     for server in &tools.servers {
         // The values are filled into a copy that is thrown away.
         let mut transport = server.transport.clone();
         for_each_value(&mut transport, &mut |text| {
-            expand(text, &|_| None, &mut names);
+            expand(text, &note, &mut IndexSet::new());
         });
     }
-    names.into_iter().collect()
+    names.into_inner().into_iter().collect()
 }
 
 /// Every text of a server that may name a variable.
@@ -287,5 +294,32 @@ where
     fill(&mut filled);
     if let Ok(filled) = T::try_from(filled) {
         *text = filled;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    /// What upstream's `environmentReferenceNames` answers for the same texts.
+    #[test]
+    fn a_name_with_a_default_is_asked_for_too() {
+        let transport = json!({
+            "type": "stdio",
+            "command": "${A}",
+            "args": ["${B:-x}", "${env:C:-}", "${A}", "$D", "${1E:-x}", "${env}"],
+            "env": [],
+        });
+        let server = McpServer {
+            name: "one".to_owned(),
+            transport: serde_json::from_value(transport).unwrap(),
+        };
+        let tools = McpTools {
+            servers: vec![server],
+            ..McpTools::default()
+        };
+        assert_eq!(reference_names(&tools), ["A", "B", "C", "env"]);
     }
 }
