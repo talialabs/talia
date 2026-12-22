@@ -28,8 +28,9 @@ given. Do not build it again before the first try: that takes ten minutes or mor
 
        ~/.local/share/talia-app/talia import
 
-   With a large database this takes minutes, and it can be silent for a while: let it run. Do
-   not update T3 Code before it, because the database of a newer one may be refused.
+   With a large database this can take a minute or two while agents are busy, and nothing is
+   printed meanwhile: let it run. Do not update T3 Code before it, because the database of a
+   newer one may be refused.
 
    Read what it prints: what was stopped in the copy, which secrets have to be entered again,
    what was left out. What it ends, it ends in the copy: T3 Code and its agents go on. "Nothing
@@ -43,6 +44,7 @@ given. Do not build it again before the first try: that takes ten minutes or mor
 
 5. **Open the link** after `Pairing URL:` in the laptop's browser. It works once and for five
    minutes; for a new one, press Ctrl+C and start again. The imported threads are on the left.
+   Just after a large import the first page can take a minute; later it takes seconds.
    Lines with `WARN methods: missing`, or with "is not available on this server yet", can be
    ignored: they name what talia cannot do yet.
 
@@ -66,8 +68,8 @@ More on the import:
   that puts away everything made in talia since, accounts and threads too, in
   `~/.talia/userdata.backup-<time>`, and starts again from what T3 Code has now.
 - It needs one and a half times the size of `~/.t3/userdata/statev2.sqlite` plus that of
-  `~/.t3/userdata/attachments`, and says so if there is less. A database of 1 GB took between
-  16 and 70 seconds here, depending on what else used the disk.
+  `~/.t3/userdata/attachments`, and says so if there is less. A database of 5 GB took 15 to
+  18 seconds here with little else going on, one of 1 GB up to 70 seconds on a busy disk.
 - Without an import talia starts empty, and "Add project" is the first click: `serve <folder>`
   makes no project by itself.
 
