@@ -335,6 +335,8 @@ struct Stack {
     dispatcher: Mutex<Option<Need<dyn Dispatcher>>>,
     /// The server also signs MCP servers in.
     signing: bool,
+    /// The server has the `home_widgets` flag.
+    widgets: bool,
     project_root: String,
     /// A linked environment, when the test has one.
     there: Option<Arc<There>>,
@@ -382,6 +384,10 @@ impl Feature for Stack {
         *self.dispatcher.lock().unwrap() = Some(app.needs());
         if self.signing {
             talia_mcp::McpSignInFeature::default().register(app);
+        }
+        if self.widgets {
+            talia_widgets::WidgetsFeature.register(app);
+            talia_mcp::WidgetToolsFeature::new(Some("home_widgets")).register(app);
         }
     }
 }
@@ -476,6 +482,8 @@ async fn staged_from(
         sink: Mutex::default(),
         dispatcher: Mutex::default(),
         signing,
+        // The recording made with the flag on is the one that says how the flag is read.
+        widgets: recorded["flags"].is_array(),
         project_root: recorded["projectRoot"]
             .as_str()
             .unwrap_or("/work")

@@ -20,6 +20,14 @@ pub fn letter(event: &KeyEvent) -> Option<char> {
     typed.next().is_none().then(|| first.to_ascii_lowercase())
 }
 
+/// `chat.new`: a thread is begun and its message field has the keyboard.
+pub(crate) fn new_thread(app: &mut App, tx: &mut Tx) {
+    if let Some(main) = app.main_mut() {
+        main.new_thread();
+        composer::focus(tx);
+    }
+}
+
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if ask::key(app, event, tx)
         || terminal_view::toggle_key(app, event, tx)

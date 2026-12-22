@@ -242,6 +242,23 @@ fn open(main: &mut Main, surface: &Surface, tx: &mut Tx) {
     }
 }
 
+/// Shows the diff, or hides the panel when the diff is what it shows.
+pub(crate) fn toggle_diff(main: &mut Main) {
+    if main.surface() == Some(&Surface::Diff) {
+        main.toggle_panel();
+    } else {
+        main.open_diff();
+    }
+}
+
+/// Hides the panel, or shows it as it was left.
+pub(crate) fn toggle(main: &mut Main, tx: &mut Tx) {
+    main.toggle_panel();
+    if listing(main) {
+        tx.focus_when_shown(LAUNCHER, false);
+    }
+}
+
 /// The launcher is shown: asked for with "+", or the panel has no tab.
 fn listing(main: &Main) -> bool {
     let tabs = main.panel_tabs();
@@ -372,13 +389,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     match (typed, mods.alt) {
-        ('d', false) => {
-            if main.surface() == Some(&Surface::Diff) {
-                main.toggle_panel();
-            } else {
-                main.open_diff();
-            }
-        }
+        ('d', false) => toggle_diff(main),
         // Lines of the diff that are selected, while nothing else has taken the key.
         ('c', false) => {
             let shown = main.surface() == Some(&Surface::Diff);
@@ -387,12 +398,7 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
             };
             tx.copy(lines);
         }
-        ('b', true) => {
-            main.toggle_panel();
-            if listing(main) {
-                tx.focus_when_shown(LAUNCHER, false);
-            }
-        }
+        ('b', true) => toggle(main, tx),
         ('w', false) => {
             let Some(id) = main.surface().map(Surface::id) else {
                 return false;

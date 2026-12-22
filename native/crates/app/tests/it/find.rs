@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use talia_native::app::App;
 use talia_native::scenes::NOW;
 use talia_native::{SIZE, host_with};
+use talia_native_client::shell::Section;
 use talia_native_client::{Action, Call, Event, Refusal, Store};
 use talia_native_testing::{Home, PROJECT, Server};
 
@@ -335,4 +336,21 @@ fn typed_live(runtime: &mut Runtime<App>, words: &str) {
     for letter in words.chars() {
         runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
     }
+}
+
+#[test]
+fn a_thread_that_no_list_shows_is_not_found() {
+    let mut runtime = searching("lamp");
+    assert_eq!(listed(&runtime), ["t4"]);
+    let main = runtime.state.main_mut().expect("the main screen");
+    for row in &mut main.view.shell.threads {
+        if row.id == "t4" || row.id == "t6" {
+            Arc::make_mut(row).section = Section::Unlisted;
+        }
+    }
+    rest(&mut runtime, 200);
+    let number = searches(&runtime)[0].0;
+    let matches = json!({"matches": [found("t6", "user", "Which lamp is lit?", "m")]});
+    answer(&mut runtime, number, Ok(matches));
+    assert!(listed(&runtime).is_empty());
 }

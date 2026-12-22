@@ -29,14 +29,18 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
         }
         let (id, action) = (row.id.clone(), entry.action);
         let item = MenuItem::new(action.words())
-            .aria_disabled(!entry.enabled)
+            // Once is enough.
+            .aria_disabled(
+                !entry.enabled || action == RowAction::Delete && main.is_deleting(&row.id),
+            )
             .on_select_tx(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.row_action(&id, action);
-                    if action == RowAction::Rename {
-                        tx.focus_when_shown(sidebar::RENAME, false);
-                    } else {
-                        composer::focus(tx);
+                    match action {
+                        RowAction::Rename => tx.focus_when_shown(sidebar::RENAME, false),
+                        // The question takes the keyboard itself.
+                        RowAction::Delete => {}
+                        _ => composer::focus(tx),
                     }
                 }
             });

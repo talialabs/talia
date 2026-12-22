@@ -35,6 +35,7 @@ impl Main {
                 Section::Active => true,
                 Section::Working => working,
                 Section::Settled => settled,
+                Section::Unlisted => false,
             })
             .map(|row| row.id.clone())
             .collect()
