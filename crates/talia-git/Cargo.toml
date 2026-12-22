@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 base64.workspace = true
+encoding_rs.workspace = true
 futures-util.workspace = true
 icu_normalizer.workspace = true
 regex.workspace = true

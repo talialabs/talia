@@ -21,6 +21,8 @@ struct RuntimeState<'a> {
     port: u16,
     origin: String,
     started_at: String,
+    /// The version the app is told (`server.getConfig` says the same).
+    server_version: &'a str,
     owner_id: &'a str,
 }
 
@@ -48,6 +50,7 @@ impl Published {
             port: options.port,
             origin: front::origin(host, options.port),
             started_at,
+            server_version: talia_web::SERVER_VERSION,
             owner_id: &owner_id,
         };
         let path = options.state_dir.join("server-runtime.json");

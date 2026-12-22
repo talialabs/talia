@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use futures_util::stream::{self, StreamExt as _};
 use serde_json::{Map, Value, json};
 use talia_app::{
-    ClientSession, ConfigCompactor, ConfigParts, Environment, HookError, Need, RpcError,
+    ClientSession, ConfigCompactor, ConfigParts, Environment, HookError, Need, Route, RpcError,
     RpcRequest, RpcSink, ServerOptions, Streaming,
 };
 use talia_contracts::{ServerConfig, ServerSettings};
@@ -42,6 +42,26 @@ pub(crate) fn encode(config: Map<String, Value>) -> Result<Value, HookError> {
     Ok(serde_json::to_value(config)?)
 }
 
+/// `PROVIDER_SEND_TURN_MAX_DIRECT_FILE_BYTES`
+const MAX_DIRECT_FILE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
+
+/// A direct route takes larger files than the descriptor says for everyone
+/// (`directFileAttachments`, `ws.ts`).
+fn for_route(environment: &mut Value, route: Route) {
+    if route == Route::Relayed {
+        return;
+    }
+    let files = environment
+        .get_mut("capabilities")
+        .and_then(|capabilities| capabilities.get_mut("fileAttachments"));
+    if let Some(files) = files {
+        *files = json!({ "maxUploadBytes": MAX_DIRECT_FILE_BYTES });
+        if route == Route::TailscalePeer {
+            files["tailscalePeer"] = Value::Bool(true);
+        }
+    }
+}
+
 impl Config {
     async fn host(&self) -> &Host {
         if !self.read_host {
@@ -69,7 +89,9 @@ impl Config {
         let mut set = |key: &str, value: Value| {
             config.insert(key.to_owned(), value);
         };
-        set("environment", self.environment.get().descriptor().await?);
+        let mut environment = self.environment.get().descriptor().await?;
+        for_route(&mut environment, session.route());
+        set("environment", environment);
         // Sign-in replaces this with what it enforces.
         set(
             "auth",
@@ -191,7 +213,8 @@ impl Streaming for ConfigStream {
             }
             // Clients read the label from snapshots, so a rename sends one.
             if kind == "settingsUpdated" {
-                let environment = config.environment.get().descriptor().await.map_err(die)?;
+                let mut environment = config.environment.get().descriptor().await.map_err(die)?;
+                for_route(&mut environment, request.session.route());
                 if environment["label"] != current["environment"]["label"] {
                     current.insert("environment".to_owned(), environment);
                     sink.send(vec![snapshot(&current, &mut compactors)?])

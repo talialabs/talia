@@ -211,6 +211,7 @@ impl GitDriver {
                     if let Err(error) = self.refresh_remote_head(key, &ssh).await {
                         tracing::debug!(%error, "could not follow the remote's HEAD");
                     }
+                    self.schedule_repack(common_dir);
                     true
                 }
                 Err(error) => {
