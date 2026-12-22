@@ -43,6 +43,8 @@ pub(crate) enum RunError {
     Missing(String),
     #[error("No workflow named {0} is registered.")]
     NotRegistered(String),
+    #[error("Version {1} of workflow {0} is not registered.")]
+    VersionNotRegistered(String, String),
     #[error("{0}")]
     Input(String),
     #[error("{0}")]
@@ -51,6 +53,21 @@ pub(crate) enum RunError {
     Host(#[from] HostError),
     #[error("a workflow run could not be read or written: {0}")]
     Store(#[from] talia_store::Error),
+}
+
+/// A run to be started.
+pub(crate) struct Start {
+    pub(crate) workflow: String,
+    /// The version its starter was written against; the newest without one.
+    pub(crate) version: Option<f64>,
+    pub(crate) input: Value,
+    /// Whether `input` is as the payload's schema writes it.
+    pub(crate) encoded: bool,
+    pub(crate) key: String,
+    /// The run that invokes it and the wait that hears how it ends.
+    pub(crate) parent: Option<(String, String)>,
+    /// A web address the new run is about.
+    pub(crate) subject: Option<String>,
 }
 
 struct Driver {
@@ -151,12 +168,12 @@ impl Engine {
         runs::write(&self.store, &self.changes, run_id, at, work).await
     }
 
-    async fn row(&self, run_id: &str) -> talia_store::Result<Option<store::RunRow>> {
+    pub(crate) async fn row(&self, run_id: &str) -> talia_store::Result<Option<store::RunRow>> {
         let run_id = run_id.to_owned();
         self.store.read(move |conn| store::run(conn, &run_id)).await
     }
 
-    async fn require(&self, run_id: &str) -> Result<store::RunRow, RunError> {
+    pub(crate) async fn require(&self, run_id: &str) -> Result<store::RunRow, RunError> {
         self.row(run_id)
             .await?
             .ok_or_else(|| RunError::NotFound(run_id.to_owned()))
@@ -243,55 +260,125 @@ impl Engine {
         input: Value,
         key: &str,
     ) -> Result<String, RunError> {
-        let definition = self
-            .registered()
-            .latest(name)
-            .cloned()
-            .ok_or_else(|| RunError::NotRegistered(name.to_owned()))?;
+        self.start_run(Start {
+            workflow: name.to_owned(),
+            version: None,
+            input,
+            encoded: false,
+            key: key.to_owned(),
+            parent: None,
+            subject: None,
+        })
+        .await
+    }
+
+    pub(crate) async fn start_run(self: &Arc<Self>, start: Start) -> Result<String, RunError> {
+        let Start {
+            workflow,
+            version,
+            input,
+            encoded,
+            key,
+            parent,
+            subject,
+        } = start;
+        let registered = self.registered();
+        let definition = match version {
+            None => registered.latest(&workflow),
+            Some(version) => registered.definitions.iter().find(|definition| {
+                definition.name == workflow
+                    && crate::definitions::number(&definition.version) == version
+            }),
+        }
+        .cloned()
+        .ok_or_else(|| match version {
+            None => RunError::NotRegistered(workflow.clone()),
+            Some(version) => RunError::VersionNotRegistered(
+                workflow.clone(),
+                talia_json::stringify(&json!(version)),
+            ),
+        })?;
         let tag = definition.tag();
+        // A run a key names is not this parent's when something else started
+        // it: it would never tell this parent how it ended.
+        let other = |row: &store::RunRow| -> Result<(), RunError> {
+            let Some((run_id, wait)) = &parent else {
+                return Ok(());
+            };
+            if row.parent_run_id.as_ref() == Some(run_id) && row.parent_wait.as_ref() == Some(wait)
+            {
+                return Ok(());
+            }
+            Err(RunError::Input(format!(
+                "Run {} of {workflow} was started by something else under this key, so it cannot \
+                 be invoked. Give the invoke a key of its own.",
+                row.run_id
+            )))
+        };
         // An ended run is not started again, and a key is one run across versions.
-        if let Some(earlier) = self.by_key(name, key).await?
+        let earlier = self.by_key(&workflow, &key).await?;
+        if let Some(earlier) = &earlier
             && (earlier.engine_tag != tag || earlier.ended_at.is_some())
         {
+            other(earlier)?;
             if earlier.ended_at.is_none() {
                 self.dispatch(&earlier.run_id);
             }
-            return Ok(earlier.run_id);
+            return Ok(earlier.run_id.clone());
         }
-        let checked = self
-            .ask(
-                &definition,
-                "validate",
-                json!({ "input": input }),
-                Some(ASK_LIMIT),
-            )
-            .await?;
-        if let Some(problem) = checked.get("problem") {
-            return Err(RunError::Input(text(problem)));
+        if earlier.is_none() && self.seen(&workflow, &key).await? {
+            // A live row another start just wrote is not a receipt: it has a row.
+            if self.by_key(&workflow, &key).await?.is_none() {
+                return Err(RunError::Input(format!(
+                    "The run of {workflow} under this key was skipped and has since been deleted, \
+                     so it is not started again. Give the start a key of its own."
+                )));
+            }
         }
-        let run_id = execution_id(&tag, key);
-        // A live row another start just wrote is not a receipt: it has a row.
-        if self.by_key(name, key).await?.is_none() && self.seen(name, key).await? {
-            return Err(RunError::Input(format!(
-                "The run of {name} under this key was skipped and has since been deleted, so it is \
-                 not started again. Give the start a key of its own."
-            )));
-        }
+        let input = if encoded {
+            input
+        } else {
+            let checked = self
+                .ask(
+                    &definition,
+                    "validate",
+                    json!({ "input": input }),
+                    Some(ASK_LIMIT),
+                )
+                .await?;
+            if let Some(problem) = checked.get("problem") {
+                return Err(RunError::Input(text(problem)));
+            }
+            checked.get("encoded").cloned().unwrap_or(Value::Null)
+        };
+        let run_id = execution_id(&tag, &key);
         let begin = Begin {
             workflow: definition.name.clone(),
             version: crate::definitions::number(&definition.version),
             engine_tag: tag,
-            key: key.to_owned(),
-            input: checked.get("encoded").cloned().unwrap_or(Value::Null),
+            key: key.clone(),
+            input,
+            parent: parent.clone(),
         };
-        self.write(&run_id, move |run| run.begin(&begin)).await?;
+        let subject = subject.filter(|_| earlier.is_none());
+        self.write(&run_id, move |run| {
+            if run.begin(&begin)?
+                && let Some(url) = &subject
+            {
+                run.subject(url)?;
+            }
+            Ok(())
+        })
+        .await?;
         // The key is unique, so the row holding it is the run.
-        let holder = self
-            .by_key(name, key)
-            .await?
-            .map_or(run_id, |row| row.run_id);
-        self.dispatch(&holder);
-        Ok(holder)
+        let Some(holder) = self.by_key(&workflow, &key).await? else {
+            return Err(RunError::NotFound(run_id));
+        };
+        if holder.run_id != run_id || parent.is_some() {
+            other(&holder)?;
+        }
+        self.dispatch(&holder.run_id);
+        Ok(holder.run_id)
     }
 
     // ---- driving
@@ -527,9 +614,10 @@ impl Engine {
             return Ok(());
         }
         // Ended first, so nothing the run still does is recorded as its outcome.
+        let detail = reason.clone();
         let ended = self
             .write(run_id, move |run| {
-                run.ended("cancelled", reason.as_deref(), &Value::Null)
+                run.ended("cancelled", detail.as_deref(), &Value::Null)
             })
             .await?;
         if !ended {
@@ -540,6 +628,17 @@ impl Engine {
         self.host_cancel(run_id).await;
         self.write(run_id, |run| run.steps_cancelled(END_STEP))
             .await?;
+        // What this run invoked was part of it.
+        let id = run_id.to_owned();
+        let children = self
+            .store
+            .read(move |conn| store::unfinished_children(conn, &id))
+            .await?;
+        for child in children {
+            if let Err(error) = Box::pin(self.cancel(&child, reason.clone())).await {
+                tracing::warn!(run = child, %error, "an invoked run was not cancelled");
+            }
+        }
         // Waited for briefly, so the caller usually hears of a run that is
         // cleaned up; a long cleanup goes on by itself.
         let cleanup = tokio::spawn(self.clone().clean_up(run_id.to_owned()));
@@ -636,6 +735,13 @@ impl Engine {
             .filter(|definition| definition.on_end)
             .map(Definition::tag)
             .collect();
+        // A cancel that was cut short before it reached what the run had invoked.
+        for child in self.store.read(store::orphans).await? {
+            let reason = "the run that invoked it was cancelled".to_owned();
+            if let Err(error) = self.cancel(&child, Some(reason)).await {
+                tracing::warn!(run = child, %error, "an invoked run was not cancelled");
+            }
+        }
         let unfinished = self.store.read(store::unfinished).await?;
         let to_end = self
             .store
@@ -699,7 +805,12 @@ impl Engine {
 
     // ---- what a body asks
 
-    async fn answer(&self, run_id: &str, op: &str, mut fields: Map<String, Value>) -> Answer {
+    async fn answer(
+        self: &Arc<Self>,
+        run_id: &str,
+        op: &str,
+        mut fields: Map<String, Value>,
+    ) -> Answer {
         let failed = |error: talia_store::Error| error.to_string();
         if op == "activity" {
             let action = text(&fields.remove("action").unwrap_or(Value::Null));
@@ -718,6 +829,9 @@ impl Engine {
                 }
                 _ => Ok(json!({})),
             };
+        }
+        if let Some(answer) = self.step_call(run_id, op, &mut fields).await {
+            return answer;
         }
         match op {
             "wait" => return self.wait(run_id, fields).await,

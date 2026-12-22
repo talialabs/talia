@@ -155,6 +155,12 @@ async fn step(
         }
         "works" => world.behave(|behaviour| {
             for (what, value) in step["now"].as_object().expect("an object") {
+                if what == "servers" {
+                    let threads = value.as_array().expect("threads").iter();
+                    let threads = threads.map(|thread| id(thread.as_str().expect("a thread")));
+                    behaviour.servers = threads.collect();
+                    continue;
+                }
                 let value = value.as_bool().expect("a boolean");
                 match what.as_str() {
                     "process" => behaviour.process_works = value,
@@ -306,7 +312,13 @@ async fn stores_the_same_in_the_database() {
     database(empty.path()).await.close().await;
     // There the thread and the process are due at the same time, and which of
     // them is faster depends on the disk.
-    let is_race = |case: &Value| case["name"] == "the last thread is idle";
+    let is_race = |case: &Value| {
+        let names = [
+            "the last thread is idle",
+            "the server of the last idle thread stops",
+        ];
+        names.iter().any(|name| case["name"] == *name)
+    };
     for case in cases().into_iter().filter(|case| !is_race(case)) {
         let folder = tempfile::tempdir().expect("a folder");
         for file in std::fs::read_dir(empty.path()).expect("a folder") {

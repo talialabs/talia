@@ -15,15 +15,16 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming, Want};
+use talia_contracts::ThreadId;
 use talia_contracts_rpc::DiscoveredLocalServer;
-use talia_kernel::{Env, RunningShell, TerminalActivity};
+use talia_kernel::{AgentServers, Env, RunningShell, TerminalActivity};
 use talia_prims::timeout;
 use tokio::sync::mpsc;
 
 use crate::activity::Policy;
 use crate::procfs::Procfs;
 use crate::signal::SignalProcess;
-use listeners::Caches;
+use listeners::{Caches, Owner};
 pub use stop::{GroupSignal, SignalGroup, StopRefusal};
 use web::{Prober, Snapshot};
 
@@ -190,6 +191,82 @@ impl LocalServers {
             .collect()
     }
 
+    /// What `lsof` lists, for machines without `/proc`. `None` when it cannot
+    /// be asked.
+    async fn lsof(&self) -> Option<String> {
+        use std::sync::atomic::Ordering;
+        if self.lsof_missing.load(Ordering::Relaxed) {
+            return None;
+        }
+        // Node raises the open-file limit and `lsof` on macOS closes every file
+        // up to it.
+        let lsof = "ulimit -n 256 2>/dev/null; exec lsof \"$@\"";
+        let args = [
+            "-c",
+            lsof,
+            "lsof",
+            "-iTCP",
+            "-sTCP:LISTEN",
+            "-P",
+            "-n",
+            "-F",
+            "pcn",
+        ];
+        let ran = run(self.env.get(), "/bin/sh", &args, LSOF_MAX_OUTPUT).await?;
+        if ran.code == Some(SHELL_COMMAND_NOT_FOUND) {
+            self.lsof_missing.store(true, Ordering::Relaxed);
+            return None;
+        }
+        Some(ran.stdout)
+    }
+
+    /// Whose the listeners of this machine are, each holder asked anew.
+    async fn agent_owners(&self) -> listeners::Owners {
+        let env = Arc::clone(self.env.get());
+        let shells = self.shells();
+        let machine = self.machine.clone();
+        if machine.linux {
+            let (shells, machine) = (shells.clone(), machine.clone());
+            let read = tokio::task::spawn_blocking(move || {
+                let parents = match shells.is_empty() {
+                    true => Vec::new(),
+                    false => Self::parents(&machine, &|_| None),
+                };
+                let owners = listeners::terminal_owners(&shells, &parents);
+                listeners::proc_agents(&machine.proc, &owners, machine.server_pid)
+            });
+            if let Ok(Some(found)) = read.await {
+                return found;
+            }
+        }
+        let Some(listed) = self.lsof().await else {
+            return listeners::Owners::new();
+        };
+        let handle = tokio::runtime::Handle::current();
+        let read = tokio::task::spawn_blocking(move || {
+            let ps = Self::ps(&handle, &env);
+            let parents = match shells.is_empty() {
+                true => Vec::new(),
+                false => Self::parents(&machine, &ps),
+            };
+            let owners = listeners::terminal_owners(&shells, &parents);
+            listeners::lsof_agents(&listed, &owners, machine.server_pid, &ps)
+        });
+        read.await.unwrap_or_default()
+    }
+
+    /// Runs `ps` for a scan that is not on an async worker.
+    fn ps<'a>(
+        handle: &'a tokio::runtime::Handle,
+        env: &'a Env,
+    ) -> impl Fn(&[String]) -> Option<String> + 'a {
+        move |args: &[String]| {
+            let args: Vec<&str> = args.iter().map(String::as_str).collect();
+            let ran = handle.block_on(run(env, "ps", &args, PS_MAX_OUTPUT));
+            ran.map(|ran| ran.stdout)
+        }
+    }
+
     /// The listeners of this machine with their owners.
     async fn listeners(&self) -> Vec<DiscoveredLocalServer> {
         if !self.machine.listeners {
@@ -214,45 +291,19 @@ impl LocalServers {
                 return found;
             }
         }
-        use std::sync::atomic::Ordering;
-        if self.lsof_missing.load(Ordering::Relaxed) {
-            return Vec::new();
-        }
-        // Node raises the open-file limit and `lsof` on macOS closes every file
-        // up to it.
-        let lsof = "ulimit -n 256 2>/dev/null; exec lsof \"$@\"";
-        let args = [
-            "-c",
-            lsof,
-            "lsof",
-            "-iTCP",
-            "-sTCP:LISTEN",
-            "-P",
-            "-n",
-            "-F",
-            "pcn",
-        ];
-        let Some(ran) = run(&env, "/bin/sh", &args, LSOF_MAX_OUTPUT).await else {
+        let Some(listed) = self.lsof().await else {
             return Vec::new();
         };
-        if ran.code == Some(SHELL_COMMAND_NOT_FOUND) {
-            self.lsof_missing.store(true, Ordering::Relaxed);
-            return Vec::new();
-        }
         let handle = tokio::runtime::Handle::current();
         let read = tokio::task::spawn_blocking(move || {
-            let ps = |args: &[String]| {
-                let args: Vec<&str> = args.iter().map(String::as_str).collect();
-                let ran = handle.block_on(run(&env, "ps", &args, PS_MAX_OUTPUT));
-                ran.map(|ran| ran.stdout)
-            };
+            let ps = Self::ps(&handle, &env);
             let parents = match shells.is_empty() {
                 true => Vec::new(),
                 false => Self::parents(&machine, &ps),
             };
             let owners = listeners::terminal_owners(&shells, &parents);
             let mut caches = lock(&caches);
-            listeners::scan_lsof(&ran.stdout, &mut caches, &owners, machine.server_pid, &ps)
+            listeners::scan_lsof(&listed, &mut caches, &owners, machine.server_pid, &ps)
         });
         read.await.unwrap_or_default()
     }
@@ -345,6 +396,20 @@ impl Drop for Retention {
                 lock(&servers.caches).clear();
             }
         });
+    }
+}
+
+#[async_trait]
+impl AgentServers for LocalServers {
+    async fn listening(&self, threads: &[ThreadId]) -> bool {
+        if threads.is_empty() || !self.machine.listeners {
+            return false;
+        }
+        let owners = self.agent_owners().await;
+        owners.values().any(|owner| match owner {
+            Owner::Agent { thread_id } => threads.contains(thread_id),
+            Owner::Terminal { .. } => false,
+        })
     }
 }
 
