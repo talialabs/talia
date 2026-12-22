@@ -746,9 +746,10 @@ struct Document {
 
 const CACHE_VERSION: u64 = 3;
 
-/// A candidate's fields, in upstream's order.
+/// A candidate's fields, in upstream's order. The time is in milliseconds, and
+/// has a fraction where upstream took it from the file.
 type Row = (
-    i64,
+    f64,
     usize,
     usize,
     u64,
@@ -797,8 +798,9 @@ impl Databases {
                 let rows = data.candidates.iter().map(|candidate| {
                     let record = &candidate.record;
                     let totals = &record.totals;
+                    #[expect(clippy::cast_precision_loss, reason = "milliseconds fit")]
                     (
-                        record.at,
+                        record.at as f64,
                         intern(&record.model),
                         intern(&record.session),
                         totals.input,
@@ -879,7 +881,7 @@ fn data(
             let (at, model, session, input, cached, created, output, reasoning, key, ..) = &row;
             let record = Record {
                 provider: Provider::Antigravity,
-                at: *at,
+                at: at.trunc() as i64,
                 model: names.of(text(*model)?),
                 priced_as: None,
                 session: names.of(text(*session)?),
@@ -1178,4 +1180,43 @@ pub(crate) fn read(
             }
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What an earlier run saved of a database that is now gone, with a time as
+    /// upstream writes it.
+    fn saved(root: &Path) -> Databases {
+        let text = serde_json::json!({
+            "version": CACHE_VERSION,
+            "strings": ["a-model", "a-session"],
+            "databases": { root.join("gone.db"): {
+                "f": "as it was",
+                "m": [],
+                "c": [[1500.25, 0, 1, 1, 0, 0, 1, 0, null, 0, 0, 0, []]],
+            } },
+        });
+        let mut databases = Databases::default();
+        databases.decode(text.to_string().as_bytes(), &mut Names::default());
+        databases
+    }
+
+    #[test]
+    fn a_deleted_database_counts_until_it_is_older_than_what_is_kept() {
+        let root = tempfile::tempdir().expect("a folder");
+        let roots = [root.path().to_owned()];
+        let mut cache = saved(&roots[0]);
+        let records = |cache: &mut Databases, keep_since| {
+            let folders = read(&roots, 0, keep_since, cache, &mut Names::default());
+            let files = folders.iter().flat_map(|folder| &folder.files);
+            files.map(|file| file.records.len()).sum::<usize>()
+        };
+        assert_eq!(records(&mut cache, 1500), 1);
+        assert!(!cache.changed);
+        assert_eq!(records(&mut cache, 1501), 0);
+        assert!(cache.changed);
+        assert!(cache.encode().is_ok_and(|text| !text.contains("gone.db")));
+    }
 }
