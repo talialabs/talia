@@ -23,9 +23,13 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | `t3_environment_links`, `t3_environment_link`, `t3_environment_unlink` | work; `talia-peers` answers them (`LinkedEnvironments`) |
 | `t3_background_wait` | works, for a session that can (claude) |
 | `t3_workflow_stop` | works, here and in linked environments; `talia-claude` answers it (`ClaudeWorkflows`) |
+| `t3_thread_handoff` | works; `talia-handoff` answers it (`ThreadMoves`) |
+| `t3_thread_transfer` | works, here and in linked environments; not compared with upstream's answers |
+| `t3_environment_read`, `t3_environment_preferences_update` | work, here and in linked environments; `talia-settings` writes (`SettingsWriter`), `talia-host` says how loaded the computer is (`HostMachine`, Linux, one reading without a slice for the agents); not compared with upstream's answers |
 | `request_secret` | works: card, one-use `secretRef`, `delivery: "file"`, `fields`, pasted `value` |
 | `html_render` | works; no `heights`, as upstream without a browser |
 | `html_preview` | checks the page, then answers as upstream does where there can be no browser |
+| `t3_submit_output`, `outputSchema` of `t3_thread_send` and `t3_thread_launch` | work; the checks are `talia-run-output` |
 | `delegate_task`, `task_status`, `task_cancel` | work once something provides `talia_kernel::DelegatedTasks` (`talia-cmd-delegation`); until then not listed |
 | `orchestrator_capabilities` | works; `talia-cmd-delegation` answers it (`DelegatedTasks::capabilities`) |
 | `tool_search`, `tool_call` | work, for agents that defer tools |
@@ -87,10 +91,11 @@ Refused because it is not built, in these words:
 
 | Asked | Answer (`invalid_request`) |
 | --- | --- |
-| `t3_thread_launch` with `outputSchema`, `scratch` or `reviewPullRequest` (and `notifyOnCompletion` on a server without delegation) | `<argument> is not built on this server yet. No thread was created. Call again without <argument>.` and then what to do instead: ask for the form in the message; `t3_thread_wait`/`_read`; your own project with a worktree; the pull request's URL in the message |
-| `t3_thread_send` with `outputSchema` | `outputSchema is not built on this server yet. Nothing was sent. Send again without outputSchema and ask in the text for the answer in the form you need.` |
+| `t3_thread_launch` with `scratch` or `reviewPullRequest` (and `notifyOnCompletion` on a server without delegation) | `<argument> is not built on this server yet. No thread was created. Call again without <argument>.` and then what to do instead: `t3_thread_wait`/`_read`; your own project with a worktree; the pull request's URL in the message |
 | `t3_thread_wait` with `untilDelegatedWorkSettled`, on a server without delegation | `untilDelegatedWorkSettled is not built on this server yet. Call again without untilDelegatedWorkSettled.` |
 | `t3_thread_configure` with another provider instance | `Switching a thread's provider is not built on this server yet. Nothing was changed. To use another provider, start a new thread on it with t3_thread_launch.` |
+
+A result under a schema: `t3_thread_send` and `t3_thread_launch` refuse a schema that cannot be used and send it with the message, `tools/threads/submit.rs` picks the run a result goes to and checks it (`talia-run-output`), and `talia-cmd-message` stores it (`run.output.submit`). `it::threads` compares 23 calls with upstream's answers (`wire/output-*.json`). Upstream's retry of a submission from its command receipt is left out: every call is a command of its own.
 
 `orchestrator_capabilities` does not scan the caller's folder for models only its own config adds: no snapshot here has any.
 
@@ -148,20 +153,22 @@ What the machine's and the project's settings name goes to every session when it
 
 ## Signing in to the user's servers
 
-`McpSignInFeature` (`signin.rs`) is `mcpGateway.signIn.start`, `.complete` and `mcpGateway.signOut`, upstream's `McpSignInNotices` (`notices.rs`, command `mcp_sign_in.notice.record`) and the `McpSignIns` the gateway was waiting for. It is apart from `McpFeature` so that a test can bring its own.
+`McpSignInFeature` (`signin.rs`) is `mcpGateway.signIn.start`, `.complete`, `mcpGateway.signOut`, `provider.mcpSignIn.start` and `.complete` (a thread's card) for the servers this one signs in, upstream's `McpSignInNotices` (`notices.rs`, command `mcp_sign_in.notice.record`) and the `McpSignIns` the gateway was waiting for. It is apart from `McpFeature` so that a test can bring its own.
 
 **The files that store or send a token**, for review: `oauth/mod.rs` (the flow, refreshing, signing out), `oauth/grant.rs` (what is stored and whom a token may go to), `oauth/wire.rs` (every request to an authorization server), and `relay.rs`.
 
 - A grant is `secrets/mcp-client-oauth-<hash of name and URL>.bin`, upstream's JSON (0600 in a 0700 directory). It serves only the exact URL and OAuth client it was granted for.
 - A refresh, a finished sign-in and their saving run in tasks of their own, which stopping waits for: a caller that goes away loses no rotated token. One lock per grant; a sign-out or a newer start during a slow one wins. A rotated grant that cannot be saved stays in memory and is used.
-- Refreshed 5 min ahead, also while nothing asks (at least 60 s apart). Only `invalid_grant` forgets a grant.
+- Refreshed 5 min ahead, also while nothing asks (at least 60 s apart), from the first time the grant is used or Settings → Tools reads it: nothing starts that at the server's own start. Only `invalid_grant` forgets a grant.
+- As upstream, every address a server's metadata names (`authorization_servers`, `token_endpoint`, `registration_endpoint`) is asked if it is HTTPS or this machine (`outbound::destination`), so a hostile MCP server can make this server send requests to hosts of its choosing, private ones among them.
 - After a sign-in the server's startup failures are cleared, it leaves `dismissedMcpSignIns` (through `talia_settings::SettingsWriter`) and idle sessions that are offered it are released, so their next turn has it.
 
-Compared with upstream: `tests/upstream/TaliaMcpOAuth.test.ts` runs upstream's `McpClientOAuth` against a scripted server through the 23 scenarios of `oauth-scenarios.py` and records every request it sends and every answer (`wire/oauth.json`). The words of `McpGateway`'s refusals and of the notices were read, not recorded. In a browser: the walk step "an MCP server signed in to".
+Compared with upstream: `tests/upstream/TaliaMcpOAuth.test.ts` runs upstream's `McpClientOAuth` against a scripted server through the 23 scenarios of `oauth-scenarios.py` and records every request it sends and every answer (`wire/oauth.json`). The words of `McpGateway`'s refusals and of the notices were read, not recorded. In a browser: the walk steps "an MCP server signed in to" and "an MCP server signed in to for a thread".
 
 Not as upstream:
 
-- An idle session is released and opened again, where upstream has a running session reconnect the server (`provider.mcpSignIn`, not built).
+- An idle session is released and opened again, where upstream has a running session reconnect the server.
+- No agent's own sign-in is built (`ProviderAdapterMcpSignIn`): for a server this one does not sign in, or one it cannot, the card answers "This agent can't sign MCP servers in from T3 Code." where upstream has Claude or Codex do it.
 - The icon a signed-in server advertises in `initialize` is not asked for.
 
 ## Workflow stop tool
@@ -181,9 +188,9 @@ talia-server's `first_turn/agent_tools.rs`.
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - `t3_workflow` (upstream lists it to outside clients only; `talia-workflows` has what it would read).
-- `t3_thread_send_attachments`, `t3_attachment_prepare_upload`/`_discard`, `t3_thread_transfer`, `t3_submit_output` (and so `outputSchema`).
+- `t3_thread_send_attachments`; uploads only for a move (`t3_attachment_prepare_upload`/`_discard`).
 - Themes; preview, devices, issues; creating, reviewing, merging and watching pull requests, review guides and CI.
-- The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills; signing in through an agent's own OAuth (`provider.mcpSignIn.*`).
+- The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills; signing in through an agent's own OAuth.
 - `mcpApps.*`.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
@@ -201,7 +208,7 @@ talia-server's `first_turn/agent_tools.rs`.
 
 ## Handover: porting the missing agent tools (`feat/agent-tools-2`)
 
-The task, in this order: ~~`t3_workflow_stop`~~; `outputSchema` + `t3_submit_output`; `t3_thread_configure` to another provider instance and `t3_thread_launch` with `scratch`; `t3_attachment_prepare_upload`/`_discard` and `t3_thread_send_attachments`; `t3_theme_read`/`_set`; `t3_widget_set`/`_list`/`_delete` with `homeWidgets.applyEdits`/`.delete`/`.subscribe`; `t3_thread_import`, `t3_thread_force_stop`, `t3_feedback`. Others have pull requests, issues, CI, projects, MCP servers, environments and handoff, preview and devices.
+The task, in this order: ~~`t3_workflow_stop`~~; ~~`outputSchema` + `t3_submit_output`~~; `t3_thread_configure` to another provider instance and `t3_thread_launch` with `scratch`; `t3_attachment_prepare_upload`/`_discard` and `t3_thread_send_attachments`; `t3_theme_read`/`_set`; `t3_widget_set`/`_list`/`_delete` with `homeWidgets.applyEdits`/`.delete`/`.subscribe`; `t3_thread_import`, `t3_thread_force_stop`, `t3_feedback`. Others have pull requests, issues, CI, projects, MCP servers, environments and handoff, preview and devices.
 
 ### How a tool is added
 
@@ -216,9 +223,3 @@ The task, in this order: ~~`t3_workflow_stop`~~; `outputSchema` + `t3_submit_out
 - `TALIA_MCP_ONLY=src/mcp/TaliaMcpThreads tests/upstream/record.sh <private upstream worktree> <temp dir>`, then copy only the new file: the others change by clock times. One such worktree is at `~/code/t3code-wt/agent-tools-2`, installed; remove it when the task is done.
 - `tests/it/threads.rs`: `replay("wire/<file>.json", json!({}))` makes the calls as thread `t-running`. A new port's provider has to be registered in `Stack`.
 - `it::linked` holds every built tool that links may call to upstream's answers for the four accesses, without being asked.
-
-### Begun: `outputSchema` (nothing written, only read)
-
-- Upstream: `orchestration-v2/runOutput.ts` (when a schema is refused, the prompt's words, how a result is checked), `ThreadManagementService.ts` `sendToThread` (a send with a schema never steers) and `submitOutput` (which run is owed the result), `Orchestrator.ts` `run.output.submit`, `toolkits/thread/handlers.ts` `t3_submit_output`, `toolkits/project/handlers.ts` (a launch with a schema needs a message).
-- talia has: the run keeps `output_schema` through continuations, `talia-turn-start` appends the instructions, steering such a message is refused, the fold writes `run.output-submitted`, `t3_thread_wait` knows of an owed result.
-- talia lacks: a handler for the `run.output.submit` command; `talia-cmd-message/src/dispatch.rs` refuses a `message.dispatch` with a schema; `send.rs` and `launch.rs` refuse the argument. **The hard part** is that a rejection quotes what Effect's decoder says did not fit.

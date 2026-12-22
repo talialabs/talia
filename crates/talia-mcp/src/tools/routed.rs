@@ -30,9 +30,9 @@ pub(super) enum Check {
     Launches,
     /// Changes settings: full access here.
     Environment,
-    /// Changes what is here already: as `Environment`, and never for work a
-    /// link started.
-    Existing,
+    /// `writesEnvironment`: changes what the environment already has, which
+    /// work from a link never does here.
+    Settings,
 }
 
 pub(super) struct Routed<T> {
@@ -100,7 +100,7 @@ impl<T: Tool> Tool for Routed<T> {
             }
             _ => {
                 // Whatever the tool checks itself comes on top of this.
-                self.check(&call).await.map_err(self.refusal)?;
+                self.check(&call, true).await.map_err(self.refusal)?;
                 self.tool.call(call).await
             }
         }
@@ -108,12 +108,13 @@ impl<T: Tool> Tool for Routed<T> {
 }
 
 impl<T: Tool> Routed<T> {
-    async fn check(&self, call: &ToolCall) -> Result<(), ToolError> {
+    /// `here`: the call runs on this server, not in a linked environment.
+    async fn check(&self, call: &ToolCall, here: bool) -> Result<(), ToolError> {
         let services = &self.services;
         let writes = match self.check {
             Check::Reads => false,
             Check::WritesIf(writes) => writes(&call.arguments),
-            Check::Writes | Check::Launches | Check::Environment | Check::Existing => true,
+            Check::Writes | Check::Launches | Check::Environment | Check::Settings => true,
         };
         if !writes {
             return Ok(());
@@ -122,8 +123,10 @@ impl<T: Tool> Routed<T> {
         match self.check {
             Check::Launches => started_modes(&calling, &call.arguments).map(|_| ()),
             Check::Environment => calling.full_access(FULL_ACCESS, CHANGES),
-            Check::Existing => {
-                calling.not_linked(CHANGES)?;
+            Check::Settings => {
+                if here {
+                    calling.not_linked(CHANGES)?;
+                }
                 calling.full_access(FULL_ACCESS, CHANGES)
             }
             _ => Ok(()),
@@ -132,7 +135,7 @@ impl<T: Tool> Routed<T> {
 
     async fn forward(&self, call: &ToolCall, environment: &str) -> Result<ToolOutput, ToolError> {
         let services = &self.services;
-        self.check(call).await?;
+        self.check(call, false).await?;
         if self.name == "t3_thread_wait" {
             wait_timeout(&call.arguments)?;
         }

@@ -41,6 +41,8 @@ pub(crate) struct ServerFields {
     pub link: talia_kernel::LinkedLaunch,
     /// Whether the title is one somebody chose, which no model replaces.
     pub title_renamed: bool,
+    /// The schema of the result the first message asks for.
+    pub output_schema: Option<serde_json::Value>,
 }
 
 pub(crate) fn branch(strategy: &WorkspaceStrategy) -> Option<&str> {

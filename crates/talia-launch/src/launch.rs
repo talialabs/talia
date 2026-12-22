@@ -397,6 +397,9 @@ impl Launcher {
                 if let Some(sender) = &server.link.sender {
                     fields.insert("linkedSender".into(), sender.clone());
                 }
+                if let Some(schema) = &server.output_schema {
+                    fields.insert("outputSchema".into(), schema.clone());
+                }
             }
             fields
         });

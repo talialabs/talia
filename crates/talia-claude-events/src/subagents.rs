@@ -143,6 +143,24 @@ impl Subagents {
 
     /// What a workflow reported between turns: the subagent as it now is, and
     /// the root of its thread.
+    /// The workflow run as `task`, as its agents are made from it.
+    pub fn coordinator(&self, task: &str) -> Option<(Subagent, Arc<Thread>, NodeId)> {
+        let child = self.by_task.get(task)?;
+        let thread = Arc::clone(child.thread.as_ref()?);
+        Some((child.task.clone(), thread, child.child_root.clone()))
+    }
+
+    /// What the agents' transcripts told of them, which is no news of the run.
+    pub fn told_workflow(
+        &mut self,
+        task: &str,
+        workflow: OrchestrationV2SubagentWorkflow,
+    ) -> Option<Subagent> {
+        let child = self.by_task.get_mut(task)?;
+        child.task.workflow = Some(Some(workflow));
+        Some(child.task.clone())
+    }
+
     pub fn set_workflow(
         &mut self,
         task: &str,
@@ -752,11 +770,21 @@ impl ClaudeEvents {
         }
         if let (Some(workflow), Some(thread)) = (&workflow, &child.thread) {
             let coordinator = Coordinator {
+                id: change.task,
                 task: &child.task,
                 thread,
                 root: &child.child_root,
             };
-            self.project_members(&coordinator, workflow);
+            if let Some(told) = self.project_members(&coordinator, workflow, false) {
+                child.task.workflow = Some(Some(told));
+                self.emit(AdapterEvent::SubagentUpdated {
+                    subagent: Box::new(child.task.clone()),
+                    session_scoped: false,
+                });
+            }
+            if child.runs() {
+                self.subagents.workflows.follow(change.task, self.now);
+            }
         }
         self.emit_subagent_item(turn, &child);
 
@@ -951,6 +979,26 @@ impl ClaudeEvents {
         self.emit_item(item);
     }
 
+    /// `emitSubagentThinking`.
+    pub(crate) fn think(
+        &mut self,
+        thread: &ThreadId,
+        root: &NodeId,
+        native_item: &str,
+        ordinal: u64,
+        text: String,
+    ) {
+        let common = Common {
+            title: Some("Thinking".to_owned()),
+            ..self.in_child(thread, root, native_item, ordinal)
+        };
+        self.emit_item(item!(Reasoning, OrchestrationV2TurnItemReasoning, common, {
+            text: text,
+            text_omitted: None,
+            streaming: false,
+        }));
+    }
+
     /// Thinking and text of a subagent's whole message.
     pub(crate) fn subagent_message(
         &mut self,
@@ -972,15 +1020,7 @@ impl ClaudeEvents {
                 return;
             };
             let native_item = format!("{uuid}:thinking:{index}");
-            let common = Common {
-                title: Some("Thinking".to_owned()),
-                ..self.in_child(&thread, &root, &native_item, ordinal)
-            };
-            self.emit_item(item!(Reasoning, OrchestrationV2TurnItemReasoning, common, {
-                text: text.to_owned(),
-                text_omitted: None,
-                streaming: false,
-            }));
+            self.think(&thread, &root, &native_item, ordinal, text.to_owned());
         }
         let text = frames::text_of(frames::content(message));
         if text.is_empty() {

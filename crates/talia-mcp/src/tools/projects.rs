@@ -108,7 +108,7 @@ impl Act {
             Self::Read => Check::Reads,
             // Adding a project leaves everything here as it was.
             Self::Create | Self::Clone => Check::Environment,
-            Self::Update | Self::Delete => Check::Existing,
+            Self::Update | Self::Delete => Check::Settings,
         }
     }
 }
