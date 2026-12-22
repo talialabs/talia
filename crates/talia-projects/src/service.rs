@@ -107,6 +107,13 @@ pub struct Projects {
     pub(crate) identities: Arc<Identities>,
 }
 
+impl Projects {
+    /// Where `~` points.
+    pub(crate) fn home(&self) -> &str {
+        &self.home
+    }
+}
+
 pub struct Parts {
     pub store: Need<Store>,
     pub env: Need<Env>,

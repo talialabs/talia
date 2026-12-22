@@ -1,6 +1,7 @@
 //! `projects.mutate` (`ws.ts` `projectsMutate`, `project/ProjectMutation.ts`),
 //! and the calls that make project folders (`projects.ensureScratch`,
-//! `projects.createNew`, `projects.createFromThread`).
+//! `projects.createNew`, `projects.createFromThread`) and the move of a thread
+//! (`threads.moveWorkspace`).
 
 use std::sync::Arc;
 
@@ -9,6 +10,7 @@ use talia_app::{RpcError, RpcRequest};
 use talia_contracts::{CommandId, lit};
 use talia_contracts_rpc::{
     ProjectCreateFromThreadInput, ProjectCreateNewInput, ProjectMutation, ProjectMutationError,
+    ThreadsMoveWorkspacePayload,
 };
 
 use crate::error::{Defect, Operation, ProjectError};
@@ -133,6 +135,22 @@ pub(crate) async fn create_from_thread(
     finish(async move {
         let project_id = workspace.promote(&input.thread_id).await?;
         Ok(json!({ "projectId": project_id }))
+    })
+    .await
+}
+
+/// `threads.moveWorkspace`.
+pub(crate) async fn move_workspace(
+    workspace: Arc<Workspace>,
+    request: RpcRequest,
+) -> Result<Value, RpcError> {
+    let input: ThreadsMoveWorkspacePayload =
+        serde_json::from_value(request.payload).map_err(die)?;
+    finish(async move {
+        let moved = workspace
+            .move_workspace(&input.thread_id, &input.target)
+            .await?;
+        Ok(json!({ "projectId": moved.project_id, "cwd": moved.cwd }))
     })
     .await
 }
