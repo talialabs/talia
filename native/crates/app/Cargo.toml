@@ -28,5 +28,6 @@ rune-kit.workspace = true
 talia-native-client = { path = "../client" }
 
 [dev-dependencies]
+serde_json.workspace = true
 talia-native-testing = { path = "../testing" }
 tokio.workspace = true

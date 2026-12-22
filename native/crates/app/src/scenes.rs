@@ -5,6 +5,8 @@ use std::sync::Arc;
 
 use rune::TextEdit;
 use talia_native_client::connection::State as Connection;
+use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
+use talia_native_client::requests::{Approval, Asked, Decision, File, Reply, Waiting};
 use talia_native_client::shell::{Access, ShellView, ThreadRow, ThreadState};
 use talia_native_client::thread::{
     Item, Kind, Older, RunStatus, RunTimes, Status, ThreadView, Tool, ToolKind,
@@ -41,6 +43,13 @@ pub const ALL: &[(&str, Scene)] = &[
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
     ("stopped", stopped),
+    ("output", |app| output(app, false)),
+    ("output-dark", |app| output(app, true)),
+    ("approval", |app| approval(app, false)),
+    ("approval-dark", |app| approval(app, true)),
+    ("approval-change", approval_of_a_change),
+    ("question", |app| question(app, false)),
+    ("question-dark", |app| question(app, true)),
     ("long", |app| long(app, 402)),
     ("very-long", |app| long(app, 5_000)),
     ("offline", |app| {
@@ -96,6 +105,7 @@ fn show(app: &mut App, dark: bool, thread: ThreadView) {
         connection: Connection::Connected { failures: 0 },
         shell: Arc::new(shell(running)),
         thread: Some(Arc::new(thread)),
+        details: Arc::default(),
     });
     app.screen = Screen::Main(Box::new(main));
 }
@@ -239,6 +249,8 @@ fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
         output: String::new(),
         lines: None,
         exit_code: None,
+        args: Vec::new(),
+        omitted: false,
     }
 }
 
@@ -355,6 +367,248 @@ fn stopped(app: &mut App) {
         false,
         thread_of(items, &[("r1", RunStatus::Interrupted)]),
     );
+}
+
+/// Sets what open rows have of their items, as the client would.
+fn give(app: &mut App, details: &[(&str, Detail)]) {
+    if let Some(main) = app.main_mut() {
+        let details = details
+            .iter()
+            .map(|(item, detail)| ((*item).to_owned(), Arc::new(detail.clone())));
+        main.view.details = Arc::new(details.collect());
+    }
+}
+
+fn printed(text: &str, runs: Vec<(std::ops::Range<usize>, Style)>) -> Detail {
+    Detail {
+        fetch: Fetch::Ready,
+        output: Styled {
+            text: text.into(),
+            runs,
+        },
+        ..Detail::default()
+    }
+}
+
+/// Commands that are open: one that failed, with colours, and a long one whose start is gone.
+fn output(app: &mut App, dark: bool) {
+    let script = "set -e\nfor station in fog tides buoys lamp; do\n  ./read \"$station\" \\\n    --since yesterday\n  ./check \"$station\"\ndone";
+    let failed = Tool {
+        exit_code: Some(101),
+        ..tool(ToolKind::Command, "Ran command", "cargo test signal")
+    };
+    let long = Tool {
+        exit_code: Some(0),
+        ..tool(ToolKind::Command, "Ran command", script)
+    };
+    let looked = Tool {
+        args: vec![
+            ("query".to_owned(), "tides of the harbour".to_owned()),
+            ("limit".to_owned(), "3".to_owned()),
+        ],
+        omitted: true,
+        ..tool(ToolKind::Other, "search_charts", "tides of the harbour")
+    };
+    let items = vec![
+        user(
+            "ask",
+            "r1",
+            "Run the tests of the signal, then read the stations.",
+        ),
+        item("failed", "r1", Status::Failed, Kind::Tool(failed)),
+        item("long", "r1", Status::Done, Kind::Tool(long)),
+        item("call", "r1", Status::Done, Kind::Tool(looked)),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Running)]));
+    let text = "running 2 tests\ntest fog_that_flickers ... FAILED\ntest clear_night ... ok\n\nerror: 1 test failed";
+    let style = |palette, bold| Style {
+        color: Some(Ink::Palette(palette)),
+        bold,
+        ..Style::default()
+    };
+    let at = |part: &str, style| {
+        let start = text.find(part).unwrap_or_default();
+        (start..start + part.len(), style)
+    };
+    let runs = vec![
+        at("FAILED", style(1, false)),
+        at("ok", style(2, false)),
+        at("error", style(1, true)),
+    ];
+    let mut stations = printed(
+        "fog: 180 m\ntides: 4.2 m, rising\nbuoys: 12 of 12\nlamp: on\n",
+        Vec::new(),
+    );
+    stations.truncated = true;
+    let found = Detail {
+        args: vec![("query".to_owned(), "tides of the harbour".to_owned())],
+        ..printed("{\n  \"found\": 3\n}", Vec::new())
+    };
+    give(
+        app,
+        &[
+            ("failed", printed(text, runs)),
+            ("long", stations),
+            ("call", found),
+        ],
+    );
+    open(app, &["failed", "long", "call"]);
+}
+
+fn waiting(reply: Reply) -> Waiting {
+    Waiting {
+        pending: true,
+        reply,
+        since: Some(NOW - 41_000),
+        decision: None,
+    }
+}
+
+fn asks_to(request: &str, what: &str, prompt: &str, waiting: Waiting) -> Kind {
+    Kind::Approval(Approval {
+        request: request.into(),
+        what: what.into(),
+        prompt: prompt.into(),
+        reason: String::new(),
+        app: String::new(),
+        options: None,
+        files: Vec::new(),
+        waiting,
+    })
+}
+
+/// A command that waits to be let through, after two that were answered.
+fn approval(app: &mut App, dark: bool) {
+    let answered = |request: &str, prompt: &str, decision| {
+        let waiting = Waiting {
+            decision: Some(decision),
+            ..Waiting::default()
+        };
+        item(
+            request,
+            "r1",
+            Status::Done,
+            asks_to(request, "command", prompt, waiting),
+        )
+    };
+    let items = vec![
+        user(
+            "ask",
+            "r1",
+            "Delete the old tide tables, the ones before 2020.",
+        ),
+        answer(
+            "first-words",
+            "r1",
+            "I'll list them first, then delete them.",
+        ),
+        answered("listed", "ls data/tides-*", Decision::Accept),
+        answered("copied", "cp -r data /tmp/backup", Decision::Decline),
+        item(
+            "delete",
+            "r1",
+            Status::Running,
+            asks_to(
+                "delete",
+                "command",
+                "rm -r data/tides-2019",
+                waiting(Reply::LiveFeedback),
+            ),
+        ),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Running)]));
+}
+
+/// A change to two files that waits, with its diff shown.
+fn approval_of_a_change(app: &mut App) {
+    let files = vec![
+        File {
+            item: "change".into(),
+            path: "src/signal.rs".into(),
+            operation: "update".into(),
+            added: Some(9),
+            removed: Some(4),
+        },
+        File {
+            item: "added".into(),
+            path: "tests/flicker.rs".into(),
+            operation: "add".into(),
+            added: Some(21),
+            removed: Some(0),
+        },
+    ];
+    let mut kind = asks_to(
+        "edit",
+        "file-change",
+        "Edit src/signal.rs and add a test",
+        waiting(Reply::Live),
+    );
+    if let Kind::Approval(approval) = &mut kind {
+        approval.files = files;
+        approval.reason = "Writes outside the folder that is allowed.".into();
+    }
+    let items = vec![
+        user("ask", "r1", "Make the signal start at once."),
+        item("asks", "r1", Status::Running, kind),
+    ];
+    show(app, false, thread_of(items, &[("r1", RunStatus::Running)]));
+    let diff = "@@ -1,4 +1,4 @@\n fn next(self, metres: u32) -> Signal {\n-    if self.low_readings >= 2 {\n+    if metres < LIMIT {\n         Signal::Sounding\n";
+    give(app, &[("change", printed(diff, Vec::new()))]);
+    if let Some(main) = app.main_mut() {
+        main.review("edit");
+    }
+}
+
+fn question(app: &mut App, dark: bool) {
+    let choice = |label: &str, description: &str| wire::Choice {
+        label: label.into(),
+        description: description.into(),
+        value: None,
+    };
+    let questions = vec![
+        wire::Question {
+            id: "limit".into(),
+            header: "Limit".into(),
+            question: "Below which visibility should the signal **start**?".into(),
+            options: vec![
+                choice("200 m", "What the manual asks for"),
+                choice("500 m", "Starts earlier, and more often in autumn"),
+            ],
+            ..wire::Question::default()
+        },
+        wire::Question {
+            id: "stations".into(),
+            header: "Stations".into(),
+            question: "Which stations?".into(),
+            options: vec![choice("Fog", ""), choice("Tides", "")],
+            multi_select: Some(true),
+            ..wire::Question::default()
+        },
+    ];
+    let asked = Kind::Question(Asked {
+        request: "which".into(),
+        questions,
+        message: false,
+        given: Vec::new(),
+        waiting: waiting(Reply::Live),
+    });
+    let before = Kind::Question(Asked {
+        request: "before".into(),
+        questions: Vec::new(),
+        message: false,
+        given: vec![("Keep the old reading?".to_owned(), "No".to_owned())],
+        waiting: Waiting::default(),
+    });
+    let items = vec![
+        user(
+            "ask",
+            "r1",
+            "The fog signal starts too late. Can you fix it?",
+        ),
+        item("before", "r1", Status::Done, before),
+        item("limit", "r1", Status::Running, asked),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Running)]));
 }
 
 /// `turns` turns, each a question, some work and one of three answers.
