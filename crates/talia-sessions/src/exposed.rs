@@ -155,6 +155,9 @@ impl SessionRuntime for Exposed {
     fn mcp_apps(&self) -> Option<&dyn McpApps> {
         self.runtime().mcp_apps()
     }
+    fn mcp_sign_in(&self) -> Option<&dyn McpSignIn> {
+        self.runtime().mcp_sign_in()
+    }
 
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
         self.attach(&input.thread_id).await;

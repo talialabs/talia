@@ -35,10 +35,28 @@ pub const PATIENCE: Duration = Duration::from_secs(30);
 /// Who a ticket stands for, and what it may do.
 struct Tickets(Arc<Mutex<Vec<CancellationToken>>>);
 
+/// The session a ticket or token of these tests stands for.
+fn signed_in(name: Option<&str>) -> Result<ClientSession, Response> {
+    let scopes: &[&str] = match name {
+        Some("operator") => &["orchestration:read", "preview:operate"],
+        Some("reader") => &["orchestration:read"],
+        Some("stranger") => &["terminal:operate"],
+        _ => return Err(StatusCode::UNAUTHORIZED.into_response()),
+    };
+    Ok(ClientSession {
+        session_id: name.unwrap_or_default().to_owned(),
+        client_id: String::new(),
+        scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
+        query: BTreeMap::new(),
+    })
+}
+
 #[async_trait]
 impl SessionCheck for Tickets {
+    /// A plain HTTP route takes no ticket.
     async fn authenticate(&self, parts: &Parts) -> Result<ClientSession, Response> {
-        self.authenticate_upgrade(parts, TicketUse::Media).await
+        let bearer = parts.headers.get("authorization");
+        signed_in(bearer.and_then(|value| value.to_str().ok()?.strip_prefix("Bearer ")))
     }
 
     async fn authenticate_upgrade(
@@ -47,19 +65,7 @@ impl SessionCheck for Tickets {
         _route: TicketUse,
     ) -> Result<ClientSession, Response> {
         let query = parts.uri.query().unwrap_or_default();
-        let ticket = query.split('&').find_map(|p| p.strip_prefix("wsTicket="));
-        let scopes: &[&str] = match ticket {
-            Some("operator") => &["orchestration:read", "preview:operate"],
-            Some("reader") => &["orchestration:read"],
-            Some("stranger") => &["terminal:operate"],
-            _ => return Err(StatusCode::UNAUTHORIZED.into_response()),
-        };
-        Ok(ClientSession {
-            session_id: ticket.unwrap_or_default().to_owned(),
-            client_id: String::new(),
-            scopes: scopes.iter().map(|s| (*s).to_owned()).collect(),
-            query: BTreeMap::new(),
-        })
+        signed_in(query.split('&').find_map(|p| p.strip_prefix("wsTicket=")))
     }
 
     fn authorize(&self, _: &ClientSession, _: &str, _: &Value) -> Result<(), RpcError> {
@@ -417,7 +423,14 @@ pub async fn site() -> anyhow::Result<String> {
           <option value=one>One</option><optgroup label=more><option value=two>Two</option>\
           </optgroup><option value=three disabled>Three</option>\
           <option value=four hidden>Four</option></select>";
+    // The second selection is replaced by the page's own handler.
+    const COPY: &str = "<!doctype html><title>copy</title><p id=first>copy me</p>\
+        <script>getSelection().selectAllChildren(first);\
+          onkeydown = (event) => { if (event.key === 'r') \
+            document.oncopy = (copy) => { copy.clipboardData.setData('text/plain', 'replaced'); \
+              copy.preventDefault(); }; };</script>";
     let router = Router::new()
+        .route("/copy", get(|| async { Html(COPY) }))
         .route("/select", get(|| async { Html(SELECT) }))
         .route("/opener", get(|| async { Html(OPENER) }))
         .route("/closer", get(|| async { Html(CLOSER) }))

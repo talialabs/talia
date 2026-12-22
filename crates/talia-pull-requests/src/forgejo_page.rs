@@ -295,7 +295,7 @@ fn row(pull: &Value) -> Option<ListRow> {
 
 fn requirement(error: &ForgejoError) -> Option<&'static str> {
     match error {
-        ForgejoError::Missing => Some(MISSING),
+        ForgejoError::Missing | ForgejoError::WrongCli(_) => Some(MISSING),
         ForgejoError::SignedOut | ForgejoError::Unauthenticated(_) | ForgejoError::NoLogin => {
             Some(UNAUTHENTICATED)
         }
@@ -305,7 +305,7 @@ fn requirement(error: &ForgejoError) -> Option<&'static str> {
 
 fn reason(error: &ForgejoError) -> Option<&'static str> {
     match error {
-        ForgejoError::Missing => Some("missing-tool"),
+        ForgejoError::Missing | ForgejoError::WrongCli(_) => Some("missing-tool"),
         ForgejoError::SignedOut | ForgejoError::Unauthenticated(_) | ForgejoError::NoLogin => {
             Some("unauthenticated")
         }
@@ -318,7 +318,7 @@ fn reason(error: &ForgejoError) -> Option<&'static str> {
 /// Upstream's `PullRequestError` for a failed `operation`.
 fn unavailable(error: &ForgejoError, operation: &str) -> Value {
     if let Some(requirement) = requirement(error) {
-        let missing = *error == ForgejoError::Missing;
+        let missing = matches!(error, ForgejoError::Missing | ForgejoError::WrongCli(_));
         return json!({
             "_tag": "PullRequestUnavailableError",
             "reason": if missing { "cli-missing" } else { "cli-unauthenticated" },

@@ -30,6 +30,7 @@ pub struct FakeSession {
     tasks: Vec<String>,
     awaited: Mutex<Vec<AwaitTasks>>,
     apps: Option<Arc<dyn McpApps>>,
+    sign_in: Option<Arc<dyn McpSignIn>>,
     snapshot: Option<ThreadSnapshot>,
 }
 
@@ -56,6 +57,7 @@ impl FakeSession {
             tasks: Vec::new(),
             awaited: Mutex::default(),
             apps: None,
+            sign_in: None,
             snapshot: None,
         };
         (session, send, receive)
@@ -63,6 +65,14 @@ impl FakeSession {
 
     pub fn with_features(self, features: SessionFeatures) -> Self {
         Self { features, ..self }
+    }
+
+    /// The session's agent signs MCP servers in.
+    pub fn with_sign_in(self, sign_in: Arc<dyn McpSignIn>) -> Self {
+        Self {
+            sign_in: Some(sign_in),
+            ..self
+        }
     }
 
     /// The session serves MCP apps.
@@ -149,6 +159,10 @@ impl SessionRuntime for FakeSession {
     fn features(&self) -> SessionFeatures {
         self.features
     }
+    fn mcp_sign_in(&self) -> Option<&dyn McpSignIn> {
+        self.sign_in.as_deref()
+    }
+
     fn mcp_apps(&self) -> Option<&dyn McpApps> {
         self.apps.as_deref()
     }
