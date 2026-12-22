@@ -26,6 +26,7 @@ pub mod diff_scenes;
 mod diff_stat;
 pub mod failed;
 pub mod field;
+mod file_view;
 pub mod icons;
 pub mod keys;
 pub mod kit;
@@ -43,6 +44,8 @@ pub mod scenes;
 pub mod settings_page;
 pub mod settings_scenes;
 pub mod sidebar;
+pub mod sign_in_scenes;
+mod sign_in_view;
 mod tables;
 pub mod thread;
 

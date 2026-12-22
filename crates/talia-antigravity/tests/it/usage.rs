@@ -25,6 +25,7 @@ use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 
 const SCRIPT: &str = include_str!("../fixtures/agy-usage.sh");
+const SESSIONS: &str = include_str!("../fixtures/agy-session.sh");
 const NOW: i64 = 1_800_000_000_000;
 
 /// Hears when an entry of the list is to be restated.
@@ -223,6 +224,21 @@ impl World {
         catalogs.of("antigravity", &self.instance())
     }
 
+    /// Another release has taken the program's place.
+    fn put_version(&self, version: &str) {
+        std::fs::write(self.path("fake/version"), version).unwrap();
+        let program = self.path("bin/agy");
+        let script = std::fs::read(&program).unwrap();
+        std::fs::write(&program, [script, b"\n".to_vec()].concat()).unwrap();
+    }
+
+    /// From now on `agy` opens sessions, and answers `session/new` with
+    /// `answer`.
+    fn opens_sessions(&self, answer: &str) {
+        std::fs::write(self.path("fake/session"), answer).unwrap();
+        std::fs::write(self.path("bin/agy"), SESSIONS).unwrap();
+    }
+
     /// From now on `agy` does not end by itself.
     fn hang(&self) {
         let script = "echo $$ > \"$AGY_FAKE/pid\"\nexec tail -f /dev/null\n";
@@ -363,6 +379,53 @@ fn case(name: &str) -> Value {
     let cases: Value = serde_json::from_str(include_str!("../fixtures/usage.json")).unwrap();
     let cases = cases.as_array().unwrap();
     cases.iter().find(|it| it["name"] == name).unwrap().clone()
+}
+
+/// `AntigravityDriver.test.ts`: who asks for the models anew gets a session of
+/// its own, and one that finds nobody signed in clears the account.
+#[tokio::test]
+async fn a_refresh_of_the_models_asks_agy_anew() {
+    let world = World::new(&case("the login names the account"), false);
+    let slugs = |shown: &Value| -> Vec<String> {
+        let models = shown["models"].as_array().unwrap().iter();
+        models
+            .map(|model| model["slug"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    world.opens_sessions(concat!(
+        r#""result":{"sessionId":"s","configOptions":[{"id":"model","category":"model","#,
+        r#""type":"select","name":"Model","currentValue":"gemini-9","#,
+        r#""options":[{"value":"gemini-9","name":"Gemini 9"}]}]}"#,
+    ));
+    // Somebody is signed in: a check asks no session.
+    let before = world.check().await;
+    assert!(!slugs(&before).contains(&"gemini-9".to_owned()), "{before}");
+
+    let asked = soon("the refresh", world.status.refresh_models()).await;
+    assert_eq!(asked, Some(Ok(())));
+    let after = world.check().await;
+    assert!(slugs(&after).contains(&"gemini-9".to_owned()), "{after}");
+    assert_eq!(after["status"], "ready");
+
+    // An `agy` that is too old to be served is asked for no session.
+    let new = std::fs::read_to_string(world.path("fake/version")).unwrap();
+    world.put_version("1.5.0\n");
+    let asked = soon("the refresh", world.status.refresh_models()).await;
+    let why = asked.expect("asked").expect_err("too old");
+    assert!(
+        why.starts_with("Antigravity 1.5.0 only serves allowlisted editors"),
+        "{why}"
+    );
+    world.put_version(&new);
+
+    // The login was withdrawn meanwhile.
+    world.opens_sessions(r#""error":{"code":-32000,"message":"Authentication required"}"#);
+    let asked = soon("the refresh", world.status.refresh_models()).await;
+    let why = "Sign in to Antigravity in provider settings before refreshing models.";
+    assert_eq!(asked, Some(Err(why.to_owned())));
+    let signed_out = world.check().await;
+    assert_eq!(signed_out["auth"]["status"], "unauthenticated");
+    assert_eq!(signed_out["models"], json!([]));
 }
 
 #[tokio::test]

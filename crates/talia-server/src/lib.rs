@@ -18,6 +18,7 @@ pub mod options;
 mod private_network;
 mod run;
 mod runtime_state;
+pub mod service;
 mod serving;
 pub mod shell;
 mod test_session;

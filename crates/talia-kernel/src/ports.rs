@@ -638,12 +638,37 @@ pub trait VcsStatusRefresh: Send + Sync {
     /// Reads the status of `cwd` again, past every cache, and publishes it to
     /// those who watch the folder. Returns when that is done. Callers run it in
     /// the background, for one folder also several at a time.
-    async fn refresh_local_status(&self, cwd: &str) -> Result<(), Cause>;
+    async fn refresh_local_status(&self, cwd: &str) -> Result<CheckedOut, Cause>;
+
+    /// Reads what the status says of the remote and of the branch's pull
+    /// request again, without a fetch, also a remembered "there is none"
+    /// (`refreshPullRequestStatus`). Only for a folder whose status was read.
+    async fn refresh_pull_request_status(&self, _cwd: &str) -> Result<(), Cause> {
+        Ok(())
+    }
+
     /// The branch checked out in `cwd` (`resolveBranchName(cwd, "HEAD")`).
     /// `None` when there is none or git cannot say.
     async fn checked_out_branch(&self, _cwd: &str) -> Option<String> {
         None
     }
+}
+
+/// What a folder had checked out when its status was read.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct CheckedOut {
+    /// `None` when HEAD names no branch, or the folder is no repository.
+    pub ref_name: Option<String>,
+    pub is_default_ref: bool,
+}
+
+/// The index of a folder's files, which search reads
+/// (`WorkspaceEntries.refresh`). Always `wants`. `talia-files`.
+#[async_trait]
+pub trait FileIndex: Send + Sync {
+    /// A run may have changed `cwd`: an index searched in the last minutes is
+    /// built again.
+    async fn refresh_after_run(&self, cwd: &str);
 }
 
 /// The queue of a thread. `talia-cmd-queue`.
@@ -1303,6 +1328,11 @@ pub trait Sessions: Send + Sync {
     async fn is_live(&self, _id: &ProviderSessionId) -> bool {
         false
     }
+    /// For a call of an instance's program that opens no session: waits while
+    /// it is held, then counts it as in use until the guard drops.
+    async fn enter_instance(&self, _: &ProviderInstanceId) -> Box<dyn std::any::Any + Send + Sync> {
+        Box::new(())
+    }
     /// Until the guard drops, no session of these instances opens or is taken
     /// up again: their program is being replaced. Who asks meanwhile waits.
     fn hold_instances(
@@ -1843,6 +1873,27 @@ pub trait DriverFactory: Send + Sync {
     }
 }
 
+/// The program that runs an instance.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunningProgram {
+    pub path: PathBuf,
+    /// It is the server's own download.
+    pub downloaded: bool,
+}
+
+/// The server's own download of an agent's program, for its one-click update
+/// (`AntigravityDriver.ts`). `talia-install`.
+#[async_trait]
+pub trait AgentDownloads: Send + Sync {
+    /// The release that is installed and the one an install would bring, the
+    /// vendor asked at most hourly and not at all with update checks off.
+    async fn releases(&self) -> (Option<String>, Option<String>);
+    /// The newest release the vendor's channel names, asked now.
+    async fn channel_release(&self) -> Option<String>;
+    /// Installs the newest release, telling each step.
+    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String>;
+}
+
 /// One instance as the provider list shows it (`ManagedProvider` of
 /// `provider-core/src/server/managedProvider.ts`). Snapshots are `ServerProvider`
 /// as JSON. The list sets `instanceId`, `driver`, `checkedAt`, `accentColor`,
@@ -1850,6 +1901,11 @@ pub trait DriverFactory: Send + Sync {
 /// adapter's `continuation_key`. Keys may come in any order.
 #[async_trait]
 pub trait ProviderStatus: Send + Sync {
+    /// The program that ran the last check, where the settings do not name it
+    /// and only the driver knows which one is taken.
+    fn program(&self) -> Option<RunningProgram> {
+        None
+    }
     /// What is shown until the first check has ended, and all that is shown of
     /// an instance that is off. `now` is in epoch milliseconds.
     fn pending(&self, now: i64) -> serde_json::Value;
@@ -1894,6 +1950,12 @@ pub trait ProviderStatus: Send + Sync {
     /// What the instance offers in one folder, `None` when that is what it
     /// offers everywhere. `machine` is the last checked snapshot.
     async fn folder(&self, _cwd: &str, _machine: &serde_json::Value) -> Option<FolderCatalog> {
+        None
+    }
+    /// Asks again for what only a session of its own tells, for somebody who
+    /// wants the models anew (`refreshModels`). `None` where a check asks for
+    /// all there is; `Err` says why it could not.
+    async fn refresh_models(&self) -> Option<Result<(), String>> {
         None
     }
 }
@@ -2748,6 +2810,10 @@ pub struct ForgeFailure {
 /// `talia-pull-requests`.
 #[async_trait]
 pub trait PullRequestCreation: Send + Sync {
+    /// A git action pushed: pull requests may have been opened or moved, so the
+    /// project's are read again, listings too (`refreshPushedPullRequests`).
+    async fn pushed(&self, _project: &str) {}
+
     /// Where `branch` is published (`resolveBranchHeadContext`).
     /// `remote_name` is read in place of the branch's configured remote.
     async fn published_head(

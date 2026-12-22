@@ -4,7 +4,7 @@
 use serde_json::Value;
 use talia_kernel::{Reads, RecordFilter};
 use talia_model::{ModelSelection, RecordField, Run, ThreadId, TurnItem};
-use talia_rules::{TurnItemFields as _, handoff, history};
+use talia_rules::{TurnItemFields, history};
 
 use crate::writing::Producer;
 
@@ -24,38 +24,36 @@ pub(crate) async fn read(reads: &dyn Reads, thread: &str, settings: &Value) -> T
     let Ok(id) = ThreadId::new(thread.to_owned()) else {
         return ThreadContext::default();
     };
-    let fields = [
-        RecordField::Runs,
-        RecordField::Attempts,
-        RecordField::TurnItems,
-    ];
-    let filter = RecordFilter {
-        turn_item_types: Some(history::ITEM_TYPES.to_vec()),
-        ..RecordFilter::default()
-    };
-    let records = match reads.thread_records(&id, &fields, filter).await {
-        Ok(records) => records,
+    let records = reads.thread_records(&id, &[RecordField::Runs], RecordFilter::default());
+    let (records, items) = match tokio::try_join!(records, reads.visible_items(&id)) {
+        Ok(read) => read,
         Err(error) => {
             tracing::warn!(%error, "could not read the thread of a pull request");
             return ThreadContext::default();
         }
     };
-    let mut items = handoff::visible_items(&records.runs, &records.attempts, records.turn_items);
-    items.sort_by(|a, b| (a.ordinal(), a.id()).cmp(&(b.ordinal(), b.id())));
     let said = items.iter().filter_map(|item| {
         history::historical_message(&history::with_context_sources(item), false)
     });
     let picked = history::select(said.collect(), COVERAGE, &Default::default(), BYTES);
     let digest =
         (!picked.messages.is_empty()).then(|| history::render(&picked.messages, &picked.context));
+    // A fork shows work of the threads before it, so their models count too. A
+    // later rollback there does not take it from the fork.
+    let mut runs = records.runs;
+    let mut ancestors: Vec<&ThreadId> = items.iter().map(TurnItemFields::thread_id).collect();
+    ancestors.retain(|thread| **thread != id);
+    ancestors.sort();
+    ancestors.dedup();
+    for ancestor in ancestors {
+        let read = reads.thread_records(ancestor, &[RecordField::Runs], RecordFilter::default());
+        if let Ok(read) = read.await {
+            runs.extend(read.runs);
+        }
+    }
     ThreadContext {
         digest,
-        producers: producers(
-            &records.runs,
-            &items,
-            &records.thread.model_selection,
-            settings,
-        ),
+        producers: producers(&runs, &items, &records.thread.model_selection, settings),
     }
 }
 

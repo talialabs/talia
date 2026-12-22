@@ -1,5 +1,7 @@
 //! The client against the real server with a scripted `claude`.
 
+mod tls;
+
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, LazyLock};
 
