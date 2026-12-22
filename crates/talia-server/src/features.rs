@@ -65,6 +65,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_devices::DeviceFeature::default()),
         Box::new(talia_preview::PreviewFeature::default()),
         Box::new(talia_speech::SpeechFeature::default()),
+        Box::new(talia_widgets::WidgetsFeature),
         // Only for methods none of the others has; the log names each one used.
         Box::new(talia_placeholders::PlaceholdersFeature),
     ]

@@ -3828,6 +3828,7 @@ dependencies = [
  "talia-usage",
  "talia-vcs",
  "talia-web",
+ "talia-widgets",
  "talia-workflows",
  "tempfile",
  "thiserror 2.0.21",
@@ -4304,6 +4305,26 @@ dependencies = [
  "tracing",
  "url",
  "zstd",
+]
+
+[[package]]
+name = "talia-widgets"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts-rpc",
+ "talia-json",
+ "talia-kernel",
+ "talia-prims",
+ "talia-schema",
+ "talia-store",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]

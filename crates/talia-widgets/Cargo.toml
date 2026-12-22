@@ -1,0 +1,35 @@
+[package]
+name = "talia-widgets"
+version = "0.0.0"
+description = "The phone's Home Screen widgets: what agents write, the list, and the phone's taps"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-prims = { path = "../talia-prims" }
+talia-schema = { path = "../talia-schema" }
+talia-store = { path = "../talia-store" }
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+async-trait.workspace = true
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+tempfile.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
