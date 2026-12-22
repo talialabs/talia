@@ -537,7 +537,7 @@ fn terminal_command(method: &Value, command: &str, args: &[String]) -> Option<St
 }
 
 /// `normalizeAcpRegistryWebUrl`
-pub(crate) fn web_url(value: &str) -> Option<String> {
+pub fn web_url(value: &str) -> Option<String> {
     if utf16_len(value) > 2_048 {
         return None;
     }

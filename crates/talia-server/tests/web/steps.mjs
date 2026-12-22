@@ -2057,6 +2057,88 @@ for await (const line of createInterface({ input: process.stdin })) {
 }
 `;
 
+/** An agent over ACP that is signed in to: its first try fails. */
+const WALK_SIGN_IN = String.raw`
+import { existsSync, rmSync, writeFileSync } from "node:fs";
+import { createInterface } from "node:readline";
+
+const [state] = process.argv.slice(2);
+for await (const line of createInterface({ input: process.stdin })) {
+  const { id, method } = JSON.parse(line);
+  if (id === undefined) continue;
+  let answer = { error: { code: -32601, message: "Method not found" } };
+  if (method === "initialize") answer = { result: {
+    protocolVersion: 1,
+    agentInfo: { name: "walk-sign-in", version: "1.0.0" },
+    agentCapabilities: { auth: { logout: {} } },
+    authMethods: [{ id: "web", name: "Walk account" }],
+  } };
+  if (method === "authenticate") {
+    if (existsSync(state + ".tried")) {
+      writeFileSync(state, "");
+      answer = { result: {} };
+    } else {
+      writeFileSync(state + ".tried", "");
+      answer = { error: { code: -32603, message: "The walk's sign-in server said no." } };
+    }
+  }
+  if (method === "logout") {
+    rmSync(state, { force: true });
+    answer = { result: {} };
+  }
+  if (method === "session/new") answer = existsSync(state)
+    ? { result: { sessionId: "walk" } }
+    : { error: { code: -32000, message: "Authentication required" } };
+  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id, ...answer }) + "\n");
+}
+`;
+
+/** A person signs in to an agent they added by a command, and out again. */
+async function acpSignIn(walk) {
+  const { page, sandbox, origin, settle, shoot } = walk;
+  const look = LOOKS[walk.look];
+  const agent = join(sandbox.dir, "walk-sign-in.mjs");
+  writeFileSync(agent, WALK_SIGN_IN);
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.providerInstances = {
+    ...settings.providerInstances,
+    "walk-sign-in": {
+      driver: "acpRegistry",
+      displayName: "Walk Sign-in",
+      enabled: true,
+      config: {
+        source: "local",
+        commandPath: process.execPath,
+        commandArgs: [agent, join(sandbox.dir, "walk-sign-in.state")],
+      },
+    },
+  };
+  writeFileSync(file, JSON.stringify(settings));
+  await walk.restart();
+  await page.goto(`${origin}/settings/providers`);
+  await look.chooseProvider(page, "Walk Sign-in");
+  await page.getByText(/Sign in in provider settings using .Walk account./).first().waitFor({ timeout: 30_000 });
+  await look.startSignIn(page, "Sign in", null);
+  const refused = "The ACP agent could not complete sign-in. The walk's sign-in server said no.";
+  await page.getByText(refused).first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("acp-sign-in-failed");
+  await look.startSignIn(page, "Retry sign-in", null);
+  await look.signedIn(page);
+  const signOut = accountRow(page).getByRole("button", { name: "Sign out", exact: true });
+  await signOut.waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("acp-signed-in");
+  await signOut.click();
+  await page.getByText("This stops running threads that share this sign-in.").waitFor();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await accountRow(page).getByRole("button", { name: /^(Sign in|Retry sign-in)$/ }).waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("acp-signed-out");
+  await page.goto(origin);
+}
+
 /**
  * The ACP Registry on this computer, and an `npm` that installs its first agent
  * without a network. The server reads the address as it starts.
@@ -3821,6 +3903,7 @@ const STEPS = [
   // Late: a new thread after it would be one of the registry's agent.
   { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },
   { name: "a thread on Kiro", run: kiro, needs: ["add a project"], ours: true },
+  { name: "signing in to an ACP agent", run: acpSignIn, needs: ["add a project"], ours: true },
   { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
