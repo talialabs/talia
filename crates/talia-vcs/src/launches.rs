@@ -31,7 +31,7 @@ use crate::error::defect;
 use crate::feature::{Services, Shared};
 use crate::places::threads_in;
 use crate::records::{self, ProjectPlace};
-use crate::scripts::{self, Completion, End, ScriptError, SetupScript};
+use crate::scripts::{self, Completion, End, OnLine, ScriptError, SetupScript};
 use crate::settings::{project_scripts, temporary_branch};
 use crate::setup::{Begin, Cancel};
 
@@ -385,7 +385,7 @@ impl SetupOf<'_> {
     /// `None` when the project has no script, or not for whoever asked.
     async fn start(
         &self,
-        on_line: Option<Arc<dyn Fn(&str) + Send + Sync>>,
+        on_line: Option<OnLine>,
     ) -> Result<Option<(ProjectScript, Option<Completion>)>, ScriptError> {
         let services = self.services.get();
         let (thread, worktree) = (self.thread.as_str(), self.worktree);

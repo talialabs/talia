@@ -9,6 +9,7 @@ use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use futures_util::stream::BoxStream;
 use talia_app::ClientSession;
+use talia_contracts::OrchestrationV2CommandMessageDispatch;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_model::*;
 use talia_provider::{
@@ -447,6 +448,18 @@ pub trait DelegationHooks: Send + Sync {
         cx: &mut Decide<'_>,
         command: &Command,
     ) -> Result<(), DispatchError>;
+    /// Part of the decision that sends `message` to `cx.lock()`'s thread, after
+    /// its events. When it gives a delegated child new work after its result, the
+    /// parent gets a task for it (`recordSubagentFollowup`,
+    /// `Orchestrator.ts:11858`). The parent's lock is held too.
+    async fn message_sent(
+        &self,
+        _cx: &mut Decide<'_>,
+        _command: &Command,
+        _message: &OrchestrationV2CommandMessageDispatch,
+    ) -> Result<(), DispatchError> {
+        Ok(())
+    }
     /// Offers completions that wait for delivery to the parent `lock` holds
     /// (`offerDelegatedCompletionDeliveries`, `Orchestrator.ts:2539`). The engine
     /// calls it after commands that can free one.

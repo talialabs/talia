@@ -194,7 +194,8 @@ impl Start {
                 })
         });
         let checkpointing = &session.provider_session().capabilities.checkpointing;
-        let emptied = !checkpointing.provider_can_rollback_conversation
+        let emptied = self.rewound.handoff.is_none()
+            && !checkpointing.provider_can_rollback_conversation
             && records::native_session_misses_kept_turns(records, stored, run);
         // Until something was sent to it, the emptied session takes a summary.
         let prompted = records.attempts.iter().any(|attempt| {

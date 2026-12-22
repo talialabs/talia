@@ -6,14 +6,16 @@
 - `vcs.listRefs`, `switchRef`, `createRef`, `init`, `pull`, `createWorktree`, `removeWorktree`; `workspace.listFolders`.
 - `launches.rs`: the kernel's `WorktreeLaunches` for `talia-launch`: `checkWorktreeBase`, and one attempt per launch (fetch, fallback base, branch, checkout, submodules, taking it back).
 - `setup.rs`: upstream's `WorktreeSetupTracker` behind `subscribeWorktreeSetup`, `worktreeSetup.cancel` and the kernel's `WorkspaceHolds`. A finished setup is kept for 30 s.
+- `scripts/`: upstream's `ProjectSetupScriptRunner`. The project's script (with the project's settings on top) is typed into a terminal of the thread through T33's `ScriptTerminals`, wrapped for bash, zsh, fish, nushell or PowerShell, and its end is read from a marker line with the exit code. A script that is not `async` fails the launch when it fails; an `async` one runs beside the agent. A cancel closes the terminal.
+- Who may run it (`TaskFolders.ts`): nothing runs for a linked thread below full access, nor for an agent that lacks full access itself. For the latter the caller sets `WantedWorktree::asked_by` (and `run_setup_script(.., asked_by)`).
 
 ## Proof
 
-`tests/upstream/record.sh` runs upstream's services on generated repositories; 10 cases. The launch and the setup are not among them: they are only tested through the server (`talia-server/tests/it/first_turn/worktree.rs`).
+`tests/upstream/record.sh` runs upstream's services on generated repositories; 10 cases. Four more (`launch-*`) record upstream's whole server: a new worktree, failures, cancels, and setup scripts. `talia-server/tests/it/launches.rs` plays them on talia's server and compares answers, setup snapshots, stored events and files.
 
 ## Missing
 
-- Setup scripts, which upstream types into a terminal (`ProjectSetupScriptRunner.ts`): shown as skipped.
+- Setup scripts are compared with upstream in bash only; the wrapping for the other shells is written from its code and untested. After a script upstream also looks for new provider commands and skills in the worktree (`rescanWorkspace`); talia does not.
 - Task folders (projects of several repositories): a launch into one is refused. `threads.moveWorkspace`, `pr`, `branchChanges`, generated branch names.
 
 ## Surprises
@@ -22,5 +24,4 @@
 - Git is cancelled through `GitDriver::with_cancel`, never by dropping the future: the driver cleans up after a cancel.
 - `worktreeSetup.cancel` answers only when the attempt has cleaned up, as upstream's fiber interrupt does.
 - `vcs.refreshBranch` answers before its read of the status ends. If `HEAD` moves meanwhile, that read can drop the cached remote part, and `refsRevision` is missing until the next poll. Upstream does the same, so a recorded case must not move `HEAD` after that call.
-- Long texts are cut at a character; upstream cuts at a grapheme.
 - Upstream runs the setup script for `existing_worktree` launches as well.

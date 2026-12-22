@@ -1,6 +1,8 @@
 //! The server's own MCP server and the user's, as a CLI gets them:
 //! `claudeMcpQueryOverrides` (`ClaudeAdapter.ts:2981-3118`).
 
+use std::borrow::Cow;
+use std::collections::BTreeSet;
 use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
@@ -42,6 +44,8 @@ pub struct Mcp {
     pub settings: Option<Map<String, Value>>,
     browser: bool,
     device: bool,
+    /// Upstream's tools the server does not offer yet.
+    missing: BTreeSet<&'static str>,
 }
 
 impl Mcp {
@@ -68,22 +72,25 @@ impl Mcp {
             settings: switches(&session.tools),
             browser: session.capabilities.contains(&McpCapability::Preview),
             device: session.capabilities.contains(&McpCapability::Device),
+            missing: session.missing_tools.clone(),
         }
     }
 
     /// What goes after the runtime instructions, in the same paragraph.
     pub fn instructions(&self) -> String {
-        let mut text = TEXTS.general.clone();
+        let mut text = offered(&TEXTS.general, &self.missing).into_owned();
         for part in self.for_subagents() {
             text.push_str(&format!("\n{part}\n"));
         }
         text
     }
 
-    fn for_subagents(&self) -> impl Iterator<Item = &'static str> {
+    fn for_subagents(&self) -> impl Iterator<Item = Cow<'static, str>> {
         let browser = self.browser.then_some(TEXTS.browser.as_str());
         let device = self.device.then_some(TEXTS.device.as_str());
-        browser.into_iter().chain(device)
+        let parts = browser.into_iter().chain(device);
+        let parts = parts.map(|part| offered(part, &self.missing));
+        parts.filter(|part| !part.is_empty())
     }
 
     /// Claude's own subagents start from their task, not from the session's
@@ -123,6 +130,64 @@ impl Mcp {
         }
         Some(settings)
     }
+}
+
+/// A text without what speaks of tools that are not offered: the lines that
+/// name one in backticks, and the headings that are left with nothing under
+/// them. With none of its tools missing it is the text as it is.
+fn offered<'a>(text: &'a str, missing: &BTreeSet<&str>) -> Cow<'a, str> {
+    let lines: Vec<&str> = text.split('\n').collect();
+    let mut keep: Vec<bool> = lines
+        .iter()
+        .map(|line| !names_one_of(line, missing))
+        .collect();
+    if keep.iter().all(|kept| *kept) {
+        return Cow::Borrowed(text);
+    }
+    for (at, line) in lines.iter().enumerate() {
+        let Some(level) = heading(line) else {
+            continue;
+        };
+        let under = lines.iter().zip(&keep).skip(at + 1);
+        let mut under =
+            under.take_while(|(line, _)| heading(line).is_none_or(|below| below > level));
+        let filled = under.any(|(line, kept)| *kept && !line.is_empty() && heading(line).is_none());
+        keep[at] = filled;
+    }
+    let mut out: Vec<&str> = Vec::new();
+    // Blank lines that only met because something between them went are one.
+    let mut removed = false;
+    for (line, kept) in lines.into_iter().zip(keep) {
+        if !kept {
+            removed = true;
+        } else if !(removed && line.is_empty() && out.last() == Some(&"")) {
+            removed &= line.is_empty();
+            out.push(line);
+        }
+    }
+    if out.iter().all(|line| line.is_empty()) {
+        return Cow::Borrowed("");
+    }
+    Cow::Owned(out.join("\n"))
+}
+
+fn heading(line: &str) -> Option<usize> {
+    let level = line.len() - line.trim_start_matches('#').len();
+    (level > 0).then_some(level)
+}
+
+/// Whether a code span of the line names one of the tools. `preview_*` stands
+/// for every tool that starts so.
+fn names_one_of(line: &str, tools: &BTreeSet<&str>) -> bool {
+    let prefix = format!("mcp__{MCP_SERVER}__");
+    let spans = line.split('`').skip(1).step_by(2);
+    spans
+        .flat_map(|span| span.split(|c: char| !(c.is_ascii_alphanumeric() || "_*-".contains(c))))
+        .map(|word| word.strip_prefix(&prefix).unwrap_or(word))
+        .any(|word| match word.strip_suffix('*') {
+            Some(start) if !start.is_empty() => tools.iter().any(|tool| tool.starts_with(start)),
+            _ => tools.contains(word),
+        })
 }
 
 /// `claudeToolSwitchSettings`.
@@ -194,5 +259,63 @@ impl HookCallback for SubagentStart {
                 "additionalContext": self.0,
             },
         })))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn every_tool() -> BTreeSet<&'static str> {
+        static CATALOGUE: LazyLock<Vec<Value>> = LazyLock::new(|| {
+            serde_json::from_str(include_str!("../../talia-mcp/data/tools.json"))
+                .expect("the catalogue is a list")
+        });
+        CATALOGUE
+            .iter()
+            .filter_map(|entry| entry["tool"]["name"].as_str())
+            .collect()
+    }
+
+    fn texts() -> [&'static str; 3] {
+        [&TEXTS.general, &TEXTS.browser, &TEXTS.device]
+    }
+
+    #[test]
+    fn with_every_tool_offered_the_texts_are_upstreams() {
+        for text in texts() {
+            assert_eq!(offered(text, &BTreeSet::new()), text);
+        }
+    }
+
+    #[test]
+    fn nothing_is_said_of_a_tool_that_is_not_offered() {
+        let missing = every_tool();
+        for tool in &missing {
+            for text in texts() {
+                let left = offered(text, &missing);
+                assert!(!left.contains(&format!("`{tool}`")), "{tool}: {left}");
+                assert!(
+                    !left.contains(&format!("mcp__{MCP_SERVER}__{tool}")),
+                    "{tool}"
+                );
+            }
+        }
+        assert_eq!(offered(&TEXTS.browser, &missing), "");
+        assert_eq!(offered(&TEXTS.device, &missing), "");
+        let general = offered(&TEXTS.general, &missing);
+        assert!(!general.contains("preview_*"), "{general}");
+        assert!(!general.contains("### "), "{general}");
+        assert!(!general.contains("\n\n\n\n"), "{general}");
+        assert!(general.starts_with("\n\n## T3 Code orchestration\n\nOrdinary coding"));
+    }
+
+    #[test]
+    fn a_line_comes_back_with_its_tool() {
+        let mut missing = every_tool();
+        missing.remove("t3_background_wait");
+        let general = offered(&TEXTS.general, &missing);
+        assert!(general.contains("### Background work you wait on\n\nTo wait for"));
+        assert!(!general.contains("### Visuals and preview"));
     }
 }

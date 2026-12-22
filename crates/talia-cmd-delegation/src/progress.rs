@@ -54,7 +54,7 @@ pub(crate) fn task_holds_completion(task: &Subagent) -> bool {
     task.status.is_work_active() || (task.status != TaskStatus::Idle && owed)
 }
 
-fn background_task_run(task: &PendingTask) -> Option<&RunId> {
+pub(crate) fn background_task_run(task: &PendingTask) -> Option<&RunId> {
     value(match task {
         PendingTask::Subagent(task) => &task.run_id,
         PendingTask::Command(task) => &task.run_id,

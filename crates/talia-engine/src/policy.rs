@@ -1,17 +1,13 @@
 //! What the pipeline needs to know about single commands.
 
 use talia_contracts::{
-    ChatAttachment, OrchestrationV2Actor as Actor,
-    OrchestrationV2CommandMessageDispatch as MessageDispatch,
+    ChatAttachment, OrchestrationV2CommandMessageDispatch as MessageDispatch,
     OrchestrationV2CommandMessageDispatchDispatchMode as DispatchMode,
     OrchestrationV2CommandThreadMetadataUpdateContinuation as Continuation,
-    OrchestrationV2CreationSource as CreationSource,
-    OrchestrationV2NotificationSource as NotificationSource,
-    OrchestrationV2NotificationSourceMonitorPullRequestSectionOutcome as Outcome,
 };
 use talia_kernel::DispatchError;
 use talia_model::*;
-use talia_prims::js;
+use talia_rules as rules;
 
 /// A field that is there and not `undefined`.
 pub fn set<T>(field: &Option<Option<T>>) -> Option<&T> {
@@ -108,36 +104,18 @@ pub fn starts_the_queue_first(command: &Command) -> bool {
 /// turn of a task the thread's parent delegated. `None`: it sends none.
 pub fn sends_followup(command: &Command) -> Option<bool> {
     match client(command)? {
-        ClientCommand::MessageDispatch(message) => Some(may_start_subagent_followup(message)),
+        ClientCommand::MessageDispatch(message) => {
+            Some(rules::may_start_subagent_followup(message))
+        }
         // `metadataUpdateContinuation`: the message an agent leaves for itself.
         ClientCommand::ThreadMetadataUpdate(update) => match set(&update.continuation)? {
-            Continuation::Variant0(message) => Some(!is_compaction(&message.text, &[])),
+            Continuation::Variant0(message) => {
+                Some(!rules::is_compaction_command(&message.text, &[]))
+            }
             Continuation::Variant1(_) => Some(true),
         },
         _ => None,
     }
-}
-
-/// `mayStartSubagentFollowup` (`Orchestrator.ts:1030-1045`).
-fn may_start_subagent_followup(message: &MessageDispatch) -> bool {
-    if set(&message.scheduled_task_id).is_some()
-        || set(&message.restart_continuation_of_run_id).is_some()
-        || is_compaction(&message.text, &message.attachments)
-    {
-        return false;
-    }
-    if let Some(notification) = set(&message.notification) {
-        return !matches!(notification.source, NotificationSource::Monitor(_))
-            || notification.outcome != Outcome::Updated;
-    }
-    message.created_by == Actor::User
-        || message.creation_source == CreationSource::Mcp
-        || set(&message.usage_limit_continuation_of_run_id).is_some()
-}
-
-/// `isCompactionCommandMessage` of a user's message.
-fn is_compaction(text: &str, attachments: &[ChatAttachment]) -> bool {
-    js::trim(text).eq_ignore_ascii_case("/compact") && attachments.is_empty()
 }
 
 /// `exceededDispatchModeLimit`: which of the thread's modes is above the limit.

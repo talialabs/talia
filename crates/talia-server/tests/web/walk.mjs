@@ -296,7 +296,13 @@ const counted = new Map();
 for (const problem of problems) counted.set(problem, (counted.get(problem) ?? 0) + 1);
 detail(`\nconsole and HTTP\n${[...counted].map(([line, count]) => `  ${line}${count > 1 ? `  ×${count}` : ""}`).join("\n")}`);
 writeFileSync(join(out, "calls.json"), JSON.stringify(calls.list, null, 2));
-if (server) copyFileSync(join(root, "web", "server.log"), join(out, "server.log"));
+const serverLog = join(root, "web", "server.log");
+if (existsSync(serverLog)) {
+  copyFileSync(serverLog, join(out, "server.log"));
+} else if (server) {
+  failed.push("sandbox");
+  console.log(`FAIL  something removed ${root} during the walk, so the steps say nothing about the server`);
+}
 const missing = calls.lines().filter((line) => line.startsWith("missing"));
 if (missing.length > 0) console.log(`calls nobody answers: ${missing.map((line) => line.replace(/^missing\s+/, "")).join(", ")}`);
 console.log(`pictures and logs: ${out}`);

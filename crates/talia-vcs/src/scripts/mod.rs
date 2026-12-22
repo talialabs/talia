@@ -14,7 +14,8 @@ use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
 
 pub(crate) use screen::End;
-use screen::{OnLine, Screen, Shell};
+pub use screen::OnLine;
+use screen::{Screen, Shell};
 use wrap::Dialect;
 
 /// A random part per run, so that a script's output cannot pass for its end.

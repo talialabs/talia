@@ -1,0 +1,1067 @@
+[
+ {
+  "name": "a new file",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "new.txt",
+   "contents": "hello\n"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "new.txt"
+   }
+  },
+  "after": "aGVsbG8K"
+ },
+ {
+  "name": "over it",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "new.txt",
+   "contents": "bye"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "new.txt"
+   }
+  },
+  "after": "Ynll"
+ },
+ {
+  "name": "nothing at all",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "empty.txt",
+   "contents": ""
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "empty.txt"
+   }
+  },
+  "after": ""
+ },
+ {
+  "name": "a file with a byte order mark keeps it",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "bom.txt",
+   "contents": "changed"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "bom.txt"
+   }
+  },
+  "after": "77u/Y2hhbmdlZA=="
+ },
+ {
+  "name": "a mark is not doubled",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "bom.txt",
+   "contents": "﻿again"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "bom.txt"
+   }
+  },
+  "after": "77u/YWdhaW4="
+ },
+ {
+  "name": "a mark is added",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "README.md",
+   "contents": "﻿marked"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "README.md"
+   }
+  },
+  "after": "77u/bWFya2Vk"
+ },
+ {
+  "name": "new folders",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "a/b/c.txt",
+   "contents": "deep\n"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "a/b/c.txt"
+   }
+  },
+  "after": "ZGVlcAo="
+ },
+ {
+  "name": "dots on the way",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "./dir/../dots.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "dots.txt"
+   }
+  },
+  "after": "dGV4dAo="
+ },
+ {
+  "name": "a backslash is a name",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "back\\slash.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "back\\slash.txt"
+   }
+  },
+  "after": "dGV4dAo="
+ },
+ {
+  "name": "unicode",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "café/naïve 🎉.txt",
+   "contents": "é 🎉\u0000"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "café/naïve 🎉.txt"
+   }
+  },
+  "after": "w6kg8J+OiQA="
+ },
+ {
+  "name": "above the project",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "../outside/x.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "../outside/x.txt",
+      "failure": "workspace_path_outside_root",
+      "message": "Failed to write workspace file '../outside/x.txt' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspacePathOutsideRootError",
+       "message": "Workspace file path must be relative to the project root: ../outside/x.txt"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "an absolute path",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "/etc/passwd",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "/etc/passwd",
+      "failure": "workspace_path_outside_root",
+      "message": "Failed to write workspace file '/etc/passwd' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspacePathOutsideRootError",
+       "message": "Workspace file path must be relative to the project root: /etc/passwd"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "the project itself",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": ".",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": ".",
+      "failure": "workspace_path_outside_root",
+      "message": "Failed to write workspace file '.' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspacePathOutsideRootError",
+       "message": "Workspace file path must be relative to the project root: ."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "the project by way of a folder",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "dir/..",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "dir/..",
+      "failure": "workspace_path_outside_root",
+      "message": "Failed to write workspace file 'dir/..' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspacePathOutsideRootError",
+       "message": "Workspace file path must be relative to the project root: dir/.."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a folder nobody registered",
+  "payload": {
+   "cwd": "<root>/write/outside",
+   "relativePath": "x.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/outside",
+      "relativePath": "x.txt",
+      "failure": "workspace_path_outside_root",
+      "message": "Failed to write workspace file 'x.txt' in '<root>/write/outside'.",
+      "cause": {
+       "name": "UnknownWorkspaceError",
+       "message": "'<root>/write/outside' is not a registered project, a tracked folder, a managed worktree, or a thread's worktree."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a folder that is not there",
+  "payload": {
+   "cwd": "<root>/write/nowhere",
+   "relativePath": "x.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/nowhere",
+      "relativePath": "x.txt",
+      "failure": "workspace_path_outside_root",
+      "message": "Failed to write workspace file 'x.txt' in '<root>/write/nowhere'.",
+      "cause": {
+       "name": "UnknownWorkspaceError",
+       "message": "'<root>/write/nowhere' is not a registered project, a tracked folder, a managed worktree, or a thread's worktree.",
+       "cause": {
+        "name": "PlatformError",
+        "message": "NotFound: FileSystem.realPath (<root>/write/nowhere)",
+        "cause": {
+         "name": "Error",
+         "message": "ENOENT: no such file or directory, lstat '<root>/write/nowhere'"
+        }
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "above a registered one",
+  "payload": {
+   "cwd": "<root>/write",
+   "relativePath": "x.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write",
+      "relativePath": "x.txt",
+      "failure": "workspace_path_outside_root",
+      "message": "Failed to write workspace file 'x.txt' in '<root>/write'.",
+      "cause": {
+       "name": "UnknownWorkspaceError",
+       "message": "'<root>/write' is not a registered project, a tracked folder, a managed worktree, or a thread's worktree."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "through a link that stays",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "link-inside/linked.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "link-inside/linked.txt"
+   }
+  },
+  "after": "dGV4dAo="
+ },
+ {
+  "name": "through a link that leaves",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "link-outside/f.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "link-outside/f.txt",
+      "failure": "resolved_path_outside_root",
+      "resolvedPath": "<root>/write/outside/f.txt",
+      "resolvedWorkspaceRoot": "<root>/write/registered",
+      "message": "Failed to write workspace file 'link-outside/f.txt' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspaceFilePathEscapeError",
+       "message": "Workspace file 'link-outside/f.txt' resolves outside workspace root '<root>/write/registered': <root>/write/outside/f.txt"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a link out to a file",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "file-outside",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "file-outside",
+      "failure": "resolved_path_outside_root",
+      "resolvedPath": "<root>/write/outside/target.txt",
+      "resolvedWorkspaceRoot": "<root>/write/registered",
+      "message": "Failed to write workspace file 'file-outside' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspaceFilePathEscapeError",
+       "message": "Workspace file 'file-outside' resolves outside workspace root '<root>/write/registered': <root>/write/outside/target.txt"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a dangling link",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "dangling",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "dangling",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/write/registered/dangling",
+      "operation": "realpath-target",
+      "operationPath": "<root>/write/registered/dangling",
+      "message": "Failed to write workspace file 'dangling' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/write/registered/dangling' for resolved path '<root>/write/registered/dangling' (requested as 'dangling' in '<root>/write/registered').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, realpath '<root>/write/registered/dangling'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "below a dangling link",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "dangling/x.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "dangling/x.txt",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/write/registered/dangling/x.txt",
+      "operation": "realpath-target",
+      "operationPath": "<root>/write/registered/dangling/x.txt",
+      "message": "Failed to write workspace file 'dangling/x.txt' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/write/registered/dangling/x.txt' for resolved path '<root>/write/registered/dangling/x.txt' (requested as 'dangling/x.txt' in '<root>/write/registered').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, realpath '<root>/write/registered/dangling'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "git's config",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": ".git/config",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": ".git/config",
+      "failure": "resolved_path_outside_root",
+      "resolvedPath": "<root>/write/registered/.git/config",
+      "resolvedWorkspaceRoot": "<root>/write/registered",
+      "message": "Failed to write workspace file '.git/config' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspaceFilePathEscapeError",
+       "message": "Workspace file '.git/config' resolves outside workspace root '<root>/write/registered': <root>/write/registered/.git/config"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "git's folder in any case",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "dir/.GIT/x",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "dir/.GIT/x",
+      "failure": "resolved_path_outside_root",
+      "resolvedPath": "<root>/write/registered/dir/.GIT/x",
+      "resolvedWorkspaceRoot": "<root>/write/registered",
+      "message": "Failed to write workspace file 'dir/.GIT/x' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspaceFilePathEscapeError",
+       "message": "Workspace file 'dir/.GIT/x' resolves outside workspace root '<root>/write/registered': <root>/write/registered/dir/.GIT/x"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "git's short name",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "dir/git~1/x",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "dir/git~1/x",
+      "failure": "resolved_path_outside_root",
+      "resolvedPath": "<root>/write/registered/dir/git~1/x",
+      "resolvedWorkspaceRoot": "<root>/write/registered",
+      "message": "Failed to write workspace file 'dir/git~1/x' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspaceFilePathEscapeError",
+       "message": "Workspace file 'dir/git~1/x' resolves outside workspace root '<root>/write/registered': <root>/write/registered/dir/git~1/x"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "git's name with dots",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "dir/.git. /x",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "dir/.git. /x",
+      "failure": "resolved_path_outside_root",
+      "resolvedPath": "<root>/write/registered/dir/.git. /x",
+      "resolvedWorkspaceRoot": "<root>/write/registered",
+      "message": "Failed to write workspace file 'dir/.git. /x' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspaceFilePathEscapeError",
+       "message": "Workspace file 'dir/.git. /x' resolves outside workspace root '<root>/write/registered': <root>/write/registered/dir/.git. /x"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "git's name with a stream",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "dir/.git::$INDEX_ALLOCATION/x",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "dir/.git::$INDEX_ALLOCATION/x",
+      "failure": "resolved_path_outside_root",
+      "resolvedPath": "<root>/write/registered/dir/.git::$INDEX_ALLOCATION/x",
+      "resolvedWorkspaceRoot": "<root>/write/registered",
+      "message": "Failed to write workspace file 'dir/.git::$INDEX_ALLOCATION/x' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspaceFilePathEscapeError",
+       "message": "Workspace file 'dir/.git::$INDEX_ALLOCATION/x' resolves outside workspace root '<root>/write/registered': <root>/write/registered/dir/.git::$INDEX_ALLOCATION/x"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a link into git",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "config-link",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "config-link",
+      "failure": "resolved_path_outside_root",
+      "resolvedPath": "<root>/write/registered/.git/config",
+      "resolvedWorkspaceRoot": "<root>/write/registered",
+      "message": "Failed to write workspace file 'config-link' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspaceFilePathEscapeError",
+       "message": "Workspace file 'config-link' resolves outside workspace root '<root>/write/registered': <root>/write/registered/.git/config"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a git folder by another name",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "mirror/config",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "mirror/config",
+      "failure": "resolved_path_outside_root",
+      "resolvedPath": "<root>/write/registered/mirror/config",
+      "resolvedWorkspaceRoot": "<root>/write/registered",
+      "message": "Failed to write workspace file 'mirror/config' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspaceFilePathEscapeError",
+       "message": "Workspace file 'mirror/config' resolves outside workspace root '<root>/write/registered': <root>/write/registered/mirror/config"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a folder as the file",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "dir",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "dir",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/write/registered/dir",
+      "operation": "write-file",
+      "operationPath": "<root>/write/registered/dir",
+      "message": "Failed to write workspace file 'dir' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'write-file' failed at '<root>/write/registered/dir' for resolved path '<root>/write/registered/dir' (requested as 'dir' in '<root>/write/registered').",
+       "cause": {
+        "name": "Error",
+        "message": "EISDIR: illegal operation on a directory, open '<root>/write/registered/dir'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "below a file",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "README.md/x.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "README.md/x.txt",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/write/registered/README.md/x.txt",
+      "operation": "realpath-target",
+      "operationPath": "<root>/write/registered/README.md/x.txt",
+      "message": "Failed to write workspace file 'README.md/x.txt' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/write/registered/README.md/x.txt' for resolved path '<root>/write/registered/README.md/x.txt' (requested as 'README.md/x.txt' in '<root>/write/registered').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOTDIR: not a directory, realpath '<root>/write/registered/README.md/x.txt'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "in a folder that cannot be written",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "closed/new.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "closed/new.txt",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/write/registered/closed/new.txt",
+      "operation": "write-file",
+      "operationPath": "<root>/write/registered/closed/new.txt",
+      "message": "Failed to write workspace file 'closed/new.txt' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'write-file' failed at '<root>/write/registered/closed/new.txt' for resolved path '<root>/write/registered/closed/new.txt' (requested as 'closed/new.txt' in '<root>/write/registered').",
+       "cause": {
+        "name": "Error",
+        "message": "EACCES: permission denied, open '<root>/write/registered/closed/new.txt'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "making a folder there",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "closed/sub/new.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "closed/sub/new.txt",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/write/registered/closed/sub/new.txt",
+      "operation": "make-directory",
+      "operationPath": "<root>/write/registered/closed/sub",
+      "message": "Failed to write workspace file 'closed/sub/new.txt' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'make-directory' failed at '<root>/write/registered/closed/sub' for resolved path '<root>/write/registered/closed/sub/new.txt' (requested as 'closed/sub/new.txt' in '<root>/write/registered').",
+       "cause": {
+        "name": "PlatformError",
+        "message": "PermissionDenied: FileSystem.makeDirectory (<root>/write/registered/closed/sub)",
+        "cause": {
+         "name": "Error",
+         "message": "EACCES: permission denied, mkdir '<root>/write/registered/closed/sub'"
+        }
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a file that cannot be written",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "locked.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "locked.txt",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/write/registered/locked.txt",
+      "operation": "write-file",
+      "operationPath": "<root>/write/registered/locked.txt",
+      "message": "Failed to write workspace file 'locked.txt' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'write-file' failed at '<root>/write/registered/locked.txt' for resolved path '<root>/write/registered/locked.txt' (requested as 'locked.txt' in '<root>/write/registered').",
+       "cause": {
+        "name": "Error",
+        "message": "EACCES: permission denied, open '<root>/write/registered/locked.txt'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a name too long",
+  "payload": {
+   "cwd": "<root>/write/registered",
+   "relativePath": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered",
+      "relativePath": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/write/registered/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "operation": "realpath-target",
+      "operationPath": "<root>/write/registered/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+      "message": "Failed to write workspace file 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' in '<root>/write/registered'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/write/registered/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' for resolved path '<root>/write/registered/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' (requested as 'xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx' in '<root>/write/registered').",
+       "cause": {
+        "name": "Error",
+        "message": "ENAMETOOLONG: name too long, realpath '<root>/write/registered/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a folder of the project",
+  "payload": {
+   "cwd": "<root>/write/registered/dir",
+   "relativePath": "sub.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "sub.txt"
+   }
+  },
+  "after": "dGV4dAo="
+ },
+ {
+  "name": "a file as the folder",
+  "payload": {
+   "cwd": "<root>/write/registered/README.md",
+   "relativePath": "x.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/registered/README.md",
+      "relativePath": "x.txt",
+      "failure": "operation_failed",
+      "resolvedPath": "<root>/write/registered/README.md/x.txt",
+      "operation": "realpath-target",
+      "operationPath": "<root>/write/registered/README.md/x.txt",
+      "message": "Failed to write workspace file 'x.txt' in '<root>/write/registered/README.md'.",
+      "cause": {
+       "name": "WorkspaceFileSystemOperationError",
+       "message": "Workspace file operation 'realpath-target' failed at '<root>/write/registered/README.md/x.txt' for resolved path '<root>/write/registered/README.md/x.txt' (requested as 'x.txt' in '<root>/write/registered/README.md').",
+       "cause": {
+        "name": "Error",
+        "message": "ENOTDIR: not a directory, realpath '<root>/write/registered/README.md/x.txt'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "the project through a link",
+  "payload": {
+   "cwd": "<root>/write/link-to-registered",
+   "relativePath": "via-link.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "via-link.txt"
+   }
+  },
+  "after": "dGV4dAo="
+ },
+ {
+  "name": "a tracked folder",
+  "payload": {
+   "cwd": "<root>/write/tracked",
+   "relativePath": "t.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "t.txt"
+   }
+  },
+  "after": "dGV4dAo="
+ },
+ {
+  "name": "a managed worktree",
+  "payload": {
+   "cwd": "<root>/base/worktrees/repo/feat",
+   "relativePath": "m.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "m.txt"
+   }
+  },
+  "after": "dGV4dAo="
+ },
+ {
+  "name": "the set worktree folder",
+  "payload": {
+   "cwd": "<root>/home/wt/x",
+   "relativePath": "s.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "s.txt"
+   }
+  },
+  "after": "dGV4dAo="
+ },
+ {
+  "name": "an earlier worktree folder",
+  "payload": {
+   "cwd": "<root>/home/old-wt/y",
+   "relativePath": "o.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "o.txt"
+   }
+  },
+  "after": "dGV4dAo="
+ },
+ {
+  "name": "a thread's worktree",
+  "payload": {
+   "cwd": "<root>/write/threadwt",
+   "relativePath": "w.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativePath": "w.txt"
+   }
+  },
+  "after": "dGV4dAo="
+ },
+ {
+  "name": "a folder a thread only claims",
+  "payload": {
+   "cwd": "<root>/write/stray",
+   "relativePath": "w.txt",
+   "contents": "text\n"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectWriteFileError",
+      "cwd": "<root>/write/stray",
+      "relativePath": "w.txt",
+      "failure": "workspace_path_outside_root",
+      "message": "Failed to write workspace file 'w.txt' in '<root>/write/stray'.",
+      "cause": {
+       "name": "UnknownWorkspaceError",
+       "message": "'<root>/write/stray' is not a registered project, a tracked folder, a managed worktree, or a thread's worktree."
+      }
+     }
+    }
+   ]
+  }
+ }
+]

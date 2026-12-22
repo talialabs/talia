@@ -4,8 +4,8 @@ use std::error::Error;
 use std::sync::Arc;
 
 use talia_kernel::{
-    DispatchError, PendingEffect, ReadError, RecentRuns, RecordFilter, SettledSubagents, Write,
-    cause,
+    Cause, DispatchError, PendingEffect, ReadError, RecentRuns, RecordFilter, SettledSubagents,
+    Write, cause,
 };
 use talia_model::*;
 use talia_provider::{KnownFailure, ProviderAdapter};
@@ -42,6 +42,15 @@ pub(crate) fn failed(
         command_id: start_command(run_id),
         command_type: "message.dispatch",
         cause: Some(cause(why)),
+    }
+}
+
+/// The same with a cause that is already one.
+pub(crate) fn failed_by(run_id: &RunId, why: Cause) -> DispatchError {
+    DispatchError::Dispatch {
+        command_id: start_command(run_id),
+        command_type: "message.dispatch",
+        cause: Some(why),
     }
 }
 

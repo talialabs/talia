@@ -24,7 +24,7 @@ const QUIET: Duration = Duration::from_secs(3);
 /// A shell with an empty prompt never shows one.
 const PROMPT: Duration = Duration::from_secs(1);
 
-pub(super) type OnLine = Arc<dyn Fn(&str) + Send + Sync>;
+pub type OnLine = Arc<dyn Fn(&str) + Send + Sync>;
 
 /// Escape sequences, and the start of one that goes on in the next output.
 fn without_control(text: &str) -> String {

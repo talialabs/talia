@@ -4,6 +4,7 @@
 
 #![allow(clippy::unwrap_used)]
 
+mod busy;
 mod compare;
 mod own;
 mod stored;

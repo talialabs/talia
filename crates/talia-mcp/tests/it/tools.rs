@@ -187,6 +187,22 @@ async fn a_message_for_the_user_is_only_from_an_agent_that_works() {
 }
 
 #[tokio::test]
+async fn the_session_says_which_tools_are_not_offered() {
+    for tasks in [false, true] {
+        let server = Server::new(tasks).await;
+        let (session, _lease) = server.world.sign_in("t-running").await;
+        let missing = &session.missing_tools;
+        assert!(missing.contains("request_secret"));
+        assert!(!missing.contains("send_to_user"));
+        assert!(!missing.contains("tool_search"));
+        assert_eq!(missing.contains("delegate_task"), !tasks);
+    }
+    let world = World::new();
+    let (session, _lease) = world.sign_in("thread-claude").await;
+    assert!(session.missing_tools.is_empty());
+}
+
+#[tokio::test]
 async fn the_task_tools_need_the_service_behind_them() {
     let without = Server::new(false).await.listed().await;
     assert!(without.contains(&"send_to_user".to_owned()));

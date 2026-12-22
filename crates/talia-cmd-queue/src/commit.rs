@@ -11,7 +11,7 @@ use talia_contracts::{
     OrchestrationV2TurnItemStatus as ItemStatus, OrchestrationV2TurnItemUserMessage as UserMessage,
     OrchestrationV2UserMessageInputIntent as InputIntent,
 };
-use talia_kernel::{DispatchError, EffectRequest, PendingEffect, RecordFilter};
+use talia_kernel::{DispatchError, EffectRequest, PendingEffect, RecordFilter, SwitchHandoffs};
 use talia_model::*;
 use talia_provider::ProviderAdapter;
 use talia_rules as rules;
@@ -31,6 +31,10 @@ pub(crate) struct Start<'a> {
     /// busy.
     pub released: &'a [ProviderSessionId],
     pub detached: &'a [&'a ProviderSession],
+    /// The conversation of another instance that this one goes on with.
+    pub resumed: Option<&'a ProviderThread>,
+    /// What the agent is told of the conversation.
+    pub told: SwitchHandoffs,
     pub superseded: Option<&'a ContextTransfer>,
     pub selection_changed: bool,
     pub ended: Option<&'a RunId>,
@@ -137,7 +141,10 @@ impl Start<'_> {
         item.started_at = Some(now);
         item.completed_at = Some(now);
         item.updated_at = now;
-        if let Some(switch) = rules::model_switch_since(records, &run.model_selection, None) {
+        // A handoff above it says so already.
+        let unsaid = self.told.active().is_none();
+        let switch = rules::model_switch_since(records, &run.model_selection, None);
+        if let Some(switch) = switch.filter(|_| unsaid) {
             item.model_switch = Some(Some(switch));
         }
         rules::notification_turn_item(item, message, tasks)
@@ -150,7 +157,7 @@ impl Queue {
         let (thread_id, run, now) = (&records.thread.id, &next.run, next.now);
         let scope = self.scope(&start).await?;
         let session_id = match &start.thread.provider_session_id {
-            Some(id) if !start.released.contains(id) => id.clone(),
+            Some(id) if start.resumed.is_none() && !start.released.contains(id) => id.clone(),
             _ => self.new_session_id(&start).await?,
         };
         let explicit = is_held(run)
@@ -170,6 +177,11 @@ impl Queue {
         thread.first_run_ordinal.get_or_insert(next.ordinal);
         thread.last_run_ordinal = Some(next.ordinal);
         thread.updated_at = now;
+        let told = { start.told.switch.iter() }.map(|switch| &switch.handoff);
+        let told = told.chain(start.told.imported.iter().map(|(handoff, _)| handoff));
+        thread
+            .handoff_ids
+            .extend(told.map(|handoff| handoff.id.clone()));
 
         let tasks = match value(&next.message.delegated_completion) {
             Some(wake) => {
@@ -196,11 +208,26 @@ impl Queue {
                 false => EventBody::ThreadProviderSwitched(thread),
             }));
         }
+        let of_run = |body| start.draft(body).run(run.id.clone());
+        if let Some(switch) = &start.told.switch {
+            let transfer = Box::new(switch.transfer.clone());
+            events.push(of_run(EventBody::ContextTransferCreated(transfer)));
+            let handoff = Box::new(switch.handoff.clone());
+            events.push(of_run(EventBody::ContextHandoffUpdated(handoff)));
+        }
+        if let Some((handoff, _)) = &start.told.imported {
+            let handoff = Box::new(handoff.clone());
+            events.push(of_run(EventBody::ContextHandoffUpdated(handoff)));
+        }
         if let Some(transfer) = start.superseded {
             let instance = run.provider_instance_id.clone();
             let run_id = run.id.clone();
             let event = rules::fork_transfer_superseded_event(transfer, run_id, instance, now);
             events.push(event);
+        }
+        if let Some((_, item)) = start.told.active() {
+            let item = Box::new(item.clone());
+            events.push(start.of_run(EventBody::TurnItemUpdated(item)));
         }
         for session in start.detached {
             let body = EventBody::ProviderSessionDetached(Box::new(SessionDetached {
@@ -239,7 +266,8 @@ impl Queue {
         starting.status = RunStatus::Starting;
         starting.queue_position = Some(None);
         starting.started_at = None;
-        starting.context_handoff_id = None;
+        let told = start.told.active();
+        starting.context_handoff_id = told.map(|(handoff, _)| handoff.id.clone());
         if let Some(since) = start.work_started_at(explicit) {
             starting.work_started_at = Some(since);
         }
@@ -261,12 +289,16 @@ impl Queue {
         };
         let mut effects: Vec<PendingEffect> = { start.detached.iter() }
             .map(|session| {
+                // Its process still has the conversation that goes on elsewhere.
+                let left = start
+                    .resumed
+                    .filter(|thread| thread.provider_session_id.as_ref() == Some(&session.id));
                 let request = EffectRequest::SessionDetach {
                     provider_session_id: session.id.clone(),
                     detail: Some(start.detach_reason().to_owned()),
                     revoke_mcp_credential: None,
-                    handoff_provider_thread: None,
-                    handoff_run_id: None,
+                    handoff_provider_thread: left.cloned().map(Box::new),
+                    handoff_run_id: left.map(|_| run_id.clone()),
                 };
                 effect(format!("provider-session.detach:{}", session.id), request)
             })
