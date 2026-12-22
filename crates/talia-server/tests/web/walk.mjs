@@ -24,6 +24,7 @@ import { antigravity } from "../../../../parity/scenarios/shared/antigravity.mjs
 import { createRoot, createSandbox, removeRoot } from "../../../../parity/lib/run/sandbox.mjs";
 import { freePort, killEverything, startServer } from "../../../../parity/lib/run/server.mjs";
 import { Calls } from "./calls.mjs";
+import { shard } from "./shard.mjs";
 import { REAL, looks, stepsFor } from "./steps.mjs";
 
 const { values } = parseArgs({
@@ -35,6 +36,7 @@ const { values } = parseArgs({
     only: { type: "string", multiple: true },
     out: { type: "string" },
     package: { type: "string" },
+    shard: { type: "string" },
     "real-claude": { type: "boolean", default: false },
     size: { type: "string", default: "1360x860" },
     upstream: { type: "boolean", default: false },
@@ -57,6 +59,11 @@ if (!existsSync(join(app, "index.html"))) {
 const [width, height] = values.size.split("x").map(Number);
 if (!looks.includes(values.look) || !(width > 0 && height > 0)) {
   console.error(`--look is one of ${looks.join(", ")}; --size is like 1360x860`);
+  process.exit(2);
+}
+const [part, parts] = (values.shard ?? "1/1").split("/").map(Number);
+if (!(part >= 1 && part <= parts) || (values.shard && (values.only || values.imported))) {
+  console.error("--shard is like 1/3, and goes without --only and --imported");
   process.exit(2);
 }
 const colorScheme = values.dark ? "dark" : "light";
@@ -184,12 +191,14 @@ function importedSandbox(root) {
 }
 
 const root = createRoot();
+const others = [];
 let forgetClaude;
 let browser;
 let server;
 const finish = async (code) => {
   await browser?.close().catch(() => {});
   await server?.stop();
+  for (const other of others) await other.stop();
   killEverything();
   forgetClaude?.();
   putBack();
@@ -299,13 +308,24 @@ try {
   const walk = {
     kept: [], real, isUpstream, look: values.look, sandbox, origin, port, token: server.token,
     page: await open(), open, calls, settle, shoot: (...args) => shoot(...args), detail, running, commandRuns,
+    /** Another machine: the same program with a home of its own. */
+    another: async (name) => {
+      const its = createSandbox(root, name.replaceAll(" ", "-"));
+      const file = join(its.base, "userdata", "settings.json");
+      const before = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+      writeFileSync(file, JSON.stringify({ ...before, environmentName: name }));
+      const other = await startServer({ command, upstream, sandbox: its, port: await freePort() });
+      others.push(other);
+      return other;
+    },
     restart: async () => {
       await server.stop();
       server = await startServer({ command, upstream, sandbox, port });
     },
   };
   const small = width < 640;
-  const steps = stepsFor({ real, small, only: values.only, imported: Boolean(made), upstream: isUpstream });
+  let steps = stepsFor({ real, small, only: values.only, imported: Boolean(made), upstream: isUpstream });
+  if (values.shard) steps = shard(steps, part, parts);
   if (steps.length === 0) throw new Error(`no step has ${values.only} in its name`);
   for (const step of steps) {
     const unmet = (step.needs ?? []).filter((name) => failed.includes(name));

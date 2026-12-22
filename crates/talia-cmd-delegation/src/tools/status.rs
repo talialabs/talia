@@ -111,11 +111,12 @@ impl From<RunStatus> for Status {
 /// A task as an agent is told of it.
 pub(super) struct TaskRead {
     pub status: Status,
-    pub child_thread_id: ThreadId,
+    /// `None` for a task in a linked environment.
+    pub child_thread_id: Option<ThreadId>,
     /// `OrchestratorMcpDelegateTaskResult`.
     pub answer: Value,
     /// It ended, or somebody has to answer it.
-    ends_wait: bool,
+    pub ends_wait: bool,
 }
 
 /// How far a task is.
@@ -511,8 +512,7 @@ impl Delegation {
     ) -> Result<TaskRead, AgentToolFailure> {
         let task = self.task(caller, task_id).await?;
         let Some(child_id) = task.child_thread_id.clone() else {
-            let why = "This server cannot follow a task in a linked environment yet.";
-            return Err(internal(why));
+            return self.read_there(caller, &task, timed_out, acknowledge).await;
         };
         let fields = [
             RecordField::Runs,
@@ -559,13 +559,13 @@ impl Delegation {
         }
         Ok(TaskRead {
             status: work.status,
-            child_thread_id: child_id,
+            child_thread_id: Some(child_id),
             answer,
             ends_wait,
         })
     }
 
-    async fn acknowledge(
+    pub(super) async fn acknowledge(
         &self,
         caller: &AgentCaller,
         task_id: &NodeId,
@@ -658,18 +658,20 @@ impl Delegation {
         if first.ends_wait {
             return Ok(Some(first));
         }
-        let mut events = stream::select_all(WAKES.map(|(of_parent, kind)| {
+        // The end of a task in a linked environment is written to the parent.
+        let wakes = WAKES.into_iter().filter_map(|(of_parent, kind)| {
             let thread_id = match of_parent {
-                true => &caller.thread_id,
-                false => &first.child_thread_id,
+                true => Some(&caller.thread_id),
+                false => first.child_thread_id.as_ref(),
             };
-            sink.subscribe(Subscription {
-                thread_id: Some(thread_id.clone()),
+            Some(sink.subscribe(Subscription {
+                thread_id: Some(thread_id?.clone()),
                 after_sequence: after,
                 kind: Some(kind),
                 ..Subscription::default()
-            })
-        }));
+            }))
+        });
+        let mut events = stream::select_all(wakes);
         while let Some(event) = events.next().await {
             let event = event.map_err(failed)?;
             if event.event.thread_id == caller.thread_id

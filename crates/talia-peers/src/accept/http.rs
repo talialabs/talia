@@ -1,0 +1,378 @@
+//! The routes another environment calls to become a link and to ask for a
+//! pairing code. None of them takes a cookie.
+//! Upstream: `auth/mcpOAuthHttp.ts`, `peer/http.ts`.
+
+use std::sync::Arc;
+
+use axum::body::{Body, to_bytes};
+use axum::extract::Request;
+use axum::http::header::{CACHE_CONTROL, CONTENT_TYPE, ORIGIN, PRAGMA};
+use axum::http::request::Parts;
+use axum::http::{HeaderValue, Method, StatusCode};
+use axum::response::Response;
+use axum::routing::post;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+use talia_app::Registry;
+use talia_auth::{LinkCode, LinkRefused};
+use talia_contracts_rpc::{
+    AuthEnvironmentScope as Scope, AuthMcpClientAccess as Access, TrimmedNonEmptyString,
+};
+use talia_prims::DateTimeUtc;
+use url::Url;
+
+use super::{Accept, AuthorizationRequest, NotAuthorized, Refusal, TokenRequest, Urls};
+use crate::links::CLIENT_NAME_PREFIX;
+
+const MAX_BODY: usize = 1024 * 1024;
+const MAX_CLIENT_LABEL: usize = 80;
+
+type Answer = Result<Response, Response>;
+
+fn empty(status: StatusCode) -> Response {
+    let mut response = Response::new(Body::empty());
+    *response.status_mut() = status;
+    response
+}
+
+fn json_answer(status: StatusCode, body: &impl Serialize) -> Response {
+    let Ok(body) = talia_json::to_string(body) else {
+        return empty(StatusCode::INTERNAL_SERVER_ERROR);
+    };
+    let mut response = Response::new(Body::from(body));
+    *response.status_mut() = status;
+    let kind = HeaderValue::from_static("application/json");
+    response.headers_mut().insert(CONTENT_TYPE, kind);
+    response
+}
+
+fn not_stored(mut response: Response) -> Response {
+    let headers = response.headers_mut();
+    headers.insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    headers.insert(PRAGMA, HeaderValue::from_static("no-cache"));
+    response
+}
+
+fn refused(refusal: &Refusal) -> Response {
+    json_answer(StatusCode::BAD_REQUEST, refusal)
+}
+
+fn not_approved(message: &str) -> Response {
+    let body = json!({ "_tag": "AuthMcpApprovalError", "message": message });
+    json_answer(StatusCode::BAD_REQUEST, &body)
+}
+
+fn header<'a>(parts: &'a Parts, name: &str) -> Option<&'a str> {
+    parts
+        .headers
+        .get(name)
+        .and_then(|value| value.to_str().ok())
+}
+
+/// The origin a request names. Behind a proxy that speaks TLS it says so.
+fn urls(parts: &Parts) -> Urls {
+    let https = header(parts, "x-forwarded-proto") == Some("https");
+    let scheme = if https { "https" } else { "http" };
+    let host = header(parts, "host").unwrap_or("localhost");
+    let issuer = Url::parse(&format!("{scheme}://{host}/")).map_or_else(
+        |_| "http://localhost".to_owned(),
+        |url| url.origin().ascii_serialization(),
+    );
+    let resource = format!("{issuer}/mcp");
+    Urls { issuer, resource }
+}
+
+async fn text(body: Body) -> Result<Vec<u8>, Response> {
+    let bytes = to_bytes(body, MAX_BODY).await;
+    bytes
+        .map(Vec::from)
+        .map_err(|_| empty(StatusCode::PAYLOAD_TOO_LARGE))
+}
+
+/// The body, if it says it is of this type. JSON needs no word about it.
+async fn typed(parts: &Parts, body: Body, wanted: &str) -> Result<Vec<u8>, Response> {
+    let given = header(parts, "content-type").unwrap_or("application/json");
+    let given = given.split(';').next().unwrap_or_default().trim();
+    if !given.eq_ignore_ascii_case(wanted) {
+        let text = format!("Unsupported content-type: {}", given.to_ascii_lowercase());
+        let mut response = Response::new(Body::from(text));
+        *response.status_mut() = StatusCode::UNSUPPORTED_MEDIA_TYPE;
+        let kind = HeaderValue::from_static("text/plain");
+        response.headers_mut().insert(CONTENT_TYPE, kind);
+        return Err(response);
+    }
+    text(body).await
+}
+
+async fn read_json<T: for<'de> Deserialize<'de>>(parts: &Parts, body: Body) -> Result<T, Response> {
+    let bytes = typed(parts, body, "application/json").await?;
+    let malformed = || empty(StatusCode::BAD_REQUEST);
+    // Into an object first: serde would take an array for a struct too.
+    let object: Map<String, Value> = talia_json::from_slice(&bytes).map_err(|_| malformed())?;
+    T::deserialize(Value::Object(object)).map_err(|_| malformed())
+}
+
+async fn read_form<T: for<'de> Deserialize<'de>>(parts: &Parts, body: Body) -> Result<T, Response> {
+    let bytes = typed(parts, body, "application/x-www-form-urlencoded").await?;
+    let mut fields = Map::new();
+    for (name, value) in url::form_urlencoded::parse(&bytes) {
+        // A key given twice is a list, which no field takes.
+        fields
+            .entry(name)
+            .and_modify(|value| *value = Value::Array(Vec::new()))
+            .or_insert(Value::String(value.into_owned()));
+    }
+    T::deserialize(Value::Object(fields)).map_err(|_| empty(StatusCode::BAD_REQUEST))
+}
+
+#[derive(Deserialize)]
+struct Registration {
+    #[serde(default)]
+    client_name: Option<String>,
+    #[serde(default)]
+    redirect_uris: Option<Vec<String>>,
+    #[serde(default)]
+    software_id: Option<String>,
+}
+
+async fn register(accept: Arc<Accept>, _: Parts, body: Body) -> Answer {
+    let bytes = text(body).await?;
+    let invalid = |why: &str| {
+        refused(&Refusal {
+            error: "invalid_client_metadata",
+            error_description: format!("Invalid client metadata{why}"),
+        })
+    };
+    let given: Value =
+        talia_json::from_slice(&bytes).map_err(|_| invalid(": Expected a valid JSON string"))?;
+    if !given.is_object() {
+        return Err(invalid(": Expected object"));
+    }
+    let registration = Registration::deserialize(given).map_err(|_| invalid("."))?;
+    let client = accept
+        .register(
+            registration.client_name.as_deref(),
+            registration.redirect_uris.unwrap_or_default(),
+            registration.software_id.as_deref(),
+        )
+        .map_err(|refusal| refused(&refusal))?;
+    Ok(not_stored(json_answer(
+        StatusCode::CREATED,
+        &json!({
+            "client_id": client.client_id,
+            "client_name": client.name,
+            "redirect_uris": client.redirect_uris,
+            "grant_types": ["authorization_code"],
+            "response_types": ["code"],
+            "token_endpoint_auth_method": "none",
+        }),
+    )))
+}
+
+#[derive(Deserialize)]
+struct DecisionRequest {
+    authorization: AuthorizationRequest,
+    decision: Decision,
+}
+
+/// No `Debug`: it holds the code.
+#[derive(Deserialize)]
+#[serde(tag = "_tag")]
+enum Decision {
+    #[serde(rename = "deny")]
+    Deny,
+    #[serde(rename = "pairing-code")]
+    PairingCode {
+        access: Access,
+        code: TrimmedNonEmptyString,
+    },
+    /// With one click in the browser: a page talia does not have.
+    #[serde(rename = "browser-session")]
+    BrowserSession {
+        #[serde(rename = "access")]
+        _access: Access,
+        #[serde(rename = "csrfToken")]
+        _csrf_token: String,
+    },
+}
+
+async fn decision(accept: Arc<Accept>, parts: Parts, body: Body) -> Answer {
+    let request: DecisionRequest = read_json(&parts, body).await?;
+    let to = |url: String| json_answer(StatusCode::OK, &json!({ "redirectTo": url }));
+    let authorization = match accept.authorization(urls(&parts), request.authorization) {
+        Ok(authorization) => authorization,
+        Err(NotAuthorized::Page(message)) => return Err(not_approved(&message)),
+        Err(NotAuthorized::Redirect(url)) => return Ok(to(url)),
+    };
+    let approved = match request.decision {
+        Decision::Deny => Ok(accept.deny(&authorization)),
+        Decision::PairingCode { access, code } => {
+            accept.approve(authorization, access, code.as_str()).await
+        }
+        Decision::BrowserSession { .. } => Err(
+            "Your session cannot approve this request. Enter a pairing code instead.".to_owned(),
+        ),
+    };
+    Ok(not_stored(match approved {
+        Ok(url) => to(url),
+        Err(message) => not_approved(&message),
+    }))
+}
+
+async fn token(accept: Arc<Accept>, parts: Parts, body: Body) -> Answer {
+    let request: TokenRequest = read_form(&parts, body).await?;
+    let answer = accept.exchange(&parts, &urls(&parts), request).await;
+    Ok(not_stored(match answer {
+        Ok(token) => json_answer(StatusCode::OK, &token),
+        Err(refusal) => refused(&refusal),
+    }))
+}
+
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct RevokeRequest {
+    token: Option<String>,
+}
+
+/// The holder of a token ends its session. A token that is none is no error.
+async fn revoke(accept: Arc<Accept>, parts: Parts, body: Body) -> Answer {
+    let request: RevokeRequest = read_form(&parts, body).await?;
+    if let Some(token) = request.token {
+        let revoked = accept.sessions.get().revoke(&token).await;
+        if revoked == Err(LinkRefused::Internal) {
+            return Err(empty(StatusCode::INTERNAL_SERVER_ERROR));
+        }
+    }
+    Ok(not_stored(empty(StatusCode::OK)))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PairingRequest {
+    scopes: Vec<Scope>,
+    client_label: TrimmedNonEmptyString,
+    #[serde(default)]
+    link: Option<LinkRequest>,
+}
+
+#[derive(Deserialize)]
+struct LinkRequest {
+    access: Access,
+}
+
+/// No `Debug`: it holds the code.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Minted {
+    credential: String,
+    expires_at: DateTimeUtc,
+}
+
+fn problem(status: StatusCode, tag: &str, message: &str) -> Response {
+    json_answer(status, &json!({ "_tag": tag, "message": message }))
+}
+
+fn forbidden(message: &str) -> Response {
+    let tag = "EnvironmentHttpForbiddenError";
+    problem(StatusCode::FORBIDDEN, tag, message)
+}
+
+fn internal(message: &str) -> Response {
+    let tag = "EnvironmentHttpInternalServerError";
+    problem(StatusCode::INTERNAL_SERVER_ERROR, tag, message)
+}
+
+/// Makes a code for a client of the environment that links here, or for a link
+/// of a third one. Only a full-access link may ask: its agents already run as
+/// the user of this machine and could make one themselves.
+async fn client_pairing(accept: Arc<Accept>, parts: Parts, body: Body) -> Answer {
+    let request: PairingRequest = read_json(&parts, body).await?;
+    let minted = mint(&accept, &parts, request).await;
+    Ok(not_stored(match minted {
+        Ok(code) => json_answer(
+            StatusCode::OK,
+            &Minted {
+                credential: code.credential,
+                expires_at: code.expires_at,
+            },
+        ),
+        Err(refusal) => refusal,
+    }))
+}
+
+async fn mint(
+    accept: &Accept,
+    parts: &Parts,
+    request: PairingRequest,
+) -> Result<LinkCode, Response> {
+    // No page of a browser holds a link's token.
+    if parts.headers.contains_key(ORIGIN) {
+        return Err(forbidden("This route does not accept browser requests."));
+    }
+    let unauthorized = || {
+        problem(
+            StatusCode::UNAUTHORIZED,
+            "EnvironmentHttpUnauthorizedError",
+            "Only a linked environment's session is accepted here.",
+        )
+    };
+    let sessions = accept.sessions.get();
+    let caller = sessions
+        .authenticate(parts)
+        .await
+        .map_err(|refused| match refused {
+            LinkRefused::Credential => unauthorized(),
+            LinkRefused::Internal => internal("The session could not be checked."),
+        })?;
+    if caller.access != Access::FullAccess {
+        return Err(forbidden("Only a full-access link may pair a client here."));
+    }
+    let via = caller
+        .label
+        .strip_prefix(CLIENT_NAME_PREFIX)
+        .unwrap_or(&caller.label);
+    let minted = match request.link {
+        Some(link) => {
+            let label = format!("Link · via {via}");
+            sessions
+                .link_code(&caller, link.access, &label)
+                .await
+                .map(Some)
+        }
+        None => {
+            let client = request.client_label.as_str();
+            let client: String = client.chars().take(MAX_CLIENT_LABEL).collect();
+            let label = format!("{client} · via {via}");
+            sessions.client_code(&caller, &request.scopes, &label).await
+        }
+    };
+    match minted {
+        Ok(Some(code)) => Ok(code),
+        Ok(None) => Err(forbidden(
+            "The client holds no access a pairing could carry.",
+        )),
+        Err(LinkRefused::Credential) => Err(unauthorized()),
+        Err(LinkRefused::Internal) => Err(internal("The pairing could not be created.")),
+    }
+}
+
+pub(crate) fn add_routes(app: &mut Registry, accept: &Arc<Accept>) {
+    fn add<F, Fut>(app: &mut Registry, accept: &Arc<Accept>, path: &str, handler: F)
+    where
+        F: Fn(Arc<Accept>, Parts, Body) -> Fut + Clone + Send + Sync + 'static,
+        Fut: Future<Output = Answer> + Send + 'static,
+    {
+        let accept = Arc::clone(accept);
+        let handler = move |request: Request| {
+            let (parts, body) = request.into_parts();
+            let answer = handler(Arc::clone(&accept), parts, body);
+            async move { answer.await.unwrap_or_else(|refusal| refusal) }
+        };
+        app.http(Method::POST, path, post(handler));
+    }
+    add(app, accept, "/oauth/mcp/register", register);
+    add(app, accept, "/oauth/mcp/decision", decision);
+    add(app, accept, "/oauth/mcp/token", token);
+    add(app, accept, "/oauth/mcp/revoke", revoke);
+    add(app, accept, "/api/peer-link/client-pairing", client_pairing);
+}

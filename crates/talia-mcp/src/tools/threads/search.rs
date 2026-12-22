@@ -14,7 +14,7 @@ use super::links::thread_link;
 use super::{Services, output};
 use crate::caller::Caller;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
-use crate::tools::access::{id_argument, text, unavailable};
+use crate::tools::access::{id_argument, unavailable};
 
 pub(super) struct Search {
     pub services: Arc<Services>,
@@ -62,7 +62,6 @@ impl Search {
         arguments: &Map<String, Value>,
     ) -> Result<ToolOutput, ToolError> {
         let services = &self.services;
-        services.only_here(arguments).await?;
         let calling = services.caller(caller).await?;
         let _turn = services.history_read().await?;
         let search = self.search.get();
@@ -71,7 +70,7 @@ impl Search {
         let query = js::trim(query.unwrap_or_default());
         let limit = arguments.get("limit").and_then(Value::as_u64);
         let project = id_argument(arguments, "projectId")
-            .or_else(|| text(&calling.shell, "projectId"))
+            .or_else(|| calling.own("projectId"))
             .map(ProjectId::new)
             .transpose()
             .map_err(unavailable)?;
@@ -83,7 +82,7 @@ impl Search {
             .map(|hit| found(environment, hit))
             .collect();
         let result = json!({
-            "currentThreadId": caller.grant.thread_id,
+            "currentThreadId": caller.thread_id(),
             "matches": matches,
         });
         Ok(output("t3_thread_search", &result))

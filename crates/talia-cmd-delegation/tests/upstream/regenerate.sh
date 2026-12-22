@@ -8,7 +8,7 @@ if [ $# -gt 0 ]; then
   files=("$1")
   shift
 else
-  files=(request complete wake stop followup tools settle recover continue questions)
+  files=(request complete wake stop followup tools settle recover continue questions remote)
   rm -rf "$here/expected"
 fi
 for file in "${files[@]}"; do

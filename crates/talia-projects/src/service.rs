@@ -200,6 +200,28 @@ impl Projects {
             .collect()
     }
 
+    /// A page of [`active`](Self::active). Whoever asks finds projects by their
+    /// repository, so one that is not known yet is waited for.
+    pub(crate) async fn page_of(
+        &self,
+        cursor: usize,
+        limit: usize,
+    ) -> Result<(Vec<Project>, Option<usize>), ProjectError> {
+        let rows = self.store().read(rows::active).await;
+        let rows = rows.map_err(ProjectError::unlisted)?;
+        let end = cursor.saturating_add(limit);
+        let mut projects = Vec::new();
+        for row in rows.iter().skip(cursor).take(limit) {
+            let mut project = self.hydrated(row).map_err(ProjectError::unreadable)?;
+            if project.repository_identity == Some(None) {
+                let known = self.identities.read(&row.workspace_root).await;
+                project.repository_identity = Some(known);
+            }
+            projects.push(project);
+        }
+        Ok((projects, (end < rows.len()).then_some(end)))
+    }
+
     /// A row as clients see it, with what is known of its repository
     /// (`hydrate`).
     pub(crate) fn hydrated(&self, row: &ProjectRow) -> Result<Project, RowError> {

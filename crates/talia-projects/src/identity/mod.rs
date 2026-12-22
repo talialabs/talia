@@ -115,17 +115,30 @@ impl Identities {
         known
     }
 
-    async fn look_up(&self, root: String, number: u64) {
-        let kept = self.state().entries.get(&root).cloned();
+    /// Git's answer, if it is kept still.
+    fn kept(&self, root: &str) -> Option<Entry> {
+        let kept = self.state().entries.get(root).cloned();
         let now = self.now();
-        let kept = kept.filter(|entry| {
+        kept.filter(|entry| {
             let lifetime = match entry.identity {
                 Some(_) => FOUND_MS,
                 None => MISSING_MS,
             };
             entry.asked.is_some_and(|asked| now - asked < lifetime)
-        });
-        let answer = match kept {
+        })
+    }
+
+    /// The repository of `root`, asking git when no answer is kept
+    /// (`readRepositoryIdentity`). `None` also when git does not answer.
+    pub(crate) async fn read(&self, root: &str) -> Option<RepositoryIdentity> {
+        match self.kept(root) {
+            Some(entry) => entry.identity,
+            None => self.resolver.resolve(root).await.ok().flatten(),
+        }
+    }
+
+    async fn look_up(&self, root: String, number: u64) {
+        let answer = match self.kept(&root) {
             Some(entry) => Ok((entry.identity, entry.asked)),
             None => self
                 .resolver

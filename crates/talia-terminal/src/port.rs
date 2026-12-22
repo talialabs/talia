@@ -1,12 +1,14 @@
 //! The terminals another crate types a project's script into.
 
+use std::path::PathBuf;
+
 use async_trait::async_trait;
 use futures_util::StreamExt as _;
 use futures_util::stream::BoxStream;
 use talia_contracts::NonBlankString;
 use talia_kernel::{
-    Cause, MayWrite, ScriptShell, ScriptTerminal, ScriptTerminals, ShellEvent, TerminalActivity,
-    cause,
+    Cause, MayWrite, RunningShell, ScriptShell, ScriptTerminal, ScriptTerminals, ShellEvent,
+    TerminalActivity, cause,
 };
 use talia_model::ThreadId;
 
@@ -22,9 +24,17 @@ impl TerminalActivity for Port {
         terminals.has_active_subprocess(thread_id.as_str()).await
     }
 
+    async fn is_open_in(&self, folders: &[PathBuf]) -> bool {
+        self.0.get().terminals.is_open_in(folders).await
+    }
+
     async fn close_on_settle(&self, thread_id: &ThreadId) {
         let terminals = &self.0.get().terminals;
         terminals.close_on_settle(thread_id.as_str()).await;
+    }
+
+    fn running_shells(&self) -> Vec<RunningShell> {
+        self.0.get().terminals.running_shells()
     }
 }
 

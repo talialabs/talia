@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use serde::de::DeserializeOwned;
-use serde_json::{Map, Value, json};
+use serde_json::{Value, json};
 use talia_app::{Registry, RpcError, RpcRequest};
 use talia_contracts::{
     OrchestrationV2GetArchivedShellSnapshotInput, OrchestrationV2GetOlderSettledThreadsInput,
@@ -15,19 +15,12 @@ use talia_store::rusqlite::{Connection, params_from_iter};
 use crate::feature::Services;
 use crate::read::{self, Location, Select};
 use crate::stream::snapshot_error;
-use crate::{Form, ReadError, SCHEMA_VERSION, Shell, ShellReader, values};
+use crate::{Form, ReadError, SCHEMA_VERSION, Shell, ShellReader, object, values};
 
 fn form(compact_shell: Option<bool>, compact_ids: Option<bool>) -> Form {
     Form {
         compact_shell: compact_shell == Some(true),
         compact_ids: compact_ids == Some(true),
-    }
-}
-
-fn object(value: Value) -> Map<String, Value> {
-    match value {
-        Value::Object(map) => map,
-        _ => Map::new(),
     }
 }
 
@@ -148,12 +141,12 @@ impl ShellReader {
         };
         let (shells, sequence) = self.shells_at_head(select).await?;
         let (projects, _) = self.projects().await?;
-        Ok(form.snapshot(object(json!({
-            "schemaVersion": SCHEMA_VERSION,
-            "snapshotSequence": sequence,
-            "projects": projects,
-            "threads": values(shells),
-        }))))
+        Ok(form.snapshot(object([
+            ("schemaVersion", SCHEMA_VERSION.into()),
+            ("snapshotSequence", sequence.into()),
+            ("projects", projects.into()),
+            ("threads", values(shells)),
+        ])))
     }
 
     async fn shells_at_head(&self, select: Select) -> Result<(Vec<Shell>, i64), ReadError> {
@@ -172,10 +165,10 @@ impl ShellReader {
             ..Select::active()
         };
         let (shells, sequence) = self.shells_at_head(select).await?;
-        Ok(form.snapshot(object(json!({
-            "snapshotSequence": sequence,
-            "threads": values(shells),
-        }))))
+        Ok(form.snapshot(object([
+            ("snapshotSequence", sequence.into()),
+            ("threads", values(shells)),
+        ])))
     }
 
     async fn thread_titles(&self, ids: Vec<String>) -> Result<Value, ReadError> {
@@ -218,11 +211,11 @@ impl ShellReader {
                 Ok::<_, ReadError>((shells, page.counts, read::latest_sequence(conn)?))
             })
             .await?;
-        Ok(form.snapshot(object(json!({
-            "snapshotSequence": sequence,
-            "threads": values(shells),
-            "counts": counts,
-        }))))
+        Ok(form.snapshot(object([
+            ("snapshotSequence", sequence.into()),
+            ("threads", values(shells)),
+            ("counts", counts.into()),
+        ])))
     }
 }
 

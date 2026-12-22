@@ -1,7 +1,12 @@
 //! What happens to a thread's terminals when its work is done: settling closes
 //! those nobody uses, and running programs keep a thread from being settled.
 
+use std::path::PathBuf;
 use std::sync::Arc;
+
+use talia_contracts_rpc::TerminalSessionStatus;
+use talia_kernel::RunningShell;
+use talia_model::ThreadId;
 
 use super::{Inner, Key, State, Terminals, is_running};
 use crate::process;
@@ -133,6 +138,23 @@ impl Terminals {
         self.0.close_idle_locked(thread_id, None, None, true).await;
     }
 
+    /// The shells that had a command running at the last look.
+    pub(crate) fn running_shells(&self) -> Vec<RunningShell> {
+        let state = self.0.state();
+        let busy = state
+            .sessions
+            .values()
+            .filter(|session| is_running(session) && session.running_subprocess);
+        busy.filter_map(|session| {
+            Some(RunningShell {
+                thread_id: ThreadId::new(session.thread_id.as_str()).ok()?,
+                terminal_id: session.terminal_id.clone(),
+                pid: u32::try_from(session.pid()?).ok()?,
+            })
+        })
+        .collect()
+    }
+
     /// Whether a program runs that should keep the thread from being settled.
     /// Terminals that end with the thread do not count.
     pub async fn has_active_subprocess(&self, thread_id: &str) -> bool {
@@ -147,5 +169,30 @@ impl Terminals {
                 .any(|r| processes.running(r.pid, r.shell.as_deref()).is_some()),
             None => running.iter().any(|r| r.busy),
         }
+    }
+
+    /// Whether a terminal is open that was started in one of the folders or
+    /// inside one, whatever its shell does and wherever that is now.
+    pub async fn is_open_in(&self, folders: &[PathBuf]) -> bool {
+        use TerminalSessionStatus::{Running, Starting};
+        let places: Vec<String> = {
+            let state = self.0.state();
+            let sessions = state.sessions.values();
+            let open = sessions.filter(|it| matches!(it.status, Starting | Running));
+            open.flat_map(|session| {
+                let worktree = session.worktree_path.as_ref().map(ToString::to_string);
+                worktree.into_iter().chain([session.cwd.clone()])
+            })
+            .collect()
+        };
+        for place in places {
+            let real = tokio::fs::canonicalize(&place).await.ok();
+            let names = [Some(PathBuf::from(place)), real];
+            let is_in = |name: &PathBuf| folders.iter().any(|folder| name.starts_with(folder));
+            if names.iter().flatten().any(is_in) {
+                return true;
+            }
+        }
+        false
     }
 }

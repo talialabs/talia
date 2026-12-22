@@ -20,13 +20,17 @@ async fn server() -> Result<Server> {
 }
 
 fn thread(server: &Server, project: &str, branch: Option<&str>, folder: &str) -> Result<Thread> {
+    thread_at(project, branch, &format!("{}/{folder}", server.root))
+}
+
+pub fn thread_at(project: &str, branch: Option<&str>, worktree: &str) -> Result<Thread> {
     let at = "2026-01-01T00:00:00.000Z";
     Ok(serde_json::from_value(json!({
         "createdBy": "user", "creationSource": "web", "id": "t", "projectId": project,
         "title": "t", "providerInstanceId": "claudeAgent",
         "modelSelection": {"instanceId": "claudeAgent", "model": "claude-haiku-4-5"},
         "runtimeMode": "full-access", "interactionMode": "default", "branch": branch,
-        "worktreePath": format!("{}/{folder}", server.root), "pullRequests": [],
+        "worktreePath": worktree, "pullRequests": [],
         "activeProviderThreadId": null,
         "lineage": {"parentThreadId": null, "relationshipToParent": null, "rootThreadId": "t"},
         "forkedFrom": null, "createdAt": at, "updatedAt": at, "archivedAt": null,

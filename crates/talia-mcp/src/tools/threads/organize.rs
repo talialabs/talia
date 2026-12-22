@@ -237,14 +237,13 @@ impl Services {
         caller: &Arc<Caller>,
         arguments: &Map<String, Value>,
     ) -> Result<ToolOutput, ToolError> {
-        self.only_here(arguments).await?;
         let named = id_argument(arguments, "threadId");
         let calling = self.writing_caller(caller, named).await?;
         let (_, thread) = self.thread(caller, named).await?;
         let thread_id = thread.id.clone();
         let action = arguments.get("action").and_then(Value::as_str);
         let action = action.unwrap_or_default();
-        let own = thread_id.as_str() == caller.grant.thread_id.as_str();
+        let own = Some(&thread_id) == caller.thread_id();
         if action == "settle" && own {
             let shell = self.shell(thread_id.as_str()).await.map_err(unavailable)?;
             let active = shell.and_then(|shell| shell["activeRunId"].as_str().map(str::to_owned));

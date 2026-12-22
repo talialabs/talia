@@ -26,21 +26,14 @@ await withUpstream(
   { settings: inputs.settings },
 );
 
-// The diagnostics page. The checkout has no built resource monitor, so upstream
-// gives up on it after a few restarts: those are the answers recorded here.
+// The diagnostics page, but for the resource monitor's calls.
 await withUpstream(async ({ connect, scrub }) => {
   const client = await connect();
   const answers = {};
-  const telemetry = await client.stream("subscribeResourceTelemetry", {}, { quiet: 10000 });
-  answers.subscribeResourceTelemetry = telemetry.items.at(-1);
   const calls = {
-    "server.getResourceTelemetryHistory": { windowMs: 900000, bucketMs: 30000 },
-    "server.getProcessResourceHistory": { windowMs: 900000, bucketMs: 30000 },
     "server.getProcessDiagnostics": {},
     "server.getTraceDiagnostics": {},
     "server.getHostResources": {},
-    "server.signalProcess": { pid: 1, startTimeMs: 0, signal: "SIGINT" },
-    "server.retryResourceTelemetry": {},
   };
   for (const [tag, payload] of Object.entries(calls)) {
     answers[tag] = (await client.call(tag, payload)).value;
@@ -61,8 +54,6 @@ await withUpstream(async ({ connect, scrub }) => {
   answers["server.getHostResources"] = blank(answers["server.getHostResources"], 1);
   answers["server.getDatabaseStorage"].databaseBytes = 0;
   answers["server.getProcessDiagnostics"].serverPid = 1;
-  answers.subscribeResourceTelemetry.attribution.entries = [];
-  answers["server.retryResourceTelemetry"].snapshot.attribution.entries = [];
   writeFileSync(
     join(here, "expected", "diagnostics.json"),
     `${JSON.stringify(scrub(answers), null, 1)}\n`,

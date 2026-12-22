@@ -11,7 +11,7 @@ use crate::Delegation;
 
 fn checked(
     providers: &[Provider],
-    caller: &Thread,
+    caller: Option<&Thread>,
     caller_runtime_mode: RuntimeMode,
     requested: &ModelSelection,
 ) -> Result<ModelSelection, AgentToolFailure> {
@@ -22,11 +22,10 @@ fn checked(
         .as_ref()
         .map(|options| options.0.as_slice());
     // Repeating what the caller already runs with grants nothing new.
-    let inherited = &caller.model_selection;
+    let inherited = caller.map(|caller| &caller.model_selection);
     let held = inherited
-        .options
-        .as_ref()
-        .filter(|_| inherited.instance_id == *instance)
+        .filter(|inherited| inherited.instance_id == *instance)
+        .and_then(|inherited| inherited.options.as_ref())
         .map(|options| options.0.as_slice());
     let descriptors: Vec<Descriptor> = found
         .iter()
@@ -66,7 +65,7 @@ impl Delegation {
     /// Checks the instance again before refusing a model it may have gained.
     pub(super) async fn selection_for_launch(
         &self,
-        caller: &Thread,
+        caller: Option<&Thread>,
         caller_runtime_mode: RuntimeMode,
         requested: ModelSelection,
     ) -> Result<ModelSelection, AgentToolFailure> {

@@ -14,7 +14,7 @@ use talia_prims::js;
 use tokio_util::sync::CancellationToken;
 
 use super::arguments::{DelegateTask, Isolation, Mode};
-use super::{command_id, internal, is_live, latest_active_run, modes, refusal, told};
+use super::{command_id, internal, is_live, latest_active_run, modes, refusal, remote, told};
 use crate::Delegation;
 use crate::support::value;
 
@@ -37,13 +37,23 @@ impl Delegation {
         let title: Option<TrimmedNonEmptyString> = title.and_then(|title| title.try_into().ok());
         let target = input.target()?;
         let sent = target.as_ref();
-        if let Some(environment) = sent.and_then(|target| target.environment_id.as_ref())
-            && **environment != *caller.environment_id
-        {
-            let why = format!(
-                "This environment is not linked to {environment}. t3_environment_links lists the linked ones."
-            );
-            return Err(refusal("invalid_request", why));
+        let environment = sent.and_then(|target| target.environment_id.clone());
+        if let Some(environment) = environment.filter(|id| **id != *caller.environment_id) {
+            // As below: a thread that was launched there gets its record here.
+            let gone = CancellationToken::new();
+            let _guard = gone.clone().drop_guard();
+            let (this, caller) = (self.clone(), caller.clone());
+            let answer = tokio::spawn(async move {
+                let target = target.unwrap_or_default();
+                let request = remote::Request {
+                    input: &input,
+                    title: title.as_deref(),
+                    target: &target,
+                    environment: &environment,
+                };
+                this.delegate_there(&caller, request, &gone).await
+            });
+            return answer.await.map_err(internal)?;
         }
 
         let parent = self.caller_thread(caller).await?;
