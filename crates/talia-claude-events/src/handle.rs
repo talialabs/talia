@@ -17,12 +17,12 @@ use crate::finish::{Ending, join_texts, new_goal};
 use crate::frames::{
     self, ResultFrame, SYNTHETIC, collapse_whitespace, is_system, is_true, str_of,
 };
-use crate::items::{Common, Status, Strong, Weak, item, native_ref, non_blank};
+use crate::items::{Common, Status, Strong, Weak, item, item_id, native_ref, node_id, non_blank};
 use crate::output::tool_results;
 use crate::present::{mcp_presentation, streamed_field, tool_use_meta};
 use crate::session::{ClaudeEvents, EchoMode, Goal, steer_event};
 use crate::subagents::{Change, Launch};
-use crate::tools::{ToolCall, tool_uses};
+use crate::tools::{ToolCall, ToolKind, tool_uses};
 use crate::turn::{
     AssistantLimit, Compaction, Frame, Retry, StreamUsage, StreamedTool, TurnState, is_continuation,
 };
@@ -1124,14 +1124,28 @@ impl ClaudeEvents {
         match message.subtype().unwrap_or("") {
             "task_started" if is_shell_task(raw) => {
                 turn.ignored_tasks.insert(task.to_owned());
-                if in_background
-                    && let Some(call) = tool_use.and_then(|id| self.find_tool_call(turn, id))
-                {
-                    let call = ToolCall {
-                        backgrounded: true,
-                        ..call
-                    };
-                    self.keep_tool_call(turn, call);
+                let call = tool_use.and_then(|id| self.find_tool_call(turn, id));
+                match call {
+                    Some(call) if in_background => {
+                        let call = ToolCall {
+                            backgrounded: true,
+                            ..call
+                        };
+                        self.keep_tool_call(turn, call);
+                    }
+                    Some(call) if call.kind() == ToolKind::Command => {
+                        if let Some(process) = self.live_process() {
+                            self.act(Action::TailOutput {
+                                process,
+                                node: node_id(&call.id),
+                                item: item_id(&call.id),
+                                thread: call.thread_id,
+                                session_id: message.session_id().unwrap_or("").to_owned(),
+                                task_id: task.to_owned(),
+                            });
+                        }
+                    }
+                    _ => {}
                 }
             }
             "task_started" => {

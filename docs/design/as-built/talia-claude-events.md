@@ -41,7 +41,7 @@ What the process side has to do besides the calls in `lib.rs`:
   itself completes at once; lines of the main agent without a turn are dropped.
   The replay leaves out exactly the thread updates that come from this
   (`without_background_tasks`).
-- Workflows, the live tail of a command's output, the capture of MCP apps,
+- Workflows, the capture of MCP apps,
   prompt suggestions, the background compaction threshold.
 - Reads of transcript files: a subagent's model and effort when no line names
   them, a subagent resumed after a restart, transcripts of forked skills.

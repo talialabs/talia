@@ -2356,6 +2356,7 @@ dependencies = [
  "base64",
  "indexmap",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
