@@ -22,6 +22,7 @@ mod delegate;
 mod launch;
 mod modes;
 mod provider;
+mod remote;
 mod status;
 mod target;
 mod work;

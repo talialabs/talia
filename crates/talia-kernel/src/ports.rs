@@ -1145,6 +1145,16 @@ pub struct LinkedCall {
     pub sender: Option<serde_json::Value>,
     /// What keeps the `clientRequestId`s of two callers apart there.
     pub request_namespace: String,
+    /// For who follows a task there. `None` for an agent's call, whose read
+    /// without a position gets the newest page.
+    pub follower: Option<Follower>,
+}
+
+/// See [`LinkedCall::follower`].
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Follower {
+    /// Ends a wait there when the open questions are others than these.
+    pub question_cursor: Option<String>,
 }
 
 /// Work that a link below full access started here uses none of this
@@ -1190,7 +1200,14 @@ pub trait LinkedEnvironments: Send + Sync {
     async fn list(&self) -> Result<Vec<serde_json::Value>, AgentToolFailure>;
 
     /// The link to an environment, if there is one.
-    async fn find(&self, environment_id: &str) -> Option<LinkedEnvironment>;
+    async fn find(
+        &self,
+        environment_id: &str,
+    ) -> Result<Option<LinkedEnvironment>, AgentToolFailure>;
+
+    /// Whether a wait there for a run tells of that run's answer. An older
+    /// environment tells of the thread's latest (`runScopedThreadWait`).
+    async fn waits_by_run(&self, environment_id: &str) -> Result<bool, AgentToolFailure>;
 
     /// Forgets a link. The answer has upstream's fields.
     async fn unlink(&self, environment_id: &str) -> Result<serde_json::Value, AgentToolFailure>;

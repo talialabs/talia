@@ -202,6 +202,7 @@ impl Services {
             interaction_mode: calling.interaction_mode,
             sender,
             request_namespace: caller.namespace().to_owned(),
+            follower: None,
         });
         answer.await.map_err(refused)
     }

@@ -1,0 +1,4090 @@
+{
+ "cases": [
+  {
+   "name": "plain",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "projects": [
+       {
+        "id": "project:other",
+        "title": "Other",
+        "repositoryIdentity": null
+       },
+       {
+        "id": "project:there",
+        "title": "Thing",
+        "repositoryIdentity": {
+         "canonicalKey": "github.com/owner/thing"
+        }
+       }
+      ],
+      "nextCursor": null
+     }
+    },
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "ok": {
+      "taskId": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_project_list",
+       "input": {
+        "cursor": 0,
+        "limit": 100
+       }
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:there",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5"
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:uuid-1",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Do it",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "Laptop",
+        "title": "Parent",
+        "runId": "run:there"
+       },
+       "completionWake": "always"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_wait",
+       "input": {
+        "threadId": "thread:there",
+        "runId": "run:there",
+        "timeoutMs": 600000,
+        "untilDelegatedWorkSettled": true
+       },
+       "cursor": "ec35c3659743dc6b"
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1",
+      "title": null,
+      "status": "running",
+      "result": null,
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "driver": "remote",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "remoteChild": {
+       "environmentId": "environment-there",
+       "threadId": "thread:there",
+       "label": "Laptop",
+       "title": "Parent",
+       "runId": "run:there"
+      },
+      "startedAt": null,
+      "completedAt": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "retry-key",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "projects": [
+       {
+        "id": "project:other",
+        "title": "Other",
+        "repositoryIdentity": null
+       },
+       {
+        "id": "project:there",
+        "title": "Thing",
+        "repositoryIdentity": {
+         "canonicalKey": "github.com/owner/thing"
+        }
+       }
+      ],
+      "nextCursor": null
+     }
+    },
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "clientRequestId": "key/1",
+     "title": "Look",
+     "role": "reviewer",
+     "target": {
+      "environmentId": "environment-there"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "ok": {
+      "taskId": "node:recorded:command:mcp:credential%3A1:remote-delegate:key%2F1"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_project_list",
+       "input": {
+        "cursor": 0,
+        "limit": 100
+       }
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:there",
+        "title": "Look",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5"
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Act as the reviewer sub-agent for this task.\n\nDo it",
+        "clientRequestId": "delegate:thread:parent:key/1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:key%2F1",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Act as the reviewer sub-agent for this task.\n\nDo it",
+       "title": "Look",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "Laptop",
+        "title": "Look",
+        "runId": "run:there"
+       },
+       "completionWake": "always"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_wait",
+       "input": {
+        "threadId": "thread:there",
+        "runId": "run:there",
+        "timeoutMs": 600000,
+        "untilDelegatedWorkSettled": true
+       },
+       "cursor": "ec35c3659743dc6b"
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "node:recorded:command:mcp:credential%3A1:remote-delegate:key%2F1",
+      "title": "Look",
+      "status": "running",
+      "result": null,
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "driver": "remote",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "remoteChild": {
+       "environmentId": "environment-there",
+       "threadId": "thread:there",
+       "label": "Laptop",
+       "title": "Look",
+       "runId": "run:there"
+      },
+      "startedAt": null,
+      "completedAt": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "role-general",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "role": "general",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "ok": {
+      "taskId": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5"
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:uuid-1",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Do it",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "Laptop",
+        "title": "Parent",
+        "runId": "run:there"
+       },
+       "completionWake": "always"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_wait",
+       "input": {
+        "threadId": "thread:there",
+        "runId": "run:there",
+        "timeoutMs": 600000,
+        "untilDelegatedWorkSettled": true
+       },
+       "cursor": "ec35c3659743dc6b"
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1",
+      "title": null,
+      "status": "running",
+      "result": null,
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "driver": "remote",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "remoteChild": {
+       "environmentId": "environment-there",
+       "threadId": "thread:there",
+       "label": "Laptop",
+       "title": "Parent",
+       "runId": "run:there"
+      },
+      "startedAt": null,
+      "completedAt": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "wait-mode",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "mode": "wait",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "ok": {
+      "taskId": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5"
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:uuid-1",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Do it",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "Laptop",
+        "title": "Parent",
+        "runId": "run:there"
+       },
+       "completionWake": "settled_only"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_wait",
+       "input": {
+        "threadId": "thread:there",
+        "runId": "run:there",
+        "timeoutMs": 600000,
+        "untilDelegatedWorkSettled": true
+       },
+       "cursor": "ec35c3659743dc6b"
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1",
+      "title": null,
+      "status": "running",
+      "result": null,
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "driver": "remote",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "remoteChild": {
+       "environmentId": "environment-there",
+       "threadId": "thread:there",
+       "label": "Laptop",
+       "title": "Parent",
+       "runId": "run:there"
+      },
+      "startedAt": null,
+      "completedAt": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "no-run-there",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": null,
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "ok": {
+      "taskId": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5"
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:uuid-1",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Do it",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "Laptop",
+        "title": "Parent"
+       },
+       "completionWake": "always"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_wait",
+       "input": {
+        "threadId": "thread:there",
+        "timeoutMs": 600000,
+        "untilDelegatedWorkSettled": true
+       },
+       "cursor": "ec35c3659743dc6b"
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1",
+      "title": null,
+      "status": "running",
+      "result": null,
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "driver": "remote",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "remoteChild": {
+       "environmentId": "environment-there",
+       "threadId": "thread:there",
+       "label": "Laptop",
+       "title": "Parent"
+      },
+      "startedAt": null,
+      "completedAt": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "no-link-row",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": null,
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "ok": {
+      "taskId": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5"
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:uuid-1",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Do it",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "environment-there",
+        "title": "Parent",
+        "runId": "run:there"
+       },
+       "completionWake": "always"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_wait",
+       "input": {
+        "threadId": "thread:there",
+        "runId": "run:there",
+        "timeoutMs": 600000,
+        "untilDelegatedWorkSettled": true
+       },
+       "cursor": "ec35c3659743dc6b"
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1",
+      "title": null,
+      "status": "running",
+      "result": null,
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "driver": "remote",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "remoteChild": {
+       "environmentId": "environment-there",
+       "threadId": "thread:there",
+       "label": "environment-there",
+       "title": "Parent",
+       "runId": "run:there"
+      },
+      "startedAt": null,
+      "completedAt": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "other-session",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "projects": [
+       {
+        "id": "project:other",
+        "title": "Other",
+        "repositoryIdentity": null
+       },
+       {
+        "id": "project:there",
+        "title": "Thing",
+        "repositoryIdentity": {
+         "canonicalKey": "github.com/owner/thing"
+        }
+       }
+      ],
+      "nextCursor": null
+     }
+    },
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "caller": "codex",
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "error": {
+      "code": "parent_not_active",
+      "message": "Delegated tasks require an active run owned by this MCP provider session."
+     }
+    },
+    "log": [],
+    "tasks": []
+   }
+  },
+  {
+   "name": "parent-ended",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "completed",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "projects": [
+       {
+        "id": "project:other",
+        "title": "Other",
+        "repositoryIdentity": null
+       },
+       {
+        "id": "project:there",
+        "title": "Thing",
+        "repositoryIdentity": {
+         "canonicalKey": "github.com/owner/thing"
+        }
+       }
+      ],
+      "nextCursor": null
+     }
+    },
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "error": {
+      "code": "parent_not_active",
+      "message": "Delegated tasks require an active run owned by this MCP provider session."
+     }
+    },
+    "log": [],
+    "tasks": []
+   }
+  },
+  {
+   "name": "model",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named",
+      "model": "claude-haiku-5"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "ok": {
+      "taskId": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-haiku-5"
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:uuid-1",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Do it",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "Laptop",
+        "title": "Parent",
+        "runId": "run:there"
+       },
+       "completionWake": "always"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_wait",
+       "input": {
+        "threadId": "thread:there",
+        "runId": "run:there",
+        "timeoutMs": 600000,
+        "untilDelegatedWorkSettled": true
+       },
+       "cursor": "ec35c3659743dc6b"
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1",
+      "title": null,
+      "status": "running",
+      "result": null,
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "driver": "remote",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "remoteChild": {
+       "environmentId": "environment-there",
+       "threadId": "thread:there",
+       "label": "Laptop",
+       "title": "Parent",
+       "runId": "run:there"
+      },
+      "startedAt": null,
+      "completedAt": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "other-instance",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named",
+      "providerInstanceId": "codex"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "error": {
+      "code": "target_required",
+      "message": "Pass target.model from orchestrator_capabilities with this environmentId."
+     }
+    },
+    "log": [],
+    "tasks": []
+   }
+  },
+  {
+   "name": "other-instance-model",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named",
+      "providerInstanceId": "codex",
+      "model": "gpt-6",
+      "options": [
+       {
+        "id": "effort",
+        "value": "high"
+       }
+      ]
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "ok": {
+      "taskId": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "codex",
+         "model": "gpt-6",
+         "options": [
+          {
+           "id": "effort",
+           "value": "high"
+          }
+         ]
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:uuid-1",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Do it",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "Laptop",
+        "title": "Parent",
+        "runId": "run:there"
+       },
+       "completionWake": "always"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_wait",
+       "input": {
+        "threadId": "thread:there",
+        "runId": "run:there",
+        "timeoutMs": 600000,
+        "untilDelegatedWorkSettled": true
+       },
+       "cursor": "ec35c3659743dc6b"
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1",
+      "title": null,
+      "status": "running",
+      "result": null,
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "driver": "remote",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "remoteChild": {
+       "environmentId": "environment-there",
+       "threadId": "thread:there",
+       "label": "Laptop",
+       "title": "Parent",
+       "runId": "run:there"
+      },
+      "startedAt": null,
+      "completedAt": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "driver-own",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "providers": [
+       {
+        "providerInstanceId": "other",
+        "driverKind": "claude",
+        "canRunChildTask": true
+       },
+       {
+        "providerInstanceId": "claudeAgent",
+        "driverKind": "claude",
+        "canRunChildTask": true
+       }
+      ]
+     }
+    },
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named",
+      "driverKind": "claude"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "ok": {
+      "taskId": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "orchestrator_capabilities",
+       "input": {}
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5"
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:uuid-1",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Do it",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "Laptop",
+        "title": "Parent",
+        "runId": "run:there"
+       },
+       "completionWake": "always"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_wait",
+       "input": {
+        "threadId": "thread:there",
+        "runId": "run:there",
+        "timeoutMs": 600000,
+        "untilDelegatedWorkSettled": true
+       },
+       "cursor": "ec35c3659743dc6b"
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1",
+      "title": null,
+      "status": "running",
+      "result": null,
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "driver": "remote",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "remoteChild": {
+       "environmentId": "environment-there",
+       "threadId": "thread:there",
+       "label": "Laptop",
+       "title": "Parent",
+       "runId": "run:there"
+      },
+      "startedAt": null,
+      "completedAt": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "driver-first",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "providers": [
+       {
+        "providerInstanceId": "claudeAgent",
+        "driverKind": "claude",
+        "canRunChildTask": true
+       },
+       {
+        "providerInstanceId": "off",
+        "driverKind": "codex",
+        "canRunChildTask": false
+       },
+       {
+        "providerInstanceId": "codex-2",
+        "driverKind": "codex",
+        "canRunChildTask": true
+       }
+      ]
+     }
+    },
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named",
+      "driverKind": "codex",
+      "model": "gpt-6"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "ok": {
+      "taskId": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "orchestrator_capabilities",
+       "input": {}
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "codex-2",
+         "model": "gpt-6"
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:uuid-1",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Do it",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "Laptop",
+        "title": "Parent",
+        "runId": "run:there"
+       },
+       "completionWake": "always"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_wait",
+       "input": {
+        "threadId": "thread:there",
+        "runId": "run:there",
+        "timeoutMs": 600000,
+        "untilDelegatedWorkSettled": true
+       },
+       "cursor": "ec35c3659743dc6b"
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1",
+      "title": null,
+      "status": "running",
+      "result": null,
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "driver": "remote",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "remoteChild": {
+       "environmentId": "environment-there",
+       "threadId": "thread:there",
+       "label": "Laptop",
+       "title": "Parent",
+       "runId": "run:there"
+      },
+      "startedAt": null,
+      "completedAt": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "driver-none",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "providers": [
+       {
+        "providerInstanceId": "off",
+        "driverKind": "codex",
+        "canRunChildTask": false
+       }
+      ]
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named",
+      "driverKind": "codex",
+      "model": "gpt-6"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "error": {
+      "code": "provider_unavailable",
+      "message": "No instance of driver codex there can run a child task. orchestrator_capabilities with this environmentId lists its providers."
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "orchestrator_capabilities",
+       "input": {}
+      }
+     }
+    ],
+    "tasks": []
+   }
+  },
+  {
+   "name": "driver-mismatch",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "providers": [
+       {
+        "providerInstanceId": "claudeAgent",
+        "driverKind": "claude",
+        "canRunChildTask": true
+       }
+      ]
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named",
+      "driverKind": "codex",
+      "providerInstanceId": "claudeAgent"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "error": {
+      "code": "invalid_request",
+      "message": "Provider instance claudeAgent there uses driver claude, not codex."
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "orchestrator_capabilities",
+       "input": {}
+      }
+     }
+    ],
+    "tasks": []
+   }
+  },
+  {
+   "name": "driver-unknown-instance",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "providers": []
+     }
+    },
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named",
+      "driverKind": "codex",
+      "providerInstanceId": "new",
+      "model": "m"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "ok": {
+      "taskId": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "orchestrator_capabilities",
+       "input": {}
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "new",
+         "model": "m"
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:uuid-1",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Do it",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "Laptop",
+        "title": "Parent",
+        "runId": "run:there"
+       },
+       "completionWake": "always"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_wait",
+       "input": {
+        "threadId": "thread:there",
+        "runId": "run:there",
+        "timeoutMs": 600000,
+        "untilDelegatedWorkSettled": true
+       },
+       "cursor": "ec35c3659743dc6b"
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1",
+      "title": null,
+      "status": "running",
+      "result": null,
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "driver": "remote",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "remoteChild": {
+       "environmentId": "environment-there",
+       "threadId": "thread:there",
+       "label": "Laptop",
+       "title": "Parent",
+       "runId": "run:there"
+      },
+      "startedAt": null,
+      "completedAt": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "driver-offline",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "error": {
+      "code": "orchestration_error",
+      "message": "It may be offline."
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there",
+      "driverKind": "codex"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "error": {
+      "code": "orchestration_error",
+      "message": "It may be offline."
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "orchestrator_capabilities",
+       "input": {}
+      }
+     }
+    ],
+    "tasks": []
+   }
+  },
+  {
+   "name": "options-full",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5",
+     "options": [
+      {
+       "id": "agent-mode",
+       "value": "wild"
+      },
+      {
+       "id": "effort",
+       "value": "high"
+      },
+      {
+       "id": "acpSessionMode",
+       "value": "x"
+      }
+     ]
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "providers": [
+    {
+     "instanceId": "claudeAgent",
+     "models": [
+      {
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "agent-mode",
+          "label": "Mode",
+          "type": "select",
+          "role": "mode",
+          "options": [
+           {
+            "id": "wild",
+            "label": "Wild"
+           }
+          ]
+         },
+         {
+          "id": "effort",
+          "label": "Effort",
+          "type": "select",
+          "options": [
+           {
+            "id": "high",
+            "label": "High"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "capabilities": null
+      }
+     ]
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "ok": {
+      "taskId": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5",
+         "options": [
+          {
+           "id": "agent-mode",
+           "value": "wild"
+          },
+          {
+           "id": "effort",
+           "value": "high"
+          },
+          {
+           "id": "acpSessionMode",
+           "value": "x"
+          }
+         ]
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:uuid-1",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Do it",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "Laptop",
+        "title": "Parent",
+        "runId": "run:there"
+       },
+       "completionWake": "always"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_wait",
+       "input": {
+        "threadId": "thread:there",
+        "runId": "run:there",
+        "timeoutMs": 600000,
+        "untilDelegatedWorkSettled": true
+       },
+       "cursor": "ec35c3659743dc6b"
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1",
+      "title": null,
+      "status": "running",
+      "result": null,
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "driver": "remote",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "remoteChild": {
+       "environmentId": "environment-there",
+       "threadId": "thread:there",
+       "label": "Laptop",
+       "title": "Parent",
+       "runId": "run:there"
+      },
+      "startedAt": null,
+      "completedAt": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "options-narrow-link",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5",
+     "options": [
+      {
+       "id": "agent-mode",
+       "value": "wild"
+      },
+      {
+       "id": "effort",
+       "value": "high"
+      },
+      {
+       "id": "acpSessionMode",
+       "value": "x"
+      }
+     ]
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "auto"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "providers": [
+    {
+     "instanceId": "claudeAgent",
+     "models": [
+      {
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "agent-mode",
+          "label": "Mode",
+          "type": "select",
+          "role": "mode",
+          "options": [
+           {
+            "id": "wild",
+            "label": "Wild"
+           }
+          ]
+         },
+         {
+          "id": "effort",
+          "label": "Effort",
+          "type": "select",
+          "options": [
+           {
+            "id": "high",
+            "label": "High"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "capabilities": null
+      }
+     ]
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "ok": {
+      "taskId": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5",
+         "options": [
+          {
+           "id": "effort",
+           "value": "high"
+          },
+          {
+           "id": "acpSessionMode",
+           "value": "x"
+          }
+         ]
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:uuid-1",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Do it",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "Laptop",
+        "title": "Parent",
+        "runId": "run:there"
+       },
+       "completionWake": "always"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_wait",
+       "input": {
+        "threadId": "thread:there",
+        "runId": "run:there",
+        "timeoutMs": 600000,
+        "untilDelegatedWorkSettled": true
+       },
+       "cursor": "ec35c3659743dc6b"
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1",
+      "title": null,
+      "status": "running",
+      "result": null,
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "driver": "remote",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "remoteChild": {
+       "environmentId": "environment-there",
+       "threadId": "thread:there",
+       "label": "Laptop",
+       "title": "Parent",
+       "runId": "run:there"
+      },
+      "startedAt": null,
+      "completedAt": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "options-lower-parent",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5",
+     "options": [
+      {
+       "id": "agent-mode",
+       "value": "wild"
+      },
+      {
+       "id": "effort",
+       "value": "high"
+      },
+      {
+       "id": "acpSessionMode",
+       "value": "x"
+      }
+     ]
+    },
+    "runtimeMode": "auto",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "providers": [
+    {
+     "instanceId": "claudeAgent",
+     "models": [
+      {
+       "capabilities": {
+        "optionDescriptors": [
+         {
+          "id": "agent-mode",
+          "label": "Mode",
+          "type": "select",
+          "role": "mode",
+          "options": [
+           {
+            "id": "wild",
+            "label": "Wild"
+           }
+          ]
+         },
+         {
+          "id": "effort",
+          "label": "Effort",
+          "type": "select",
+          "options": [
+           {
+            "id": "high",
+            "label": "High"
+           }
+          ]
+         }
+        ]
+       }
+      },
+      {
+       "capabilities": null
+      }
+     ]
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "ok": {
+      "taskId": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5",
+         "options": [
+          {
+           "id": "effort",
+           "value": "high"
+          },
+          {
+           "id": "acpSessionMode",
+           "value": "x"
+          }
+         ]
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:uuid-1",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Do it",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "Laptop",
+        "title": "Parent",
+        "runId": "run:there"
+       },
+       "completionWake": "always"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_wait",
+       "input": {
+        "threadId": "thread:there",
+        "runId": "run:there",
+        "timeoutMs": 600000,
+        "untilDelegatedWorkSettled": true
+       },
+       "cursor": "ec35c3659743dc6b"
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1",
+      "title": null,
+      "status": "running",
+      "result": null,
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "driver": "remote",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "remoteChild": {
+       "environmentId": "environment-there",
+       "threadId": "thread:there",
+       "label": "Laptop",
+       "title": "Parent",
+       "runId": "run:there"
+      },
+      "startedAt": null,
+      "completedAt": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "modes-lower",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "runtimeMode": "approval-required",
+     "interactionMode": "plan",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "ok": {
+      "taskId": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5"
+        },
+        "runtimeMode": "approval-required",
+        "interactionMode": "plan",
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:uuid-1",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Do it",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "Laptop",
+        "title": "Parent",
+        "runId": "run:there"
+       },
+       "completionWake": "always"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_wait",
+       "input": {
+        "threadId": "thread:there",
+        "runId": "run:there",
+        "timeoutMs": 600000,
+        "untilDelegatedWorkSettled": true
+       },
+       "cursor": "ec35c3659743dc6b"
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1",
+      "title": null,
+      "status": "running",
+      "result": null,
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "driver": "remote",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "remoteChild": {
+       "environmentId": "environment-there",
+       "threadId": "thread:there",
+       "label": "Laptop",
+       "title": "Parent",
+       "runId": "run:there"
+      },
+      "startedAt": null,
+      "completedAt": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "modes-inherit",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "auto-accept-edits",
+    "interactionMode": "plan",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "runtimeMode": "inherit",
+     "interactionMode": "inherit",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "ok": {
+      "taskId": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5"
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:uuid-1",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Do it",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "Laptop",
+        "title": "Parent",
+        "runId": "run:there"
+       },
+       "completionWake": "always"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_wait",
+       "input": {
+        "threadId": "thread:there",
+        "runId": "run:there",
+        "timeoutMs": 600000,
+        "untilDelegatedWorkSettled": true
+       },
+       "cursor": "ec35c3659743dc6b"
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1",
+      "title": null,
+      "status": "running",
+      "result": null,
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "driver": "remote",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "remoteChild": {
+       "environmentId": "environment-there",
+       "threadId": "thread:there",
+       "label": "Laptop",
+       "title": "Parent",
+       "runId": "run:there"
+      },
+      "startedAt": null,
+      "completedAt": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "modes-raise-runtime",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "auto-accept-edits",
+    "interactionMode": "plan",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "runtimeMode": "full-access",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "error": {
+      "code": "runtime_mode_escalation_denied",
+      "message": "Child runtime mode full-access is broader than parent mode auto-accept-edits."
+     }
+    },
+    "log": [],
+    "tasks": []
+   }
+  },
+  {
+   "name": "modes-raise-interaction",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "auto-accept-edits",
+    "interactionMode": "plan",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "interactionMode": "default",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "error": {
+      "code": "interaction_mode_escalation_denied",
+      "message": "Child interaction mode default is broader than parent mode plan."
+     }
+    },
+    "log": [],
+    "tasks": []
+   }
+  },
+  {
+   "name": "project-no-repository",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": null,
+   "answers": [],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "error": {
+      "code": "target_required",
+      "message": "Pass target.projectId: this thread's project has no repository to match there."
+     }
+    },
+    "log": [],
+    "tasks": []
+   }
+  },
+  {
+   "name": "project-none",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "projects": [
+       {
+        "id": "p",
+        "title": "P",
+        "repositoryIdentity": null
+       }
+      ],
+      "nextCursor": null
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "error": {
+      "code": "invalid_request",
+      "message": "No project there has this repository (github.com/owner/thing). Pass target.projectId; t3_project_list with this environmentId lists them. To bring the repository there, use t3_project_clone and then t3_project_create with this environmentId."
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_project_list",
+       "input": {
+        "cursor": 0,
+        "limit": 100
+       }
+      }
+     }
+    ],
+    "tasks": []
+   }
+  },
+  {
+   "name": "project-pages",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "projects": [
+       {
+        "id": "p",
+        "title": "P",
+        "repositoryIdentity": null
+       }
+      ],
+      "nextCursor": 100
+     }
+    },
+    {
+     "ok": {
+      "projects": [
+       {
+        "id": "q",
+        "title": "Q",
+        "repositoryIdentity": {
+         "canonicalKey": "github.com/owner/thing"
+        }
+       }
+      ],
+      "nextCursor": null
+     }
+    },
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "ok": {
+      "taskId": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_project_list",
+       "input": {
+        "cursor": 0,
+        "limit": 100
+       }
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_project_list",
+       "input": {
+        "cursor": 100,
+        "limit": 100
+       }
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "q",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5"
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:uuid-1",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Do it",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "Laptop",
+        "title": "Parent",
+        "runId": "run:there"
+       },
+       "completionWake": "always"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_wait",
+       "input": {
+        "threadId": "thread:there",
+        "runId": "run:there",
+        "timeoutMs": 600000,
+        "untilDelegatedWorkSettled": true
+       },
+       "cursor": "ec35c3659743dc6b"
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1",
+      "title": null,
+      "status": "running",
+      "result": null,
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "driver": "remote",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "remoteChild": {
+       "environmentId": "environment-there",
+       "threadId": "thread:there",
+       "label": "Laptop",
+       "title": "Parent",
+       "runId": "run:there"
+      },
+      "startedAt": null,
+      "completedAt": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "project-several",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "projects": [
+       {
+        "id": "p",
+        "title": "P",
+        "repositoryIdentity": {
+         "canonicalKey": "github.com/owner/thing"
+        }
+       }
+      ],
+      "nextCursor": 100
+     }
+    },
+    {
+     "ok": {
+      "projects": [
+       {
+        "id": "q",
+        "title": "Q",
+        "repositoryIdentity": {
+         "canonicalKey": "github.com/owner/thing"
+        }
+       }
+      ],
+      "nextCursor": null
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "error": {
+      "code": "invalid_request",
+      "message": "Several projects there have this repository: P (p), Q (q). Pass target.projectId."
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_project_list",
+       "input": {
+        "cursor": 0,
+        "limit": 100
+       }
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_project_list",
+       "input": {
+        "cursor": 100,
+        "limit": 100
+       }
+      }
+     }
+    ],
+    "tasks": []
+   }
+  },
+  {
+   "name": "worktree",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "isolation": "worktree",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "ok": {
+      "taskId": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5"
+        },
+        "workspaceStrategy": {
+         "type": "worktree",
+         "startFromOrigin": true
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:uuid-1",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Do it",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "Laptop",
+        "title": "Parent",
+        "runId": "run:there"
+       },
+       "completionWake": "always"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_wait",
+       "input": {
+        "threadId": "thread:there",
+        "runId": "run:there",
+        "timeoutMs": 600000,
+        "untilDelegatedWorkSettled": true
+       },
+       "cursor": "ec35c3659743dc6b"
+      }
+     }
+    ],
+    "tasks": [
+     {
+      "id": "node:recorded:command:mcp:credential%3A1:remote-delegate:uuid-1",
+      "title": null,
+      "status": "running",
+      "result": null,
+      "runId": "run:thread:thread%3Aparent:ordinal:1",
+      "driver": "remote",
+      "providerInstanceId": "claudeAgent",
+      "model": "claude-opus-5-5",
+      "remoteChild": {
+       "environmentId": "environment-there",
+       "threadId": "thread:there",
+       "label": "Laptop",
+       "title": "Parent",
+       "runId": "run:there"
+      },
+      "startedAt": null,
+      "completedAt": null
+     }
+    ]
+   }
+  },
+  {
+   "name": "worktree-older",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "error": {
+      "code": "invalid_request",
+      "message": "Missing key at [\"workspaceStrategy\"][\"baseRef\"]"
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "isolation": "worktree",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "error": {
+      "code": "invalid_request",
+      "message": "This linked environment does not yet support isolation \"worktree\" on delegate_task. Update the peer, omit isolation, or use t3_thread_launch with environmentId and an explicit workspaceStrategy.baseRef."
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5"
+        },
+        "workspaceStrategy": {
+         "type": "worktree",
+         "startFromOrigin": true
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     }
+    ],
+    "tasks": []
+   }
+  },
+  {
+   "name": "shared-older",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "error": {
+      "code": "invalid_request",
+      "message": "a baseRef"
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "error": {
+      "code": "invalid_request",
+      "message": "a baseRef"
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5"
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     }
+    ],
+    "tasks": []
+   }
+  },
+  {
+   "name": "launch-refused",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "error": {
+      "code": "capability_denied",
+      "message": "No."
+     }
+    }
+   ],
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "error": {
+      "code": "capability_denied",
+      "message": "No."
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5"
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:uuid-1",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     }
+    ],
+    "tasks": []
+   }
+  },
+  {
+   "name": "not-recorded",
+   "parent": {
+    "id": "thread:parent",
+    "projectId": "project:delegation",
+    "title": "Parent",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-opus-5-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "archivedAt": null,
+    "deletedAt": null
+   },
+   "runs": [
+    {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "ordinal": 1,
+     "status": "running",
+     "providerInstanceId": "claudeAgent",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "userMessageId": "message:1"
+    }
+   ],
+   "link": {
+    "label": "Laptop",
+    "access": "full-access"
+   },
+   "repository": "github.com/owner/thing",
+   "answers": [
+    {
+     "ok": {
+      "threadId": "thread:there",
+      "runId": "run:there",
+      "modelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "claude-opus-5-5"
+      }
+     }
+    },
+    {
+     "ok": {}
+    }
+   ],
+   "refuse": {
+    "delegated_task.remote.request": 1
+   },
+   "asks": {
+    "kind": "delegate",
+    "input": {
+     "task": "Do it",
+     "clientRequestId": "key",
+     "target": {
+      "environmentId": "environment-there",
+      "projectId": "project:named"
+     }
+    }
+   },
+   "expected": {
+    "answer": {
+     "error": {
+      "code": "orchestration_error",
+      "message": "Unable to record the delegated task."
+     }
+    },
+    "log": [
+     {
+      "call": {
+       "tool": "t3_thread_launch",
+       "input": {
+        "projectId": "project:named",
+        "title": "Parent",
+        "modelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "claude-opus-5-5"
+        },
+        "workspaceStrategy": {
+         "type": "root"
+        },
+        "message": "Do it",
+        "clientRequestId": "delegate:thread:parent:key",
+        "delegatedFrom": {
+         "environmentId": "environment:here",
+         "threadId": "thread:parent",
+         "title": "Parent"
+        }
+       }
+      }
+     },
+     {
+      "command": {
+       "type": "delegated_task.remote.request",
+       "commandId": "command:mcp:credential%3A1:remote-delegate:key",
+       "parentThreadId": "thread:parent",
+       "parentRunId": "run:thread:thread%3Aparent:ordinal:1",
+       "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+       "task": "Do it",
+       "driver": "remote",
+       "modelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "claude-opus-5-5"
+       },
+       "remoteChild": {
+        "environmentId": "environment-there",
+        "threadId": "thread:there",
+        "label": "Laptop",
+        "title": "Parent",
+        "runId": "run:there"
+       },
+       "completionWake": "always"
+      }
+     },
+     {
+      "call": {
+       "tool": "t3_thread_interrupt",
+       "input": {
+        "threadId": "thread:there",
+        "stop": true,
+        "clientRequestId": "stop:thread:there"
+       }
+      }
+     }
+    ],
+    "tasks": []
+   }
+  }
+ ]
+}

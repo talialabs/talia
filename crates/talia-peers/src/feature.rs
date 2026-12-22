@@ -9,7 +9,7 @@ use talia_auth::LinkSessions;
 use talia_contracts_rpc::{
     PeerLinkClientPairingInput, PeerLinkCreateInput, PeerLinkLinkPairingInput, PeerLinkRemoveInput,
 };
-use talia_kernel::{Env, LinkedEnvironments, OrchestrationRegistry};
+use talia_kernel::{Env, LinkedEnvironments, OrchestrationRegistry, RemoteTasks};
 use talia_prims::{Random, SystemRandom};
 use talia_settings::SecretFiles;
 use talia_store::Store;
@@ -20,6 +20,7 @@ use crate::calls::client::Client;
 use crate::links::For;
 use crate::links::{Failure, Inner, PeerLinks};
 use crate::requests::{Requests, card};
+use crate::tasks::{TaskServices, Tasks};
 use crate::threads::relay::Relay;
 use crate::threads::serve::Serve;
 use crate::transport::{Transport, encoded};
@@ -143,6 +144,21 @@ fn agents(app: &mut Registry, links: &PeerLinks, env: Need<Env>) {
         client: Arc::new(Client::new(links.clone())),
         requests: Arc::clone(&requests),
     }));
+    let tasks = Tasks::new(TaskServices {
+        env: app.needs(),
+        environment: app.needs(),
+        reads: app.needs(),
+        sink: app.needs(),
+        dispatcher: app.needs(),
+        linked: app.needs(),
+    });
+    app.provides::<dyn RemoteTasks>(Arc::new(tasks.clone()));
+    app.reactor(Arc::new(tasks.clone()));
+    app.on_start(Phase::StartWorkers, move |stop| {
+        let tasks = tasks.clone();
+        tokio::spawn(async move { tasks.start(stop).await });
+        async { Ok(()) }
+    });
     app.unary("peerLinks.answerRequest", move |request: RpcRequest| {
         let requests = Arc::clone(&requests);
         async move {

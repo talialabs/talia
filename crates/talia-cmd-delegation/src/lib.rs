@@ -7,8 +7,8 @@ use async_trait::async_trait;
 use talia_app::{Feature, Need, Phase, Registry, Want};
 use talia_kernel::{
     CommandHandler, Decide, DelegatedTasks, DelegationHooks, DispatchError, Dispatcher, Env,
-    EventSink, OrchestrationRegistry, ProviderSnapshots, Reads, RunPreparations, Sessions,
-    SettingsReader, ThreadShells, WorktreeLaunches,
+    EventSink, LinkedEnvironments, OrchestrationRegistry, ProjectFolders, ProviderSnapshots, Reads,
+    RemoteTasks, RunPreparations, Sessions, SettingsReader, ThreadShells, WorktreeLaunches,
 };
 use talia_model::{ClientCommand, Command};
 use talia_provider::AdapterCatalog;
@@ -54,6 +54,12 @@ pub struct Services {
     /// Without these two no task gets a worktree of its own.
     pub worktrees: Want<dyn WorktreeLaunches>,
     pub preparations: Want<dyn RunPreparations>,
+    /// Without these two no task goes to a linked environment.
+    pub linked: Want<dyn LinkedEnvironments>,
+    pub remote_tasks: Want<dyn RemoteTasks>,
+    /// Which repository a project has. Without it a task that goes to a linked
+    /// environment has to name the project there.
+    pub projects: Want<dyn ProjectFolders>,
 }
 
 struct Shared {
@@ -160,6 +166,9 @@ impl Feature for CmdDelegation {
             providers: app.wants::<dyn ProviderSnapshots>(),
             worktrees: app.wants::<dyn WorktreeLaunches>(),
             preparations: app.wants::<dyn RunPreparations>(),
+            linked: app.wants::<dyn LinkedEnvironments>(),
+            remote_tasks: app.wants::<dyn RemoteTasks>(),
+            projects: app.wants::<dyn ProjectFolders>(),
         });
         for command in COMMANDS {
             app.command(command, Arc::new(delegation.clone()));

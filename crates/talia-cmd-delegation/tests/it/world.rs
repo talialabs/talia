@@ -129,6 +129,9 @@ impl Feature for Rest {
             providers: app.wants(),
             worktrees: app.wants(),
             preparations: app.wants(),
+            linked: app.wants(),
+            remote_tasks: app.wants(),
+            projects: app.wants(),
         };
         *self.services.lock().unwrap() = Some(Services {
             dispatcher: app.needs(),

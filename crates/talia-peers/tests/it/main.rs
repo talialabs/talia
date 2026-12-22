@@ -7,4 +7,5 @@ mod accepting;
 mod linking;
 mod strangers;
 mod support;
+mod tasks;
 mod threads;

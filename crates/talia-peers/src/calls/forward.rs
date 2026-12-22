@@ -98,6 +98,7 @@ impl Forward {
         call: &LinkedCall,
         arguments: Map<String, Value>,
     ) -> Result<Value, AgentToolFailure> {
+        let follower = call.follower.as_ref();
         let call = Call {
             environment: &call.environment_id,
             tool: &call.tool,
@@ -105,7 +106,7 @@ impl Forward {
             runtime_mode: call.runtime_mode,
             interaction_mode: call.interaction_mode,
             sender: call.sender.as_ref(),
-            question_cursor: None,
+            question_cursor: follower.and_then(|it| it.question_cursor.as_deref()),
         };
         self.client.call(call).await
     }
@@ -140,7 +141,8 @@ impl LinkedEnvironments for Forward {
             // Without a cursor older environments begin at the oldest item.
             // One that knows the cursor gives the newest page.
             "t3_thread_read"
-                if !arguments.contains_key("afterPosition")
+                if call.follower.is_none()
+                    && !arguments.contains_key("afterPosition")
                     && !arguments.contains_key("beforePosition") =>
             {
                 let mut newest = arguments.clone();
@@ -172,12 +174,26 @@ impl LinkedEnvironments for Forward {
         Ok(rows.collect())
     }
 
-    async fn find(&self, environment_id: &str) -> Option<LinkedEnvironment> {
-        let link = self.stored(environment_id).await.ok()??;
-        Some(LinkedEnvironment {
-            label: link.label,
-            access: serde_json::from_value(encoded(&link.access)).ok()?,
-        })
+    async fn find(
+        &self,
+        environment_id: &str,
+    ) -> Result<Option<LinkedEnvironment>, AgentToolFailure> {
+        let link = self.stored(environment_id).await?;
+        let found = link.map(|link| {
+            let access = serde_json::from_value(encoded(&link.access));
+            let access = access.map_err(|error| failure("orchestration_error", error.to_string()));
+            access.map(|access| LinkedEnvironment {
+                label: link.label,
+                access,
+            })
+        });
+        found.transpose()
+    }
+
+    async fn waits_by_run(&self, environment_id: &str) -> Result<bool, AgentToolFailure> {
+        let peer = self.client.links.resolve(environment_id).await;
+        let peer = peer.map_err(|failed| storage(&failed))?;
+        Ok(peer.capabilities.run_scoped_thread_wait == Some(true))
     }
 
     async fn unlink(&self, environment_id: &str) -> Result<Value, AgentToolFailure> {

@@ -21,11 +21,13 @@ use talia_app::{
     RpcError, RpcRequest, RpcSink, ServerOptions, SinkClosed, assemble,
 };
 use talia_auth::{AuthFeature, StartupPairing};
+use talia_kernel::testing::FakeReads;
 use talia_kernel::{
-    CommandCommit, CommandReceipt, Committed, Env, EventSink, EventStream, RejectedCommand,
-    SinkError, Subscription, Write, Written,
+    CommandCommit, CommandReceipt, Committed, DispatchError, DispatchOptions, Dispatched,
+    Dispatcher, Env, EventSink, EventStream, Reads, RejectedCommand, SinkError, Subscription,
+    ThreadGuard, Write, Written,
 };
-use talia_model::{CommandId, ThreadId};
+use talia_model::{Command, CommandId, ThreadId};
 use talia_peers::PeersFeature;
 use talia_prims::{Clock, Random, SystemRandom, Uuids};
 use talia_store::{StateDir, Store};
@@ -67,6 +69,20 @@ impl Clock for Still {
 
 /// The threads of these servers do not go on.
 struct NoEvents;
+
+#[async_trait]
+impl Dispatcher for NoEvents {
+    async fn dispatch(
+        &self,
+        _: Command,
+        _: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
+        unreachable!()
+    }
+    async fn lock_thread(&self, _: &ThreadId) -> ThreadGuard {
+        unreachable!()
+    }
+}
 
 #[async_trait]
 impl EventSink for NoEvents {
@@ -132,6 +148,8 @@ impl Feature for Surroundings {
         app.provides(Arc::new(self.env.clone()));
         app.provides(Arc::new(self.options.clone()));
         app.provides::<dyn EventSink>(Arc::new(NoEvents));
+        app.provides::<dyn Dispatcher>(Arc::new(NoEvents));
+        app.provides::<dyn Reads>(Arc::new(FakeReads::default()));
         *self.found.lock().unwrap() = Some(Found {
             pairing: app.needs(),
             environment: app.needs(),

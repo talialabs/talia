@@ -94,6 +94,13 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("app_owned_task_thread"))
     }
 
+    /// The tasks in linked environments that have to be followed after a
+    /// start: without a result, or with a stop there that is still owed. Each
+    /// with its parent thread (`getOpenRemoteDelegatedTasks`).
+    async fn open_remote_tasks(&self) -> Result<Vec<(ThreadId, NodeId)>, ReadError> {
+        Err(ReadError::NotBuilt("open_remote_tasks"))
+    }
+
     /// Whether a record of this provider thread is stored for any thread, also
     /// a deleted one. `thread_id` is the reader, named in errors.
     async fn has_provider_thread(

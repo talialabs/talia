@@ -12,8 +12,10 @@ mod calls;
 mod feature;
 mod links;
 mod requests;
+mod tasks;
 mod threads;
 mod transport;
 
 pub use feature::PeersFeature;
 pub use links::{PeerLinks, Resolved};
+pub use tasks::{TaskServices, Tasks};
