@@ -1,0 +1,3382 @@
+[
+ {
+  "name": "image",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "shot.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": ""
+   },
+   {
+    "status": 206,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "4",
+     "content-range": "bytes 0-3/72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "PNG"
+   },
+   {
+    "status": 206,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "4",
+     "content-range": "bytes 68-71/72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "®B`"
+   },
+   {
+    "status": 206,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "68",
+     "content-range": "bytes 4-71/72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f5b64df684d2b0d2c5d1be3f38b146e69a5427c179129303dc3b92c4ffad0e56"
+   },
+   {
+    "status": 416,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-range": "bytes */72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   },
+   {
+    "status": 304,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": ""
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   }
+  ]
+ },
+ {
+  "name": "upper case",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "SHOUT.PNG",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "odd name",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "a picture (1).png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "video",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "long.mp4",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-store",
+     "content-length": "10",
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "0123456789"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-store",
+     "content-length": "10",
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff"
+    },
+    "body": ""
+   },
+   {
+    "status": 206,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-store",
+     "content-length": "4",
+     "content-range": "bytes 0-3/10",
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "0123"
+   },
+   {
+    "status": 206,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-store",
+     "content-length": "4",
+     "content-range": "bytes 6-9/10",
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "6789"
+   },
+   {
+    "status": 206,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-store",
+     "content-length": "6",
+     "content-range": "bytes 4-9/10",
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "456789"
+   },
+   {
+    "status": 416,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-store",
+     "content-range": "bytes */10",
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-store",
+     "content-length": "10",
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "0123456789"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-store",
+     "content-length": "10",
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "0123456789"
+   }
+  ]
+ },
+ {
+  "name": "audio",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "song.mp3",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-store",
+     "content-length": "21",
+     "content-type": "audio/mpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "contents of song.mp3\n"
+   }
+  ]
+ },
+ {
+  "name": "svg",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "drawing.svg",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "42",
+     "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+     "content-type": "image/svg+xml",
+     "etag": "W/\"2a-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "<svg xmlns='http://www.w3.org/2000/svg'/>\n"
+   }
+  ]
+ },
+ {
+  "name": "html as media",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "index.html",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "75",
+     "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+     "content-type": "text/html; charset=utf-8",
+     "etag": "W/\"4b-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "<!doctype html><link rel=stylesheet href=style.css><img src=img/pixel.png>\n"
+   }
+  ]
+ },
+ {
+  "name": "pdf",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "report.pdf",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "20",
+     "content-type": "application/pdf",
+     "etag": "W/\"14-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "%PDF-1.4 not really\n"
+   }
+  ]
+ },
+ {
+  "name": "zip",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "data.zip",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "4",
+     "content-type": "application/zip",
+     "etag": "W/\"4-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "PK\u0005\u0006"
+   }
+  ]
+ },
+ {
+  "name": "font",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "font.woff2",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "23",
+     "content-type": "font/woff2",
+     "etag": "W/\"17-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "contents of font.woff2\n"
+   }
+  ]
+ },
+ {
+  "name": "document",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "sheet.docx",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "23",
+     "content-type": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+     "etag": "W/\"17-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "contents of sheet.docx\n"
+   }
+  ]
+ },
+ {
+  "name": "empty",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "empty.png",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "0",
+     "content-type": "image/png",
+     "etag": "W/\"0-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": ""
+   },
+   {
+    "status": 416,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-range": "bytes */0",
+     "content-type": "image/png",
+     "etag": "W/\"0-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": ""
+   }
+  ]
+ },
+ {
+  "name": "text",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetPreviewTypeValidationError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "<root>/proj/notes.txt"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "text download",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "notes.txt",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-disposition": "attachment; filename=\"notes.txt\"",
+     "content-length": "22",
+     "content-security-policy": "default-src 'none'; sandbox",
+     "content-type": "application/octet-stream",
+     "etag": "W/\"16-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "contents of notes.txt\n"
+   },
+   {
+    "status": 206,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-disposition": "attachment; filename=\"notes.txt\"",
+     "content-length": "4",
+     "content-range": "bytes 0-3/22",
+     "content-security-policy": "default-src 'none'; sandbox",
+     "content-type": "application/octet-stream",
+     "etag": "W/\"16-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "cont"
+   }
+  ]
+ },
+ {
+  "name": "page download",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "index.html",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-disposition": "attachment; filename=\"index.html\"",
+     "content-length": "75",
+     "content-security-policy": "default-src 'none'; sandbox",
+     "content-type": "application/octet-stream",
+     "etag": "W/\"4b-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "<!doctype html><link rel=stylesheet href=style.css><img src=img/pixel.png>\n"
+   }
+  ]
+ },
+ {
+  "name": "outside the project",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "pic.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "outside text download",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "secret.txt",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-disposition": "attachment; filename=\"secret.txt\"",
+     "content-length": "23",
+     "content-security-policy": "default-src 'none'; sandbox",
+     "content-type": "application/octet-stream",
+     "etag": "W/\"17-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "contents of secret.txt\n"
+   }
+  ]
+ },
+ {
+  "name": "unknown thread, absolute",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "shot.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "link out",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "pic.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "link to text",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetPreviewTypeValidationError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "<root>/proj/text-link.png"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "link to image",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "pixel.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "missing",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "<root>/proj/missing.png"
+      },
+      "checkedPath": "<root>/proj/missing.png"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "dangling",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "<root>/proj/dangling.png"
+      },
+      "checkedPath": "<root>/proj/dangling.png"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "loop",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetInspectionError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "<root>/proj/loop.png"
+      },
+      "cause": {
+       "name": "PlatformError",
+       "message": "BadResource: FileSystem.realPath (<root>/proj/loop.png)",
+       "cause": {
+        "name": "Error",
+        "message": "ELOOP: too many symbolic links encountered, stat '<root>/proj/loop.png'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "through a file",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetInspectionError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "<root>/proj/notes.txt/x.png"
+      },
+      "cause": {
+       "name": "PlatformError",
+       "message": "BadResource: FileSystem.realPath (<root>/proj/notes.txt/x.png)",
+       "cause": {
+        "name": "Error",
+        "message": "ENOTDIR: not a directory, lstat '<root>/proj/notes.txt/x.png'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "folder",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "<root>/proj/folder.png"
+      },
+      "checkedPath": "<root>/proj/folder.png"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "pipe",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "<root>/proj/pipe.png"
+      },
+      "checkedPath": "<root>/proj/pipe.png"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "device",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "/dev/null",
+       "disposition": "attachment"
+      },
+      "checkedPath": "/dev/null"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "standard input",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "/dev/fd/0",
+       "disposition": "attachment"
+      },
+      "checkedPath": "/dev/fd/0"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "long name",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetInspectionError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "<root>/proj/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.png"
+      },
+      "cause": {
+       "name": "PlatformError",
+       "message": "Unknown: FileSystem.realPath (<root>/proj/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.png)",
+       "cause": {
+        "name": "Error",
+        "message": "ENAMETOOLONG: name too long, lstat '<root>/proj/nnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnnn.png'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "secret",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "<root>/base/userdata/secrets/some.bin",
+       "disposition": "attachment"
+      },
+      "checkedPath": "<root>/base/userdata/secrets/some.bin"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "secret image",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "<root>/base/userdata/secrets/pic.png"
+      },
+      "checkedPath": "<root>/base/userdata/secrets/pic.png"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "secret by dots",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "<root>/proj/../base/userdata/secrets/pic.png"
+      },
+      "checkedPath": "<root>/proj/../base/userdata/secrets/pic.png"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "secret by link",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "<root>/proj/key.png"
+      },
+      "checkedPath": "<root>/proj/key.png"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "key by link",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "<root>/proj/key.bin.png",
+       "disposition": "attachment"
+      },
+      "checkedPath": "<root>/proj/key.bin.png"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "database copy",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "<root>/base/userdata/copy.sqlite.png"
+      },
+      "checkedPath": "<root>/base/userdata/copy.sqlite.png"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "database log",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "<root>/base/userdata/old.sqlite-wal",
+       "disposition": "attachment"
+      },
+      "checkedPath": "<root>/base/userdata/old.sqlite-wal"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "database by link",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "<root>/proj/db.png",
+       "disposition": "attachment"
+      },
+      "checkedPath": "<root>/proj/db.png"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "beside the database",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "plain.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "below the state folder",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "plain.sqlite.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "relative",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "shot.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "relative up",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "pic.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "relative secret",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "../base/userdata/secrets/pic.png"
+      },
+      "checkedPath": "<root>/base/userdata/secrets/pic.png"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "relative in worktree",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "only-here.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "relative not in worktree",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "tree",
+       "path": "shot.png"
+      },
+      "checkedPath": "<root>/tree/shot.png"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "spaces",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "shot.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "home",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "pic.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "unknown thread",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceContextResolutionError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "nobody",
+       "path": "shot.png"
+      },
+      "cause": {
+       "name": "OrchestratorProjectionError",
+       "message": "Failed to load orchestration projection for thread nobody.",
+       "cause": {
+        "name": "ProjectionStoreThreadNotFoundError",
+        "message": "No orchestration projection exists for thread nobody."
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "network outside",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "media-file",
+       "threadId": "root",
+       "path": "//<root>/outside/pic.png"
+      },
+      "checkedPath": "//<root>/outside/pic.png"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "network inside",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "shot.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "relative link out",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "pic.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "page",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "index.html",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "726",
+     "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+     "content-type": "text/html; charset=utf-8",
+     "etag": "W/\"fp-d35527301a908510730e8837b6552a47\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "d35527301a908510730e8837b6552a478aa4281b973b28dd80875d40ead9295f"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "726",
+     "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+     "content-type": "text/html; charset=utf-8",
+     "etag": "W/\"fp-d35527301a908510730e8837b6552a47\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "726",
+     "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+     "content-type": "text/html; charset=utf-8",
+     "etag": "W/\"fp-d35527301a908510730e8837b6552a47\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "d35527301a908510730e8837b6552a478aa4281b973b28dd80875d40ead9295f"
+   },
+   {
+    "status": 304,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+     "content-type": "text/html; charset=utf-8",
+     "etag": "W/\"fp-d35527301a908510730e8837b6552a47\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": ""
+   },
+   {
+    "status": 200,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "726",
+     "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+     "content-type": "text/html; charset=utf-8",
+     "etag": "W/\"fp-d35527301a908510730e8837b6552a47\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "d35527301a908510730e8837b6552a478aa4281b973b28dd80875d40ead9295f"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "20",
+     "content-type": "text/css",
+     "etag": "W/\"fp-d92e15bd3da4deb8dabf98b78a77ab1d\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "body { color: red }\n"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "15",
+     "content-type": "text/javascript",
+     "etag": "W/\"fp-3879a5d930ae1999b278a3a498f7de3f\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "console.log(1)\n"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"fp-f81ee1ef3720f17715e57e7ce4b177f9\"",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"fp-f81ee1ef3720f17715e57e7ce4b177f9\"",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "5",
+     "content-type": "text/css",
+     "etag": "W/\"fp-c9dd3e1410d359b4af1337a6c895e883\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "p {}\n"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "662",
+     "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+     "content-type": "text/html; charset=utf-8",
+     "etag": "W/\"fp-d09c4668c295d5aa50a246bdc6ad16aa\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "d09c4668c295d5aa50a246bdc6ad16aacd7eca15d66221158f16cebfcf67e6bd"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "20",
+     "content-type": "text/css",
+     "etag": "W/\"fp-d92e15bd3da4deb8dabf98b78a77ab1d\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "body { color: red }\n"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding"
+    },
+    "body": ""
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "662",
+     "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+     "content-type": "text/html; charset=utf-8",
+     "etag": "W/\"fp-d09c4668c295d5aa50a246bdc6ad16aa\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "d09c4668c295d5aa50a246bdc6ad16aacd7eca15d66221158f16cebfcf67e6bd"
+   },
+   {
+    "status": 206,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "4",
+     "content-range": "bytes 0-3/72",
+     "content-type": "image/png",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "PNG"
+   },
+   {
+    "status": 416,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-range": "bytes */72",
+     "content-type": "image/png",
+     "x-content-type-options": "nosniff"
+    },
+    "body": ""
+   },
+   {
+    "status": 206,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "4",
+     "content-range": "bytes 0-3/72",
+     "content-type": "image/png",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "PNG"
+   },
+   {
+    "status": 304,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-type": "text/css",
+     "etag": "W/\"fp-d92e15bd3da4deb8dabf98b78a77ab1d\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": ""
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   }
+  ]
+ },
+ {
+  "name": "sub page",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "page.htm",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "662",
+     "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+     "content-type": "text/html; charset=utf-8",
+     "etag": "W/\"fp-d09c4668c295d5aa50a246bdc6ad16aa\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "d09c4668c295d5aa50a246bdc6ad16aacd7eca15d66221158f16cebfcf67e6bd"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "5",
+     "content-type": "text/css",
+     "etag": "W/\"fp-c9dd3e1410d359b4af1337a6c895e883\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "p {}\n"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "662",
+     "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+     "content-type": "text/html; charset=utf-8",
+     "etag": "W/\"fp-d09c4668c295d5aa50a246bdc6ad16aa\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "d09c4668c295d5aa50a246bdc6ad16aacd7eca15d66221158f16cebfcf67e6bd"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   }
+  ]
+ },
+ {
+  "name": "hidden page",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "page.html",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "665",
+     "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+     "content-type": "text/html; charset=utf-8",
+     "etag": "W/\"fp-4a231c3c6a12469aedbde25d6c9c6575\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "4a231c3c6a12469aedbde25d6c9c6575426c00261546dc94e60509fd42f5be57"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "22",
+     "content-type": "text/css",
+     "etag": "W/\"fp-a4e6ca6d60826c93876f545774c10448\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "contents of inner.css\n"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   }
+  ]
+ },
+ {
+  "name": "linked page",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "page.html",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "665",
+     "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+     "content-type": "text/html; charset=utf-8",
+     "etag": "W/\"fp-f1218ee20afcff41dc3bdd8030aaa407\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f1218ee20afcff41dc3bdd8030aaa40737b766051a4039546dc9402d83ce9b0d"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   }
+  ]
+ },
+ {
+  "name": "page that is a link",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "page-link.html",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "662",
+     "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+     "content-type": "text/html; charset=utf-8",
+     "etag": "W/\"fp-d09c4668c295d5aa50a246bdc6ad16aa\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "d09c4668c295d5aa50a246bdc6ad16aacd7eca15d66221158f16cebfcf67e6bd"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "20",
+     "content-type": "text/css",
+     "etag": "W/\"fp-d92e15bd3da4deb8dabf98b78a77ab1d\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "body { color: red }\n"
+   }
+  ]
+ },
+ {
+  "name": "page by absolute path",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "index.html",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "726",
+     "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+     "content-type": "text/html; charset=utf-8",
+     "etag": "W/\"fp-d35527301a908510730e8837b6552a47\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "d35527301a908510730e8837b6552a478aa4281b973b28dd80875d40ead9295f"
+   }
+  ]
+ },
+ {
+  "name": "page outside by absolute path",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspacePathValidationError",
+      "resource": {
+       "_tag": "workspace-file",
+       "threadId": "root",
+       "path": "<root>/outside/page.html"
+      },
+      "cause": {
+       "name": "WorkspacePathOutsideRootError",
+       "message": "Workspace file path must be relative to the project root: ../outside/page.html"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "page in a folder link",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "page.html",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "15",
+     "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+     "content-type": "text/html; charset=utf-8",
+     "etag": "W/\"f-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "<p>outside</p>\n"
+   }
+  ]
+ },
+ {
+  "name": "exact image",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "shot.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    }
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   },
+   {
+    "status": 206,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "4",
+     "content-range": "bytes 0-3/72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "PNG"
+   },
+   {
+    "status": 304,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": ""
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": ""
+   }
+  ]
+ },
+ {
+  "name": "exact pdf",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "report.pdf"
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "20",
+     "content-type": "application/pdf",
+     "etag": "W/\"14-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "%PDF-1.4 not really\n"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "20",
+     "content-type": "application/pdf",
+     "etag": "W/\"14-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "%PDF-1.4 not really\n"
+   },
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   }
+  ]
+ },
+ {
+  "name": "exact zip",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "data.zip"
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "4",
+     "content-type": "application/zip",
+     "etag": "W/\"4-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "PK\u0005\u0006"
+   }
+  ]
+ },
+ {
+  "name": "exact svg",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "drawing.svg"
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "42",
+     "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+     "content-type": "image/svg+xml",
+     "etag": "W/\"2a-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "<svg xmlns='http://www.w3.org/2000/svg'/>\n"
+   }
+  ]
+ },
+ {
+  "name": "workspace text",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetPreviewTypeValidationError",
+      "resource": {
+       "_tag": "workspace-file",
+       "threadId": "root",
+       "path": "notes.txt"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "workspace video",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetPreviewTypeValidationError",
+      "resource": {
+       "_tag": "workspace-file",
+       "threadId": "root",
+       "path": "clip.mp4"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "workspace up",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspacePathValidationError",
+      "resource": {
+       "_tag": "workspace-file",
+       "threadId": "root",
+       "path": "../outside/pic.png"
+      },
+      "cause": {
+       "name": "WorkspacePathOutsideRootError",
+       "message": "Workspace file path must be relative to the project root: ../outside/pic.png"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "workspace root",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspacePathValidationError",
+      "resource": {
+       "_tag": "workspace-file",
+       "threadId": "root",
+       "path": "."
+      },
+      "cause": {
+       "name": "WorkspacePathOutsideRootError",
+       "message": "Workspace file path must be relative to the project root: ."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "workspace link out",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "pic.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "workspace link inside",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "inside-link.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    }
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "workspace link to text",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetPreviewTypeValidationError",
+      "resource": {
+       "_tag": "workspace-file",
+       "threadId": "root",
+       "path": "text-link.png"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "workspace secret link",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "workspace-file",
+       "threadId": "root",
+       "path": "key.png"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "workspace database link",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "workspace-file",
+       "threadId": "root",
+       "path": "db.png"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "workspace missing",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "workspace-file",
+       "threadId": "root",
+       "path": "missing.png"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "workspace unknown thread",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceContextResolutionError",
+      "resource": {
+       "_tag": "workspace-file",
+       "threadId": "nobody",
+       "path": "shot.png"
+      },
+      "cause": {
+       "name": "OrchestratorProjectionError",
+       "message": "Failed to load orchestration projection for thread nobody.",
+       "cause": {
+        "name": "ProjectionStoreThreadNotFoundError",
+        "message": "No orchestration projection exists for thread nobody."
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "workspace in worktree",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "only-here.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    }
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "draft page",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "index.html",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "726",
+     "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+     "content-type": "text/html; charset=utf-8",
+     "etag": "W/\"fp-d35527301a908510730e8837b6552a47\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "d35527301a908510730e8837b6552a478aa4281b973b28dd80875d40ead9295f"
+   },
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-cache",
+     "content-length": "20",
+     "content-type": "text/css",
+     "etag": "W/\"fp-d92e15bd3da4deb8dabf98b78a77ab1d\"",
+     "vary": "Accept-Encoding",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "body { color: red }\n"
+   }
+  ]
+ },
+ {
+  "name": "draft image",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "shot.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    }
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "draft video",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "long.mp4",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-store",
+     "content-length": "10",
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "0123456789"
+   },
+   {
+    "status": 206,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-store",
+     "content-length": "4",
+     "content-range": "bytes 2-5/10",
+     "content-type": "video/mp4",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "2345"
+   }
+  ]
+ },
+ {
+  "name": "draft audio",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "song.mp3",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, no-store",
+     "content-length": "21",
+     "content-type": "audio/mpeg",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "contents of song.mp3\n"
+   }
+  ]
+ },
+ {
+  "name": "draft text",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetPreviewTypeValidationError",
+      "resource": {
+       "_tag": "draft-workspace-file",
+       "cwd": "<root>/proj",
+       "path": "notes.txt"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "draft download",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "notes.txt",
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-disposition": "attachment; filename=\"notes.txt\"",
+     "content-length": "22",
+     "content-security-policy": "default-src 'none'; sandbox",
+     "content-type": "application/octet-stream",
+     "etag": "W/\"16-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "contents of notes.txt\n"
+   }
+  ]
+ },
+ {
+  "name": "draft home",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "pic.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "draft absolute",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "pic.png",
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    },
+    "revised": true
+   }
+  },
+  "gets": [
+   {
+    "status": 200,
+    "headers": {
+     "accept-ranges": "bytes",
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "cache-control": "private, max-age=3600",
+     "content-length": "72",
+     "content-type": "image/png",
+     "etag": "W/\"48-18bcfe56800\"",
+     "last-modified": "Tue, 14 Nov 2023 22:13:20 GMT",
+     "x-content-type-options": "nosniff"
+    },
+    "body": "f81ee1ef3720f17715e57e7ce4b177f95870faa6b09485230d5bcb2ab618aca7"
+   }
+  ]
+ },
+ {
+  "name": "draft secret",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "draft-workspace-file",
+       "cwd": "<root>/proj",
+       "path": "<root>/base/userdata/secrets/pic.png"
+      },
+      "checkedPath": "<root>/base/userdata/secrets/pic.png"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "draft of the state folder",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "draft-workspace-file",
+       "cwd": "<root>/base/userdata",
+       "path": "secrets/pic.png"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "draft of the state folder, database",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "draft-workspace-file",
+       "cwd": "<root>/base/userdata",
+       "path": "copy.sqlite.png"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "draft up",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspacePathValidationError",
+      "resource": {
+       "_tag": "draft-workspace-file",
+       "cwd": "<root>/proj",
+       "path": "../outside/pic.png"
+      },
+      "cause": {
+       "name": "WorkspacePathOutsideRootError",
+       "message": "Workspace file path must be relative to the project root: ../outside/pic.png"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "draft network",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceAssetNotFoundError",
+      "resource": {
+       "_tag": "draft-workspace-file",
+       "cwd": "<root>/proj",
+       "path": "//<root>/outside/pic.png"
+      },
+      "checkedPath": "//<root>/outside/pic.png"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "draft no folder",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceRootNormalizationError",
+      "resource": {
+       "_tag": "draft-workspace-file",
+       "cwd": "<root>/absent",
+       "path": "shot.png"
+      },
+      "cause": {
+       "name": "WorkspaceRootNotExistsError",
+       "message": "Workspace root does not exist: <root>/absent"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "draft file as folder",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetWorkspaceRootNormalizationError",
+      "resource": {
+       "_tag": "draft-workspace-file",
+       "cwd": "<root>/proj/shot.png",
+       "path": "shot.png"
+      },
+      "cause": {
+       "name": "WorkspaceRootNotDirectoryError",
+       "message": "Workspace root is not a directory: <root>/proj/shot.png"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "host media",
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetGitHubMediaUrlValidationError"
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "app icon",
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "name": "native-app-icon.png"
+   }
+  },
+  "gets": [
+   {
+    "status": 404,
+    "headers": {
+     "access-control-allow-origin": "*",
+     "access-control-expose-headers": "etag,content-range,content-encoding",
+     "content-length": "9",
+     "content-type": "text/plain",
+     "vary": "Accept-Encoding"
+    },
+    "body": "Not Found"
+   }
+  ]
+ }
+]

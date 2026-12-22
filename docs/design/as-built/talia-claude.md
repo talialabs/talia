@@ -1,0 +1,203 @@
+# talia-claude
+
+The Claude `DriverFactory` and session (T10b), on top of `talia-claude-cli` (the
+process and its protocol) and `talia-claude-events` (lines in, events out).
+
+## What exists
+
+- `ClaudeFactory::new(Host)`: `Host` is what the server gives (time, ids, its
+  environment, the places of settings files, the attachments directory, how to
+  spawn). `Host::new` runs real CLIs.
+- `session/`: one adapter session. `mod.rs` holds the state behind one lock and
+  does the `Action`s of the event translation; `open.rs` starts a turn and
+  decides which CLI gets it (`openQuery`: keep, change live, or replace);
+  `runtime.rs` is `SessionRuntime`; `permissions.rs` answers the CLI; `steer.rs`
+  sends messages into a running turn and moves calls that take long to the
+  background for them; `change.rs` changes the model and the title of an open
+  session; `rollback.rs` takes a thread back to an earlier turn or to its start.
+- **Compaction.** `/compact` is a turn whose prompt is `/compact`
+  (`compact_thread`); what Claude says about it, and about a compaction it starts
+  itself, becomes the thread's item in `talia-claude-events`. Compared in
+  `turns.rs` (typed, failed, stopped, dying, by itself, after a restart) and over
+  the wire, live and reloaded, by `parity/run 11-compact`.
+- **Waking the thread.** A command left in the background is on the thread's list of
+  background work. When it ends and no turn runs, Claude goes on by itself: what it
+  says is held back, the session asks for a turn through `talia-provider`'s
+  `Continuations`, and `talia-session-effects` sends the message that starts it. That
+  turn sends no prompt and takes what was held back. `await_background_tasks` marks
+  tasks that the agent waits for (for `t3_background_wait`).
+- `skills/`: `Instance::skills(cwd)` is `discoverClaudeSkills` (the machine's,
+  the user's, the project's, those of `--add-dir`, plugins and the claude.ai
+  account), and `plan` turns `$name` in a message into the `/name` block that
+  Claude expands. A steer that names a skill is declined, so that it gets a turn
+  of its own. `tests/oracle/skills.mjs` compares both with upstream on made-up
+  homes. `talia-providers` should list the same skills for the web app; it does
+  not call this yet (`"skills": []`).
+- `tail.rs` and `session/tails.rs` show what a command prints while it runs
+  (`tailClaudeTaskOutput`): the CLI writes it to a file in its folder for
+  temporary files and says which with `task_started`. A look every 250 ms, and a
+  last one before the call's result goes out. `tests/oracle/tail.mjs` compares the
+  looks. The CLI (2.1.353) sends `task_started` only once a command ran for about
+  three seconds, so a shorter one still shows nothing before its result.
+- What goes into a CLI: `settings` (instance, environment, Claude's settings
+  files), `launch` (the user's arguments), `catalog` (models), `policy`
+  (permission mode), `instructions` (system prompt), `prompt` (attachments, app
+  context, commands), `query_options` (all of it together).
+- **Compared with upstream** (`tests/it/turns.rs`): `tests/oracle/turns.mjs` runs
+  upstream's adapter with its real query runner and the real SDK against a fake
+  `claude`, and records the arguments, the environment, every line written to
+  the CLI and the order of the events. The cases (`scenarios.mjs`): text turns, a
+  tool call in `full-access`, a second turn on the same process, the runtime
+  modes, plan mode, model options, launch arguments, workspace folders,
+  attachments, app context, changes of model, effort, thinking and mode between
+  turns; an interrupt during text, during a tool and after the turn; a CLI that
+  dies before its first line, during text, during a tool, between turns, or ends
+  without a result; a restart with and without a transcript, and a turn that
+  resumes a cut-off one; permission requests (each decision, for the session,
+  withdrawn, in each mode, interrupted or killed while a person is asked),
+  questions, a proposed plan and the dialog before a costly resume, each with
+  the records of its card; steers (during text, before and during a command, with
+  files, notes, another effort or model, read, discarded, left unread by a stop);
+  a new selection or title while idle and during a turn, also refused; closing
+  the session during text, a command and a question; going back to a turn, to the
+  start and to a turn without an answer, with the thread and the memory files that
+  come out of it. `CASE="restart" cargo test …` runs one of them.
+- One more turn runs over a real process, and `examples/live` runs turns with
+  the installed `claude`: one, or with `--stop` an interrupt during a command, a
+  next turn, and a turn left behind and resumed by a new session. `--steer` sends
+  a message and a title into a turn whose command runs, `--ask` allows one
+  command and denies another, `--back` takes turns back, `--skill` names a
+  skill of the folder, `--output` watches a slow command print, `--wake` waits for a
+  command in the background, `--compact` and `--auto-compact` compact. All of it works with
+  2.1.353; it costs money, so it is not a test.
+  It needs `CLAUDE_CONFIG_DIR` and uses only the login of it: `guard.rs` starts
+  every `claude` with `--strict-mcp-config --setting-sources=project`, and a first
+  one is sent `/cost` (no request to the API) to check that `init` lists no MCP
+  server and no plugin but the CLI's own (`…@builtin`). `init` only comes after a
+  message. The driver sees an empty configuration directory with a link to the
+  transcripts of the run, which are deleted at the end.
+- `session/fork.rs`: `forkThread`. The transcript is copied up to the turn that is
+  forked (`Transcripts::fork_session`) and the copy is resumed like any other
+  session; the CLI's own `--fork-session` is not used. A live CLI of the source
+  thread is closed first, because the file must be whole.
+- `session/history.rs`: where a cut-off turn is taken up (`claudeResumeSessionAt`)
+  and when the CLI must not repeat the last request by itself.
+- `tests/oracle/regenerate.sh` makes all expectations again. `upstream.mjs` can
+  export upstream's private functions in memory (`exposing`).
+
+## What is missing
+
+- Answered with a plain error: snapshots.
+  Elicitations are cancelled.
+- The CLI gets this server's MCP server and the user's (`mcp.rs`). The gateway, the
+  sign-in to a server and the Stop hook for delegated tasks are missing
+  (`talia-mcp.md`).
+- Not there at all: agent feedback and the hook for
+  subagents, compaction of an idle thread and beside a running one
+  (`prepareCompaction`, `applyPreparedCompaction`), the list of wakes Claude
+  scheduled (they do start a turn), Chrome, the text taken out of attachments, the downloaded
+  model manifest and cloud model ids (`withClaudeCodeModelRoutes`), the check
+  for a CLI program that was updated, usage limits.
+
+## A CLI that is slow to start
+
+As upstream: the thread shows `launch`, then `mcp` while the servers connect.
+After 90 s the CLI is started again, and the third time with only this server's
+own MCP server. If that hangs too the turn fails with "Claude timed out while
+registering its MCP tools…". Stop during any of this ends the start, and the
+prompt is never sent (`talia-run.md`). `servers_that_do_not_register` and
+`dies_before_it_is_ready` in `tests/it/turns.rs`, and
+`parity/scenarios/12-slow-start.mjs`, cover it. Upstream kills the CLI that
+hangs with SIGKILL at once; here it is closed, and killed when it stays.
+
+## MCP servers that do not start
+
+When `init` lists a server that is not ready, the end of the turn asks the CLI
+for the state of all of them (2 s at most) and reports the ones that failed or
+need a sign-in to `McpSessions`. While one is still starting, the next turn's end
+asks again. Servers left out on the third start are reported too. Upstream waits
+for the answer before it ends the turn; here the turn does not wait.
+Proof: `parity/scenarios/15-mcp-servers.mjs`.
+
+## A CLI that answers nothing
+
+- Stop asks the CLI to interrupt and waits ten seconds. Then it closes the CLI,
+  and the turn ends as interrupted. A CLI that goes away while it is being asked
+  is a Stop that worked, not a failure.
+- Force stop goes through `SessionRuntime::force_close`: SIGKILL to the group at
+  once, then the sweep for marked processes in other groups. A normal close
+  waits for the CLI first, up to about seven seconds.
+
+## Where talia differs on purpose
+
+- A CLI that cannot be started is an error of `start_turn`, not a failed turn.
+  This includes a CLI that dies while its MCP servers connect. A reason meant for
+  the user is wrapped in `talia_provider::failure::UserFacing` (`for_the_user` in
+  `open.rs`), where upstream goes by the error's tag
+  (`knownProviderFailureMessage`).
+- A CLI is only replaced once the old one of the same thread is gone, or ten
+  seconds have passed.
+- Going back and closing a session wait for the process too, at most as long.
+  Upstream only starts the close there. A closed CLI's lines end at once, but it
+  can still write its transcript, and a command it moved to the background is
+  only killed after it.
+
+## What surprised us
+
+- `/compact` in a conversation without a message to compact ends as a completed
+  turn that shows nothing: Claude Code only prints an error, which upstream drops.
+- Claude Code reports a compaction twice: `status` ends it, and only the
+  `compact_boundary` after that brings the token counts.
+- A compaction Claude starts itself can fail (`too_few_groups`: too few messages to
+  drop); the turn goes on and the item says "Context compaction failed".
+- Launch arguments are split by rules of their own, not a shell's: outside
+  quotes a backslash escapes only quotes and whitespace. Only
+  `--append-system-prompt` takes a next word that starts with `--`.
+- Ultracode is both an effort (in the manifest and old selections) and a switch
+  (in the adapter). A custom model gets the switch when it joins the catalog.
+- A custom model named like an alias (`opus`) takes it from the shipped model,
+  and going to or from it needs a new process.
+- Removing an effort needs a new process, setting one does not.
+- A thread carries the title and the attachments its Claude session has
+  (`nativeMetadata`). After a restart they must be read from there before the
+  first turn, or the title is sent again.
+- The id of a Claude provider thread does not contain the provider instance,
+  though the id function takes one.
+- Full access still asks a person when Claude insists on asking (a rule of the
+  user's, a removal it finds dangerous is refused). Only `approvalPolicy: never`
+  denies without asking.
+- Upstream handles a question that arrives together with the message of its tool
+  before that message. The fake `claude` therefore waits a moment before it asks.
+- What an interrupted turn used is in the `result` that Claude writes after it
+  answered the interrupt. Upstream only hears it because `close` lists the
+  processes first; talia waits for it, at most half a second.
+- Every turn publishes the thread once more after its prompt, even if the prompt
+  used nothing (`reserveClaudePdfBudget`).
+- While a CLI is replaced, upstream shows `launch` before `resume` only if the old
+  one is gone early enough. The comparison leaves that event out.
+- Upstream writes a steer with `priority: "next"`, not `now`: `now` could cut off
+  an answer. Claude reads it between two calls, so after three seconds a running
+  command is moved to the background; Claude may refuse that at first (the call
+  is shown before it can move), so it is asked again every second, for 15 seconds.
+- A steer that starts with a slash is held by Claude for a turn of its own,
+  unless `client_composed` says that it is text. Upstream sets that only for paths
+  (a second slash in the first word).
+- Another model waits for the end of the turn, another effort does not. A failed
+  change leaves the model unknown, so the next turn sets it again.
+- An applied title is not an event: the next update of the thread carries it.
+- Claude expands one skill of a message, and only when `/name` starts the last
+  text block. So the whole text goes first, with every `$name` as `/name`, and
+  then the last skill once more with the text after it.
+- Any currency sign names a skill (`€review`), but `$20k` is money.
+- Going back does not touch the transcript: the thread remembers the last message
+  to keep, and the next turn starts Claude with `--resume-session-at`. Only going
+  back to the start gives a new Claude session, and so another provider thread id.
+- Claude's memory files (`~/.claude/projects/*/memory/`) are not part of a session,
+  so going back undoes what the removed turns wrote there, unless the file changed
+  since. Nothing else that Claude wrote outside the workspace is undone.
+- Upstream closes the running CLI before it looks whether it can go back, so a
+  refusal costs the process too.
+- Closing a session says nothing about its running turn. Only open questions
+  are closed. Whoever closes has to end the turn in its own records.
+- The settings files are read by upstream (for the entrypoint and what is
+  forbidden) and again by the CLI itself; nothing of them is on the command line.

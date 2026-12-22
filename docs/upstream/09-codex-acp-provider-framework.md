@@ -1,8 +1,10 @@
+> Read at upstream `5c94125b`. Drift to the pin `e6cb4d2b65`: **low** trust, 13/22 (59%) of cited lines unchanged, 12% churn in cited files ([drift table](drift.md)). Not yet corrected.
+
 # Codex and ACP adapters, and the provider framework
 
 - Source: pingdotgg/t3code at commit 5c94125ba (branch maria/redesign/6-workspace-panes), read 2026-12-07
 - Scope: `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts` (about 3,500 of 10,360 lines; ranges below), `packages/effect-codex-app-server` (hand-written sources in full, generator and replay in part), `packages/effect-acp` (client.ts 580–1140, protocol.ts 190–240, meta.gen.ts), `packages/provider-acp/src/server/adapter.ts` (459–878, 1003–1382, outline), `packages/provider-acp/src/server/AcpSessionRuntime.ts` (1900–1920, 2380–2420, outline), `packages/provider-acp/src/server/clientPolicy.ts` (1–140, 220–369), `packages/provider-acp-registry` (adapter.ts mostly, AcpRegistrySupport.ts 1210–1300), `packages/provider-core/src/server` (12 files in full), `apps/server/src/provider` (selected files), the Codex and ACP replay fixtures, and secondary providers by package.json and grep only.
-- Pass: first pass (about two thirds of CodexAdapterV2.ts and most of the ACP adapter body were not read)
+- Pass: first pass (most of the ACP adapter body was not read). `CodexAdapterV2.ts` has since been read in full by note 18, which also corrected this note where marked *(corrected by note 18)*. The ACP adapter has since been read in full by note 21, which corrected this note where marked *(corrected by note 21)*.
 
 This note was written for whoever ports this area to Rust. The Rust server must stay wire-compatible with the existing TS clients and will be checked by replaying upstream's recorded provider transcripts. A claim marked *(inferred)* was not verified by reading the code. Everything else was read in source. `ClaudeAdapterV2.ts` is out of scope.
 
@@ -28,7 +30,7 @@ This note was written for whoever ports this area to Rust. The Rust server must 
 
 ### Read partially
 
-- `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts`. I read lines 186–555, 740–1140, 1346–1480, 1714–2532, 5540–6380, 6600–7220, 8195–8800, 8893–9362 and 10019–10360, plus an outline and comment greps.
+- `apps/server/src/orchestration-v2/Adapters/CodexAdapterV2.ts`. I read lines 186–555, 740–1140, 1346–1480, 1714–2532, 5540–6380, 6600–7220, 8195–8800, 8893–9362 and 10019–10360, plus an outline and comment greps. [Note 18](18-codex-adapter.md) reads all 10,360 lines.
 - Codex generator, replay and provider:
   - `packages/effect-codex-app-server/scripts/generate.ts`: lines 1–520 plus a grep.
   - `packages/effect-codex-app-server/src/replay.ts`: about lines 1–330 and 420–545.
@@ -252,7 +254,7 @@ The generator also patches the schema:
 |---|---|
 | Client requests (typed) | `initialize`; `config/read` (`includeLayers:false`); `thread/start` (`threadSource` user or subagent), `thread/resume`, `thread/fork`, `thread/unsubscribe`, `thread/archive`, `thread/unarchive`, `thread/read`, `thread/turns/list`, `thread/revert`, `thread/name/set`, `thread/goal/get`, `thread/goal/set`, `thread/goal/clear`, `thread/compact/start`, `thread/inject_items`, `thread/settings/update` (serviceTier); `turn/start`, `turn/steer` (`clientUserMessageId`, `expectedTurnId`), `turn/interrupt`; `account/rateLimits/read`; `mcpServerStatus/list`, `mcpServer/tool/call`, `mcpServer/resource/read`, `mcpServer/oauth/login`; `config/mcpServer/reload`; `feedback/upload` |
 | Probe (inferred) | `account/read`, `skills/list`, `model/list` |
-| Client requests (raw, not in the schema, via `raw.request`) | `thread/sample`, `thread/backgroundTerminals/terminate`, a background-terminals list method *(name inferred)*, raw `thread/read` and `thread/resume` |
+| Client requests (raw, not in the schema, via `raw.request`) | `thread/sample`, `thread/backgroundTerminals/terminate {threadId, processId}`, `thread/backgroundTerminals/list {threadId, cursor?}` returning `{data: [{processId}], nextCursor}` *(corrected by note 18)*, `thread/unarchive`, raw `thread/read` and `thread/resume` |
 | Client notifications | `initialized` |
 | Server notifications handled | `item/agentMessage/delta`, `item/commandExecution/outputDelta`, `item/reasoning/summaryTextDelta`, `item/reasoning/textDelta`, `item/plan/delta`, `item/started`, `item/completed`, `item/autoApprovalReview/completed`; `turn/started`, `turn/completed`, `turn/plan/updated`; `thread/tokenUsage/updated`, `thread/settings/updated`, `thread/goal/updated`, `thread/goal/cleared`, `thread/closed`; `account/rateLimits/updated`; `model/rerouted`; `mcpServer/startupStatus/updated`, `mcpServer/oauthLogin/completed`; `hook/completed`; `error` (with `willRetry` it becomes a retry row, otherwise it is the latest failure) |
 | Server requests handled | `item/commandExecution/requestApproval`, `item/fileChange/requestApproval`, `item/permissions/requestApproval`, `item/tool/requestUserInput`; `mcpServer/elicitation/request`; legacy `execCommandApproval` and `applyPatchApproval` (decisions `approved`, `approved_for_session`, `denied`, `abort`) |
@@ -261,7 +263,7 @@ The generator also patches the schema:
 
 1. **Command.** Run `codex app-server -c thread_unload_delay_secs=0 <launchArgs>`.
    - The `-c` is skipped under `--strict-config` on Codex versions below 0.154.
-   - The env var `T3CODE_CODEX_LAUNCH_ARGS` overrides the launch args (`apps/server/src/provider/codexLaunchArgs.ts`).
+   - For external Codex, `T3CODE_CODEX_LAUNCH_ARGS` overrides the launch args (`apps/server/src/provider/codexLaunchArgs.ts`). Managed Codex removes that variable and supplies its own provider and auth-command flags; see [note 18](18-codex-adapter.md#managed-codex-home-and-credentials).
 2. **Environment.**
    - `CODEX_INTERNAL_ORIGINATOR_OVERRIDE="T3 Code"`.
    - `CODEX_HOME`, from the configured homePath or a shadow home.
@@ -279,7 +281,8 @@ The generator also patches the schema:
 - `tools.update_plan.enabled`
 - `mcp_optional_startup_grace_ms: 10000`
 - `features.concurrent_reasoning_summaries`
-- `shell_environment_policy.set.T3CODE_THREAD_ID`. The same variable goes into each stdio MCP server's env.
+- `model_reasoning_effort`, when an effort is known *(corrected by note 18)*
+- `shell_environment_policy.set.T3CODE_THREAD_ID`. The same variable goes into the env of each stdio MCP server in Codex's own config, as `mcp_servers.<name>.env.T3CODE_THREAD_ID`.
 - `mcp_servers.t3-code`: `{url, tool_timeout_sec: 3900, http_headers: {Authorization}, disabled_tools: [t3_thread_wait, delegate_task]}`.
 - `mcp_servers.t3-code-direct`:
   - header `t3-direct-tools: 1`
@@ -288,18 +291,20 @@ The generator also patches the schema:
 - User MCP servers as `mcp_servers.<name>`.
 - `skills.config` for disabled skills.
 
+The `mcp_servers.t3-code*` and user server entries are sent only when a T3 MCP session exists. Every `thread/start`, `thread/resume`, `thread/fork` and `turn/start` is preceded by `config/read {cwd, includeLayers: false}` *(corrected by note 18; the order of keys is in note 18, section 5.1)*.
+
 ### Per-turn parameters (`turn/start`)
 
 `codexRuntimeModeTurnDefaults` maps runtime modes to policies:
 
-| Runtime mode | approvalPolicy | sandbox |
-|---|---|---|
-| approval-required | `untrusted` | readOnly |
-| auto-accept-edits | `on-request` | workspaceWrite |
-| auto | `on-request`, reviewer `auto_review` | workspaceWrite |
-| full-access | granular: `mcp_elicitations: true`, everything else false | dangerFullAccess |
+| Runtime mode | approvalPolicy | approvalsReviewer | sandbox |
+|---|---|---|---|
+| approval-required | `untrusted` | `user` | readOnly |
+| auto-accept-edits | `on-request` | `user` | workspaceWrite |
+| auto | `on-request` | `auto_review` | workspaceWrite |
+| full-access | granular: `mcp_elicitations: true`, everything else false | `user` | dangerFullAccess |
 
-In full-access, a command approval is accepted automatically unless it carries network context. `extraRoots` are appended to `writableRoots`.
+Every mode sends `approvalsReviewer` *(corrected by note 18)*. In full-access, a command approval is accepted automatically unless it carries network context or the runtime policy overrides the approval or sandbox policy *(corrected by note 18)*. `extraRoots` are appended to `writableRoots`.
 
 The other turn parameters:
 
@@ -322,7 +327,7 @@ The other turn parameters:
   - An error that says "archived" means `thread/unarchive`, then retry.
   - An error that says "is closing" means wait for `thread/closed`.
 - **Goals:** `/goal` commands are handled locally, with goal holds. An orphan goal turn is paused and interrupted.
-- **Subagents:** child threads are discovered from item notifications. Their model is read with `thread/read` or `thread/resume`.
+- **Subagents:** child threads are discovered from item notifications. When the spawn item names no model (always, for second-generation `subAgentActivity`), the model is read with raw `thread/read {includeTurns: false}`, falling back to `thread/resume {excludeTurns: true}`, with a 5 s limit and errors ignored. Upstream's test harness answers these reads itself with `model: null` *(corrected by note 18)*.
 - **Errors:**
   - These map to `usage_limit`:
     - `codexErrorInfo` `usageLimitExceeded`
@@ -339,7 +344,7 @@ The other turn parameters:
 ### Item mapping (Codex item to T3 turn item)
 
 - `contextCompaction` → compaction.
-- `userMessage` → user, or a recorded steer.
+- `userMessage` → in a root turn, no turn item: it clears the pending-prompt flag and completes a steer whose `clientUserMessageId` matches `clientId`. Only a child thread's second and later turns emit a user message *(corrected by note 18)*.
 - `agentMessage` → assistant_message, by phase. `final_answer` is tracked, and asynchronous delivery is noted.
 - `reasoning` → reasoning.
 - `commandExecution` → command_execution.
@@ -406,17 +411,18 @@ Schemas are generated from GitHub release assets of `agentclientprotocol/agent-c
   - Every message in a batch line is charged the whole line length.
   - A truncated final line is ignored at `end()`, so the exit status can explain the crash.
 - **Prompt completion:** a v2 prompt completes on a `session/update` `state_update` that reports idle.
+- **Generation in the recordings:** all 40 ACP recordings negotiate v1 (no `info` in the response; kiro answers `protocolVersion: 2` with the v1 shape), so none of the v2 paths is recorded *(corrected by note 21)*.
 - **Default client capabilities** (`packages/provider-acp/src/server/AcpSessionRuntime.ts` about 1905–1919):
   - `fs.readTextFile` and `fs.writeTextFile` false, and `terminal` false, unless a flavor overrides them.
   - `session: {..., notices: {}, compaction: {}}` always.
-  - `auth`, `elicitation` and `_meta` only when a flavor provides them.
+  - `auth`, `elicitation` and `_meta` only when a flavor provides them. This is true of `AcpSessionRuntime` alone, but the generic adapter always passes `elicitation: {form: {}}` (plus `url: {}` with `onUrlElicitation`), sets `fs` and `terminal` from the flavor's client file system and terminals, and sends `clientInfo` `{name: "t3-code", version: "0.0.0"}` (`adapter.ts` 3745–3785) *(corrected by note 21)*.
 
 ### Generic adapter (`packages/provider-acp/src/server/adapter.ts`, 13,352 lines)
 
 - **Flavor interface:** `AcpAdapterV2Flavor` (459–856), with about 80 hooks. Kiro, Fx and Antigravity are flavors.
 - **Capabilities:** `AcpProviderCapabilitiesV2` (1003–1097) is conservative.
   - No fork or snapshot by default.
-  - `providerCanRollbackConversation: false`, so a rollback is a fresh session plus replayed history.
+  - `providerCanRollbackConversation: false`. The adapter's rollback starts a new agent process and a new session and returns `messages: []`; whether orchestration replays history afterwards was not traced *(corrected by note 21)*.
   - Weak turn and item ids.
   - Enforcement is `client-boundary`.
 
@@ -428,7 +434,7 @@ Schemas are generated from GitHub release assets of `agentclientprotocol/agent-c
   - `handleSessionUpdate` (~7607), approvals (~8164), user input
   - runtime handlers (9077–9593)
   - spawn, restart and replacement runtime (9610–9922)
-  - `configureSession` (9983–10364)
+  - `configureSession` (9990–10283); 10283–10528 is the provider session record and the turn-end helpers *(corrected by note 21)*
   - `finalizeTurn` (~10528), a prompt inactivity watchdog, `followPrompt` (~11173)
   - `startTurn` (11505–11964), `steerWithPrompt`
 - **`AcpSessionRuntime.ts`** (3,285 lines) handles process control: Linux cgroup leases, a POSIX process-tree ownership ledger, and `taskkill` on Windows.
@@ -490,9 +496,11 @@ The process env adds `T3CODE_THREAD_ID` and the `T3_ACP_MCP_*` variables. Gatewa
   - Models: `{slug, name, status, adapter.minVersion}`.
   - The remote copy is on raw.githubusercontent.com, pingdotgg/t3code main.
   - TTL is 1 h, or 5 min on demand. A disk cache lives in stateDir.
-  - The newer `updatedAt` wins.
+  - The newer `updatedAt` wins. A downloaded manifest is used unless it is older than the current one; the disk cache is skipped only when the bundled manifest is strictly newer (`ModelManifest.ts` 224–277).
+  - A failed or undecodable download is not retried for 5 min. The fetch times out after 10 s. Nothing is fetched while `enableProviderUpdateChecks` is off.
+  - Every Claude provider check calls `refreshInBackground` first. `refreshProviders` with `modelCatalogOnly` awaits `refreshOnDemand`, and with `refreshModels` awaits `forceRefresh` (`ProviderRegistry.ts` 979, 1444, 1471; `ws.ts` 3321).
 - **Codex model options.** `apps/server/src/codexModelOptions.ts` is a 14-line mapping.
-- **Updates.** `packages/provider-core/src/server/maintenanceResolver.ts` (1,648 lines) works out who owns an install from the executable path (npm, pnpm, bun, Homebrew or mise; nix is manual), or uses a `managedUpdate`. I read it by grep only.
+- **Updates.** `packages/provider-core/src/server/maintenanceResolver.ts` (1,648 lines) works out who owns an install from the executable path (npm, pnpm, bun, Vite+, Homebrew or mise; nix is manual), or uses a `managedUpdate`. I read it by grep only. `providerMaintenanceRunner.ts:644–736` drains executions for same-driver instances sharing the installer lock, rechecks ownership, then releases the gate before verifying. The Claude adapter holds the lease only while opening a query (`ClaudeAdapterV2.ts:15136–15166`); text generation holds one for its whole call (`TextGeneration.ts:169`). `ProviderRegistry.ts:975–1059` forces the manifest refresh, runs any selected-instance post-update hook, then invalidates and refreshes the enabled instances of that driver (plus the selected instance if disabled). Only the selected instance's fresh snapshot is used to verify the command.
 - **Built-in drivers** (`apps/server/src/provider/builtInDrivers.ts`): Codex, Claude, Cursor, Fx, OpenCode, Antigravity, Kiro, Pi, Muse, AcpRegistry.
 - **Deterministic ids** (`packages/provider-core/src/server/IdAllocator.ts`):
   - `joinId` with `encodeURIComponent`, for example `turn-item:provider:codex:native-item:<id>`.
@@ -521,7 +529,7 @@ Fixtures live in `apps/server/src/orchestration-v2/testkit/fixtures/<scenario>/`
 There are 28 of them, 37–944 lines each.
 
 - **Format:**
-  - first, `transcript_start` `{provider, protocol: "codex.app-server", version: "0.156.1", scenario, metadata}`
+  - first, `transcript_start` `{provider, protocol: "codex.app-server", version, scenario, metadata}`; `version` is `"0.156.1"` in all but `command_output_streaming`, which was recorded on `"0.157.0"` *(corrected by note 18)*
   - then `expect_outbound` and `emit_inbound` lines, each `{label, frame, afterMs?}`
   - last, `runtime_exit`
 - **Matching** (`packages/effect-codex-app-server/src/replay.ts`) is strictly linear and includes literal request ids.
@@ -539,7 +547,7 @@ There are 28 of them, 37–944 lines each.
 
 ### ACP registry transcripts (`registry_transcript.ndjson`)
 
-There are 12 of them.
+There are 13 of them, and 11 fx and 16 kiro transcripts in the same format, so 40 ACP recordings in all, every one replayed by `acp-replay-agent.ts` *(corrected by note 21)*.
 
 - **Format:** logical frames `{kind: request|response|notification, method, params|result}` with `"<any>"` wildcards and no ids.
 - **Replay:** a fake agent subprocess, `apps/server/scripts/acp-replay-agent.ts` (329 lines).
@@ -620,9 +628,9 @@ Total: roughly 26–33k LOC.
 ## 9. Open questions
 
 1. **Oracle for expected outputs.** They are TS assertions, not event dumps. Do we produce golden event streams from the TS server, or port the assertions?
-2. **Methods outside the schema.** What is the exact name of the background-terminals list method, and what are the `thread/sample` parameters?
+2. **Methods outside the schema.** Answered by note 18: `thread/backgroundTerminals/list {threadId, cursor?}`, and `thread/sample {threadId, expectedTurnId, prompt, effort: "low"}`.
 3. **Unread framework code.** What do `ProviderRegistry.ts` (1,615 lines), the maintenance runner, `runtimeModel.ts` (1,876 lines) and the auth service do?
 4. **Shipping `acp-mcp-bridge`.** How does a Rust binary provide it? Today it is an Electron-as-Node subcommand.
-5. **Interrupt and finalize edge cases.** The full `interruptTurn` (about 460 lines) and the ACP `finalizeTurn` were read only partly and need a dedicated pass.
+5. **Interrupt and finalize edge cases.** The Codex `interruptTurn` and `finalizeCodexTurn` are covered by note 18 (sections 13 and 14). The ACP `finalizeTurn` and `interruptTurn` are covered by note 21 (sections 12 and 17).
 6. **Agent-id exceptions.** Do we keep the roughly 11 exceptions in the registry adapter, or move them into flavors?
-7. **Minimum Codex version.** Fixtures were recorded on 0.156.1, and the code has version gates at 0.154 and 0.171.
+7. **Minimum Codex version.** Fixtures were recorded on 0.156.1 (one on 0.157.0), and the code has version gates at 0.154 and 0.171.

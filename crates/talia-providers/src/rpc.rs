@@ -1,0 +1,255 @@
+//! `server.refreshProviders` and the `providers` part of the server config.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use futures_util::StreamExt;
+use futures_util::stream::{self, BoxStream};
+use serde_json::{Map, Value, json};
+use sha2::{Digest, Sha256};
+use talia_app::{ClientSession, ConfigPart, RpcError, RpcRequest, Unary, Want};
+use talia_contracts::AuthEnvironmentScope;
+use talia_provider::{McpSessions, StartupFailure};
+use tokio::sync::watch;
+
+use crate::config::CLAUDE;
+use crate::registry::Providers;
+use crate::usage;
+
+pub const REFRESH: &str = "server.refreshProviders";
+/// Asked by a client that fetches what is there in a folder when it needs it.
+const ON_DEMAND: &str = "workspaceSnapshotsOnDemand";
+/// Upstream waits for the list to be quiet this long before it sends it.
+const DEBOUNCE: Duration = Duration::from_millis(200);
+
+/// The providers, built when first asked for.
+pub type Source = Arc<dyn Fn() -> Arc<Providers> + Send + Sync>;
+
+pub struct Refresh(pub Source);
+
+#[async_trait]
+impl Unary for Refresh {
+    async fn call(&self, request: RpcRequest) -> Result<Value, RpcError> {
+        let payload = &request.payload;
+        let flag = |key: &str| payload[key] == true;
+        // talia downloads no model catalog.
+        if flag("modelCatalogOnly") {
+            return Ok(json!({"providers": []}));
+        }
+        let providers_now = (self.0)();
+        let instance = payload["instanceId"].as_str();
+        if flag("limitsOnly") {
+            tokio::select! {
+                () = providers_now.refresh_limits(instance) => {}
+                () = request.cancelled.cancelled() => return Err(RpcError::Interrupted),
+            }
+            return Ok(json!({"providers": []}));
+        }
+        let folder = instance.zip(payload["cwd"].as_str());
+        let refresh = async {
+            match folder {
+                Some((instance, cwd)) => {
+                    let fresh = flag("fresh");
+                    providers_now.refresh_folder(instance, cwd, fresh).await
+                }
+                None => providers_now.refresh(instance).await,
+            }
+        };
+        let mut providers = tokio::select! {
+            providers = refresh => providers,
+            () = request.cancelled.cancelled() => return Err(RpcError::Interrupted),
+        };
+        if flag("omitProviders") && folder.is_none() {
+            return Ok(json!({"providers": []}));
+        }
+        if flag(ON_DEMAND) {
+            if flag("usageLimitsCommand") {
+                usage::add_command(&mut providers);
+            }
+            match folder {
+                None => without_folders(&mut providers),
+                Some((instance, cwd)) => {
+                    let catalog = flag("providerCatalogsOnDemand");
+                    let names = catalog && flag("machineCatalog");
+                    providers.retain(|provider| provider["instanceId"] == instance);
+                    for provider in &mut providers {
+                        only_folder(provider, cwd, catalog, names);
+                    }
+                }
+            }
+        }
+        Ok(json!({"providers": providers}))
+    }
+}
+
+fn without_folders(providers: &mut [Value]) {
+    for provider in providers {
+        if let Some(provider) = provider.as_object_mut() {
+            provider.shift_remove("workspaceSnapshots");
+        }
+    }
+}
+
+/// Leaves of an instance what the caller reads of the answer for a folder; the
+/// config stream carries the rest. `catalog` is for one that has no machine
+/// catalog to fall back on, `names` for one that wants its names too.
+fn only_folder(provider: &mut Value, cwd: &str, catalog: bool, names: bool) {
+    let scans = provider["driver"] == CLAUDE;
+    let mut folders = match provider["workspaceSnapshots"].take() {
+        Value::Array(folders) => folders,
+        _ => Vec::new(),
+    };
+    folders.retain(|folder| folder["cwd"] == cwd);
+    if folders.is_empty() && catalog && scans {
+        folders.push(json!({
+            "cwd": cwd,
+            "checkedAt": provider["checkedAt"],
+            "slashCommands": provider["slashCommands"],
+            "slashCommandsPending": true,
+            "skills": provider["skills"],
+        }));
+    }
+    let (mut commands, mut skills) = (json!([]), json!([]));
+    if names && scans {
+        let machine = json!([provider["slashCommands"], provider["skills"]]);
+        let digest = Sha256::digest(talia_json::stringify(&machine).as_bytes());
+        let digest: String = digest[..8]
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        provider["catalogDigest"] = digest.into();
+        let named = |command: &Value| json!({"name": command["name"]});
+        let all = provider["slashCommands"].as_array().into_iter().flatten();
+        commands = all.map(named).collect();
+        skills = provider["skills"].take();
+        for skill in skills.as_array_mut().into_iter().flatten() {
+            if let Some(skill) = skill.as_object_mut() {
+                skill.shift_remove("description");
+                skill.shift_remove("shortDescription");
+            }
+        }
+    }
+    provider["models"] = json!([]);
+    provider["slashCommands"] = commands;
+    provider["skills"] = skills;
+    provider["workspaceSnapshots"] = folders.into();
+}
+
+/// Adds to each instance the MCP servers its agents could not use
+/// (`withMcpFailures`).
+fn with_failures(providers: &mut [Value], failures: &[StartupFailure]) {
+    for provider in providers {
+        let own = failures
+            .iter()
+            .filter(|failure| provider["instanceId"] == failure.instance_id.as_str());
+        let own: Vec<Value> = own
+            .map(|StartupFailure { failure, .. }| {
+                let mut shown = json!({
+                    "name": failure.name,
+                    "definedBy": failure.defined_by.as_str(),
+                    "projectId": failure.project_id,
+                    "canDisable": failure.can_disable,
+                });
+                if let Some(sign_in) = &failure.sign_in {
+                    shown["signIn"] = json!(sign_in);
+                }
+                shown
+            })
+            .collect();
+        if !own.is_empty() {
+            provider["mcpStartupFailures"] = own.into();
+        }
+    }
+}
+
+/// The list as a subscriber with these options is told it.
+fn listed(mut providers: Vec<Value>, failures: &[StartupFailure], input: &Value) -> Vec<Value> {
+    with_failures(&mut providers, failures);
+    if input[ON_DEMAND] == true {
+        without_folders(&mut providers);
+    }
+    if input["usageLimitsCommand"] == true {
+        usage::add_command(&mut providers);
+    }
+    providers
+}
+
+type News = (watch::Receiver<u64>, watch::Receiver<Vec<StartupFailure>>);
+
+/// Waits for the next change to the list. `None` when there will be none.
+async fn changed((providers, failures): &mut News) -> Option<()> {
+    let failure = async {
+        // A client that may not see them has nobody who tells of any.
+        if failures.changed().await.is_err() {
+            std::future::pending::<()>().await;
+        }
+    };
+    tokio::select! {
+        changed = providers.changed() => changed.ok(),
+        () = failure => Some(()),
+    }
+}
+
+pub struct Config(pub Source, pub Want<McpSessions>);
+
+impl Config {
+    /// Which MCP servers did not start, for a client that may do something
+    /// about it. Others get a list that stays empty.
+    fn failures(&self, session: &ClientSession) -> watch::Receiver<Vec<StartupFailure>> {
+        let may_see = session.has_scope(AuthEnvironmentScope::ProvidersManage.as_str());
+        let sessions = self.1.get().filter(|_| may_see);
+        sessions.map_or_else(
+            || watch::Sender::default().subscribe(),
+            |sessions| sessions.startup_failures(),
+        )
+    }
+}
+
+impl ConfigPart for Config {
+    fn current(&self, session: &ClientSession, input: &Value) -> Map<String, Value> {
+        let mut part = Map::new();
+        let providers = listed(
+            (self.0)().current(),
+            &self.failures(session).borrow(),
+            input,
+        );
+        part.insert("providers".to_owned(), providers.into());
+        part
+    }
+
+    /// `providerStatuses`, when the list differs from what was last sent. The
+    /// stream never ends.
+    fn events(&self, session: &ClientSession, input: &Value) -> BoxStream<'static, Value> {
+        let input = input.clone();
+        let providers = (self.0)();
+        let changes = providers.changes();
+        let mut failures = self.failures(session);
+        let sent = listed(providers.current(), &failures.borrow_and_update(), &input);
+        stream::unfold(
+            (providers, (changes, failures), sent, input),
+            |(providers, mut news, mut sent, input)| async move {
+                loop {
+                    changed(&mut news).await?;
+                    while let Ok(Some(())) =
+                        tokio::time::timeout(DEBOUNCE, changed(&mut news)).await
+                    {
+                    }
+                    // Folders alone are no news to a client that fetches them.
+                    let next = listed(providers.current(), &news.1.borrow(), &input);
+                    if next == sent {
+                        continue;
+                    }
+                    sent.clone_from(&next);
+                    let event = json!({
+                        "version": 1,
+                        "type": "providerStatuses",
+                        "payload": {"providers": next},
+                    });
+                    return Some((event, (providers, news, sent, input)));
+                }
+            },
+        )
+        .boxed()
+    }
+}

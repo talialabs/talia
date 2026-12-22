@@ -1,3 +1,5 @@
+> Read at upstream `5c94125b`. Drift to the pin `e6cb4d2b65`: **medium** trust, 12/12 (100%) of cited lines unchanged, 6% churn in cited files ([drift table](drift.md)). Not yet corrected.
+
 # Upstream test harnesses as the verifier: replay fixtures and end-to-end scenarios
 - Source: pingdotgg/t3code at commit 5c94125ba (branch maria/redesign/6-workspace-panes), read 2026-12-07
 - Scope: the orchestrator replay testkit and fixture registry in `apps/server/src/orchestration-v2/testkit/` (fixtures `index.ts` and `shared.ts` in full), the per-provider replay-fixture tests and the Codex/ACP/AcpRegistry/Kiro/Fx adapter testkits, `packages/provider-core/src/server/IdAllocator.ts`, `packages/provider-testing` (replay helpers), `packages/effect-codex-app-server/src/replay.ts` (all 583 lines), `apps/server/scripts/acp-replay-agent.ts` (329 lines) and `dev-replay-agent.ts` (392 lines), `packages/contracts/src/orchestrationV2.ts` lines 5387–5431, `apps/server/src/provider/ProviderInstanceRegistryHydration.ts` lines 89–128, server CLI files (partial), `scripts/e2e.config.ts`, `scripts/scenarios/{start-app,t3,t3-mobile,second-server,shell}.ts`, 29 of 389 scenario files, `.github/workflows/ci.yml`, the testing, performance, scripts and development docs. The full list is in "What was read" at the end.
@@ -60,6 +62,8 @@ Nothing was run; dependencies were not installed. Every statement comes from rea
 | RunExecutionService, ProviderTurnStart and ProviderTurnControl, RuntimeRequestService | McpAppModelContext (empty), McpSessionRegistryTestkit |
 | CheckpointStore, CheckpointService, Rollback and Capture on the real `GitVcsDriver` and `VcsProcess` | ProviderTurnStartServiceTestkit |
 | Orchestrator, ContextHandoffService, ThreadForkService | ServerSettings: `layerTest({responseStreamingMode:"turn"})` |
+| RuntimePolicy, with the scenario's `runtimePolicyOverride` when it has one (`ProviderReplayHarness.ts:342–344`) | ThreadManagementService: `Layer.mock` that passes `dispatch`, `getThreadRecords`, `getThreadProjection`, `streamStoredEventsFrom` and the delegated-task calls straight to the orchestrator (`ProviderReplayHarness.ts:579`) |
+| ProjectStore (real, but no project row is ever written) | Inside ProviderTurnStartServiceTestkit (`ProviderTurnStartService.testkit.ts:26–41`): no task folders; the setup script runner returns `{status: "no-script"}`; `GitWorkflow.pruneWorktrees` and `createWorktree` do nothing; `ProjectService.getById` returns none |
 
 ### 2.3 Scenario runner
 
@@ -68,8 +72,8 @@ Nothing was run; dependencies were not installed. Every statement comes from rea
 **Step types**
 
 - Dispatch and clock:
-  - `dispatch`, with an optional await or key;
-  - `advance_clock`, optionally with `awaitProviderSessionRelease`.
+  - `dispatch`, with an optional `await` (a missing `await` means true, line 654) or `key`. A dispatch with `await: false` is forked and stored under `key`, or under `dispatch:<n>` where `n` counts the background dispatches from 1 (lines 660–661);
+  - `advance_clock`, optionally with `awaitProviderSessionRelease`. With it, the runner arms a watch on the stored-event stream for a `provider-session.updated` event of that thread with `payload.status === "stopped"`, adjusts the clock, and then waits for the watch for at most 60 s of wall-clock time (lines 283–296, 671–692).
 - Waiting:
   - `await` and `await_all`;
   - `await_thread_idle` and `await_no_background_work`;
@@ -83,12 +87,16 @@ Nothing was run; dependencies were not installed. Every statement comes from rea
 
 **Wait behaviour**
 
-- Waits poll projections with `setImmediate`, up to 10,000 attempts or a 60 s `performance.now()` deadline. That deadline is wall-clock time, not TestClock time.
-- `hasActiveRun` counts a run as active when its status is preparing, queued, starting, running or waiting. It also counts a completed run whose `checkpointId === null`.
+- Waits poll projections; between two looks they run `Effect.yieldNow` and then one `setImmediate` turn (lines 242–251). A wait gives up only when it has used up 10,000 attempts **and** 60 s of `performance.now()` time have passed (`scenarioWaitExhausted`, lines 235–240; the comment there says the attempt budget alone burns through idle event-loop turns during async I/O). That deadline is wall-clock time, not TestClock time. An earlier version of this note said "or".
+- Three waits have other limits: `release_replay_gate_after_waiting` and the background-task wait it starts count attempts only (lines 514–594); `release_replay_gate` waits for the gate's `waitForReached` with no limit at all (lines 638–649); `finish_held_run` and `awaitProviderSessionRelease` use a 60 s wall-clock timeout.
+- `hasActiveRun` counts a run as active when its status is preparing, queued, starting, running or waiting. It also counts a completed run whose `checkpointId === null`: a run completes before its turn-end checkpoint is captured (lines 227–233). `await_thread_idle` is "no active run"; pending runtime requests do not keep a thread from being idle.
+- `await_no_background_work` reads `getThreadShell(threadId)?.pendingBackgroundTasks` and treats a missing shell as no work (lines 381–403).
+- `await_run_steerable`: the run is `running`, its `activeAttemptId` is not null, and a provider turn with that `runAttemptId` is `running` (lines 416–426).
+- `await_run_turn_item` with `inSubagentThreads` looks at the subagents of the projection with that `runId` and a non-null `childThreadId`, and accepts any turn item of the child thread with the type and status, whatever its run (lines 470–512).
 
 **Special steps**
 
-- `respond_to_next_runtime_request` finds the pending request. It then filters `answers` down to that request's question ids, because fixture inputs are shared across providers.
+- `respond_to_next_runtime_request` finds the first pending request. It then reads the projection again and filters `answers` down to the question ids of the `user_input_request` turn items of that request, because fixture inputs are shared across providers. If it finds no question ids, it sends the answers unfiltered (lines 734–751). That case occurs: in `acpRegistry/acp_elicitation` the `runtime-request.updated` event is stored one event before the `turn-item.updated` that carries the questions, the runner saw the request in between, and the resolved request in the answer key keeps all three fixture answers for its one question. In `codex/plan_questions` the turn item comes first and one answer of three is kept. The Rust server therefore has to make a pending request visible as early as upstream does.
 - `finish_held_run` waits on `gate.waitForFinishArmed`, then calls `TestClock.adjust(debounce)`.
 
 **Result**
@@ -101,7 +109,9 @@ Nothing was run; dependencies were not installed. Every statement comes from rea
 ```
 
 - `storedEvents` come from the observed `streamStoredEvents`, sorted by sequence.
-- `projections` cover the scenario's thread ids plus every thread in the shell snapshot.
+- `projections` cover the scenario's thread ids plus every thread in the shell snapshot's `threads` (not `archivedThreads`; lines 779–787). `crates/talia-replay` checks this rule against all 158 files of the answer key.
+- Before reading the final state the runner awaits every background dispatch still outstanding (lines 772–774). Whatever happens, it releases every gate label at the end (lines 804–805).
+- The answer key's `commands` array is the fixture's command list (`materialized.commands`), not a log of dispatches: a `runtime-request.respond` in it carries a placeholder `requestId` (`…:fixture-placeholder-<n>:…`) and the unfiltered answers. The request id the runner really used is only in the final projection.
 
 ### 2.4 Fixture pipeline
 
@@ -141,7 +151,7 @@ Exports: `runReplayFixture`, `findReplayFixture`, `itRunsReplayFixtures(driver, 
 
 | Driver | Boundary | Source |
 |---|---|---|
-| codex | `CodexReplay.makeReplayDriver(transcript, {beforeEmitInbound})` from `packages/effect-codex-app-server/src/replay.ts`, injected through `CodexAppServerClientFactory` as an in-process `Stdio`; the real JSON-RPC client runs on top. `withCodexReplayChildMetadata` intercepts `thread/read` and `thread/resume` for child threads | `CodexAdapterV2.testkit.ts` (read fully) |
+| codex | `CodexReplay.makeReplayDriver(transcript, {beforeEmitInbound})` from `packages/effect-codex-app-server/src/replay.ts`, injected through `CodexAppServerClientFactory` as an in-process `Stdio`; the real JSON-RPC client runs on top. One driver, and so one cursor, serves every client the factory opens during a run (testkit lines 177–195, 100–125): after a `runtime_exit` in the middle of a transcript the next client carries on at the following entry (`thread_rollback_after_restart` has two provider processes). `withCodexReplayChildMetadata` (lines 48–85) answers `thread/read` with `includeTurns: false` and `thread/resume` with `excludeTurns: true` for a subagent's thread with `{thread: {id}, model: null}`, without touching the replay; the subagent thread ids are the `agentThreadId` of `subAgentActivity` items and the `receiverThreadIds` of `collabAgentToolCall` items in the transcript's inbound frames. There is no check that the transcript was consumed to its end | `CodexAdapterV2.testkit.ts` (read fully) |
 | fx, kiro, acpRegistry | `makeAcpReplayRuntime` spawns a real child process, `node --experimental-strip-types apps/server/scripts/acp-replay-agent.ts`. Env: `T3_ACP_REPLAY_TRANSCRIPT_PATH`, `T3_ACP_REPLAY_STATUS_PATH`, `T3_ACP_REPLAY_WORKSPACE`. The gate holds stdout lines. Fx records finish-armed through testHooks | `AcpAdapterV2.testkit.ts`, `AcpRegistryAdapterV2`, `KiroAdapterV2`, `FxAdapterV2` testkits (read fully) |
 | claudeAgent | An SDK-level fake (`ClaudeAdapterV2.testkit.ts`, 2866 lines) | grep only **(inferred)** |
 | cursor | An SDK-level fake | grep only **(inferred)** |
@@ -174,7 +184,7 @@ ProviderReplayTranscript = { provider, protocol, version, scenario, metadata?, e
 ```
 
 - Files are NDJSON. The first line must be the header `{type:"transcript_start", provider, protocol, version, scenario, metadata?}`, as enforced by `packages/provider-testing` `replayTranscript.ts`.
-- `materializeReplayTranscriptWorkspace` replaces `<workspace>` in `expect_outbound` frames.
+- `materializeReplayTranscriptWorkspace` replaces `<workspace>` in `expect_outbound` frames, and only where a whole string value equals `<workspace>`; object keys and longer strings are left alone (`replayTranscript.ts` lines 54–87). The answer key cannot be mapped back by that rule alone: `verifier/tools/finalise.py` replaced the dump's workspace path textually, wherever it stood, so a `<workspace>` in an answer-key transcript may be one upstream's fixture had or one that was a real path during the dump. In the 28 Codex files every `<workspace>` is a whole string in an `expect_outbound` frame, so for Codex the two readings agree.
 
 Protocol vocabulary, taken from the "simple" fixtures of each driver:
 
@@ -196,29 +206,35 @@ Protocol vocabulary, taken from the "simple" fixtures of each driver:
 `matchesExpected` compares strictly and in sequence:
 
 - `"<any>"` matches any value.
-- In strings, `<workspace>` is expanded, and an `<any>` inside a string is an ordered substring wildcard.
+- In strings, `<workspace>` is expanded, and an `<any>` inside a string is an ordered substring wildcard: the pieces between the `<any>`s must occur in the actual string in order and without overlap, but the match is not anchored at the start or the end (lines 123–134).
 - Arrays must have the same length.
-- Objects must have equal key sets.
+- Objects must have equal key sets. Keys are compared as they are; `<workspace>` is not expanded in a key.
 - Leaves compare with `Object.is`.
 
 Frames and the protocol loop:
 
-- Frames are logical: `{kind: notification|request|response, method, params?, result?, error?}`.
-- JSON-RPC ids are remapped, and responses pair FIFO per method.
-- After a matching outbound frame, the following run of `emit_inbound` entries is flushed as one batch.
+- Frames are logical: `{kind: notification|request|response, method, params?, result?, error?}`. A message from the server with a `method` is a request, or a notification if its `id` is absent, `null` or `""`; a message without a `method` is a response and takes the method of the agent request with that id, and fails the replay if there is none (lines 185–206).
+- JSON-RPC ids are remapped, and responses pair FIFO per method. The agent numbers its own requests from 1 in each process and adds `headers: []` to them (lines 222–234).
+- When the agent starts, and after each matching outbound frame, the following run of `emit_inbound` entries is flushed as one batch: the cursor is written to the status file first and the lines are written after it, because the server may kill the agent as soon as it has its last reply (lines 245–276). In inbound frames `<workspace>` is expanded inside every string value (lines 208–215).
 - `afterMs` is ignored.
 
 Exits and failures:
 
-- A `runtime_exit` mid-transcript ends the process. The next process resumes from the cursor saved in the status file. An `error` status counts as a failure.
-- On a mismatch, the agent writes the failure to the status file and answers error `-32603`.
+- A `runtime_exit` with status `success` or `cancelled` is passed over; `error` counts as a failure. An exit in the middle of the transcript ends the batch, but the agent does not end itself there (an earlier version of this note said it did): it runs until its input closes. A close is a failure unless the transcript is finished or the entry before the cursor is a `runtime_exit` (lines 250–258, 323–328).
+- The next process resumes from the cursor in the status file only if the file holds no failure and the entry before that cursor is a `runtime_exit`; otherwise it starts at entry 0, and its first status write drops the failure (lines 58–73).
+- On a mismatch, the agent writes the failure to the status file and answers a request with error `-32603`. It then stays, silent, until its input closes, and exits with code 1 (observed by running it).
+- `crates/talia-replay` ports this agent and checks the port against the original, run under Node, on all 40 ACP recordings of the answer key.
 - The test side, `makeAcpReplayCompletenessAssertion`, requires status `cursor == total` and no failure.
 
 ### 3.3 Codex matching
 
-**`packages/effect-codex-app-server/src/replay.ts` (583 lines, read fully)**
+**`packages/effect-codex-app-server/src/replay.ts` (582 lines, read fully)**
 
 **Comparison.** `sameFrame` (lines 296–308) normalises both sides with `normalizeReplayFrame`, then `normalizeThreadRequest`, then `stableStringify` (key-sorted, lines 140–152), and compares the strings.
+
+- JSON-RPC ids are compared as they are. Codex has no id remapping (that is ACP only, section 3.2): it works because upstream's own client numbers its requests from 1 per connection (`protocol.ts` line 173), as it did when the recording was made. A peer outside the client, on the wire, also sees the child-thread metadata reads that `withCodexReplayChildMetadata` answers inside the client (section 2.6); if the Rust adapter sends those and numbers them like any request, its later ids are shifted against the recording. `crates/talia-replay` therefore does not compare request ids by default and offers the literal rule as an option.
+- Order is strict. There is no tolerance for reordered, repeated or extra frames.
+- Frames are one JSON object per line, without a `jsonrpc` member (`protocol.ts` lines 107–112, 455–480).
 
 **`normalizeReplayFrame` (lines 167–245)**
 
@@ -234,7 +250,8 @@ Exits and failures:
 - `config/read` drops `params.cwd`.
 - `thread/start`, `thread/resume` and `thread/fork` drop `cwd` and `model`.
 - `thread/start` also drops `threadSource` when it is `"user"`.
-- In `config`, these keys are dropped: `mcp_servers`, any key starting `mcp_servers.`, `shell_environment_policy.set.T3CODE_THREAD_ID`, and every key in `transcript.metadata.recorderThreadConfigKeys`.
+- In `config`, these keys are dropped: `mcp_servers`, any key starting `mcp_servers.`, `shell_environment_policy.set.T3CODE_THREAD_ID`, and every key in `transcript.metadata.recorderThreadConfigKeys`. A `config` that is not an object is dropped whole.
+- Requests of any other method are not touched by this function.
 
 **Inbound legacy defaults** (`normalizeLegacyInboundFrame`, lines 310–368)
 
@@ -242,10 +259,12 @@ Exits and failures:
 - `item/started` gets `startedAtMs = 0` and `item/completed` gets `completedAtMs = 0`.
 - `*/requestApproval` gets `startedAtMs = 0`.
 - `item/tool/requestUserInput` gets `isBlocking = true`.
+- Each default is added only where the field is absent, and the function is applied to every object in the frame, at any depth.
 
 **Driver loop (lines 435–530)**
 
-- `emit_inbound` calls `beforeEmitInbound` (the gate). It then sleeps `afterMs` with `Effect.sleep`; under TestClock this is presumably virtual time **(inferred)**.
+- `emit_inbound` calls `beforeEmitInbound` (the gate). It then sleeps `afterMs` with `Effect.sleep` (lines 451–453), which under the harness's TestClock waits for an `advance_clock` step. No transcript behind the 158 answer-key files sets `afterMs` (checked over `verifier/expected/*/*.json`), so replay never takes this path.
+- Inbound entries are drained when the client is made, before each outbound frame is checked, and after each outbound frame that matched (lines 435–530, 579). While the gate holds an entry, no further outbound frame is processed.
 - A `runtime_exit` with status success ends the input stream. Any other status fails with a RuntimeExit error.
 - Each outbound frame first drains inbound entries, then must match the current `expect_outbound`. The failure types are Exhausted, UnexpectedOutbound, FrameMismatch and JsonParse.
 - The first failure is kept, and termination surfaces it as `CodexAppServerTransportError`.
@@ -274,16 +293,23 @@ Exits and failures:
 
 - `allocate.*` returns `prefix:parts:uuid`. The UUID comes from Effect `Random` (`randomUuid.ts` uses `Random.nextIntBetween`).
 - Seeded kinds: command, event, raw_event, project, thread, message, providerSession, runtimeRequest, contextHandoff, contextTransfer, plan.
-- These IDs are deterministic under the seed, but only for a fixed draw order across concurrent fibers. Rust will never reproduce that order.
+- These IDs are deterministic under the seed, but only for a fixed draw order across concurrent fibers. **Corrected:** this note first said Rust would never reproduce that order. On the command path and through a plain turn the order is fixed and talia reproduces it; it has to, because upstream's server draws the same UUIDs the harness already drew for the fixture's ids, so a renamer gives one name to ids that a different generator would make distinct (`verifier/README.md`, "How to compare"). Effect's seeded `Random` is ISAAC; `talia_provider::effect_random` is a port, checked against Node. Where fibers race (several sessions, subagents) the order is still not known to be fixed.
 - Checkpoint scope and checkpoint IDs are fully deterministic.
 - `derive.*` IDs are deterministic joins, for example `run:thread:<id>:ordinal:N` and `turn-item:provider:<driver>:native-item:<id>`. Subagent threads use `thread:subagent:<sha256(legacy)[0:16]>`.
 
 ### 4.2 Other non-determinism
 
-- **Timestamps** come from TestClock, so they are deterministic within the TS run **(inferred)**.
+- **Timestamps** come from TestClock, with one exception: Codex `providerTurns[].startedAt` is the real wall clock. Checked against the answer key (`verifier/expected/`):
+  - All 431 dispatched commands stamp their events with exactly the TestClock value at their `dispatch` step, awaited or not.
+  - Of 8,443 events written by background work, 8,431 carry a clock value at which the runner was waiting. The other 12 are of two kinds. Timer writes carry the timer's own deadline, not the end of the `advance_clock` that passed it (`provider-session.updated` at `120002` or `150002` inside an advance of 1,860,000 ms, in `claude_compact_after_resume_wake`, `claude_idle_resume`, `pi/provider_thread_resume`, `acpRegistry/stop_background_work_after_release`). The rest are background work racing the runner's next `advance_clock` (`codex/queued_cancelled_while_active` and `codex/thread_rollback_after_restart`: `provider-session.attached`; `opencode/opencode2_inbox`: 6 events).
+  - That race is why `providerSessions[].createdAt` differs between upstream runs in those two Codex files. The value is a TestClock value (`1970-01-01T00:00:00.003Z` in `queued_cancelled_while_active`), not a real-clock one.
+- **Final projections are the fold of the stored events.** For all 158 files, each record in `result.projections` equals the payload of the last stored event for its id. Exceptions: `providerTurns[].tokenUsage` (a later event without usage keeps the earlier value; 122 of 267 records), 7 of 49 subagents (a key that is null on one side and absent on the other) and 1 of 1,264 turn items (`results` of a cursor item).
+- **Array order in projections** is the SQL order of `readCanonicalProjection`, except `messages`: these are reordered after the query by the turn items that reference them (`sortMessagesByTurnItemOrder`, ProjectionStore.ts about 5746–5796). 49 of 178 projections in the answer key are not in `(createdAt, id)` order.
 - **Workspace and commits.** `replayWorkspace.ts` creates a real temp directory and runs `git init` with user "T3 Code Test". It adds `README.md` plus the workspace files and commits "initial". Commit SHAs therefore depend on wall time **(inferred)**, and checkpoint commits likewise.
 - **Temp paths** for the baseDir and the workspace are random.
 - **Interleaving** depends on scheduling: `setImmediate` polling and 60 s wall-clock deadlines.
+- **Real time decides how many provider writes there are.** The commit worker (`ProviderCommitBatch.ts`, `coalesce`, lines 114–145) drops an earlier snapshot of an entity when a later snapshot of it piled up in the same stream while a commit was running. Whether two consecutive adapter batches are committed apart therefore depends on real time. In `opencode/opencode2_compaction` the compaction turn item's `running` snapshot is in the answer key (94 stored events); when the two batches arrive faster than a commit, it is dropped (93). Found by playing a tape back with and without a real gap between batches (`verifier/tapes/README.md`). The answer key corresponds to every adapter batch being committed before the next arrives.
+- **Under load, upstream does not reproduce its own answer key.** One unmodified run of the 158 recordings on this machine with a load average of about 22 (2026-12-07) gave a final state equal to the key for 146; the 12 others differ in the ways the races above allow (a lost or extra write, a timestamp one millisecond later). The key was made on a quieter machine. Compare against it on an idle one, or allow for this.
 
 ### 4.3 Normalisation for a cross-language comparison
 

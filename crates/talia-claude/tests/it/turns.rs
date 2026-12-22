@@ -1,0 +1,874 @@
+//! Whole turns, compared with `tests/fixtures/turns.json`: how the CLI is
+//! started, every line it is sent, and the order of the events.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use serde_json::{Map, Value, json};
+use talia_claude_cli::fake::{Script, Step};
+use talia_prims::ManualClock;
+use talia_provider::{AdapterError, AwaitTasks, UnmatchedTasks};
+
+use crate::session::{SHOWN, Scripts, Session, Setup, soon, summaries, summary};
+
+/// Opened once what happens during a turn has happened.
+const ACTED: &str = "acted";
+
+/// Answers as the oracle's fake did, in the order upstream asked.
+fn script(run: &Value, play: &Value) -> Script {
+    let mut prompts = play.as_array().into_iter().flatten();
+    let mut script = Script::new();
+    let mut asked = 0;
+    let mut after_interrupt: Option<&Value> = None;
+    let mut after_move: Option<&Value> = None;
+    let mut after_sleep: Vec<Step> = Vec::new();
+    let mut refused: Vec<&str> = Vec::new();
+    for (index, line) in run["lines"].as_array().unwrap().iter().enumerate() {
+        if line["type"] == "control_request" {
+            let name = format!("request {index}");
+            let subtype = line["request"]["subtype"].as_str().unwrap();
+            script = script.expect_request(subtype, &name);
+            script = if refused.contains(&subtype) {
+                let error = "Refused".to_owned();
+                script.step(Step::ReplyError { to: name, error })
+            } else {
+                script.reply(&name, json!({}))
+            };
+            let said = match subtype {
+                "interrupt" => after_interrupt.take(),
+                "background_tasks" => after_move.take(),
+                _ => None,
+            };
+            if let Some(said) = said {
+                let said = said.as_array();
+                for message in said.into_iter().flatten() {
+                    script = script.send(message.clone());
+                }
+            }
+            continue;
+        }
+        if line["type"] == "control_response" {
+            continue;
+        }
+        if line["type"] == "woke" {
+            script = script.step(Step::Wait(ACTED.to_owned()));
+            script.steps.append(&mut after_sleep);
+            continue;
+        }
+        script = script.step(Step::Expect {
+            pattern: json!({"type": "user"}),
+            save: Some("prompt".to_owned()),
+        });
+        let mut sleeps = false;
+        for step in prompts
+            .next()
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            if let Some(request) = step.get("ask") {
+                let id = format!("ask-{asked}");
+                asked += 1;
+                script = script.ask(&id, request.clone());
+                script = if step["wait"] == false {
+                    script.step(Step::Wait(SHOWN.to_owned()))
+                } else {
+                    script.expect_answer(&id)
+                };
+                continue;
+            }
+            if sleeps {
+                after_sleep.push(Step::Send(step.clone()));
+                continue;
+            }
+            if step.get("sleep").is_some() {
+                sleeps = true;
+                continue;
+            }
+            if let Some(messages) = step.get("moved") {
+                after_move = Some(messages);
+                continue;
+            }
+            if let Some(subtype) = step.get("refuse") {
+                refused.push(subtype.as_str().unwrap());
+                continue;
+            }
+            if let Some(messages) = step.get("interrupted") {
+                after_interrupt = Some(messages);
+                continue;
+            }
+            if let Some(number) = step.get("withdraw") {
+                let id = format!("ask-{number}");
+                script = script.send(json!({"type": "control_cancel_request", "request_id": id}));
+                continue;
+            }
+            script = script.step(if let Some(code) = step.get("exit") {
+                Step::Exit(i32::try_from(code.as_i64().unwrap()).unwrap())
+            } else if step.get("kill").is_some() {
+                Step::Crash(9)
+            } else if let Some(text) = step.get("stderr") {
+                Step::Stderr(text.as_str().unwrap().to_owned())
+            } else {
+                Step::Send(step.clone())
+            });
+        }
+    }
+    script
+}
+
+/// Replaces the case's directory, and each random id by its number.
+struct Stable {
+    dir: String,
+    ids: Vec<String>,
+    uuid: regex::Regex,
+}
+
+impl Stable {
+    fn walk(&mut self, value: &Value) -> Value {
+        match value {
+            Value::String(text) => {
+                let text = text.replace(&self.dir, "<dir>");
+                let ids = &mut self.ids;
+                let numbered = self.uuid.replace_all(&text, |found: &regex::Captures<'_>| {
+                    let at = ids.iter().position(|id| *id == found[0]);
+                    let at = at.unwrap_or_else(|| {
+                        ids.push(found[0].to_owned());
+                        ids.len() - 1
+                    });
+                    format!("<id {at}>")
+                });
+                json!(numbered)
+            }
+            Value::Array(items) => items.iter().map(|item| self.walk(item)).collect(),
+            Value::Object(fields) => {
+                let fields = fields.iter();
+                let fields = fields.map(|(key, item)| (key.clone(), self.walk(item)));
+                Value::Object(fields.collect::<Map<_, _>>())
+            }
+            other => other.clone(),
+        }
+    }
+}
+
+/// The lines as text, because the order of the keys counts too.
+fn readable(run: &Value) -> String {
+    let mut text = String::new();
+    for part in ["argv", "lines"] {
+        let items = run[part].as_array().unwrap().iter();
+        for item in items.filter(|item| item["type"] != "woke") {
+            text += &format!("{part} {item}\n");
+        }
+    }
+    format!("{text}cwd {}\nenv {:#}\n", run["cwd"], run["env"])
+}
+
+/// What a person is asked and what became of it, and how a compaction went.
+fn is_card(event: &Value) -> bool {
+    let kind = [&event["turnItem"]["type"], &event["node"]["kind"]];
+    let kind = kind.into_iter().find_map(Value::as_str);
+    event["type"] == "runtime_request.updated"
+        || matches!(
+            kind,
+            Some("approval_request" | "user_input_request" | "compaction")
+        )
+}
+
+/// With the keys in order and without the times.
+fn timeless(value: &Value) -> Value {
+    let time = regex::Regex::new(r"^\d{4}-\d\d-\d\dT[\d:.]+Z$").unwrap();
+    match value {
+        Value::String(text) if time.is_match(text) => json!("<time>"),
+        Value::Array(items) => items.iter().map(timeless).collect(),
+        Value::Object(fields) => {
+            let sorted: std::collections::BTreeMap<_, _> = fields
+                .iter()
+                .map(|(key, item)| (key.clone(), timeless(item)))
+                .collect();
+            json!(sorted)
+        }
+        other => other.clone(),
+    }
+}
+
+fn events_of(outcome: &Value) -> String {
+    let mut text = String::new();
+    for (at, step) in outcome.as_array().unwrap().iter().enumerate() {
+        for event in step["events"].as_array().unwrap() {
+            text += &format!("step {at} {event}\n");
+        }
+        for card in step["cards"].as_array().into_iter().flatten() {
+            text += &format!("step {at} card {}\n", timeless(card));
+        }
+        if step["offer"].is_object() {
+            text += &format!("step {at} offer {}\n", timeless(&step["offer"]));
+        }
+        for part in ["usage", "budgets"] {
+            for value in step[part].as_array().into_iter().flatten() {
+                text += &format!("step {at} {part} {}\n", timeless(value));
+            }
+        }
+        for event in step["late"].as_array().into_iter().flatten() {
+            text += &format!("step {at} late {event}\n");
+        }
+        if step["thread"].is_object() {
+            let thread = timeless(&step["thread"]);
+            for (key, value) in thread.as_object().unwrap() {
+                // What is not there has its default in a record of talia's.
+                if !value.is_null() && *value != json!([]) {
+                    text += &format!("step {at} thread {key} {value}\n");
+                }
+            }
+            text += &format!("step {at} files {}\n", step["files"]);
+            text += &format!("step {at} copied {}\n", step["copied"]);
+        }
+        text += &format!("step {at} error {}\n", step["error"]);
+    }
+    text
+}
+
+async fn play(case: &Value) -> Result<(), String> {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().canonicalize().unwrap();
+    for (name, content) in case["files"].as_object().into_iter().flatten() {
+        let path = dir.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, content.as_str().unwrap()).unwrap();
+    }
+    let scripts = Scripts::default();
+    let runs = case["runs"].as_array().unwrap();
+    for (at, run) in runs.iter().enumerate() {
+        scripts.push(script(run, &case["play"][at]));
+    }
+    let setup = Setup {
+        config: case.get("settings").cloned().unwrap_or(json!({})),
+        environment: serde_json::from_value(case.get("environment").cloned().unwrap_or(json!({})))
+            .unwrap(),
+        selection: case["selection"].clone(),
+        policy: case["policy"].clone(),
+        title: case["title"].as_str().unwrap().to_owned(),
+        mcp: case.get("mcp").cloned(),
+        imported: None,
+    };
+    let mut session = Session::open(&dir, setup, scripts.clone()).await;
+    let expected = case["outcome"].as_array().unwrap();
+    let mut outcome = Vec::new();
+    for step in case["steps"].as_array().unwrap() {
+        if let Some(restart) = step.get("restart") {
+            let transcript = restart.get("transcript").and_then(Value::as_array);
+            match session.restart(transcript.map(Vec::as_slice)).await {
+                Ok(next) => session = next,
+                Err(error) => {
+                    outcome.push(json!({"events": [], "error": reason(&error)}));
+                    return compare(case, &dir, &scripts, &outcome);
+                }
+            }
+            continue;
+        }
+        if let Some(mcp) = step.get("mcp") {
+            session.set_mcp(mcp);
+            continue;
+        }
+        let from = session.events.len();
+        let mut offer = Value::Null;
+        if step["turn"]["wakes"] == true {
+            offer = session.offer().await;
+        }
+        let result = if let Some(turn) = step.get("turn") {
+            turn_of(&mut session, turn, from, case["takesTime"] == true).await
+        } else {
+            act(&mut session, step).await
+        };
+        let count = expected
+            .get(outcome.len())
+            .map_or(0, |step| step["events"].as_array().unwrap().len());
+        session.settle(from, count).await;
+        let events = &session.events[from..];
+        let cards: Vec<Value> = events
+            .iter()
+            .filter(|it| is_card(it))
+            .map(timeless)
+            .collect();
+        let usage: Vec<&Value> = events
+            .iter()
+            .map(|event| &event["providerTurn"]["turnTokenUsage"])
+            .filter(|usage| !usage.is_null())
+            .collect();
+        let budgets: Vec<Value> = events
+            .iter()
+            .filter(|_| case["budgets"] == true)
+            .map(|event| &event["providerThread"]["nativeMetadata"])
+            .filter(|metadata| metadata["claudeAttachmentBudget"].is_object())
+            .map(|metadata| {
+                let mut used = metadata["claudeAttachmentBudget"].clone();
+                // The folder's name is as long as it likes.
+                let paths = case["pathsInBudget"].as_u64().unwrap_or(0);
+                let bytes = used["bytesUsed"].as_u64().unwrap();
+                used["bytesUsed"] =
+                    json!(bytes.saturating_sub(paths * dir.as_os_str().len() as u64));
+                if metadata["claudeDeliveredAppContext"].is_object() {
+                    used["notes"] = metadata["claudeDeliveredAppContext"].clone();
+                }
+                used
+            })
+            .collect();
+        let mut done = json!({
+            "events": summaries(events), "cards": cards, "usage": usage, "budgets": budgets,
+            "offer": offer,
+        });
+        if step.get("fork").is_some() && result.is_ok() {
+            done["copied"] = json!(session.messages_written());
+        }
+        if (step.get("rollback").is_some() || step.get("fork").is_some()) && result.is_ok() {
+            done["thread"] = json!(session.thread);
+            let files = case["files"].as_object().into_iter().flatten();
+            let files = files.filter_map(|(name, _)| {
+                let text = std::fs::read_to_string(dir.join(name)).ok()?;
+                Some(json!([name, text]))
+            });
+            done["files"] = files.collect();
+        }
+        if let Err(error) = result {
+            done["error"] = json!(reason(&error));
+        }
+        outcome.push(done);
+    }
+    // What follows an answer, such as a change of the model that waited for it.
+    let all: usize = runs.iter().map(|run| sent_lines(run).count()).sum();
+    let waits = async {
+        while scripts.played.lines().len() < all {
+            tokio::task::yield_now().await;
+        }
+    };
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), waits).await;
+    let from = session.events.len();
+    session.runtime.close().await;
+    session.rest().await;
+    if session.events.len() > from {
+        outcome.last_mut().unwrap()["late"] = json!(summaries(&session.events[from..]));
+    }
+    compare(case, &dir, &scripts, &outcome)
+}
+
+/// The lines upstream sent, without the oracle's own marks.
+fn sent_lines(run: &Value) -> impl Iterator<Item = &Value> {
+    let lines = run["lines"].as_array().unwrap().iter();
+    lines.filter(|line| line["type"] != "woke")
+}
+
+/// The innermost reason, as the oracle takes it.
+fn reason(error: &dyn std::error::Error) -> String {
+    if error.to_string() == "Claude Agent SDK query failed." {
+        // Upstream keeps no words of the reason.
+        return "the SDK failed".to_owned();
+    }
+    match error.source() {
+        Some(source) => reason(source),
+        // Upstream has no words for it, and nothing shows them.
+        None if error
+            .to_string()
+            .starts_with("the provider declined the steer") =>
+        {
+            String::new()
+        }
+        None => error.to_string(),
+    }
+}
+
+async fn act(session: &mut Session, step: &Value) -> Result<(), AdapterError> {
+    if let Some(answer) = step.get("respond") {
+        return session.respond(answer).await;
+    }
+    if let Some(steer) = step.get("steer") {
+        return session.steer(steer).await;
+    }
+    if let Some(rollback) = step.get("rollback") {
+        return session.roll_back(rollback).await;
+    }
+    if let Some(fork) = step.get("fork") {
+        return session.fork(fork).await;
+    }
+    let thread = session.thread.clone();
+    if let Some(selection) = step.get("select") {
+        let selection = crate::session::selection(selection);
+        let applied = session.runtime.apply_model_selection(&thread, selection);
+        return soon("the selection", applied).await;
+    }
+    if let Some(title) = step.get("title") {
+        let title = title.as_str().unwrap().to_owned();
+        return soon(
+            "the title",
+            session.runtime.apply_thread_title(&thread, title),
+        )
+        .await;
+    }
+    let interrupt = step.get("interrupt").unwrap();
+    let restart = interrupt["restart"] == true;
+    if interrupt["silent"] != true {
+        return session.interrupt(restart).await;
+    }
+    // Claude never says what the turn used, so time has to pass.
+    let time = passing(session.clock.clone());
+    tokio::select! {
+        done = session.interrupt(restart) => done,
+        () = time => unreachable!(),
+    }
+}
+
+async fn passing(clock: ManualClock) {
+    loop {
+        tokio::task::yield_now().await;
+        clock.advance(std::time::Duration::from_millis(1)).await;
+    }
+}
+
+async fn turn_of(
+    session: &mut Session,
+    turn: &Value,
+    mut from: usize,
+    takes_time: bool,
+) -> Result<(), AdapterError> {
+    session.try_start(turn).await?;
+    let mut result = Ok(());
+    for action in turn["during"].as_array().into_iter().flatten() {
+        if let Some(after) = action.get("after") {
+            let seen = |event: &Value| *after == summary(event);
+            if !session.events[from..].iter().any(seen) {
+                session.until(seen).await;
+            }
+        }
+        from = session.events.len();
+        result = result.and(act(session, action).await);
+    }
+    session.scripts.played.gates.open(ACTED);
+    if let Some(last) = turn.get("leave") {
+        session.until(|event| *last == summary(event)).await;
+        return result;
+    }
+    let time = passing(session.clock.clone());
+    tokio::select! {
+        _ = session.terminal() => {}
+        () = time, if takes_time => {}
+    }
+    result
+}
+
+fn compare(case: &Value, dir: &Path, scripts: &Scripts, outcome: &[Value]) -> Result<(), String> {
+    let runs = case["runs"].as_array().unwrap();
+    let played = &scripts.played;
+    let commands = played.commands();
+    let mut lines = played.lines().into_iter();
+    let mut stable = Stable {
+        dir: dir.display().to_string(),
+        ids: Vec::new(),
+        uuid: regex::Regex::new("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}").unwrap(),
+    };
+    let mut ours = String::new();
+    let mut theirs = String::new();
+    for (at, command) in commands.iter().enumerate() {
+        let sent = runs.get(at).map_or(0, |run| sent_lines(run).count());
+        let sent: Vec<Value> = lines
+            .by_ref()
+            .take(sent)
+            .map(|line| {
+                let mut line: Value = serde_json::from_str(&line).unwrap();
+                if line.get("request_id").is_some() {
+                    line["request_id"] = json!("");
+                }
+                line
+            })
+            .collect();
+        let env: std::collections::BTreeMap<_, _> = command
+            .env
+            .iter()
+            .map(|(name, value)| (name.to_str().unwrap(), value.to_str().unwrap()))
+            .filter(|(name, _)| *name != "PATH")
+            .collect();
+        // In the order in which the oracle numbered the ids.
+        let argv = stable.walk(&json!(command.args));
+        let cwd = stable.walk(&json!(command.cwd));
+        let sent = stable.walk(&json!(sent));
+        let env = stable.walk(&json!(env));
+        ours += &readable(&json!({"argv": argv, "cwd": cwd, "lines": sent, "env": env}));
+    }
+    for run in runs {
+        theirs += &readable(run);
+    }
+    ours += &lines
+        .map(|line| format!("extra {line}\n"))
+        .collect::<String>();
+    ours += &events_of(&stable.walk(&json!(outcome)));
+    theirs += &events_of(&case["outcome"]);
+    if case["anyOrder"] == true {
+        for text in [&mut ours, &mut theirs] {
+            let mut sorted: Vec<&str> = text.lines().collect();
+            sorted.sort_unstable();
+            *text = sorted.join("\n");
+        }
+    }
+    if ours == theirs {
+        return Ok(());
+    }
+    let mut found = String::new();
+    let (mut a, mut b) = (ours.lines(), theirs.lines());
+    loop {
+        match (a.next(), b.next()) {
+            (None, None) => break,
+            (a, b) if a == b => {}
+            (a, b) => {
+                found += &format!("  ours     {}\n", a.unwrap_or("-"));
+                found += &format!("  upstream {}\n", b.unwrap_or("-"));
+            }
+        }
+    }
+    Err(format!("{}\n{found}", case["name"]))
+}
+
+#[tokio::test]
+async fn turns_as_upstream() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    assert!(!cases.is_empty());
+    let only = std::env::var("CASE").ok();
+    let mut found = Vec::new();
+    for case in &cases {
+        if only.as_ref().is_none_or(|only| case["name"] == **only) {
+            found.extend(play(case).await.err());
+        }
+    }
+    assert!(found.is_empty(), "{}", found.join("\n"));
+}
+
+/// The default host, with real processes: a shell script answers as the CLI. A
+/// closed session has waited for its last words and leaves nothing running.
+#[tokio::test]
+async fn a_turn_with_a_real_process() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let temp = tempfile::tempdir().unwrap();
+    let dir = temp.path().canonicalize().unwrap();
+    let binary = dir.join("claude");
+    let text = r#"#!/bin/sh
+for word in "$@"; do case "$word" in --session-id=*) session=${word#--session-id=} ;; esac; done
+while read -r line; do
+  case "$line" in
+    *'"type":"control_request"'*)
+      id=${line#*'"request_id":"'}
+      printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{}}}\n' "${id%%'"'*}" ;;
+    *'"type":"user"'*)
+      setsid sh -c 'echo $$ > ../left; exec sleep 600' < /dev/null > /dev/null 2>&1 &
+      printf '{"type":"system","subtype":"init","session_id":"%s","uuid":"u1","permissionMode":"bypassPermissions"}\n' "$session"
+      printf '{"type":"assistant","session_id":"%s","uuid":"u2","parent_tool_use_id":null,"message":{"id":"m","role":"assistant","content":[{"type":"text","text":"In %s"}]}}\n' "$session" "$(pwd)"
+      printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s","uuid":"u3","result":""}\n' "$session" ;;
+  esac
+done
+echo bye > ../bye
+"#;
+    std::fs::write(&binary, text).unwrap();
+    std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let setup = Setup {
+        config: json!({ "binaryPath": binary }),
+        ..Setup::default()
+    };
+    let real: talia_claude::Spawners = Arc::new(|marker| {
+        Arc::new(talia_claude_cli::ProcessSpawner {
+            marker: Some(marker),
+            ..talia_claude_cli::ProcessSpawner::default()
+        })
+    });
+    let mut session = Session::with(&dir, setup, Scripts::default(), Some(real)).await;
+    session.start(&json!({"text": "Hello"})).await;
+    let end = session.terminal().await;
+    assert_eq!(end["status"], "completed");
+    let said = session
+        .events
+        .iter()
+        .rfind(|event| event["type"] == "message.updated");
+    let expected = format!("In {}", dir.join("work").display());
+    assert_eq!(said.unwrap()["message"]["text"], expected);
+    let mut left = String::new();
+    while !left.ends_with('\n') {
+        left = std::fs::read_to_string(dir.join("left")).unwrap_or_default();
+        tokio::task::yield_now().await;
+    }
+    let environ = std::path::PathBuf::from(format!("/proc/{}/environ", left.trim()));
+    let runs = || std::fs::read(&environ).is_ok_and(|it| !it.is_empty());
+    assert!(runs());
+    session.runtime.close().await;
+    assert!(dir.join("bye").exists());
+    let asked = std::time::Instant::now();
+    while runs() {
+        assert!(asked.elapsed().as_secs() < 5, "still running: {left}");
+        tokio::task::yield_now().await;
+    }
+    session.rest().await;
+}
+
+/// A message that waits behind a turn is looked at with the skills the turn
+/// began with.
+#[tokio::test]
+async fn a_message_with_a_skill_needs_a_turn_of_its_own() {
+    let temp = tempfile::tempdir().unwrap();
+    let skill = temp.path().join("home/.claude/skills/review");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "Read it.").unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": ""});
+    let script = Script::new().initialize().expect_user().send(init);
+    scripts.push(script.step(Step::Wait("end".to_owned())).send(result));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    let thread = session.thread.id.clone();
+    let adapter = std::sync::Arc::clone(&session.adapter);
+    let needs = async |text: &str| adapter.needs_own_turn(text, &thread).await;
+    assert!(!needs("$review it").await, "no turn runs");
+    session.start(&json!({"text": "Hello"})).await;
+    assert!(needs("Then $review it").await);
+    assert!(!needs("Then $other").await);
+    session.scripts.played.gates.open("end");
+    session.terminal().await;
+    assert!(!needs("$review it").await, "the turn has ended");
+}
+
+#[tokio::test]
+async fn a_tool_call_shows_its_command_and_output() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let case = cases.iter().find(|case| case["name"] == "tool").unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    scripts.push(script(&case["runs"][0], &case["play"][0]));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let items = session.events.iter();
+    let command = items
+        .map(|event| &event["turnItem"])
+        .rfind(|item| item["type"] == "command_execution")
+        .unwrap();
+    assert_eq!(command["status"], "completed");
+    assert_eq!(command["input"], "echo hi");
+    assert_eq!(command["output"], "hi");
+    assert!(!session.runtime.has_background_work(None).await);
+}
+
+/// The agent waits for a command it left running. What Claude says when that
+/// ends is dropped when nobody takes it.
+#[tokio::test]
+async fn a_wake_that_nobody_takes() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let name = "a command that ends after the turn wakes the thread";
+    let case = cases.iter().find(|case| case["name"] == name).unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    scripts.push(script(&case["runs"][0], &case["play"][0]));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let (runtime, thread) = (Arc::clone(&session.runtime), session.thread.clone());
+    assert!(runtime.has_background_work(None).await);
+    assert!(runtime.has_background_work(Some(&thread)).await);
+    let waits = async |tasks: &[&str]| {
+        let input = AwaitTasks {
+            provider_thread: thread.clone(),
+            task_ids: tasks.iter().map(|&task| task.to_owned()).collect(),
+            awaited: true,
+            needs_user_action: false,
+        };
+        runtime.await_background_tasks(input).await.unwrap()
+    };
+    assert_eq!(waits(&["bk1", "other"]).await, Ok(vec!["bk1".to_owned()]));
+    assert_eq!(waits(&["other"]).await, Err(UnmatchedTasks::NeverListed));
+    session.scripts.played.gates.open(ACTED);
+    let request = session.request().await;
+    assert_eq!(request.detail.as_deref(), Some("Build completed"));
+    assert_eq!(waits(&["bk1"]).await, Err(UnmatchedTasks::Finished));
+    (request.retire)();
+    while runtime.has_background_work(None).await {
+        tokio::task::yield_now().await;
+    }
+    // A turn of the user's shows only its own answer.
+    let from = session.events.len();
+    session.start(&json!({"text": "Again"})).await;
+    session.terminal().await;
+    let said = session.events[from..].iter();
+    let said: Vec<_> = said
+        .filter(|event| event["type"] == "message.updated")
+        .map(|event| event["message"]["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(said, ["Hi again."]);
+}
+
+/// A CLI that does not answer an interrupt is closed after ten seconds.
+#[tokio::test]
+async fn an_interrupt_that_is_not_answered() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let script = Script::new().initialize().expect_user().send(init);
+    scripts.push(script.expect_request("interrupt", "interrupt"));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    let running = "provider_session.updated ready";
+    session.until(|event| summary(event) == running).await;
+    let clock = session.clock.clone();
+    let scripts = session.scripts.clone();
+    let time = async {
+        while !scripts
+            .played
+            .lines()
+            .iter()
+            .any(|line| line.contains("interrupt"))
+        {
+            tokio::task::yield_now().await;
+        }
+        clock.advance(std::time::Duration::from_secs(10)).await;
+    };
+    let (interrupted, ()) = tokio::join!(session.interrupt(false), time);
+    interrupted.unwrap();
+    assert_eq!(session.terminal().await["status"], "interrupted");
+}
+
+fn with_mcp(servers: &Value) -> Setup {
+    Setup {
+        mcp: Some(json!({
+            "providerSessionId": "credential-1",
+            "endpoint": "http://127.0.0.1:4000/mcp",
+            "authorizationHeader": "Bearer token-1",
+            "capabilities": [],
+            "tools": { "servers": servers },
+        })),
+        ..Setup::default()
+    }
+}
+
+/// Lets time pass until the start is over.
+async fn start_while_time_passes(session: &mut Session, step: u64) -> Result<(), AdapterError> {
+    let clock = session.clock.clone();
+    let turn = json!({"text": "Hello"});
+    let start = session.try_start(&turn);
+    tokio::pin!(start);
+    loop {
+        tokio::select! {
+            biased;
+            result = &mut start => return result,
+            () = tokio::time::sleep(std::time::Duration::from_millis(5)) => {
+                clock.advance(std::time::Duration::from_secs(step)).await;
+            }
+        }
+    }
+}
+
+/// The names each CLI was asked to register, in order.
+fn registered(scripts: &Scripts) -> Vec<Vec<String>> {
+    let lines = scripts.played.lines();
+    let lines = lines
+        .iter()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap());
+    let requests = lines.filter(|line| line["request"]["subtype"] == "mcp_set_servers");
+    requests
+        .map(|line| {
+            let servers = line["request"]["servers"].as_object().unwrap();
+            servers.keys().cloned().collect()
+        })
+        .collect()
+}
+
+/// A CLI that hangs while it connects to the servers is started again, and the
+/// third one gets only the server's own.
+#[tokio::test]
+async fn servers_that_do_not_register() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let hangs = || {
+        Script::new()
+            .initialize()
+            .expect_request("mcp_set_servers", "servers")
+    };
+    for _ in 0..3 {
+        scripts.push(hangs());
+    }
+    let users = json!([{ "name": "slow", "transport": { "type": "stdio", "command": "slow" } }]);
+    let mut session = Session::open(temp.path(), with_mcp(&users), scripts.clone()).await;
+    let failed = start_while_time_passes(&mut session, 30).await.unwrap_err();
+    assert_eq!(
+        reason(&failed),
+        "Claude timed out while registering its MCP tools. Retry the turn; if it keeps failing, check Claude and the server logs."
+    );
+    // The user reads this, not that some turn could not start.
+    let shown = talia_provider::failure::known_message(&failed);
+    assert_eq!(shown, Some(reason(&failed)));
+    let both = vec!["slow".to_owned(), "t3-code".to_owned()];
+    let own = vec!["t3-code".to_owned()];
+    assert_eq!(registered(&scripts), [both.clone(), both, own]);
+    // Each under an id of its own.
+    let commands = scripts.played.commands();
+    let ids: std::collections::HashSet<_> =
+        commands.iter().map(crate::session::session_id).collect();
+    assert_eq!(ids.len(), 3);
+    session.runtime.close().await;
+    session.rest().await;
+    let seen: Vec<String> = session.events.iter().map(summary).collect();
+    let last = [
+        "provider_session.updated ready launch",
+        "provider_thread.updated idle",
+    ];
+    assert!(seen.ends_with(&last.map(str::to_owned)), "{seen:?}");
+}
+
+/// Which one held it up is unknown, so all it was started without are shown.
+#[tokio::test]
+async fn servers_it_was_started_without_are_shown() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let asks = || {
+        Script::new()
+            .initialize()
+            .expect_request("mcp_set_servers", "servers")
+    };
+    scripts.push(asks());
+    scripts.push(asks());
+    let answer = json!({"added": ["t3-code"], "removed": [], "errors": {}});
+    scripts.push(asks().reply("servers", answer).expect_user());
+    let users = json!([
+        { "name": "slow", "transport": { "type": "stdio", "command": "slow" } },
+        { "name": "other", "transport": { "type": "stdio", "command": "other" } },
+    ]);
+    let mut session = Session::open(temp.path(), with_mcp(&users), scripts).await;
+    start_while_time_passes(&mut session, 30).await.unwrap();
+    let failures = session.mcp.startup_failures().borrow().clone();
+    let names = failures.iter().map(|failed| failed.failure.name.as_str());
+    assert_eq!(names.collect::<Vec<_>>(), ["slow", "other"]);
+    assert!(
+        failures
+            .iter()
+            .all(|failed| failed.failure.sign_in.is_none())
+    );
+    session.runtime.close().await;
+}
+
+/// The turn never starts, whoever notices the end first.
+#[tokio::test]
+async fn dies_before_it_is_ready() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    scripts.push(
+        Script::new()
+            .initialize()
+            .step(Step::Stderr("something private\n".to_owned()))
+            .step(Step::Exit(3)),
+    );
+    let mut session = Session::open(temp.path(), with_mcp(&json!([])), scripts).await;
+    let failed = session
+        .try_start(&json!({"text": "Hello"}))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        talia_provider::failure::known_message(&failed).as_deref(),
+        Some(
+            "Claude Code process exited with code 3 before it started. Check the server logs for the provider's output, then retry the turn."
+        )
+    );
+    session.runtime.close().await;
+    session.rest().await;
+    let seen: Vec<String> = session.events.iter().map(summary).collect();
+    assert!(!seen.iter().any(|event| event.contains("turn")), "{seen:?}");
+}

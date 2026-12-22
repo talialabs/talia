@@ -1,0 +1,676 @@
+[
+ null,
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+    "hasWorkingTreeChanges": true,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [
+      {
+       "path": "a.txt",
+       "insertions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new.txt",
+       "insertions": 0,
+       "deletions": 0
+      }
+     ],
+     "insertions": 1,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": null,
+     "insertions": 2,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+    "hasWorkingTreeChanges": true,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [
+      {
+       "path": "a.txt",
+       "insertions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new.txt",
+       "insertions": 0,
+       "deletions": 0
+      }
+     ],
+     "insertions": 1,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": null,
+     "insertions": 2,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": false,
+    "aheadCount": 0,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 0,
+    "pr": null,
+    "refsRevision": 1
+   }
+  }
+ },
+ null,
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+    "hasWorkingTreeChanges": true,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "filesOmitted": true,
+     "fileCount": 2,
+     "filesDigest": "c0a4934832c833d865a8d544d4425a6b",
+     "insertions": 1,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": null,
+     "insertions": 2,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": false,
+    "aheadCount": 0,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 0,
+    "pr": null,
+    "refsRevision": 1
+   }
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+    "hasWorkingTreeChanges": true,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "filesOmitted": true,
+     "fileCount": 2,
+     "filesDigest": "c0a4934832c833d865a8d544d4425a6b",
+     "insertions": 1,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": null,
+     "insertions": 2,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": false,
+    "aheadCount": 0,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 0,
+    "pr": null,
+    "refsRevision": 1
+   }
+  }
+ },
+ null,
+ {
+  "first": {
+   "refName": "main",
+   "isRepo": true
+  },
+  "state": {
+   "refName": "main",
+   "isRepo": true
+  }
+ },
+ null,
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+    "hasWorkingTreeChanges": true,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [
+      {
+       "path": "a.txt",
+       "insertions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new.txt",
+       "insertions": 0,
+       "deletions": 0
+      }
+     ],
+     "insertions": 1,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": null,
+     "insertions": 2,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": false,
+    "refName": "topic",
+    "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+    "hasWorkingTreeChanges": true,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [
+      {
+       "path": "a.txt",
+       "insertions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new.txt",
+       "insertions": 0,
+       "deletions": 0
+      }
+     ],
+     "insertions": 1,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "main",
+     "insertions": 2,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": false,
+    "aheadCount": 0,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 0,
+    "pr": null,
+    "refsRevision": 1
+   }
+  }
+ },
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+    "hasWorkingTreeChanges": true,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "filesOmitted": true,
+     "fileCount": 2,
+     "filesDigest": "c0a4934832c833d865a8d544d4425a6b",
+     "insertions": 1,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": null,
+     "insertions": 2,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": false,
+    "aheadCount": 0,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 0,
+    "pr": null,
+    "refsRevision": 1
+   }
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": false,
+    "refName": "topic",
+    "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+    "hasWorkingTreeChanges": true,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "filesOmitted": true,
+     "fileCount": 2,
+     "filesDigest": "c0a4934832c833d865a8d544d4425a6b",
+     "insertions": 1,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "main",
+     "insertions": 2,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": false,
+    "aheadCount": 0,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 0,
+    "pr": null,
+    "refsRevision": 1
+   }
+  }
+ },
+ {
+  "first": {
+   "refName": "main",
+   "isRepo": true
+  },
+  "state": {
+   "refName": "topic",
+   "isRepo": true
+  }
+ },
+ null,
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+    "hasWorkingTreeChanges": true,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [
+      {
+       "path": "a.txt",
+       "insertions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new.txt",
+       "insertions": 0,
+       "deletions": 0
+      }
+     ],
+     "insertions": 1,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": null,
+     "insertions": 2,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": false,
+    "refName": "topic",
+    "headSha": "d7ce3f531b850d4e2ddeb6987ec242a8e05ca0ee",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "main",
+     "insertions": 2,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": false,
+    "aheadCount": 1,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 1,
+    "pr": null,
+    "refsRevision": 1
+   }
+  }
+ },
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+    "hasWorkingTreeChanges": true,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "filesOmitted": true,
+     "fileCount": 2,
+     "filesDigest": "c0a4934832c833d865a8d544d4425a6b",
+     "insertions": 1,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": null,
+     "insertions": 2,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": false,
+    "aheadCount": 0,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 0,
+    "pr": null,
+    "refsRevision": 1
+   }
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": false,
+    "refName": "topic",
+    "headSha": "d7ce3f531b850d4e2ddeb6987ec242a8e05ca0ee",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "filesOmitted": true,
+     "fileCount": 0,
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "main",
+     "insertions": 2,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": false,
+    "aheadCount": 1,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 1,
+    "pr": null,
+    "refsRevision": 1
+   }
+  }
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": true,
+   "hasPrimaryRemote": false,
+   "isDefaultRef": false,
+   "refName": "topic",
+   "headSha": "d7ce3f531b850d4e2ddeb6987ec242a8e05ca0ee",
+   "hasWorkingTreeChanges": true,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [
+     {
+      "path": "a.txt",
+      "insertions": 1,
+      "deletions": 3
+     }
+    ],
+    "insertions": 1,
+    "deletions": 3
+   },
+   "branchChanges": {
+    "baseRef": "main",
+    "insertions": 2,
+    "deletions": 2
+   },
+   "hasUpstream": false,
+   "aheadCount": 1,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 1,
+   "pr": null,
+   "refsRevision": 1,
+   "refsDigest": "8210bfc9f3a7498e75ba15e302a45332"
+  }
+ },
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+    "hasWorkingTreeChanges": true,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [
+      {
+       "path": "a.txt",
+       "insertions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new.txt",
+       "insertions": 0,
+       "deletions": 0
+      }
+     ],
+     "insertions": 1,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": null,
+     "insertions": 2,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": false,
+    "refName": "topic",
+    "headSha": "d7ce3f531b850d4e2ddeb6987ec242a8e05ca0ee",
+    "hasWorkingTreeChanges": true,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [
+      {
+       "path": "a.txt",
+       "insertions": 1,
+       "deletions": 3
+      }
+     ],
+     "insertions": 1,
+     "deletions": 3
+    },
+    "branchChanges": {
+     "baseRef": "main",
+     "insertions": 2,
+     "deletions": 2
+    }
+   },
+   "remote": {
+    "hasUpstream": false,
+    "aheadCount": 1,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 1,
+    "pr": null,
+    "refsRevision": 1
+   }
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": true,
+   "hasPrimaryRemote": false,
+   "isDefaultRef": false,
+   "refName": "topic",
+   "headSha": "d7ce3f531b850d4e2ddeb6987ec242a8e05ca0ee",
+   "hasWorkingTreeChanges": true,
+   "workingTree": {
+    "rootPath": "$ROOT/repo",
+    "files": [
+     {
+      "path": "a.txt",
+      "insertions": 1,
+      "deletions": 3
+     }
+    ],
+    "insertions": 1,
+    "deletions": 3
+   },
+   "branchChanges": {
+    "baseRef": "main",
+    "insertions": 2,
+    "deletions": 2
+   },
+   "hasUpstream": false,
+   "aheadCount": 1,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 1,
+   "pr": null,
+   "refsRevision": 1,
+   "refsDigest": "8210bfc9f3a7498e75ba15e302a45332"
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "omitted": true,
+   "refsDigest": "8210bfc9f3a7498e75ba15e302a45332"
+  }
+ },
+ null,
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "59ab22e191b43f59455c9d089b90cad42f8e53f0",
+    "hasWorkingTreeChanges": true,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [
+      {
+       "path": "a.txt",
+       "insertions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new.txt",
+       "insertions": 0,
+       "deletions": 0
+      }
+     ],
+     "insertions": 1,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": null,
+     "insertions": 2,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": false,
+    "refName": null,
+    "headSha": "d7ce3f531b850d4e2ddeb6987ec242a8e05ca0ee",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": null,
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": false,
+    "aheadCount": 0,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 0,
+    "pr": null,
+    "refsRevision": 1
+   }
+  }
+ },
+ {
+  "first": {
+   "refName": "main",
+   "isRepo": true
+  },
+  "state": {
+   "refName": null,
+   "isRepo": true
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": null
+ },
+ null,
+ null,
+ null
+]

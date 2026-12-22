@@ -1,0 +1,227 @@
+//! Refreshing, settings changes and the config stream.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use futures_util::StreamExt;
+use serde_json::{Value, json};
+use talia_app::{ClientSession, ConfigPart, RpcError, RpcRequest, Unary, Want};
+use talia_prims::ManualClock;
+use talia_provider::McpSessions;
+use talia_providers::{Config, Providers, REFRESH, Refresh, Source, Timeouts};
+
+use crate::machine::Machine;
+
+const NOW: i64 = 1_800_000_000_000;
+const FIVE_MINUTES: Duration = Duration::from_secs(5 * 60);
+
+/// A machine with one Claude, `claudeAgent` on the `PATH`, and the rest off.
+fn one_claude() -> (Machine, Arc<Providers>) {
+    let machine = Machine::new();
+    machine.configure(|instances| instances.retain(|_, entry| entry["driver"] != "claudeAgent"));
+    let providers = machine.providers(&Arc::new(ManualClock::at(NOW)), Timeouts::default());
+    (machine, providers)
+}
+
+fn claude(list: &[Value]) -> &Value {
+    list.iter()
+        .find(|provider| provider["instanceId"] == "claudeAgent")
+        .expect("there is a built-in Claude instance")
+}
+
+pub(crate) async fn refresh(
+    providers: &Arc<Providers>,
+    payload: Value,
+) -> Result<Vec<Value>, RpcError> {
+    let providers = Arc::clone(providers);
+    let source: Source = Arc::new(move || Arc::clone(&providers));
+    let answer = Refresh(source)
+        .call(RpcRequest::local(REFRESH, payload))
+        .await?;
+    Ok(answer["providers"]
+        .as_array()
+        .expect("the answer lists providers")
+        .clone())
+}
+
+#[tokio::test]
+async fn refreshes_at_the_same_time_share_one_check() {
+    let (machine, providers) = one_claude();
+    assert_eq!(claude(&providers.current())["installed"], false);
+    let (first, second) = tokio::join!(
+        providers.refresh(None),
+        providers.refresh(Some("claudeAgent"))
+    );
+    assert_eq!(claude(&first)["status"], "ready");
+    assert_eq!(first, second);
+    assert_eq!(machine.version_runs("claudeAgent"), 1);
+    providers.refresh(Some("claudeAgent")).await;
+    assert_eq!(machine.version_runs("claudeAgent"), 2);
+}
+
+#[tokio::test]
+async fn the_refresh_method_answers_as_upstreams() {
+    let (machine, providers) = one_claude();
+    for payload in [
+        json!({"limitsOnly": true}),
+        json!({"modelCatalogOnly": true}),
+    ] {
+        assert_eq!(
+            refresh(&providers, payload).await.unwrap(),
+            Vec::<Value>::new()
+        );
+    }
+    assert_eq!(machine.version_runs("claudeAgent"), 0);
+
+    let all = refresh(&providers, json!({})).await.unwrap();
+    assert_eq!(all, providers.current());
+    assert_eq!(claude(&all)["models"].as_array().unwrap().len(), 17);
+
+    let omitted = refresh(&providers, json!({"omitProviders": true})).await;
+    assert_eq!(omitted.unwrap(), Vec::<Value>::new());
+    assert_eq!(machine.version_runs("claudeAgent"), 2);
+}
+
+/// A folder is asked about once in five minutes, however many ask, and the
+/// machine is not checked for it.
+#[tokio::test]
+async fn a_folder_is_scanned_once() {
+    let machine = Machine::new();
+    machine.configure(|instances| instances.retain(|_, entry| entry["driver"] != "claudeAgent"));
+    let clock = Arc::new(ManualClock::at(NOW));
+    let providers = machine.providers(&clock, Timeouts::default());
+    providers.refresh(None).await;
+    let folder = machine.root.join("work");
+    std::fs::create_dir(&folder).unwrap();
+    let runs = || {
+        let runs = machine.root.join("cases/claudeAgent/runs");
+        std::fs::read_to_string(runs).unwrap().lines().count()
+    };
+    let before = runs();
+    let ask = |more: Value| {
+        let mut payload = json!({"instanceId": "claudeAgent", "cwd": folder});
+        payload
+            .as_object_mut()
+            .unwrap()
+            .extend(more.as_object().unwrap().clone());
+        refresh(&providers, payload)
+    };
+    let (one, two) = tokio::join!(ask(json!({})), ask(json!({})));
+    assert_eq!(one.unwrap(), two.unwrap());
+    ask(json!({})).await.unwrap();
+    assert_eq!(runs(), before + 1, "one scan for all");
+    assert_eq!(machine.version_runs("claudeAgent"), 1);
+
+    clock.advance(FIVE_MINUTES).await;
+    ask(json!({})).await.unwrap();
+    assert_eq!(runs(), before + 2, "scanned again when old");
+
+    let found = |list: &[Value]| claude(list)["workspaceSnapshots"][0].clone();
+    let skill = folder.join(".claude/skills/pack");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "---\ndescription: Packs\n---\n").unwrap();
+    let list = ask(json!({})).await.unwrap();
+    assert_eq!(found(&list)["skills"], json!([]));
+    let list = ask(json!({"fresh": true})).await.unwrap();
+    assert_eq!(found(&list)["skills"][0]["name"], "pack");
+    assert_eq!(
+        machine.version_runs("claudeAgent"),
+        2,
+        "fresh checks the machine"
+    );
+
+    // The CLI does not answer: its commands stay, and the next one asks again.
+    std::fs::write(machine.root.join("cases/claudeAgent/init-exit"), "1").unwrap();
+    clock.advance(FIVE_MINUTES).await;
+    let list = ask(json!({})).await.unwrap();
+    assert_eq!(found(&list)["slashCommandsPending"], true);
+    let counted = runs();
+    ask(json!({})).await.unwrap();
+    assert_eq!(runs(), counted + 1);
+}
+
+/// A check that fails after one that succeeded keeps what was offered.
+#[tokio::test]
+async fn one_failed_check_keeps_the_models() {
+    let (machine, providers) = one_claude();
+    let ready = providers.refresh(None).await;
+    let case = machine.root.join("cases/claudeAgent");
+    std::fs::write(case.join("init-exit"), "1").unwrap();
+    let failed = providers.refresh(None).await;
+    let (ready, failed) = (claude(&ready), claude(&failed));
+    assert_eq!(failed["status"], "warning");
+    assert_eq!(failed["modelsRetained"], true);
+    assert_eq!(failed["models"].as_array().unwrap().len(), 17);
+    assert_eq!(ready["modelsRetained"], Value::Null);
+    // The second failure in a row is believed; the models stay listed.
+    let again = providers.refresh(None).await;
+    assert_eq!(claude(&again)["models"].as_array().unwrap().len(), 17);
+}
+
+#[tokio::test]
+async fn the_stream_sends_the_list_when_it_changes() {
+    let (machine, providers) = one_claude();
+    let shared = Arc::clone(&providers);
+    let part = Config(Arc::new(move || Arc::clone(&shared)), Want::absent());
+    let session = ClientSession::default();
+    let mut events = part.events(&session, &Value::Null);
+    assert_eq!(
+        part.current(&session, &Value::Null)["providers"],
+        Value::from(providers.current())
+    );
+
+    providers.refresh(None).await;
+    let event = events.next().await.expect("the stream stays open");
+    assert_eq!(event["type"], "providerStatuses");
+    assert_eq!(event["version"], 1);
+    assert_eq!(
+        event["payload"]["providers"],
+        Value::from(providers.current())
+    );
+
+    // A setting that turns Claude off is checked and sent.
+    machine.configure(|instances| {
+        instances.retain(|_, entry| entry["driver"] != "claudeAgent");
+        instances.insert(
+            "claudeAgent".into(),
+            json!({"driver": "claudeAgent", "enabled": false}),
+        );
+    });
+    // Someone reads the list before the providers hear of the change.
+    assert_eq!(claude(&providers.current())["status"], "disabled");
+    providers.settings_changed().await;
+    let event = events.next().await.expect("the stream stays open");
+    let list = event["payload"]["providers"].as_array().unwrap();
+    assert_eq!(claude(list)["status"], "disabled");
+}
+
+/// Only a client that may manage providers is told, at once and when it changes.
+#[tokio::test]
+async fn servers_that_did_not_start_are_shown_to_who_may_act() {
+    let (_machine, providers) = one_claude();
+    let sessions = Arc::new(McpSessions::default());
+    let shared = Arc::clone(&providers);
+    let source: Source = Arc::new(move || Arc::clone(&shared));
+    let part = Config(source, Want::ready(Arc::clone(&sessions)));
+    let manager = ClientSession {
+        scopes: ["providers:manage".to_owned()].into(),
+        ..ClientSession::default()
+    };
+    let mut events = part.events(&manager, &Value::Null);
+    let id = |id: &str| serde_json::from_value(json!(id)).unwrap();
+    let thread = serde_json::from_value(json!("thread")).unwrap();
+    sessions.failed_to_start(&thread, &id("claudeAgent"), "broken", None);
+    let failure = json!([{
+        "name": "broken", "definedBy": "agent", "projectId": null, "canDisable": true,
+    }]);
+    let event = events.next().await.expect("the stream stays open");
+    let list = event["payload"]["providers"].as_array().unwrap();
+    assert_eq!(claude(list)["mcpStartupFailures"], failure);
+
+    let current = |session: &ClientSession| {
+        let part = part.current(session, &Value::Null);
+        claude(part["providers"].as_array().unwrap())["mcpStartupFailures"].clone()
+    };
+    assert_eq!(current(&manager), failure);
+    assert_eq!(current(&ClientSession::default()), Value::Null);
+}

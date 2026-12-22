@@ -1,0 +1,394 @@
+[
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 1,
+    "title": "Pull 1",
+    "url": "https://github.com/acme/named/pull/1",
+    "baseBranch": "main",
+    "headBranch": "feat/one",
+    "state": "open"
+   }
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 1,
+    "title": "Pull 1",
+    "url": "https://github.com/acme/named/pull/1",
+    "baseBranch": "main",
+    "headBranch": "feat/one",
+    "state": "open"
+   }
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 1,
+    "title": "Pull 1",
+    "url": "https://github.com/acme/named/pull/1",
+    "baseBranch": "main",
+    "headBranch": "feat/one",
+    "state": "open"
+   }
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 1,
+    "title": "Pull 1",
+    "url": "https://github.com/acme/named/pull/1",
+    "baseBranch": "main",
+    "headBranch": "feat/one",
+    "state": "open"
+   }
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 1,
+    "title": "Pull 1",
+    "url": "https://github.com/acme/named/pull/1",
+    "baseBranch": "main",
+    "headBranch": "feat/one",
+    "state": "open"
+   }
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 2,
+    "title": "Pull 2",
+    "url": "https://github.com/acme/named/pull/2",
+    "baseBranch": "main",
+    "headBranch": "gone",
+    "state": "merged"
+   }
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 3,
+    "title": "Pull 3",
+    "url": "https://github.com/acme/named/pull/3",
+    "baseBranch": "main",
+    "headBranch": "shut",
+    "state": "closed"
+   }
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 2,
+    "title": "Pull 2",
+    "url": "https://github.com/acme/named/pull/2",
+    "baseBranch": "main",
+    "headBranch": "gone",
+    "state": "merged"
+   }
+  }
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlProviderError",
+     "provider": "github",
+     "operation": "getChangeRequest",
+     "cwd": "$ROOT/named",
+     "reference": "99",
+     "reason": "not-found",
+     "detail": "Pull request not found. Check the PR number or URL and try again.",
+     "cause": {
+      "name": "GitHubApiNotFoundError",
+      "message": "GitHub could not find the requested resource. GitHub said: Could not resolve to a PullRequest with the number of 99. (at repository.pullRequest)"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlProviderError",
+     "provider": "github",
+     "operation": "getChangeRequest",
+     "cwd": "$ROOT/named",
+     "reference": "https://github.com/acme/other/pull/1",
+     "reason": "not-found",
+     "detail": "Pull request not found. Check the PR number or URL and try again.",
+     "cause": {
+      "name": "GitHubApiNotFoundError",
+      "message": "GitHub could not find the requested resource. GitHub said: Could not resolve to a PullRequest with the number of 1. (at repository.pullRequest)"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlProviderError",
+     "provider": "github",
+     "operation": "getChangeRequest",
+     "cwd": "$ROOT/named",
+     "reference": "nothing-here",
+     "detail": "Pull request not found. Check the PR number or URL and try again.",
+     "cause": {
+      "name": "Error",
+      "message": "No pull request has this head branch."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlProviderError",
+     "provider": "github",
+     "operation": "getChangeRequest",
+     "cwd": "$ROOT/named",
+     "reference": "#",
+     "detail": "Pull request not found. Check the PR number or URL and try again.",
+     "cause": {
+      "name": "Error",
+      "message": "No pull request has this head branch."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlProviderError",
+     "provider": "github",
+     "operation": "getChangeRequest",
+     "cwd": "$ROOT/named",
+     "reference": "0",
+     "detail": "Pull request not found. Check the PR number or URL and try again.",
+     "cause": {
+      "name": "Error",
+      "message": "No pull request has this head branch."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlProviderError",
+     "provider": "github",
+     "operation": "getChangeRequest",
+     "cwd": "$ROOT/named",
+     "reference": "https://github.com/acme/named/pull/98",
+     "reason": "not-found",
+     "detail": "Pull request not found. Check the PR number or URL and try again.",
+     "cause": {
+      "name": "GitHubApiNotFoundError",
+      "message": "GitHub could not find the requested resource. GitHub said: Could not resolve to a PullRequest with the number of 98. (at repository.pullRequest)"
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlProviderError",
+     "provider": "github",
+     "operation": "getChangeRequest",
+     "cwd": "$ROOT/named",
+     "reference": "https://github.com/acme/named/issues/1",
+     "detail": "Pull request not found. Check the PR number or URL and try again.",
+     "cause": {
+      "name": "Error",
+      "message": "No pull request has this head branch."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitManagerError",
+     "operation": "GitWorkflowService.resolvePullRequest",
+     "cwd": "$ROOT/plain",
+     "detail": "Failed to resolve the VCS driver for this Git workflow.",
+     "cause": {
+      "name": "VcsUnsupportedOperationError",
+      "message": "VCS operation is unsupported for unknown in VcsDriverRegistry.resolve: No supported VCS repository was detected at $ROOT/plain."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlProviderError",
+     "provider": "unknown",
+     "operation": "getChangeRequest",
+     "cwd": "$ROOT/lonely",
+     "reference": "1",
+     "detail": "No unknown source control provider is registered."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitManagerError",
+     "operation": "GitWorkflowService.resolvePullRequest",
+     "cwd": "$ROOT/missing",
+     "detail": "Failed to resolve the VCS driver for this Git workflow.",
+     "cause": {
+      "name": "VcsUnsupportedOperationError",
+      "message": "VCS operation is unsupported for unknown in VcsDriverRegistry.resolve: No supported VCS repository was detected at $ROOT/missing."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "pullRequest": {
+    "number": 1,
+    "title": "Pull 1",
+    "url": "https://github.com/acme/named/pull/1",
+    "baseBranch": "main",
+    "headBranch": "feat/one",
+    "state": "open"
+   }
+  }
+ },
+ "graphql PullRequestByNumber {\"name\":\"named\",\"number\":1,\"owner\":\"acme\"}\ngraphql PullRequestByNumber {\"name\":\"named\",\"number\":1,\"owner\":\"acme\"}\ngraphql PullRequestByNumber {\"name\":\"named\",\"number\":1,\"owner\":\"acme\"}\ngraphql PullRequestByNumber {\"name\":\"named\",\"number\":1,\"owner\":\"acme\"}\ngraphql PullRequestsByHead {\"_0_first\":1,\"_0_head\":\"feat/one\",\"_0_name\":\"named\",\"_0_owner\":\"acme\",\"_0_states\":[\"OPEN\"]}\ngraphql PullRequestByNumber {\"name\":\"named\",\"number\":2,\"owner\":\"acme\"}\ngraphql PullRequestByNumber {\"name\":\"named\",\"number\":3,\"owner\":\"acme\"}\ngraphql PullRequestsByHead {\"_0_first\":1,\"_0_head\":\"gone\",\"_0_name\":\"named\",\"_0_owner\":\"acme\",\"_0_states\":[\"OPEN\"]}\ngraphql PullRequestByNumber {\"name\":\"named\",\"number\":99,\"owner\":\"acme\"}\ngraphql PullRequestByNumber {\"name\":\"other\",\"number\":1,\"owner\":\"acme\"}\ngraphql PullRequestsByHead {\"_0_first\":1,\"_0_head\":\"nothing-here\",\"_0_name\":\"named\",\"_0_owner\":\"acme\",\"_0_states\":[\"OPEN\"]}\ngraphql PullRequestsByHead {\"_0_first\":1,\"_0_head\":\"#\",\"_0_name\":\"named\",\"_0_owner\":\"acme\",\"_0_states\":[\"OPEN\"]}\ngraphql PullRequestsByHead {\"_0_first\":1,\"_0_head\":\"0\",\"_0_name\":\"named\",\"_0_owner\":\"acme\",\"_0_states\":[\"OPEN\"]}\ngraphql PullRequestByNumber {\"name\":\"named\",\"number\":98,\"owner\":\"acme\"}\nGET /repos/acme/named/pulls?head=https%3A%2F%2Fgithub.com%2Facme%2Fnamed%2Fissues%2F1&state=open&sort=created&direction=desc&per_page=100\ngraphql PullRequestByNumber {\"name\":\"named\",\"number\":1,\"owner\":\"acme\"}\n",
+ null,
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlProviderError",
+     "provider": "github",
+     "operation": "getChangeRequest",
+     "cwd": "$ROOT/named",
+     "reference": "1",
+     "reason": "unauthenticated",
+     "detail": "GitHub is not authenticated. Run `gh auth login` (or set GH_TOKEN) and retry.",
+     "cause": {
+      "name": "GitHubApiAuthenticationError",
+      "message": "GitHub refused the credential for github.com. Run `gh auth login --hostname github.com` and retry."
+     }
+    }
+   }
+  ]
+ },
+ null,
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "SourceControlProviderError",
+     "provider": "github",
+     "operation": "getChangeRequest",
+     "cwd": "$ROOT/named",
+     "reference": "1",
+     "detail": "GitHub returned HTTP 502.",
+     "cause": {
+      "name": "GitHubApiResponseError",
+      "message": "GitHub returned HTTP 502."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitManagerError",
+     "operation": "GitWorkflowService.preparePullRequestThread",
+     "cwd": "$ROOT/plain",
+     "detail": "Failed to resolve the VCS driver for this Git workflow.",
+     "cause": {
+      "name": "VcsUnsupportedOperationError",
+      "message": "VCS operation is unsupported for unknown in VcsDriverRegistry.resolve: No supported VCS repository was detected at $ROOT/plain."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitManagerError",
+     "operation": "GitWorkflowService.preparePullRequestThread",
+     "cwd": "$ROOT/plain",
+     "detail": "Failed to resolve the VCS driver for this Git workflow.",
+     "cause": {
+      "name": "VcsUnsupportedOperationError",
+      "message": "VCS operation is unsupported for unknown in VcsDriverRegistry.resolve: No supported VCS repository was detected at $ROOT/plain."
+     }
+    }
+   }
+  ]
+ }
+]

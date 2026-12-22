@@ -1,0 +1,256 @@
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use talia_model::*;
+use tokio::sync::mpsc;
+
+use crate::error::AdapterError;
+use crate::event::AdapterEvent;
+use crate::input::*;
+
+/// What a session can do beyond the required calls. Upstream asks whether the
+/// optional method exists; here the session says so and the default body of the
+/// method is never reached for a feature it did not claim.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct SessionFeatures {
+    pub resume_turn: bool,
+    pub compact: bool,
+    pub inject_history: bool,
+    pub apply_model_selection: bool,
+    pub apply_thread_title: bool,
+    pub stop_task: bool,
+    pub stop_subagent: bool,
+    pub unload_thread: bool,
+    pub await_background_tasks: bool,
+    /// Upstream's `backgroundTasksEndWithProcess`.
+    pub background_tasks_end_with_process: bool,
+    pub reports_steer_acceptance: bool,
+    /// Results of delegated tasks and messages of other threads arrive as
+    /// references that the agent reads with a tool.
+    pub prefers_message_references: bool,
+    /// Whether a new process can go on with a thread of this one. `None` when
+    /// the capabilities say it (`supportsNativeResume`).
+    pub can_resume_after_restart: Option<bool>,
+    /// May drop the request of a turn that was cancelled, and can say whether it
+    /// did ([`SessionRuntime::native_turn_kept`]).
+    pub native_turn_kept: bool,
+}
+
+/// Marks background tasks the agent will go on from, by the ids it saw
+/// (`awaitBackgroundTasks`). Each mark replaces the last.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AwaitTasks {
+    pub provider_thread: ProviderThread,
+    pub task_ids: Vec<String>,
+    /// `false` takes the mark back.
+    pub awaited: bool,
+    /// Only a person can end this work, so the thread asks for input instead of
+    /// showing that it works.
+    pub needs_user_action: bool,
+}
+
+/// Why none of the tasks matched: whether the session ever listed one of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnmatchedTasks {
+    Finished,
+    NeverListed,
+    Unknown,
+}
+
+/// The one stream of a session, in the order things happened. It ends with an
+/// error when the agent process dies, and without one after `close`.
+pub type AdapterEvents = mpsc::Receiver<Result<AdapterEvent, AdapterError>>;
+
+/// A live agent process (`ProviderAdapterSessionRuntime`).
+///
+/// Calls return once the agent accepted them. What follows arrives as events.
+#[async_trait]
+pub trait SessionRuntime: Send + Sync {
+    fn instance_id(&self) -> &ProviderInstanceId;
+    fn driver(&self) -> &ProviderDriverKind;
+    fn provider_session(&self) -> &ProviderSession;
+    /// The session as clients should see it now, with what its start is doing
+    /// (`startupPhase`).
+    fn shown_session(&self) -> ProviderSession {
+        self.provider_session().clone()
+    }
+    fn features(&self) -> SessionFeatures {
+        SessionFeatures::default()
+    }
+    fn idle_timeout_ms(&self) -> Option<u64> {
+        None
+    }
+
+    async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError>;
+    async fn resume_thread(&self, input: ResumeThread) -> Result<ProviderThread, AdapterError>;
+    async fn start_turn(&self, input: StartTurn) -> Result<(), AdapterError>;
+    async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError>;
+    async fn interrupt_turn(&self, input: InterruptTurn) -> Result<(), AdapterError>;
+    async fn respond_to_request(&self, input: RequestResponse) -> Result<(), AdapterError>;
+    async fn read_thread_snapshot(
+        &self,
+        thread: &ProviderThread,
+    ) -> Result<ThreadSnapshot, AdapterError>;
+    async fn rollback_thread(&self, input: RollbackThread) -> Result<ThreadSnapshot, AdapterError>;
+    async fn fork_thread(&self, input: ForkThread) -> Result<ProviderThread, AdapterError>;
+
+    /// A session that cannot tell is treated as busy by its callers.
+    async fn has_background_work(&self, _thread: Option<&ProviderThread>) -> bool {
+        false
+    }
+
+    /// The tasks that matched. The others are not running on this thread, and
+    /// nothing changes for them. Only with
+    /// [`SessionFeatures::await_background_tasks`].
+    async fn await_background_tasks(
+        &self,
+        _input: AwaitTasks,
+    ) -> Result<Result<Vec<String>, UnmatchedTasks>, AdapterError> {
+        Ok(Err(UnmatchedTasks::Unknown))
+    }
+
+    /// False when the native session no longer holds the request of a
+    /// cancelled turn.
+    async fn native_turn_kept(
+        &self,
+        _thread: &ProviderThread,
+        _native_turn_id: &str,
+    ) -> Result<bool, AdapterError> {
+        Err(self.unsupported("native turn kept"))
+    }
+    async fn compact_thread(&self, _input: StartTurn) -> Result<(), AdapterError> {
+        Err(self.unsupported("compact"))
+    }
+    /// False when the agent refused the history and the caller sends it as text.
+    async fn inject_history(
+        &self,
+        _thread: &ProviderThread,
+        _messages: Vec<HistoricalMessage>,
+        _context: String,
+    ) -> Result<bool, AdapterError> {
+        Ok(false)
+    }
+    async fn apply_model_selection(
+        &self,
+        _thread: &ProviderThread,
+        _selection: ModelSelection,
+    ) -> Result<(), AdapterError> {
+        Err(self.unsupported("model selection"))
+    }
+    async fn apply_thread_title(
+        &self,
+        _thread: &ProviderThread,
+        _title: String,
+    ) -> Result<(), AdapterError> {
+        Err(self.unsupported("thread title"))
+    }
+    async fn stop_task(
+        &self,
+        _thread: &ProviderThread,
+        _task_id: String,
+    ) -> Result<(), AdapterError> {
+        Err(self.unsupported("stop task"))
+    }
+    async fn stop_subagent(
+        &self,
+        _input: StopSubagent,
+    ) -> Result<Option<SubagentOutcome>, AdapterError> {
+        Err(self.unsupported("stop subagent"))
+    }
+    async fn unload_thread(
+        &self,
+        _thread: &ProviderThread,
+        _await_closed: bool,
+    ) -> Result<(), AdapterError> {
+        Err(self.unsupported("unload thread"))
+    }
+    /// [`Self::unload_thread`] that also hides the thread in the agent's own
+    /// clients until it is resumed (`archive`). An agent that cannot do that
+    /// only unloads it.
+    async fn archive_thread(&self, thread: &ProviderThread) -> Result<(), AdapterError> {
+        self.unload_thread(thread, false).await
+    }
+    /// True while an archive holds: the thread is unloaded and need not be
+    /// archived again.
+    fn is_thread_archived(&self, _thread: &ProviderThread) -> bool {
+        false
+    }
+
+    /// Ends the process and waits for it. Upstream does this by closing the
+    /// session's scope.
+    async fn close(&self);
+    /// [`Self::close`] for an agent that no longer answers: its processes are
+    /// killed at once.
+    async fn force_close(&self) {
+        self.close().await;
+    }
+
+    /// The error of a default body: a caller ignored [`SessionFeatures`].
+    fn unsupported(&self, what: &str) -> AdapterError {
+        AdapterError::Protocol {
+            driver: self.driver().clone(),
+            detail: format!("{what} is not supported by this session"),
+            reason: None,
+            payload: None,
+            cause: None,
+        }
+    }
+}
+
+pub struct OpenAdapterSession {
+    pub runtime: Arc<dyn SessionRuntime>,
+    pub events: AdapterEvents,
+}
+
+/// One configured provider instance (`ProviderAdapter`).
+#[async_trait]
+pub trait ProviderAdapter: Send + Sync {
+    fn instance_id(&self) -> &ProviderInstanceId;
+    fn driver(&self) -> &ProviderDriverKind;
+    /// Instances with the same key can continue each other's native threads
+    /// (`continuationIdentity`).
+    fn continuation_key(&self) -> String {
+        format!("{}:instance:{}", self.driver(), self.instance_id())
+    }
+    async fn capabilities(&self) -> Result<ProviderCapabilities, AdapterError>;
+    async fn plan_selection_transition(
+        &self,
+        current: &ModelSelection,
+        target: &ModelSelection,
+        session: &ProviderCapabilities,
+    ) -> Result<SelectionTransition, AdapterError>;
+    /// Text that cannot steer a running turn, such as a native slash command.
+    async fn needs_own_turn(&self, _text: &str, _thread: &ProviderThreadId) -> bool {
+        false
+    }
+    async fn open_session(&self, input: OpenSession) -> Result<OpenAdapterSession, AdapterError>;
+}
+
+/// The configured instances (`ProviderAdapterRegistry.ts:47-62`). Provided by
+/// `talia-providers`; an adapter crate only provides its factory.
+#[async_trait]
+pub trait AdapterCatalog: Send + Sync {
+    /// `None` when no such instance is configured.
+    async fn get(&self, instance: &ProviderInstanceId) -> Option<Arc<dyn ProviderAdapter>>;
+    async fn list(&self) -> Vec<ProviderInstanceId>;
+    /// What a provider switch asks about an instance (`getMetadata`). `None`
+    /// when no such instance is configured. The default is upstream's for a
+    /// registry without instance settings.
+    async fn metadata(&self, instance: &ProviderInstanceId) -> Option<InstanceMetadata> {
+        let adapter = self.get(instance).await?;
+        Some(InstanceMetadata {
+            driver: adapter.driver().clone(),
+            continuation_key: adapter.continuation_key(),
+            enabled: true,
+        })
+    }
+}
+
+/// How one configured instance relates to the others.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct InstanceMetadata {
+    pub driver: ProviderDriverKind,
+    /// Instances with the same key can continue each other's native threads.
+    pub continuation_key: String,
+    pub enabled: bool,
+}

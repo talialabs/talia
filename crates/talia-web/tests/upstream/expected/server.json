@@ -1,0 +1,1317 @@
+[
+ {
+  "step": "descriptor",
+  "http": {
+   "path": "/.well-known/t3/environment"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "content-length": "2827",
+    "content-type": "application/json",
+    "vary": "Accept-Encoding"
+   }
+  }
+ },
+ {
+  "step": "descriptor-compressed",
+  "http": {
+   "path": "/.well-known/t3/environment",
+   "headers": {
+    "accept-encoding": "gzip, br, zstd"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "content-encoding": "zstd",
+    "content-type": "application/json",
+    "vary": "Accept-Encoding"
+   }
+  }
+ },
+ {
+  "step": "descriptor-origin",
+  "http": {
+   "path": "/.well-known/t3/environment",
+   "headers": {
+    "origin": "https://elsewhere.example"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "content-length": "2827",
+    "content-type": "application/json",
+    "vary": "Accept-Encoding"
+   }
+  }
+ },
+ {
+  "step": "descriptor-preflight",
+  "http": {
+   "method": "OPTIONS",
+   "path": "/.well-known/t3/environment",
+   "headers": {
+    "origin": "https://elsewhere.example",
+    "access-control-request-method": "GET"
+   }
+  },
+  "response": {
+   "status": 204,
+   "headers": {
+    "access-control-allow-headers": "authorization,b3,traceparent,content-type,content-encoding,dpop,if-none-match,if-modified-since,range,x-t3-orchestration-protocol",
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "access-control-max-age": "600"
+   },
+   "body": ""
+  }
+ },
+ {
+  "step": "descriptor-head",
+  "http": {
+   "method": "HEAD",
+   "path": "/.well-known/t3/environment"
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "content-length": "2827",
+    "content-type": "application/json",
+    "vary": "Accept-Encoding"
+   },
+   "body": ""
+  }
+ },
+ {
+  "step": "image-url",
+  "rpc": "attachments.createUploadUrl",
+  "payload": {
+   "name": "shot.png",
+   "mimeType": "image/png",
+   "sizeBytes": 72
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "attachmentId": "pending-<uuid-1>",
+    "relativeUrl": "/api/attachments/upload/<token>",
+    "expiresAt": 1797897835626
+   }
+  }
+ },
+ {
+  "step": "upload-wrong-length",
+  "http": {
+   "method": "POST",
+   "path": {
+    "$ref": "image-url.value.relativeUrl"
+   },
+   "body": "UE5HDQoaCgAAAA1JSERSAAAAAgAAAAMIBgAAALnq3oEAAAAOSURBVHicY2AYBaMABQAAAyQAATVecrQAAAAASUVORK5CYII=",
+   "headers": {
+    "content-length": "71"
+   }
+  },
+  "response": {
+   "status": 400,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "content-length": "42",
+    "content-type": "text/plain",
+    "vary": "Accept-Encoding"
+   },
+   "body": "Content-Length must match the upload size."
+  }
+ },
+ {
+  "step": "upload-short-chunked",
+  "http": {
+   "method": "POST",
+   "path": {
+    "$ref": "image-url.value.relativeUrl"
+   },
+   "body": "UE5HDQoaCgAAAA1JSERSAAAAAgAAAAMIBgAAALnq3oEAAAAOSURBVHicY2AYBaMABQAAAyQAATVecrQAAAAASUVORK5CYII=",
+   "chunked": true,
+   "headers": {
+    "transfer-encoding": "chunked"
+   }
+  },
+  "response": {
+   "status": 400,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "content-length": "31",
+    "content-type": "text/plain",
+    "vary": "Accept-Encoding"
+   },
+   "body": "Body was 71 bytes, expected 72."
+  }
+ },
+ {
+  "step": "upload",
+  "http": {
+   "method": "POST",
+   "path": {
+    "$ref": "image-url.value.relativeUrl"
+   },
+   "body": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+  },
+  "response": {
+   "status": 204,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding"
+   },
+   "body": ""
+  }
+ },
+ {
+  "step": "upload-again",
+  "http": {
+   "method": "POST",
+   "path": {
+    "$ref": "image-url.value.relativeUrl"
+   },
+   "body": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+  },
+  "response": {
+   "status": 204,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding"
+   },
+   "body": ""
+  }
+ },
+ {
+  "step": "upload-different",
+  "http": {
+   "method": "POST",
+   "path": {
+    "$ref": "image-url.value.relativeUrl"
+   },
+   "body": "gmBCrkRORUkAAAAAtHJeNQEAJAMAAAUAowUYYGOceFRBREkOAAAAgd7quQAAAAYIAwAAAAIAAABSREhJDQAAAAoaCg1HTlCJ"
+  },
+  "response": {
+   "status": 409,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "content-length": "28",
+    "content-type": "text/plain",
+    "vary": "Accept-Encoding"
+   },
+   "body": "Attachment already uploaded."
+  }
+ },
+ {
+  "step": "upload-tampered",
+  "http": {
+   "method": "POST",
+   "path": {
+    "$ref": "image-url.value.relativeUrl",
+    "suffix": "x"
+   },
+   "body": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+  },
+  "response": {
+   "status": 404,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "content-length": "9",
+    "content-type": "text/plain",
+    "vary": "Accept-Encoding"
+   },
+   "body": "Not Found"
+  }
+ },
+ {
+  "step": "upload-three-parts",
+  "http": {
+   "method": "POST",
+   "path": {
+    "$ref": "image-url.value.relativeUrl",
+    "suffix": ".x"
+   },
+   "body": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+  },
+  "response": {
+   "status": 404,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "content-length": "9",
+    "content-type": "text/plain",
+    "vary": "Accept-Encoding"
+   },
+   "body": "Not Found"
+  }
+ },
+ {
+  "step": "upload-no-token",
+  "http": {
+   "method": "POST",
+   "path": "/api/attachments/upload/",
+   "body": "iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+  },
+  "response": {
+   "status": 404,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "content-length": "9",
+    "content-type": "text/plain",
+    "vary": "Accept-Encoding"
+   },
+   "body": "Not Found"
+  }
+ },
+ {
+  "step": "upload-get",
+  "http": {
+   "path": {
+    "$ref": "image-url.value.relativeUrl"
+   }
+  },
+  "response": {
+   "status": 503,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "content-length": "50",
+    "content-type": "text/plain",
+    "vary": "Accept-Encoding"
+   },
+   "body": "No static directory configured and no dev URL set."
+  }
+ },
+ {
+  "step": "upload-preflight",
+  "http": {
+   "method": "OPTIONS",
+   "path": "/api/attachments/upload/anything",
+   "headers": {
+    "origin": "https://elsewhere.example",
+    "access-control-request-method": "POST"
+   }
+  },
+  "response": {
+   "status": 204,
+   "headers": {
+    "access-control-allow-headers": "authorization,b3,traceparent,content-type,content-encoding,dpop,if-none-match,if-modified-since,range,x-t3-orchestration-protocol",
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "access-control-max-age": "600"
+   },
+   "body": ""
+  }
+ },
+ {
+  "step": "file-url",
+  "rpc": "attachments.createUploadUrl",
+  "payload": {
+   "type": "file",
+   "name": "Notes.TXT",
+   "mimeType": "text/plain",
+   "sizeBytes": 63
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "attachmentId": "pending-<uuid-2>-txt",
+    "relativeUrl": "/api/attachments/upload/<token>",
+    "expiresAt": 1797897835734
+   }
+  }
+ },
+ {
+  "step": "file-upload",
+  "http": {
+   "method": "POST",
+   "path": {
+    "$ref": "file-url.value.relativeUrl"
+   },
+   "body": "c29tZSBub3RlcwppbiBhIGZpbGUKc29tZSBub3RlcwppbiBhIGZpbGUKc29tZSBub3RlcwppbiBhIGZpbGUK"
+  },
+  "response": {
+   "status": 204,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding"
+   },
+   "body": ""
+  }
+ },
+ {
+  "step": "html-url",
+  "rpc": "attachments.createUploadUrl",
+  "payload": {
+   "type": "file",
+   "name": "page.html",
+   "mimeType": "text/html",
+   "sizeBytes": 50
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "attachmentId": "pending-<uuid-3>-html",
+    "relativeUrl": "/api/attachments/upload/<token>",
+    "expiresAt": 1797897835758
+   }
+  }
+ },
+ {
+  "step": "html-upload",
+  "http": {
+   "method": "POST",
+   "path": {
+    "$ref": "html-url.value.relativeUrl"
+   },
+   "body": "PCFkb2N0eXBlIGh0bWw+PHRpdGxlPnBhZ2U8L3RpdGxlPjxwPnVwbG9hZGVkPC9wPgo="
+  },
+  "response": {
+   "status": 204,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding"
+   },
+   "body": ""
+  }
+ },
+ {
+  "step": "svg-url",
+  "rpc": "attachments.createUploadUrl",
+  "payload": {
+   "type": "file",
+   "name": "drawing",
+   "mimeType": "image/svg+xml",
+   "sizeBytes": 4
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "attachmentId": "pending-<uuid-4>-svg",
+    "relativeUrl": "/api/attachments/upload/<token>",
+    "expiresAt": 1797897835769
+   }
+  }
+ },
+ {
+  "step": "too-small",
+  "rpc": "attachments.createUploadUrl",
+  "payload": {
+   "name": "shot.png",
+   "mimeType": "image/png",
+   "sizeBytes": 0
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Die",
+     "defect": "Expected a value greater than or equal to 1\n  at [\"sizeBytes\"]"
+    }
+   ]
+  }
+ },
+ {
+  "step": "image-too-large",
+  "rpc": "attachments.createUploadUrl",
+  "payload": {
+   "name": "shot.png",
+   "mimeType": "image/png",
+   "sizeBytes": 10485761
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Die",
+     "defect": "Expected a value less than or equal to 10485760\n  at [\"sizeBytes\"]"
+    }
+   ]
+  }
+ },
+ {
+  "step": "image-type",
+  "rpc": "attachments.createUploadUrl",
+  "payload": {
+   "name": "shot.png",
+   "mimeType": "image/bmp",
+   "sizeBytes": 72
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Die",
+     "defect": "Expected \"image/gif\" | \"image/jpeg\" | \"image/png\" | \"image/webp\"\n  at [\"mimeType\"]"
+    }
+   ]
+  }
+ },
+ {
+  "step": "large-url",
+  "rpc": "attachments.createUploadUrl",
+  "payload": {
+   "type": "file",
+   "name": "Notes.TXT",
+   "mimeType": "text/plain",
+   "sizeBytes": 52428801
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "attachmentId": "pending-<uuid-5>-txt",
+    "relativeUrl": "/api/attachments/upload/<token>",
+    "expiresAt": 1797897835780
+   }
+  }
+ },
+ {
+  "step": "image-asset",
+  "rpc": "assets.createUrl",
+  "payload": {
+   "resource": {
+    "_tag": "attachment",
+    "attachmentId": {
+     "$ref": "image-url.value.attachmentId"
+    }
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativeUrl": "/api/assets/<token>/pending-<uuid-1>.png",
+    "expiresAt": 1797900835786,
+    "imageDimensions": {
+     "width": 2,
+     "height": 3
+    }
+   }
+  }
+ },
+ {
+  "step": "image-get",
+  "http": {
+   "path": {
+    "$ref": "image-asset.value.relativeUrl"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "private, max-age=3600",
+    "content-length": "72",
+    "content-type": "image/png",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
+    "x-content-type-options": "nosniff"
+   },
+   "body": "PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\u0002\u0000\u0000\u0000\u0003\b\u0006\u0000\u0000\u0000¹êÞ\u0000\u0000\u0000\u000eIDATxc`\u0018\u0005£\u0000\u0005\u0000\u0000\u0003$\u0000\u00015^r´\u0000\u0000\u0000\u0000IEND®B`"
+  }
+ },
+ {
+  "step": "file-asset",
+  "rpc": "assets.createUrl",
+  "payload": {
+   "resource": {
+    "_tag": "attachment",
+    "attachmentId": {
+     "$ref": "file-url.value.attachmentId"
+    }
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativeUrl": "/api/assets/<token>/pending-<uuid-2>-txt.txt",
+    "expiresAt": 1797900835875
+   }
+  }
+ },
+ {
+  "step": "file-get",
+  "http": {
+   "path": {
+    "$ref": "file-asset.value.relativeUrl"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "private, max-age=3600",
+    "content-disposition": "attachment",
+    "content-length": "63",
+    "content-security-policy": "default-src 'none'; sandbox",
+    "content-type": "application/octet-stream",
+    "etag": "W/\"3f-1a29b06ad2a\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
+    "x-content-type-options": "nosniff"
+   },
+   "body": "some notes\nin a file\nsome notes\nin a file\nsome notes\nin a file\n"
+  }
+ },
+ {
+  "step": "file-inline-asset",
+  "rpc": "assets.createUrl",
+  "payload": {
+   "resource": {
+    "_tag": "attachment",
+    "attachmentId": {
+     "$ref": "file-url.value.attachmentId"
+    },
+    "disposition": "inline",
+    "fileName": "né \"x\"%41.txt",
+    "mimeType": "text/plain"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativeUrl": "/api/assets/<token>/n%C3%A9%20%22x%22%2541.txt",
+    "expiresAt": 1797900835897
+   }
+  }
+ },
+ {
+  "step": "file-inline-get",
+  "http": {
+   "path": {
+    "$ref": "file-inline-asset.value.relativeUrl"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "private, max-age=3600",
+    "content-disposition": "attachment; filename=\"n_ _x__41.txt\"; filename*=UTF-8''n%C3%A9%20_x_%2541.txt",
+    "content-length": "63",
+    "content-security-policy": "default-src 'none'; sandbox",
+    "content-type": "text/plain",
+    "etag": "W/\"3f-1a29b06ad2a\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
+    "vary": "Accept-Encoding",
+    "x-content-type-options": "nosniff"
+   },
+   "body": "some notes\nin a file\nsome notes\nin a file\nsome notes\nin a file\n"
+  }
+ },
+ {
+  "step": "html-inline-asset",
+  "rpc": "assets.createUrl",
+  "payload": {
+   "resource": {
+    "_tag": "attachment",
+    "attachmentId": {
+     "$ref": "html-url.value.attachmentId"
+    },
+    "disposition": "inline"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativeUrl": "/api/assets/<token>/pending-<uuid-3>-html.html",
+    "expiresAt": 1797901200000
+   }
+  }
+ },
+ {
+  "step": "html-inline-get",
+  "http": {
+   "path": {
+    "$ref": "html-inline-asset.value.relativeUrl"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "private, max-age=3600",
+    "content-length": "50",
+    "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+    "content-type": "text/html; charset=utf-8",
+    "etag": "W/\"32-1a29b06ad33\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
+    "vary": "Accept-Encoding",
+    "x-content-type-options": "nosniff"
+   },
+   "body": "<!doctype html><title>page</title><p>uploaded</p>\n"
+  }
+ },
+ {
+  "step": "html-download-asset",
+  "rpc": "assets.createUrl",
+  "payload": {
+   "resource": {
+    "_tag": "attachment",
+    "attachmentId": {
+     "$ref": "html-url.value.attachmentId"
+    },
+    "fileName": "page.html",
+    "mimeType": "text/html"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativeUrl": "/api/assets/<token>/page.html",
+    "expiresAt": 1797901200000
+   }
+  }
+ },
+ {
+  "step": "html-download-get",
+  "http": {
+   "path": {
+    "$ref": "html-download-asset.value.relativeUrl"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "private, max-age=3600",
+    "content-disposition": "attachment; filename=\"page.html\"",
+    "content-length": "50",
+    "content-security-policy": "default-src 'none'; sandbox",
+    "content-type": "application/octet-stream",
+    "etag": "W/\"32-1a29b06ad33\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
+    "x-content-type-options": "nosniff"
+   },
+   "body": "<!doctype html><title>page</title><p>uploaded</p>\n"
+  }
+ },
+ {
+  "step": "video-asset",
+  "rpc": "assets.createUrl",
+  "payload": {
+   "resource": {
+    "_tag": "attachment",
+    "attachmentId": {
+     "$ref": "file-url.value.attachmentId"
+    },
+    "mimeType": "video/mp4; codecs=avc1"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativeUrl": "/api/assets/<token>/pending-<uuid-2>-txt.txt",
+    "expiresAt": 1797900835979
+   }
+  }
+ },
+ {
+  "step": "video-get",
+  "http": {
+   "path": {
+    "$ref": "video-asset.value.relativeUrl"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "private, no-store",
+    "content-length": "63",
+    "content-type": "video/mp4",
+    "x-content-type-options": "nosniff"
+   },
+   "body": "some notes\nin a file\nsome notes\nin a file\nsome notes\nin a file\n"
+  }
+ },
+ {
+  "step": "image-head",
+  "http": {
+   "method": "HEAD",
+   "path": {
+    "$ref": "image-asset.value.relativeUrl"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "private, max-age=3600",
+    "content-length": "72",
+    "content-type": "image/png",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
+    "x-content-type-options": "nosniff"
+   },
+   "body": ""
+  }
+ },
+ {
+  "step": "image-range",
+  "http": {
+   "path": {
+    "$ref": "image-asset.value.relativeUrl"
+   },
+   "headers": {
+    "range": "bytes=0-7"
+   }
+  },
+  "response": {
+   "status": 206,
+   "headers": {
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "private, max-age=3600",
+    "content-length": "8",
+    "content-range": "bytes 0-7/72",
+    "content-type": "image/png",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
+    "x-content-type-options": "nosniff"
+   },
+   "body": "PNG\r\n\u001a\n"
+  }
+ },
+ {
+  "step": "image-range-suffix",
+  "http": {
+   "path": {
+    "$ref": "image-asset.value.relativeUrl"
+   },
+   "headers": {
+    "range": "bytes=-4"
+   }
+  },
+  "response": {
+   "status": 206,
+   "headers": {
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "private, max-age=3600",
+    "content-length": "4",
+    "content-range": "bytes 68-71/72",
+    "content-type": "image/png",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
+    "x-content-type-options": "nosniff"
+   },
+   "body": "®B`"
+  }
+ },
+ {
+  "step": "image-range-open",
+  "http": {
+   "path": {
+    "$ref": "image-asset.value.relativeUrl"
+   },
+   "headers": {
+    "range": "bytes=60-"
+   }
+  },
+  "response": {
+   "status": 206,
+   "headers": {
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "private, max-age=3600",
+    "content-length": "12",
+    "content-range": "bytes 60-71/72",
+    "content-type": "image/png",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
+    "x-content-type-options": "nosniff"
+   },
+   "body": "\u0000\u0000\u0000\u0000IEND®B`"
+  }
+ },
+ {
+  "step": "image-range-past",
+  "http": {
+   "path": {
+    "$ref": "image-asset.value.relativeUrl"
+   },
+   "headers": {
+    "range": "bytes=500-600"
+   }
+  },
+  "response": {
+   "status": 416,
+   "headers": {
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "private, max-age=3600",
+    "content-range": "bytes */72",
+    "content-type": "image/png",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
+    "x-content-type-options": "nosniff"
+   },
+   "body": ""
+  }
+ },
+ {
+  "step": "image-range-bad",
+  "http": {
+   "path": {
+    "$ref": "image-asset.value.relativeUrl"
+   },
+   "headers": {
+    "range": "lines=1-2"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "private, max-age=3600",
+    "content-length": "72",
+    "content-type": "image/png",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
+    "x-content-type-options": "nosniff"
+   },
+   "body": "PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\u0002\u0000\u0000\u0000\u0003\b\u0006\u0000\u0000\u0000¹êÞ\u0000\u0000\u0000\u000eIDATxc`\u0018\u0005£\u0000\u0005\u0000\u0000\u0003$\u0000\u00015^r´\u0000\u0000\u0000\u0000IEND®B`"
+  }
+ },
+ {
+  "step": "image-if-range",
+  "http": {
+   "path": {
+    "$ref": "image-asset.value.relativeUrl"
+   },
+   "headers": {
+    "range": "bytes=0-7",
+    "if-range": "x"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "private, max-age=3600",
+    "content-length": "72",
+    "content-type": "image/png",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
+    "x-content-type-options": "nosniff"
+   },
+   "body": "PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\u0002\u0000\u0000\u0000\u0003\b\u0006\u0000\u0000\u0000¹êÞ\u0000\u0000\u0000\u000eIDATxc`\u0018\u0005£\u0000\u0005\u0000\u0000\u0003$\u0000\u00015^r´\u0000\u0000\u0000\u0000IEND®B`"
+  }
+ },
+ {
+  "step": "image-unchanged",
+  "http": {
+   "path": {
+    "$ref": "image-asset.value.relativeUrl"
+   },
+   "headers": {
+    "if-none-match": {
+     "$ref": "image-get.headers.etag"
+    }
+   }
+  },
+  "response": {
+   "status": 304,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "private, max-age=3600",
+    "content-type": "image/png",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
+    "vary": "Accept-Encoding",
+    "x-content-type-options": "nosniff"
+   },
+   "body": ""
+  }
+ },
+ {
+  "step": "image-other-name",
+  "http": {
+   "path": {
+    "$ref": "image-asset.value.relativeUrl",
+    "suffix": "x"
+   }
+  },
+  "response": {
+   "status": 200,
+   "headers": {
+    "accept-ranges": "bytes",
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "cache-control": "private, max-age=3600",
+    "content-length": "72",
+    "content-type": "image/png",
+    "etag": "W/\"48-1a29b06acd9\"",
+    "last-modified": "Mon, 21 Dec 2026 23:53:55 GMT",
+    "x-content-type-options": "nosniff"
+   },
+   "body": "PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\u0002\u0000\u0000\u0000\u0003\b\u0006\u0000\u0000\u0000¹êÞ\u0000\u0000\u0000\u000eIDATxc`\u0018\u0005£\u0000\u0005\u0000\u0000\u0003$\u0000\u00015^r´\u0000\u0000\u0000\u0000IEND®B`"
+  }
+ },
+ {
+  "step": "asset-tampered",
+  "http": {
+   "path": "/api/assets/nope.nope/name"
+  },
+  "response": {
+   "status": 404,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "content-length": "9",
+    "content-type": "text/plain",
+    "vary": "Accept-Encoding"
+   },
+   "body": "Not Found"
+  }
+ },
+ {
+  "step": "asset-no-name",
+  "http": {
+   "path": "/api/assets/nope"
+  },
+  "response": {
+   "status": 404,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "content-length": "9",
+    "content-type": "text/plain",
+    "vary": "Accept-Encoding"
+   },
+   "body": "Not Found"
+  }
+ },
+ {
+  "step": "unknown-asset",
+  "rpc": "assets.createUrl",
+  "payload": {
+   "resource": {
+    "_tag": "attachment",
+    "attachmentId": "pending-<uuid-6>"
+   }
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "AssetAttachmentNotFoundError",
+      "resource": {
+       "_tag": "attachment",
+       "attachmentId": "pending-<uuid-6>"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "favicon-asset",
+  "rpc": "assets.createUrl",
+  "payload": {
+   "resource": {
+    "_tag": "project-favicon",
+    "cwd": "/usr/share"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "relativeUrl": "/api/assets/<token>/project-favicon-missing",
+    "expiresAt": 1797899400000
+   }
+  }
+ },
+ {
+  "step": "favicon-get",
+  "http": {
+   "path": {
+    "$ref": "favicon-asset.value.relativeUrl"
+   }
+  },
+  "response": {
+   "status": 404,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "content-length": "9",
+    "content-type": "text/plain",
+    "vary": "Accept-Encoding"
+   },
+   "body": "Not Found"
+  }
+ },
+ {
+  "step": "delete",
+  "rpc": "attachments.delete",
+  "payload": {
+   "attachmentId": {
+    "$ref": "image-url.value.attachmentId"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ {
+  "step": "deleted-get",
+  "http": {
+   "path": {
+    "$ref": "image-asset.value.relativeUrl"
+   }
+  },
+  "response": {
+   "status": 404,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding",
+    "content-length": "9",
+    "content-type": "text/plain",
+    "vary": "Accept-Encoding"
+   },
+   "body": "Not Found"
+  }
+ },
+ {
+  "step": "delete-again",
+  "rpc": "attachments.delete",
+  "payload": {
+   "attachmentId": {
+    "$ref": "image-url.value.attachmentId"
+   }
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ {
+  "step": "delete-claimed",
+  "rpc": "attachments.delete",
+  "payload": {
+   "attachmentId": "thread-<uuid-6>"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ {
+  "step": "persist",
+  "rpc": "assets.persistChatAttachments",
+  "payload": {
+   "threadId": "Thread: One/2",
+   "messageId": "message-1",
+   "attachments": [
+    {
+     "type": "image",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 72,
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+    },
+    {
+     "type": "image",
+     "name": "two",
+     "mimeType": "image/png",
+     "sizeBytes": 72,
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+    }
+   ]
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "attachments": [
+     {
+      "type": "image",
+      "id": "thread-one-2-<uuid-7>",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 72
+     },
+     {
+      "type": "image",
+      "id": "thread-one-2-<uuid-8>",
+      "name": "two",
+      "mimeType": "image/png",
+      "sizeBytes": 72
+     }
+    ]
+   }
+  }
+ },
+ {
+  "step": "persist-pending",
+  "rpc": "assets.persistChatAttachments",
+  "payload": {
+   "threadId": "pending",
+   "messageId": "message-1",
+   "attachments": [
+    {
+     "type": "image",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 72,
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+    }
+   ]
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "attachments": [
+     {
+      "type": "image",
+      "id": "_pending-<uuid-9>",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 72
+     }
+    ]
+   }
+  }
+ },
+ {
+  "step": "persist-wrong-type",
+  "rpc": "assets.persistChatAttachments",
+  "payload": {
+   "threadId": "Thread: One/2",
+   "messageId": "message-1",
+   "attachments": [
+    {
+     "type": "image",
+     "name": "shot.png",
+     "mimeType": "image/jpeg",
+     "sizeBytes": 72,
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+    }
+   ]
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PersistChatAttachmentsError",
+      "message": "Attachment shot.png has an invalid image payload."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "persist-wrong-size",
+  "rpc": "assets.persistChatAttachments",
+  "payload": {
+   "threadId": "Thread: One/2",
+   "messageId": "message-1",
+   "attachments": [
+    {
+     "type": "image",
+     "name": "shot.png",
+     "mimeType": "image/png",
+     "sizeBytes": 3,
+     "dataUrl": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAADCAYAAAC56t6BAAAADklEQVR4nGNgGAWjAAUAAAMkAAE1XnK0AAAAAElFTkSuQmCC"
+    }
+   ]
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "PersistChatAttachmentsError",
+      "message": "Attachment shot.png size does not match its payload."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "step": "persist-none",
+  "rpc": "assets.persistChatAttachments",
+  "payload": {
+   "threadId": "Thread: One/2",
+   "messageId": "message-1",
+   "attachments": []
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "attachments": []
+   }
+  }
+ },
+ {
+  "step": "traces",
+  "http": {
+   "method": "POST",
+   "path": "/api/observability/v1/traces",
+   "headers": {
+    "cookie": "<cookie>",
+    "content-type": "application/json"
+   },
+   "body": "eyJyZXNvdXJjZVNwYW5zIjpbXX0="
+  },
+  "response": {
+   "status": 204,
+   "headers": {
+    "access-control-allow-origin": "*",
+    "access-control-expose-headers": "etag,content-range,content-encoding"
+   },
+   "body": ""
+  }
+ },
+ {
+  "step": "persist-ids",
+  "ids": [
+   "thread_one_2_5d1290cf_fcce_c5c8_945e_fc0d6d84f9c1",
+   "thread_one_2_095fcb07_e2fa_722e_d50c_62f8d1201a17"
+  ]
+ }
+]

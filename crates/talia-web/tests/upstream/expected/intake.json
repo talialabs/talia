@@ -1,0 +1,921 @@
+[
+ {
+  "name": "a message claims its upload and the context follows",
+  "dispatched": [
+   {
+    "type": "message.dispatch",
+    "createdBy": "user",
+    "creationSource": "web",
+    "commandId": "m1",
+    "threadId": "thread:a",
+    "messageId": "message-1",
+    "text": "Look.",
+    "context": {
+     "version": 1,
+     "records": [
+      {
+       "version": 1,
+       "contextId": "c0",
+       "label": "shot.png",
+       "kind": "image",
+       "attachmentId": "thread-a-<new>",
+       "name": "shot.png",
+       "mimeType": "image/png",
+       "sizeBytes": 5
+      },
+      {
+       "version": 1,
+       "contextId": "c1",
+       "label": "shot.png",
+       "kind": "image",
+       "attachmentId": "thread-a-00000000-0000-4000-8000-000000000003",
+       "name": "shot.png",
+       "mimeType": "image/png",
+       "sizeBytes": 5
+      }
+     ]
+    },
+    "attachments": [
+     {
+      "type": "image",
+      "id": "thread-a-<new>",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     },
+     {
+      "type": "image",
+      "id": "thread-a-00000000-0000-4000-8000-000000000003",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ],
+    "dispatchMode": {
+     "type": "start_immediately"
+    }
+   }
+  ],
+  "error": null,
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png",
+   "thread-a-00000000-0000-4000-8000-000000000003.png",
+   "thread-a-<new>.png"
+  ]
+ },
+ {
+  "name": "a message with files of the thread goes as it is",
+  "dispatched": [
+   {
+    "type": "message.dispatch",
+    "createdBy": "user",
+    "creationSource": "web",
+    "commandId": "m2",
+    "threadId": "thread:a",
+    "messageId": "message-1",
+    "text": "Look.",
+    "attachments": [
+     {
+      "type": "image",
+      "id": "thread-a-00000000-0000-4000-8000-000000000003",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ],
+    "dispatchMode": {
+     "type": "start_immediately"
+    }
+   }
+  ],
+  "error": null,
+  "files": [
+   "thread-a-00000000-0000-4000-8000-000000000003.png"
+  ]
+ },
+ {
+  "name": "a refused message releases the copies",
+  "dispatched": [
+   {
+    "type": "message.dispatch",
+    "createdBy": "user",
+    "creationSource": "web",
+    "commandId": "m3",
+    "threadId": "thread:a",
+    "messageId": "message-1",
+    "text": "Look.",
+    "attachments": [
+     {
+      "type": "image",
+      "id": "thread-a-<new>",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ],
+    "dispatchMode": {
+     "type": "start_immediately"
+    }
+   }
+  ],
+  "error": {
+   "tag": "OrchestratorCommandRejectedError"
+  },
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png"
+  ]
+ },
+ {
+  "name": "an unclear failure keeps the copies",
+  "dispatched": [
+   {
+    "type": "message.dispatch",
+    "createdBy": "user",
+    "creationSource": "web",
+    "commandId": "m4",
+    "threadId": "thread:a",
+    "messageId": "message-1",
+    "text": "Look.",
+    "attachments": [
+     {
+      "type": "image",
+      "id": "thread-a-<new>",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ],
+    "dispatchMode": {
+     "type": "start_immediately"
+    }
+   }
+  ],
+  "error": {
+   "tag": "OrchestratorDispatchError"
+  },
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png",
+   "thread-a-<new>.png"
+  ]
+ },
+ {
+  "name": "a retry releases its new copies",
+  "dispatched": [
+   {
+    "type": "message.dispatch",
+    "createdBy": "user",
+    "creationSource": "web",
+    "commandId": "m5",
+    "threadId": "thread:a",
+    "messageId": "message-1",
+    "text": "Look.",
+    "attachments": [
+     {
+      "type": "image",
+      "id": "thread-a-<new>",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ],
+    "dispatchMode": {
+     "type": "start_immediately"
+    }
+   }
+  ],
+  "error": null,
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png",
+   "thread-a-00000000-0000-4000-8000-000000000004.png"
+  ]
+ },
+ {
+  "name": "a missing upload is refused",
+  "dispatched": [],
+  "error": {
+   "tag": "AttachmentClaimError",
+   "message": "Attachment 'shot.png' cannot be sent: attachment not found (removed or expired)."
+  },
+  "files": []
+ },
+ {
+  "name": "a handled command with a missing upload goes as it was sent",
+  "dispatched": [
+   {
+    "type": "message.dispatch",
+    "createdBy": "user",
+    "creationSource": "web",
+    "commandId": "m7",
+    "threadId": "thread:a",
+    "messageId": "message-1",
+    "text": "Look.",
+    "attachments": [
+     {
+      "type": "image",
+      "id": "pending-00000000-0000-4000-8000-000000000001",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ],
+    "dispatchMode": {
+     "type": "start_immediately"
+    }
+   }
+  ],
+  "error": null,
+  "files": []
+ },
+ {
+  "name": "a second missing upload leaves no copy of the first",
+  "dispatched": [],
+  "error": {
+   "tag": "AttachmentClaimError",
+   "message": "Attachment 'shot.png' cannot be sent: attachment not found (removed or expired)."
+  },
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png"
+  ]
+ },
+ {
+  "name": "the stored size has to match",
+  "dispatched": [],
+  "error": {
+   "tag": "AttachmentClaimError",
+   "message": "Attachment 'shot.png' cannot be sent: stored size does not match."
+  },
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png"
+  ]
+ },
+ {
+  "name": "one upload twice is refused",
+  "dispatched": [],
+  "error": {
+   "tag": "AttachmentClaimError",
+   "message": "Duplicate attachment ids are not allowed."
+  },
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png"
+  ]
+ },
+ {
+  "name": "the type has to match the upload",
+  "dispatched": [],
+  "error": {
+   "tag": "AttachmentClaimError",
+   "message": "Attachment 'shot.jpg' cannot be sent: attachment type does not match the upload."
+  },
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png"
+  ]
+ },
+ {
+  "name": "an svg file gets its extension",
+  "dispatched": [
+   {
+    "type": "message.dispatch",
+    "createdBy": "user",
+    "creationSource": "web",
+    "commandId": "m12",
+    "threadId": "thread:a",
+    "messageId": "message-1",
+    "text": "Look.",
+    "attachments": [
+     {
+      "type": "file",
+      "id": "thread-a-<new>-svg",
+      "name": "drawing.svg",
+      "mimeType": "image/svg+xml",
+      "sizeBytes": 5
+     }
+    ],
+    "dispatchMode": {
+     "type": "start_immediately"
+    }
+   }
+  ],
+  "error": null,
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000006-svg.svg",
+   "thread-a-<new>-svg.svg"
+  ]
+ },
+ {
+  "name": "images have a total limit",
+  "dispatched": [],
+  "error": {
+   "tag": "AttachmentClaimError",
+   "message": "Images can total up to 80 MiB per message or question response. Use smaller images or send fewer at once."
+  },
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png"
+  ]
+ },
+ {
+  "name": "a guest message takes the guest's files",
+  "dispatched": [
+   {
+    "type": "message.dispatch",
+    "guestMessageId": "guest-1",
+    "createdBy": "user",
+    "creationSource": "web",
+    "commandId": "m14",
+    "threadId": "thread:a",
+    "messageId": "message-1",
+    "text": "Look.",
+    "attachments": [
+     {
+      "type": "image",
+      "id": "thread-a-00000000-0000-4000-8000-000000000003",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ],
+    "dispatchMode": {
+     "type": "start_immediately"
+    }
+   }
+  ],
+  "error": null,
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png",
+   "thread-a-00000000-0000-4000-8000-000000000003.png"
+  ]
+ },
+ {
+  "name": "a guest message that no longer waits has none",
+  "dispatched": [
+   {
+    "type": "message.dispatch",
+    "guestMessageId": "guest-1",
+    "createdBy": "user",
+    "creationSource": "web",
+    "commandId": "m15",
+    "threadId": "thread:a",
+    "messageId": "message-1",
+    "text": "Look.",
+    "attachments": [],
+    "dispatchMode": {
+     "type": "start_immediately"
+    }
+   }
+  ],
+  "error": null,
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png"
+  ]
+ },
+ {
+  "name": "a guest message of a deleted thread is not read",
+  "dispatched": [],
+  "error": {
+   "tag": "AttachmentClaimError",
+   "message": "Failed to read the guest message."
+  },
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png"
+  ]
+ },
+ {
+  "name": "an edit claims its upload",
+  "dispatched": [
+   {
+    "type": "queued-run.edit",
+    "context": {
+     "version": 1,
+     "records": [
+      {
+       "version": 1,
+       "contextId": "c0",
+       "label": "shot.png",
+       "kind": "image",
+       "attachmentId": "thread-a-00000000-0000-4000-8000-000000000003",
+       "name": "shot.png",
+       "mimeType": "image/png",
+       "sizeBytes": 5
+      },
+      {
+       "version": 1,
+       "contextId": "c1",
+       "label": "shot.png",
+       "kind": "image",
+       "attachmentId": "thread-a-<new>",
+       "name": "shot.png",
+       "mimeType": "image/png",
+       "sizeBytes": 5
+      }
+     ]
+    },
+    "commandId": "e1",
+    "threadId": "thread:a",
+    "runId": "run-1",
+    "text": "New words.",
+    "attachments": [
+     {
+      "type": "image",
+      "id": "thread-a-00000000-0000-4000-8000-000000000003",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     },
+     {
+      "type": "image",
+      "id": "thread-a-<new>",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ]
+   }
+  ],
+  "error": null,
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png",
+   "thread-a-00000000-0000-4000-8000-000000000003.png",
+   "thread-a-<new>.png"
+  ]
+ },
+ {
+  "name": "an edit needs the files it keeps",
+  "dispatched": [],
+  "error": {
+   "tag": "AttachmentClaimError",
+   "message": "Attachment 'shot.png' cannot be sent: attachment not found."
+  },
+  "files": []
+ },
+ {
+  "name": "a handled edit is not checked again",
+  "dispatched": [
+   {
+    "type": "queued-run.edit",
+    "commandId": "e3",
+    "threadId": "thread:a",
+    "runId": "run-1",
+    "text": "New words.",
+    "attachments": [
+     {
+      "type": "image",
+      "id": "thread-a-00000000-0000-4000-8000-000000000003",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ]
+   }
+  ],
+  "error": null,
+  "files": []
+ },
+ {
+  "name": "an edit without files goes as it is",
+  "dispatched": [
+   {
+    "type": "queued-run.edit",
+    "commandId": "e4",
+    "threadId": "thread:a",
+    "runId": "run-1",
+    "text": "New words."
+   }
+  ],
+  "error": null,
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png"
+  ]
+ },
+ {
+  "name": "an edit to logout keeps the queued files",
+  "dispatched": [
+   {
+    "type": "queued-run.edit",
+    "commandId": "e5",
+    "threadId": "thread:a",
+    "runId": "run-1",
+    "text": " /LogOut ",
+    "attachments": [
+     {
+      "type": "image",
+      "id": "thread-a-00000000-0000-4000-8000-000000000003",
+      "name": "shot.png",
+      "mimeType": "image/png",
+      "sizeBytes": 5
+     }
+    ]
+   }
+  ],
+  "error": null,
+  "files": [
+   "thread-a-00000000-0000-4000-8000-000000000003.png"
+  ]
+ },
+ {
+  "name": "an edit to logout without files needs the permission",
+  "dispatched": [],
+  "error": {
+   "tag": "EnvironmentAuthorizationError",
+   "message": "The authenticated token is missing required scope: providers:manage."
+  },
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png"
+  ]
+ },
+ {
+  "name": "an edit to logout of a run that left the queue needs the permission",
+  "dispatched": [],
+  "error": {
+   "tag": "EnvironmentAuthorizationError",
+   "message": "The authenticated token is missing required scope: providers:manage."
+  },
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png"
+  ]
+ },
+ {
+  "name": "a handled logout edit goes as it is",
+  "dispatched": [
+   {
+    "type": "queued-run.edit",
+    "commandId": "e8",
+    "threadId": "thread:a",
+    "runId": "run-1",
+    "text": "/logout"
+   }
+  ],
+  "error": null,
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png"
+  ]
+ },
+ {
+  "name": "a manager's logout edit is not looked at",
+  "dispatched": [
+   {
+    "type": "queued-run.edit",
+    "commandId": "e9",
+    "threadId": "thread:a",
+    "runId": "run-1",
+    "text": "/logout"
+   }
+  ],
+  "error": null,
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png"
+  ]
+ },
+ {
+  "name": "an answer names its files",
+  "dispatched": [
+   {
+    "type": "runtime-request.respond",
+    "commandId": "r1",
+    "threadId": "thread:a",
+    "requestId": "request-1",
+    "answers": {
+     "q1": "Here.\n\nAttached image \"shot.png\": \"<dir>/thread-a-<new>.png\"\nAttached file \"note.txt\": \"<dir>/thread-a-<new>-txt.txt\"",
+     "q2": [
+      "a",
+      "b",
+      "Attached image \"shot.png\": \"<dir>/thread-a-<new>.png\""
+     ],
+     "other": "stays",
+     "q4": "Attached image \"shot.png\": \"<dir>/thread-a-00000000-0000-4000-8000-000000000003.png\""
+    },
+    "attachmentsByQuestionId": {
+     "q1": [
+      {
+       "type": "image",
+       "id": "thread-a-<new>",
+       "name": "shot.png",
+       "mimeType": "image/png",
+       "sizeBytes": 5
+      },
+      {
+       "type": "file",
+       "id": "thread-a-<new>-txt",
+       "name": "note.txt",
+       "mimeType": "text/plain",
+       "sizeBytes": 4
+      }
+     ],
+     "q2": [
+      {
+       "type": "image",
+       "id": "thread-a-<new>",
+       "name": "shot.png",
+       "mimeType": "image/png",
+       "sizeBytes": 5
+      }
+     ],
+     "q3": [],
+     "q4": [
+      {
+       "type": "image",
+       "id": "thread-a-00000000-0000-4000-8000-000000000003",
+       "name": "shot.png",
+       "mimeType": "image/png",
+       "sizeBytes": 5
+      }
+     ]
+    }
+   }
+  ],
+  "error": null,
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png",
+   "pending-00000000-0000-4000-8000-000000000005-txt.txt",
+   "thread-a-00000000-0000-4000-8000-000000000003.png",
+   "thread-a-<new>-txt.txt",
+   "thread-a-<new>.png",
+   "thread-a-<new>.png"
+  ]
+ },
+ {
+  "name": "an answer of files alone",
+  "dispatched": [
+   {
+    "type": "runtime-request.respond",
+    "commandId": "r2",
+    "threadId": "thread:a",
+    "requestId": "request-1",
+    "answers": {
+     "q1": "Attached image \"shot.png\": \"<dir>/thread-a-<new>.png\""
+    },
+    "attachmentsByQuestionId": {
+     "q1": [
+      {
+       "type": "image",
+       "id": "thread-a-<new>",
+       "name": "shot.png",
+       "mimeType": "image/png",
+       "sizeBytes": 5
+      }
+     ]
+    }
+   }
+  ],
+  "error": null,
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png",
+   "thread-a-<new>.png"
+  ]
+ },
+ {
+  "name": "an answer to an empty text",
+  "dispatched": [
+   {
+    "type": "runtime-request.respond",
+    "commandId": "r3",
+    "threadId": "thread:a",
+    "requestId": "request-1",
+    "answers": {
+     "q1": "Attached image \"shot.png\": \"<dir>/thread-a-<new>.png\""
+    },
+    "attachmentsByQuestionId": {
+     "q1": [
+      {
+       "type": "image",
+       "id": "thread-a-<new>",
+       "name": "shot.png",
+       "mimeType": "image/png",
+       "sizeBytes": 5
+      }
+     ]
+    }
+   }
+  ],
+  "error": null,
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png",
+   "thread-a-<new>.png"
+  ]
+ },
+ {
+  "name": "an answer sent as a message keeps its words",
+  "dispatched": [
+   {
+    "type": "runtime-request.respond",
+    "commandId": "r4",
+    "threadId": "thread:a",
+    "requestId": "request-1",
+    "answers": {
+     "q1": "Here."
+    },
+    "attachmentsByQuestionId": {
+     "q1": [
+      {
+       "type": "image",
+       "id": "thread-a-<new>",
+       "name": "shot.png",
+       "mimeType": "image/png",
+       "sizeBytes": 5
+      }
+     ]
+    }
+   }
+  ],
+  "error": null,
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png",
+   "thread-a-<new>.png"
+  ]
+ },
+ {
+  "name": "an answer by message without words",
+  "dispatched": [
+   {
+    "type": "runtime-request.respond",
+    "commandId": "r5",
+    "threadId": "thread:a",
+    "requestId": "request-1",
+    "answers": {},
+    "attachmentsByQuestionId": {
+     "q1": [
+      {
+       "type": "image",
+       "id": "thread-a-<new>",
+       "name": "shot.png",
+       "mimeType": "image/png",
+       "sizeBytes": 5
+      }
+     ]
+    }
+   }
+  ],
+  "error": null,
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png",
+   "thread-a-<new>.png"
+  ]
+ },
+ {
+  "name": "an answer needs the file to be there",
+  "dispatched": [],
+  "error": {
+   "tag": "AttachmentClaimError",
+   "message": "Attachment 'shot.png' is no longer available. Attach it again."
+  },
+  "files": []
+ },
+ {
+  "name": "an answer with a missing upload releases the others",
+  "dispatched": [],
+  "error": {
+   "tag": "AttachmentClaimError",
+   "message": "Attachment 'shot.png' cannot be sent: attachment not found (removed or expired)."
+  },
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png"
+  ]
+ },
+ {
+  "name": "a replayed answer releases its new copies",
+  "dispatched": [
+   {
+    "type": "runtime-request.respond",
+    "commandId": "r8",
+    "threadId": "thread:a",
+    "requestId": "request-1",
+    "answers": {
+     "q1": "Attached image \"shot.png\": \"<dir>/thread-a-<new>.png\""
+    },
+    "attachmentsByQuestionId": {
+     "q1": [
+      {
+       "type": "image",
+       "id": "thread-a-<new>",
+       "name": "shot.png",
+       "mimeType": "image/png",
+       "sizeBytes": 5
+      }
+     ]
+    }
+   }
+  ],
+  "error": null,
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png",
+   "thread-a-00000000-0000-4000-8000-000000000004.png"
+  ]
+ },
+ {
+  "name": "a refused answer releases the copies",
+  "dispatched": [
+   {
+    "type": "runtime-request.respond",
+    "commandId": "r9",
+    "threadId": "thread:a",
+    "requestId": "request-1",
+    "answers": {
+     "q1": "Attached image \"shot.png\": \"<dir>/thread-a-<new>.png\""
+    },
+    "attachmentsByQuestionId": {
+     "q1": [
+      {
+       "type": "image",
+       "id": "thread-a-<new>",
+       "name": "shot.png",
+       "mimeType": "image/png",
+       "sizeBytes": 5
+      }
+     ]
+    }
+   }
+  ],
+  "error": {
+   "tag": "OrchestratorCommandRejectedError"
+  },
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png"
+  ]
+ },
+ {
+  "name": "an unclear answer keeps the copies",
+  "dispatched": [
+   {
+    "type": "runtime-request.respond",
+    "commandId": "r10",
+    "threadId": "thread:a",
+    "requestId": "request-1",
+    "answers": {
+     "q1": "Attached image \"shot.png\": \"<dir>/thread-a-<new>.png\""
+    },
+    "attachmentsByQuestionId": {
+     "q1": [
+      {
+       "type": "image",
+       "id": "thread-a-<new>",
+       "name": "shot.png",
+       "mimeType": "image/png",
+       "sizeBytes": 5
+      }
+     ]
+    }
+   }
+  ],
+  "error": {
+   "tag": "OrchestratorDispatchError"
+  },
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png",
+   "thread-a-<new>.png"
+  ]
+ },
+ {
+  "name": "an answer without its item keeps the copies",
+  "dispatched": [
+   {
+    "type": "runtime-request.respond",
+    "commandId": "r11",
+    "threadId": "thread:a",
+    "requestId": "request-1",
+    "answers": {
+     "q1": "Attached image \"shot.png\": \"<dir>/thread-a-<new>.png\""
+    },
+    "attachmentsByQuestionId": {
+     "q1": [
+      {
+       "type": "image",
+       "id": "thread-a-<new>",
+       "name": "shot.png",
+       "mimeType": "image/png",
+       "sizeBytes": 5
+      }
+     ]
+    }
+   }
+  ],
+  "error": null,
+  "files": [
+   "pending-00000000-0000-4000-8000-000000000001.png",
+   "pending-00000000-0000-4000-8000-000000000002.png",
+   "thread-a-<new>.png"
+  ]
+ }
+]

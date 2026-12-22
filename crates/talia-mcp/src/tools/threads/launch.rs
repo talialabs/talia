@@ -1,0 +1,500 @@
+//! `t3_thread_launch` (`mcp/toolkits/project/handlers.ts`), over the launch of
+//! `talia-launch`.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use serde_json::{Map, Value, json};
+use sha2::{Digest as _, Sha256};
+use talia_app::Want;
+use talia_contracts::{OrchestrationProjectShell, OrchestrationV2ThreadLaunchInput};
+use talia_kernel::{
+    AgentLaunch, AgentLaunchError, DelegatedTasks, InstanceModes, ServerLaunches, WorktreeRefusal,
+};
+use talia_model::{ModelSelection, ProviderInstanceId, RunId, ThreadId};
+use talia_prims::js;
+use talia_provider::McpCapability;
+
+use super::grouping::SpawnGroups;
+use super::links::thread_link;
+use super::notice::Launched;
+use super::{Services, output};
+use crate::caller::Caller;
+use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
+use crate::tools::access::{id_argument, unavailable};
+
+/// Narrowest first.
+const RUNTIME_MODES: [&str; 4] = [
+    "approval-required",
+    "auto-accept-edits",
+    "auto",
+    "full-access",
+];
+
+pub(super) struct Launch {
+    pub services: Arc<Services>,
+    pub groups: Arc<SpawnGroups>,
+    pub launches: Want<dyn ServerLaunches>,
+    /// Checks a selection the caller names.
+    pub delegated: Want<dyn DelegatedTasks>,
+    pub modes: Want<dyn InstanceModes>,
+}
+
+#[async_trait]
+impl Tool for Launch {
+    fn is_available(&self) -> bool {
+        self.launches.get().is_some() && self.services.reads.get().is_some()
+    }
+
+    async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
+        self.launch(&call.caller, &call.arguments).await
+    }
+}
+
+fn refused(code: &str, message: impl Into<String>) -> ToolError {
+    ToolError::orchestrator(code, message.into())
+}
+
+fn invalid(message: impl Into<String>) -> ToolError {
+    refused("invalid_request", message)
+}
+
+/// Refuses an argument and says how to go on without it.
+fn unbuilt(what: &str) -> ToolError {
+    let instead = match what {
+        "outputSchema" => {
+            "Ask in the message for the answer in the form you need, and read it with t3_thread_wait or t3_thread_read."
+        }
+        "notifyOnCompletion" => {
+            "Wait for the new thread with t3_thread_wait, or read it later with t3_thread_read."
+        }
+        "scratch" => {
+            "The thread then starts in your project, or the projectId you name; pass a worktree workspaceStrategy if it must not touch the checkout."
+        }
+        _ => "Name the pull request's URL in the message.",
+    };
+    invalid(format!(
+        "{what} is not built on this server yet. No thread was created. Call again without {what}. {instead}"
+    ))
+}
+
+fn rank(mode: &str) -> usize {
+    RUNTIME_MODES
+        .iter()
+        .position(|known| *known == mode)
+        .unwrap_or(RUNTIME_MODES.len())
+}
+
+/// `resolveRuntimeMode`: the mode asked for, never broader than the parent's.
+/// An inherited mode the provider does not offer steps down.
+fn runtime_mode<'a>(
+    parent: &'a str,
+    asked: Option<&'a str>,
+    instance: &str,
+    supported: &[&'a str],
+) -> Result<&'a str, ToolError> {
+    let resolved = asked.unwrap_or(parent);
+    if rank(resolved) > rank(parent) {
+        return Err(refused(
+            "runtime_mode_escalation_denied",
+            format!("Child runtime mode {resolved} is broader than parent mode {parent}."),
+        ));
+    }
+    if supported.is_empty() || supported.contains(&resolved) {
+        return Ok(resolved);
+    }
+    if asked.is_some() {
+        let offered = supported.join(", ");
+        return Err(invalid(format!(
+            "Provider {instance} does not offer runtime mode {resolved}, so it would run as approval-required. Use one of: {offered}."
+        )));
+    }
+    let lower = supported.iter().filter(|mode| rank(mode) <= rank(resolved));
+    Ok(lower
+        .max_by_key(|mode| rank(mode))
+        .copied()
+        .unwrap_or(RUNTIME_MODES[0]))
+}
+
+fn interaction_mode<'a>(parent: &'a str, asked: Option<&'a str>) -> Result<&'a str, ToolError> {
+    let resolved = asked.unwrap_or(parent);
+    if parent == "plan" && resolved != "plan" {
+        return Err(refused(
+            "interaction_mode_escalation_denied",
+            format!("Child interaction mode {resolved} is broader than parent mode {parent}."),
+        ));
+    }
+    Ok(resolved)
+}
+
+/// `firstLineTitle`
+pub(super) fn first_line(title: &str) -> Option<&str> {
+    title
+        .split(['\r', '\n', '\u{2028}', '\u{2029}'])
+        .map(js::trim)
+        .find(|line| !line.is_empty())
+}
+
+/// The id a launch and its retries share (`launchCommandId`).
+fn command_id(namespace: &str, key: &str) -> String {
+    let pair = talia_json::stringify(&json!([namespace, key]));
+    let digest = Sha256::digest(pair.as_bytes());
+    let hex: String = digest.iter().map(|byte| format!("{byte:02x}")).collect();
+    format!("mcp:launch:{hex}")
+}
+
+/// `worktreeCheckHint`
+fn hint(refusal: &WorktreeRefusal, strategy: &Value) -> String {
+    let hint = match refusal.name {
+        "TaskFolderError" => "Pass `repositories` paths from the project's tracked Git folders.",
+        "ThreadLaunchRepositoryUnusableError" => {
+            "Fix the repository's Git configuration, or use workspaceStrategy: {type: \"root\"}."
+        }
+        "ThreadLaunchNotRepositoryError" => {
+            "Use workspaceStrategy: {type: \"root\"}, or pass the projectId of a Git repository."
+        }
+        "ThreadLaunchBranchExistsError" => {
+            "Pass a branch name that does not exist yet, or omit branch to get a generated name."
+        }
+        "ThreadLaunchBranchConflictError" => {
+            let branch = strategy["branch"].as_str().unwrap_or_default();
+            let sibling = branch.replace('/', "-");
+            let such = match sibling == branch {
+                true => String::new(),
+                false => format!(", such as \"{sibling}\""),
+            };
+            return format!(
+                "Use a name that does not nest under or contain an existing branch{such}."
+            );
+        }
+        _ if strategy["startFromOrigin"] == json!(true) => {
+            "Pass a branch, tag, or commit that exists there; no remote of the project has it either."
+        }
+        _ => {
+            "Pass a branch, tag, or commit that exists there, or set startFromOrigin:true if it exists only on a remote."
+        }
+    };
+    hint.to_owned()
+}
+
+impl Launch {
+    async fn project(&self, id: &str) -> Result<OrchestrationProjectShell, ToolError> {
+        let listed = match self.services.projects.get() {
+            Some(projects) => projects.list().await.map_err(unavailable)?,
+            None => Vec::new(),
+        };
+        let found = listed.into_iter().find(|project| project.id.as_str() == id);
+        found.ok_or_else(|| invalid("The project was not found."))
+    }
+
+    /// The workspace the launch asks for, with what it leaves open.
+    async fn workspace(
+        &self,
+        asked: Option<&Value>,
+        project: Option<&OrchestrationProjectShell>,
+        replaying: bool,
+    ) -> Result<Value, ToolError> {
+        let Some(asked) = asked else {
+            return Ok(json!({ "type": "root" }));
+        };
+        let mut strategy = asked.clone();
+        let launches = self
+            .launches
+            .get()
+            .ok_or_else(|| unavailable("no launches"))?;
+        let root = project.map(|project| project.workspace_root.as_str());
+        match asked["type"].as_str() {
+            Some("existing_worktree") => {
+                if let Some(root) = root {
+                    let path = asked["worktreePath"].as_str().unwrap_or_default();
+                    let found = launches.registered_worktree(root, path).await;
+                    strategy["worktreePath"] = json!(found.ok_or_else(|| invalid(
+                        "worktreePath must be one of the project's git worktrees. t3_worktree_list shows them.",
+                    ))?);
+                }
+            }
+            Some("worktree") => {
+                if asked["baseRef"].is_null() {
+                    let base = match root {
+                        _ if replaying => Some("HEAD".to_owned()),
+                        Some(root) => launches.default_worktree_base(root).await,
+                        None => None,
+                    };
+                    strategy["baseRef"] = json!(base.ok_or_else(|| refused(
+                        "orchestration_error",
+                        "Could not read the project's current branch for the new worktree. No thread was created. Retry, or pass workspaceStrategy.",
+                    ))?);
+                }
+                // A stale local branch does not silently become the base.
+                if !replaying && asked["startFromOrigin"].is_null() {
+                    let settings = self.services.settings.get();
+                    let settings = settings.map(|settings| settings.current());
+                    strategy["startFromOrigin"] = json!(settings.is_none_or(|settings| {
+                        let own = project.and_then(|project| {
+                            settings.project_settings_overrides.get(project.id.as_str())
+                        });
+                        own.and_then(|own| own.new_worktrees_start_from_origin)
+                            .unwrap_or(settings.new_worktrees_start_from_origin)
+                    }));
+                }
+            }
+            _ => {}
+        }
+        Ok(strategy)
+    }
+
+    async fn launch(
+        &self,
+        caller: &Arc<Caller>,
+        arguments: &Map<String, Value>,
+    ) -> Result<ToolOutput, ToolError> {
+        let services = &self.services;
+        services.only_here(arguments).await?;
+        let calling = services.acting_caller(caller).await?;
+        let text = |key: &str| arguments.get(key).and_then(Value::as_str);
+        let flag = |key: &str| arguments.get(key).and_then(Value::as_bool) == Some(true);
+        let parent_runtime = calling.runtime_mode.as_str();
+        let asked_runtime = text("runtimeMode");
+        let started = runtime_mode(parent_runtime, asked_runtime, "", &[])?;
+        let interaction =
+            interaction_mode(calling.interaction_mode.as_str(), text("interactionMode"))?;
+        let (calling, thread) = services.thread(caller, None).await?;
+
+        if arguments.contains_key("reviewPullRequest") {
+            if !caller
+                .grant
+                .capabilities
+                .contains(&McpCapability::PullRequests)
+            {
+                return Err(refused(
+                    "capability_denied",
+                    "A review thread requires pull request access.",
+                ));
+            }
+            return Err(unbuilt("reviewPullRequest"));
+        }
+        let key = text("clientRequestId");
+        let id = match key {
+            Some(key) => command_id(&caller.grant.credential_id, key),
+            None => services.new_command_id(),
+        };
+        let message = text("message").unwrap_or_default();
+        let attachments = arguments.get("attachments").and_then(Value::as_array);
+        let attachments = attachments.map(Vec::as_slice).unwrap_or_default();
+        let blank = js::trim(message).is_empty() && attachments.is_empty();
+        if flag("generateTitle") && blank {
+            return Err(invalid(
+                "Title generation requires a message or attachments. No thread was created.",
+            ));
+        }
+        if arguments.contains_key("outputSchema") {
+            return Err(unbuilt("outputSchema"));
+        }
+        if !attachments.iter().all(talia_web::claims::is_pending) {
+            return Err(invalid(
+                "A new thread accepts only pending attachment uploads.",
+            ));
+        }
+        let project_named = id_argument(arguments, "projectId");
+        if flag("scratch") {
+            if project_named.is_some() || arguments.contains_key("workspaceStrategy") {
+                return Err(invalid(
+                    "scratch:true picks its own project and folder; omit projectId and workspaceStrategy.",
+                ));
+            }
+            return Err(unbuilt("scratch"));
+        }
+        // The notice waits for the delegated work too.
+        let notify = flag("notifyOnCompletion")
+            .then(|| self.delegated.get().cloned())
+            .map(|delegated| delegated.ok_or_else(|| unbuilt("notifyOnCompletion")))
+            .transpose()?;
+        let project_id = project_named.unwrap_or(thread.project_id.as_str());
+
+        // A retry replays the accepted launch: it keeps the model it started
+        // with and skips what only a new launch needs.
+        let launched = match key {
+            Some(_) => services.shell(&id).await.map_err(unavailable)?,
+            None => None,
+        };
+        let launched = launched.filter(|shell| shell["deletedAt"].is_null());
+        let replaying = launched.is_some();
+        if launched
+            .as_ref()
+            .is_some_and(|shell| shell["projectId"].as_str() != Some(project_id))
+        {
+            return Err(invalid("A launch retry must use the original project."));
+        }
+        let asked = arguments.get("workspaceStrategy");
+        let existing = asked.is_some_and(|asked| asked["type"] == "existing_worktree");
+        let project = match replaying && !existing {
+            true => None,
+            false => Some(self.project(project_id).await?),
+        };
+        let strategy = self.workspace(asked, project.as_ref(), replaying).await?;
+
+        let selection = match (&launched, arguments.get("modelSelection")) {
+            (Some(shell), _) => shell["modelSelection"].clone(),
+            (None, Some(asked)) => {
+                let asked: ModelSelection = serde_json::from_value(asked.clone())
+                    .map_err(|error| invalid(format!("Invalid modelSelection: {error}")))?;
+                let delegated = self.delegated.get();
+                let delegated = delegated.ok_or_else(|| unavailable("no provider checks"))?;
+                let checked = delegated
+                    .launch_selection(&thread, calling.runtime_mode, asked)
+                    .await;
+                let checked = checked.map_err(|it| refused(it.code, it.message))?;
+                json!(checked)
+            }
+            (None, None) => json!(thread.model_selection),
+        };
+        let mut runtime = started;
+        let supported;
+        if !replaying {
+            let instance = selection["instanceId"].as_str().unwrap_or_default();
+            let instance_id = ProviderInstanceId::new(instance).map_err(unavailable)?;
+            supported = match self.modes.get() {
+                Some(modes) => modes.supported_runtime_modes(&instance_id).await,
+                None => Vec::new(),
+            };
+            let names: Vec<&str> = supported.iter().map(|mode| mode.as_str()).collect();
+            runtime = runtime_mode(started, asked_runtime, instance, &names)?;
+        }
+
+        let title = text("title").unwrap_or_default();
+        let mut input = json!({
+            "commandId": id,
+            "threadId": id,
+            "projectId": project_id,
+            "title": first_line(title).unwrap_or(title),
+            "modelSelection": selection,
+            "runtimeMode": runtime,
+            "interactionMode": interaction,
+            "workspaceStrategy": strategy,
+            "creationSource": "mcp",
+        });
+        if let Some(generate) = arguments.get("generateTitle") {
+            input["generateTitle"] = generate.clone();
+        }
+        if !blank {
+            input["initialMessage"] = json!({
+                "messageId": id,
+                "text": message,
+                "attachments": attachments,
+            });
+        }
+        let input: OrchestrationV2ThreadLaunchInput =
+            serde_json::from_value(input).map_err(unavailable)?;
+        let launches = self
+            .launches
+            .get()
+            .ok_or_else(|| unavailable("no launches"))?;
+        let result = launches
+            .launch_for_agent(AgentLaunch {
+                input,
+                sender_thread_id: ThreadId::new(caller.grant.thread_id.as_str())
+                    .map_err(unavailable)?,
+                tool_overrides: calling.shell.get("toolOverrides").cloned(),
+            })
+            .await
+            .map_err(|error| match error {
+                AgentLaunchError::Attachment(message) => refused("orchestration_error", message),
+                AgentLaunchError::Refused(message) => invalid(message),
+                AgentLaunchError::Worktree(refusal) => invalid(format!(
+                    "{} No thread was created. {}",
+                    refusal.message,
+                    hint(&refusal, &strategy)
+                )),
+                AgentLaunchError::Unavailable => unavailable("the launch failed"),
+            })?;
+
+        let thread = &result["projection"]["thread"];
+        let runs = result["projection"]["runs"].as_array();
+        let run = runs
+            .into_iter()
+            .flatten()
+            .find(|run| run["userMessageId"] == json!(id));
+        // A retry leaves the thread's group to the user. One that raced the
+        // first call only shows as resumed.
+        if !replaying
+            && result["resumed"] != Value::Bool(true)
+            && let Some(child) = thread["id"].as_str()
+        {
+            let parent = ThreadId::new(caller.grant.thread_id.as_str()).map_err(unavailable)?;
+            let child = ThreadId::new(child).map_err(unavailable)?;
+            self.groups.join(caller, &parent, child).await;
+        }
+        let environment = services.environment_id().await?;
+        let id = thread["id"].as_str().unwrap_or_default();
+        let title = thread["title"].as_str().unwrap_or_default();
+        let link = thread_link(environment, id, title);
+        if let Some(delegated) = notify
+            && let Some(run) = run.and_then(|run| run["id"].as_str())
+        {
+            let launched = Launched {
+                caller: ThreadId::new(caller.grant.thread_id.as_str()).map_err(unavailable)?,
+                thread: ThreadId::new(id).map_err(unavailable)?,
+                run: RunId::new(run).map_err(unavailable)?,
+                link: link.clone(),
+            };
+            services.notify_when_ended(delegated, launched);
+        }
+        Ok(output(
+            "t3_thread_launch",
+            &json!({
+                "threadId": id,
+                "link": link,
+                "projectId": thread["projectId"],
+                "modelSelection": thread["modelSelection"],
+                "runId": run.map(|run| &run["id"]),
+                "status": run.map(|run| &run["status"]),
+            }),
+        ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_launch_never_takes_more_than_its_caller_has() {
+        let told = |result: Result<&str, ToolError>| format!("{:?}", result.unwrap_err());
+        let asked = runtime_mode("auto", Some("full-access"), "claude", &[]);
+        let said = told(asked);
+        assert!(said.contains("runtime_mode_escalation_denied"), "{said}");
+        assert!(
+            said.contains("Child runtime mode full-access is broader than parent mode auto."),
+            "{said}"
+        );
+        let said = told(interaction_mode("plan", Some("default")));
+        assert!(
+            said.contains("interaction_mode_escalation_denied"),
+            "{said}"
+        );
+        assert!(
+            said.contains("Child interaction mode default is broader than parent mode plan."),
+            "{said}"
+        );
+        assert_eq!(interaction_mode("default", Some("plan")).unwrap(), "plan");
+
+        // A provider that lacks the inherited mode gets the broadest below it,
+        // and a mode asked for by name is refused.
+        let offered = ["approval-required", "full-access"];
+        let inherited = runtime_mode("auto", None, "other", &offered);
+        assert_eq!(inherited.unwrap(), "approval-required");
+        let said = told(runtime_mode("auto", Some("auto"), "other", &offered));
+        assert!(
+            said.contains("Use one of: approval-required, full-access."),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_title_is_one_line_and_a_retry_keeps_its_id() {
+        assert_eq!(first_line(" \n  Two words  \nand more"), Some("Two words"));
+        assert_eq!(first_line(" \n "), None);
+        assert_eq!(command_id("a", "b"), command_id("a", "b"));
+        assert_ne!(command_id("a", "b"), command_id("ab", ""));
+    }
+}

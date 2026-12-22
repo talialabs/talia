@@ -1,0 +1,592 @@
+[
+ {
+  "name": "one page of files",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFileStats($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path additions deletions}}}}}",
+      "operationName": "PullRequestFileStats",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": [
+           {
+            "path": "src/a.rs",
+            "additions": 3,
+            "deletions": 1
+           },
+           {
+            "path": "src/a.test.ts",
+            "additions": 5,
+            "deletions": 0
+           },
+           {
+            "path": "README.md",
+            "additions": 2,
+            "deletions": 2
+           },
+           {
+            "path": "Cargo.lock",
+            "additions": 40,
+            "deletions": 4
+           },
+           {
+            "path": "",
+            "additions": 9,
+            "deletions": 9
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "code": {
+     "additions": 3,
+     "deletions": 1
+    },
+    "tests": {
+     "additions": 5,
+     "deletions": 0
+    },
+    "mocks": {
+     "additions": 0,
+     "deletions": 0
+    },
+    "generated": {
+     "additions": 40,
+     "deletions": 4
+    },
+    "docs": {
+     "additions": 2,
+     "deletions": 2
+    }
+   }
+  }
+ },
+ {
+  "name": "two pages",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFileStats($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path additions deletions}}}}}",
+      "operationName": "PullRequestFileStats",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": true,
+           "endCursor": "next"
+          },
+          "nodes": [
+           {
+            "path": "src/a.rs",
+            "additions": 3,
+            "deletions": 1
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFileStats($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path additions deletions}}}}}",
+      "operationName": "PullRequestFileStats",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "after": "next"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": false,
+           "endCursor": null
+          },
+          "nodes": [
+           {
+            "path": "src/b.rs",
+            "additions": 4,
+            "deletions": 0
+           },
+           {
+            "path": "user.mock.ts",
+            "additions": 1,
+            "deletions": 1
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "code": {
+     "additions": 7,
+     "deletions": 1
+    },
+    "tests": {
+     "additions": 0,
+     "deletions": 0
+    },
+    "mocks": {
+     "additions": 1,
+     "deletions": 1
+    },
+    "generated": {
+     "additions": 0,
+     "deletions": 0
+    },
+    "docs": {
+     "additions": 0,
+     "deletions": 0
+    }
+   }
+  }
+ },
+ {
+  "name": "more files than are read",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFileStats($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path additions deletions}}}}}",
+      "operationName": "PullRequestFileStats",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": true,
+           "endCursor": "1"
+          },
+          "nodes": [
+           {
+            "path": "src/0.rs",
+            "additions": 1,
+            "deletions": 0
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFileStats($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path additions deletions}}}}}",
+      "operationName": "PullRequestFileStats",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "after": "1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": true,
+           "endCursor": "2"
+          },
+          "nodes": [
+           {
+            "path": "src/1.rs",
+            "additions": 1,
+            "deletions": 0
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFileStats($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path additions deletions}}}}}",
+      "operationName": "PullRequestFileStats",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "after": "2"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": true,
+           "endCursor": "3"
+          },
+          "nodes": [
+           {
+            "path": "src/2.rs",
+            "additions": 1,
+            "deletions": 0
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFileStats($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path additions deletions}}}}}",
+      "operationName": "PullRequestFileStats",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "after": "3"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": true,
+           "endCursor": "4"
+          },
+          "nodes": [
+           {
+            "path": "src/3.rs",
+            "additions": 1,
+            "deletions": 0
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFileStats($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path additions deletions}}}}}",
+      "operationName": "PullRequestFileStats",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "after": "4"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": true,
+           "endCursor": "5"
+          },
+          "nodes": [
+           {
+            "path": "src/4.rs",
+            "additions": 1,
+            "deletions": 0
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "a cursor that does not move",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFileStats($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path additions deletions}}}}}",
+      "operationName": "PullRequestFileStats",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": true,
+           "endCursor": "same"
+          },
+          "nodes": [
+           {
+            "path": "src/a.rs",
+            "additions": 1,
+            "deletions": 0
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFileStats($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path additions deletions}}}}}",
+      "operationName": "PullRequestFileStats",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "after": "same"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "files": {
+          "pageInfo": {
+           "hasNextPage": true,
+           "endCursor": "same"
+          },
+          "nodes": [
+           {
+            "path": "src/b.rs",
+            "additions": 1,
+            "deletions": 0
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "a pull request that is not there",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestFileStats($owner:String!$name:String!$number:Int!$after:String){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){files(first:100 after:$after){pageInfo{hasNextPage endCursor}nodes{path additions deletions}}}}}",
+      "operationName": "PullRequestFileStats",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": null
+       }
+      },
+      "errors": [
+       {
+        "type": "NOT_FOUND",
+        "path": [
+         "repository",
+         "pullRequest"
+        ],
+        "message": "Could not resolve to a PullRequest with the number of 7."
+       }
+      ]
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "changeBreakdown",
+    "detail": "GitHub could not find the requested resource. GitHub said: Could not resolve to a PullRequest with the number of 7. (at repository.pullRequest)",
+    "reason": "not-found"
+   }
+  }
+ }
+]

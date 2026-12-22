@@ -1,0 +1,33 @@
+[package]
+name = "talia-cmd-queue"
+version = "0.0.0"
+description = "The queue of a thread: the next message starts when a run ends"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+talia-provider = { path = "../talia-provider" }
+talia-rules = { path = "../talia-rules" }
+tokio.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+serde_json.workspace = true
+talia-cmd-fork = { path = "../talia-cmd-fork" }
+talia-cmd-message = { path = "../talia-cmd-message" }
+talia-engine = { path = "../talia-engine" }
+talia-fold = { path = "../talia-fold" }
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }

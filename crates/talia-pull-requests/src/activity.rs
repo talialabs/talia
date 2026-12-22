@@ -1,0 +1,738 @@
+//! `pullRequests.activity` on GitHub: the conversation of a pull request
+//! (`getPullRequestActivity` and `listReviewThreadComments` of
+//! `GitHubPullRequestApi`, put together as the provider does).
+
+use std::collections::{HashMap, HashSet};
+
+use futures_util::future::join;
+use serde_json::{Map, Value, json};
+
+use crate::detail::{limited, nodes, trimmed};
+use crate::github::{Context, GitHubError, GraphQlRequest};
+use crate::list::{Listing, Repository};
+use crate::summary::ReadFailure;
+
+/// The documents this read sends, one a line.
+const DOCUMENTS: &str = include_str!("github/queries/activity.graphql");
+const PAGES: usize = 10;
+const TTL_MS: i64 = 60_000;
+/// How many requested reviewers are asked for with the threads.
+const REVIEWERS: u32 = 50;
+
+struct Target<'a> {
+    repository: &'a Repository,
+    owner: &'a str,
+    name: &'a str,
+    number: u64,
+}
+
+/// The issue comments and reviews, and who wrote the change.
+#[derive(Default)]
+struct Remarks {
+    author: Value,
+    commits: Vec<Value>,
+    comments: Vec<Value>,
+    stats: HashMap<String, Value>,
+    truncated: bool,
+}
+
+/// The review threads and what else the same read carries.
+#[derive(Default)]
+struct Threads {
+    threads: Vec<Value>,
+    comment_count: u64,
+    truncated: bool,
+    more_threads: bool,
+    dismissals: HashMap<String, String>,
+    reactions: Vec<Value>,
+    reactions_by_id: HashMap<String, Vec<Value>>,
+    edited_by_id: HashMap<String, String>,
+    reviewers: Vec<Value>,
+    avatars: HashMap<String, String>,
+    bots: HashSet<String>,
+    commits: Vec<Value>,
+}
+
+impl Listing {
+    /// Upstream's `pullRequests.activity`, or its error.
+    pub async fn activity(&self, input: &Value) -> Result<Value, Value> {
+        let key = format!("activity {input}");
+        if let Some(held) = self.held(&key, TTL_MS, TTL_MS) {
+            return Ok(held);
+        }
+        let repository = self.addressed(input).await?;
+        let failed = |error: GitHubError| {
+            let mut wire = ReadFailure::from(error).wire();
+            if wire["_tag"] == "PullRequestOperationError" {
+                wire["operation"] = json!("activity");
+            }
+            wire
+        };
+        let Some((owner, name)) = repository.name.split_once('/') else {
+            return Err(json!({
+                "_tag": "PullRequestOperationError",
+                "operation": "activity",
+                "detail": "The repository name is not valid.",
+            }));
+        };
+        let target = Target {
+            repository: &repository,
+            owner,
+            name,
+            number: input["number"].as_u64().unwrap_or_default(),
+        };
+        let (remarks, threads) = join(self.remarks(&target), self.threads(&target)).await;
+        let threads = match threads {
+            Ok(threads) => threads,
+            Err(error) if limited(&error) => return Err(failed(error)),
+            // The conversation is still shown without its threads.
+            Err(_) => Threads {
+                truncated: true,
+                more_threads: true,
+                ..Threads::default()
+            },
+        };
+        let activity = combine(&repository.host, remarks.map_err(failed)?, threads);
+        self.hold(key, activity.clone());
+        Ok(activity)
+    }
+
+    /// Upstream's `pullRequests.threadComments`: the next comments of one
+    /// review thread, or its error.
+    pub async fn thread_comments(&self, input: &Value) -> Result<Value, Value> {
+        const OPERATION: &str = "getReviewThreadComments";
+        let repository = self.addressed(input).await?;
+        let told = |detail: &str| {
+            json!({
+                "_tag": "PullRequestOperationError",
+                "operation": "threadComments",
+                "detail": detail,
+            })
+        };
+        let Some((owner, name)) = repository.name.split_once('/') else {
+            return Err(told("The repository name is not valid."));
+        };
+        let request = GraphQlRequest {
+            query: include_str!("github/queries/thread_comments.graphql").to_owned(),
+            operation_name: "ReviewThreadComments".to_owned(),
+            variables: json!({
+                "owner": owner,
+                "name": name,
+                "number": input["number"],
+                "threadId": input["threadId"],
+                "after": input["cursor"],
+            }),
+            max_bytes: None,
+            timeout: None,
+        };
+        let context = Context::new(&repository.host, OPERATION);
+        let answer = self.github.graphql(&context, request).await;
+        let data = answer
+            .and_then(crate::github::GraphQlAnswer::strict)
+            .map_err(|error| {
+                let mut wire = ReadFailure::from(error).wire();
+                if wire["_tag"] == "PullRequestOperationError" {
+                    wire["operation"] = json!("threadComments");
+                }
+                wire
+            })?;
+        let thread = &data["node"];
+        let asked = &data["repository"]["pullRequest"]["id"];
+        // The thread id is the client's, so it has to be of this pull request.
+        if asked.is_null() || *asked != thread["pullRequest"]["id"] {
+            return Err(told(
+                "The named subject did not belong to the named pull request.",
+            ));
+        }
+        let viewer = trimmed(&data["viewer"]["login"]);
+        let loaded: Vec<&Value> = nodes(&thread["comments"]).collect();
+        let comments: Vec<Value> = loaded
+            .iter()
+            .filter(|comment| comment["isMinimized"] != true)
+            .map(|comment| thread_comment(comment, viewer))
+            .collect();
+        let hidden = loaded.len() - comments.len();
+        Ok(json!({
+            "comments": comments,
+            "nextCursor": next_cursor(&thread["comments"]),
+            "hiddenCount": hidden,
+        }))
+    }
+
+    /// One query of this read, whose answer may have no errors.
+    async fn page(
+        &self,
+        target: &Target<'_>,
+        operation: &str,
+        name: &str,
+        variables: Value,
+    ) -> Result<Value, GitHubError> {
+        let query = DOCUMENTS.lines().find(|line| {
+            let after = line.split_once(' ').map_or("", |(_, rest)| rest);
+            after
+                .strip_prefix(name)
+                .is_some_and(|rest| rest.starts_with('('))
+        });
+        let request = GraphQlRequest {
+            query: query.unwrap_or_default().to_owned(),
+            operation_name: name.to_owned(),
+            variables,
+            max_bytes: None,
+            timeout: None,
+        };
+        let context = Context::new(&target.repository.host, operation).interactive(true);
+        self.github.graphql(&context, request).await?.strict()
+    }
+
+    /// The `pullRequest` of an answer, which has to be there.
+    fn pull_request(
+        target: &Target<'_>,
+        operation: &str,
+        data: &Value,
+    ) -> Result<Value, GitHubError> {
+        let found = &data["repository"]["pullRequest"];
+        if found.is_null() {
+            return Err(GitHubError::NotFound {
+                host: target.repository.host.clone(),
+                operation: operation.to_owned(),
+                errors: Vec::new(),
+                credential: None,
+                account: None,
+                repository_visible: false,
+            });
+        }
+        Ok(found.clone())
+    }
+
+    async fn remarks(&self, target: &Target<'_>) -> Result<Remarks, GitHubError> {
+        const OPERATION: &str = "getPullRequestActivity";
+        let mut remarks = Remarks::default();
+        let mut after = [Value::Null, Value::Null];
+        let mut wanted = [true, true];
+        let mut unstated = Vec::new();
+        for page in 0..PAGES {
+            if wanted == [false, false] {
+                break;
+            }
+            let variables = json!({
+                "owner": target.owner,
+                "name": target.name,
+                "number": target.number,
+                "head": page == 0,
+                "withComments": wanted[0],
+                "commentsAfter": after[0],
+                "withReviews": wanted[1],
+                "reviewsAfter": after[1],
+            });
+            let data = self
+                .page(target, OPERATION, "PullRequestActivity", variables)
+                .await?;
+            let pr = Self::pull_request(target, OPERATION, &data)?;
+            if page == 0 {
+                remarks.author = actor(&pr["author"]).unwrap_or_default();
+                for node in nodes(&pr["commits"]) {
+                    let commit = &node["commit"];
+                    if commit["parents"]["totalCount"].as_u64().unwrap_or_default() <= 1 {
+                        unstated.push(commit["id"].clone());
+                    }
+                    remarks.commits.push(json!({
+                        "oid": commit["oid"],
+                        "messageHeadline": commit["messageHeadline"],
+                        "committedDate": commit["committedDate"],
+                        "authors": nodes(&commit["authors"])
+                            .filter_map(signature)
+                            .collect::<Vec<_>>(),
+                    }));
+                }
+            }
+            remarks
+                .comments
+                .extend(nodes(&pr["comments"]).filter_map(issue_comment));
+            remarks
+                .comments
+                .extend(nodes(&pr["reviews"]).filter_map(review));
+            for (at, connection) in ["comments", "reviews"].iter().enumerate() {
+                let next = next_cursor(&pr[*connection]);
+                wanted[at] = wanted[at] && next.is_some();
+                after[at] = next.map_or(Value::Null, Value::from);
+            }
+        }
+        remarks.truncated = after != [Value::Null, Value::Null];
+        if !unstated.is_empty() {
+            // A commit without its counts is still a commit.
+            let ids = json!({ "ids": unstated });
+            let stats = self
+                .page(target, OPERATION, "PullRequestCommitStats", ids)
+                .await;
+            let stats = stats.unwrap_or_default();
+            for commit in stats["nodes"].as_array().into_iter().flatten() {
+                if commit["__typename"] == "Commit"
+                    && let Some(oid) = commit["oid"].as_str()
+                {
+                    remarks.stats.insert(oid.to_owned(), commit.clone());
+                }
+            }
+        }
+        Ok(remarks)
+    }
+
+    async fn threads(&self, target: &Target<'_>) -> Result<Threads, GitHubError> {
+        const OPERATION: &str = "listReviewThreadComments";
+        let asked = |reviewers: u32| {
+            json!({
+                "owner": target.owner,
+                "name": target.name,
+                "number": target.number,
+                "requestedReviewers": reviewers,
+            })
+        };
+        let mut data = self
+            .page(target, OPERATION, "ReviewThreads", asked(REVIEWERS))
+            .await;
+        // A credential that may not read the organization still reads the rest.
+        if let Err(GitHubError::Response { errors, .. }) = &data
+            && !errors.is_empty()
+            && errors
+                .iter()
+                .all(|error| error.contains("requestedReviewer"))
+        {
+            data = self
+                .page(target, OPERATION, "ReviewThreads", asked(0))
+                .await;
+        }
+        let data = data?;
+        let pr = Self::pull_request(target, OPERATION, &data)?;
+        let viewer = trimmed(&data["viewer"]["login"]);
+        let mut threads = Threads::default();
+        threads.add_first(&pr, viewer);
+        let mut cursor = threads.add_threads(&pr["reviewThreads"], viewer);
+        for _ in 1..PAGES {
+            let Some(after) = cursor.take() else {
+                break;
+            };
+            let variables = json!({
+                "owner": target.owner,
+                "name": target.name,
+                "number": target.number,
+                "after": after,
+            });
+            let data = self
+                .page(target, OPERATION, "ReviewThreadPages", variables)
+                .await?;
+            let pr = Self::pull_request(target, OPERATION, &data)?;
+            let viewer = trimmed(&data["viewer"]["login"]);
+            cursor = threads.add_threads(&pr["reviewThreads"], viewer);
+        }
+        threads.more_threads = cursor.is_some();
+        threads.truncated |= threads.more_threads;
+
+        let mut after = next_cursor(&pr["reviewDismissals"]);
+        let mut seen = HashSet::new();
+        while let Some(cursor) = after.take() {
+            if seen.len() == PAGES || !seen.insert(cursor.clone()) {
+                break;
+            }
+            let variables = json!({
+                "owner": target.owner,
+                "name": target.name,
+                "number": target.number,
+                "after": cursor,
+            });
+            let data = self
+                .page(target, OPERATION, "ReviewDismissals", variables)
+                .await?;
+            let pr = Self::pull_request(target, OPERATION, &data)?;
+            threads.add_dismissals(&pr["timelineItems"]);
+            after = next_cursor(&pr["timelineItems"]);
+        }
+        Ok(threads)
+    }
+}
+
+impl Threads {
+    /// A page of threads; answers where the next one starts.
+    fn add_threads(&mut self, connection: &Value, viewer: Option<&str>) -> Option<String> {
+        for thread in nodes(connection) {
+            for comment in nodes(&thread["comments"]) {
+                self.meet(&comment["author"]);
+            }
+            let path = thread["path"].as_str().filter(|path| !path.is_empty());
+            let loaded: Vec<&Value> = nodes(&thread["comments"]).collect();
+            let shown: Vec<&Value> = loaded
+                .iter()
+                .copied()
+                .filter(|comment| comment["isMinimized"] != true)
+                .collect();
+            let (Some(path), Some(id)) = (path, trimmed(&thread["id"])) else {
+                continue;
+            };
+            if shown.is_empty() {
+                continue;
+            }
+            let total = thread["comments"]["totalCount"]
+                .as_u64()
+                .unwrap_or_default();
+            let count = total.saturating_sub((loaded.len() - shown.len()) as u64);
+            let line = thread["line"].as_u64().filter(|line| *line > 0);
+            let left = thread["diffSide"]
+                .as_str()
+                .is_some_and(|side| side.eq_ignore_ascii_case("LEFT"));
+            let comments: Vec<Value> = shown
+                .iter()
+                .map(|comment| thread_comment(comment, viewer))
+                .collect();
+            let mut shaped = json!({
+                "id": id,
+                "path": path,
+                "line": line,
+                "side": if left { "left" } else { "right" },
+                "isResolved": thread["isResolved"],
+                "isOutdated": thread["isOutdated"],
+                "comments": comments,
+                "commentCount": count,
+            });
+            if let Some(next) = next_cursor(&thread["comments"]) {
+                shaped["nextCommentsCursor"] = json!(next);
+                self.truncated = true;
+            }
+            self.comment_count += count;
+            self.threads.push(shaped);
+        }
+        next_cursor(connection)
+    }
+
+    /// What only the first page carries, about the whole pull request.
+    fn add_first(&mut self, pr: &Value, viewer: Option<&str>) {
+        let requested: Vec<&Value> = nodes(&pr["reviewRequests"])
+            .map(|request| &request["requestedReviewer"])
+            .collect();
+        // Someone whose review was hidden is not listed as a reviewer.
+        let latest: Vec<&Value> = nodes(&pr["latestReviews"])
+            .filter(|review| review["isMinimized"] != true)
+            .map(|review| &review["author"])
+            .collect();
+        self.meet(&pr["author"]);
+        for node in nodes(&pr["comments"]).chain(nodes(&pr["reviews"])) {
+            self.meet(&node["author"]);
+        }
+        for raw in requested.iter().chain(&latest) {
+            self.meet(raw);
+        }
+        let mut listed = HashSet::new();
+        for raw in requested.into_iter().chain(latest) {
+            let Some(reviewer) = actor(raw).or_else(|| team(raw)) else {
+                continue;
+            };
+            if listed.insert(reviewer["login"].clone().to_string()) {
+                self.reviewers.push(reviewer);
+            }
+        }
+        for node in nodes(&pr["commits"]) {
+            let commit = &node["commit"];
+            let (Some(oid), Some(date)) =
+                (trimmed(&commit["oid"]), trimmed(&commit["committedDate"]))
+            else {
+                continue;
+            };
+            self.commits.push(json!({
+                "oid": oid,
+                "messageHeadline": commit["messageHeadline"],
+                "committedDate": date,
+                "authors": nodes(&commit["authors"])
+                    .filter_map(linked_author)
+                    .collect::<Vec<_>>(),
+            }));
+        }
+        for node in nodes(&pr["comments"]).chain(nodes(&pr["reviews"])) {
+            let Some(id) = trimmed(&node["id"]) else {
+                continue;
+            };
+            if let Some(edited) = trimmed(&node["lastEditedAt"]) {
+                self.edited_by_id.insert(id.to_owned(), edited.to_owned());
+            }
+            let found = reactions(&node["reactionGroups"], viewer);
+            if !found.is_empty() {
+                self.reactions_by_id.insert(id.to_owned(), found);
+            }
+        }
+        self.reactions = reactions(&pr["reactionGroups"], viewer);
+        self.add_dismissals(&pr["reviewDismissals"]);
+    }
+
+    /// Where an author's picture is, and whether it is a bot.
+    fn meet(&mut self, raw: &Value) {
+        let Some(login) = trimmed(&raw["login"]) else {
+            return;
+        };
+        if let Some(avatar) = trimmed(&raw["avatarUrl"]) {
+            self.avatars.insert(login.to_owned(), avatar.to_owned());
+        }
+        if raw["__typename"] == "Bot" {
+            self.bots.insert(login.to_owned());
+        }
+    }
+
+    fn add_dismissals(&mut self, connection: &Value) {
+        for node in nodes(connection) {
+            let review = trimmed(&node["review"]["id"]);
+            if let (Some(review), Some(message)) = (review, trimmed(&node["dismissalMessage"])) {
+                self.dismissals
+                    .insert(review.to_owned(), message.to_owned());
+            }
+        }
+    }
+}
+
+pub(crate) fn next_cursor(connection: &Value) -> Option<String> {
+    let page = &connection["pageInfo"];
+    if page["hasNextPage"] != true {
+        return None;
+    }
+    trimmed(&page["endCursor"]).map(str::to_owned)
+}
+
+pub(crate) fn actor(raw: &Value) -> Option<Value> {
+    let login = trimmed(&raw["login"])?;
+    let mut actor = json!({
+        "login": login,
+        "name": trimmed(&raw["name"]),
+        "avatarUrl": trimmed(&raw["avatarUrl"]),
+    });
+    if raw["__typename"] == "Bot" {
+        actor["isBot"] = json!(true);
+    }
+    Some(actor)
+}
+
+/// `org/slug`, which no user's login can be.
+fn team(raw: &Value) -> Option<Value> {
+    let login = trimmed(&raw["combinedSlug"])?;
+    Some(json!({
+        "login": login,
+        "name": trimmed(&raw["teamName"]),
+        "avatarUrl": trimmed(&raw["teamAvatarUrl"]),
+    }))
+}
+
+/// A commit's author as its signature names them, linked to a login or not.
+fn signature(raw: &Value) -> Option<Value> {
+    let login = trimmed(&raw["user"]["login"])
+        .or_else(|| trimmed(&raw["name"]))
+        .or_else(|| trimmed(&raw["email"]))?;
+    Some(json!({ "login": login, "name": trimmed(&raw["name"]), "avatarUrl": null }))
+}
+
+fn linked_author(raw: &Value) -> Option<Value> {
+    let login = trimmed(&raw["user"]["login"]).or_else(|| trimmed(&raw["name"]))?;
+    Some(json!({
+        "login": login,
+        "name": trimmed(&raw["name"]),
+        "avatarUrl": trimmed(&raw["avatarUrl"]),
+    }))
+}
+
+/// A remark as the conversation lists it.
+fn remark(raw: &Value, kind: &str, created: &Value, state: Option<&str>) -> Value {
+    json!({
+        "id": raw["id"],
+        "kind": kind,
+        "author": actor(&raw["author"]),
+        "body": raw["body"].as_str().unwrap_or_default(),
+        "createdAt": created,
+        "editedAt": raw["lastEditedAt"],
+        "url": trimmed(&raw["url"]),
+        "path": null,
+        "reviewState": state,
+    })
+}
+
+fn issue_comment(raw: &Value) -> Option<Value> {
+    (raw["isMinimized"] != true).then(|| remark(raw, "issue-comment", &raw["createdAt"], None))
+}
+
+fn review(raw: &Value) -> Option<Value> {
+    let submitted = trimmed(&raw["submittedAt"])?;
+    let state = trimmed(&raw["state"]);
+    let verdict = state.is_some_and(|state| {
+        ["APPROVED", "CHANGES_REQUESTED", "DISMISSED"].contains(&state.to_uppercase().as_str())
+    });
+    let body = raw["body"].as_str().unwrap_or_default();
+    // A review without words or a verdict only holds line comments, read apart.
+    if raw["isMinimized"] == true || (talia_prims::js::trim(body).is_empty() && !verdict) {
+        return None;
+    }
+    Some(remark(raw, "review", &json!(submitted), state))
+}
+
+fn thread_comment(raw: &Value, viewer: Option<&str>) -> Value {
+    let mut comment = json!({
+        "id": raw["id"],
+        "author": actor(&raw["author"]),
+        "body": raw["body"],
+        "createdAt": raw["createdAt"],
+        "editedAt": raw["lastEditedAt"],
+        "url": trimmed(&raw["url"]),
+        "reactions": reactions(&raw["reactionGroups"], viewer),
+    });
+    if let Some(url) = trimmed(&raw["pullRequestReview"]["url"]) {
+        comment["reviewUrl"] = json!(url);
+    }
+    comment
+}
+
+/// The viewer is counted but not named, since the client says "You".
+fn reactions(groups: &Value, viewer: Option<&str>) -> Vec<Value> {
+    let groups = groups.as_array().into_iter().flatten();
+    groups
+        .filter_map(|group| {
+            let content = match trimmed(&group["content"])?.to_uppercase().as_str() {
+                "THUMBS_UP" => "thumbs-up",
+                "THUMBS_DOWN" => "thumbs-down",
+                "LAUGH" => "laugh",
+                "HOORAY" => "hooray",
+                "CONFUSED" => "confused",
+                "HEART" => "heart",
+                "ROCKET" => "rocket",
+                "EYES" => "eyes",
+                _ => return None,
+            };
+            let logins: Vec<&str> = nodes(&group["reactors"])
+                .filter_map(|reactor| trimmed(&reactor["login"]))
+                .collect();
+            let total = group["reactors"]["totalCount"].as_u64().unwrap_or_default();
+            let count = total.max(logins.len() as u64);
+            let others: Vec<&str> = logins
+                .into_iter()
+                .filter(|login| {
+                    viewer.is_none_or(|viewer| login.to_lowercase() != viewer.to_lowercase())
+                })
+                .collect();
+            (count > 0).then(|| {
+                json!({
+                    "content": content,
+                    "count": count,
+                    "actors": others,
+                    "viewerHasReacted": group["viewerHasReacted"],
+                })
+            })
+        })
+        .collect()
+}
+
+/// GitHub keeps why a review was dismissed apart from the review, and some
+/// bots' reviews hold only HTML comments.
+fn without_comments(text: &str) -> String {
+    let mut kept = String::new();
+    let mut rest = text;
+    while let Some((before, after)) = rest.split_once("<!--") {
+        let Some((_, after)) = after.split_once("-->") else {
+            break;
+        };
+        kept.push_str(before);
+        rest = after;
+    }
+    kept.push_str(rest);
+    kept
+}
+
+/// Gives an author the picture or the bot mark another read of them had.
+fn with_avatar(author: &mut Value, threads: &Threads, host: &str) {
+    let Some(login) = author["login"].as_str().map(str::to_owned) else {
+        return;
+    };
+    if threads.bots.contains(&login) {
+        author["isBot"] = json!(true);
+    }
+    if !author["avatarUrl"].is_null() {
+        return;
+    }
+    let handle = login.len() <= 39
+        && login.starts_with(|c: char| c.is_ascii_alphanumeric())
+        && login.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+    let avatar = threads
+        .avatars
+        .get(&login)
+        .cloned()
+        .or_else(|| handle.then(|| format!("https://{host}/{login}.png?size=80")));
+    if let Some(avatar) = avatar {
+        author["avatarUrl"] = json!(avatar);
+    }
+}
+
+fn combine(host: &str, remarks: Remarks, mut threads: Threads) -> Value {
+    let comment_count = remarks.comments.len() as u64 + threads.comment_count;
+    let mut comments = remarks.comments;
+    for thread in &threads.threads {
+        for comment in thread["comments"].as_array().into_iter().flatten() {
+            let mut said: Map<String, Value> = comment.as_object().cloned().unwrap_or_default();
+            said.remove("reviewUrl");
+            said.insert("kind".to_owned(), json!("review-comment"));
+            said.insert("path".to_owned(), thread["path"].clone());
+            said.insert("reviewState".to_owned(), Value::Null);
+            comments.push(Value::Object(said));
+        }
+    }
+    for comment in &mut comments {
+        let id = comment["id"].as_str().unwrap_or_default().to_owned();
+        let dismissed = comment["kind"] == "review"
+            && comment["reviewState"]
+                .as_str()
+                .is_some_and(|state| state.eq_ignore_ascii_case("DISMISSED"))
+            && comment["body"]
+                .as_str()
+                .is_some_and(|body| talia_prims::js::trim(&without_comments(body)).is_empty());
+        if dismissed && let Some(reason) = threads.dismissals.get(&id) {
+            comment["body"] = json!(reason);
+        }
+        with_avatar(&mut comment["author"], &threads, host);
+        if comment.get("reactions").is_none() {
+            let found = threads.reactions_by_id.get(&id);
+            comment["reactions"] = json!(found.cloned().unwrap_or_default());
+        }
+        if let Some(edited) = threads.edited_by_id.get(&id) {
+            comment["editedAt"] = json!(edited);
+        }
+    }
+    comments.sort_by(|a, b| a["createdAt"].as_str().cmp(&b["createdAt"].as_str()));
+
+    let mut commits = match threads.commits.is_empty() {
+        true => remarks.commits,
+        false => std::mem::take(&mut threads.commits),
+    };
+    for commit in &mut commits {
+        let stats = commit["oid"]
+            .as_str()
+            .and_then(|oid| remarks.stats.get(oid));
+        if let Some(stats) = stats {
+            let count = |key: &str| stats[key].as_i64().unwrap_or_default().max(0);
+            commit["additions"] = json!(count("additions"));
+            commit["deletions"] = json!(count("deletions"));
+            if !stats["changedFilesIfAvailable"].is_null() {
+                commit["changedFiles"] = json!(count("changedFilesIfAvailable"));
+            }
+        }
+        for author in commit["authors"].as_array_mut().into_iter().flatten() {
+            with_avatar(author, &threads, host);
+        }
+    }
+
+    let mut review_threads = std::mem::take(&mut threads.threads);
+    for thread in &mut review_threads {
+        for comment in thread["comments"].as_array_mut().into_iter().flatten() {
+            with_avatar(&mut comment["author"], &threads, host);
+        }
+    }
+    let mut author = remarks.author;
+    with_avatar(&mut author, &threads, host);
+    json!({
+        "author": author,
+        "reviewers": threads.reviewers,
+        "reactions": threads.reactions,
+        "commits": commits,
+        "comments": comments,
+        "commentCount": comment_count,
+        "commentsTruncated": remarks.truncated || threads.truncated,
+        "reviewThreadsTruncated": threads.more_threads,
+        "reviewThreads": review_threads,
+    })
+}

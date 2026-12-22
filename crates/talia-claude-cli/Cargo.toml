@@ -1,0 +1,43 @@
+[package]
+name = "talia-claude-cli"
+version = "0.1.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[[bin]]
+name = "talia-claude-fake-cli"
+path = "src/bin/talia-claude-fake-cli.rs"
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[dependencies]
+async-trait.workspace = true
+command-fds.workspace = true
+futures-util.workspace = true
+getrandom.workspace = true
+icu_normalizer.workspace = true
+icu_properties.workspace = true
+indexmap.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+talia-json = { path = "../talia-json" }
+talia-prims = { path = "../talia-prims" }
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

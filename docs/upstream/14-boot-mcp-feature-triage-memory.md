@@ -1,3 +1,5 @@
+> Read at upstream `5c94125b`. Drift to the pin `e6cb4d2b65`: **low** trust, 4/6 (66%) of cited lines unchanged, 17% churn in cited files ([drift table](drift.md)). Not yet corrected.
+
 # Server boot and wiring, MCP, feature triage, memory
 - Source: pingdotgg/t3code at commit 5c94125ba (branch maria/redesign/6-workspace-panes), read 2026-12-07; memory measured on a running T3 Code (Nightly) server the same day
 - Scope: `apps/server/src` boot path (`bin.ts`, `binMain.ts`, `binCli.ts`, `entrypoint.ts`, `compileCache.ts`, `cliCompileCache.ts`, `legacyServerOwner.ts`, `serverActivation.ts`, `config.ts`, `bootstrap.ts`, `cli/server.ts`, `cli/config.ts`, `server.ts` (1409 lines), `serverRuntimeStartup.ts`, `serverOwnership.ts`, `serverRuntimeState.ts`, `serverLifecycleEvents.ts`, `launcherWatch.ts`, `os-jank.ts`, all in full); `orchestration-v2/runtimeLayer.ts` (full); `mcp/McpHttpServer.ts` (1955 lines, full), `mcp/McpSessionRegistry.ts`, `mcp/McpInvocationContext.ts` (full); every `mcp/toolkits/*/tools.ts` (tool names); `packages/contracts/src/desktopBootstrap.ts` (full); `serviceLauncher.ts` (lines 1-450 and 840-1758); `resourceTelemetry/DesktopTelemetryReceiver.ts` (lines 180-779); `apps/desktop/src/backend/DesktopBackendConfiguration.ts` (lines 70-120, 520-620) and `DesktopBackendManager.ts` (excerpts); `orchestration-v2/ProviderSessionManager.ts` (lines 800-920); `packages/shared/src/nodeSqliteClient.ts` (around lines 354-383, 741); `http.ts` (static serving, around lines 134-1016); the other files listed under "What was read"; line counts and import greps across all of `apps/server/src`.
@@ -13,11 +15,11 @@ All paths are relative to the upstream repo root. Server source is `apps/server/
   - fd5 carries messages back (`serverReady`, update requests, demand hints).
   - fd6/7 carry a browser CDP relay.
   - A Rust server must speak at least fd3, `shellEnvironment` on fd4, and `serverReady` on fd5, or the desktop launch times out.
-- **MCP is large but not needed for basic chat.** About 21.5k lines in `mcp/` plus 1.3k in `mcpApps/`. It is a stateless HTTP endpoint at `/mcp` using in-memory bearer tokens issued per provider session.
+- **MCP is large but not needed for basic chat.** About 21.5k lines in `mcp/` plus 1.3k in `mcpApps/`. It is one HTTP endpoint at `/mcp` using in-memory bearer tokens issued per provider session. [Note 23](23-mcp-server.md) is the full study; this note's MCP section is its first outline.
   - The Claude adapter adds the `t3-code` MCP server only when an MCP session exists. Without one, it still passes the user's own MCP servers and leaves out the T3 system-prompt sections.
   - MCP can be deferred, with one condition: the user's own MCP servers are carried in the same session config and must still be passed through.
 - **Most feature areas can be stubbed.** Orchestration-v2 imports preview, device, scheduledTasks, scheduling, textGeneration, telemetry, usage, issue, peer, workflows, guest, feedback, secrets and mcp/mcpApps, mostly through `runtimeLayer.ts` and `ResourceCleanupService`. Most of those can be no-op services. Nothing in orchestration imports relay, speech, resourceTelemetry, policy, htmlRender, assets, diagnostics, milestones, triage, desktopUpdate or review.
-- **Memory: measured 394 MB RSS / 508 MB footprint, and the V8 heap dominates.** On the live server (PID 900, Electron run as Node, up about 14.5 h), about 386 MB is dirty in VM tag 16, which I infer is the V8 heap cage, and 114 MB in tag 14, which I infer is PartitionAlloc / external buffers. My reasoning for the cause (inferred): the whole module graph (every provider SDK, Effect, about 127k lines of orchestration) loads eagerly, plus 6–7 worker-thread isolates (4 SQLite readers, 1 writer, 1 checkpoint, 1 spawn worker). Speech and Playwright load only on first use.
+- **Memory: measured 394 MB RSS / 508 MB footprint, and the V8 heap dominates.** On a live server (Electron run as Node, up for some hours), about 386 MB is dirty in VM tag 16, which I infer is the V8 heap cage, and 114 MB in tag 14, which I infer is PartitionAlloc / external buffers. My reasoning for the cause (inferred): the whole module graph (every provider SDK, Effect, about 127k lines of orchestration) loads eagerly, plus 6–7 worker-thread isolates (4 SQLite readers, 1 writer, 1 checkpoint, 1 spawn worker). Speech and Playwright load only on first use.
 
 ## Boot sequence
 
@@ -286,7 +288,7 @@ The receiver runs a stale check every 30 s.
 | EventLoopMonitor | 30 s | stub |
 | HeapAttribution sample | 1 s | stub |
 | AnalyticsService flush | 10 s | stub |
-| PortScanner poll | 3 s | stub |
+| PortScanner poll | 3 s | built (`talia-server::port_scanner`) |
 | ServerBrowser idle sweep (+1 s loop per page) | 1 min | defer |
 | BackgroundPolicy | 15 s | stub |
 | KeepAwake (`caffeinate -i -w <pid>`) | process | optional |
@@ -310,7 +312,7 @@ The receiver runs a stale check every 30 s.
 
 ### Transports
 - **`/mcp` HTTP** (`mcp/McpHttpServer.ts`, `layerMcpTransport`). Effect AI `McpServer.layerHttp` at `MCP_HTTP_PATH`.
-  - Protocols 2025-06-18 and 2026-07-28. Stateless; `allowSessionTermination`.
+  - Protocols 2025-06-18 and 2026-07-28. The first has sessions (`Mcp-Session-Id`, ended with `DELETE` because of `allowSessionTermination`); only the second is stateless (note 23, section 1.2).
   - An empty 200 is rewritten to 202.
   - Streaming responses end when the session is invalidated.
 - **`/mcp/up/<name>`** (`mcp/McpGateway.ts`, comments only). A Labs feature that proxies the user's OAuth MCP servers and adds the upstream token.
@@ -335,7 +337,7 @@ The receiver runs a stale check every 30 s.
 - **`orchestration-v2/ProviderSessionManager.ts` 800-920:**
   - On session prepare, reuses the credential if the capabilities (preview, device, background-wait, subagent) match. Otherwise it calls `revokeThread`, does a gateway forget, then issues a new one.
   - Then `mcpSessions.set({...config, tools: routeThroughGateway(...)})`. **The user's MCP servers (settings `mcpServers`) are carried in the same `McpProviderSession`.**
-  - `RunExecutionService` touches the credential hourly during runs.
+  - `RunExecutionService` touches the credential at the start of every provider turn (2289–2295) and hourly while the turn runs (2388).
 - **Claude adapter** (`ClaudeAdapterV2.ts` excerpts, `claudeMcpQueryOverrides`):
   - With no `mcpSession`, no T3 server is added.
   - Otherwise: `mcpServers = {...user servers, "t3-code": {type:"http", url, headers:{Authorization}, timeout 65 min}}`.
@@ -368,7 +370,7 @@ The receiver runs a stale check every 30 s.
 - `tool_search` plus `tool_call` (registered directly) provide deferred exposure for ACP.
 
 ### Tool inventory
-Names come from `mcp/toolkits/*/tools.ts`. Handlers were not read; descriptions are inferred from names.
+Names come from `mcp/toolkits/*/tools.ts`. Handlers were not read; descriptions are inferred from names. The recorded list, with every description, argument and listing rule, is [23-mcp-tool-catalogue.md](23-mcp-tool-catalogue.md). It has the same 100 names as the list below.
 
 - **message:** `send_to_user` (read-only, `anthropic/alwaysLoad`, hidden from outside clients).
 - **orchestrator:**
@@ -463,14 +465,14 @@ Sizes are non-test lines. "STUB" means the core imports it and it has to exist a
 | scheduledTasks | 3720 (`ScheduledTaskService` 2890) | Imported by ResourceCleanup, runtimeLayer, ThreadSearch | **STUB** (empty list) |
 | workflows | 9392 | WorkflowRuntime in runtimeLayer, needs peer | **STUB** |
 | peer | 7365 | Environment links, remote MCP | **STUB** |
-| preview | 9889 (ServerBrowser 4193, ServerBrowserPage 1516, PortScanner 1406, Manager 515) | Playwright browser, port scanning | **STUB** (`subscribePreviewEvents` / discovered servers empty) |
+| preview | 9889 (ServerBrowser 4193, ServerBrowserPage 1516, PortScanner 1406, Manager 515) | Playwright browser, port scanning | PreviewManager and PortScanner built (`talia-server::preview`, `talia-server::port_scanner`); ServerBrowser not planned |
 | device | 9374 | Expo device hub | **STUB** |
 | usage | 5923 | UsageLimitSources, UsageService RPC | **STUB** (parse limits later) |
 | issue | 1649 | ThreadIssueService | **STUB** |
 | guest | 1400 | Share links | **STUB** |
 | feedback | 1213 | FeedbackStore in runtimeLayer | **STUB** |
 | telemetry | 1481 | Analytics; ProviderUsageAnalytics | **STUB** (no-op) |
-| mcp, mcpApps | 21.5k, 1298 | See MCP section | **DEFER** (pass through user servers; no-op McpAppRequests/SignIn) |
+| mcp, mcpApps | 21.5k, 1298 | See MCP section and [note 23](23-mcp-server.md) | **DEFER** for a first message (pass through user servers; no-op McpAppRequests/SignIn). Not for daily use: 21% of a measured day's commands came through MCP ([docs/design/mcp.md](../design/mcp.md) has the build order). |
 | milestones | 665 | MCP events | **DEFER** |
 | cloud | 11135 (29 files) | T3 Connect, self-update, service launcher | **DEFER** (behind `hasCloudPublicConfig`) |
 | relay | 1062 (AgentAwarenessRelay 1003, HeldHooksWaker 42) | Phone notifications via the Connect relay | **DEFER** |
@@ -506,7 +508,7 @@ Notes on individual areas (skimmed, not read in full):
 Tools: `ps`, `footprint`, `vmmap --summary` (a non-disruptive corpse snapshot; it warned "Can't examine target process's malloc zone PartitionAlloc"), `lsof | wc -l`.
 
 **Process:**
-- PID 900, Electron "T3 Code (Nightly)" run as Node, version 0.1.15-nightly.20261206.5812, up about 14.5 h.
+- Electron "T3 Code (Nightly)" run as Node, the December 6 nightly.
 - Command line: `--require .../dist-electron/compileCache.cjs .../app.asar/apps/server/dist/bin.mjs --bootstrap-fd 3`.
 
 **Memory:**
@@ -517,23 +519,9 @@ Tools: `ps`, `footprint`, `vmmap --summary` (a non-disruptive corpse snapshot; i
 - Malloc tiny/small under 1 MB.
 - 23 threads, 107 open fds.
 
-**Children of PID 900:**
-- three `claude` CLIs at 178–271 MB RSS each
-- `t3-resource-monitor` 6.7 MB
-- expo-device-hub (Electron-node) 14.5 MB
-- cloudflared 19.8 MB (T3 Connect tunnel)
-- `caffeinate -i -w 900` (KeepAwake)
-- an agent-device daemon (81 MB) that has been reparented to launchd
-
-**Desktop processes, outside the server:** main 683 at 95 MB, renderer 890 at 498 MB.
+**Children:** each `claude` CLI is a separate process of roughly 180–280 MB RSS. Helpers such as the resource monitor, the device hub and a tunnel add tens of MB each.
 
 **App bundle:** `Contents/Resources` holds `app.asar` (247 MB), `app.asar.unpacked`, `apple-speech`, `resource-monitor`, `server-compile-cache` and `node_modules`.
-
-**Disk (`~/.t3/userdata`):**
-- `statev2.sqlite` 6.23 GB, plus WAL 129.6 MB
-- legacy `state.sqlite` 287 KB
-- `server-owner.sqlite` 0 bytes, plus `server-owner.sqlite-journal` 512 B (the rollback journal of the held exclusive lock)
-- `attachments/` 209 MB
 
 **Heap growth per trace span** (max per span name, from `server.trace.ndjson`):
 
@@ -588,7 +576,7 @@ Tools: `ps`, `footprint`, `vmmap --summary` (a non-disruptive corpse snapshot; i
 5. **Readiness gate and fixed port.** Every HTTP request blocks until command-ready. Clients expect the `welcome` and `ready` lifecycle events. Desktop mode uses the fixed port 3773.
 6. **MCP tokens are in memory only.** A restart revokes them, so providers resumed after a restart must get new tokens. The endpoint URL comes from the bound host. Requests carrying `Origin` are refused.
 7. **Exit codes have meaning.** 78 = state dir owned, and the launcher then idles and polls. 77 = managed policy.
-8. **Database size.** A 6 GB DB with WAL at about 130 MB (`journal_size_limit`). `runRequestedReclaim` runs at server exit, and compaction runs every 6 h.
+8. **Database size.** The DB grows to several GB; the WAL is held to about 128 MiB (`journal_size_limit`). `runRequestedReclaim` runs at server exit, and compaction runs every 6 h.
 9. **Legacy data.** The legacy v1 importer (`reconcileShells`) and the legacy `state.sqlite` still exist. The legacy owner check uses `ps lstart` to guard against pid reuse.
 10. **Update markers.** Desktop update markers in `<home>/runtime` have a 60 s TTL and must not be misread as a crash.
 11. **Background-service updates.** They need the `prepared`/`committed` IPC handshake. It does not apply to desktop-launched servers.

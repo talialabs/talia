@@ -1,0 +1,68 @@
+# talia-settlement
+
+What the server does by itself for the user: settling threads that went quiet
+(`orchestration-v2/ThreadSettlementService.ts`) and going on once a usage limit resets
+(`usageLimitRecovery.ts`, `UsageLimitRecoveryWorker.ts`).
+
+| File | |
+|---|---|
+| `rules.rs` | which thread settles, and with what time |
+| `candidate.rs`, `sql/` | the threads a sweep reads, with upstream's statements |
+| `sweep.rs`, `rechecks.rs`, `links.rs` | one sweep: settle, ask about pull requests, settle |
+| `service.rs`, `foreground.rs` | when sweeps run; a delegated task that resumes brings its thread back |
+| `command.rs` | `thread.auto-settle` |
+| `scripts.rs` | the project's settle script once a thread with a worktree settles |
+| `limits.rs`, `sql/limit_*` | threads a usage limit stopped (upstream's statements) and what to do about one |
+| `limit_worker.rs` | every five seconds: record that a thread waits, send the continuation once it is due |
+
+## Works
+
+- Sweeps at start, every minute, on a change of its settings, after a merge, and for one thread when what held
+  it open can have ended. Terminals with a running program keep a thread open.
+- Pull requests are asked through `SettlementPullRequests` (`talia-pull-requests`).
+- Settle scripts: one at a time, the last open thread of a shared worktree runs it, one that was not typed yet is
+  typed after a restart. `talia-vcs` types it (`SettleScripts`). Never in a folder the server that was imported
+  from uses (`ImportedWork::has_folder`).
+- A new message unsettles a thread: `talia-cmd-message`.
+- After a usage limit: the user's choice per thread (the web app sends it) or the settings
+  `autoResumeLimitedThreads` and `snoozeLimitedThreads`; "Continue where you left off." once the reset has
+  passed, also after a restart; a continuation the limit refuses again is tried after 2, 5 and 15 minutes.
+  `talia-cmd-message` checks that the continuation is still wanted. `thread.auto-settle` leaves a delegated
+  thread that waits. In an
+  imported home, a limited run from before the import is left to the server it came from, whether it was
+  recorded as waiting or not: to continue such a thread here, send it a message (or press "Resume at reset"
+  after the import). Its later limits are this server's.
+
+## Proof
+
+- `tests/upstream/`: upstream's service under Node on the worlds of `worlds.mjs`; `regenerate.sh`.
+- `upstream/prove-first-minute <talia>`: 400 old threads in a home made by upstream's server, auto-settle after
+  3 days, then `talia import`: both settle the same 71, with the same times. `talia-import/upstream/prove-settle`
+  does the same for a small home after ten days.
+- `tests/upstream/make-limit-fixtures.mjs`: upstream's candidate and wake queries and `limitRecoveryCommand`
+  over made-up threads. `talia-cmd-message/tests/upstream/limited.mjs`: the continuation and every reason to
+  drop it, through upstream's orchestrator. `talia-server` `first_turn/resumes.rs`: a scripted `claude` hits the
+  limit and the server goes on, with and without a restart in between.
+- `upstream/prove-settle-script <talia>`: both servers run a project's script at the same steps.
+
+## Missing
+
+- The recovery worker has no proof of its own against upstream's worker: its queries, decisions and commands
+  have. Not tried: a Stop that arrives between reading and arming, and the retry under a new command id.
+- Settle scripts do not keep their worktree from automatic cleanup: there is none yet.
+- Threads of links (another machine's) do not exist, so nothing about them is checked beyond the fence
+  `talia-vcs` applies to scripts.
+
+## Surprises
+
+- `talia-terminal` closes a settled thread's idle terminals in a reactor of its own, which can come after the
+  script's terminal is open and its shell still idle. It leaves `settle-…` terminals alone.
+- A script of the source that waited at the time of an import is dropped by the import.
+
+## Changes outside the crate
+
+- `talia-kernel`: `TerminalActivity::close_on_settle`, `SettleScripts`; `talia-terminal` and `talia-vcs`
+  implement them.
+- `talia-cmd-message`: `message.dispatch` with `usageLimitContinuationOfRunId` (`limit.rs`).
+- `talia-kernel`: `ImportedWork::imported_at`; `talia-import` implements it.
+- `talia-server`: the feature, five tests, and `hit the limit` in the scripted `claude`.

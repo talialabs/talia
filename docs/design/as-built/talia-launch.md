@@ -1,0 +1,37 @@
+# talia-launch (T23)
+
+## What exists
+
+- `orchestration.launchThread` for a thread in the project's own folder, in a new worktree or in an existing one: new thread, repeated command id, reuse of an empty thread, with or without a first message.
+- The first message's uploads are copied to the thread's ids and released again when the launch certainly stored no message.
+- The preparation after the answer: record the folder's branch, then `prepared-run.release`. A failure sends `prepared-run.fail`, retried (1 s, doubling to 30 s) while the run is still preparing.
+- A stop ends no run here. A preparation cut off by a kill or a stop leaves its run "preparing", and `talia-recovery` cancels it (at the stop, or at the next start), as upstream's `ProviderRuntimeRecoveryService` does; `ThreadLaunchService` has no recovery of its own. `talia-server/tests/it/first_turn.rs` shows both.
+- A new worktree: base and branch are checked before the thread exists (`strategy.rs`). Then, in the background, `:progress:worktree`, the worktree through the kernel's `WorktreeLaunches` (`talia-vcs`), `:workspace`, `:progress:setup`, `:release`. A user's cancel or a stop of the run cancels git and takes the worktree back; so does a server stop, which leaves the run to `talia-recovery`.
+- The project's setup script, for new and existing worktrees: before the release, or beside the agent when it is `async`. Running it is `talia-vcs`'s part; this crate says whose agent sent the run's message (`asked_by`), because an agent below full access gets no script.
+- The branch's name (`names.rs`, `rename.rs`): a model is asked at the start of the preparation, beside the checkout and the setup script, for at most 20 s. The agent starts after the rename. All threads in the worktree are told. A name that fails leaves the old one and a notice in the thread.
+- When a launch without a message cannot make its worktree, `WorkspaceHolds::failure` keeps the reason and `talia-cmd-message` refuses the thread's next message.
+- The handlers of `prepared-run.release`, `prepared-run.fail` and `prepared-run.progress`. `CheckpointScopes` and `PolicyResolver` are used when provided.
+- The handler of `thread-title.generate` (`src/title/`), upstream's `ThreadTitleRegenerationService` with `TextGeneration` for Claude: the first title of a new thread and a regeneration, the prompt, the title-writing model (with project overrides, else `claude-haiku-5-5`), images, two retries and the 45 s limit. A title that cannot be written leaves the seed title; only a regeneration records the failure.
+- `SourceControlModel` (`src/texts.rs`): one question to the writer's model for the git menu, with the same CLI call. The prompts are `talia-git-actions`'s.
+
+## Proof
+
+`tests/launch.json`: 14 scenarios of upstream's `ThreadLaunchService`. The launcher must send the same commands, give the same answers or errors and leave the same attachment files. `tests/prepared/`: 5 cases of upstream's orchestrator for the two handlers. `tests/title.json` (prompt, conversation text, clean-up of the answer) and `tests/title-service.json` (19 situations of upstream's service: what it asks the model and which commands it sends). The `claude` command line is compared by running a fake script as `claude`. `tests/upstream/regenerate.sh` writes all of them. `first_turn.rs` in the server shows a title arriving.
+
+The claims of uploads are `talia_web::claims`, shared with the intake of later commands.
+
+## Missing
+
+- Projects of several repositories are refused; `prepared-run.retry`.
+- `launch.json` has no worktree in it. Worktrees are proven through the whole server, against recordings of upstream's (`talia-server/tests/it/launches.rs`): new and existing worktrees, failures, cancels, setup scripts, branch names. A cancel while the model still looks for a name is not tested.
+- Scratch and managed folders; refusing a launch into a project that is still cloning.
+- Text extraction from uploaded documents; redaction of secrets in a preparation's failure message.
+- Titles from any provider but Claude: a thread set to another one gets `claudeAgent`'s small model, and none without an enabled Claude. No fallback for a Claude that is not installed, signed out or out of usage, no custom `textGenerators`, and no looking up of linked pull requests and issues for a title.
+- The answer's projection is built here from `Reads` (no port offers the client's form). Only command output is left out of it; upstream also shortens agent items, which shows only on a retry after the agent has worked.
+
+## Surprises
+
+- A message in the project folder also starts a run as "preparing": nothing runs until `prepared-run.release`.
+- The preparation writes `thread.metadata.update` after the answer, even without a message.
+- A reuse refused because the thread is not empty keeps the upload copies, as upstream does.
+- `launch.mjs` was not repeatable: the attachment ids are random. They are renumbered now.

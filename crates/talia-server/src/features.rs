@@ -1,0 +1,58 @@
+use talia_app::Feature;
+
+/// Every feature crate, one line each: `Box::new(talia_x::X)`. The order is the
+/// order of the start hooks within a phase; stop hooks run in reverse, so
+/// whoever runs turns comes after the sessions they run in.
+pub fn features() -> Vec<Box<dyn Feature>> {
+    vec![
+        Box::new(talia_auth::AuthFeature::default()),
+        Box::new(talia_settings::Settings),
+        Box::new(talia_fold::Fold),
+        Box::new(talia_log::LogFeature),
+        Box::new(talia_reads::ReadsFeature),
+        Box::new(talia_projects::ProjectsFeature),
+        Box::new(talia_import::ImportFeature),
+        Box::new(talia_claude::ClaudeFeature),
+        Box::new(talia_codex::CodexFeature),
+        Box::new(talia_antigravity::AntigravityFeature),
+        Box::new(talia_providers::ProvidersFeature),
+        // Its credentials end after the sessions that hold them.
+        Box::new(talia_mcp::McpFeature::default()),
+        Box::new(talia_mcp::AgentToolsFeature),
+        Box::new(talia_sessions::SessionsFeature),
+        // Ends what is still open once the features below have stopped.
+        Box::new(talia_recovery::RecoveryFeature),
+        Box::new(talia_session_effects::SessionEffects),
+        Box::new(talia_checkpoints::CheckpointsFeature),
+        Box::new(talia_run::RunFeature),
+        Box::new(talia_turn_start::TurnStartFeature),
+        Box::new(talia_cmd_thread::CmdThread),
+        Box::new(talia_cmd_message::CmdMessage),
+        Box::new(talia_cmd_control::CmdControl),
+        Box::new(talia_cmd_fork::CmdFork),
+        Box::new(talia_cmd_queue::CmdQueue),
+        Box::new(talia_cmd_delegation::CmdDelegation),
+        // Stop hooks run in reverse: effect workers end before the sessions they use.
+        Box::new(talia_engine::EngineFeature),
+        // Its preparations dispatch, so it ends before the engine does.
+        Box::new(talia_launch::LaunchFeature),
+        Box::new(talia_web::IntakeFeature),
+        // Its runs dispatch and launch, so it ends before those do.
+        Box::new(talia_schedules::SchedulesFeature::default()),
+        Box::new(talia_shell::ShellFeature),
+        Box::new(talia_search::SearchFeature),
+        Box::new(talia_thread_stream::ThreadStreamFeature),
+        Box::new(talia_web::WebFeature::new()),
+        Box::new(talia_config::ConfigFeature::new()),
+        Box::new(talia_files::FilesFeature),
+        Box::new(talia_vcs::VcsFeature::default()),
+        Box::new(talia_terminal::TerminalFeature::default()),
+        Box::new(talia_git_actions::GitActionsFeature::default()),
+        Box::new(talia_pull_requests::PullRequestsFeature::default()),
+        Box::new(talia_settlement::SettlementFeature),
+        Box::new(talia_usage::UsageFeature::default()),
+        Box::new(talia_host::HostFeature::default()),
+        // Only for methods none of the others has; the log names each one used.
+        Box::new(talia_placeholders::PlaceholdersFeature),
+    ]
+}

@@ -1,0 +1,47 @@
+[package]
+name = "talia-git-actions"
+version = "0.0.0"
+description = "What a user does with git in the web app: reading changes, committing, pushing"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-git = { path = "../talia-git" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+talia-rules = { path = "../talia-rules" }
+talia-store = { path = "../talia-store" }
+talia-vcs = { path = "../talia-vcs" }
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+unicode-segmentation.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+axum.workspace = true
+sha2.workspace = true
+talia-auth = { path = "../talia-auth" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+talia-pull-requests = { path = "../talia-pull-requests" }
+talia-reads = { path = "../talia-reads" }
+tempfile.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

@@ -1,0 +1,329 @@
+[
+ {
+  "error": "OrchestratorDispatchError",
+  "fields": {
+   "commandId": "c",
+   "commandType": "thread.archive"
+  },
+  "message": "Failed to dispatch orchestration command thread.archive (c).",
+  "detail": null,
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"Failed to dispatch orchestration V2 command\",\"cause\":{\"name\":\"OrchestratorDispatchError\",\"message\":\"Failed to dispatch orchestration command thread.archive (c).\"}}"
+ },
+ {
+  "error": "OrchestratorDispatchError",
+  "fields": {
+   "commandId": "c",
+   "commandType": "thread.archive"
+  },
+  "cause": "Thread t is not active.",
+  "message": "Failed to dispatch orchestration command thread.archive (c).",
+  "detail": "Thread t is not active.",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"Thread t is not active.\",\"detail\":\"Thread t is not active.\",\"cause\":{\"name\":\"OrchestratorDispatchError\",\"message\":\"Failed to dispatch orchestration command thread.archive (c).\",\"cause\":\"Thread t is not active.\"}}"
+ },
+ {
+  "error": "OrchestratorDispatchError",
+  "fields": {
+   "commandId": "c",
+   "commandType": "thread.archive"
+  },
+  "cause": "   ",
+  "message": "Failed to dispatch orchestration command thread.archive (c).",
+  "detail": null,
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"Failed to dispatch orchestration V2 command\",\"cause\":{\"name\":\"OrchestratorDispatchError\",\"message\":\"Failed to dispatch orchestration command thread.archive (c).\",\"cause\":\"   \"}}"
+ },
+ {
+  "error": "OrchestratorDispatchError",
+  "fields": {
+   "commandId": "c",
+   "commandType": "thread.archive"
+  },
+  "cause": "  padded ",
+  "message": "Failed to dispatch orchestration command thread.archive (c).",
+  "detail": "padded",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"padded\",\"detail\":\"padded\",\"cause\":{\"name\":\"OrchestratorDispatchError\",\"message\":\"Failed to dispatch orchestration command thread.archive (c).\",\"cause\":\"  padded \"}}"
+ },
+ {
+  "error": "OrchestratorDispatchError",
+  "fields": {
+   "commandId": "c",
+   "commandType": "thread.archive"
+  },
+  "cause": {
+   "message": "outer",
+   "cause": "inner"
+  },
+  "message": "Failed to dispatch orchestration command thread.archive (c).",
+  "detail": "inner",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"inner\",\"detail\":\"inner\",\"cause\":{\"name\":\"OrchestratorDispatchError\",\"message\":\"Failed to dispatch orchestration command thread.archive (c).\",\"cause\":{\"name\":\"Error\",\"message\":\"outer\",\"cause\":\"inner\"}}}"
+ },
+ {
+  "error": "OrchestratorDispatchError",
+  "fields": {
+   "commandId": "c",
+   "commandType": "thread.archive"
+  },
+  "cause": {
+   "message": "outer",
+   "cause": {
+    "message": "middle",
+    "cause": {
+     "message": "inner"
+    }
+   }
+  },
+  "message": "Failed to dispatch orchestration command thread.archive (c).",
+  "detail": "inner",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"inner\",\"detail\":\"inner\",\"cause\":{\"name\":\"OrchestratorDispatchError\",\"message\":\"Failed to dispatch orchestration command thread.archive (c).\",\"cause\":{\"name\":\"Error\",\"message\":\"outer\",\"cause\":{\"name\":\"Error\",\"message\":\"middle\",\"cause\":{\"name\":\"Error\",\"message\":\"inner\"}}}}}"
+ },
+ {
+  "error": "OrchestratorDispatchError",
+  "fields": {
+   "commandId": "c",
+   "commandType": "thread.archive"
+  },
+  "cause": {
+   "message": "same",
+   "cause": {
+    "message": "other",
+    "cause": {
+     "message": "same"
+    }
+   }
+  },
+  "message": "Failed to dispatch orchestration command thread.archive (c).",
+  "detail": "other",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"other\",\"detail\":\"other\",\"cause\":{\"name\":\"OrchestratorDispatchError\",\"message\":\"Failed to dispatch orchestration command thread.archive (c).\",\"cause\":{\"name\":\"Error\",\"message\":\"same\",\"cause\":{\"name\":\"Error\",\"message\":\"other\",\"cause\":{\"name\":\"Error\",\"message\":\"same\"}}}}}"
+ },
+ {
+  "error": "OrchestratorDispatchError",
+  "fields": {
+   "commandId": "c",
+   "commandType": "thread.archive"
+  },
+  "cause": {
+   "message": "Failed to dispatch orchestration command x (y).",
+   "cause": "why"
+  },
+  "message": "Failed to dispatch orchestration command thread.archive (c).",
+  "detail": "why",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"why\",\"detail\":\"why\",\"cause\":{\"name\":\"OrchestratorDispatchError\",\"message\":\"Failed to dispatch orchestration command thread.archive (c).\",\"cause\":{\"name\":\"Error\",\"message\":\"Failed to dispatch orchestration command x (y).\",\"cause\":\"why\"}}}"
+ },
+ {
+  "error": "OrchestratorDispatchError",
+  "fields": {
+   "commandId": "c",
+   "commandType": "thread.archive"
+  },
+  "cause": {
+   "message": "why",
+   "cause": {
+    "message": "Failed to dispatch orchestration V2 command"
+   }
+  },
+  "message": "Failed to dispatch orchestration command thread.archive (c).",
+  "detail": "why",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"why\",\"detail\":\"why\",\"cause\":{\"name\":\"OrchestratorDispatchError\",\"message\":\"Failed to dispatch orchestration command thread.archive (c).\",\"cause\":{\"name\":\"Error\",\"message\":\"why\",\"cause\":{\"name\":\"Error\",\"message\":\"Failed to dispatch orchestration V2 command\"}}}}"
+ },
+ {
+  "error": "OrchestratorCommandRejectedError",
+  "fields": {
+   "commandId": "c",
+   "commandType": "thread.archive"
+  },
+  "cause": "no",
+  "message": "Orchestration command thread.archive (c) was rejected before commit.",
+  "detail": "no",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"no\",\"detail\":\"no\",\"cause\":{\"name\":\"OrchestratorCommandRejectedError\",\"message\":\"Orchestration command thread.archive (c) was rejected before commit.\",\"cause\":\"no\"}}"
+ },
+ {
+  "error": "OrchestratorCommandRejectedError",
+  "fields": {
+   "commandId": "c",
+   "commandType": "thread.archive"
+  },
+  "message": "Orchestration command thread.archive (c) was rejected before commit.",
+  "detail": "Orchestration command thread.archive (c) was rejected before commit.",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"Orchestration command thread.archive (c) was rejected before commit.\",\"detail\":\"Orchestration command thread.archive (c) was rejected before commit.\",\"cause\":{\"name\":\"OrchestratorCommandRejectedError\",\"message\":\"Orchestration command thread.archive (c) was rejected before commit.\"}}"
+ },
+ {
+  "error": "OrchestratorProjectionError",
+  "fields": {
+   "threadId": "t"
+  },
+  "cause": {
+   "message": "gone"
+  },
+  "message": "Failed to load orchestration projection for thread t.",
+  "detail": "gone",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"gone\",\"detail\":\"gone\",\"cause\":{\"name\":\"OrchestratorProjectionError\",\"message\":\"Failed to load orchestration projection for thread t.\",\"cause\":{\"name\":\"Error\",\"message\":\"gone\"}}}"
+ },
+ {
+  "error": "OrchestratorProjectionError",
+  "fields": {
+   "threadId": "t"
+  },
+  "message": "Failed to load orchestration projection for thread t.",
+  "detail": "Failed to load orchestration projection for thread t.",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"Failed to load orchestration projection for thread t.\",\"detail\":\"Failed to load orchestration projection for thread t.\",\"cause\":{\"name\":\"OrchestratorProjectionError\",\"message\":\"Failed to load orchestration projection for thread t.\"}}"
+ },
+ {
+  "error": "OrchestratorProjectionError",
+  "fields": {
+   "threadId": "t"
+  },
+  "cause": {
+   "missing": "t"
+  },
+  "message": "Failed to load orchestration projection for thread t.",
+  "detail": "No orchestration projection exists for thread t.",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"No orchestration projection exists for thread t.\",\"detail\":\"No orchestration projection exists for thread t.\",\"cause\":{\"name\":\"OrchestratorProjectionError\",\"message\":\"Failed to load orchestration projection for thread t.\",\"cause\":{\"name\":\"ProjectionStoreThreadNotFoundError\",\"message\":\"No orchestration projection exists for thread t.\"}}}"
+ },
+ {
+  "error": "OrchestratorDomainEventStreamError",
+  "fields": {},
+  "message": "Failed while streaming orchestration domain events.",
+  "detail": "Failed while streaming orchestration domain events.",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"Failed while streaming orchestration domain events.\",\"detail\":\"Failed while streaming orchestration domain events.\",\"cause\":{\"name\":\"OrchestratorDomainEventStreamError\",\"message\":\"Failed while streaming orchestration domain events.\"}}"
+ },
+ {
+  "error": "OrchestratorProviderAdapterError",
+  "fields": {
+   "commandId": "c",
+   "providerInstanceId": "codex"
+  },
+  "message": "Provider adapter failed while dispatching orchestration command c.",
+  "detail": null,
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"Failed to dispatch orchestration V2 command\",\"cause\":{\"name\":\"OrchestratorProviderAdapterError\",\"message\":\"Provider adapter failed while dispatching orchestration command c.\"}}"
+ },
+ {
+  "error": "OrchestratorProviderAdapterError",
+  "fields": {
+   "commandId": "c",
+   "providerInstanceId": "codex"
+  },
+  "cause": {
+   "message": "spawn failed"
+  },
+  "message": "Provider adapter failed while dispatching orchestration command c.",
+  "detail": "spawn failed",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"spawn failed\",\"detail\":\"spawn failed\",\"cause\":{\"name\":\"OrchestratorProviderAdapterError\",\"message\":\"Provider adapter failed while dispatching orchestration command c.\",\"cause\":{\"name\":\"Error\",\"message\":\"spawn failed\"}}}"
+ },
+ {
+  "error": "OrchestratorThreadAlreadyExistsError",
+  "fields": {
+   "commandId": "c",
+   "threadId": "t"
+  },
+  "message": "Thread t already exists. Use a new thread id.",
+  "detail": "Thread t already exists. Use a new thread id.",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"Thread t already exists. Use a new thread id.\",\"detail\":\"Thread t already exists. Use a new thread id.\",\"cause\":{\"name\":\"OrchestratorThreadAlreadyExistsError\",\"message\":\"Thread t already exists. Use a new thread id.\"}}"
+ },
+ {
+  "error": "OrchestratorSubagentThreadReadOnlyError",
+  "fields": {
+   "commandId": "c",
+   "threadId": "t"
+  },
+  "message": "This subagent is run by its provider and cannot take messages. Message the parent thread instead.",
+  "detail": "This subagent is run by its provider and cannot take messages. Message the parent thread instead.",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"This subagent is run by its provider and cannot take messages. Message the parent thread instead.\",\"detail\":\"This subagent is run by its provider and cannot take messages. Message the parent thread instead.\",\"cause\":{\"name\":\"OrchestratorSubagentThreadReadOnlyError\",\"message\":\"This subagent is run by its provider and cannot take messages. Message the parent thread instead.\"}}"
+ },
+ {
+  "error": "OrchestratorThreadMovedError",
+  "fields": {
+   "commandId": "c",
+   "threadId": "t",
+   "label": "laptop",
+   "state": "departed"
+  },
+  "message": "This thread moved to laptop. Continue it there.",
+  "detail": "This thread moved to laptop. Continue it there.",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"This thread moved to laptop. Continue it there.\",\"detail\":\"This thread moved to laptop. Continue it there.\",\"cause\":{\"name\":\"OrchestratorThreadMovedError\",\"message\":\"This thread moved to laptop. Continue it there.\"}}"
+ },
+ {
+  "error": "OrchestratorThreadMovedError",
+  "fields": {
+   "commandId": "c",
+   "threadId": "t",
+   "label": "laptop",
+   "state": "departing"
+  },
+  "message": "This thread is moving to laptop.",
+  "detail": "This thread is moving to laptop.",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"This thread is moving to laptop.\",\"detail\":\"This thread is moving to laptop.\",\"cause\":{\"name\":\"OrchestratorThreadMovedError\",\"message\":\"This thread is moving to laptop.\"}}"
+ },
+ {
+  "error": "OrchestratorThreadAboveModeLimitError",
+  "fields": {
+   "commandId": "c",
+   "threadId": "t",
+   "mode": "runtime",
+   "runtimeMode": "full-access",
+   "interactionMode": "plan"
+  },
+  "message": "Thread t now runs in full-access/plan mode, above what this caller may change.",
+  "detail": "Thread t now runs in full-access/plan mode, above what this caller may change.",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"Thread t now runs in full-access/plan mode, above what this caller may change.\",\"detail\":\"Thread t now runs in full-access/plan mode, above what this caller may change.\",\"cause\":{\"name\":\"OrchestratorThreadAboveModeLimitError\",\"message\":\"Thread t now runs in full-access/plan mode, above what this caller may change.\"}}"
+ },
+ {
+  "error": "OrchestratorProviderSelectionBusyError",
+  "fields": {
+   "commandId": "c",
+   "threadId": "t"
+  },
+  "message": "Thread t has an active turn. Wait for it to finish, then retry the provider selection change.",
+  "detail": "Thread t has an active turn. Wait for it to finish, then retry the provider selection change.",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"Thread t has an active turn. Wait for it to finish, then retry the provider selection change.\",\"detail\":\"Thread t has an active turn. Wait for it to finish, then retry the provider selection change.\",\"cause\":{\"name\":\"OrchestratorProviderSelectionBusyError\",\"message\":\"Thread t has an active turn. Wait for it to finish, then retry the provider selection change.\"}}"
+ },
+ {
+  "error": "OrchestratorSteerBlockedByQuestionError",
+  "fields": {
+   "commandId": "c",
+   "threadId": "t",
+   "requestIds": [
+    "q1",
+    "q2"
+   ]
+  },
+  "message": "Nothing was sent: thread t is waiting on a question, and a message cannot reach it. Read the question with t3_pending_request action read, threadId t, and requestId q1 or q2. Answer it with action respond only when the answer follows from the user's instructions; otherwise ask the user. Never guess an answer.",
+  "detail": "Nothing was sent: thread t is waiting on a question, and a message cannot reach it. Read the question with t3_pending_request action read, threadId t, and requestId q1 or q2. Answer it with action respond only when the answer follows from the user's instructions; otherwise ask the user. Never guess an answer.",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"Nothing was sent: thread t is waiting on a question, and a message cannot reach it. Read the question with t3_pending_request action read, threadId t, and requestId q1 or q2. Answer it with action respond only when the answer follows from the user's instructions; otherwise ask the user. Never guess an answer.\",\"detail\":\"Nothing was sent: thread t is waiting on a question, and a message cannot reach it. Read the question with t3_pending_request action read, threadId t, and requestId q1 or q2. Answer it with action respond only when the answer follows from the user's instructions; otherwise ask the user. Never guess an answer.\",\"cause\":{\"name\":\"OrchestratorSteerBlockedByQuestionError\",\"message\":\"Nothing was sent: thread t is waiting on a question, and a message cannot reach it. Read the question with t3_pending_request action read, threadId t, and requestId q1 or q2. Answer it with action respond only when the answer follows from the user's instructions; otherwise ask the user. Never guess an answer.\"}}"
+ },
+ {
+  "error": "OrchestratorRuntimeModeAboveCeilingError",
+  "fields": {
+   "commandId": "c",
+   "threadId": "t",
+   "refused": "turn",
+   "runtimeMode": "full-access",
+   "maxRuntimeMode": "auto-accept-edits",
+   "organization": "Acme"
+  },
+  "message": "Acme limits threads to Auto-accept edits. Switch this thread's mode to continue.",
+  "detail": "Acme limits threads to Auto-accept edits. Switch this thread's mode to continue.",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"Acme limits threads to Auto-accept edits. Switch this thread's mode to continue.\",\"detail\":\"Acme limits threads to Auto-accept edits. Switch this thread's mode to continue.\",\"cause\":{\"name\":\"OrchestratorRuntimeModeAboveCeilingError\",\"message\":\"Acme limits threads to Auto-accept edits. Switch this thread's mode to continue.\"}}"
+ },
+ {
+  "error": "OrchestratorCommandPreviouslyRejectedError",
+  "fields": {
+   "commandId": "c",
+   "commandType": "thread.archive",
+   "detail": "Thread t is not active."
+  },
+  "message": "Command c was previously rejected: Thread t is not active.",
+  "detail": "Command c was previously rejected: Thread t is not active.",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"Command c was previously rejected: Thread t is not active.\",\"detail\":\"Command c was previously rejected: Thread t is not active.\",\"cause\":{\"name\":\"OrchestratorCommandPreviouslyRejectedError\",\"message\":\"Command c was previously rejected: Thread t is not active.\"}}"
+ },
+ {
+  "error": "OrchestratorCommandIdConflictError",
+  "fields": {
+   "commandId": "c",
+   "commandType": "thread.archive",
+   "receiptThreadId": "a",
+   "commandThreadId": "b"
+  },
+  "message": "Command c was already handled for thread a and cannot be replayed for b.",
+  "detail": "Command c was already handled for thread a and cannot be replayed for b.",
+  "wire": "{\"_tag\":\"OrchestrationV2DispatchCommandError\",\"commandId\":\"c\",\"commandType\":\"thread.archive\",\"message\":\"Command c was already handled for thread a and cannot be replayed for b.\",\"detail\":\"Command c was already handled for thread a and cannot be replayed for b.\",\"cause\":{\"name\":\"OrchestratorCommandIdConflictError\",\"message\":\"Command c was already handled for thread a and cannot be replayed for b.\"}}"
+ }
+]

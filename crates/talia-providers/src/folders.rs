@@ -1,0 +1,74 @@
+//! What an instance offers in one folder: the commands and skills of that
+//! project beside the user's own (`workspaceSnapshots`, `ProviderRegistry.ts`).
+
+use serde_json::{Map, Value, json};
+use talia_contracts::DateTimeUtc;
+use talia_kernel::FolderCatalog;
+
+/// `MAX_WORKSPACE_SNAPSHOTS_PER_PROVIDER`.
+const MOST: usize = 16;
+/// `PROVIDER_WORKSPACE_SNAPSHOT_TTL_MS`.
+const FRESH_MILLIS: i64 = 5 * 60_000;
+
+/// The folders asked for, the latest last.
+#[derive(Default)]
+pub struct Folders(Vec<Value>);
+
+impl Folders {
+    fn find(&self, cwd: &str) -> Option<&Value> {
+        self.0.iter().find(|folder| folder["cwd"] == cwd)
+    }
+
+    /// Whether the folder was scanned to the end and not long ago.
+    pub fn is_current(&self, cwd: &str, now: i64) -> bool {
+        self.find(cwd).is_some_and(|folder| {
+            let checked = folder["checkedAt"]
+                .as_str()
+                .and_then(|at| DateTimeUtc::parse(at).ok());
+            folder["slashCommandsPending"] != true
+                && folder["modelsPending"] != true
+                && checked.is_some_and(|at| now - at.epoch_millis() < FRESH_MILLIS)
+        })
+    }
+
+    pub fn forget(&mut self, cwd: &str) {
+        self.0.retain(|folder| folder["cwd"] != cwd);
+    }
+
+    /// The machine's models are others now: every folder is scanned again.
+    pub fn expire(&mut self) {
+        for folder in &mut self.0 {
+            folder["modelsPending"] = true.into();
+        }
+    }
+
+    /// `upsertProviderWorkspaceSnapshot`. `started` is when the scan began.
+    pub fn insert(&mut self, cwd: &str, scan: FolderCatalog, started: i64) {
+        let known = self
+            .find(cwd)
+            .filter(|_| scan.pending)
+            .map(|folder| folder["slashCommands"].clone());
+        let mut folder = json!({
+            "cwd": cwd,
+            "checkedAt": crate::iso(started),
+            "slashCommands": known.unwrap_or(scan.slash_commands),
+            "skills": scan.skills,
+        });
+        if scan.pending {
+            folder["slashCommandsPending"] = true.into();
+        }
+        self.forget(cwd);
+        self.0.push(folder);
+        let surplus = self.0.len().saturating_sub(MOST);
+        self.0.drain(..surplus);
+    }
+
+    /// Writes the folders into the instance's snapshot, if there are any.
+    pub fn add_to(&self, snapshot: &mut Map<String, Value>) -> bool {
+        if self.0.is_empty() {
+            return false;
+        }
+        snapshot.insert("workspaceSnapshots".to_owned(), self.0.clone().into());
+        true
+    }
+}

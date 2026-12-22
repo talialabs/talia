@@ -1,0 +1,159 @@
+//! Which files of a pull request its reader has ticked off, which GitHub
+//! keeps: `pullRequests.filesViewed` and `setFilesViewed`.
+
+use std::fmt::Write;
+
+use serde_json::{Map, Value, json};
+
+use crate::act::{Refused, Target};
+use crate::detail::{nodes, trimmed};
+use crate::list::{Listing, lock};
+
+const HELD_MS: i64 = 15_000;
+const MAX_PAGES: usize = 5;
+/// GitHub takes one path a mutation; this many go in one document.
+const PER_REQUEST: usize = 100;
+
+fn key(input: &Value) -> String {
+    let host = input["host"].as_str().unwrap_or_default();
+    format!(
+        "viewed {} {} {} {}",
+        input["projectId"].as_str().unwrap_or_default(),
+        host.to_lowercase(),
+        input["repository"]
+            .as_str()
+            .unwrap_or_default()
+            .to_lowercase(),
+        input["number"],
+    )
+}
+
+impl Listing {
+    /// The next read of the ticks of one pull request, or of every one, asks
+    /// GitHub.
+    pub(crate) fn forget_viewed(&self, input: Option<&Value>) {
+        match input {
+            Some(input) => self.release(&key(input)),
+            None => lock(&self.cache).retain(|key, _| !key.starts_with("viewed ")),
+        }
+    }
+
+    pub async fn files_viewed(&self, input: &Value) -> Result<Value, Value> {
+        let key = key(input);
+        if let Some(held) = self.held(&key, HELD_MS, HELD_MS) {
+            return Ok(held);
+        }
+        let repository = self.addressed(input).await?;
+        let read = match Target::new("filesViewed", repository, input) {
+            Ok(target) => self.read_viewed(&target).await,
+            Err(refused) => Err(refused),
+        };
+        let answer = read.map_err(|refused| refused.0)?;
+        self.hold(key, answer.clone());
+        Ok(answer)
+    }
+
+    pub async fn set_files_viewed(&self, input: &Value) -> Result<(), Value> {
+        let repository = self.addressed(input).await?;
+        let done = match Target::new("setFilesViewed", repository, input) {
+            Ok(target) => self.tick(&target, input).await,
+            Err(refused) => Err(refused),
+        };
+        // Ticking a file says nothing about the pull request: only the ticks
+        // are read again, also after a write that got part of the way.
+        self.release(&key(input));
+        done.map_err(|refused| refused.0)
+    }
+
+    async fn read_viewed(&self, target: &Target<'_>) -> Result<Value, Refused> {
+        let mut files = Vec::new();
+        let mut after: Option<String> = None;
+        let mut truncated = false;
+        for page in 1.. {
+            let mut variables = Map::new();
+            variables.insert("owner".to_owned(), json!(target.owner));
+            variables.insert("name".to_owned(), json!(target.name));
+            variables.insert("number".to_owned(), json!(target.number));
+            if let Some(after) = &after {
+                variables.insert("after".to_owned(), json!(after));
+            }
+            let variables = Value::Object(variables);
+            let data = self
+                .send(target, "PullRequestFilesViewed", variables)
+                .await?;
+            let found = &data["repository"]["pullRequest"]["files"];
+            let info = &found["pageInfo"];
+            let next = trimmed(&info["endCursor"])
+                .filter(|_| info["hasNextPage"] == true)
+                .map(str::to_owned);
+            // A cursor handed back unchanged would page for ever.
+            if next.is_some() && next == after {
+                truncated = true;
+                break;
+            }
+            files.extend(nodes(found).filter_map(|node| {
+                let path = node["path"].as_str().filter(|path| !path.is_empty())?;
+                let state = node["viewerViewedState"].as_str().unwrap_or_default();
+                let state = talia_prims::js::trim(state).to_uppercase();
+                let state = match state.as_str() {
+                    "VIEWED" => "viewed",
+                    "DISMISSED" => "dismissed",
+                    _ => "unviewed",
+                };
+                Some(json!({ "path": path, "state": state }))
+            }));
+            after = next;
+            if after.is_none() {
+                break;
+            }
+            if page == MAX_PAGES {
+                truncated = true;
+                break;
+            }
+        }
+        Ok(json!({ "files": files, "truncated": truncated }))
+    }
+
+    async fn tick(&self, target: &Target<'_>, input: &Value) -> Result<(), Refused> {
+        let files = input["files"].as_array().map_or(&[][..], Vec::as_slice);
+        if files.is_empty() {
+            return Ok(());
+        }
+        let id = self.node_id(target).await?;
+        for some in files.chunks(PER_REQUEST) {
+            let (query, variables) = ticks(&id, some);
+            self.send_document(target, "SetFileViewed", query, variables)
+                .await?;
+        }
+        Ok(())
+    }
+}
+
+/// One mutation for several files, each under an alias, as upstream's GraphQL
+/// client writes it. Top-level fields run in order, so the last tick of a path
+/// wins.
+fn ticks(id: &Value, files: &[Value]) -> (String, Value) {
+    let mut declared = String::new();
+    let mut fields = String::new();
+    let mut variables = Map::new();
+    for (at, file) in files.iter().enumerate() {
+        let _ = write!(
+            declared,
+            "$_{at}_pullRequestId:ID!$_{at}_path:String!$_{at}_viewed:Boolean!"
+        );
+        for (field, rule) in [
+            ("markFileAsViewed", "include"),
+            ("unmarkFileAsViewed", "skip"),
+        ] {
+            let _ = write!(
+                fields,
+                "_{at}_{field}:{field}(input:{{pullRequestId:$_{at}_pullRequestId path:$_{at}_path}})@{rule}(if:$_{at}_viewed){{clientMutationId}}"
+            );
+        }
+        variables.insert(format!("_{at}_pullRequestId"), id.clone());
+        variables.insert(format!("_{at}_path"), file["path"].clone());
+        variables.insert(format!("_{at}_viewed"), file["viewed"].clone());
+    }
+    let query = format!("mutation SetFileViewed({declared}){{{fields}}}");
+    (query, Value::Object(variables))
+}

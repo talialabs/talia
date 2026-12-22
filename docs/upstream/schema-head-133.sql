@@ -1,3 +1,4 @@
+-- Read at upstream 5c94125b (migration head 133), from a database. Schema only, no rows. See 10-persistence.md for the pin's head.
 CREATE TABLE IF NOT EXISTS "effect_sql_migrations" (
   migration_id integer PRIMARY KEY NOT NULL,
   created_at datetime NOT NULL DEFAULT current_timestamp,

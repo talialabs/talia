@@ -1,0 +1,92 @@
+# talia-checkpoints
+
+Snapshots of a thread's folder before and after each run: git refs, and the
+records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
+`v2/CheckpointCaptureService.ts`. Git goes through `talia-git`.
+
+## What exists
+
+- `CheckpointsFeature`: provides `dyn CheckpointScopes` (root scope and baseline,
+  called by `talia-run` before a turn) and handles the effect
+  `checkpoint.capture`.
+- `Checkpoints` (`service.rs`): one writer per folder, the 5 seconds a turn waits
+  for its baseline, no further attempts after two captures in a row that ran out
+  of time.
+- `CaptureEffect` (`capture.rs`): reads the run, takes the snapshot, reads the
+  run again under the thread's lock and commits everything as one command
+  `command:effect:checkpoint.capture:<run>`. A Stop that came after the agent's
+  end becomes the run's end here. Then it tells the parent of a delegated task,
+  if `DelegationHooks` exists.
+- `Refreshes` (`refresh.rs`): after a capture, also one with nothing to do, asks
+  `dyn VcsStatusRefresh` (`talia-vcs`) for the folder's git status. In the
+  background, ended by the feature's stop hook.
+- `Diffs` (`diff.rs`): `orchestration.getTurnDiff` and
+  `orchestration.getFullThreadDiff` (`checkpointing/CheckpointDiffQuery.ts`): the patch
+  between two turns, without the files that only a pull or a rebase brought in.
+- `RollbackCommands` (`request.rs`): `checkpoint.rollback` checks and records the
+  request, `checkpoint.rollback.fail` records why it was given up.
+- `RollbackEffect` (`rollback.rs`): `provider-thread.rollback`. First the agent's
+  conversation, then the files (`restore.rs`), then, under the thread's lock and
+  from records read again (`rewind.rs`), the events; the refs of discarded
+  checkpoints go last. Only the last attempt tells the client.
+- `Isolation` (`isolation.rs`): files go back only in a worktree where no other
+  thread works. Side chats that only answered and tasks that ended do not count.
+
+What goes wrong with git is a checkpoint with the status `error` or `missing`,
+not a failed effect: the effect fails only when its run is missing or not over,
+or when the database does.
+
+## Proof
+
+`tests/upstream/record.sh` runs upstream's own services on the folders of
+`cases.mjs` and writes `expected/`: per step the stored records it found, the
+command it committed, and the refs, trees, index and files of the folder. The
+`diffs_*` cases then ask for patches; long ones are kept as length and hash.
+`tests/it/upstream.rs` does the same steps in Rust and compares all of it.
+`tests/it/races.rs` has what the recorder cannot do: other commands while git
+works, cancellation, a git that hangs.
+
+Rollback: `tests/upstream/rollback/record.sh` (over two minutes) lets upstream's
+orchestrator and effect worker decide and execute the cases of `decide.mjs` and
+`execute.mjs` through `tools/upstream-decide`; `tests/it/rollback/` compares every
+file there. The refs and files are real in the `execute` cases, and what should
+happen to them is stated by the test, because upstream's recorder has none.
+`talia-server`'s `a_rewind_with_and_without_the_files` goes through the whole server
+with the scripted `claude`.
+
+## Missing
+
+- **Further repositories of a thread** (tracked folders and submodules:
+  `repositoryScopes`, `nestedScopePaths`, `captureRepository`). Only the thread's
+  own folder is captured and compared; a diff's `repositories` is never there. It needs `dyn ThreadFolders`, which nothing provides yet.
+- For rollback also:
+  - **A removed worktree is not made again** (`restoreMissingWorktree`, shared with
+    turn start). The rollback then fails before the agent goes back: no session
+    opens in a folder that is gone.
+  - **No lease on the folder** while files are put back
+    (`withCheckpointRestoreReservation`, `withWorkspaceLease`). Other threads were
+    checked just before, but one that starts a turn in an overlapping folder in
+    that moment is not held back. It needs a port that `talia-turn-start` asks too.
+  - Task folders and tracked repositories, with `rollbackUnrestored`.
+- Of what upstream refreshes after a capture (`RunFinalizationService`): the
+  file search's index, the pull request, the repository's identity after a first
+  remote was added, and the status of tracked repositories.
+- Objects staged before a timeout are not reused by the next capture; `talia-git`
+  has no such option. Costs time only.
+- The crate makes its own `GitDriver`, so the limit of concurrent git commands
+  holds per crate, not for the server.
+
+## What surprised
+
+- The baseline is written to git when a run starts but recorded only by the
+  capture at its end, with the run's request time and that run's node.
+- The capture fills a baseline that is `missing` again and again: a folder
+  without git gets a record for ordinal 0 with every run.
+- `run.updated` leaves `delegatedCompletion` out on purpose: the stored value can
+  be newer, and an absent field keeps it.
+- Renamed files are listed under their new name with the kind `modified`, like
+  every other file.
+- A rewind to the start gives Claude's thread a new native id without a
+  transcript, so the next turn fails to resume it, warns, and opens one more
+  session. Upstream does the same.
+- A rollback puts back contents, not what was staged, also when it fails.

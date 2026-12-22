@@ -1,0 +1,70 @@
+[package]
+name = "talia-mcp"
+version = "0.0.0"
+description = "The server's own MCP server: agents' credentials, the /mcp endpoint and the tools"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+regex.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+base64.workspace = true
+futures-util.workspace = true
+hmac.workspace = true
+indexmap.workspace = true
+regress.workspace = true
+rustix = { workspace = true, features = ["fs"] }
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+talia-app = { path = "../talia-app" }
+talia-auth = { path = "../talia-auth" }
+talia-contracts = { path = "../talia-contracts" }
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-fold = { path = "../talia-fold" }
+talia-git = { path = "../talia-git" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+talia-provider = { path = "../talia-provider" }
+talia-rules = { path = "../talia-rules" }
+talia-settlement = { path = "../talia-settlement" }
+talia-settings = { path = "../talia-settings" }
+talia-shell = { path = "../talia-shell" }
+talia-store = { path = "../talia-store" }
+talia-timeline = { path = "../talia-timeline" }
+talia-web = { path = "../talia-web" }
+thiserror.workspace = true
+tokio.workspace = true
+unicode-normalization.workspace = true
+unicode-segmentation.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+talia-cmd-control = { path = "../talia-cmd-control" }
+talia-cmd-delegation = { path = "../talia-cmd-delegation" }
+talia-cmd-fork = { path = "../talia-cmd-fork" }
+talia-cmd-message = { path = "../talia-cmd-message" }
+talia-cmd-thread = { path = "../talia-cmd-thread" }
+talia-engine = { path = "../talia-engine" }
+talia-fold = { path = "../talia-fold" }
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+talia-log = { path = "../talia-log" }
+talia-pull-requests = { path = "../talia-pull-requests" }
+talia-reads = { path = "../talia-reads" }
+talia-search = { path = "../talia-search" }
+tempfile.workspace = true
+tracing-subscriber.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[lints]
+workspace = true

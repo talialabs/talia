@@ -1,0 +1,111 @@
+{
+ "setup": [
+  "git init -q repo; cd repo; printf 'one\\ntwo\\n' > a.txt; echo b > b.txt; git add -A; git commit -qm first",
+  "cd repo; echo three >> a.txt; echo new > new.txt"
+ ],
+ "steps": [
+  {
+   "open": "full",
+   "method": "subscribeVcsStatus",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "open": "light",
+   "method": "subscribeVcsStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "includeRemote": false,
+    "omitWorkingTreeFiles": true
+   }
+  },
+  {
+   "settle": "light"
+  },
+  {
+   "open": "branch",
+   "method": "subscribeVcsBranch",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "settle": "branch"
+  },
+  {
+   "sh": "cd repo; git switch -qc topic"
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "settle": "light"
+  },
+  {
+   "settle": "branch"
+  },
+  {
+   "sh": "cd repo; git add -A; git commit -qm second"
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "settle": "light"
+  },
+  {
+   "sh": "cd repo; echo again > a.txt"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "localOnly": true
+   }
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "omitResult": true
+   }
+  },
+  {
+   "sh": "cd repo; git switch -q --detach; git reset -q --hard"
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "settle": "branch"
+  },
+  {
+   "call": "vcs.refreshBranch",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "close": "full"
+  },
+  {
+   "close": "light"
+  },
+  {
+   "close": "branch"
+  }
+ ]
+}

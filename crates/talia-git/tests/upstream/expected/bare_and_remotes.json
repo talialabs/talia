@@ -1,0 +1,21 @@
+[
+ {
+  "op": "listRemotes",
+  "ok": [
+   {
+    "name": "origin",
+    "url": "../bare.git",
+    "pushUrl": "../bare.git",
+    "isPrimary": true
+   }
+  ]
+ },
+ {
+  "op": "detectRepository",
+  "ok": null
+ },
+ {
+  "op": "detectRepository",
+  "ok": null
+ }
+]

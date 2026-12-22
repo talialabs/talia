@@ -1,0 +1,909 @@
+//! What this crate adds to the server.
+
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::sync::{Arc, LazyLock};
+
+use async_trait::async_trait;
+use axum::http::Method;
+use futures_util::stream::BoxStream;
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use serde_json::{Value, json};
+use talia_app::{
+    EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest, RpcSink, ServerOptions,
+    Streaming, Unary, Want,
+};
+use talia_auth::SessionCheck;
+use talia_contracts_rpc::{
+    PullRequestArtifactsInput, PullRequestCommentUpdateInput, PullRequestInvalidateInput,
+    PullRequestLabelChangeInput, PullRequestReactionInput, PullRequestRef,
+    PullRequestReviewerCandidatesInput, PullRequestReviewerRequestInput,
+    PullRequestSetFilesViewedInput, PullRequestThreadReplyInput, PullRequestThreadResolutionInput,
+};
+use talia_contracts_rpc::{
+    PullRequestDiffFileContentsInput, PullRequestFilterOptionsInput, PullRequestReportStateInput,
+    PullRequestRoutingIdentityInput, PullRequestThreadCommentsInput,
+};
+use talia_git::{GitDriver, GitSettings};
+use talia_shell::ProjectShells;
+use talia_store::Store;
+
+use crate::linked::linked_threads;
+use crate::list::Listing;
+use talia_kernel::{
+    BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
+    CheckoutPullRequest, CloneUrls, Env, EventFilter, EventSink, ForgeFailure, NamedPullRequest,
+    OpenPullRequest, OrchestrationRegistry, ProjectFolders, PublishedHead, PullRequestCheckout,
+    PullRequestCreation, PullRequestMerge, PullRequestReference, PullRequestSummary, Reactor,
+    Reads, SettingsReader, SettlementPullRequests, cause,
+};
+use talia_model::{EventBody, Run, RunStatus, StoredEvent};
+
+use crate::branch::BranchLookup;
+use crate::clone::Repositories;
+use crate::detail::ref_key;
+use crate::discovery::Discovery;
+use crate::github::{EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, api_endpoints};
+use crate::links::{self, PullRequestCommands};
+use crate::live::Live;
+use crate::settlement::Settlement;
+use crate::summary::Summaries;
+
+/// What the parts work with, once per server.
+struct Services {
+    branches: Arc<BranchLookup>,
+    summaries: Arc<Summaries>,
+    discovery: Discovery,
+    settlement: Settlement,
+    repositories: Repositories,
+    listing: Listing,
+    live: Arc<Live>,
+}
+
+/// Made at its first use: features get their services only after all have
+/// registered.
+#[derive(Clone)]
+struct Shared(Arc<LazyLock<Services, Box<dyn FnOnce() -> Services + Send>>>);
+
+impl Shared {
+    /// A write on a pull request.
+    async fn act(&self, method: &str, input: Value) -> Result<Value, RpcError> {
+        let done = self.0.listing.act(method, &input).await;
+        // A refusal means readers hold what is no longer so.
+        let reference = serde_json::from_value::<PullRequestRef>(input.clone()).ok();
+        self.0.summaries.invalidate(reference.as_ref());
+        self.0.listing.invalidate();
+        let scope = match reference {
+            Some(_) => Some(self.0.listing.scope_of_reference(&input).await),
+            None => None,
+        };
+        self.refresh(scope, "mutation");
+        let root = done.map_err(RpcError::Fail)?;
+        self.0.branches.forget(&root);
+        if method == "runAction" && input["action"] == "merge" {
+            self.0.settlement.confirm_merge(&input).await;
+        }
+        // `runAction` may answer with a summary; without one the client reads again.
+        Ok(Value::Null)
+    }
+
+    /// Tells readers, the settling of threads among them, to read again.
+    fn refresh(&self, scope: Option<Value>, reason: &str) {
+        self.0.live.refresh(scope, reason);
+        self.0.settlement.refreshed();
+    }
+
+    /// `pullRequests.invalidate`: a person asked for what is true now.
+    async fn invalidate(&self, payload: Value) -> Result<Value, RpcError> {
+        let input: PullRequestInvalidateInput = decode(payload)?;
+        let reference = input.reference.flatten();
+        let named = reference.as_ref().map(serde_json::to_value).transpose();
+        let named = named.map_err(|error| RpcError::Die(error.to_string()))?;
+        if input.files_viewed_only.flatten() == Some(true) {
+            self.0.listing.forget_viewed(named.as_ref());
+            return Ok(Value::Null);
+        }
+        self.0.summaries.invalidate(reference.as_ref());
+        self.0.listing.invalidate();
+        let scope = match named {
+            Some(named) => Some(self.0.listing.scope_of_reference(&named).await),
+            None => None,
+        };
+        self.refresh(scope, "invalidate");
+        Ok(Value::Null)
+    }
+
+    /// `pullRequests.reportState`: a reader saw a pull request in a state, so
+    /// what was read of it before may no longer be so.
+    async fn report_state(&self, payload: Value) -> Result<Value, RpcError> {
+        let input: PullRequestReportStateInput = decode(payload)?;
+        let named = serde_json::to_value(&input.reference);
+        let named = named.map_err(|error| RpcError::Die(error.to_string()))?;
+        let repository = self.0.listing.addressed(&named).await;
+        let repository = repository.map_err(RpcError::Fail)?;
+        let number = named["number"].as_u64().unwrap_or_default();
+        let state = serde_json::to_value(input.state).unwrap_or_default();
+        let state = state.as_str().unwrap_or_default();
+        let key = ref_key("reported", &repository, number);
+        if self.0.live.reported(key, state, input.is_draft.flatten()) {
+            self.0.summaries.invalidate(Some(&input.reference));
+            if state == "merged" {
+                let mut merged = named;
+                merged["repository"] = json!(repository.name);
+                self.0.settlement.confirm_merge(&merged).await;
+            }
+        }
+        Ok(Value::Null)
+    }
+}
+
+/// Follows the events for what the server says about pull requests by itself.
+struct Follow {
+    services: Shared,
+    reads: Want<dyn Reads>,
+}
+
+/// The run of an event that ends it, but for what startup repairs: that is
+/// not news.
+fn ended(event: &StoredEvent) -> Option<&Run> {
+    let repaired = event
+        .command_id
+        .as_ref()
+        .is_some_and(|id| id.as_str().starts_with("command:runtime-reconcile:"));
+    match &event.event.body {
+        EventBody::RunUpdated(run) if !repaired => matches!(
+            run.status,
+            RunStatus::Completed
+                | RunStatus::Interrupted
+                | RunStatus::Failed
+                | RunStatus::Cancelled
+        )
+        .then_some(run),
+        _ => None,
+    }
+}
+
+#[async_trait]
+impl Reactor for Follow {
+    fn name(&self) -> &'static str {
+        "pull-requests"
+    }
+
+    fn filter(&self) -> EventFilter {
+        EventFilter::All
+    }
+
+    fn wants(&self, event: &StoredEvent) -> bool {
+        // In the order of the log, as what changed depends on it.
+        let body = &event.event.body;
+        let kind = body.kind();
+        let payload = kind
+            .starts_with("thread.")
+            .then(|| body.payload_json().ok());
+        let live = &self.services.0.live;
+        live.follow(
+            kind,
+            event.event.thread_id.as_str(),
+            event.event.occurred_at.epoch_millis(),
+            payload.flatten().as_ref(),
+        );
+        ended(event).is_some()
+    }
+
+    async fn handle(&self, event: &StoredEvent) -> Result<(), Cause> {
+        let services = &self.services.0;
+        let (Some(run), Some(reads)) = (ended(event), self.reads.get()) else {
+            return Ok(());
+        };
+        if !services.live.ends(run.id.as_str()) {
+            return Ok(());
+        }
+        let thread = reads.find_thread(&run.thread_id).await;
+        let Some(thread) = thread.map_err(cause)? else {
+            return Ok(());
+        };
+        let project = thread.project_id.as_str();
+        let (scope, projects) = services.listing.turn_ended(project).await;
+        services.summaries.invalidate_projects(&projects);
+        self.services.refresh(Some(scope), "turn");
+        Ok(())
+    }
+}
+
+/// The settings as the client reads them: the login Settings choose per host.
+struct Hosts(Arc<dyn SettingsReader>);
+
+impl HostSettings for Hosts {
+    fn github(&self) -> (Value, Value) {
+        let settings = self.0.current();
+        let github = settings.source_control_hosts.get("github");
+        (
+            serde_json::to_value(github).unwrap_or_default(),
+            serde_json::to_value(&settings.secret_providers).unwrap_or_default(),
+        )
+    }
+}
+
+struct Needs {
+    environment: Vec<(OsString, OsString)>,
+    endpoints: EndpointsFor,
+    options: Need<ServerOptions>,
+    env: Need<Env>,
+    settings: Need<dyn SettingsReader>,
+    projects: Want<dyn ProjectFolders>,
+    shells: Want<dyn ProjectShells>,
+}
+
+impl Needs {
+    fn build(self) -> Services {
+        let env = self.env.get();
+        let options = self.options.get();
+        let base = options.base_dir.clone();
+        let settings: Arc<dyn HostSettings> = Arc::new(Hosts(Arc::clone(self.settings.get())));
+        let github = GitHub::new(GitHubConfig {
+            gh: GhProcess {
+                program: "gh".into(),
+                env: self.environment.clone(),
+                cwd: base.clone(),
+            },
+            clock: Arc::clone(&env.clock),
+            settings: Arc::clone(&settings),
+            endpoints: self.endpoints,
+        });
+        let variables: HashMap<String, String> = self
+            .environment
+            .iter()
+            .filter_map(|(name, value)| Some((name.to_str()?.into(), value.to_str()?.into())))
+            .collect();
+        let discovery = Discovery::new(
+            github.clone(),
+            settings,
+            self.environment.clone(),
+            options.cwd.clone(),
+            Arc::clone(&env.clock),
+        );
+        let mut git = GitSettings::new(self.environment.into_iter().collect());
+        // A folder under the state directory never belongs to a repository
+        // around it.
+        git.ceiling = Some(base);
+        let git = GitDriver::new(git, Arc::clone(&env.uuids)).with_clock(Arc::clone(&env.clock));
+        let clock = Arc::clone(&env.clock);
+        let home = variables.get("HOME").map(PathBuf::from).unwrap_or_default();
+        let default_host = variables.get("GH_HOST").cloned();
+        let repositories = Repositories::new(
+            git.clone(),
+            github.clone(),
+            home,
+            options.cwd.clone(),
+            default_host,
+        );
+        let branches = Arc::new(BranchLookup::new(git.clone(), github.clone(), variables));
+        let summaries = Arc::new(Summaries::new(
+            git.clone(),
+            github.clone(),
+            self.projects,
+            clock,
+        ));
+        let listing = Listing::new(
+            github.clone(),
+            git.clone(),
+            self.shells,
+            Arc::clone(&env.clock),
+        );
+        let live = Arc::new(Live::new(Arc::clone(&env.clock), env.uuids.v4()));
+        let settlement = Settlement::new(
+            Arc::clone(&summaries),
+            Arc::clone(&branches),
+            git,
+            Arc::clone(&env.clock),
+        );
+        Services {
+            branches,
+            summaries,
+            discovery,
+            settlement,
+            repositories,
+            listing,
+            live,
+        }
+    }
+}
+
+#[async_trait]
+impl BranchPullRequests for Shared {
+    async fn branch_pull_request(
+        &self,
+        head: BranchHead<'_>,
+        refresh_missing: bool,
+    ) -> BranchPullRequest {
+        self.0
+            .branches
+            .branch_pull_request(head, refresh_missing)
+            .await
+    }
+
+    fn forget(&self, cwd: &str) {
+        self.0.branches.forget(cwd);
+    }
+}
+
+#[async_trait]
+impl SettlementPullRequests for Shared {
+    async fn summary(
+        &self,
+        reference: &PullRequestReference,
+        bypass_cache: bool,
+    ) -> Result<PullRequestSummary, Cause> {
+        self.0.settlement.summary(reference, bypass_cache).await
+    }
+
+    async fn branch_pull_request(
+        &self,
+        cwd: &str,
+        branch: &str,
+        lookup: Lookup,
+    ) -> Result<Option<CheckoutPullRequest>, Cause> {
+        SettlementPullRequests::branch_pull_request(&self.0.settlement, cwd, branch, lookup).await
+    }
+
+    async fn invalidate_status(&self, cwd: &str) {
+        self.0.settlement.invalidate_status(cwd).await;
+    }
+
+    async fn repository_key(&self, workspace_root: &str) -> Option<String> {
+        self.0.settlement.repository_key(workspace_root).await
+    }
+
+    fn merges(&self) -> BoxStream<'static, PullRequestMerge> {
+        self.0.settlement.merges()
+    }
+
+    fn refreshes(&self) -> BoxStream<'static, ()> {
+        self.0.settlement.refreshes()
+    }
+}
+
+#[async_trait]
+impl PullRequestCreation for Shared {
+    async fn published_head(
+        &self,
+        cwd: &str,
+        branch: &str,
+        upstream_ref: Option<&str>,
+        remote_name: Option<&str>,
+    ) -> PublishedHead {
+        self.0
+            .branches
+            .published_head(cwd, branch, upstream_ref, remote_name)
+            .await
+    }
+
+    async fn open_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: Option<&str>,
+    ) -> Result<Option<OpenPullRequest>, ForgeFailure> {
+        self.0.branches.open_pull_request(cwd, head, base).await
+    }
+
+    async fn default_branch(&self, cwd: &str) -> Result<Option<String>, ForgeFailure> {
+        self.0.branches.default_branch(cwd).await
+    }
+
+    async fn create_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<(), ForgeFailure> {
+        let branches = &self.0.branches;
+        branches
+            .create_pull_request(cwd, head, base, title, body)
+            .await
+    }
+}
+
+#[async_trait]
+impl PullRequestCheckout for Shared {
+    async fn pull_request(
+        &self,
+        cwd: &str,
+        reference: &str,
+    ) -> Result<NamedPullRequest, ForgeFailure> {
+        self.0.branches.pull_request(cwd, reference).await
+    }
+
+    async fn check_out(&self, cwd: &str, reference: &str) -> Result<(), ForgeFailure> {
+        self.0.branches.check_out(cwd, reference).await
+    }
+
+    async fn clone_urls(
+        &self,
+        cwd: &str,
+        host: &str,
+        repository: &str,
+    ) -> Result<CloneUrls, ForgeFailure> {
+        self.0.branches.clone_urls(cwd, host, repository).await
+    }
+
+    async fn remote_url(&self, cwd: &str, remote: &str) -> Option<String> {
+        self.0.branches.remote_url(cwd, remote).await
+    }
+
+    fn repository_key(&self, url: &str) -> String {
+        self.0.branches.repository_key(url)
+    }
+
+    fn is_ssh(&self, url: &str) -> bool {
+        self.0.branches.is_ssh(url)
+    }
+}
+
+/// The pull request of each branch a status is shown for.
+pub struct PullRequestsFeature {
+    environment: Vec<(OsString, OsString)>,
+    endpoints: EndpointsFor,
+}
+
+impl PullRequestsFeature {
+    /// `environment` is what git and `gh` run with, and where `GH_TOKEN` is
+    /// looked for.
+    pub fn new(environment: impl IntoIterator<Item = (OsString, OsString)>) -> Self {
+        Self {
+            environment: environment.into_iter().collect(),
+            endpoints: Arc::new(api_endpoints),
+        }
+    }
+
+    /// Where the requests for a host go, for a test with a GitHub of its own.
+    #[must_use]
+    pub fn with_endpoints(mut self, endpoints: EndpointsFor) -> Self {
+        self.endpoints = endpoints;
+        self
+    }
+}
+
+impl Default for PullRequestsFeature {
+    fn default() -> Self {
+        Self::new(std::env::vars_os())
+    }
+}
+
+fn decode<T: DeserializeOwned>(payload: Value) -> Result<T, RpcError> {
+    serde_json::from_value(payload).map_err(|error| RpcError::Die(error.to_string()))
+}
+
+fn register_methods(app: &mut Registry, services: &Shared) {
+    let shared = services.clone();
+    app.unary(
+        "sourceControl.lookupRepository",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move {
+                let found = shared.0.repositories.lookup(&request.payload).await;
+                found.map_err(RpcError::Fail)
+            }
+        },
+    );
+    let shared = services.clone();
+    app.unary(
+        "sourceControl.cloneRepository",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move {
+                let done = shared.0.repositories.clone_repository(&request.payload);
+                done.await.map_err(RpcError::Fail)
+            }
+        },
+    );
+    let shared = services.clone();
+    app.unary("server.discoverSourceControl", move |_: RpcRequest| {
+        let shared = shared.clone();
+        async move { Ok(shared.0.discovery.discover().await) }
+    });
+    let shared = services.clone();
+    app.unary("pullRequests.list", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let listed = shared.0.listing.list(&request.payload).await;
+            listed.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    app.unary("pullRequests.listStats", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let counted = shared.0.listing.list_stats(&request.payload).await;
+            counted.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    guarded(app, services, "detail", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let detail = shared.0.listing.detail(&request.payload).await;
+            detail.map_err(RpcError::Fail)
+        }
+    });
+    for method in ["runAction", "comment", "submitReview", "update"] {
+        let shared = services.clone();
+        guarded(app, services, method, move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move { shared.act(method, request.payload).await }
+        });
+    }
+    register_talk(app, services);
+    register_viewed(app, services);
+    register_page(app, services);
+    register_around(app, services);
+    register_parts(app, services);
+    register_routing(app, services);
+    let shared = services.clone();
+    guarded(app, services, "activity", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let activity = shared.0.listing.activity(&request.payload).await;
+            activity.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    let route = crate::http::diff_route(
+        app.needs::<dyn SessionCheck>(),
+        app.needs::<Env>(),
+        move |input| {
+            let shared = shared.clone();
+            async move { shared.0.listing.diff(&input).await }
+        },
+    );
+    app.http(Method::POST, "/api/pull-requests/diff", route);
+    let shared = services.clone();
+    guarded(app, services, "summary", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let reference: PullRequestRef = decode(request.payload)?;
+            let read = shared.0.summaries.summary(&reference, true).await;
+            read.map_err(|failure| RpcError::Fail(failure.wire()))
+        }
+    });
+    let shared = services.clone();
+    app.unary("pullRequests.invalidate", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move { shared.invalidate(request.payload).await }
+    });
+    let shared = services.clone();
+    app.unary("pullRequests.reportState", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move { shared.report_state(request.payload).await }
+    });
+}
+
+/// A method about one pull request, which a client may ask to have answered as
+/// one account (`withPullRequestViewer`, `ws.ts`).
+struct Guarded<H> {
+    services: Shared,
+    handler: H,
+}
+
+#[async_trait]
+impl<H: Unary> Unary for Guarded<H> {
+    async fn call(&self, request: RpcRequest) -> Result<Value, RpcError> {
+        let listing = &self.services.0.listing;
+        let verified = listing.verify_route(&request.payload).await;
+        verified.map_err(RpcError::Fail)?;
+        self.handler.call(request).await
+    }
+}
+
+fn guarded(app: &mut Registry, services: &Shared, method: &str, handler: impl Unary + 'static) {
+    let services = services.clone();
+    app.unary(
+        &format!("pullRequests.{method}"),
+        Guarded { services, handler },
+    );
+}
+
+/// The payload as upstream's schema reads it, strings trimmed.
+fn read_as<T: DeserializeOwned + Serialize>(payload: Value) -> Result<Value, RpcError> {
+    let input: T = decode(payload)?;
+    serde_json::to_value(input).map_err(|error| RpcError::Die(error.to_string()))
+}
+
+fn register_write<T>(app: &mut Registry, services: &Shared, method: &'static str)
+where
+    T: DeserializeOwned + Serialize + 'static,
+{
+    let shared = services.clone();
+    guarded(app, services, method, move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move { shared.act(method, read_as::<T>(request.payload)?).await }
+    });
+}
+
+fn register_choices<T>(app: &mut Registry, services: &Shared, method: &'static str)
+where
+    T: DeserializeOwned + Serialize + 'static,
+{
+    let shared = services.clone();
+    guarded(app, services, method, move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<T>(request.payload)?;
+            let found = shared.0.listing.choices(method, &input).await;
+            found.map_err(RpcError::Fail)
+        }
+    });
+}
+
+/// The reads of one part of a page, asked when a reader opens it.
+fn register_parts(app: &mut Registry, services: &Shared) {
+    let shared = services.clone();
+    guarded(
+        app,
+        services,
+        "diffFileContents",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move {
+                let input = read_as::<PullRequestDiffFileContentsInput>(request.payload)?;
+                let read = shared.0.listing.diff_file_contents(&input).await;
+                read.map_err(RpcError::Fail)
+            }
+        },
+    );
+    let shared = services.clone();
+    guarded(
+        app,
+        services,
+        "threadComments",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move {
+                let input = read_as::<PullRequestThreadCommentsInput>(request.payload)?;
+                let page = shared.0.listing.thread_comments(&input).await;
+                page.map_err(RpcError::Fail)
+            }
+        },
+    );
+    let shared = services.clone();
+    guarded(app, services, "checks", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestRef>(request.payload)?;
+            let checks = shared.0.listing.checks(&input).await;
+            checks.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    guarded(app, services, "preview", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestRef>(request.payload)?;
+            let preview = shared.0.listing.preview(&input).await;
+            preview.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    app.unary("pullRequests.filterOptions", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestFilterOptionsInput>(request.payload)?;
+            let found = shared.0.listing.filter_options(&input).await;
+            found.map_err(RpcError::Fail)
+        }
+    });
+}
+
+/// Whose account this server reads with, for a client that reaches several.
+fn register_routing(app: &mut Registry, services: &Shared) {
+    let shared = services.clone();
+    app.unary("pullRequests.routing", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestRef>(request.payload)?;
+            let route = shared.0.listing.routing(&input).await;
+            route.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    app.unary(
+        "pullRequests.routingIdentity",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move {
+                let input = read_as::<PullRequestRoutingIdentityInput>(request.payload)?;
+                let identity = shared.0.listing.routing_identity(&input).await;
+                identity.map_err(RpcError::Fail)
+            }
+        },
+    );
+}
+
+fn register_around(app: &mut Registry, services: &Shared) {
+    let shared = services.clone();
+    guarded(app, services, "stack", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestRef>(request.payload)?;
+            let stack = shared.0.listing.stack(&input).await;
+            stack.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    guarded(app, services, "artifacts", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestArtifactsInput>(request.payload)?;
+            let page = shared.0.listing.artifacts(&input).await;
+            page.map_err(RpcError::Fail)
+        }
+    });
+}
+
+/// What the page asks on opening that needs no GitHub, or none yet.
+fn register_page(app: &mut Registry, services: &Shared) {
+    let shared = services.clone();
+    let store = app.needs::<Store>();
+    app.unary("pullRequests.linkedThreads", move |request: RpcRequest| {
+        let (shared, store) = (shared.clone(), store.clone());
+        async move {
+            let input = request.payload;
+            let number = input["number"].as_u64().unwrap_or_default();
+            let named = input["repository"].as_str().unwrap_or_default();
+            let host = match input["host"].as_str() {
+                Some(host) if named.contains('/') => Some(host.to_owned()),
+                _ => shared.0.listing.host_of(&input).await,
+            };
+            let Some(host) = host else {
+                return Ok(json!({ "threads": [] }));
+            };
+            let linked = linked_threads(store.get(), &host, named, number).await;
+            linked.map_err(RpcError::Fail)
+        }
+    });
+    // Nothing writes guides yet, so there is none to show and no run.
+    let shared = services.clone();
+    guarded(app, services, "reviewGuide", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let detail = shared.0.listing.detail(&request.payload).await;
+            let detail = detail.map_err(RpcError::Fail)?;
+            let head = detail.get("headSha").cloned().unwrap_or_default();
+            Ok(json!({ "guide": null, "run": null, "currentHeadSha": head }))
+        }
+    });
+    app.unary("pullRequests.generateReviewGuide", |_: RpcRequest| async {
+        Err(RpcError::Fail(json!({
+            "_tag": "PullRequestOperationError",
+            "operation": "generateReviewGuide",
+            "detail": "Review guides cannot be written by this server yet.",
+        })))
+    });
+    let shared = services.clone();
+    guarded(
+        app,
+        services,
+        "changeBreakdown",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move {
+                let input = read_as::<PullRequestRef>(request.payload)?;
+                let counted = shared.0.listing.change_breakdown(&input).await;
+                counted.map_err(RpcError::Fail)
+            }
+        },
+    );
+    app.stream(
+        "pullRequests.subscribeRefreshes",
+        Refreshes(services.clone()),
+    );
+    app.stream(
+        "pullRequests.subscribeLinkedThreadRefreshes",
+        LinkedRefreshes(services.clone()),
+    );
+}
+
+/// What a reader of pull requests should read again.
+struct Refreshes(Shared);
+
+#[async_trait]
+impl Streaming for Refreshes {
+    async fn run(&self, request: RpcRequest, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
+        self.0.0.live.stream_refreshes(request, sink).await
+    }
+}
+
+/// A number for every change of which threads are linked to pull requests.
+struct LinkedRefreshes(Shared);
+
+#[async_trait]
+impl Streaming for LinkedRefreshes {
+    async fn run(&self, request: RpcRequest, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
+        self.0.0.live.stream_linked(request, sink).await
+    }
+}
+
+fn register_viewed(app: &mut Registry, services: &Shared) {
+    let shared = services.clone();
+    guarded(app, services, "filesViewed", move |request: RpcRequest| {
+        let shared = shared.clone();
+        async move {
+            let input = read_as::<PullRequestRef>(request.payload)?;
+            let seen = shared.0.listing.files_viewed(&input).await;
+            seen.map_err(RpcError::Fail)
+        }
+    });
+    let shared = services.clone();
+    guarded(
+        app,
+        services,
+        "setFilesViewed",
+        move |request: RpcRequest| {
+            let shared = shared.clone();
+            async move {
+                let input = read_as::<PullRequestSetFilesViewedInput>(request.payload)?;
+                let done = shared.0.listing.set_files_viewed(&input).await;
+                done.map(|()| Value::Null).map_err(RpcError::Fail)
+            }
+        },
+    );
+}
+
+fn register_talk(app: &mut Registry, services: &Shared) {
+    register_write::<PullRequestThreadReplyInput>(app, services, "replyToThread");
+    register_write::<PullRequestThreadResolutionInput>(app, services, "setThreadResolution");
+    register_write::<PullRequestReactionInput>(app, services, "setReaction");
+    register_write::<PullRequestCommentUpdateInput>(app, services, "updateComment");
+    register_write::<PullRequestLabelChangeInput>(app, services, "setLabels");
+    register_write::<PullRequestReviewerRequestInput>(app, services, "requestReviewers");
+    register_choices::<PullRequestRef>(app, services, "labelCandidates");
+    register_choices::<PullRequestReviewerCandidatesInput>(app, services, "reviewerCandidates");
+}
+
+impl Feature for PullRequestsFeature {
+    fn name(&self) -> &'static str {
+        "pull-requests"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let needs = Needs {
+            environment: self.environment.clone(),
+            endpoints: Arc::clone(&self.endpoints),
+            options: app.needs::<ServerOptions>(),
+            env: app.needs::<Env>(),
+            settings: app.needs::<dyn SettingsReader>(),
+            projects: app.wants::<dyn ProjectFolders>(),
+            shells: app.wants::<dyn ProjectShells>(),
+        };
+        let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
+        app.provides::<dyn BranchPullRequests>(Arc::new(services.clone()));
+        app.provides::<dyn SettlementPullRequests>(Arc::new(services.clone()));
+        app.provides::<dyn PullRequestCreation>(Arc::new(services.clone()));
+        app.provides::<dyn PullRequestCheckout>(Arc::new(services.clone()));
+        register_methods(app, &services);
+        // The list, a pull request, its conversation and diff, and acting on
+        // it are built; what the other names stand for is not.
+        app.slot::<EnvironmentCapabilities>().announce(&[
+            "pullRequests",
+            "pullRequestChecks",
+            "linkedThreadRefreshes",
+        ]);
+        let reads = app.wants::<dyn Reads>();
+        app.reactor(Arc::new(Follow {
+            services: services.clone(),
+            reads,
+        }));
+
+        let commands = Arc::new(PullRequestCommands::new(
+            app.wants::<dyn ProjectFolders>(),
+            app.wants::<dyn EventSink>(),
+        ));
+        for kind in links::TYPES {
+            app.command(kind, commands.clone());
+        }
+    }
+}

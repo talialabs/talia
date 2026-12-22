@@ -1,0 +1,53 @@
+{
+ "settings": {
+  "enableProviderUpdateChecks": false,
+  "providerInstances": {
+   "claude_work": {
+    "driver": "claudeAgent",
+    "config": {
+     "homePath": "~/claude-work"
+    }
+   },
+   "claude_env": {
+    "driver": "claudeAgent",
+    "environment": [
+     {
+      "name": "CLAUDE_CONFIG_DIR",
+      "value": "~/claude-env",
+      "sensitive": false
+     }
+    ]
+   },
+   "claude_off": {
+    "driver": "claudeAgent",
+    "enabled": false,
+    "config": {
+     "homePath": "~/claude-off"
+    }
+   },
+   "codex_other": {
+    "driver": "codex",
+    "environment": [
+     {
+      "name": "CODEX_HOME",
+      "value": "~/codex-other",
+      "sensitive": false
+     }
+    ]
+   }
+  }
+ },
+ "files": {
+  ".claude.json": "{\n \"mcpServers\": {\n  \"tracker\": {\n   \"command\": \" npx \",\n   \"args\": [\n    \"-y\",\n    \"tracker-mcp\",\n    7,\n    \"--fast\"\n   ],\n   \"env\": {\n    \"TOKEN\": \"${TRACKER_TOKEN}\",\n    \"KEY\": \"written-out\",\n    \"EMPTY\": \"\",\n    \" \": \"x\",\n    \"N\": 3\n   }\n  },\n  \"web\": {\n   \"type\": \"http\",\n   \"url\": \"https://mcp.example.com/a\",\n   \"headers\": {\n    \"Authorization\": \"Bearer ${env:WEB_TOKEN}\",\n    \"X-Api-Key\": \"abc\",\n    \"x-api-key\": \"def\",\n    \"X-Fallback\": \"${A:-secret}\"\n   }\n  },\n  \"old\": {\n   \"type\": \"sse\",\n   \"url\": \"https://mcp.example.com/sse\",\n   \"timeout\": 5\n  },\n  \"socket\": {\n   \"type\": \"ws\",\n   \"url\": \"wss://mcp.example.com/ws\"\n  },\n  \"alias\": {\n   \"serverUrl\": \"https://mcp.example.com/b\",\n   \"disabled\": true\n  },\n  \"third\": {\n   \"httpUrl\": \"https://mcp.example.com/c\",\n   \"enabled\": true,\n   \"disabled\": true,\n   \"cwd\": \"/x\",\n   \"timeout\": 1\n  },\n  \"blank\": {\n   \"command\": \"   \"\n  },\n  \"nothing\": {},\n  \"text\": \"not an entry\",\n  \"both\": {\n   \"command\": \"run\",\n   \"url\": \"https://ignored.example.com\",\n   \"enabled\": false\n  }\n },\n \"projects\": {\n  \"<HOME>/code/app\": {\n   \"mcpServers\": {\n    \"tracker\": {\n     \"command\": \"npx\",\n     \"args\": [\n      \"-y\",\n      \"tracker-mcp\",\n      \"--fast\"\n     ],\n     \"env\": {\n      \"TOKEN\": \"${TRACKER_TOKEN}\",\n      \"KEY\": \"other\",\n      \"EMPTY\": \"\"\n     },\n     \"cwd\": \"/y\"\n    },\n    \"mine\": {\n     \"command\": \"mine\"\n    }\n   }\n  },\n  \"/srv/elsewhere\": {\n   \"mcpServers\": {\n    \"mine\": {\n     \"command\": \"mine\",\n     \"args\": [\n      \"--here\"\n     ]\n    }\n   }\n  },\n  \"<HOME>\": {\n   \"mcpServers\": {\n    \"athome\": {\n     \"command\": \"athome\"\n    }\n   }\n  },\n  \"<HOME>/code/plain\": {\n   \"history\": []\n  }\n },\n \"numStartups\": 3\n}",
+  ".claude/.claude.json": "{\"mcpServers\": {\"not-read\": {\"command\": \"not-read\"}}}",
+  "claude-work/.claude.json": "{\"mcpServers\": {\"tracker\": {\"command\": \"npx\", \"args\": [\"-y\", \"tracker-mcp\", \"--fast\"], \"env\": {\"TOKEN\": \"${TRACKER_TOKEN}\", \"KEY\": \"third\", \"EMPTY\": \"\"}}, \"work-only\": {\"command\": \"work\"}}}",
+  "claude-env/.claude.json": "{\n  // kept by another account\n  \"mcpServers\": {\n    \"env-only\": {\"command\": \"env-only\"},\n  }\n}\n",
+  "claude-off/.claude.json": "{\"mcpServers\": {\"off-only\": {\"command\": \"off\"}}}",
+  ".codex/config.toml": "\nmodel = \"m\"\n\n[mcp_servers.tracker]\ncommand = \"npx\"\nargs = [\"-y\", \"tracker-mcp\", \"--fast\"]\nenv_vars = [\"TRACKER_TOKEN\", { name = \"OTHER\", source = \"local\" }, \"\", 3]\nstartup_timeout_sec = 3\n\n[mcp_servers.tracker.env]\nKEY = \"written\"\n\n[mcp_servers.remote]\nurl = \"https://mcp.example.com/a\"\nbearer_token_env_var = \"REMOTE_TOKEN\"\nenabled = false\nhttp_headers = { \"X-Plain\" = \"v\", \"authorization\" = \"${DONE}\" }\nenv_http_headers = { \"X-From-Env\" = \"HEADER_VAR\", \"X-Blank\" = \"\", \"  \" = \"Y\" }\n\n[mcp_servers.neither]\ntool_timeout_sec = 1\n",
+  "codex-other/config.toml": "[mcp_servers.other]\ncommand = \"other\"\n",
+  ".cursor/mcp.json": "{\"mcpServers\": {\"work-only\": {\"command\": \"work\"}, \"shared\": {\"command\": \"work\"}}}",
+  ".kiro/settings/mcp.json": "{\"mcpServers\": {\"kiro-only\": {\"command\": \"kiro-only\"}}}",
+  ".gemini/antigravity/mcp_config.json": "this is not JSON",
+  ".fx/mcp.json": "{\"mcpServers\": {\"fx-only\": {\"command\": \"fx-only\"}}}"
+ }
+}

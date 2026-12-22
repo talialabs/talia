@@ -1,0 +1,111 @@
+//! The event log of the orchestration: every write is one transaction that
+//! appends events and updates the read tables, and its events are published
+//! after the commit, in commit order.
+
+mod error;
+mod events;
+mod fold;
+mod guards;
+mod outbox;
+mod publish;
+mod purge;
+mod receipts;
+mod rewrite;
+mod sink;
+mod subscribe;
+
+use std::sync::Arc;
+
+use talia_app::{Feature, Need, Phase, Registry};
+use talia_kernel::{Env, EventSink, OrchestrationRegistry as _, Outbox};
+use talia_model::Timestamp;
+use talia_store::Store;
+
+pub use fold::{FoldError, ReadTables, Tables};
+pub use purge::PurgeError;
+
+use events::Prompts;
+use outbox::{Cancellations, Lanes, Settled};
+use publish::Publisher;
+
+struct Shared {
+    store: Need<Store>,
+    env: Need<Env>,
+    tables: Arc<dyn ReadTables>,
+    prompts: Prompts,
+    publisher: Publisher,
+    lanes: Lanes,
+    cancellations: Cancellations,
+    settled: Settled,
+}
+
+impl Shared {
+    fn now(&self) -> Timestamp {
+        self.env.get().now()
+    }
+}
+
+/// The log of one database. Clones share it.
+#[derive(Clone)]
+pub struct Log(Arc<Shared>);
+
+impl Log {
+    pub fn new(store: Store, env: Env) -> Self {
+        Self::with_tables(store, env, Arc::new(Tables))
+    }
+
+    /// With other read tables than [`Tables`].
+    pub fn with_tables(store: Store, env: Env, tables: Arc<dyn ReadTables>) -> Self {
+        Self::from_needs(
+            Need::ready(Arc::new(store)),
+            Need::ready(Arc::new(env)),
+            tables,
+        )
+    }
+
+    fn from_needs(store: Need<Store>, env: Need<Env>, tables: Arc<dyn ReadTables>) -> Self {
+        Self(Arc::new(Shared {
+            store,
+            env,
+            tables,
+            prompts: Prompts::default(),
+            publisher: Publisher::default(),
+            lanes: Lanes::default(),
+            cancellations: Cancellations::default(),
+            settled: Settled::default(),
+        }))
+    }
+
+    fn store(&self) -> &Store {
+        self.0.store.get()
+    }
+
+    fn publisher(&self) -> &Publisher {
+        &self.0.publisher
+    }
+}
+
+/// Provides the log as [`EventSink`] and [`Outbox`]. Needs the [`Store`] and
+/// the [`Env`].
+pub struct LogFeature;
+
+impl Feature for LogFeature {
+    fn name(&self) -> &'static str {
+        "log"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let store = app.needs::<Store>();
+        let env = app.needs::<Env>();
+        let log = Log::from_needs(store, env, Arc::new(Tables));
+        app.provides::<dyn EventSink>(Arc::new(log.clone()));
+        app.provides::<dyn Outbox>(Arc::new(log.clone()));
+        // The log alone removes what it wrote.
+        app.effect("thread-content.purge", Arc::new(purge::Purge(log.clone())));
+        app.on_start(Phase::Background, move |stop| {
+            let log = log.clone();
+            tokio::spawn(async move { log.sweep(stop).await });
+            async { Ok(()) }
+        });
+    }
+}

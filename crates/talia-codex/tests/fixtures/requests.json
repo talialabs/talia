@@ -1,0 +1,883 @@
+{
+ "commands": [
+  {
+   "input": {},
+   "output": null
+  },
+  {
+   "input": {
+    "command": "ls -la"
+   },
+   "output": "ls -la"
+  },
+  {
+   "input": {
+    "command": "  ",
+    "cwd": " "
+   },
+   "output": null
+  },
+  {
+   "input": {
+    "command": " npm test ",
+    "cwd": "/work"
+   },
+   "output": " npm test \ncwd /work"
+  },
+  {
+   "input": {
+    "command": "curl x",
+    "networkApprovalContext": {
+     "protocol": "https",
+     "host": "example.org"
+    }
+   },
+   "output": "curl x\nnetwork https example.org"
+  },
+  {
+   "input": {
+    "networkApprovalContext": {
+     "protocol": "socks5Tcp",
+     "host": "example.org"
+    }
+   },
+   "output": "network socks5Tcp example.org"
+  }
+ ],
+ "changes": [
+  {
+   "input": {},
+   "output": null
+  },
+  {
+   "input": {
+    "fileChanges": {
+     "b.txt": {
+      "type": "add"
+     },
+     "a.txt": {
+      "type": "delete"
+     },
+     "B.txt": {
+      "type": "add"
+     }
+    }
+   },
+   "output": "delete a.txt\nadd b.txt\nadd B.txt"
+  },
+  {
+   "input": {
+    "fileChanges": {
+     "a.txt": {
+      "type": "update",
+      "move_path": "c.txt"
+     },
+     "ä.txt": {
+      "type": "update",
+      "move_path": null
+     }
+    }
+   },
+   "output": "update a.txt -> c.txt\nupdate ä.txt"
+  },
+  {
+   "input": {
+    "fileChanges": {
+     "a_1": {
+      "type": "add"
+     },
+     "a-1": {
+      "type": "add"
+     },
+     "a10": {
+      "type": "add"
+     },
+     "a2": {
+      "type": "add"
+     }
+    }
+   },
+   "output": "add a_1\nadd a-1\nadd a10\nadd a2"
+  },
+  {
+   "input": {
+    "grantRoot": " /work/out "
+   },
+   "output": "write /work/out"
+  },
+  {
+   "input": {
+    "grantRoot": "  ",
+    "fileChanges": {
+     "x": {
+      "type": "update"
+     }
+    }
+   },
+   "output": "update x"
+  }
+ ],
+ "permissions": [
+  {
+   "input": {},
+   "output": {
+    "kind": "command",
+    "prompt": null
+   }
+  },
+  {
+   "input": {
+    "network": {
+     "enabled": true
+    }
+   },
+   "output": {
+    "kind": "command",
+    "prompt": "network"
+   }
+  },
+  {
+   "input": {
+    "network": {
+     "enabled": false
+    }
+   },
+   "output": {
+    "kind": "command",
+    "prompt": null
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "read": [
+      "/a",
+      "/b"
+     ],
+     "write": []
+    }
+   },
+   "output": {
+    "kind": "file-read",
+    "prompt": "read /a\nread /b"
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "read": [
+      "/a"
+     ],
+     "write": [
+      "/b"
+     ]
+    },
+    "network": {
+     "enabled": true
+    }
+   },
+   "output": {
+    "kind": "file-change",
+    "prompt": "read /a\nwrite /b\nnetwork"
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "write": [
+      "/a"
+     ],
+     "entries": [
+      {
+       "access": "write",
+       "path": {
+        "type": "path",
+        "path": "/a"
+       }
+      }
+     ]
+    }
+   },
+   "output": {
+    "kind": "file-change",
+    "prompt": "write /a"
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "read",
+       "path": {
+        "type": "glob_pattern",
+        "pattern": "**/*.env"
+       }
+      }
+     ]
+    }
+   },
+   "output": {
+    "kind": "file-read",
+    "prompt": "read **/*.env"
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "root"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "slash_tmp"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "tmpdir"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "minimal"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "project_roots"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "project_roots",
+         "subpath": "docs"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "unknown",
+         "path": "somewhere",
+         "subpath": "x"
+        }
+       }
+      },
+      {
+       "access": "read",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "unknown",
+         "path": ""
+        }
+       }
+      }
+     ]
+    }
+   },
+   "output": {
+    "kind": "file-read",
+    "prompt": "read / (entire filesystem)\nread /tmp\nread temporary directory\nread minimal system paths\nread project roots\nread project roots/docs\nread somewhere/x\nread unknown path"
+   }
+  },
+  {
+   "input": {
+    "fileSystem": {
+     "entries": [
+      {
+       "access": "none",
+       "path": {
+        "type": "special",
+        "value": {
+         "kind": "root"
+        }
+       }
+      }
+     ]
+    }
+   },
+   "output": {
+    "kind": "command",
+    "prompt": "none / (entire filesystem)"
+   }
+  }
+ ],
+ "decisions": [
+  {
+   "input": {
+    "decision": "accept",
+    "permissions": {
+     "fileSystem": {
+      "write": [
+       "/a"
+      ]
+     }
+    }
+   },
+   "output": {
+    "permissions": {
+     "fileSystem": {
+      "write": [
+       "/a"
+      ]
+     }
+    },
+    "scope": "turn"
+   }
+  },
+  {
+   "input": {
+    "decision": "acceptForSession",
+    "permissions": {
+     "fileSystem": {
+      "write": [
+       "/a"
+      ]
+     }
+    }
+   },
+   "output": {
+    "permissions": {
+     "fileSystem": {
+      "write": [
+       "/a"
+      ]
+     }
+    },
+    "scope": "session"
+   }
+  },
+  {
+   "input": {
+    "decision": "decline",
+    "permissions": {
+     "fileSystem": {
+      "write": [
+       "/a"
+      ]
+     }
+    }
+   },
+   "output": {
+    "permissions": {},
+    "scope": "turn"
+   }
+  },
+  {
+   "input": {
+    "decision": "cancel",
+    "permissions": {
+     "fileSystem": {
+      "write": [
+       "/a"
+      ]
+     }
+    }
+   },
+   "output": {
+    "permissions": {},
+    "scope": "turn"
+   }
+  }
+ ],
+ "questions": [
+  {
+   "id": "color"
+  },
+  {
+   "id": " size "
+  },
+  {
+   "id": ""
+  }
+ ],
+ "answers": [
+  {
+   "input": {},
+   "output": {}
+  },
+  {
+   "input": {
+    "color": "red"
+   },
+   "output": {
+    "color": {
+     "answers": [
+      "red"
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "color": [
+     "red",
+     "blue"
+    ],
+    "size": 3,
+    "question-3": true
+   },
+   "output": {
+    "color": {
+     "answers": [
+      "red",
+      "blue"
+     ]
+    },
+    " size ": {
+     "answers": [
+      "3"
+     ]
+    },
+    "": {
+     "answers": [
+      "true"
+     ]
+    }
+   }
+  },
+  {
+   "input": {
+    "color": null,
+    "unknown": "x"
+   },
+   "output": {
+    "color": {
+     "answers": []
+    }
+   }
+  },
+  {
+   "input": {
+    "color": {
+     "nested": [
+      1,
+      "two"
+     ]
+    }
+   },
+   "output": {
+    "color": {
+     "answers": [
+      "{\"nested\":[1,\"two\"]}"
+     ]
+    }
+   }
+  }
+ ],
+ "policies": [
+  {
+   "input": {
+    "runtimeMode": "approval-required"
+   },
+   "output": {
+    "turn": {
+     "approvalPolicy": "untrusted",
+     "approvalsReviewer": "user",
+     "sandboxPolicy": {
+      "type": "readOnly"
+     }
+    },
+    "load": {
+     "approvalsReviewer": "user",
+     "approvalPolicy": "untrusted",
+     "sandbox": "read-only"
+    }
+   }
+  },
+  {
+   "input": {
+    "runtimeMode": "auto-accept-edits"
+   },
+   "output": {
+    "turn": {
+     "approvalPolicy": "on-request",
+     "approvalsReviewer": "user",
+     "sandboxPolicy": {
+      "type": "workspaceWrite"
+     }
+    },
+    "load": {
+     "approvalsReviewer": "user",
+     "approvalPolicy": "on-request",
+     "sandbox": "read-only"
+    }
+   }
+  },
+  {
+   "input": {
+    "runtimeMode": "auto"
+   },
+   "output": {
+    "turn": {
+     "approvalPolicy": "on-request",
+     "approvalsReviewer": "auto_review",
+     "sandboxPolicy": {
+      "type": "workspaceWrite"
+     }
+    },
+    "load": {
+     "approvalsReviewer": "auto_review",
+     "approvalPolicy": "on-request",
+     "sandbox": "read-only"
+    }
+   }
+  },
+  {
+   "input": {
+    "runtimeMode": "full-access"
+   },
+   "output": {
+    "turn": {
+     "approvalPolicy": {
+      "granular": {
+       "mcp_elicitations": true,
+       "request_permissions": false,
+       "rules": false,
+       "sandbox_approval": false,
+       "skill_approval": false
+      }
+     },
+     "approvalsReviewer": "user",
+     "sandboxPolicy": {
+      "type": "dangerFullAccess"
+     }
+    },
+    "load": {
+     "approvalsReviewer": "user",
+     "approvalPolicy": {
+      "granular": {
+       "mcp_elicitations": true,
+       "request_permissions": false,
+       "rules": false,
+       "sandbox_approval": false,
+       "skill_approval": false
+      }
+     },
+     "sandbox": "danger-full-access"
+    }
+   }
+  },
+  {
+   "input": {
+    "runtimeMode": "approval-required",
+    "workspace": {
+     "folders": [],
+     "extraRoots": [
+      "/one",
+      "/two",
+      "/one"
+     ]
+    }
+   },
+   "output": {
+    "turn": {
+     "approvalPolicy": "untrusted",
+     "approvalsReviewer": "user",
+     "sandboxPolicy": {
+      "type": "readOnly"
+     }
+    },
+    "load": {
+     "approvalsReviewer": "user",
+     "approvalPolicy": "untrusted",
+     "sandbox": "read-only"
+    }
+   }
+  },
+  {
+   "input": {
+    "runtimeMode": "auto-accept-edits",
+    "workspace": {
+     "folders": [],
+     "extraRoots": [
+      "/one",
+      "/two",
+      "/one"
+     ]
+    }
+   },
+   "output": {
+    "turn": {
+     "approvalPolicy": "on-request",
+     "approvalsReviewer": "user",
+     "sandboxPolicy": {
+      "type": "workspaceWrite",
+      "writableRoots": [
+       "/one",
+       "/two"
+      ]
+     }
+    },
+    "load": {
+     "approvalsReviewer": "user",
+     "approvalPolicy": "on-request",
+     "sandbox": "read-only"
+    }
+   }
+  },
+  {
+   "input": {
+    "runtimeMode": "auto",
+    "workspace": {
+     "folders": [],
+     "extraRoots": [
+      "/one",
+      "/two",
+      "/one"
+     ]
+    }
+   },
+   "output": {
+    "turn": {
+     "approvalPolicy": "on-request",
+     "approvalsReviewer": "auto_review",
+     "sandboxPolicy": {
+      "type": "workspaceWrite",
+      "writableRoots": [
+       "/one",
+       "/two"
+      ]
+     }
+    },
+    "load": {
+     "approvalsReviewer": "auto_review",
+     "approvalPolicy": "on-request",
+     "sandbox": "read-only"
+    }
+   }
+  },
+  {
+   "input": {
+    "runtimeMode": "full-access",
+    "workspace": {
+     "folders": [],
+     "extraRoots": [
+      "/one",
+      "/two",
+      "/one"
+     ]
+    }
+   },
+   "output": {
+    "turn": {
+     "approvalPolicy": {
+      "granular": {
+       "mcp_elicitations": true,
+       "request_permissions": false,
+       "rules": false,
+       "sandbox_approval": false,
+       "skill_approval": false
+      }
+     },
+     "approvalsReviewer": "user",
+     "sandboxPolicy": {
+      "type": "dangerFullAccess"
+     }
+    },
+    "load": {
+     "approvalsReviewer": "user",
+     "approvalPolicy": {
+      "granular": {
+       "mcp_elicitations": true,
+       "request_permissions": false,
+       "rules": false,
+       "sandbox_approval": false,
+       "skill_approval": false
+      }
+     },
+     "sandbox": "danger-full-access"
+    }
+   }
+  },
+  {
+   "input": {
+    "runtimeMode": "auto",
+    "approvalPolicy": null,
+    "sandboxPolicy": null
+   },
+   "output": {
+    "turn": {
+     "approvalPolicy": null,
+     "approvalsReviewer": "auto_review",
+     "sandboxPolicy": null
+    },
+    "load": {
+     "approvalsReviewer": "auto_review"
+    }
+   }
+  },
+  {
+   "input": {
+    "runtimeMode": "auto",
+    "approvalPolicy": "never"
+   },
+   "output": {
+    "turn": {
+     "approvalPolicy": "never",
+     "approvalsReviewer": "auto_review",
+     "sandboxPolicy": {
+      "type": "workspaceWrite"
+     }
+    },
+    "load": {
+     "approvalsReviewer": "auto_review",
+     "approvalPolicy": "never",
+     "sandbox": "read-only"
+    }
+   }
+  },
+  {
+   "input": {
+    "runtimeMode": "approval-required",
+    "sandboxPolicy": {
+     "type": "workspaceWrite",
+     "writableRoots": [
+      "/two",
+      "/three"
+     ],
+     "networkAccess": true
+    },
+    "workspace": {
+     "folders": [],
+     "extraRoots": [
+      "/one",
+      "/two"
+     ]
+    }
+   },
+   "output": {
+    "turn": {
+     "approvalPolicy": "untrusted",
+     "approvalsReviewer": "user",
+     "sandboxPolicy": {
+      "networkAccess": true,
+      "type": "workspaceWrite",
+      "writableRoots": [
+       "/two",
+       "/three",
+       "/one"
+      ]
+     }
+    },
+    "load": {
+     "approvalsReviewer": "user",
+     "approvalPolicy": "untrusted",
+     "sandbox": "read-only"
+    }
+   }
+  }
+ ],
+ "models": [
+  {
+   "slug": "gpt-known",
+   "capabilities": {
+    "optionDescriptors": [
+     {
+      "id": "reasoningEffort",
+      "type": "select",
+      "currentValue": "low"
+     }
+    ]
+   }
+  }
+ ],
+ "efforts": [
+  {
+   "input": {
+    "model": "gpt-known"
+   },
+   "output": "low"
+  },
+  {
+   "input": {
+    "model": "gpt-known",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "output": "high"
+  },
+  {
+   "input": {
+    "model": "gpt-other"
+   },
+   "output": null
+  },
+  {
+   "input": {
+    "model": "gpt-6-astra"
+   },
+   "output": "medium"
+  },
+  {
+   "input": {
+    "model": "openai.gpt-6-astra"
+   },
+   "output": "medium"
+  },
+  {
+   "input": {
+    "model": "openai/gpt-6-astra"
+   },
+   "output": null
+  },
+  {
+   "input": {
+    "model": "gpt-6-astra-mini"
+   },
+   "output": null
+  },
+  {
+   "input": {
+    "model": "GPT-6-Astra"
+   },
+   "output": null
+  },
+  {
+   "input": {
+    "model": "gpt-6-astra",
+    "options": [
+     {
+      "id": "reasoningEffort",
+      "value": "high"
+     }
+    ]
+   },
+   "output": "high"
+  }
+ ]
+}

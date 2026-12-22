@@ -1,0 +1,34 @@
+[
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/sparse-<hash>",
+   "refName": "sparse"
+  }
+ },
+ {
+  "op": "createWorktree",
+  "error": {
+   "tag": "GitCommandError",
+   "message": "Git command failed in GitVcsDriver.createWorktree ($ROOT/repo): t3.json names the sparse-checkout pattern file \"gone\", which is not a file in broken."
+  }
+ },
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/from-invalid-<hash>",
+   "refName": "from-invalid"
+  }
+ },
+ {
+  "op": "createWorktree",
+  "ok": {
+   "path": "$ROOT/t3/worktrees/repo/--<hash>",
+   "refName": "-"
+  }
+ },
+ {
+  "op": "worktreeSnapshot",
+  "ok": "== worktrees\nworktree $ROOT/repo\nHEAD 7079c3f3aae83dd7cd75ee5fbc46b5dd2b9d8ed8\nbranch refs/heads/main\n\nworktree $ROOT/t3/worktrees/repo/--<hash>\nHEAD 33284df5dae1db923f5d8d07ad5fb7f15dc5be25\nbranch refs/heads/invalid\n\nworktree $ROOT/t3/worktrees/repo/from-invalid-<hash>\nHEAD 33284df5dae1db923f5d8d07ad5fb7f15dc5be25\nbranch refs/heads/from-invalid\n\nworktree $ROOT/t3/worktrees/repo/sparse-<hash>\nHEAD 7079c3f3aae83dd7cd75ee5fbc46b5dd2b9d8ed8\nbranch refs/heads/sparse\n\n== refs\nrefs/heads/broken 2e6d7cb560418bd44c62110bc32fb57d12029b17 \nrefs/heads/feature/x 972da5afe230b8502e867bdccf2af467d67ef4e1 \nrefs/heads/from-invalid 33284df5dae1db923f5d8d07ad5fb7f15dc5be25 \nrefs/heads/invalid 33284df5dae1db923f5d8d07ad5fb7f15dc5be25 \nrefs/heads/main 7079c3f3aae83dd7cd75ee5fbc46b5dd2b9d8ed8 \nrefs/heads/sparse 7079c3f3aae83dd7cd75ee5fbc46b5dd2b9d8ed8 \n== config\nextensions.worktreeconfig true\n== worktree $ROOT/t3/worktrees/repo/--<hash>\nrefs/heads/invalid\n33284df5dae1db923f5d8d07ad5fb7f15dc5be25\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 5e6052f67b6bf87c6862e3e17e1a646cf31cbe16 0\tbig/file\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\nH 100644 a15bab79f08f6f9437014c3b68cdd5d5e718e913 0\tpatterns\nH 100644 c353805211589a19ef695d01493a5add00e71657 0\tt3.json\n32b19f3f92910718  ./.gitignore\nb6285c57e8797db5  ./a.txt\n5e46266be5fda850  ./big/file\n0263829989b6fd95  ./dir/b.txt\n56dd7981f97d43cb  ./patterns\n0677df0901863f07  ./t3.json\n== worktree $ROOT/t3/worktrees/repo/from-invalid-<hash>\nrefs/heads/from-invalid\n33284df5dae1db923f5d8d07ad5fb7f15dc5be25\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 5e6052f67b6bf87c6862e3e17e1a646cf31cbe16 0\tbig/file\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\nH 100644 a15bab79f08f6f9437014c3b68cdd5d5e718e913 0\tpatterns\nH 100644 c353805211589a19ef695d01493a5add00e71657 0\tt3.json\n32b19f3f92910718  ./.gitignore\nb6285c57e8797db5  ./a.txt\n5e46266be5fda850  ./big/file\n0263829989b6fd95  ./dir/b.txt\n56dd7981f97d43cb  ./patterns\n0677df0901863f07  ./t3.json\n== worktree $ROOT/t3/worktrees/repo/sparse-<hash>\nrefs/heads/sparse\n7079c3f3aae83dd7cd75ee5fbc46b5dd2b9d8ed8\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nS 100644 5e6052f67b6bf87c6862e3e17e1a646cf31cbe16 0\tbig/file\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\nH 100644 a15bab79f08f6f9437014c3b68cdd5d5e718e913 0\tpatterns\nH 100644 81609a3edcc1bd7cac7019ad6c594ef53ce96378 0\tt3.json\n32b19f3f92910718  ./.gitignore\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n56dd7981f97d43cb  ./patterns\nff0f7ae11749fca1  ./t3.json\n== folders\n../t3/worktrees/repo\n../t3/worktrees/repo/--<hash>\n../t3/worktrees/repo/from-invalid-<hash>\n../t3/worktrees/repo/sparse-<hash>\n"
+ }
+]

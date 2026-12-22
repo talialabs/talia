@@ -1,0 +1,508 @@
+// A scripted stand-in for the `claude` CLI. It speaks the stream-JSON protocol
+// upstream's Claude adapter drives (see the first attempt's
+// verifier/claude-cli/captures). What a turn does is decided by a word in the
+// prompt, so a scenario says what the model will do:
+//
+//   PARITY HOLD    say something, then wait to be interrupted
+//   PARITY DEAF    say something, start a process outside its own group, then
+//                  answer nothing any more, neither Stop nor a signal
+//   PARITY TOOL    ask permission to run a command, then report the answer
+//   PARITY WRITE   write parity.txt in the working directory; with `PARITY
+//                  HOLD` as well, then wait to be interrupted
+//   PARITY PLAN    write a two-step to-do list
+//   PARITY LOG     run a command that prints a long log
+//   PARITY DELEGATE <task>  hand the task to a child thread with the server's
+//                  own `delegate_task`; PARITY BRANCH <task> gives the child a
+//                  worktree of its own
+//   PARITY RECALL  name the passwords (`The password is <word>`) it was told,
+//                  in this prompt or its transcript, and its config folder
+//   PARITY COMPACT  compact the conversation before it answers; with `PARITY
+//                  REFUSED` as well, try to and fail
+//   /compact       compact the conversation, as Claude Code's own command does
+//   anything else  answer in two paragraphs
+//
+// A message that tells of a delegated task's result is answered with the result.
+//
+// `PARITY WAIT` in any of them holds the whole turn back until the scenario
+// releases it, so that a subscription made meanwhile sees the same state on
+// both servers. It keeps a transcript where the real CLI does, which is how a
+// server knows a session can be resumed. It reads and writes only the working
+// directory, that transcript and the files beside its log; the one thing it
+// talks to is the server's own MCP server, on this machine.
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { basename, join } from "node:path";
+import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
+
+const args = process.argv.slice(2);
+const flag = (name) => {
+  const inline = args.find((a) => a.startsWith(`${name}=`));
+  if (inline) return inline.slice(name.length + 1);
+  const index = args.indexOf(name);
+  return index < 0 ? undefined : args[index + 1];
+};
+const log = (entry) => {
+  if (process.env.PARITY_CLAUDE_LOG) {
+    appendFileSync(process.env.PARITY_CLAUDE_LOG, `${JSON.stringify({ pid: process.pid, ...entry })}\n`);
+  }
+};
+log({ args });
+
+if (args.includes("--version") || args[0] === "version") {
+  console.log("2.1.300 (Claude Code)");
+  process.exit(0);
+}
+if (args[0] === "auth") {
+  if (args[1] === "status") console.log(JSON.stringify({ loggedIn: true, authMethod: "claude.ai" }));
+  process.exit(0);
+}
+
+const send = (frame) => process.stdout.write(`${JSON.stringify(frame)}\n`);
+
+// One-shot structured output, which upstream uses to write titles and names.
+if (flag("--output-format") === "json" && flag("--json-schema")) {
+  const schema = JSON.parse(flag("--json-schema"));
+  const output = {};
+  for (const [name, property] of Object.entries(schema.properties ?? {})) {
+    output[name] = property.type === "array" ? [] : property.type === "boolean" ? false : `Parity ${name}`;
+  }
+  for await (const chunk of process.stdin) void chunk;
+  send({ type: "result", subtype: "success", is_error: false, structured_output: output });
+  process.exit(0);
+}
+if (flag("--input-format") !== "stream-json") {
+  console.error(`fake claude: unsupported arguments: ${args.join(" ")}`);
+  process.exit(1);
+}
+
+const session = flag("--session-id") ?? flag("--resume") ?? randomUUID();
+let model = flag("--model") ?? "claude-sonnet-4-6";
+let permissionMode = flag("--permission-mode") ?? "default";
+let stopHooks = [];
+let initialized = false;
+let held;
+let deaf = false;
+/** The user's MCP servers. How one fares is in its name: `failed-…` and
+ * `needs-auth-…` always, `late-failed-…` once it was asked for twice. */
+let userServers = [];
+let asked = 0;
+const mcpServers = () => {
+  if (userServers.length === 0) return [];
+  const status = (name) => {
+    if (name.startsWith("late-") && asked < 2) return "pending";
+    if (name.includes("failed-")) return "failed";
+    return name.startsWith("needs-auth-") ? "needs-auth" : "connected";
+  };
+  const own = [["failed-own", "user"], ["claude.ai failed-connector", "claudeai"]];
+  const all = [...userServers.map((name) => [name, "dynamic"]), ...own, ["t3-code", "dynamic"]];
+  return all.map(([name, scope]) => ({ name, status: status(name), scope }));
+};
+/** The server's own MCP server, as `mcp_set_servers` told. */
+let ownTools;
+const pending = new Map(); // our control requests waiting for an answer
+
+// Message and tool ids end up in the server's own ids, so they count up from a
+// file beside the log: the same on both servers, and unique across restarts.
+const counter = process.env.PARITY_CLAUDE_LOG && `${process.env.PARITY_CLAUDE_LOG}.ids`;
+let count = 0;
+function nextId(prefix) {
+  if (counter) {
+    try {
+      count = Number(readFileSync(counter, "utf8"));
+    } catch {
+      count = 0;
+    }
+  }
+  count += 1;
+  if (counter) writeFileSync(counter, String(count));
+  return `${prefix}_parity_${count}`;
+}
+
+const usage = { input_tokens: 2, cache_creation_input_tokens: 0, cache_read_input_tokens: 0, output_tokens: 8 };
+const envelope = (frame) => send({ ...frame, session_id: session, uuid: frame.uuid ?? randomUUID() });
+
+const transcripts = join(
+  process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"),
+  "projects",
+  process.cwd().replaceAll(/[^a-zA-Z0-9]/g, "-"),
+);
+const transcript = join(transcripts, `${session}.jsonl`);
+const readTranscript = () => {
+  const lines = existsSync(transcript) ? readFileSync(transcript, "utf8").split("\n").filter(Boolean) : [];
+  return lines.map((line) => JSON.parse(line));
+};
+// A fork begins as a copy of the session it resumes, which stays as it is.
+if (args.includes("--fork-session")) {
+  const source = join(transcripts, `${flag("--resume")}.jsonl`);
+  if (existsSync(source)) copyFileSync(source, transcript);
+}
+// A resumed conversation goes on after its last line, or after the one named.
+let lastLine = flag("--resume-session-at") ?? readTranscript().findLast(({ message }) => message)?.uuid ?? null;
+function remember(type, message) {
+  mkdirSync(transcripts, { recursive: true });
+  const line = {
+    type,
+    message,
+    parentUuid: lastLine,
+    isSidechain: false,
+    sessionId: session,
+    cwd: process.cwd(),
+    uuid: (lastLine = randomUUID()),
+    timestamp: new Date().toISOString(),
+  };
+  appendFileSync(transcript, `${JSON.stringify(line)}\n`);
+}
+const system = (subtype, fields) => envelope({ type: "system", subtype, ...fields });
+const stream = (event) => envelope({ type: "stream_event", event, parent_tool_use_id: null });
+const assistant = (id, content) => {
+  const message = { model, id, type: "message", role: "assistant", content, stop_reason: null, stop_sequence: null, usage };
+  remember("assistant", message);
+  // A server names a point of the conversation by this id.
+  envelope({ type: "assistant", message, parent_tool_use_id: null, uuid: lastLine });
+};
+const toolResult = (toolUseId, content, isError) => {
+  const message = { role: "user", content: [{ type: "tool_result", tool_use_id: toolUseId, content, is_error: isError }] };
+  remember("user", message);
+  envelope({ type: "user", message, parent_tool_use_id: null });
+};
+
+/** One assistant message with one block, streamed and then whole. */
+async function say(block, deltas, stopReason) {
+  const id = nextId("msg");
+  const empty = block.type === "text" ? { type: "text", text: "" } : { ...block, input: {} };
+  stream({
+    type: "message_start",
+    message: { model, id, type: "message", role: "assistant", content: [], stop_reason: null, stop_sequence: null, usage },
+  });
+  stream({ type: "content_block_start", index: 0, content_block: empty });
+  for (const delta of deltas) stream({ type: "content_block_delta", index: 0, delta });
+  assistant(id, [block]);
+  stream({ type: "content_block_stop", index: 0 });
+  stream({ type: "message_delta", delta: { stop_reason: stopReason, stop_sequence: null }, usage });
+  stream({ type: "message_stop" });
+  await beat();
+}
+const text = (...parts) =>
+  say({ type: "text", text: parts.join("") }, parts.map((part) => ({ type: "text_delta", text: part })), "end_turn");
+
+function request(body) {
+  const request_id = randomUUID();
+  send({ type: "control_request", request_id, request: body });
+  return new Promise((resolve) => pending.set(request_id, resolve));
+}
+
+async function finish(result, { interrupted = false, own = {} } = {}) {
+  if (!interrupted) {
+    for (const callback_id of stopHooks) {
+      await request({
+        subtype: "hook_callback",
+        callback_id,
+        input: {
+          session_id: session,
+          cwd: process.cwd(),
+          hook_event_name: "Stop",
+          stop_hook_active: false,
+          last_assistant_message: result,
+          background_tasks: [],
+          session_crons: [],
+        },
+      });
+    }
+  }
+  envelope({
+    type: "result",
+    subtype: interrupted ? "error_during_execution" : "success",
+    is_error: interrupted,
+    ...(interrupted ? { errors: ["interrupted"] } : { result }),
+    duration_ms: 100,
+    duration_api_ms: 50,
+    num_turns: 1,
+    stop_reason: interrupted ? null : "end_turn",
+    terminal_reason: interrupted ? "aborted_streaming" : "completed",
+    total_cost_usd: 0.001,
+    usage,
+    modelUsage: {},
+    permission_denials: [],
+    ...own,
+  });
+  system("session_state_changed", { state: "idle" });
+}
+
+/** One request to the server's own MCP server; the answer is JSON or one event of a stream. */
+async function mcp(session, body) {
+  const headers = { "content-type": "application/json", accept: "application/json, text/event-stream", ...ownTools.headers };
+  if (session) Object.assign(headers, { "mcp-session-id": session, "mcp-protocol-version": "2025-06-18" });
+  const response = await fetch(ownTools.url, { method: "POST", headers, body: JSON.stringify(body) });
+  const whole = await response.text();
+  const events = whole.split("\n").filter((line) => line.startsWith("data:")).map((line) => line.slice(5));
+  const text = events.at(-1) ?? whole;
+  return { session: response.headers.get("mcp-session-id"), answer: text.trim() ? JSON.parse(text) : {} };
+}
+
+/** Calls a tool of the server as the real CLI does: the use, then its result. */
+async function callServer(name, input) {
+  const id = nextId("toolu");
+  const use = { type: "tool_use", id, name: `mcp__t3-code__${name}`, input };
+  await say(use, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
+  const hello = {
+    protocolVersion: "2025-06-18",
+    capabilities: {},
+    clientInfo: { name: "claude-code", version: "2.1.300" },
+  };
+  const { session: tools } = await mcp(null, { jsonrpc: "2.0", id: 0, method: "initialize", params: hello });
+  await mcp(tools, { jsonrpc: "2.0", method: "notifications/initialized" });
+  const call = { jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: input } };
+  const { answer } = await mcp(tools, call);
+  const failed = !answer.result || answer.result.isError === true;
+  log({ tool: name, failed, answer });
+  toolResult(id, answer.result?.content ?? [{ type: "text", text: JSON.stringify(answer) }], failed);
+  await beat();
+  return !failed;
+}
+
+/** Every `The password is <word>` this agent was told: in its conversation up to now, or in this prompt. */
+function recalled(prompt) {
+  const lines = new Map(readTranscript().map((line) => [line.uuid, line]));
+  const told = [];
+  for (let line = lines.get(lastLine); line; line = lines.get(line.parentUuid)) {
+    if (line.type === "user") told.unshift(line);
+  }
+  const texts = told.map(({ message }) => (typeof message.content === "string" ? message.content : ""));
+  const words = [...texts, prompt].flatMap((text) => [...text.matchAll(/The password is (\w+)/g)].map((found) => found[1]));
+  return [...new Set(words)];
+}
+
+/** The lines of a compaction, as 2.1.353 writes them. */
+async function compact(trigger, error) {
+  system("status", { status: "compacting" });
+  await beat();
+  const outcome = error ? { compact_result: "failed", compact_error: error } : { compact_result: "success" };
+  system("status", { status: null, ...outcome });
+  if (!error) {
+    system("compact_boundary", { compact_metadata: { trigger, pre_tokens: 37296, post_tokens: 4835, duration_ms: 4005 } });
+    const message = { role: "user", content: "This session is being continued from a previous conversation." };
+    remember("user", message);
+    envelope({ type: "user", message, parent_tool_use_id: null, isReplay: false, isSynthetic: true });
+  }
+  await beat();
+}
+
+const gate = `${process.env.PARITY_CLAUDE_LOG}.go`;
+
+// The server handles the stream, permission requests and its own bookkeeping
+// side by side. A pause between the phases of a turn lets it finish one before
+// the next arrives, so both servers record them in the same order.
+const beat = () => delay(Number(process.env.PARITY_BEAT_MS ?? 150));
+
+async function turn(prompt) {
+  if (/PARITY WAIT\b/.test(prompt)) {
+    while (!existsSync(gate)) await delay(20);
+    rmSync(gate, { force: true });
+  }
+  remember("user", { role: "user", content: prompt });
+  // The server is still recording that it sent the prompt.
+  await beat();
+  system("session_state_changed", { state: "running" });
+  if (!initialized) {
+    system("init", {
+      cwd: process.cwd(),
+      tools: ["Bash", "Read", "Write"],
+      mcp_servers: mcpServers().map(({ name, status }) => ({ name, status })),
+      model,
+      permissionMode,
+      slash_commands: [],
+      apiKeySource: "none",
+      claude_code_version: "2.1.300",
+      output_style: "default",
+      agents: [],
+      skills: [],
+      plugins: [],
+    });
+    initialized = true;
+  }
+  await beat();
+  // A result quotes the task, which may hold a word of its own.
+  const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(prompt);
+  const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(prompt);
+  const word = /PARITY (HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT)\b/.exec(prompt)?.[1];
+  if (prompt.trim() === "/compact") {
+    await compact("manual");
+    const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
+    envelope({ type: "user", message, parent_tool_use_id: null, isReplay: true });
+    const none = { input_tokens: 0, output_tokens: 0 };
+    await finish("", { own: { local_command: "compact", num_turns: 0, stop_reason: null, usage: none } });
+  } else if (word === "COMPACT") {
+    await compact("auto", /PARITY REFUSED\b/.test(prompt) ? "too_few_groups" : undefined);
+    await text("Going on.");
+    await finish("Going on.");
+  } else if (result) {
+    const reply = `The task ${result[1]} and came back with: ${result[2].trim().split("\n")[0]}`;
+    await text(reply);
+    await finish(reply);
+  } else if (delegated) {
+    const [, kind, task] = delegated;
+    const input = kind === "BRANCH" ? { task, isolation: "worktree" } : { task };
+    const taken = await callServer("delegate_task", input);
+    const reply = taken ? "The task is with another thread." : "The task was not taken.";
+    await text(reply);
+    await finish(reply);
+  } else if (word === "RECALL") {
+    const folder = basename(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"));
+    const words = recalled(prompt).join(" and ") || "nothing";
+    const reply = `In ${folder} I recall ${words}.`;
+    await text(reply);
+    await finish(reply);
+  } else if (word === "HOLD") {
+    // Set first: a server can stop the turn as soon as it sees the text.
+    held = true;
+    await text("Holding until interrupted.");
+  } else if (word === "DEAF") {
+    const child = spawn("sleep", ["600"], { detached: true, stdio: "ignore" });
+    log({ child: true, pid: child.pid });
+    deaf = true;
+    for (const signal of ["SIGTERM", "SIGINT", "SIGHUP"]) process.on(signal, () => {});
+    setInterval(() => {}, 1000);
+    await text("Not listening any more.");
+  } else if (word === "TOOL") {
+    const id = nextId("toolu");
+    const input = { command: "echo parity", description: "Print a word" };
+    await say({ type: "tool_use", id, name: "Bash", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
+    const answer = await request({
+      subtype: "can_use_tool",
+      tool_name: "Bash",
+      display_name: "Bash",
+      input,
+      description: input.description,
+      tool_use_id: id,
+    });
+    await beat();
+    const allowed = answer.response?.behavior === "allow";
+    log({ permission: answer.response?.behavior });
+    await beat();
+    toolResult(id, allowed ? "parity" : (answer.response?.message ?? "refused"), !allowed);
+    await beat();
+    const reply = allowed ? "The command ran." : "The command was refused.";
+    await text(reply);
+    await finish(reply);
+  } else if (word === "WRITE") {
+    const id = nextId("toolu");
+    const input = { file_path: join(process.cwd(), "parity.txt"), content: "parity\n" };
+    await say({ type: "tool_use", id, name: "Write", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
+    writeFileSync(input.file_path, input.content);
+    toolResult(id, "File created successfully", false);
+    await beat();
+    if (/PARITY HOLD\b/.test(prompt)) {
+      held = true;
+      await text("Holding until interrupted.");
+      return;
+    }
+    await text("Wrote parity.txt.");
+    await finish("Wrote parity.txt.");
+  } else if (word === "LOG") {
+    const id = nextId("toolu");
+    const input = { command: "cat build.log", description: "Show the log" };
+    await say({ type: "tool_use", id, name: "Bash", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
+    const lines = Array.from({ length: 200 }, (_, n) => `step ${n} of an invented build: widget ${(n * 7919) % 1000} polished`);
+    toolResult(id, lines.join("\n"), false);
+    await beat();
+    await text("Read the log.");
+    await finish("Read the log.");
+  } else if (word === "PLAN") {
+    const id = nextId("toolu");
+    const input = {
+      todos: [
+        { content: "Read the project", status: "in_progress", activeForm: "Reading the project" },
+        { content: "Say what it is", status: "pending", activeForm: "Saying what it is" },
+      ],
+    };
+    await say({ type: "tool_use", id, name: "TodoWrite", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
+    toolResult(id, "Todos have been modified successfully", false);
+    await beat();
+    await text("Planned.");
+    await finish("Planned.");
+  } else {
+    await text("Hello from the parity CLI.\n\n", "This is the second paragraph.");
+    await finish("Hello from the parity CLI.\n\nThis is the second paragraph.");
+  }
+}
+
+/** What `startClaude` of a scenario wants of the next start. */
+const start = () => {
+  const file = `${process.env.PARITY_CLAUDE_LOG}.start`;
+  return existsSync(file) ? readFileSync(file, "utf8") : null;
+};
+
+async function control(frame) {
+  if (deaf) return;
+  const { subtype } = frame.request;
+  if (subtype === "mcp_set_servers" && start() === "hangs") {
+    log({ hangs: true });
+    while (start() === "hangs") await delay(20);
+  }
+  if (subtype === "mcp_set_servers" && start() === "connects") await beat();
+  let response = {};
+  if (subtype === "initialize") {
+    stopHooks = (frame.request.hooks?.Stop ?? []).flatMap((matcher) => matcher.hookCallbackIds ?? []);
+    response = {
+      commands: [],
+      agents: [],
+      output_style: "default",
+      available_output_styles: ["default"],
+      models: [
+        { value: "default", displayName: "Default", description: "Parity default model" },
+        { value: "claude-sonnet-4-6", displayName: "Sonnet 4.6", description: "Parity model" },
+      ],
+      account: { email: "parity@localhost", subscriptionType: "max", apiProvider: "firstParty" },
+      pid: process.pid,
+    };
+  } else if (subtype === "set_permission_mode") {
+    permissionMode = frame.request.mode;
+    response = { mode: permissionMode };
+  } else if (subtype === "set_model") {
+    model = frame.request.model ?? model;
+  } else if (subtype === "mcp_set_servers") {
+    ownTools = frame.request.servers?.["t3-code"] ?? ownTools;
+    userServers = Object.keys(frame.request.servers ?? {}).filter((name) => name !== "t3-code");
+    response = { added: Object.keys(frame.request.servers ?? {}), removed: [], errors: {} };
+  } else if (subtype === "mcp_status") {
+    asked += 1;
+    response = { mcpServers: mcpServers() };
+  } else if (subtype === "interrupt") {
+    response = { still_queued: [] };
+  }
+  log({ control: subtype });
+  send({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response } });
+  if (subtype === "interrupt" && held) {
+    held = false;
+    envelope({
+      type: "user",
+      message: { role: "user", content: [{ type: "text", text: "[Request interrupted by user]" }] },
+      parent_tool_use_id: null,
+    });
+    void finish("", { interrupted: true });
+  }
+}
+
+// Turns run one after another; control traffic is answered at any time.
+let turns = Promise.resolve();
+for await (const line of createInterface({ input: process.stdin })) {
+  const frame = JSON.parse(line);
+  if (deaf) continue;
+  if (frame.type === "control_request") void control(frame);
+  else if (frame.type === "control_response") {
+    pending.get(frame.response.request_id)?.(frame.response);
+    pending.delete(frame.response.request_id);
+  } else if (frame.type === "user") {
+    const content = frame.message.content;
+    const prompt =
+      typeof content === "string"
+        ? content
+        : content.filter((part) => part.type === "text").map((part) => part.text).join("\n");
+    log({ prompt });
+    turns = turns.then(() => turn(prompt)).catch((error) => log({ error: String(error?.stack ?? error) }));
+  }
+}
+if (!deaf) process.exit(0);

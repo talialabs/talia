@@ -1,7 +1,10 @@
+> Read at upstream `5c94125b`. Drift to the pin `e6cb4d2b65`: **low** trust, 8/32 (25%) of cited lines unchanged, 28% churn in cited files ([drift table](drift.md)). Not yet corrected.
+
 # Git, checkpoints, worktrees, workspace files, terminals, processes
 - Source: pingdotgg/t3code at commit 5c94125ba (branch maria/redesign/6-workspace-panes), read 2026-12-07
-- Scope: `apps/server/src/` — `vcs/` (VcsProcess, VcsDriver, GitVcsDriver 355–3027, GitVcsDriverCore partial, worktreeRemoval, removeEmptyDirectory, CheckoutCloner, checkpointCaptureIndex partial, worktreeCheckoutCache header), `orchestration-v2/` Checkpoint{Service,CaptureService,RollbackService}, `checkpointing/` (CheckpointDiffQuery, Diffs), `workspace/` (TaskFolders 1–1103, LayoutCommandApprovals, workspaceLease, WorkspaceSearchIndex partial, WorkspaceFileSystem 1–160 + grep, WorkspaceEntries/WorkspacePaths/KnownWorkspaces interfaces, IgnorePatterns header), `terminal/` (Manager partial, NodePtyAdapter, OutputProtocol), `process/` (ProcessLauncher, providerProcesses, launchedChild, agentScope partial, NonBlockingSpawner partial), `processRunner.ts`, `worktreesDirectory.ts`, `noCopyOnWrite.ts`, `watchDirectoryReplacements.ts` partial, `os-jank.ts` partial, `storageCleanup.ts` partial, `VcsStatusBroadcaster.ts` partial, `GitManager.ts` partial; `packages/shared/src/shell.ts` partial; `native/resource-monitor/src/main.rs` head; docs `terminal.md`, `multi-repo-projects.md`, `source-control.md`, `diffs.md`, `project-settings.md`, `t3-json.md`, checkpoint section of `01_architecture.md`. Exact line ranges are listed under "Files read" at the end.
+- Scope: `apps/server/src/` — `vcs/` (VcsProcess, VcsDriver, GitVcsDriver 355–3027, GitVcsDriverCore partial, worktreeRemoval, removeEmptyDirectory, CheckoutCloner, checkpointCaptureIndex partial, worktreeCheckoutCache header), `orchestration-v2/` Checkpoint{Service,CaptureService,RollbackService}, `checkpointing/` (CheckpointDiffQuery, Diffs), `workspace/` (TaskFolders, TaskFolderStore, WorkspaceFolders, restoreMissingWorktree, LayoutCommandApprovals, workspaceLease, WorkspaceSearchIndex partial, WorkspaceFileSystem 1–160 + grep, WorkspaceEntries/WorkspacePaths/KnownWorkspaces interfaces, IgnorePatterns header), `terminal/` (Manager partial, NodePtyAdapter, OutputProtocol), `process/` (ProcessLauncher, providerProcesses, launchedChild, agentScope partial, NonBlockingSpawner partial), `processRunner.ts`, `worktreesDirectory.ts`, `noCopyOnWrite.ts`, `watchDirectoryReplacements.ts` partial, `os-jank.ts` partial, `storageCleanup.ts` partial, `VcsStatusBroadcaster.ts` partial, `GitManager.ts` partial; `packages/shared/src/shell.ts` partial; `native/resource-monitor/src/main.rs` head; docs `terminal.md`, `multi-repo-projects.md`, `source-control.md`, `diffs.md`, `project-settings.md`, `t3-json.md`, checkpoint section of `01_architecture.md`. Exact line ranges are listed under "Files read" at the end.
 - Pass: first pass (most of GitVcsDriverCore.ts, and all of project/, pullRequest/ and sourceControl/, were not read)
+- Second pass, 2026-12-07, for the port to `crates/talia-git`: `vcs/VcsProcess.ts`, `processRunner.ts`, `vcs/VcsDriver.ts`, `vcs/checkpointCaptureIndex.ts`, `checkpointing/Diffs.ts` and `vcs/GitVcsDriver.ts` 56–190 and 612–3034 were read line by line and ported. The sections "Path 1" and "Checkpoints" were corrected from that reading; the port is compared with upstream's driver by `crates/talia-git/tests/it/differential.rs`.
 
 All server paths below are relative to `apps/server/src/` unless they start with `packages/` or `native/`. Anything not verified by reading code is marked **inferred**.
 
@@ -27,10 +30,12 @@ All server paths below are relative to `apps/server/src/` unless they start with
   - Background non-git commands have their own semaphore of 3.
 - **Limits:**
   - Default timeout is 30s.
-  - Default max output is 1MB. Output beyond that is truncated, and a truncation flag is returned.
-- **Retries:** checkpoint-capture commands retry twice, 75ms apart, when stderr shows a transient lock or ENOENT.
-- **Timeout kill:** SIGTERM first, then SIGKILL after 1s. The grace period lets git remove its lock files.
-- **Environment:** sets `LANGUAGE=C` so stderr is in English and can be parsed.
+  - Default max output is 1,000,000 bytes per stream. With `outputMode: "truncate"` (the default here) the rest is dropped and a truncation flag returned; with `"error"` the run fails with `VcsProcessOutputLimitError`. A `[truncated]` marker is appended only when `appendTruncationMarker` is set.
+- **Retries:** only a git command whose `operation` is `GitVcsDriver.checkpoints.captureCheckpoint`, and which has no streaming stdout callback, is retried: up to 2 more times, 75ms apart, when its exit error is `retryable`. That is when stderr matches `unable to create …\.lock: file exists` or `(unable to stat|lstat\(|error: open\()…: no such file or directory` (both case-insensitive). Other checkpoint operations (restore, diff, copy, delete) are never retried.
+- **Kill:** the child is started as the leader of its own process group, and signals go to the group. On timeout or interruption: SIGTERM to the group, up to 1s (polled every 10ms) for the leader and every other member of the group to be gone, then SIGKILL and up to 1s more. The grace period lets git remove its lock files.
+- **Errors carry no stderr text.** `VcsProcessExitError.detail` is one of four fixed sentences chosen by failure kind (`Process exited with a non-zero status.` and so on), with the stderr length (in UTF-16 units) and a truncated flag. Driver operations that run a command with `allowNonZeroExit` and then fail it themselves build their own `VcsProcessExitError`, and some of those do quote stderr in `detail` (`resolveCheckpointCommit`, for one).
+- **macOS fsync fallback:** a capture command carrying `core.fsyncMethod=fsync` or `=batch` that fails with `fsync error on …: operation not supported` or `cannot update ref …: couldn't write '….lock'` is run once more with `writeout-only`. Darwin only.
+- **Environment:** sets `LANGUAGE=C` so stderr is in English and can be parsed. On macOS, `/usr/bin/git` is replaced by the binary `xcrun` resolves, to skip the shim (not ported to talia-git).
 
 ### Path 2: `vcs/GitVcsDriverCore.ts` `executeRaw` / `execute`
 
@@ -100,6 +105,25 @@ These come from the Core ranges I read: 4404–4853 (commit staging, `prepareCom
 - `status --porcelain=v2 --branch` and `status --porcelain=v1 -z`.
 - `rev-parse` variants.
 
+Where talia stands (`talia-git` `status`, `talia-server` `vcs`, `review`, `assets`). Each read is compared with upstream's `GitVcsDriverCore` under Node, on the same repository states, in `crates/talia-git/tests/it/status.rs`:
+
+- `subscribeVcsStatus`, `subscribeVcsBranch`, `vcs.refreshStatus` and `vcs.refreshBranch` are served. The local and remote status values match upstream. Not as upstream:
+  - `pr` is always `null`: there is no forge lookup.
+  - A remote on a host other than GitHub's gives `sourceControlProvider` kind `unknown`; only the built-in definitions are recognised.
+  - Nothing fetches and nothing auto-pulls. The remote values come from the refs that are already there.
+  - Polling instead of `fs.watch`. Once a second, talia compares the `stat` of `HEAD`, `index`, the git directory itself and reftable's `tables.list`. The remote is reread every 30 seconds. The poller rereads local status when the refs behind the branch list move, where upstream compares a stamp of its status inputs. Local status is also refreshed after a checkpoint is captured.
+  - Left out: upstream's sharing of one read among the callers queued behind it, its 256-folder cache limit, its skipping of a branch read it already confirmed, and `saveIndexRefresh`. These change how often git runs, not what a client receives.
+- `vcs.listRefs` is served, including worktrees associated with branches. Every repository state and the picker's inputs (all, local, remote, matching remotes, a query, a page, a refresh with a query) match upstream. The refs snapshot and its digest also match.
+- `review.getDiffPreview` and `review.getDiffFileContents` are served. Every mode the diff panel uses matches upstream on every state: both sources, one source, an explicit base, metadata only, tracked only, ignore whitespace and a commit. So does one file's patch, and both sides of it. Not as upstream:
+  - There are no file fingerprints. Upstream leaves them out whenever it cannot read the conversion config; the test turns them off the same way, with `GIT_REPLACE_REF_BASE`.
+  - There is no `completionToken`, so `completionDelta` never applies; a `trackedOnly` read is followed by one complete read.
+  - Text from disk is decoded as UTF-8 with replacement characters, without upstream's GB18030 fallback.
+  - `KnownWorkspaces` does not ask `git worktree list` about a thread's worktree.
+- `review.getBranchCommits` is served. See `crates/talia-git/tests/it/writes.rs` for comparison with the pinned driver.
+- `assets.createUrl` and `/api/assets/<token>/<name>` are served for tool-output images and project favicons. Every URL and every refusal matches upstream's `issueAssetUrl`/`resolveAsset` (`crates/talia-server/tests/it/assets.rs`). Other resource kinds fail with a defect.
+- `vcs.pull`, `vcs.createRef`, `vcs.switchRef`, `vcs.createWorktree` and `vcs.removeWorktree` are served and refresh status after an action. The branch picker has no delete-branch RPC; the upstream driver has an internal branch-delete operation, separate from worktree removal.
+- `git.runStackedAction` streams the local commit, push and PR steps. Upstream's `GitManager` calls server-side `TextGeneration` when no commit message is supplied, and generates PR copy on the server as well. talia supports structured `codex exec` and noninteractive Claude CLI output; only Claude Haiku with a separate home can generate text in a try. Other providers, managed Codex/model fallback, some remote/ref edge cases, Git hook progress, and PR follow-up and thread linking are not ported.
+
 ### Commit
 
 - Staging: `add -A [--pathspec-from-file]`.
@@ -113,6 +137,11 @@ These come from the Core ranges I read: 4404–4853 (commit staging, `prepareCom
 
 - `push -- <remote> <sha>:refs/heads/<branch>`, with no timeout.
 - Refuses a detached HEAD or an unexpected branch.
+
+### Open a pull request
+
+- Upstream `GitManager.createPullRequest` resolves the base and head remote/ref, uses the source-control provider for existing PR lookup, and calls GitHub's REST `POST repos/{owner}/{repo}/pulls` (`GitHubSourceControlProvider.createChangeRequest`). It does not shell out to `gh pr create`.
+- The GitHub provider makes HTTP requests through `GitHubRest` and `GitHubHttpClient`, with credentials from settings, the environment, or `gh auth token --hostname`. The `gh` token lookup is also a way for `GitHubSourceControlProvider.makeDiscovery.refineUnknownRemote` to place an Enterprise Server whose hostname does not identify it as GitHub; that probe does not make an API request. talia's comparison tests use a local socket stub.
 
 ### Pull
 
@@ -186,6 +215,13 @@ These come from the Core ranges I read: 4404–4853 (commit staging, `prepareCom
 - `listAuthoredPaths`
 - `deleteCheckpointRefs`
 
+Return values that the first pass left out:
+- `captureCheckpoint` returns the range from `previousCheckpointRef`, or null when none was given or it does not exist.
+- `resolveCleanHead` returns a commit id or null.
+- `hasCheckpointRef`, `copyCheckpointRef`, `copyCheckpointRefIfUnchanged` and `restoreCheckpoint` return booleans. `restoreCheckpoint` returns false when the ref does not exist and `fallbackToHead` is false; `CheckpointService.restore` turns that into "Checkpoint ref is unavailable.".
+- `diffCheckpoints` returns git's output as one string, patch or `--numstat -z`. The per-file numbers are parsed by the caller with `parseTurnDiffFilesFromNumstat` (`checkpointing/Diffs.ts`).
+- `listAuthoredPaths` returns a set of paths, or null for "nothing to rule out". `CheckpointService` drops a diff file when `isGitImport(file, authoredPaths)` says the turn did not write it, so this decides the `files` of a checkpoint record.
+
 `VcsCheckpointRange` (lines 29–41) has these fields:
 - `from`: the previous checkpoint, or its turn-start commit after a branch switch.
 - `to`
@@ -222,7 +258,7 @@ Ranges hold commits, not refs, so a later capture cannot move them.
    - The HEAD reflog:
 
      ```
-     log --walk-reflogs -n 512 --date=unix --format=%H %gd %gs HEAD
+     -c log.showSignature=false log --walk-reflogs -n 512 --date=unix --format=%H %gd %gs HEAD --
      ```
 
    - `config --null --get-regexp` for sparse-checkout, autocrlf, filter settings and similar.
@@ -236,8 +272,8 @@ Ranges hold commits, not refs, so a later capture cannot move them.
    - author and committer `T3 Code <t3code@users.noreply.github.com>`
    - `lfs.storage` pointed at a private LFS dir
 6. Prepare the index:
-   - If a kept capture index exists at `<commondir>/t3-checkpoint-indexes/<hash>-<hash>`, claim it. At most 32 are kept, with a 14-day idle expiry (`checkpointCaptureIndex.ts`, first 140 lines read).
-   - Otherwise copy the user's index, keeping its mtime minus 1s for racy-git, then run `read-tree --reset HEAD`.
+   - If a kept capture index exists at `<commondir>/t3-checkpoint-indexes/<h(scope)>-<h(cwd)>`, claim it by renaming it to the temp index. `h` is Effect's `Hash.string` as 8 hex digits, of the ref up to and including `/ordinal/` and of the cwd. The directory holds `index.<tree>` and `meta.json` (`{scope, cwd, tree, fingerprint}`). The index is used only if the previous checkpoint has that tree and the fingerprint (config, attributes and ignore inputs, sparse state, exclusions) still matches; a capture that finds the result stale afterwards starts over once with a rebuilt index. At most 32 are kept, with a 14-day idle expiry (`checkpointCaptureIndex.ts`, read fully in the second pass).
+   - Otherwise copy the user's index and set the copy's times to the last whole second strictly before the user index's mtime (`floor((mtimeMs - 1) / 1000)`), for racy-git, then run `read-tree --reset HEAD`.
    - Re-add entries flagged assume-unchanged or skip-worktree with `update-index --index-info`.
    - Fall back to `read-tree HEAD`.
    - A non-cone sparse checkout refuses the rebuild.
@@ -248,39 +284,49 @@ Ranges hold commits, not refs, so a later capture cannot move them.
    - `splitIndex.sharedIndexExpire=never`
    - `core.ignorestat=false`
 8. Stage the files:
-   - `add -A -- . :(exclude,literal)<nested>` with `-c core.safecrlf=false`.
+   - `add -A -- . :(exclude,literal)<nested>` with `-c core.safecrlf=false`, the index flags above, and the durable-write and long-path flags.
    - Add `--sparse` for a sparse checkout.
    - Use `-u` when the workspace itself is ignored.
-   - If staging fails, find untracked embedded repos that have no HEAD (at most 64 candidates within a 5s budget), exclude them, and retry with `--ignore-errors`.
+   - If staging fails, find untracked embedded repos that have no HEAD (at most 64 candidates within a 5s budget), exclude them, and retry with `--ignore-errors`. With `--ignore-errors`, exit code 1 counts as success: an unreadable tracked file keeps its indexed version and an unreadable new file is left out.
+   - Nothing treats large files differently: there is no size limit and no skip list, so every non-ignored file is hashed into the checkpoint.
+   - Ignored files are never staged. Untracked files are. A file removed from the index with `git rm --cached` but still on disk is untracked, so it is captured.
 9. Run `write-tree`.
 10. Handle branch switches. If the reflog shows a `checkout: moving from` entry since the previous checkpoint's trailer `T3-Head-Moved-At: <unix> <count>`:
     - Build a "turn start" commit by applying each switch's `diff-tree -r` onto the previous tree, skipping gitlinks.
-    - Commit it with parents: landed-on HEAD, then the previous checkpoint.
+    - Commit it with parents: landed-on HEAD, then the previous checkpoint. Its message is `t3 checkpoint turn start ref=<ref>`.
 11. Create the checkpoint commit:
 
     ```
-    commit-tree <tree> -p HEAD [-p <turnStart>] -m "t3 checkpoint ref=<ref>[\n\nT3-Head-Moved-At: <unix> <count>]"
+    commit-tree <tree> [-p <HEAD>] [-p <turnStart>] -m "t3 checkpoint ref=<ref>[\n\nT3-Head-Moved-At: <unix> <count>]"
     ```
+
+    - `<HEAD>` is the commit id read in step 2, so a HEAD that moves during the capture cannot become the parent. (Git before 2.31 cannot answer step 2 in one call; the literal `HEAD` is passed then.) With an unborn HEAD there is no `-p` at all and the checkpoint is a root commit; its range then reports `startHead` and `endHead` as empty strings.
+    - The trailer is written when the newest HEAD reflog entry points at the HEAD read in step 2, on the first checkpoint too. `<unix>` is that entry's time and `<count>` is how many scanned entries share that second.
 
 12. Publish the LFS objects.
 13. Hardlink, or rename, the private loose objects and packs into the shared objects dir.
     - Pack files go in the order `.keep`, `.promisor`, `.rev`, `.idx`, `.pack`.
     - This step runs uninterruptibly.
 14. `update-ref <ref> <commit>`.
-15. Save the kept index as a hardlink.
+15. Save the kept index: the temp index was hard-linked right after `write-tree` (the branch-switch step rewrites the temp index), and that link is renamed to `index.<tree>` in the kept directory, with `meta.json` written through a `.tmp` rename. A failure here is ignored.
 16. Return the range `{from, to, fromCapturedAt, startHead, endHead, unchanged}`, or null when there is no previous checkpoint.
-17. Submodules (when `.gitmodules` exists) are captured recursively under the same ref name. If a submodule capture fails, its ref is deleted.
+17. Submodules (when `.gitmodules` exists) are captured recursively under the same ref name, inside the submodule's own repository. If a submodule capture fails, its ref is deleted. The outer checkpoint records the submodule as a gitlink at the submodule's HEAD; uncommitted files of the submodule are only in the submodule's checkpoint.
+
+A capture from a nested folder (`cwd` below the repository root) records the whole of HEAD's tree with only the folder's own changes applied: edits outside the folder are not in the checkpoint, and paths in diffs stay repository-relative. A restore from a nested folder likewise leaves everything outside it alone.
+
+A capture never changes the user's index, HEAD, working tree or `git status` output. The temp index and the private object directory are removed on every exit, interruption included.
 
 ### Cheaper capture variants (GitVcsDriver.ts)
 
 - **`resolveCleanHead`** runs:
 
   ```
-  status --porcelain=v2 --branch --untracked-files=normal --ignore-submodules=none
+  -c core.fsmonitor=false status --porcelain=v2 --branch --untracked-files=normal --ignore-submodules=none
   ```
 
-  - Uses `GIT_OPTIONAL_LOCKS=0` and a 4KB output cap.
-  - Returns null when any non-header line appears or when flagged index entries exist.
+  - Uses `GIT_OPTIONAL_LOCKS=0` and a 4,096-byte output cap; truncated output means null.
+  - Returns null when any non-header line appears, when `# branch.oid` is not a full object id (an unborn HEAD prints `(initial)`), or when flagged index entries (assume-unchanged, skip-worktree) exist.
+  - Ignored files do not make a folder dirty; untracked ones do.
 - **`captureHeadCheckpoint`** runs `commit-tree <head>^{tree} -p <head>`.
   - Sets `GIT_COMMITTER_DATE=@<seenAt>` when given, so a late snapshot does not postdate commits the turn made.
 - **`copyCheckpointRef`** runs `update-ref <to> <commit> ""`, which creates the ref only if it is absent.
@@ -290,26 +336,34 @@ Ranges hold commits, not refs, so a later capture cannot move them.
 
 ### Restore (GitVcsDriver.ts)
 
-1. `ls-files --cached --with-tree=<c>`.
+0. Resolve the ref. If it does not exist: with `fallbackToHead`, use HEAD; otherwise return false and change nothing.
+1. `ls-files --cached --with-tree=<c> -z -- . <exclusions>`. If this prints nothing (empty index and empty checkpoint), step 2 is skipped, because `restore` fails when its pathspec matches nothing.
 2. Restore files and index:
 
    ```
    restore --source <c> --worktree --staged [--ignore-skip-worktree-bits] -- . <exclusions>
    ```
 
-3. For a sparse checkout, `sparse-checkout check-rules` finds paths manually marked skip-worktree.
+   `--ignore-skip-worktree-bits` is passed when the repository is not a sparse checkout.
+3. For a sparse checkout, `ls-files --full-name --sparse -v -z` and `sparse-checkout check-rules -z` find paths manually marked skip-worktree, which get a second `restore --ignore-skip-worktree-bits --pathspec-from-file=- --pathspec-file-nul`.
 4. Recreate the cwd directory if it is gone.
-5. Run `clean -fd`, repeated up to 4 passes. Removing a `.gitignore` exposes the files it hid.
+5. Run `clean -fd -- . <exclusions>` with `LC_ALL=C`, repeated up to 4 passes while its output has `Removing ` lines. Removing a `.gitignore` exposes the files it hid. Ignored files are not removed.
 6. Run a `clean -dn` check. It fails the restore if anything remains.
 7. Run `reset --quiet -- <scope>`, so the index returns to HEAD. This also runs in a finalizer if the restore is interrupted after it began changing files.
 8. Submodules are restored recursively.
 
+After a restore the index equals HEAD: what the user had staged when the checkpoint was captured is not staged again. With an unborn HEAD the index ends empty.
+
 ### Diff (GitVcsDriver.ts)
 
 ```
--c diff.relative=false -c diff.suppressBlankEmpty=false diff --patch|--numstat -z --no-color --no-ext-diff --no-textconv --submodule=short --src-prefix=a/ --dst-prefix=b/ [--ignore-all-space] <from>^{commit} <to>^{commit} -- :(top,literal)<paths>
+-c diff.relative=false -c diff.suppressBlankEmpty=false diff (--patch | --numstat -z) --no-color --no-ext-diff --no-textconv --submodule=short --src-prefix=a/ --dst-prefix=b/ [--ignore-all-space] <from>^{commit} <to>^{commit} [-- :(top,literal)<path>… <exclusions> | -- :(top) <exclusions>]
 ```
 
+- `-z` goes with `--numstat` only.
+- With a `range`, its `from` and `to` commits are used and the refs are not read.
+- A missing `from` ref fails with detail `Checkpoint ref is unavailable for diff operation.` unless `fallbackFromToHead` is set, which diffs from HEAD.
+- Numstat rows: binary files report `-` for both counts, which `parseTurnDiffFilesFromNumstat` reads as 0 and 0; a rename is one row with an empty path followed by the old and the new path; a mode-only change is `0 0`. The parsed list is sorted by path with `localeCompare`, that is by ICU collation in the server's locale, not by code point (`_x` before `a` before `A` before `b`; `é` between `e` and `f`).
 - Max 10,000,000 bytes.
 - Patch output is truncated at the cap; numstat output errors instead.
 - An empty `filePaths` list yields an empty diff (`VcsDriver.ts` line 74).
@@ -395,15 +449,22 @@ On macOS, copies a checkout with APFS `clonefile`:
 
 `worktreeCheckoutCache.ts`: only the header was read; its internals were not.
 
-### Task folders (`workspace/TaskFolders.ts` 1–1103)
+### Task folders (`workspace/TaskFolders.ts`, read fully; `TaskFolderStore.ts`, `WorkspaceFolders.ts`)
 
-- **Path:** `<parent>/<basename(anchor)>/<prefix>-<first 16 hex of sha256(projectId + "\0" + anchor + "\0" + branch)>`, claimed atomically with `mkdir`.
+A task folder is the checkout of a worktree thread whose project is not one repository: a plain folder that tracks several repositories, or a repository with sibling repositories tracked beside it. talia's port is `crates/talia-workspace` (`task_folders.rs`, `store.rs`, `approvals.rs`, `folders.rs`); `tests/differential.rs` there runs upstream's service under Node over real git and compares.
+
+- **Plan** (`plan`): `null` when the project tracks no Git folder besides its root (submodules do not count), no repository is chosen and the project has no `worktreeLayout`. Otherwise it names the `anchor` (the deepest folder holding the project root and every chosen repository), the chosen `repositories`, every `trackedRepositories` path, `projectIsRepository`, and `laysOutFolder` (the project has `worktreeLayout` commands). `requireSomeRepository` refuses a plain folder plan that holds none. With no choice it takes every tracked repository that has a commit, or none when there are more than `TASK_FOLDER_DEFAULT_REPOSITORIES_MAX`. Plan errors are `TaskFolderError` (unknown project, a chosen path the project does not track or that is not a repository).
+- **Path:** `<worktreesDir>/<basename(anchor) or "workspace">/<prefix>-<first 16 hex of sha256(projectId + "\0" + anchor + "\0" + branch)>`, the prefix being the flattened branch truncated to 23 bytes; claimed atomically with `mkdir` and recorded in the SQL table `task_folders` (`TaskFolderStore`) before anything else is made. `onClaimed` is called then.
 - **Contents:**
-  - Plain folder entries are symlinked to the originals.
-  - Repositories get worktrees, created with concurrency 4.
-- **Branch names:** at most 50 attempts, with `-N` suffixes.
+  - Without layout commands, every entry of the anchor is symlinked to the original, except folders that lead to a tracked repository, which are made real so a worktree can sit inside.
+  - Repositories get worktrees, created with concurrency 4 (`REPOSITORY_CONCURRENCY`), each on the thread's branch from its own default base; `onRepository` reports each done one. The project's own repository starts from the caller's `projectStart` commit.
+  - A tracked folder that its repository's `.gitmodules` names (`isSubmodule`) comes with that repository's worktree and gets none of its own; `addRepository` refuses one.
+- **Branch names:** the same free name in every repository, at most 50 attempts (`BRANCH_NAME_ATTEMPTS`) with `-N` suffixes; a name is taken when it, a branch it nests under, or a branch nested under it exists. A temporary branch `t3/<8 hex>` is flattened first.
+- **Rollback:** a failure in any repository removes what was made and forgets the record; the failure's text is `failureDetail` (the cause's `detail`, else its message). A refused branch is recognised by the git error's operation `GitVcsDriver.createWorktree.createBranch`.
+- **`addRepository`:** adds a tracked repository's worktree to an existing task folder of a thread, on the thread's branch. It refuses an untracked folder, one that is not a repository, a submodule, one already there, and one outside the folder's anchor.
+- **`renameBranch`:** renames the branch in every repository of the folder; with `exact` false it picks a free name as above.
 - **Layout commands:**
-  - Run with `sh -c` in the project root, with a 10-minute timeout and a per-project lock.
+  - Run with `sh -c` in the project root, with a 10-minute timeout (`LAYOUT_COMMAND_TIMEOUT_MS`) and a per-project lock.
   - Environment variables:
     - `T3_PROJECT_ROOT`
     - `T3_WORKTREE_ROOT`
@@ -411,16 +472,43 @@ On macOS, copies a checkout with APFS `clonefile`:
     - `T3_WORKTREE_BRANCH`
     - `T3_WORKTREE_BASE`
     - `T3_WORKTREE_REPOSITORIES`
+  - The approval and who asked are rechecked when the command's turn comes under the lock; the start is noted only after that recheck passes.
 - **Approval** (`workspace/LayoutCommandApprovals.ts`, read fully):
   - Stored as the sha256 of the exact command text in the SQL table `layout_command_approvals`.
-  - Rechecked when the command's turn comes.
-  - Agents need Full access and the default interaction mode.
+  - Agents need Full access and the default interaction mode (`projectCommandsForAgent`); work started by a link paired below Full access never runs them (`projectCommandsForLink`).
   - Managed policy can disable layout commands.
-- **Removal:**
+- **Removal** (`remove`, `removeIfTaskFolder`):
   - Children first.
-  - Nested holds are kept.
-  - Links are removed.
-  - Forced deletion happens only when no inspector is present.
+  - A checkout that holds work only it has (local changes, commits not on any other branch) is kept, with the reason, unless forced and no inspector objects; `kept` lists it. Nested holds are kept.
+  - Links are removed. `forget` drops the record; `deleteBranch` deletes the branch in each repository whose checkout went.
+  - Upstream removes each worktree through `vcs/worktreeRemoval.ts`, whose refusal reads `fatal: '<path>' contains modified or untracked files, use --force to delete it`.
+- **Restore** (`restore`): recreates the missing checkouts of a recorded folder through the caller's `recreate`; a folder in the way that is not a checkout fails with `TaskFolderCheckoutBlockedError` (`worktreePath`, `folder`). `restoreMissingWorktree.ts` calls it for a thread whose worktree path is a task folder, then finishes pending submodules, and returns no setup marking.
+- **WebSocket methods** (`ws.ts`): `workspace.taskFolder`, `workspace.addTaskFolderRepository`, `workspace.listFolders`, `workspace.scanFolders` (`WorkspaceFolders`), `workspace.layoutCommands`, `workspace.approveLayoutCommands`.
+
+### Moving a thread's workspace (`project/ThreadWorkspaceService.ts` `moveWorkspace`, lines 193–394, read fully; `ManagedProjectFolders.ts` 236–390)
+
+`threads.moveWorkspace` (`ws.ts:3902`) takes `{ threadId, target }`, where `target` is `{type:"project", projectId}`, `{type:"scratch"}`, `{type:"directory", path}` or `{type:"project-directory", path}`, and answers `{ projectId, cwd }`. It runs under a per-thread lock. Each failure is a `ThreadWorkspaceError { reason, cause? }` whose message is `reason`, sent as `OrchestrationDispatchCommandError { message, cause }`.
+
+- Refusals in order: thread missing, deleted or archived ("Thread is unavailable."); a subagent, or a handoff `pending`/`departing`/`departed` ("This thread cannot change workspace."); unfinished runs or pending requests, then an unsettled checkpoint capture (`getWorkspaceMoveBlocker`); destination project missing or archived; a directory path that is not absolute after `~` expansion ("Enter an absolute path on the thread's machine.").
+- The folder: `directory` is the path's `realPath` ("The destination directory is unavailable: <path>" when it fails); a move into the No project (`ensureScratchProject`) keeps the thread's existing No project folder if it is still a directory, else `folderForThread` claims `<scratch>/<YYYY-MM-DD>-<up to five title words>-<last 8 of the id>`, then the full id, then the id with 8 random characters, each with a non-recursive `mkdir`; any other project uses its own folder (`worktreePath: null`).
+- It dispatches the internal `thread.workspace.move` with the thread's current project and folder as `expected*`, then `moveThreadTasks`. A dispatch refusal whose cause is text becomes the `reason`; others keep "Could not change the thread's workspace.".
+- `project-directory` points the project itself at a new folder when its folder went missing (`projects.update` with `expectedMissingWorkspaceRoot`), after checking that no thread rooted in the project is working or capturing, then detaches the sessions of every active rooted thread with a `thread.workspace.move` to the same place.
+
+talia: `crates/talia-server/src/thread_workspace.rs`; the core command is compared with upstream's orchestrator in `talia-core/tests/it/upstream.rs` (`commands.mjs --workspace`). `project-directory` is refused as unsupported after upstream's own refusals, because talia's project updates change only the name.
+
+### Moving a thread to a linked environment (`peer/handoff/ThreadHandoff.ts`, read fully; `ws.ts` 3640–3658)
+
+`threadHandoff.*` moves a thread to another machine over a peer link, with its conversation and its git work; it is not a move between workspaces on this machine (that is `threads.moveWorkspace`, above). Every failure is `ThreadHandoffError { reason: "not_found" | "refused" | "failed" | "project_required", message, cause? }`.
+
+- `options({threadId})` answers `{ options }`, one per link: unreachable, expired or read-only links get a fixed reason; reachable ones ask the other side for its projects (`t3_project_list` through `PeerForwarding`) and match the thread's repository by `canonicalKey`.
+- `start({threadId, environmentId, projectId?, turnItemId?})` refuses an archived thread ("Unarchive the thread to move it."), a fenced link origin, a move already `pending`/`departing`/`departed`, an answered request, and an unlinked environment; resolves the project there; then, while a turn runs, records `pending` (only when it accepts the agent's request) and waits for the turn to end; otherwise `departing`. It checks the other repositories, packs and uploads the thread's checkout if applicable, then calls `t3_thread_import`. Before calling it, it persists `confirmingImport`: an ambiguous failure leaves the source in `departing` for another attempt, rather than `failed` (`ThreadHandoff.ts:367–545`).
+- The destination's `t3_thread_import` is linked-callers-only (`mcp/toolkits/project/handlers.ts:559–655`). `ThreadImportService.ts:96–278` derives the thread ID from the source environment, thread and handoff IDs and atomically writes the new thread and its run-less history. The same source tuple is replayable only in the same project and through the same link session. Its optional continuation has a fixed command ID and is best-effort once the history lands.
+- `cancel({threadId, turnItemId?})`: with `turnItemId`, a pending request card is declined (`handoff_request.record`, command id `handoff-request:<card>:declined`), any other is refused ("This request to move the thread was already answered."); without, a `pending` move is cleared (`thread.handoff.update` from `pending` to `null`, command id `command:handoff:<thread>:<handoffId>:cancel`), and anything else is refused ("This thread has no move to cancel.").
+- `adopt({threadId})`: only a thread whose id starts with `thread:import:` and that has a `linkOrigin` ("This thread was not moved here from a linked environment."); dispatches `thread.link-origin.adopt` with command id `command:handoff:<thread>:adopt`.
+- A thread that cannot be read is `not_found` ("The thread was not found."); a dispatch refusal is `refused` with the `OrchestratorDispatchError`'s own message (`Failed to dispatch orchestration command <type> (<id>).`), not its cause.
+- After a `thread.handoff.update` from `pending` to `null` or `failed` commits, the orchestrator starts the thread's queue (`Orchestrator.ts` 18122–18130).
+
+talia: see [Moving threads over a link](../design/as-built/talia-server.md#moving-threads-over-a-link) for implementation status.
 
 ### Workspace lease and local-changes check
 
@@ -450,6 +538,7 @@ On macOS, copies a checkout with APFS `clonefile`:
   - `getMetadata`.
   - `readFile`.
   - `writeFile`, which works only inside known workspaces (`KnownWorkspaces.assertContains`).
+  - Known workspace roots include current and previous managed worktrees folders, active project roots and tracked folders. A path from a live thread outside those roots only grants access if Git lists it as a valid worktree of that project. The filesystem root never grants access.
 - **Path safety:**
   - Containment is checked on real paths (`isInsideRealRoot`, line 234).
   - A target that resolves outside the root is served `readOnly: true`, unless it is a network path (lines 380–392, 503).
@@ -458,9 +547,10 @@ On macOS, copies a checkout with APFS `clonefile`:
 - **File handles:**
   - Files are opened with `O_NOFOLLOW` (lines 155, 636–643). `O_NONBLOCK` is used so a FIFO with no writer cannot hang a save (line 153).
   - A UTF-8 BOM is preserved on save (`startsWithUtf8Bom`).
+  - Creating a file refreshes the workspace index. Replacing an existing file leaves refresh to the watcher's update.
   - `realpathWithFallback` handles Windows FUSE; it is not relevant on macOS.
 
-### `workspace/WorkspaceEntries.ts` (interface and constants only)
+### `workspace/WorkspaceEntries.ts` (interface, constants, browse and directory listing)
 
 - Operations: `browse`, `list`, `search`, `listIgnoredFiles`, `searchContents`, `refresh(cwd, mode?: "passive")`.
 - Constants:
@@ -469,6 +559,10 @@ On macOS, copies a checkout with APFS `clonefile`:
   - `SYMLINK_RESOLVE_BATCH_SIZE = 64`
   - symlink target stat timeout 1s
   - `MAX_PENDING_SYMLINK_TARGET_STATS = 2`
+- `browse` resolves explicit relative paths against the supplied workspace; bare paths resolve against the server cwd. A trailing separator lists the folder, including hidden directories. Otherwise the final component is a case-insensitive prefix, and only a dot prefix reveals hidden directories. Directory symlinks are included, trailing-whitespace names are omitted, and the result uses numeric locale ordering. An unreadable directory returns no entries for permission errors; a missing directory yields a typed error with `pathMissing`.
+- `listIgnoredFiles` streams `git ls-files --others --ignored --exclude-standard --directory --no-empty-directory -z` and excludes directory records, including wholly ignored trees. It filters by case-insensitive substring before keeping the first 200 paths in UTF-16 lexical order. The cap is applied before `lstat` filters out symlinks and other non-files; binary regular files are included by byte length. Git failure returns an empty list.
+- `projects.ensureScratch` (`project/ManagedProjectFolders.ts:258–350`, `ws.ts:3888–3893`) refuses a data directory in a Git worktree. It creates `<baseDir>/scratch`, reuses the project registered at that path (or at a symlink target), and uses a separate metadata event to set the initial icon. The RPC wraps errors in `OrchestrationDispatchCommandError`; the defect codec serializes the error name, message, and nested cause, not the scratch error's schema fields.
+- `list` with `directoryPath` reads immediate children in Node's directory order. It retains direct children even if Git ignores them, labels ignored paths using `git check-ignore` and a literal-pathspec status pass, and drops `.git` and symlinks to ancestor directories. Directory symlinks can point outside the workspace (this is a read operation). Without `directoryPath`, the handler uses the recursive fff index instead and sorts the indexed paths with locale comparison.
 
 ### Other workspace helpers
 
@@ -483,8 +577,9 @@ On macOS, copies a checkout with APFS `clonefile`:
 
 - Construction: `FileFinder.create({basePath, disableMmapCache, disableContentIndexing, aiMode: false})`.
 - Calls: `fileSearch`, `directorySearch`, `mixedSearch`, `grepAsync`, `watchAsync`.
-- Limits: index limit of about 25k entries, 15s scan timeout, 15-minute idle TTL.
-- Fallback: `git grep --untracked -I -n -z -P|-F`.
+- Recursive `projects.listEntries` takes at most 25,000 indexed entries, merges accepted symlinks, fills in ancestors, then locale-sorts and caps the result again. The 25,000 cap is on the listing, not on the native index.
+- Path queries use the native file, directory, or mixed ranking, then merge internal symlink matches by subsequence score. The supplemental Git ignore list honors `.ignore` re-inclusions.
+- Content search has a 250 ms native query budget and a 100-match per-file cap, and converts native byte ranges to UTF-16. While its separate index is starting it can fall back to `git grep --untracked -I -n -z -P|-F`.
 
 ### Change detection
 
@@ -514,7 +609,7 @@ Not read:
 
 ## Terminals
 
-Sources: `terminal/Manager.ts` (lines 100–440, 700–900, 1151–1450, 1860–2135, 2690–2790, 4300–4420); `terminal/NodePtyAdapter.ts` and `terminal/OutputProtocol.ts` (read fully); doc `terminal.md`.
+Sources: `terminal/Manager.ts` (including 1397–1860, 2238–2267, 2388–2480, 3054–3084, 3484–3528 and 4478–4684); `terminal/NodePtyAdapter.ts`, `terminal/OutputProtocol.ts`, `workspace/restoreMissingWorktree.ts`, and `packages/provider-acp-registry/src/server/AcpRegistrySupport.ts:343–435`.
 
 ### Shell selection
 
@@ -532,47 +627,50 @@ Sources: `terminal/Manager.ts` (lines 100–440, 700–900, 1151–1450, 1860–
   - `T3CODE_*`
   - `VITE_*`
   - `PORT`
-  - `ELECTRON_*`
-  - `TMUX*`
+  - `ELECTRON_RENDERER_PORT`, `ELECTRON_RUN_AS_NODE`
+  - `TMUX`, `TMUX_PANE`
   - `STY`
   - `WINDOW`
-  - `ZELLIJ*`
+  - `ZELLIJ`, `ZELLIJ_SESSION_NAME`, `ZELLIJ_PANE_ID`
   - AppImage variables
 - **Set:**
   - `TERM_PROGRAM=t3code`
   - `TERM_PROGRAM_VERSION`
-  - `PortScanner.AGENT_THREAD_ENV=<threadId>`
-  - `COLORTERM=truecolor`
-  - `fish_features` with `no-query-term` appended
+  - `T3CODE_THREAD_ID=<threadId>` (`PortScanner.AGENT_THREAD_ENV`)
+  - `COLORTERM=truecolor` unless inherited or explicitly overridden
+  - `fish_features` with `no-query-term` appended unless a query-term option is already present
 - The provider-instance environment is overlaid, and secret-backed names are unset.
+- After that overlay, the manager appends installed ACP package and platform binary directories to `PATH`. Valid package receipts come first, sorted by filename; binary directories are ordered by agent and decreasing numeric version. The cached registry supplies the executable's relative directory when available. POSIX PATH entries are deduplicated without trimming spaces or quotes.
 
 ### PTY and kill
 
 - node-pty spawns with name `xterm-256color` and a default size of 120×30.
 - The node-pty `spawn-helper` is chmodded to 755.
 - Kill: SIGHUP, then SIGTERM, then SIGKILL after a 1s grace period.
+- The client splits writes at 65,536 UTF-16 code units without splitting surrogate pairs. The manager serializes framed writes against other input; node-pty queues accepted bytes, preserving partial writes across kernel backpressure. An overlong startup line (more than 4,095 bytes on Linux, 1,023 on macOS) waits for raw mode instead of being silently truncated. A held incomplete or split line is cancellable with Ctrl+C or Ctrl+D.
 
 ### Scrollback (`BoundedTerminalHistory`)
 
 - 5,000 lines and 8MiB, stored in 16KiB chunks.
 - Trims only at the parser's ground state. The parser is a TypeScript port of libghostty-vt's state machine.
-- Strips query and reply sequences: DSR, DA, DECRQM and OSC palette queries.
+- Strips query and reply sequences from replay, not live output: DSR, DA/DECID, DECRQM, XTVERSION, Kitty keyboard queries, DCS query traffic, and OSC colour queries. It preserves controls already executed inside a dropped CSI, preserves lone short OSC RGB setters, and accounts for Ghostty's interpretation of UTF-8 continuation bytes inside CSI/DCS but not OSC.
 - Holds back an incomplete escape sequence.
 - Neutralizes inherited history with a reset suffix.
 
 ### History persistence
 
-- File name: `terminal_<b64url(threadId)>_<terminal>.log`, or a sha256-based name when that would exceed 143 bytes.
+- File name: `terminal_<b64url(threadId)>_<b64url(terminalId)>.log`, omitting the terminal suffix for `term-1`. The hex-free `sha256.` form uses base64url hashes when the encoded name would exceed 143 bytes.
 - Writes are debounced by 250ms.
 - The file is appended until it reaches 2× `maxBytes`, then rewritten.
 
 ### Other behaviour
 
-- Subprocess detection polls `ps` or the resource-monitor every 1s, backing off to 60s.
+- Subprocess detection ticks every second, skips quiet process-table snapshots, and backs off to 60s when queries fail or take too long.
 - Viewers:
   - The PTY is sized to the smallest attached viewer.
   - Query replies have one owner viewer.
 - OSC 133 and 633 `D` marks carry the command exit code.
+- The socket layer (`workspace/restoreMissingWorktree.ts:509–544`) associates a terminal cwd with the thread's worktree and attempts recovery on a missing cwd under that worktree, then stats the requested cwd again. Normal managed destinations must resolve to exactly two levels under a current or previous managed worktrees root. Recovery reuses a local branch, then checks published tracking refs without fetching, then falls back to the project's current branch, remote HEAD, or detached HEAD. It records pending setup for the next turn. The manager itself accepts any existing directory. `project/ProjectSetupScriptRunner.ts:525–705` opens `setup-<scriptId>` in the worktree and types a command into its shell; a tracked successful setup closes the terminal if idle, and failure leaves it open.
 
 ### OutputProtocol
 
@@ -751,7 +849,7 @@ Suggested order: 1, then 2 (it carries most of the behaviour the recorded tests 
 - `apps/server/src/vcs/checkpointCaptureIndex.ts`: first 140 lines.
 - `apps/server/src/vcs/worktreeCheckoutCache.ts`: header only.
 - `apps/server/src/storageCleanup.ts`: 955–1044 and 2170–2320.
-- `apps/server/src/workspace/TaskFolders.ts`: 1–1103.
+- `apps/server/src/workspace/TaskFolders.ts`: 1–1831 (all); `TaskFolderStore.ts`, `WorkspaceFolders.ts`, `TaskFolders.testkit.ts`: all.
 - `apps/server/src/terminal/Manager.ts`: 100–440, 700–900, 1151–1450, 1860–2135, 2690–2790, 4300–4420.
 - `apps/server/src/process/agentScope.ts`: first 130 lines.
 - `apps/server/src/process/NonBlockingSpawner.ts`: first 60 lines.

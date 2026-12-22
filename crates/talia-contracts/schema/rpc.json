@@ -1,0 +1,4317 @@
+{
+ "methods": [
+  {
+   "method": "issues.list",
+   "key": "issuesList",
+   "name": "IssuesList",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/IssueListInput"
+   },
+   "success": {
+    "$ref": "#/$defs/IssueListResult"
+   },
+   "error": {
+    "$ref": "#/$defs/IssuesListError"
+   }
+  },
+  {
+   "method": "issues.summaries",
+   "key": "issuesSummaries",
+   "name": "IssuesSummaries",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/IssueSummariesInput"
+   },
+   "success": {
+    "type": "array",
+    "items": {
+     "$ref": "#/$defs/IssueSummary"
+    }
+   },
+   "error": {
+    "$ref": "#/$defs/IssuesSummariesError"
+   }
+  },
+  {
+   "method": "issues.detail",
+   "key": "issuesDetail",
+   "name": "IssuesDetail",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/IssueDetailInput"
+   },
+   "success": {
+    "$ref": "#/$defs/IssueDetail"
+   },
+   "error": {
+    "$ref": "#/$defs/IssuesDetailError"
+   }
+  },
+  {
+   "method": "issues.comments",
+   "key": "issuesComments",
+   "name": "IssuesComments",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/IssueCommentsPageInput"
+   },
+   "success": {
+    "$ref": "#/$defs/IssueCommentsPage"
+   },
+   "error": {
+    "$ref": "#/$defs/IssuesCommentsError"
+   }
+  },
+  {
+   "method": "issues.templates",
+   "key": "issuesTemplates",
+   "name": "IssuesTemplates",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/IssueScopeRef"
+   },
+   "success": {
+    "$ref": "#/$defs/IssueTemplateList"
+   },
+   "error": {
+    "$ref": "#/$defs/IssuesTemplatesError"
+   }
+  },
+  {
+   "method": "issues.candidates",
+   "key": "issuesCandidates",
+   "name": "IssuesCandidates",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/IssueCandidatesInput"
+   },
+   "success": {
+    "$ref": "#/$defs/IssueCandidates"
+   },
+   "error": {
+    "$ref": "#/$defs/IssuesCandidatesError"
+   }
+  },
+  {
+   "method": "issues.linkedThreads",
+   "key": "issuesLinkedThreads",
+   "name": "IssuesLinkedThreads",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ThreadIssueKey"
+   },
+   "success": {
+    "$ref": "#/$defs/IssueLinkedThreadsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/IssuesLinkedThreadsError"
+   }
+  },
+  {
+   "method": "issues.create",
+   "key": "issuesCreate",
+   "name": "IssuesCreate",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/IssueCreateInput"
+   },
+   "success": {
+    "$ref": "#/$defs/IssueCreateResult"
+   },
+   "error": {
+    "$ref": "#/$defs/IssuesCreateError"
+   }
+  },
+  {
+   "method": "issues.comment",
+   "key": "issuesComment",
+   "name": "IssuesComment",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/IssueCommentInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/IssuesCommentError"
+   }
+  },
+  {
+   "method": "issues.update",
+   "key": "issuesUpdate",
+   "name": "IssuesUpdate",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/IssueUpdateInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/IssuesUpdateError"
+   }
+  },
+  {
+   "method": "issues.setState",
+   "key": "issuesSetState",
+   "name": "IssuesSetState",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/IssueSetStateInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/IssuesSetStateError"
+   }
+  },
+  {
+   "method": "issues.react",
+   "key": "issuesReact",
+   "name": "IssuesReact",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/IssueReactionInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/IssuesReactError"
+   }
+  },
+  {
+   "method": "issueTrackers.list",
+   "key": "issueTrackersList",
+   "name": "IssueTrackersList",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/IssueTrackersListPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/IssueTrackerConnectionList"
+   },
+   "error": {
+    "$ref": "#/$defs/IssueTrackersListError"
+   }
+  },
+  {
+   "method": "issueTrackers.connect",
+   "key": "issueTrackersConnect",
+   "name": "IssueTrackersConnect",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/IssueTrackerConnectInput"
+   },
+   "success": {
+    "$ref": "#/$defs/IssueTrackerConnection"
+   },
+   "error": {
+    "$ref": "#/$defs/IssueTrackersConnectError"
+   }
+  },
+  {
+   "method": "issueTrackers.bindProject",
+   "key": "issueTrackersBindProject",
+   "name": "IssueTrackersBindProject",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/IssueTrackerBindProjectInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/IssueTrackersBindProjectError"
+   }
+  },
+  {
+   "method": "guestShare.create",
+   "key": "guestShareCreate",
+   "name": "GuestShareCreate",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/GuestShareCreateInput"
+   },
+   "success": {
+    "$ref": "#/$defs/GuestShareCreateResult"
+   },
+   "error": {
+    "$ref": "#/$defs/GuestShareCreateError2"
+   }
+  },
+  {
+   "method": "server.probe",
+   "key": "serverProbe",
+   "name": "ServerProbe",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerProbePayload"
+   },
+   "success": {
+    "$ref": "#/$defs/ServerProbeSuccess"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "server.getConfig",
+   "key": "serverGetConfig",
+   "name": "ServerGetConfig",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerGetConfigPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/ServerConfig"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerGetConfigError"
+   }
+  },
+  {
+   "method": "server.refreshProviders",
+   "key": "serverRefreshProviders",
+   "name": "ServerRefreshProviders",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerRefreshProvidersPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/ServerProviderUpdatedPayload"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerRefreshProvidersError"
+   }
+  },
+  {
+   "method": "tools.list",
+   "key": "toolsList",
+   "name": "ToolsList",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/AgentToolsListInput"
+   },
+   "success": {
+    "$ref": "#/$defs/AgentToolsList"
+   },
+   "error": {
+    "$ref": "#/$defs/ToolsListError"
+   }
+  },
+  {
+   "method": "tools.agentMcpServers",
+   "key": "toolsAgentMcpServers",
+   "name": "ToolsAgentMcpServers",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ToolsAgentMcpServersPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/AgentMcpServers"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "server.updateProvider",
+   "key": "serverUpdateProvider",
+   "name": "ServerUpdateProvider",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerProviderUpdateInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ServerProviderUpdatedPayload"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerUpdateProviderError"
+   }
+  },
+  {
+   "method": "provider.consumeResetCredit",
+   "key": "providerConsumeResetCredit",
+   "name": "ProviderConsumeResetCredit",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProviderConsumeResetCreditInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProviderConsumeResetCreditResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ProviderConsumeResetCreditError"
+   }
+  },
+  {
+   "method": "provider.auth.start",
+   "key": "providerAuthStart",
+   "name": "ProviderAuthStart",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProviderAuthStartInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProviderAuthState"
+   },
+   "error": {
+    "$ref": "#/$defs/ProviderAuthStartError"
+   }
+  },
+  {
+   "method": "provider.auth.complete",
+   "key": "providerAuthComplete",
+   "name": "ProviderAuthComplete",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProviderAuthCompleteInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProviderAuthState"
+   },
+   "error": {
+    "$ref": "#/$defs/ProviderAuthCompleteError"
+   }
+  },
+  {
+   "method": "provider.chatgpt.reconnect-profile",
+   "key": "chatGptReconnectProfile",
+   "name": "ChatGptReconnectProfile",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ChatGptReconnectProfileInput"
+   },
+   "success": {
+    "anyOf": [
+     {
+      "$ref": "#/$defs/ChatGptReconnectProfile"
+     },
+     {
+      "type": "null"
+     }
+    ]
+   },
+   "error": {
+    "$ref": "#/$defs/ChatGptReconnectProfileError"
+   }
+  },
+  {
+   "method": "provider.chatgpt.import-profile",
+   "key": "chatGptImportProfile",
+   "name": "ChatGptImportProfile",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ChatGptImportProfileInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProviderAuthState"
+   },
+   "error": {
+    "$ref": "#/$defs/ChatGptImportProfileError"
+   }
+  },
+  {
+   "method": "provider.chatgpt.handoff.subscribe",
+   "key": "chatGptHandoffSubscribe",
+   "name": "ChatGptHandoffSubscribe",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/ChatGptHandoffInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ChatGptHandoffState"
+   },
+   "error": {
+    "$ref": "#/$defs/ChatGptHandoffSubscribeError"
+   }
+  },
+  {
+   "method": "provider.auth.respond",
+   "key": "providerAuthRespond",
+   "name": "ProviderAuthRespond",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProviderAuthRespondInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProviderAuthState"
+   },
+   "error": {
+    "$ref": "#/$defs/ProviderAuthRespondError"
+   }
+  },
+  {
+   "method": "provider.auth.cancel",
+   "key": "providerAuthCancel",
+   "name": "ProviderAuthCancel",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProviderAuthCancelInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProviderAuthState"
+   },
+   "error": {
+    "$ref": "#/$defs/ProviderAuthCancelError"
+   }
+  },
+  {
+   "method": "provider.auth.removeMethod",
+   "key": "providerAuthRemoveMethod",
+   "name": "ProviderAuthRemoveMethod",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProviderAuthRemoveMethodInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProviderAuthState"
+   },
+   "error": {
+    "$ref": "#/$defs/ProviderAuthRemoveMethodError"
+   }
+  },
+  {
+   "method": "provider.auth.logout",
+   "key": "providerAuthLogout",
+   "name": "ProviderAuthLogout",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProviderSetupInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProviderAuthState"
+   },
+   "error": {
+    "$ref": "#/$defs/ProviderAuthLogoutError"
+   }
+  },
+  {
+   "method": "provider.auth.subscribe",
+   "key": "providerAuthSubscribe",
+   "name": "ProviderAuthSubscribe",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/ProviderSetupInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProviderAuthState"
+   },
+   "error": {
+    "$ref": "#/$defs/ProviderAuthSubscribeError"
+   }
+  },
+  {
+   "method": "provider.install.start",
+   "key": "providerInstallStart",
+   "name": "ProviderInstallStart",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProviderSetupInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProviderInstallState"
+   },
+   "error": {
+    "$ref": "#/$defs/ProviderInstallStartError"
+   }
+  },
+  {
+   "method": "provider.install.cancel",
+   "key": "providerInstallCancel",
+   "name": "ProviderInstallCancel",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProviderInstallCancelInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProviderInstallState"
+   },
+   "error": {
+    "$ref": "#/$defs/ProviderInstallCancelError"
+   }
+  },
+  {
+   "method": "provider.install.subscribe",
+   "key": "providerInstallSubscribe",
+   "name": "ProviderInstallSubscribe",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/ProviderSetupInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProviderInstallState"
+   },
+   "error": {
+    "$ref": "#/$defs/ProviderInstallSubscribeError"
+   }
+  },
+  {
+   "method": "provider.install.remove",
+   "key": "providerInstallRemove",
+   "name": "ProviderInstallRemove",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProviderSetupInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProviderInstallState"
+   },
+   "error": {
+    "$ref": "#/$defs/ProviderInstallRemoveError"
+   }
+  },
+  {
+   "method": "server.updateServer",
+   "key": "serverUpdateServer",
+   "name": "ServerUpdateServer",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerSelfUpdateInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ServerSelfUpdateResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerUpdateServerError"
+   }
+  },
+  {
+   "method": "server.getNpmRelease",
+   "key": "serverGetNpmRelease",
+   "name": "ServerGetNpmRelease",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerNpmReleaseInput"
+   },
+   "success": {
+    "anyOf": [
+     {
+      "$ref": "#/$defs/ServerNpmRelease"
+     },
+     {
+      "type": "null"
+     }
+    ]
+   },
+   "error": {
+    "$ref": "#/$defs/ServerGetNpmReleaseError"
+   }
+  },
+  {
+   "method": "server.updateServerWithProgress",
+   "key": "serverUpdateServerWithProgress",
+   "name": "ServerUpdateServerWithProgress",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/ServerSelfUpdateInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ServerSelfUpdateProgressEvent"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerUpdateServerWithProgressError"
+   }
+  },
+  {
+   "method": "server.commitDesktopUpdate",
+   "key": "serverCommitDesktopUpdate",
+   "name": "ServerCommitDesktopUpdate",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/DesktopUpdateCommitInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ServerSelfUpdateResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerCommitDesktopUpdateError"
+   }
+  },
+  {
+   "method": "server.upsertKeybinding",
+   "key": "serverUpsertKeybinding",
+   "name": "ServerUpsertKeybinding",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerUpsertKeybindingInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ServerRemoveKeybindingResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerUpsertKeybindingError"
+   }
+  },
+  {
+   "method": "server.removeKeybinding",
+   "key": "serverRemoveKeybinding",
+   "name": "ServerRemoveKeybinding",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerRemoveKeybindingInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ServerRemoveKeybindingResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerRemoveKeybindingError"
+   }
+  },
+  {
+   "method": "server.runStorageCleanup",
+   "key": "serverRunStorageCleanup",
+   "name": "ServerRunStorageCleanup",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerRunStorageCleanupPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/StorageCleanupReport"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerRunStorageCleanupError"
+   }
+  },
+  {
+   "method": "server.getStorageCleanupReport",
+   "key": "serverGetStorageCleanupReport",
+   "name": "ServerGetStorageCleanupReport",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/ServerGetStorageCleanupReportPayload"
+   },
+   "success": {
+    "anyOf": [
+     {
+      "$ref": "#/$defs/StorageCleanupReport"
+     },
+     {
+      "type": "null"
+     }
+    ]
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "server.getDatabaseStorage",
+   "key": "serverGetDatabaseStorage",
+   "name": "ServerGetDatabaseStorage",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/ServerGetDatabaseStoragePayload"
+   },
+   "success": {
+    "anyOf": [
+     {
+      "$ref": "#/$defs/DatabaseStorageStatus"
+     },
+     {
+      "type": "null"
+     }
+    ]
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "server.getSettings",
+   "key": "serverGetSettings",
+   "name": "ServerGetSettings",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerGetSettingsPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/ServerSettings"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerGetSettingsError"
+   }
+  },
+  {
+   "method": "server.reclaimDatabaseSpace",
+   "key": "serverReclaimDatabaseSpace",
+   "name": "ServerReclaimDatabaseSpace",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerReclaimDatabaseSpacePayload"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/ServerReclaimDatabaseSpaceError"
+   }
+  },
+  {
+   "method": "server.updateSettings",
+   "key": "serverUpdateSettings",
+   "name": "ServerUpdateSettings",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerUpdateSettingsPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/ServerSettingsUpdateResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerUpdateSettingsError"
+   }
+  },
+  {
+   "method": "peerLinks.list",
+   "key": "peerLinksList",
+   "name": "PeerLinksList",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PeerLinksListPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/PeerLinksListSuccess"
+   },
+   "error": {
+    "$ref": "#/$defs/PeerLinksListError"
+   }
+  },
+  {
+   "method": "peerLinks.names",
+   "key": "peerLinksNames",
+   "name": "PeerLinksNames",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PeerLinksNamesPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/PeerLinksNamesSuccess"
+   },
+   "error": {
+    "$ref": "#/$defs/PeerLinksNamesError"
+   }
+  },
+  {
+   "method": "threadHandoff.options",
+   "key": "threadHandoffOptions",
+   "name": "ThreadHandoffOptions",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ThreadHandoffOptionsPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/ThreadHandoffOptionsSuccess"
+   },
+   "error": {
+    "$ref": "#/$defs/ThreadHandoffOptionsError"
+   }
+  },
+  {
+   "method": "threadHandoff.start",
+   "key": "threadHandoffStart",
+   "name": "ThreadHandoffStart",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ThreadHandoffStartPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2ThreadHandoff"
+   },
+   "error": {
+    "$ref": "#/$defs/ThreadHandoffStartError"
+   }
+  },
+  {
+   "method": "threadHandoff.cancel",
+   "key": "threadHandoffCancel",
+   "name": "ThreadHandoffCancel",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ThreadHandoffCancelPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/ThreadHandoffCancelSuccess"
+   },
+   "error": {
+    "$ref": "#/$defs/ThreadHandoffCancelError"
+   }
+  },
+  {
+   "method": "threadHandoff.adopt",
+   "key": "threadHandoffAdopt",
+   "name": "ThreadHandoffAdopt",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ThreadHandoffAdoptPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/ThreadHandoffAdoptSuccess"
+   },
+   "error": {
+    "$ref": "#/$defs/ThreadHandoffAdoptError"
+   }
+  },
+  {
+   "method": "peerLinks.link",
+   "key": "peerLinksLink",
+   "name": "PeerLinksLink",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PeerLinkCreateInput"
+   },
+   "success": {
+    "$ref": "#/$defs/PeerLink"
+   },
+   "error": {
+    "$ref": "#/$defs/PeerLinksLinkError"
+   }
+  },
+  {
+   "method": "peerLinks.unlink",
+   "key": "peerLinksUnlink",
+   "name": "PeerLinksUnlink",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PeerLinkRemoveInput"
+   },
+   "success": {
+    "$ref": "#/$defs/PeerLinkRemoveResult"
+   },
+   "error": {
+    "$ref": "#/$defs/PeerLinksUnlinkError"
+   }
+  },
+  {
+   "method": "peerLinks.answerRequest",
+   "key": "peerLinksAnswerRequest",
+   "name": "PeerLinksAnswerRequest",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PeerLinkRequestAnswerInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/PeerLinksAnswerRequestError"
+   }
+  },
+  {
+   "method": "peerLinks.subscribeThread",
+   "key": "peerLinksSubscribeThread",
+   "name": "PeerLinksSubscribeThread",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/PeerLinkSubscribeThreadInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2ThreadStreamItem"
+   },
+   "error": {
+    "$ref": "#/$defs/PeerLinksSubscribeThreadError"
+   }
+  },
+  {
+   "method": "peerLinks.threadHistoryPage",
+   "key": "peerLinksThreadHistoryPage",
+   "name": "PeerLinksThreadHistoryPage",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PeerLinkThreadHistoryInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2ThreadHistoryPage"
+   },
+   "error": {
+    "$ref": "#/$defs/PeerLinksThreadHistoryPageError"
+   }
+  },
+  {
+   "method": "peerLinks.threadItem",
+   "key": "peerLinksThreadItem",
+   "name": "PeerLinksThreadItem",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PeerLinkThreadItemInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2GetTurnItemResult"
+   },
+   "error": {
+    "$ref": "#/$defs/PeerLinksThreadItemError"
+   }
+  },
+  {
+   "method": "peerLinks.pairClient",
+   "key": "peerLinksPairClient",
+   "name": "PeerLinksPairClient",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PeerLinkClientPairingInput"
+   },
+   "success": {
+    "$ref": "#/$defs/PeerLinkClientPairingResult"
+   },
+   "error": {
+    "$ref": "#/$defs/PeerLinksPairClientError"
+   }
+  },
+  {
+   "method": "peerLinks.pairLink",
+   "key": "peerLinksPairLink",
+   "name": "PeerLinksPairLink",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PeerLinkLinkPairingInput"
+   },
+   "success": {
+    "$ref": "#/$defs/PeerLinkClientPairingResult"
+   },
+   "error": {
+    "$ref": "#/$defs/PeerLinksPairLinkError"
+   }
+  },
+  {
+   "method": "server.discoverSourceControl",
+   "key": "serverDiscoverSourceControl",
+   "name": "ServerDiscoverSourceControl",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerDiscoverSourceControlPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/SourceControlDiscoveryResult"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "server.checkSecretSource",
+   "key": "serverCheckSecretSource",
+   "name": "ServerCheckSecretSource",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerCheckSecretSourcePayload"
+   },
+   "success": {
+    "$ref": "#/$defs/SecretSourceCheckResult"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "server.searchAcpRegistry",
+   "key": "serverSearchAcpRegistry",
+   "name": "ServerSearchAcpRegistry",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/AcpRegistrySearchInput"
+   },
+   "success": {
+    "$ref": "#/$defs/AcpRegistrySearchResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerSearchAcpRegistryError"
+   }
+  },
+  {
+   "method": "server.prepareAcpRegistryAgent",
+   "key": "serverPrepareAcpRegistryAgent",
+   "name": "ServerPrepareAcpRegistryAgent",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/AcpRegistryPrepareInput"
+   },
+   "success": {
+    "$ref": "#/$defs/AcpRegistryPrepareResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerPrepareAcpRegistryAgentError"
+   }
+  },
+  {
+   "method": "server.uninstallAcpRegistryManagedBinary",
+   "key": "serverUninstallAcpRegistryManagedBinary",
+   "name": "ServerUninstallAcpRegistryManagedBinary",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/AcpRegistryManagedBinaryUninstallInput"
+   },
+   "success": {
+    "$ref": "#/$defs/AcpRegistryManagedBinaryUninstallResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerUninstallAcpRegistryManagedBinaryError"
+   }
+  },
+  {
+   "method": "server.acceptAcpRegistryUrlAuth",
+   "key": "serverAcceptAcpRegistryUrlAuth",
+   "name": "ServerAcceptAcpRegistryUrlAuth",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/AcpRegistryAcceptUrlAuthInput"
+   },
+   "success": {
+    "$ref": "#/$defs/AcpRegistryAcceptUrlAuthResult"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "server.listAcpRegistrySessions",
+   "key": "serverListAcpRegistrySessions",
+   "name": "ServerListAcpRegistrySessions",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/AcpRegistryListSessionsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/AcpRegistryListSessionsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerListAcpRegistrySessionsError"
+   }
+  },
+  {
+   "method": "server.importAcpRegistrySession",
+   "key": "serverImportAcpRegistrySession",
+   "name": "ServerImportAcpRegistrySession",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/AcpRegistryImportSessionInput"
+   },
+   "success": {
+    "$ref": "#/$defs/AcpRegistryImportSessionResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerImportAcpRegistrySessionError"
+   }
+  },
+  {
+   "method": "server.deleteAcpRegistrySession",
+   "key": "serverDeleteAcpRegistrySession",
+   "name": "ServerDeleteAcpRegistrySession",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/AcpRegistryDeleteSessionInput"
+   },
+   "success": {
+    "$ref": "#/$defs/AcpRegistryDeleteSessionResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerDeleteAcpRegistrySessionError"
+   }
+  },
+  {
+   "method": "server.listAcpRegistryProviders",
+   "key": "serverListAcpRegistryProviders",
+   "name": "ServerListAcpRegistryProviders",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/AcpRegistryListProvidersInput"
+   },
+   "success": {
+    "$ref": "#/$defs/AcpRegistryListProvidersResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerListAcpRegistryProvidersError"
+   }
+  },
+  {
+   "method": "server.getProviderRuntimeModeLimits",
+   "key": "serverGetProviderRuntimeModeLimits",
+   "name": "ServerGetProviderRuntimeModeLimits",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProviderRuntimeModeLimitsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProviderRuntimeModeLimitsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "server.setAcpRegistryProvider",
+   "key": "serverSetAcpRegistryProvider",
+   "name": "ServerSetAcpRegistryProvider",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/AcpRegistrySetProviderInput"
+   },
+   "success": {
+    "$ref": "#/$defs/AcpRegistrySetProviderResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerSetAcpRegistryProviderError"
+   }
+  },
+  {
+   "method": "server.disableAcpRegistryProvider",
+   "key": "serverDisableAcpRegistryProvider",
+   "name": "ServerDisableAcpRegistryProvider",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/AcpRegistryDisableProviderInput"
+   },
+   "success": {
+    "$ref": "#/$defs/AcpRegistryDisableProviderResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerDisableAcpRegistryProviderError"
+   }
+  },
+  {
+   "method": "server.logoutAcpRegistry",
+   "key": "serverLogoutAcpRegistry",
+   "name": "ServerLogoutAcpRegistry",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/AcpRegistryLogoutInput"
+   },
+   "success": {
+    "$ref": "#/$defs/AcpRegistryLogoutResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerLogoutAcpRegistryError"
+   }
+  },
+  {
+   "method": "server.getTraceDiagnostics",
+   "key": "serverGetTraceDiagnostics",
+   "name": "ServerGetTraceDiagnostics",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerGetTraceDiagnosticsPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/ServerTraceDiagnosticsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "server.getProcessDiagnostics",
+   "key": "serverGetProcessDiagnostics",
+   "name": "ServerGetProcessDiagnostics",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerGetProcessDiagnosticsPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/ServerProcessDiagnosticsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "server.getHostResources",
+   "key": "serverGetHostResources",
+   "name": "ServerGetHostResources",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerGetHostResourcesPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/HostResourcesSnapshot"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "server.getProcessResourceHistory",
+   "key": "serverGetProcessResourceHistory",
+   "name": "ServerGetProcessResourceHistory",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerProcessResourceHistoryInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ServerProcessResourceHistoryResult"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "server.getResourceTelemetryHistory",
+   "key": "serverGetResourceTelemetryHistory",
+   "name": "ServerGetResourceTelemetryHistory",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ResourceTelemetryHistoryInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ResourceTelemetryHistory"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "server.retryResourceTelemetry",
+   "key": "serverRetryResourceTelemetry",
+   "name": "ServerRetryResourceTelemetry",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerRetryResourceTelemetryPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/ResourceTelemetryRetryResult"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "server.checkOtlpEndpoint",
+   "key": "serverCheckOtlpEndpoint",
+   "name": "ServerCheckOtlpEndpoint",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OtlpEndpointCheckInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OtlpEndpointCheckResult"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "server.listTextGeneratorModels",
+   "key": "serverListTextGeneratorModels",
+   "name": "ServerListTextGeneratorModels",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ListTextGeneratorModelsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ListTextGeneratorModelsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerListTextGeneratorModelsError"
+   }
+  },
+  {
+   "method": "server.prepareTriage",
+   "key": "serverPrepareTriage",
+   "name": "ServerPrepareTriage",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerPrepareTriageInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ServerPrepareTriageResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerPrepareTriageError2"
+   }
+  },
+  {
+   "method": "server.getUsageSummary",
+   "key": "serverGetUsageSummary",
+   "name": "ServerGetUsageSummary",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/UsageSummaryInput"
+   },
+   "success": {
+    "$ref": "#/$defs/UsageSummary"
+   },
+   "error": {
+    "$ref": "#/$defs/ServerGetUsageSummaryError"
+   }
+  },
+  {
+   "method": "server.refreshUsageRates",
+   "key": "serverRefreshUsageRates",
+   "name": "ServerRefreshUsageRates",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerRefreshUsageRatesPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/UsagePricing"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "server.signalProcess",
+   "key": "serverSignalProcess",
+   "name": "ServerSignalProcess",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ServerSignalProcessInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ServerSignalProcessResult"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "workflows.subscribe",
+   "key": "workflowsSubscribe",
+   "name": "WorkflowsSubscribe",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/WorkflowRunsSubscribeInput"
+   },
+   "success": {
+    "$ref": "#/$defs/WorkflowRunsUpdate"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "workflows.counts",
+   "key": "workflowsCounts",
+   "name": "WorkflowsCounts",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/WorkflowRunsSubscribeInput"
+   },
+   "success": {
+    "$ref": "#/$defs/WorkflowCounts"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "workflows.get",
+   "key": "workflowsGet",
+   "name": "WorkflowsGet",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/WorkflowRunGetInput"
+   },
+   "success": {
+    "$ref": "#/$defs/WorkflowRunDetail"
+   },
+   "error": {
+    "$ref": "#/$defs/WorkflowsGetError"
+   }
+  },
+  {
+   "method": "workflows.about",
+   "key": "workflowsAbout",
+   "name": "WorkflowsAbout",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/WorkflowRunsAboutInput"
+   },
+   "success": {
+    "$ref": "#/$defs/WorkflowRunsAbout"
+   },
+   "error": {
+    "$ref": "#/$defs/WorkflowsAboutError"
+   }
+  },
+  {
+   "method": "workflows.answer",
+   "key": "workflowsAnswer",
+   "name": "WorkflowsAnswer",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/WorkflowAnswerInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/WorkflowsAnswerError"
+   }
+  },
+  {
+   "method": "workflows.resume",
+   "key": "workflowsResume",
+   "name": "WorkflowsResume",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/WorkflowRunResumeInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/WorkflowsResumeError"
+   }
+  },
+  {
+   "method": "workflows.cancel",
+   "key": "workflowsCancel",
+   "name": "WorkflowsCancel",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/WorkflowRunCancelInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/WorkflowsCancelError"
+   }
+  },
+  {
+   "method": "workflows.getDefinition",
+   "key": "workflowsGetDefinition",
+   "name": "WorkflowsGetDefinition",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/WorkflowDefinitionGetInput"
+   },
+   "success": {
+    "$ref": "#/$defs/WorkflowDefinitionFiles"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "workflows.saveDefinition",
+   "key": "workflowsSaveDefinition",
+   "name": "WorkflowsSaveDefinition",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/WorkflowDefinitionSaveInput"
+   },
+   "success": {
+    "$ref": "#/$defs/WorkflowDefinitionChangeResult"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "workflows.deleteDefinition",
+   "key": "workflowsDeleteDefinition",
+   "name": "WorkflowsDeleteDefinition",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/WorkflowDefinitionDeleteInput"
+   },
+   "success": {
+    "$ref": "#/$defs/WorkflowDefinitionChangeResult"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "scheduledTasks.subscribe",
+   "key": "scheduledTasksSubscribe",
+   "name": "ScheduledTasksSubscribe",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/ScheduledTaskListInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ScheduledTaskListResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ScheduledTasksSubscribeError"
+   }
+  },
+  {
+   "method": "homeWidgets.subscribe",
+   "key": "homeWidgetsSubscribe",
+   "name": "HomeWidgetsSubscribe",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/HomeWidgetListInput"
+   },
+   "success": {
+    "$ref": "#/$defs/HomeWidgetListResult"
+   },
+   "error": {
+    "$ref": "#/$defs/HomeWidgetsSubscribeError"
+   }
+  },
+  {
+   "method": "homeWidgets.delete",
+   "key": "homeWidgetsDelete",
+   "name": "HomeWidgetsDelete",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/HomeWidgetDeleteInput"
+   },
+   "success": {
+    "$ref": "#/$defs/HomeWidgetDeleteResult"
+   },
+   "error": {
+    "$ref": "#/$defs/HomeWidgetsDeleteError"
+   }
+  },
+  {
+   "method": "homeWidgets.applyEdits",
+   "key": "homeWidgetsApplyEdits",
+   "name": "HomeWidgetsApplyEdits",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/HomeWidgetApplyEditsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/HomeWidgetApplyEditsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/HomeWidgetsApplyEditsError"
+   }
+  },
+  {
+   "method": "scheduledTasks.upsert",
+   "key": "scheduledTasksUpsert",
+   "name": "ScheduledTasksUpsert",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ScheduledTaskUpsertInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ScheduledTaskMutationResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ScheduledTasksUpsertError"
+   }
+  },
+  {
+   "method": "scheduledTasks.setEnabled",
+   "key": "scheduledTasksSetEnabled",
+   "name": "ScheduledTasksSetEnabled",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ScheduledTaskSetEnabledInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ScheduledTaskMutationResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ScheduledTasksSetEnabledError"
+   }
+  },
+  {
+   "method": "scheduledTasks.delete",
+   "key": "scheduledTasksDelete",
+   "name": "ScheduledTasksDelete",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ScheduledTaskDeleteInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ScheduledTaskDeleteResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ScheduledTasksDeleteError"
+   }
+  },
+  {
+   "method": "scheduledTasks.runNow",
+   "key": "scheduledTasksRunNow",
+   "name": "ScheduledTasksRunNow",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ScheduledTaskRunNowInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ScheduledTaskRunNowResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ScheduledTasksRunNowError"
+   }
+  },
+  {
+   "method": "scheduledTasks.rotateWebhookToken",
+   "key": "scheduledTasksRotateWebhookToken",
+   "name": "ScheduledTasksRotateWebhookToken",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ScheduledTaskRotateWebhookTokenInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ScheduledTaskMutationResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ScheduledTasksRotateWebhookTokenError"
+   }
+  },
+  {
+   "method": "secrets.answerRequest",
+   "key": "secretsAnswerRequest",
+   "name": "SecretsAnswerRequest",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/SecretRequestAnswerInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/SecretsAnswerRequestError"
+   }
+  },
+  {
+   "method": "secrets.storePasted",
+   "key": "secretsStorePasted",
+   "name": "SecretsStorePasted",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/SecretStorePastedInput"
+   },
+   "success": {
+    "$ref": "#/$defs/SecretStorePastedResult"
+   },
+   "error": {
+    "$ref": "#/$defs/SecretsStorePastedError"
+   }
+  },
+  {
+   "method": "agentFeedback.answerRequest",
+   "key": "agentFeedbackAnswerRequest",
+   "name": "AgentFeedbackAnswerRequest",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/AgentFeedbackAnswerInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/AgentFeedbackAnswerRequestError"
+   }
+  },
+  {
+   "method": "scheduledTasks.listWebhookDeliveries",
+   "key": "scheduledTasksListWebhookDeliveries",
+   "name": "ScheduledTasksListWebhookDeliveries",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ScheduledTaskListWebhookDeliveriesInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ScheduledTaskListWebhookDeliveriesResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ScheduledTasksListWebhookDeliveriesError"
+   }
+  },
+  {
+   "method": "scheduledTasks.getWebhookDelivery",
+   "key": "scheduledTasksGetWebhookDelivery",
+   "name": "ScheduledTasksGetWebhookDelivery",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ScheduledTaskGetWebhookDeliveryInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ScheduledTaskGetWebhookDeliveryResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ScheduledTasksGetWebhookDeliveryError"
+   }
+  },
+  {
+   "method": "server.reportClientActivity",
+   "key": "serverReportClientActivity",
+   "name": "ServerReportClientActivity",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ClientActivityReportInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "cloud.getRelayClientStatus",
+   "key": "cloudGetRelayClientStatus",
+   "name": "CloudGetRelayClientStatus",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/CloudGetRelayClientStatusPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/RelayClientStatusSchema"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "cloud.installRelayClient",
+   "key": "cloudInstallRelayClient",
+   "name": "CloudInstallRelayClient",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/CloudInstallRelayClientPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/RelayClientInstallProgressEventSchema"
+   },
+   "error": {
+    "$ref": "#/$defs/CloudInstallRelayClientError"
+   }
+  },
+  {
+   "method": "pullRequests.list",
+   "key": "pullRequestsList",
+   "name": "PullRequestsList",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestListInput"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestListResult"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsListError"
+   }
+  },
+  {
+   "method": "pullRequests.listStats",
+   "key": "pullRequestsListStats",
+   "name": "PullRequestsListStats",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestListStatsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestListStatsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsListStatsError"
+   }
+  },
+  {
+   "method": "pullRequests.filterOptions",
+   "key": "pullRequestsFilterOptions",
+   "name": "PullRequestsFilterOptions",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestFilterOptionsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestFilterOptions"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsFilterOptionsError"
+   }
+  },
+  {
+   "method": "pullRequests.summary",
+   "key": "pullRequestsSummary",
+   "name": "PullRequestsSummary",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestRef"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestSummary"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsSummaryError"
+   }
+  },
+  {
+   "method": "pullRequests.routing",
+   "key": "pullRequestsRouting",
+   "name": "PullRequestsRouting",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestRef"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestRoutingResult"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsRoutingError"
+   }
+  },
+  {
+   "method": "pullRequests.routingIdentity",
+   "key": "pullRequestsRoutingIdentity",
+   "name": "PullRequestsRoutingIdentity",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestRoutingIdentityInput"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestRoutingIdentityResult"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsRoutingIdentityError"
+   }
+  },
+  {
+   "method": "pullRequests.stack",
+   "key": "pullRequestsStack",
+   "name": "PullRequestsStack",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestRef"
+   },
+   "success": {
+    "anyOf": [
+     {
+      "$ref": "#/$defs/PullRequestStack"
+     },
+     {
+      "type": "null"
+     }
+    ]
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsStackError"
+   }
+  },
+  {
+   "method": "pullRequests.linkedThreads",
+   "key": "pullRequestsLinkedThreads",
+   "name": "PullRequestsLinkedThreads",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestRef"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestLinkedThreadsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsLinkedThreadsError"
+   }
+  },
+  {
+   "method": "pullRequests.detail",
+   "key": "pullRequestsDetail",
+   "name": "PullRequestsDetail",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestRef"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestDetail"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsDetailError"
+   }
+  },
+  {
+   "method": "pullRequests.preview",
+   "key": "pullRequestsPreview",
+   "name": "PullRequestsPreview",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestRef"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestPreview"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsPreviewError"
+   }
+  },
+  {
+   "method": "pullRequests.checks",
+   "key": "pullRequestsChecks",
+   "name": "PullRequestsChecks",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestRef"
+   },
+   "success": {
+    "anyOf": [
+     {
+      "$ref": "#/$defs/PullRequestChecks"
+     },
+     {
+      "type": "null"
+     }
+    ]
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsChecksError"
+   }
+  },
+  {
+   "method": "pullRequests.activity",
+   "key": "pullRequestsActivity",
+   "name": "PullRequestsActivity",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestRef"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestActivity"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsActivityError"
+   }
+  },
+  {
+   "method": "pullRequests.artifacts",
+   "key": "pullRequestsArtifacts",
+   "name": "PullRequestsArtifacts",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestArtifactsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestArtifacts"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsArtifactsError"
+   }
+  },
+  {
+   "method": "pullRequests.reviewGuide",
+   "key": "pullRequestsReviewGuide",
+   "name": "PullRequestsReviewGuide",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestRef"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestReviewGuideResult"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsReviewGuideError"
+   }
+  },
+  {
+   "method": "pullRequests.generateReviewGuide",
+   "key": "pullRequestsGenerateReviewGuide",
+   "name": "PullRequestsGenerateReviewGuide",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestRef"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestReviewGuideResult"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsGenerateReviewGuideError"
+   }
+  },
+  {
+   "method": "pullRequests.threadComments",
+   "key": "pullRequestsThreadComments",
+   "name": "PullRequestsThreadComments",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestThreadCommentsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestThreadCommentsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsThreadCommentsError"
+   }
+  },
+  {
+   "method": "pullRequests.diffFileContents",
+   "key": "pullRequestsDiffFileContents",
+   "name": "PullRequestsDiffFileContents",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestDiffFileContentsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestDiffFileContentsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsDiffFileContentsError"
+   }
+  },
+  {
+   "method": "pullRequests.filesViewed",
+   "key": "pullRequestsFilesViewed",
+   "name": "PullRequestsFilesViewed",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestRef"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestFilesViewedResult"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsFilesViewedError"
+   }
+  },
+  {
+   "method": "pullRequests.changeBreakdown",
+   "key": "pullRequestsChangeBreakdown",
+   "name": "PullRequestsChangeBreakdown",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestRef"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestChangeBreakdown"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsChangeBreakdownError"
+   }
+  },
+  {
+   "method": "pullRequests.setFilesViewed",
+   "key": "pullRequestsSetFilesViewed",
+   "name": "PullRequestsSetFilesViewed",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestSetFilesViewedInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsSetFilesViewedError"
+   }
+  },
+  {
+   "method": "pullRequests.runAction",
+   "key": "pullRequestsRunAction",
+   "name": "PullRequestsRunAction",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestActionInput"
+   },
+   "success": {
+    "anyOf": [
+     {
+      "$ref": "#/$defs/PullRequestSummary"
+     },
+     {
+      "type": "null",
+      "x-talia-undefined": true
+     }
+    ]
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsRunActionError"
+   }
+  },
+  {
+   "method": "pullRequests.update",
+   "key": "pullRequestsUpdate",
+   "name": "PullRequestsUpdate",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestUpdateInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsUpdateError"
+   }
+  },
+  {
+   "method": "pullRequests.comment",
+   "key": "pullRequestsComment",
+   "name": "PullRequestsComment",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestCommentInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsCommentError"
+   }
+  },
+  {
+   "method": "pullRequests.updateComment",
+   "key": "pullRequestsUpdateComment",
+   "name": "PullRequestsUpdateComment",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestCommentUpdateInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsUpdateCommentError"
+   }
+  },
+  {
+   "method": "pullRequests.submitReview",
+   "key": "pullRequestsSubmitReview",
+   "name": "PullRequestsSubmitReview",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestSubmitReviewInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsSubmitReviewError"
+   }
+  },
+  {
+   "method": "pullRequests.replyToThread",
+   "key": "pullRequestsReplyToThread",
+   "name": "PullRequestsReplyToThread",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestThreadReplyInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsReplyToThreadError"
+   }
+  },
+  {
+   "method": "pullRequests.setThreadResolution",
+   "key": "pullRequestsSetThreadResolution",
+   "name": "PullRequestsSetThreadResolution",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestThreadResolutionInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsSetThreadResolutionError"
+   }
+  },
+  {
+   "method": "pullRequests.setReaction",
+   "key": "pullRequestsSetReaction",
+   "name": "PullRequestsSetReaction",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestReactionInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsSetReactionError"
+   }
+  },
+  {
+   "method": "pullRequests.invalidate",
+   "key": "pullRequestsInvalidate",
+   "name": "PullRequestsInvalidate",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestInvalidateInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsInvalidateError"
+   }
+  },
+  {
+   "method": "pullRequests.reportState",
+   "key": "pullRequestsReportState",
+   "name": "PullRequestsReportState",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestReportStateInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsReportStateError"
+   }
+  },
+  {
+   "method": "pullRequests.subscribeRefreshes",
+   "key": "pullRequestsSubscribeRefreshes",
+   "name": "PullRequestsSubscribeRefreshes",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/PullRequestSubscribeRefreshesInput"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestRefreshSignal"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "pullRequests.subscribeLinkedThreadRefreshes",
+   "key": "pullRequestsSubscribeLinkedThreadRefreshes",
+   "name": "PullRequestsSubscribeLinkedThreadRefreshes",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/PullRequestsSubscribeLinkedThreadRefreshesPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/NonNegativeInt"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "pullRequests.reviewerCandidates",
+   "key": "pullRequestsReviewerCandidates",
+   "name": "PullRequestsReviewerCandidates",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestReviewerCandidatesInput"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestReviewerCandidateList"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsReviewerCandidatesError"
+   }
+  },
+  {
+   "method": "pullRequests.requestReviewers",
+   "key": "pullRequestsRequestReviewers",
+   "name": "PullRequestsRequestReviewers",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestReviewerRequestInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsRequestReviewersError"
+   }
+  },
+  {
+   "method": "pullRequests.labelCandidates",
+   "key": "pullRequestsLabelCandidates",
+   "name": "PullRequestsLabelCandidates",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestRef"
+   },
+   "success": {
+    "$ref": "#/$defs/PullRequestLabelCandidateList"
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsLabelCandidatesError"
+   }
+  },
+  {
+   "method": "pullRequests.setLabels",
+   "key": "pullRequestsSetLabels",
+   "name": "PullRequestsSetLabels",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PullRequestLabelChangeInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/PullRequestsSetLabelsError"
+   }
+  },
+  {
+   "method": "sourceControl.lookupRepository",
+   "key": "sourceControlLookupRepository",
+   "name": "SourceControlLookupRepository",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/SourceControlRepositoryLookupInput"
+   },
+   "success": {
+    "$ref": "#/$defs/SourceControlRepositoryInfo"
+   },
+   "error": {
+    "$ref": "#/$defs/SourceControlLookupRepositoryError"
+   }
+  },
+  {
+   "method": "sourceControl.cloneRepository",
+   "key": "sourceControlCloneRepository",
+   "name": "SourceControlCloneRepository",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/SourceControlCloneRepositoryInput"
+   },
+   "success": {
+    "$ref": "#/$defs/SourceControlCloneRepositoryResult"
+   },
+   "error": {
+    "$ref": "#/$defs/SourceControlCloneRepositoryError"
+   }
+  },
+  {
+   "method": "sourceControl.publishRepository",
+   "key": "sourceControlPublishRepository",
+   "name": "SourceControlPublishRepository",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/SourceControlPublishRepositoryInput"
+   },
+   "success": {
+    "$ref": "#/$defs/SourceControlPublishRepositoryResult"
+   },
+   "error": {
+    "$ref": "#/$defs/SourceControlPublishRepositoryError"
+   }
+  },
+  {
+   "method": "sourceControl.publishHost",
+   "key": "sourceControlPublishHost",
+   "name": "SourceControlPublishHost",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/SourceControlPublishHostInput"
+   },
+   "success": {
+    "$ref": "#/$defs/SourceControlPublishHostResult"
+   },
+   "error": {
+    "$ref": "#/$defs/SourceControlPublishHostError"
+   }
+  },
+  {
+   "method": "sourceControl.signInStart",
+   "key": "sourceControlSignInStart",
+   "name": "SourceControlSignInStart",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/SourceControlSignInInput"
+   },
+   "success": {
+    "$ref": "#/$defs/SourceControlSignInPrompt"
+   },
+   "error": {
+    "$ref": "#/$defs/SourceControlSignInStartError"
+   }
+  },
+  {
+   "method": "sourceControl.signInWait",
+   "key": "sourceControlSignInWait",
+   "name": "SourceControlSignInWait",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/SourceControlSignInInput"
+   },
+   "success": {
+    "$ref": "#/$defs/SourceControlSignInResult"
+   },
+   "error": {
+    "$ref": "#/$defs/SourceControlSignInWaitError"
+   }
+  },
+  {
+   "method": "sourceControl.signInCancel",
+   "key": "sourceControlSignInCancel",
+   "name": "SourceControlSignInCancel",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/SourceControlSignInInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/SourceControlSignInCancelError"
+   }
+  },
+  {
+   "method": "sourceControl.appAccess",
+   "key": "sourceControlAppAccess",
+   "name": "SourceControlAppAccess",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/SourceControlAppAccessInput"
+   },
+   "success": {
+    "$ref": "#/$defs/SourceControlAppAccess"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "sourceControl.starred",
+   "key": "sourceControlStarred",
+   "name": "SourceControlStarred",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/SourceControlStarredInput"
+   },
+   "success": {
+    "type": "boolean"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "sourceControl.star",
+   "key": "sourceControlStar",
+   "name": "SourceControlStar",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/SourceControlStarredInput"
+   },
+   "success": {
+    "type": "boolean"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "projectClone.start",
+   "key": "projectCloneStart",
+   "name": "ProjectCloneStart",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProjectCloneStartInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProjectCloneStartResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ProjectCloneStartError"
+   }
+  },
+  {
+   "method": "projectClone.cancel",
+   "key": "projectCloneCancel",
+   "name": "ProjectCloneCancel",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProjectCloneActionInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProjectCloneActionResult"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "projectClone.retry",
+   "key": "projectCloneRetry",
+   "name": "ProjectCloneRetry",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProjectCloneActionInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProjectCloneActionResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ProjectCloneRetryError"
+   }
+  },
+  {
+   "method": "subscribeProjectClones",
+   "key": "subscribeProjectClones",
+   "name": "SubscribeProjectClones",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/ProjectCloneSubscribeInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProjectCloneListEvent"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "projects.listEntries",
+   "key": "projectsListEntries",
+   "name": "ProjectsListEntries",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProjectListEntriesInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProjectListEntriesResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ProjectsListEntriesError"
+   }
+  },
+  {
+   "method": "projects.listIgnoredFiles",
+   "key": "projectsListIgnoredFiles",
+   "name": "ProjectsListIgnoredFiles",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProjectListIgnoredFilesInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProjectListIgnoredFilesResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ProjectsListIgnoredFilesError"
+   }
+  },
+  {
+   "method": "projects.readFile",
+   "key": "projectsReadFile",
+   "name": "ProjectsReadFile",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProjectReadFileInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProjectReadFileResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ProjectsReadFileError"
+   }
+  },
+  {
+   "method": "projects.searchContents",
+   "key": "projectsSearchContents",
+   "name": "ProjectsSearchContents",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProjectSearchContentsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProjectSearchContentsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ProjectsSearchContentsError"
+   }
+  },
+  {
+   "method": "projects.searchEntries",
+   "key": "projectsSearchEntries",
+   "name": "ProjectsSearchEntries",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProjectSearchEntriesInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProjectSearchEntriesResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ProjectsSearchEntriesError"
+   }
+  },
+  {
+   "method": "projects.ensureScratch",
+   "key": "projectsEnsureScratch",
+   "name": "ProjectsEnsureScratch",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProjectsEnsureScratchPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/ProjectEnsureScratchResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ProjectsEnsureScratchError"
+   }
+  },
+  {
+   "method": "projects.createNew",
+   "key": "projectsCreateNew",
+   "name": "ProjectsCreateNew",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProjectCreateNewInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProjectCreateNewResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ProjectsCreateNewError"
+   }
+  },
+  {
+   "method": "projects.createFromThread",
+   "key": "projectsCreateFromThread",
+   "name": "ProjectsCreateFromThread",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProjectCreateFromThreadInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProjectCreateFromThreadResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ProjectsCreateFromThreadError"
+   }
+  },
+  {
+   "method": "threads.moveWorkspace",
+   "key": "threadsMoveWorkspace",
+   "name": "ThreadsMoveWorkspace",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ThreadsMoveWorkspacePayload"
+   },
+   "success": {
+    "$ref": "#/$defs/ThreadsMoveWorkspaceSuccess"
+   },
+   "error": {
+    "$ref": "#/$defs/ThreadsMoveWorkspaceError"
+   }
+  },
+  {
+   "method": "projects.writeFile",
+   "key": "projectsWriteFile",
+   "name": "ProjectsWriteFile",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProjectWriteFileInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProjectWriteFileResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ProjectsWriteFileError"
+   }
+  },
+  {
+   "method": "projects.mutate",
+   "key": "projectsMutate",
+   "name": "ProjectsMutate",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProjectMutation"
+   },
+   "success": {
+    "$ref": "#/$defs/Project"
+   },
+   "error": {
+    "$ref": "#/$defs/ProjectsMutateError"
+   }
+  },
+  {
+   "method": "shell.openInEditor",
+   "key": "shellOpenInEditor",
+   "name": "ShellOpenInEditor",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/LaunchEditorInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/ShellOpenInEditorError"
+   }
+  },
+  {
+   "method": "filesystem.browse",
+   "key": "filesystemBrowse",
+   "name": "FilesystemBrowse",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/FilesystemBrowseInput"
+   },
+   "success": {
+    "$ref": "#/$defs/FilesystemBrowseResult"
+   },
+   "error": {
+    "$ref": "#/$defs/FilesystemBrowseError2"
+   }
+  },
+  {
+   "method": "workspace.listFolders",
+   "key": "workspaceListFolders",
+   "name": "WorkspaceListFolders",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/WorkspaceListFoldersInput"
+   },
+   "success": {
+    "$ref": "#/$defs/WorkspaceListFoldersResult"
+   },
+   "error": {
+    "$ref": "#/$defs/WorkspaceListFoldersError"
+   }
+  },
+  {
+   "method": "workspace.scanFolders",
+   "key": "workspaceScanFolders",
+   "name": "WorkspaceScanFolders",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/WorkspaceScanFoldersInput"
+   },
+   "success": {
+    "$ref": "#/$defs/WorkspaceScanFoldersResult"
+   },
+   "error": {
+    "$ref": "#/$defs/WorkspaceScanFoldersError"
+   }
+  },
+  {
+   "method": "workspace.taskFolder",
+   "key": "workspaceTaskFolder",
+   "name": "WorkspaceTaskFolder",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/WorkspaceTaskFolderInput"
+   },
+   "success": {
+    "$ref": "#/$defs/WorkspaceTaskFolderResult"
+   },
+   "error": {
+    "$ref": "#/$defs/WorkspaceTaskFolderError"
+   }
+  },
+  {
+   "method": "workspace.addTaskFolderRepository",
+   "key": "workspaceAddTaskFolderRepository",
+   "name": "WorkspaceAddTaskFolderRepository",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/WorkspaceAddTaskFolderRepositoryInput"
+   },
+   "success": {
+    "$ref": "#/$defs/TaskFolder"
+   },
+   "error": {
+    "$ref": "#/$defs/WorkspaceAddTaskFolderRepositoryError"
+   }
+  },
+  {
+   "method": "workspace.layoutCommands",
+   "key": "workspaceLayoutCommands",
+   "name": "WorkspaceLayoutCommands",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/WorkspaceLayoutCommandsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/WorkspaceLayoutCommandsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/WorkspaceLayoutCommandsError"
+   }
+  },
+  {
+   "method": "workspace.approveLayoutCommands",
+   "key": "workspaceApproveLayoutCommands",
+   "name": "WorkspaceApproveLayoutCommands",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/WorkspaceApproveLayoutCommandsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/WorkspaceLayoutCommandsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/WorkspaceApproveLayoutCommandsError"
+   }
+  },
+  {
+   "method": "filesystem.getMetadata",
+   "key": "filesystemGetMetadata",
+   "name": "FilesystemGetMetadata",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/FilesystemGetMetadataInput"
+   },
+   "success": {
+    "$ref": "#/$defs/FilesystemGetMetadataResult"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "agentSessions.scan",
+   "key": "agentSessionsScan",
+   "name": "AgentSessionsScan",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/AgentSessionScanInput"
+   },
+   "success": {
+    "$ref": "#/$defs/AgentSessionScanResult"
+   },
+   "error": {
+    "$ref": "#/$defs/AgentSessionsScanError"
+   }
+  },
+  {
+   "method": "agentSessions.import",
+   "key": "agentSessionsImport",
+   "name": "AgentSessionsImport",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/AgentSessionImportInput"
+   },
+   "success": {
+    "$ref": "#/$defs/AgentSessionImportResult"
+   },
+   "error": {
+    "$ref": "#/$defs/AgentSessionsImportError"
+   }
+  },
+  {
+   "method": "assets.createUrl",
+   "key": "assetsCreateUrl",
+   "name": "AssetsCreateUrl",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/AssetCreateUrlInput"
+   },
+   "success": {
+    "$ref": "#/$defs/AssetCreateUrlResult"
+   },
+   "error": {
+    "$ref": "#/$defs/AssetsCreateUrlError"
+   }
+  },
+  {
+   "method": "assets.persistChatAttachments",
+   "key": "assetsPersistChatAttachments",
+   "name": "AssetsPersistChatAttachments",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PersistChatAttachmentsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/PersistChatAttachmentsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/AssetsPersistChatAttachmentsError"
+   }
+  },
+  {
+   "method": "attachments.createUploadUrl",
+   "key": "attachmentsCreateUploadUrl",
+   "name": "AttachmentsCreateUploadUrl",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/AttachmentCreateUploadUrlInput"
+   },
+   "success": {
+    "$ref": "#/$defs/AttachmentCreateUploadUrlResult"
+   },
+   "error": {
+    "$ref": "#/$defs/AttachmentsCreateUploadUrlError"
+   }
+  },
+  {
+   "method": "attachments.delete",
+   "key": "attachmentsDelete",
+   "name": "AttachmentsDelete",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/AttachmentDeleteInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "mcpApps.callTool",
+   "key": "mcpAppsCallTool",
+   "name": "McpAppsCallTool",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/McpAppCallToolInput"
+   },
+   "success": {
+    "$ref": "#/$defs/McpAppCallToolResult"
+   },
+   "error": {
+    "$ref": "#/$defs/McpAppsCallToolError"
+   }
+  },
+  {
+   "method": "mcpApps.toolInfo",
+   "key": "mcpAppsToolInfo",
+   "name": "McpAppsToolInfo",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/McpAppToolInfoInput"
+   },
+   "success": {
+    "$ref": "#/$defs/McpAppToolInfo"
+   },
+   "error": {
+    "$ref": "#/$defs/McpAppsToolInfoError"
+   }
+  },
+  {
+   "method": "mcpApps.readResource",
+   "key": "mcpAppsReadResource",
+   "name": "McpAppsReadResource",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/McpAppReadResourceInput"
+   },
+   "success": {
+    "$ref": "#/$defs/McpAppReadResourceResult"
+   },
+   "error": {
+    "$ref": "#/$defs/McpAppsReadResourceError"
+   }
+  },
+  {
+   "method": "mcpApps.updateModelContext",
+   "key": "mcpAppsUpdateModelContext",
+   "name": "McpAppsUpdateModelContext",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/McpAppUpdateModelContextInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/McpAppsUpdateModelContextError"
+   }
+  },
+  {
+   "method": "provider.uploadFeedback",
+   "key": "providerUploadFeedback",
+   "name": "ProviderUploadFeedback",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProviderUploadFeedbackInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProviderUploadFeedbackResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ProviderUploadFeedbackError2"
+   }
+  },
+  {
+   "method": "provider.mcpSignIn.start",
+   "key": "providerMcpSignInStart",
+   "name": "ProviderMcpSignInStart",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProviderMcpSignInStartInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProviderMcpSignInStartResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ProviderMcpSignInStartError"
+   }
+  },
+  {
+   "method": "provider.mcpSignIn.complete",
+   "key": "providerMcpSignInComplete",
+   "name": "ProviderMcpSignInComplete",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ProviderMcpSignInCompleteInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProviderMcpSignInCompleteResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ProviderMcpSignInCompleteError"
+   }
+  },
+  {
+   "method": "mcpGateway.servers",
+   "key": "mcpGatewayServers",
+   "name": "McpGatewayServers",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/McpGatewayServersInput"
+   },
+   "success": {
+    "$ref": "#/$defs/McpGatewayServers"
+   },
+   "error": {
+    "$ref": "#/$defs/McpGatewayServersError"
+   }
+  },
+  {
+   "method": "mcpGateway.serverIcons",
+   "key": "mcpServerIcons",
+   "name": "McpServerIcons",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/McpServerIconsPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/McpServerIcons"
+   },
+   "error": {
+    "$ref": "#/$defs/McpServerIconsError"
+   }
+  },
+  {
+   "method": "mcpGateway.signIn.start",
+   "key": "mcpGatewaySignInStart",
+   "name": "McpGatewaySignInStart",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/McpGatewayServerInput"
+   },
+   "success": {
+    "$ref": "#/$defs/McpGatewaySignInStartResult"
+   },
+   "error": {
+    "$ref": "#/$defs/McpGatewaySignInStartError"
+   }
+  },
+  {
+   "method": "mcpGateway.signIn.complete",
+   "key": "mcpGatewaySignInComplete",
+   "name": "McpGatewaySignInComplete",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/McpGatewaySignInCompleteInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ProviderMcpSignInCompleteResult"
+   },
+   "error": {
+    "$ref": "#/$defs/McpGatewaySignInCompleteError"
+   }
+  },
+  {
+   "method": "mcpGateway.signOut",
+   "key": "mcpGatewaySignOut",
+   "name": "McpGatewaySignOut",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/McpGatewaySignOutInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/McpGatewaySignOutError"
+   }
+  },
+  {
+   "method": "subscribeVcsStatus",
+   "key": "subscribeVcsStatus",
+   "name": "SubscribeVcsStatus",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/VcsStatusSubscriptionInput"
+   },
+   "success": {
+    "$ref": "#/$defs/VcsStatusStreamEvent"
+   },
+   "error": {
+    "$ref": "#/$defs/SubscribeVcsStatusError"
+   }
+  },
+  {
+   "method": "subscribeVcsBranch",
+   "key": "subscribeVcsBranch",
+   "name": "SubscribeVcsBranch",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/VcsStatusInput"
+   },
+   "success": {
+    "$ref": "#/$defs/VcsBranchStatus"
+   },
+   "error": {
+    "$ref": "#/$defs/SubscribeVcsBranchError"
+   }
+  },
+  {
+   "method": "vcs.refreshBranch",
+   "key": "vcsRefreshBranch",
+   "name": "VcsRefreshBranch",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/VcsStatusInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/VcsRefreshBranchError"
+   }
+  },
+  {
+   "method": "subscribeWorktreeSetup",
+   "key": "subscribeWorktreeSetup",
+   "name": "SubscribeWorktreeSetup",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/WorktreeSetupSubscribeInput"
+   },
+   "success": {
+    "$ref": "#/$defs/WorktreeSetupStreamEvent"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "worktreeSetup.cancel",
+   "key": "worktreeSetupCancel",
+   "name": "WorktreeSetupCancel",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/WorktreeSetupCancelInput"
+   },
+   "success": {
+    "$ref": "#/$defs/WorktreeSetupCancelResult"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "vcs.pull",
+   "key": "vcsPull",
+   "name": "VcsPull",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/VcsPullInput"
+   },
+   "success": {
+    "$ref": "#/$defs/VcsPullResult"
+   },
+   "error": {
+    "$ref": "#/$defs/VcsPullError"
+   }
+  },
+  {
+   "method": "vcs.refreshStatus",
+   "key": "vcsRefreshStatus",
+   "name": "VcsRefreshStatus",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/VcsRefreshStatusPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/VcsRefreshStatusResponse"
+   },
+   "error": {
+    "$ref": "#/$defs/VcsRefreshStatusError"
+   }
+  },
+  {
+   "method": "git.runStackedAction",
+   "key": "gitRunStackedAction",
+   "name": "GitRunStackedAction",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/GitRunStackedActionInput"
+   },
+   "success": {
+    "$ref": "#/$defs/GitActionProgressEvent"
+   },
+   "error": {
+    "$ref": "#/$defs/GitRunStackedActionError"
+   }
+  },
+  {
+   "method": "git.resolvePullRequest",
+   "key": "gitResolvePullRequest",
+   "name": "GitResolvePullRequest",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/GitPullRequestRefInput"
+   },
+   "success": {
+    "$ref": "#/$defs/GitResolvePullRequestResult"
+   },
+   "error": {
+    "$ref": "#/$defs/GitResolvePullRequestError"
+   }
+  },
+  {
+   "method": "git.preparePullRequestThread",
+   "key": "gitPreparePullRequestThread",
+   "name": "GitPreparePullRequestThread",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/GitPreparePullRequestThreadInput"
+   },
+   "success": {
+    "$ref": "#/$defs/GitPreparePullRequestThreadResult"
+   },
+   "error": {
+    "$ref": "#/$defs/GitPreparePullRequestThreadError"
+   }
+  },
+  {
+   "method": "vcs.listRefs",
+   "key": "vcsListRefs",
+   "name": "VcsListRefs",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/VcsListRefsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/VcsListRefsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/VcsListRefsError"
+   }
+  },
+  {
+   "method": "vcs.createWorktree",
+   "key": "vcsCreateWorktree",
+   "name": "VcsCreateWorktree",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/VcsCreateWorktreePayload"
+   },
+   "success": {
+    "$ref": "#/$defs/VcsCreateWorktreeResult"
+   },
+   "error": {
+    "$ref": "#/$defs/VcsCreateWorktreeError"
+   }
+  },
+  {
+   "method": "vcs.removeWorktree",
+   "key": "vcsRemoveWorktree",
+   "name": "VcsRemoveWorktree",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/VcsRemoveWorktreeInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/VcsRemoveWorktreeError"
+   }
+  },
+  {
+   "method": "vcs.createRef",
+   "key": "vcsCreateRef",
+   "name": "VcsCreateRef",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/VcsCreateRefInput"
+   },
+   "success": {
+    "$ref": "#/$defs/VcsCreateRefResult"
+   },
+   "error": {
+    "$ref": "#/$defs/VcsCreateRefError"
+   }
+  },
+  {
+   "method": "vcs.switchRef",
+   "key": "vcsSwitchRef",
+   "name": "VcsSwitchRef",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/VcsSwitchRefInput"
+   },
+   "success": {
+    "$ref": "#/$defs/VcsSwitchRefResult"
+   },
+   "error": {
+    "$ref": "#/$defs/VcsSwitchRefError"
+   }
+  },
+  {
+   "method": "vcs.init",
+   "key": "vcsInit",
+   "name": "VcsInit",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/VcsInitInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/VcsInitError"
+   }
+  },
+  {
+   "method": "review.getBranchCommits",
+   "key": "reviewGetBranchCommits",
+   "name": "ReviewGetBranchCommits",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ReviewBranchCommitsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ReviewBranchCommitsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ReviewGetBranchCommitsError"
+   }
+  },
+  {
+   "method": "review.getDiffPreview",
+   "key": "reviewGetDiffPreview",
+   "name": "ReviewGetDiffPreview",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ReviewDiffPreviewInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ReviewDiffPreviewResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ReviewGetDiffPreviewError"
+   }
+  },
+  {
+   "method": "review.getDiffFileContents",
+   "key": "reviewGetDiffFileContents",
+   "name": "ReviewGetDiffFileContents",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/ReviewDiffFileContentsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ReviewDiffFileContentsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/ReviewGetDiffFileContentsError"
+   }
+  },
+  {
+   "method": "terminal.open",
+   "key": "terminalOpen",
+   "name": "TerminalOpen",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/TerminalOpenInput"
+   },
+   "success": {
+    "$ref": "#/$defs/TerminalSessionSnapshot"
+   },
+   "error": {
+    "$ref": "#/$defs/TerminalOpenError"
+   }
+  },
+  {
+   "method": "terminal.attach",
+   "key": "terminalAttach",
+   "name": "TerminalAttach",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/TerminalAttachInput"
+   },
+   "success": {
+    "$ref": "#/$defs/TerminalAttachStreamEvent"
+   },
+   "error": {
+    "$ref": "#/$defs/TerminalAttachError"
+   }
+  },
+  {
+   "method": "terminal.observe",
+   "key": "terminalObserve",
+   "name": "TerminalObserve",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/TerminalObserveInput"
+   },
+   "success": {
+    "$ref": "#/$defs/TerminalAttachStreamEvent"
+   },
+   "error": {
+    "$ref": "#/$defs/TerminalObserveError"
+   }
+  },
+  {
+   "method": "terminal.write",
+   "key": "terminalWrite",
+   "name": "TerminalWrite",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/TerminalWriteInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/TerminalWriteError2"
+   }
+  },
+  {
+   "method": "terminal.resize",
+   "key": "terminalResize",
+   "name": "TerminalResize",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/TerminalResizeInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/TerminalResizeError2"
+   }
+  },
+  {
+   "method": "terminal.clear",
+   "key": "terminalClear",
+   "name": "TerminalClear",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/TerminalClearInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/TerminalClearError"
+   }
+  },
+  {
+   "method": "terminal.close",
+   "key": "terminalClose",
+   "name": "TerminalClose",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/TerminalCloseInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/TerminalCloseError"
+   }
+  },
+  {
+   "method": "subscribeTerminalMetadata",
+   "key": "subscribeTerminalMetadata",
+   "name": "SubscribeTerminalMetadata",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/SubscribeTerminalMetadataPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/TerminalMetadataStreamEvent"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "preview.open",
+   "key": "previewOpen",
+   "name": "PreviewOpen",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PreviewOpenInput"
+   },
+   "success": {
+    "$ref": "#/$defs/PreviewSessionSnapshot"
+   },
+   "error": {
+    "$ref": "#/$defs/PreviewOpenError"
+   }
+  },
+  {
+   "method": "preview.resize",
+   "key": "previewResize",
+   "name": "PreviewResize",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PreviewResizeInput"
+   },
+   "success": {
+    "$ref": "#/$defs/PreviewSessionSnapshot"
+   },
+   "error": {
+    "$ref": "#/$defs/PreviewResizeError"
+   }
+  },
+  {
+   "method": "preview.adjust",
+   "key": "previewAdjust",
+   "name": "PreviewAdjust",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PreviewAdjustInput"
+   },
+   "success": {
+    "$ref": "#/$defs/PreviewSessionSnapshot"
+   },
+   "error": {
+    "$ref": "#/$defs/PreviewAdjustError"
+   }
+  },
+  {
+   "method": "preview.close",
+   "key": "previewClose",
+   "name": "PreviewClose",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PreviewCloseInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/PreviewCloseError"
+   }
+  },
+  {
+   "method": "preview.list",
+   "key": "previewList",
+   "name": "PreviewList",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PreviewListInput"
+   },
+   "success": {
+    "$ref": "#/$defs/PreviewListResult"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "preview.clearProfile",
+   "key": "previewClearProfile",
+   "name": "PreviewClearProfile",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PreviewClearProfileInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/PreviewClearProfileError2"
+   }
+  },
+  {
+   "method": "preview.reportProfiles",
+   "key": "previewReportProfiles",
+   "name": "PreviewReportProfiles",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PreviewReportProfilesInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "preview.reportStatus",
+   "key": "previewReportStatus",
+   "name": "PreviewReportStatus",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PreviewReportStatusInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/PreviewReportStatusError"
+   }
+  },
+  {
+   "method": "subscribePreviewEvents",
+   "key": "subscribePreviewEvents",
+   "name": "SubscribePreviewEvents",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/SubscribePreviewEventsPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/PreviewEvent"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "subscribeHtmlPreviewTheme",
+   "key": "subscribeHtmlPreviewTheme",
+   "name": "SubscribeHtmlPreviewTheme",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/SubscribeHtmlPreviewThemePayload"
+   },
+   "success": {
+    "const": true
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "preview.stopLocalServer",
+   "key": "previewStopLocalServer",
+   "name": "PreviewStopLocalServer",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/PreviewStopLocalServerInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/PreviewStopLocalServerError2"
+   }
+  },
+  {
+   "method": "subscribeDiscoveredLocalServers",
+   "key": "subscribeDiscoveredLocalServers",
+   "name": "SubscribeDiscoveredLocalServers",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/SubscribeDiscoveredLocalServersPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/DiscoveredLocalServerList"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "device.configure",
+   "key": "deviceConfigure",
+   "name": "DeviceConfigure",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/DeviceConfigureInput"
+   },
+   "success": {
+    "$ref": "#/$defs/DeviceServiceState"
+   },
+   "error": {
+    "$ref": "#/$defs/DeviceConfigureError"
+   }
+  },
+  {
+   "method": "device.list",
+   "key": "deviceList",
+   "name": "DeviceList",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/DeviceListInput"
+   },
+   "success": {
+    "$ref": "#/$defs/DeviceServiceState"
+   },
+   "error": {
+    "$ref": "#/$defs/DeviceListError"
+   }
+  },
+  {
+   "method": "device.testHost",
+   "key": "deviceTestHost",
+   "name": "DeviceTestHost",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/SshDeviceHostConfig"
+   },
+   "success": {
+    "$ref": "#/$defs/DeviceHostSummary"
+   },
+   "error": {
+    "$ref": "#/$defs/DeviceTestHostError"
+   }
+  },
+  {
+   "method": "device.easAccount",
+   "key": "deviceEasAccount",
+   "name": "DeviceEasAccount",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/DeviceEasAccountInput"
+   },
+   "success": {
+    "$ref": "#/$defs/DeviceEasAccount"
+   },
+   "error": {
+    "$ref": "#/$defs/DeviceEasAccountError2"
+   }
+  },
+  {
+   "method": "device.simlockIdentity",
+   "key": "deviceSimlockIdentity",
+   "name": "DeviceSimlockIdentity",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/DeviceSimlockIdentityInput"
+   },
+   "success": {
+    "$ref": "#/$defs/DeviceSimlockIdentity"
+   },
+   "error": {
+    "$ref": "#/$defs/DeviceSimlockIdentityError2"
+   }
+  },
+  {
+   "method": "device.open",
+   "key": "deviceOpen",
+   "name": "DeviceOpen",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/DeviceOpenInput"
+   },
+   "success": {
+    "$ref": "#/$defs/DeviceSession"
+   },
+   "error": {
+    "$ref": "#/$defs/DeviceOpenError"
+   }
+  },
+  {
+   "method": "device.close",
+   "key": "deviceClose",
+   "name": "DeviceClose",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/DeviceCloseInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/DeviceCloseError"
+   }
+  },
+  {
+   "method": "device.shutdown",
+   "key": "deviceShutdown",
+   "name": "DeviceShutdown",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/DeviceShutdownInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/DeviceShutdownError"
+   }
+  },
+  {
+   "method": "device.detail",
+   "key": "deviceDetail",
+   "name": "DeviceDetail",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/DeviceDetailInput"
+   },
+   "success": {
+    "$ref": "#/$defs/DeviceDetail"
+   },
+   "error": {
+    "$ref": "#/$defs/DeviceDetailError"
+   }
+  },
+  {
+   "method": "device.action",
+   "key": "deviceAction",
+   "name": "DeviceAction",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/DeviceActionInput"
+   },
+   "success": {
+    "$ref": "#/$defs/DeviceDetail"
+   },
+   "error": {
+    "$ref": "#/$defs/DeviceActionError"
+   }
+  },
+  {
+   "method": "subscribeDeviceState",
+   "key": "subscribeDeviceState",
+   "name": "SubscribeDeviceState",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/SubscribeDeviceStatePayload"
+   },
+   "success": {
+    "$ref": "#/$defs/DeviceServiceState"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "subscribeServerConfig",
+   "key": "subscribeServerConfig",
+   "name": "SubscribeServerConfig",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/SubscribeServerConfigPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/ServerConfigStreamEvent"
+   },
+   "error": {
+    "$ref": "#/$defs/SubscribeServerConfigError"
+   }
+  },
+  {
+   "method": "subscribeServerLifecycle",
+   "key": "subscribeServerLifecycle",
+   "name": "SubscribeServerLifecycle",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/SubscribeServerLifecyclePayload"
+   },
+   "success": {
+    "$ref": "#/$defs/ServerLifecycleStreamEvent"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "subscribeAuthAccess",
+   "key": "subscribeAuthAccess",
+   "name": "SubscribeAuthAccess",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/SubscribeAuthAccessPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/AuthAccessStreamEvent"
+   },
+   "error": {
+    "$ref": "#/$defs/SubscribeAuthAccessError"
+   }
+  },
+  {
+   "method": "subscribeResourceTelemetry",
+   "key": "subscribeResourceTelemetry",
+   "name": "SubscribeResourceTelemetry",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/SubscribeResourceTelemetryPayload"
+   },
+   "success": {
+    "$ref": "#/$defs/ResourceTelemetrySnapshot"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  },
+  {
+   "method": "orchestration.dispatchCommand",
+   "key": "dispatchCommand",
+   "name": "OrchestrationDispatchCommand",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2Command"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2DispatchCommandResult"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationDispatchCommandError2"
+   }
+  },
+  {
+   "method": "orchestration.getWorkflowScript",
+   "key": "getWorkflowScript",
+   "name": "OrchestrationGetWorkflowScript",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2GetWorkflowScriptInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2GetWorkflowScriptResult"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationGetWorkflowScriptError2"
+   }
+  },
+  {
+   "method": "orchestration.getNativeChildWork",
+   "key": "getNativeChildWork",
+   "name": "OrchestrationGetNativeChildWork",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2GetNativeChildWorkInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2GetNativeChildWorkResult"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationGetNativeChildWorkError"
+   }
+  },
+  {
+   "method": "orchestration.stopWorkflow",
+   "key": "stopWorkflow",
+   "name": "OrchestrationStopWorkflow",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2StopWorkflowInput"
+   },
+   "success": {
+    "type": "null",
+    "x-talia-undefined": true
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationStopWorkflowError"
+   }
+  },
+  {
+   "method": "orchestration.forceStopThread",
+   "key": "forceStopThread",
+   "name": "OrchestrationForceStopThread",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2ForceStopThreadInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2ForceStopThreadResult"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationForceStopThreadError"
+   }
+  },
+  {
+   "method": "orchestration.getTurnItem",
+   "key": "getTurnItem",
+   "name": "OrchestrationGetTurnItem",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2GetTurnItemInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2GetTurnItemResult"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationGetTurnItemError"
+   }
+  },
+  {
+   "method": "orchestration.getTurnDiff",
+   "key": "getTurnDiff",
+   "name": "OrchestrationGetTurnDiff",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationGetTurnDiffInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ThreadTurnDiff"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationGetTurnDiffError2"
+   }
+  },
+  {
+   "method": "orchestration.getFullThreadDiff",
+   "key": "getFullThreadDiff",
+   "name": "OrchestrationGetFullThreadDiff",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationGetFullThreadDiffInput"
+   },
+   "success": {
+    "$ref": "#/$defs/ThreadTurnDiff"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationGetFullThreadDiffError2"
+   }
+  },
+  {
+   "method": "orchestration.searchThreads",
+   "key": "searchThreads",
+   "name": "OrchestrationSearchThreads",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2SearchThreadsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2SearchThreadsResult"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationSearchThreadsError2"
+   }
+  },
+  {
+   "method": "orchestration.searchThread",
+   "key": "searchThread",
+   "name": "OrchestrationSearchThread",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2SearchThreadInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2SearchThreadResult"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationSearchThreadError"
+   }
+  },
+  {
+   "method": "orchestration.searchThreadStream",
+   "key": "searchThreadStream",
+   "name": "OrchestrationSearchThreadStream",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2SearchThreadInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2SearchThreadResult"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationSearchThreadStreamError"
+   }
+  },
+  {
+   "method": "orchestration.getArchivedShellSnapshot",
+   "key": "getArchivedShellSnapshot",
+   "name": "OrchestrationGetArchivedShellSnapshot",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2GetArchivedShellSnapshotInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2ArchivedShellSnapshot"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationGetArchivedShellSnapshotError"
+   }
+  },
+  {
+   "method": "orchestration.getThreadFamily",
+   "key": "getThreadFamily",
+   "name": "OrchestrationGetThreadFamily",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2GetThreadFamilyInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2ThreadFamily"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationGetThreadFamilyError"
+   }
+  },
+  {
+   "method": "orchestration.getThreadTitles",
+   "key": "getThreadTitles",
+   "name": "OrchestrationGetThreadTitles",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2GetThreadTitlesInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2ThreadTitles"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationGetThreadTitlesError"
+   }
+  },
+  {
+   "method": "orchestration.getThreadLinkMetadata",
+   "key": "getThreadLinkMetadata",
+   "name": "OrchestrationGetThreadLinkMetadata",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2GetThreadTitlesInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationGetThreadLinkMetadataSuccess"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationGetThreadLinkMetadataError"
+   }
+  },
+  {
+   "method": "orchestration.getWorktreeThreadIds",
+   "key": "getWorktreeThreadIds",
+   "name": "OrchestrationGetWorktreeThreadIds",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2GetWorktreeThreadIdsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2WorktreeThreadIds"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationGetWorktreeThreadIdsError"
+   }
+  },
+  {
+   "method": "orchestration.getOlderSettledThreads",
+   "key": "getOlderSettledThreads",
+   "name": "OrchestrationGetOlderSettledThreads",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2GetOlderSettledThreadsInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2OlderSettledThreadsPage"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationGetOlderSettledThreadsError"
+   }
+  },
+  {
+   "method": "orchestration.getThreadProjection",
+   "key": "getThreadProjection",
+   "name": "OrchestrationGetThreadProjection",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2GetThreadProjectionInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2ThreadProjection"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationGetThreadProjectionError"
+   }
+  },
+  {
+   "method": "orchestration.launchThread",
+   "key": "launchThread",
+   "name": "OrchestrationLaunchThread",
+   "stream": false,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2ThreadLaunchInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2ThreadLaunchResult"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationLaunchThreadError"
+   }
+  },
+  {
+   "method": "orchestration.subscribeShell",
+   "key": "subscribeShell",
+   "name": "OrchestrationSubscribeShell",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2SubscribeShellInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2ShellStreamItem"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationSubscribeShellError"
+   }
+  },
+  {
+   "method": "orchestration.subscribeThread",
+   "key": "subscribeThread",
+   "name": "OrchestrationSubscribeThread",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2SubscribeThreadInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2ThreadStreamItem"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationSubscribeThreadError"
+   }
+  },
+  {
+   "method": "orchestration.subscribeCommandOutput",
+   "key": "subscribeCommandOutput",
+   "name": "OrchestrationSubscribeCommandOutput",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2SubscribeCommandOutputInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2CommandOutputFrame"
+   },
+   "error": {
+    "$ref": "#/$defs/OrchestrationSubscribeCommandOutputError"
+   }
+  },
+  {
+   "method": "orchestration.subscribePromptSuggestion",
+   "key": "subscribePromptSuggestion",
+   "name": "OrchestrationSubscribePromptSuggestion",
+   "stream": true,
+   "payload": {
+    "$ref": "#/$defs/OrchestrationV2SubscribePromptSuggestionInput"
+   },
+   "success": {
+    "$ref": "#/$defs/OrchestrationV2PromptSuggestion"
+   },
+   "error": {
+    "$ref": "#/$defs/EnvironmentAuthorizationError"
+   }
+  }
+ ]
+}

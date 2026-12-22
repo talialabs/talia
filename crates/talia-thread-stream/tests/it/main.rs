@@ -1,0 +1,154 @@
+//! `subscribeThread`, `getThreadProjection` and the thread routes against what
+//! upstream's own send for the same database (the scripts in `upstream/`):
+//! equal values in equal key order.
+
+mod command_output;
+mod http;
+mod projection;
+mod support;
+mod terminal;
+mod turn_item;
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use futures_util::StreamExt as _;
+use serde_json::Value;
+use talia_app::{RpcRequest, Streaming as _};
+use talia_kernel::{
+    CommandCommit, CommandReceipt, Committed, EventSink, EventStream, RejectedCommand, SinkError,
+    Subscription, Write, Written,
+};
+use talia_model::{CommandId, StoredEvent, ThreadId};
+use talia_thread_stream::ThreadStream;
+
+use crate::support::{database, difference};
+
+/// Serves the fixture's live events, one batch at a time, then ends.
+struct Recorded(Vec<Arc<StoredEvent>>, Vec<usize>);
+
+#[async_trait]
+impl EventSink for Recorded {
+    async fn commit_command(&self, _: CommandCommit) -> Result<Committed, SinkError> {
+        unreachable!()
+    }
+
+    async fn commit_rejected(&self, _: RejectedCommand) -> Result<CommandReceipt, SinkError> {
+        unreachable!()
+    }
+
+    async fn write(&self, _: Write) -> Result<Written, SinkError> {
+        unreachable!()
+    }
+
+    async fn receipt(&self, _: &CommandId) -> Result<Option<CommandReceipt>, SinkError> {
+        unreachable!()
+    }
+
+    async fn latest_sequence(&self, _: Option<&ThreadId>) -> Result<i64, SinkError> {
+        unreachable!()
+    }
+
+    fn subscribe(&self, wanted: Subscription) -> EventStream {
+        let events: Vec<_> = self
+            .0
+            .iter()
+            .filter(|stored| stored.sequence > wanted.after_sequence)
+            .cloned()
+            .collect();
+        let starts = self.1.clone();
+        futures_util::stream::iter(events)
+            .then(move |stored| {
+                let new_batch = starts
+                    .iter()
+                    .any(|start| *start == stored.sequence as usize);
+                async move {
+                    // Longer than the coalescing window.
+                    if new_batch {
+                        tokio::time::sleep(Duration::from_millis(120)).await;
+                    }
+                    Ok(stored)
+                }
+            })
+            .boxed()
+    }
+}
+
+async fn check(name: &str, fixture: &str) -> anyhow::Result<()> {
+    let fixture: Value = talia_json::from_str(fixture)?;
+    let mut failures = Vec::new();
+    let (_directory, store) = database(&fixture["rows"]).await?;
+    let store = Arc::new(store);
+    for case in fixture["cases"].as_array().into_iter().flatten() {
+        let mut live = Vec::new();
+        let mut batches = Vec::new();
+        for stored in case["live"].as_array().into_iter().flatten() {
+            let stored = StoredEvent {
+                sequence: stored["sequence"].as_i64().unwrap_or_default(),
+                command_id: None,
+                event: serde_json::from_value(stored["event"].clone())?,
+            };
+            live.push(Arc::new(stored));
+        }
+        for batch in case["batches"].as_array().into_iter().flatten() {
+            batches.extend(batch.as_u64().and_then(|start| usize::try_from(start).ok()));
+        }
+        let stream = ThreadStream::new(Arc::clone(&store), Arc::new(Recorded(live, batches)));
+        let request = RpcRequest::local("orchestration.subscribeThread", case["input"].clone());
+        let mut sent: Vec<Value> = Vec::new();
+        let case_name = format!(
+            "{name} {} {}",
+            case["name"].as_str().unwrap_or_default(),
+            case["input"]["threadId"].as_str().unwrap_or_default()
+        );
+        if let Err(error) = stream.run(request, &mut sent).await {
+            failures.push(format!("{case_name}: {error}"));
+            continue;
+        }
+        let expected = case["items"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|item| talia_json::from_str::<Value>(item.as_str().unwrap_or_default()))
+            .collect::<Result<Vec<_>, _>>()?;
+        if let Some(found) = difference(&Value::Array(expected), &Value::Array(sent), "items") {
+            failures.push(format!("{case_name}: {found}"));
+        }
+    }
+    store.close().await;
+    anyhow::ensure!(failures.is_empty(), "\n{}", failures.join("\n"));
+    Ok(())
+}
+
+macro_rules! fixtures {
+    ($($name:ident),* $(,)?) => {
+        $(
+            #[tokio::test]
+            async fn $name() -> anyhow::Result<()> {
+                check(
+                    stringify!($name),
+                    include_str!(concat!("../fixtures/", stringify!($name), ".json")),
+                )
+                .await
+            }
+        )*
+    };
+}
+
+fixtures!(
+    acp_titled_multiselect,
+    claude_auto_mode_unavailable,
+    claude_compact_after_peer_turn,
+    kiro_fork_from_turn,
+    message_steering,
+    queued_turn,
+    stop_background_work_after_failed_turn,
+    subagent_v2,
+    syn_bulky,
+    syn_long_turn,
+    syn_many_turns,
+    thread_rollback,
+    todo_list,
+    web_search,
+);

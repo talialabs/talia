@@ -1,0 +1,248 @@
+//! The repository identity of project folders, looked up in the background
+//! and cached (`project/ProjectEnrichmentService.ts`): a read answers with
+//! what is known and asks for the rest, and every lookup that ends is
+//! published.
+
+pub(crate) mod remote;
+mod resolve;
+
+use std::collections::{BTreeMap, HashMap};
+use std::ffi::OsString;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use talia_contracts::RepositoryIdentity;
+use tokio::sync::broadcast;
+
+pub(crate) use resolve::Resolver;
+
+/// How long a lookup counts as resolved.
+const RESOLVED_MS: i64 = 60_000;
+/// How long git's own answer is kept: an identity, and none.
+const FOUND_MS: i64 = 15 * 60_000;
+const MISSING_MS: i64 = 60_000;
+/// How long a failed lookup is not tried again.
+const FAILED_MS: i64 = 5_000;
+const CAPACITY: usize = 512;
+
+#[derive(Clone)]
+struct Entry {
+    identity: Option<RepositoryIdentity>,
+    /// When git last answered; `None` after a lookup that failed.
+    asked: Option<i64>,
+    /// When the last lookup ended.
+    ended: i64,
+}
+
+#[derive(Default)]
+struct State {
+    entries: HashMap<String, Entry>,
+    /// The lookups under way, each with its number.
+    pending: HashMap<String, u64>,
+    next: u64,
+}
+
+/// The time in epoch milliseconds.
+type Now = Box<dyn Fn() -> i64 + Send + Sync>;
+
+pub(crate) struct Identities {
+    resolver: Resolver,
+    now: Now,
+    state: Mutex<State>,
+    resolved: broadcast::Sender<String>,
+}
+
+/// What is known about a folder now.
+pub(crate) struct Known {
+    pub identity: Option<RepositoryIdentity>,
+    /// Whether it was looked up, and recently enough to say so.
+    pub resolved: bool,
+}
+
+impl Identities {
+    pub(crate) fn new(now: Now, processes: BTreeMap<OsString, OsString>) -> Arc<Self> {
+        Arc::new(Self {
+            resolver: Resolver::new(processes),
+            now,
+            state: Mutex::default(),
+            resolved: broadcast::Sender::new(CAPACITY),
+        })
+    }
+
+    fn state(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn now(&self) -> i64 {
+        (self.now)()
+    }
+
+    /// Each folder whose lookup ends from now on.
+    pub(crate) fn subscribe(&self) -> broadcast::Receiver<String> {
+        self.resolved.subscribe()
+    }
+
+    /// What is known about `root`, without asking for more (`peek`).
+    pub(crate) fn peek(&self, root: &str) -> Known {
+        let now = self.now();
+        let state = self.state();
+        let entry = state.entries.get(root);
+        let resolved =
+            entry.is_some_and(|entry| entry.asked.is_some() && now - entry.ended < RESOLVED_MS);
+        Known {
+            identity: entry.and_then(|entry| entry.identity.clone()),
+            resolved,
+        }
+    }
+
+    /// The same, and a lookup is started if one is due (`getAvailable`).
+    pub(crate) fn available(self: &Arc<Self>, root: &str) -> Known {
+        let known = self.peek(root);
+        let now = self.now();
+        let mut state = self.state();
+        let fresh = known.resolved
+            || state
+                .entries
+                .get(root)
+                .is_some_and(|entry| entry.asked.is_none() && now - entry.ended < FAILED_MS);
+        if !fresh && !state.pending.contains_key(root) && state.pending.len() < CAPACITY {
+            state.next += 1;
+            let number = state.next;
+            state.pending.insert(root.to_owned(), number);
+            let identities = Arc::clone(self);
+            let root = root.to_owned();
+            tokio::spawn(async move { identities.look_up(root, number).await });
+        }
+        known
+    }
+
+    async fn look_up(&self, root: String, number: u64) {
+        let kept = self.state().entries.get(&root).cloned();
+        let now = self.now();
+        let kept = kept.filter(|entry| {
+            let lifetime = match entry.identity {
+                Some(_) => FOUND_MS,
+                None => MISSING_MS,
+            };
+            entry.asked.is_some_and(|asked| now - asked < lifetime)
+        });
+        let answer = match kept {
+            Some(entry) => Ok((entry.identity, entry.asked)),
+            None => self
+                .resolver
+                .resolve(&root)
+                .await
+                .map(|identity| (identity, Some(self.now()))),
+        };
+        let ended = self.now();
+        let mut state = self.state();
+        // Invalidated meanwhile: what was found is about the folder as it was.
+        if state.pending.get(&root) != Some(&number) {
+            return;
+        }
+        state.pending.remove(&root);
+        let failed = answer.is_err();
+        let entry = match answer {
+            Ok((identity, asked)) => Entry {
+                identity,
+                asked,
+                ended,
+            },
+            Err(error) => {
+                tracing::warn!(%error, %root, "Failed to enrich optional project metadata");
+                let identity = state.entries.get(&root).and_then(|e| e.identity.clone());
+                Entry {
+                    identity,
+                    asked: None,
+                    ended,
+                }
+            }
+        };
+        if state.entries.len() >= CAPACITY && !state.entries.contains_key(&root) {
+            let oldest = state.entries.iter().min_by_key(|(_, entry)| entry.ended);
+            if let Some(oldest) = oldest.map(|(root, _)| root.clone()) {
+                state.entries.remove(&oldest);
+            }
+        }
+        state.entries.insert(root.clone(), entry);
+        drop(state);
+        if !failed {
+            // Nobody may be listening.
+            let _ = self.resolved.send(root);
+        }
+    }
+
+    /// Forgets what is known about folders that changed.
+    pub(crate) fn invalidate(&self, roots: &[&str]) {
+        let mut state = self.state();
+        for root in roots {
+            state.entries.remove(*root);
+            state.pending.remove(*root);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::Path;
+    use std::process::Command;
+
+    use anyhow::{Result, ensure};
+    use talia_prims::{Clock as _, ManualClock};
+
+    use super::*;
+
+    fn git(root: &Path, env: &BTreeMap<OsString, OsString>, args: &[&str]) -> Result<()> {
+        let mut command = Command::new("git");
+        command.args(args).current_dir(root).env_clear().envs(env);
+        ensure!(command.output()?.status.success(), "git {args:?}");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_read_answers_with_what_is_known_and_asks_for_the_rest() -> Result<()> {
+        let scratch = tempfile::tempdir()?;
+        let root = scratch.path().canonicalize()?;
+        let env: BTreeMap<OsString, OsString> = [
+            ("PATH", std::env::var_os("PATH").unwrap_or_default()),
+            ("HOME", root.clone().into_os_string()),
+            ("GIT_CONFIG_NOSYSTEM", "1".into()),
+        ]
+        .into_iter()
+        .map(|(name, value)| (name.into(), value))
+        .collect();
+        git(&root, &env, &["init", "-q"])?;
+        let url = "https://github.com/acme/widgets.git";
+        git(&root, &env, &["remote", "add", "origin", url])?;
+        let clock = ManualClock::at(0);
+        let time = clock.clone();
+        let identities = Identities::new(Box::new(move || time.now_millis()), env.clone());
+        let mut resolved = identities.subscribe();
+        let folder = root.to_string_lossy().into_owned();
+        let key = |known: &Known| {
+            let identity = known.identity.as_ref();
+            identity.map(|identity| identity.canonical_key.as_str().to_owned())
+        };
+        let widgets = Some("github.com/acme/widgets".to_owned());
+
+        let cold = identities.available(&folder);
+        assert_eq!((key(&cold), cold.resolved), (None, false));
+        assert_eq!(resolved.recv().await?, folder);
+        let found = identities.available(&folder);
+        assert_eq!((key(&found), found.resolved), (widgets.clone(), true));
+
+        // A minute on it is looked up again, and git's answer still serves.
+        clock.set_millis(RESOLVED_MS + 1).await;
+        git(&root, &env, &["remote", "remove", "origin"])?;
+        let stale = identities.available(&folder);
+        assert_eq!((key(&stale), stale.resolved), (widgets.clone(), false));
+        assert_eq!(resolved.recv().await?, folder);
+        assert_eq!(key(&identities.peek(&folder)), widgets);
+
+        identities.invalidate(&[&folder]);
+        assert_eq!(key(&identities.available(&folder)), None);
+        assert_eq!(resolved.recv().await?, folder);
+        let gone = identities.peek(&folder);
+        assert_eq!((key(&gone), gone.resolved), (None, true));
+        Ok(())
+    }
+}

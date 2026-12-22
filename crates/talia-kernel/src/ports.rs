@@ -1,0 +1,1896 @@
+//! Calls from one orchestration crate into another. A crate that needs one asks
+//! for `needs::<dyn X>()`, or `wants::<dyn X>()` where the server must run
+//! without it.
+
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use futures_util::future::BoxFuture;
+use futures_util::stream::BoxStream;
+use talia_app::ClientSession;
+use talia_contracts::OrchestrationV2CommandMessageDispatch;
+pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
+use talia_model::*;
+use talia_provider::{
+    AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, Secret, SessionRuntime, StartTurn,
+    TurnMessage, Workspace,
+};
+use tokio::sync::OwnedMutexGuard;
+
+use crate::decide::Decide;
+use crate::effect::EffectError;
+use crate::error::{Cause, DispatchError, cause};
+use crate::lock::ThreadGuard;
+
+/// Applies events to records in memory by the same rules as the stored
+/// projection. `talia-fold`.
+pub trait Overlay: Send + Sync {
+    fn apply(&self, records: &mut ThreadRecords, events: &[Event]);
+}
+
+/// Runs commands: receipt, locks, decision, commit. `talia-engine`.
+#[async_trait]
+pub trait Dispatcher: Send + Sync {
+    /// Must not be called from inside a decision; use [`Decide::nested`].
+    async fn dispatch(
+        &self,
+        command: Command,
+        options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError>;
+
+    /// The same for a caller that already holds the lock of the command's
+    /// thread. Only for a command that needs no other lock.
+    async fn dispatch_held(
+        &self,
+        _lock: &ThreadGuard,
+        command: Command,
+    ) -> Result<Dispatched, DispatchError> {
+        let why = "this dispatcher takes no command under a held lock";
+        Err(DispatchError::failed(&command, cause(why)))
+    }
+
+    /// [`dispatch_held`](Self::dispatch_held) with options.
+    async fn dispatch_held_with(
+        &self,
+        lock: &ThreadGuard,
+        command: Command,
+        _options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
+        self.dispatch_held(lock, command).await
+    }
+
+    /// The lock every decision about a thread holds. For work that must not
+    /// overlap a decision and is not a command itself.
+    async fn lock_thread(&self, thread_id: &ThreadId) -> ThreadGuard;
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct DispatchOptions {
+    /// Refuse if the thread's modes are above these at decision time
+    /// (`DispatchModeLimit.ts`): an agent may not act on a thread that may do
+    /// more than itself.
+    pub mode_limit: Option<(RuntimeMode, ProviderInteractionMode)>,
+    /// Stored behind the command's own events, in the same commit. For whoever
+    /// also holds the lock of the thread it is about.
+    pub also: Option<Box<EventDraft>>,
+}
+
+#[derive(Clone, Debug)]
+pub struct Dispatched {
+    pub sequence: i64,
+    pub events: Vec<Arc<StoredEvent>>,
+    /// The command id had been accepted before.
+    pub replayed: bool,
+}
+
+/// Holds back clients' commands until startup has repaired what the last
+/// process left behind, and refuses them once the server stops
+/// (`makeCommandGate`, `serverRuntimeStartup.ts:107-151`). Server code that
+/// dispatches on its own does not ask. `talia-engine`.
+#[async_trait]
+pub trait CommandGate: Send + Sync {
+    /// Waits for the turn of one client command. The caller keeps the pass
+    /// until the command is done: those that came too early run one by one, in
+    /// the order they came.
+    async fn enter(&self) -> Result<CommandPass, Cause>;
+}
+
+/// See [`CommandGate::enter`].
+#[must_use]
+#[derive(Debug, Default)]
+pub struct CommandPass(pub Option<OwnedMutexGuard<()>>);
+
+/// What happens to a client's command before it is dispatched: uploaded files
+/// are claimed, a disabled provider is refused, and a command that is a service
+/// call is carried out (`ThreadMessageIntake.dispatchCommand`,
+/// `ThreadManagementService.dispatch`, `prepared-run.retry` in `ws.ts:3219`).
+/// Without it the engine dispatches the command as it is and refuses the ones
+/// with files. Always `wants`. `talia-web` (`IntakeFeature`).
+#[async_trait]
+pub trait CommandIntake: Send + Sync {
+    async fn dispatch(
+        &self,
+        command: ClientCommand,
+        session: &ClientSession,
+    ) -> Result<Dispatched, DispatchError>;
+}
+
+/// The server settings as they are now. `talia-settings`.
+pub trait SettingsReader: Send + Sync {
+    fn current(&self) -> Arc<ServerSettings>;
+    /// Tells each time the settings may have changed. The default never does.
+    fn changes(&self) -> BoxStream<'static, ()> {
+        Box::pin(futures_util::stream::pending())
+    }
+}
+
+/// What this server's data has in common with another server that it was
+/// imported from (`talia import`) and that may still run on this machine: the
+/// same threads go on there, with the same worktrees and the same sessions of
+/// the agents' programs. Whoever would write to one of these, remove it or run
+/// a script that does (such as a project's settle script) asks first. Always
+/// `wants`: without it nothing is shared. `talia-import`.
+pub trait ImportedWork: Send + Sync {
+    /// The thread was imported; the other server has it too.
+    fn has_thread(&self, thread_id: &ThreadId) -> bool;
+    /// When the import was made. What a thread did before then the other
+    /// server did too; `None` when that is not known.
+    fn imported_at(&self) -> Option<talia_model::Timestamp> {
+        None
+    }
+    /// The other server resumes this session of an agent's program, so nothing
+    /// may be added to it.
+    fn has_native_session(&self, native_id: &str) -> bool;
+    /// Removing or moving this folder would take one along that the other
+    /// server uses.
+    fn has_folder(&self, folder: &std::path::Path) -> bool;
+    /// The other server's home. An imported thread whose worktree is gone gets
+    /// it back in the folders there.
+    fn home(&self) -> Option<std::path::PathBuf> {
+        None
+    }
+}
+
+/// Project folders. `talia-projects`.
+#[async_trait]
+pub trait ProjectFolders: Send + Sync {
+    /// `None` for a project that does not exist or was deleted.
+    async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause>;
+    /// Whether the project is put away (`archivedAt`): no thread moves into it.
+    async fn is_archived(&self, _project_id: &ProjectId) -> Result<bool, Cause> {
+        Ok(false)
+    }
+}
+
+/// The thread's mode is above what the organisation allows
+/// (`RuntimePolicyAboveCeilingError`). Trying again cannot help, so
+/// [`PolicyResolver::resolve`] puts this at the top of its [`Cause`]. The
+/// message is shown to the user.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{0}")]
+pub struct PolicyAboveCeiling(pub String);
+
+/// The project settings of the server settings, which clients resolve a
+/// project's defaults from (`projectSettingsOverrides`). `talia-settings`.
+#[async_trait]
+pub trait ProjectSettings: Send + Sync {
+    /// Merges a change into the project's entry
+    /// (`updateProjectSettingsOverrides`).
+    async fn update(
+        &self,
+        project_id: &ProjectId,
+        change: ProjectSettingsChange,
+    ) -> Result<(), Cause>;
+
+    /// Drops the entry of a deleted project, keeping only its worktree cleanup
+    /// policy (`deletedProjectOverridePatch`).
+    async fn clear(&self, project_id: &ProjectId) -> Result<(), Cause>;
+}
+
+/// What a project change sets. A field that is `None` stays; `Some(None)`
+/// removes the key, so the project inherits the machine's setting again.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct ProjectSettingsChange {
+    /// `defaultProjectScripts`.
+    pub scripts: Option<Vec<ProjectScript>>,
+    /// `defaultModelSelection`.
+    pub default_model_selection: Option<Option<ModelSelection>>,
+    /// `defaultThreadEnvMode`.
+    pub default_thread_env_mode: Option<Option<ThreadEnvMode>>,
+    /// `defaultAutoPull`.
+    pub auto_pull: Option<bool>,
+}
+
+/// Mode, folder and environment a thread's turns run with
+/// (`RuntimePolicy.ts:72-78`). `talia-session-effects`.
+#[async_trait]
+pub trait PolicyResolver: Send + Sync {
+    async fn resolve(
+        &self,
+        thread: &Thread,
+        selection: &ModelSelection,
+        include_workspace: bool,
+    ) -> Result<RuntimePolicy, Cause>;
+}
+
+/// The highest mode the organisation's managed policy allows, fixed for the
+/// server's life (`ServerSettingsService.managedPolicy`). Always `wants`:
+/// without it no policy file is read and nothing is limited. `talia-settings`.
+pub trait ManagedCeiling: Send + Sync {
+    fn runtime_mode(&self) -> Option<RuntimeModeCeiling>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuntimeModeCeiling {
+    pub organization: String,
+    pub max: RuntimeMode,
+}
+
+/// The modes a provider instance offers (`supportedRuntimeModes` of its
+/// snapshot). Always `wants`: without it every mode is passed on, as for an
+/// instance that names none, Claude's among them. `talia-providers`.
+#[async_trait]
+pub trait InstanceModes: Send + Sync {
+    /// Empty when the instance does not exist or does not say.
+    async fn supported_runtime_modes(&self, instance: &ProviderInstanceId) -> Vec<RuntimeMode>;
+}
+
+/// The further folders a thread works in (`WorkspaceFolders.forThread`). Always
+/// `wants`: without it a turn runs in its own folder only. `talia-projects`.
+#[async_trait]
+pub trait ThreadFolders: Send + Sync {
+    async fn for_thread(
+        &self,
+        project_id: &ProjectId,
+        worktree_path: Option<&str>,
+    ) -> Result<Workspace, Cause>;
+}
+
+/// What the forge of a checkout adds to the environment of its agents
+/// (`AgentSourceControlEnvironment.forCheckout`). Always `wants`: without it
+/// nothing is added.
+#[async_trait]
+pub trait ForgeEnvironment: Send + Sync {
+    async fn for_checkout(&self, cwd: &str) -> BTreeMap<String, Secret>;
+}
+
+/// What each provider instance last said of itself, as the web app is told: its
+/// health and its models. Always `wants`. `talia-providers`.
+#[async_trait]
+pub trait ProviderSnapshots: Send + Sync {
+    fn current(&self) -> Vec<ProviderSnapshot>;
+    /// Checks one instance first (`refreshInstance`).
+    async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot>;
+}
+
+/// Where the turns of an instance report what its account has left
+/// (`onUsageLimits` of an adapter). Always `wants`. `talia-providers`.
+pub trait RateLimitReports: Send + Sync {
+    /// `info` is what [`ProviderStatus::reported`] of the instance reads. For
+    /// Claude it is the `rate_limit_info` of a `rate_limit_event`.
+    fn rate_limit(&self, instance: &ProviderInstanceId, info: &serde_json::Value);
+}
+
+/// Threads as the thread list shows them (`readShellRows`). Always `wants`:
+/// whoever asks must take a thread it gets no answer for as one that may still
+/// work. `talia-shell`.
+#[async_trait]
+pub trait ThreadShells: Send + Sync {
+    /// In no particular order. Deleted threads are left out.
+    async fn thread_shells(&self, ids: &[ThreadId]) -> Result<Vec<ThreadShell>, Cause>;
+
+    /// The rows of the active threads among these as the wire carries them,
+    /// in the order listed, and the application sequence they were read at.
+    async fn listed_rows(&self, ids: &[ThreadId]) -> Result<(Vec<serde_json::Value>, i64), Cause> {
+        let _ = ids;
+        Err(cause("no thread rows"))
+    }
+}
+
+/// The folders threads without a project work in (`ManagedProjectFolders`).
+/// `talia-projects`.
+#[async_trait]
+pub trait ScratchFolders: Send + Sync {
+    /// Whether this is the No project project.
+    async fn is_scratch_project(&self, project_id: &ProjectId) -> bool;
+
+    /// A new folder for a thread of the No project project, named after `text`;
+    /// `None` for any other project.
+    async fn folder_for_thread(
+        &self,
+        project_id: &ProjectId,
+        thread_id: &ThreadId,
+        text: &str,
+    ) -> Result<Option<String>, Cause>;
+}
+
+/// The scheduled tasks bound to threads. `talia-schedules`.
+#[async_trait]
+pub trait ThreadTasks: Send + Sync {
+    /// Moves the tasks of these threads to the project they now belong to
+    /// (`moveThreadTasks`).
+    async fn move_to_project(
+        &self,
+        thread_ids: &[ThreadId],
+        project_id: &ProjectId,
+    ) -> Result<(), Cause>;
+}
+
+/// A thread an agent's search found (`ThreadSearchHit`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThreadHit {
+    pub thread_id: ThreadId,
+    pub project_id: ProjectId,
+    pub title: String,
+    pub source: ThreadHitSource,
+}
+
+/// Where the query was found, with what a message hit adds.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ThreadHitSource {
+    /// The title, branch, pull request or project name.
+    Title,
+    Message {
+        from_user: bool,
+        snippet: String,
+        message_created_at: Option<String>,
+    },
+}
+
+/// Threads by title, then message text (`ThreadSearch.searchThreads`, what
+/// `t3_thread_search` answers). `talia-search`.
+#[async_trait]
+pub trait ThreadSearch: Send + Sync {
+    /// `query` is trimmed, 2 to 200 UTF-16 units, and `limit` 1 to 50 (50
+    /// when absent): the caller has checked them.
+    async fn search_threads(
+        &self,
+        query: &str,
+        limit: Option<u64>,
+        project_id: Option<&ProjectId>,
+    ) -> Result<Vec<ThreadHit>, Cause>;
+}
+
+/// The git status clients see of a folder
+/// (`VcsStatusBroadcaster.refreshLocalStatus`). Always `wants`: without it
+/// nothing is refreshed. `talia-vcs`.
+#[async_trait]
+pub trait VcsStatusRefresh: Send + Sync {
+    /// Reads the status of `cwd` again, past every cache, and publishes it to
+    /// those who watch the folder. Returns when that is done. Callers run it in
+    /// the background, for one folder also several at a time.
+    async fn refresh_local_status(&self, cwd: &str) -> Result<(), Cause>;
+}
+
+/// The queue of a thread. `talia-cmd-queue`.
+#[async_trait]
+pub trait QueueControl: Send + Sync {
+    /// Starts the next queued run if nothing holds the queue
+    /// (`startNextQueuedRunOnce`, `Orchestrator.ts:2922-3933`). True when one
+    /// started.
+    async fn start_next(&self, lock: &ThreadGuard) -> Result<bool, DispatchError>;
+
+    /// The same with upstream's options. The engine calls it around commands
+    /// that move the queue.
+    async fn start_next_with(
+        &self,
+        lock: &ThreadGuard,
+        _options: StartNext,
+    ) -> Result<bool, DispatchError> {
+        self.start_next(lock).await
+    }
+
+    /// Puts the messages that the thread's ended turns took and never read back
+    /// into the queue, each with a command of its own (`requeueUnreadSteers`,
+    /// `Orchestrator.ts:4229-4392`).
+    async fn requeue_all_unread_steers(&self, _lock: &ThreadGuard) -> Result<(), DispatchError> {
+        Ok(())
+    }
+
+    /// The queued run that starts once a rewind of this thread is done
+    /// (`rewindStarts`, `Orchestrator.ts:2921`). New messages wait behind it.
+    fn start_after_rewind(&self, _thread_id: &ThreadId) -> Option<RunId> {
+        None
+    }
+}
+
+/// The options of `startNextQueuedRunOnce`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct StartNext {
+    /// The user asked for it, so a held queue starts too.
+    pub user_started: bool,
+    /// This run instead of the next one.
+    pub queued_run_id: Option<RunId>,
+    /// Treat the latest executed run as the one that just ended.
+    pub latest_run_ended: bool,
+}
+
+/// Threads whose worktree is still being prepared, or could not be made
+/// (`WorktreeSetupTracker.ts:351-389`). Always `wants`: without it nothing
+/// prepares a worktree. `talia-vcs`.
+#[async_trait]
+pub trait WorkspaceHolds: Send + Sync {
+    /// `workspaceIsHeld`.
+    fn is_held(&self, thread_id: &ThreadId) -> bool;
+    /// Waits until nothing holds the workspace (`awaitWorkspaceRelease`).
+    async fn released(&self, _thread_id: &ThreadId) {}
+    /// Why a launch without a message could not make the thread's worktree
+    /// (`workspaceFailure`). The next hold forgets it.
+    fn failure(&self, _thread_id: &ThreadId) -> Option<String> {
+        None
+    }
+}
+
+/// Prepares the folder of a run that was committed as "preparing" by someone
+/// else than a launch (`ThreadLaunchService.prepareRun`). Always `wants`:
+/// without it nothing may commit such a run. `talia-launch`.
+#[async_trait]
+pub trait RunPreparations: Send + Sync {
+    /// Starts it and returns. The run starts when its folder is there, or fails
+    /// with the reason. `command_id` committed the run and names the commands of
+    /// the preparation; a second call with it does nothing.
+    async fn prepare_run(&self, command_id: &CommandId, thread_id: &ThreadId, run_id: &RunId);
+}
+
+/// Brings back the worktree of a thread whose folder is gone, say after a cleanup
+/// (`restoreMissingWorktree.ts`). Always `wants`: without it such a thread cannot
+/// go on. `talia-vcs`.
+#[async_trait]
+pub trait WorktreeRestore: Send + Sync {
+    /// The thread's worktree when it is gone or holds only leftovers
+    /// (`findRemovedWorktree`).
+    async fn removed(&self, thread: &Thread) -> Option<String>;
+    /// Checks the thread's branch out again where it was, if that is gone and in
+    /// a folder for worktrees. The message of an error is for the user.
+    async fn restore(&self, thread: &Thread) -> Result<(), Cause>;
+    /// Runs the project's setup script in a restored worktree, again when it
+    /// failed before. False when nothing had to be done. The message of an error
+    /// is for the user.
+    async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
+}
+
+/// Makes the worktrees of launched threads and shows clients how far each is
+/// (the git part of `ThreadLaunchService.ts`, and `WorktreeSetupTracker.ts`).
+/// Always `wants`: without it such a launch is refused. `talia-vcs`.
+#[async_trait]
+pub trait WorktreeLaunches: Send + Sync {
+    /// True only when the project's folder is known not to be a git repository
+    /// (`isNonGitProject`).
+    async fn is_plain_folder(&self, project_id: &ProjectId) -> bool;
+    /// Refuses a base or a branch that cannot work before the thread exists
+    /// (`checkWorktreeBase`).
+    async fn check(
+        &self,
+        project_id: &ProjectId,
+        wanted: &WantedWorktree,
+    ) -> Result<(), WorktreeRefusal>;
+    /// The base of a worktree for a task that a thread of the project delegates:
+    /// what the parent has checked out, in `worktree` or else in the project's
+    /// folder. It is `branch`, the parent's, while that points there, else the
+    /// commit (`delegateTask`, `OrchestratorMcpService.ts:3406-3490`). The refusal
+    /// is written for the agent that delegates.
+    async fn base_of_child(
+        &self,
+        project_id: &ProjectId,
+        worktree: Option<&str>,
+        branch: Option<&str>,
+    ) -> Result<String, WorktreeRefusal>;
+    /// Messages to the thread wait until the hold drops (`holdWorkspace`).
+    fn hold(&self, thread_id: &ThreadId) -> WorkspaceHold;
+    /// Remembers why the thread has no worktree (`failWorkspace`).
+    fn fail(&self, thread_id: &ThreadId, detail: &str);
+    /// Starts to track one attempt. A client's `worktreeSetup.cancel` cancels it
+    /// and is answered once the attempt is dropped.
+    fn begin(
+        &self,
+        thread_id: &ThreadId,
+        project_id: &ProjectId,
+        wanted: WantedWorktree,
+    ) -> Arc<dyn WorktreeAttempt>;
+    /// Starts the project's setup script for a launch into a worktree that is
+    /// there already, and waits for nothing. `asked_by` as in
+    /// [`WantedWorktree`].
+    async fn run_setup_script(
+        &self,
+        thread_id: &ThreadId,
+        project_id: &ProjectId,
+        worktree_path: &str,
+        asked_by: Option<ThreadId>,
+    ) -> Result<(), Cause>;
+    /// Gives the branch of a worktree another name, with a suffix when that is
+    /// taken, and returns the name it got.
+    async fn rename_branch(
+        &self,
+        worktree_path: &str,
+        branch: &str,
+        wanted: &str,
+    ) -> Result<String, Cause>;
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WantedWorktree {
+    pub base_ref: String,
+    /// `None` for a temporary name.
+    pub branch: Option<String>,
+    pub start_from_origin: bool,
+    /// Further repositories to check out beside the project's.
+    pub repositories: Vec<String>,
+    /// When the launch began to look for the base the client did not name.
+    pub project_check_started_at: Option<Timestamp>,
+    /// The thread of the agent that asked for it, if one did. The project's own
+    /// commands run for it only in full access.
+    pub asked_by: Option<ThreadId>,
+}
+
+/// A launch that cannot get its worktree. The message is shown to the user.
+#[derive(Clone, Debug, thiserror::Error)]
+#[error("{message}")]
+pub struct WorktreeRefusal {
+    /// Upstream's `_tag`.
+    pub name: &'static str,
+    pub message: String,
+    /// As `Schema.Defect` writes it.
+    pub cause: Option<serde_json::Value>,
+}
+
+/// Ends the hold when dropped.
+#[must_use]
+pub struct WorkspaceHold(pub Option<Box<dyn FnOnce() + Send + Sync>>);
+
+impl Drop for WorkspaceHold {
+    fn drop(&mut self) {
+        if let Some(end) = self.0.take() {
+            end();
+        }
+    }
+}
+
+/// One worktree on its way. Dropping the future of [`WorktreeAttempt::create`]
+/// would leave git's leftovers behind; cancel the attempt instead.
+#[async_trait]
+pub trait WorktreeAttempt: Send + Sync {
+    fn cancel(&self);
+    fn is_cancelled(&self) -> bool;
+    /// Waits for a cancel.
+    async fn cancelled(&self);
+    /// The branch got this name, which [`WorktreeAttempt::discard`] must know.
+    fn branch_renamed(&self, branch: &str);
+    /// Fetches the base and checks out the new branch. Fails soon after a
+    /// cancel.
+    async fn create(&self) -> Result<MadeWorktree, Cause>;
+    /// Types the project's setup script into a terminal and waits for it, unless
+    /// it is one that runs beside the agent. Fails when it does, and soon after a
+    /// cancel, which ends the script.
+    async fn run_setup_script(&self) -> Result<(), Cause>;
+    /// The turn is about to start; a client can no longer cancel
+    /// (`markUncancellable`).
+    fn starting_agent(&self);
+    fn agent_started(&self);
+    /// Waits for a script that runs beside the agent. How it ended is shown to
+    /// clients and changes nothing else.
+    async fn setup_script_ended(&self);
+    async fn finish(&self, end: WorktreeEnd<'_>);
+    /// Removes the worktree and its branch, unless another thread works there.
+    /// True when they are gone.
+    async fn discard(&self) -> bool;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MadeWorktree {
+    pub path: String,
+    pub branch: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorktreeEnd<'a> {
+    Done,
+    Cancelled,
+    Failed(&'a str),
+}
+
+/// What a delegated task may have missed ([`DelegationHooks::recover`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MissedEnd<'a> {
+    /// This run ended.
+    Run(&'a RunId),
+    /// A restart cut this run off, and it was carried on or will not be.
+    Continuation(&'a RunId),
+}
+
+/// Delegated tasks as the rest of the server sees them. Always `wants`.
+/// `talia-cmd-delegation`.
+#[async_trait]
+pub trait DelegationHooks: Send + Sync {
+    /// A run of a child thread ended: complete the parent's task and wake it.
+    /// The caller holds no thread lock; this takes the parent's.
+    async fn child_run_ended(&self, child: &ThreadId, run: &Run) -> Result<(), DispatchError>;
+    /// Any run ended, seen before the queue moves on. When it was the wake of
+    /// delegated tasks, they are delivered or wait for the next one
+    /// (`finalizeDelegatedCompletionDelivery`, `Orchestrator.ts:18335`). The caller
+    /// holds no thread lock; this takes the run's.
+    async fn run_ended(&self, _run: &Run) -> Result<(), DispatchError> {
+        Ok(())
+    }
+    /// Part of the decision that stops or archives `cx.lock()`'s thread.
+    async fn parent_stopped(
+        &self,
+        cx: &mut Decide<'_>,
+        command: &Command,
+    ) -> Result<(), DispatchError>;
+    /// Part of the decision that sends `message` to `cx.lock()`'s thread, after
+    /// its events. When it gives a delegated child new work after its result, the
+    /// parent gets a task for it (`recordSubagentFollowup`,
+    /// `Orchestrator.ts:11858`). The parent's lock is held too.
+    async fn message_sent(
+        &self,
+        _cx: &mut Decide<'_>,
+        _command: &Command,
+        _message: &OrchestrationV2CommandMessageDispatch,
+    ) -> Result<(), DispatchError> {
+        Ok(())
+    }
+    /// Part of the decision that gives a running turn another input, so that its
+    /// end says nothing of the message it began with. When that was the wake of
+    /// delegated tasks they are delivered, and the next wake is made
+    /// (`acceptDelegatedCompletionDelivery`, `Orchestrator.ts:2573`).
+    async fn wake_landed(
+        &self,
+        _cx: &mut Decide<'_>,
+        _command: &Command,
+        _message_id: &MessageId,
+    ) -> Result<(), DispatchError> {
+        Ok(())
+    }
+    /// Makes up for an end that no reaction saw, or whose reaction failed: a wake
+    /// this run answered is settled, and the parent gets the thread's result if it
+    /// has none (`recoverDelegatedTask`, `Orchestrator.ts:20474`). The caller holds
+    /// no thread lock, and tries again after an error.
+    async fn recover(
+        &self,
+        _thread_id: &ThreadId,
+        _missed: MissedEnd<'_>,
+    ) -> Result<(), DispatchError> {
+        Ok(())
+    }
+    /// Offers completions that wait for delivery to the parent `lock` holds
+    /// (`offerDelegatedCompletionDeliveries`, `Orchestrator.ts:2539`). The engine
+    /// calls it after commands that can free one.
+    async fn offer_deliveries(&self, _lock: &ThreadGuard) -> Result<(), DispatchError> {
+        Ok(())
+    }
+}
+
+/// Checkpoint scopes and baselines in git. `talia-checkpoints`.
+#[async_trait]
+pub trait CheckpointScopes: Send + Sync {
+    async fn prepare_root_run_scope(&self, input: RootScopeInput)
+    -> Result<CheckpointScope, Cause>;
+    /// Snapshots the folder before a run changes it.
+    async fn capture_baseline(&self, input: BaselineInput) -> Result<(), Cause>;
+}
+
+#[derive(Clone, Debug)]
+pub struct RootScopeInput {
+    pub thread_id: ThreadId,
+    pub run_id: RunId,
+    pub root_node_id: NodeId,
+    pub provider_thread_id: ProviderThreadId,
+    pub cwd: String,
+    pub created_at: Timestamp,
+}
+
+#[derive(Clone, Debug)]
+pub struct BaselineInput {
+    pub scope: CheckpointScope,
+    pub ordinal_within_scope: u64,
+    /// An earlier checkpoint that still holds this baseline.
+    pub source_ordinal_within_scope: Option<u64>,
+    pub project_id: ProjectId,
+    pub worktree_path: Option<String>,
+}
+
+/// Prepares a stored run and hands it to the agent
+/// (`ProviderTurnStartService.ts:440-457`). `talia-turn-start`.
+#[async_trait]
+pub trait TurnStarter: Send + Sync {
+    /// Returns once the agent accepted the turn. Without another attempt
+    /// (`will_retry` false) a failure is also recorded on the run.
+    async fn start(
+        &self,
+        thread_id: &ThreadId,
+        run_id: &RunId,
+        will_retry: bool,
+    ) -> Result<(), EffectError>;
+    async fn fail_starting_run(&self, run: StartingRun) -> Result<(), EffectError>;
+}
+
+#[derive(Clone, Debug)]
+pub struct StartingRun {
+    pub thread_id: ThreadId,
+    pub run_id: RunId,
+    pub attempt_id: RunAttemptId,
+    pub root_node_id: NodeId,
+    pub message: Option<String>,
+}
+
+/// Follows one turn from the prompt to the run's final events
+/// (`RunExecutionService.ts:703-778`). `talia-run`.
+#[async_trait]
+pub trait RunExecutor: Send + Sync {
+    /// Returns when the agent accepted the prompt. The rest of the turn runs in
+    /// a task the executor owns.
+    async fn start_root_run(&self, run: RootRun) -> Result<(), RunError>;
+    /// Starts the baseline while the session is still opening.
+    fn fork_baseline(&self, input: BaselineInput) -> BoxFuture<'static, ()>;
+}
+
+#[derive(Clone, Debug, thiserror::Error)]
+pub enum RunError {
+    #[error(transparent)]
+    Adapter(#[from] AdapterError),
+    #[error("Failed to start the run.")]
+    Failed {
+        #[source]
+        cause: Cause,
+    },
+}
+
+pub struct RootRun {
+    pub command_id: CommandId,
+    pub app_thread: Thread,
+    pub provider_session_id: ProviderSessionId,
+    pub session: Arc<dyn SessionRuntime>,
+    pub run: Run,
+    pub root_node: Node,
+    pub checkpoint_scope: CheckpointScope,
+    pub provider_thread: ProviderThread,
+    pub attempt: RunAttempt,
+    /// From [`RunExecutor::fork_baseline`]; without it the run captures one.
+    pub baseline: Option<BoxFuture<'static, ()>>,
+    pub provider_turn_ordinal: u64,
+    pub native_thread_has_turns: Option<bool>,
+    pub resume: bool,
+    pub related_thread_ids: Vec<ThreadId>,
+    pub related_provider_thread_ids: Vec<ProviderThreadId>,
+    pub message: TurnMessage,
+    pub inline_context_length: Option<usize>,
+    pub model_selection: ModelSelection,
+    pub runtime_policy: RuntimePolicy,
+    pub controls: Arc<dyn RunControls>,
+}
+
+/// Questions a running turn asks about stored state that may have changed since
+/// it started (`makeRunControls`, `ProviderTurnStartService.ts:511-610`, and the
+/// `load*` callbacks of `RunExecutionService.ts:703-764`). `talia-turn-start`
+/// implements it for each run.
+#[async_trait]
+pub trait RunControls: Send + Sync {
+    async fn should_start_turn(&self) -> Result<bool, Cause>;
+    async fn should_finalize(&self) -> Result<bool, Cause>;
+    async fn has_unpaired_interrupt_request(&self) -> bool;
+    async fn interrupt_reason(&self) -> Option<String>;
+    async fn latest_provider_turn_ordinal(&self) -> Result<u64, Cause>;
+    async fn workspace_moved(&self) -> bool {
+        false
+    }
+    async fn dropped_inline_handoffs(&self) -> Vec<ContextHandoff> {
+        Vec::new()
+    }
+    /// Commands of earlier runs that still run in this native session, with
+    /// the run each belongs to (`loadInheritedBackgroundTurnItems`).
+    async fn inherited_background_items(&self) -> Result<Vec<(TurnItemId, RunId)>, Cause> {
+        Ok(Vec::new())
+    }
+    /// Unfinished nodes, items and subagents of a thread, as stored now.
+    async fn unsettled_work(
+        &self,
+        _thread_id: &ThreadId,
+        _node_ids: &[NodeId],
+    ) -> Result<Option<ThreadRecords>, Cause> {
+        Ok(None)
+    }
+    /// Called when the prompt could not be sent. When the agent no longer has
+    /// the native session, this moves the turn to a new one, *sends the prompt
+    /// to it* and returns its provider thread; the caller must not start the
+    /// turn again. `None` when it did nothing: then the turn failed.
+    async fn recover_lost_session(
+        &self,
+        _turn: &StartTurn,
+        _error: &AdapterError,
+    ) -> Result<Option<ProviderThread>, AdapterError> {
+        Ok(None)
+    }
+}
+
+/// Which busy turns a caller of [`Sessions::release_unless_busy`] already ended
+/// itself.
+#[derive(Clone, Debug)]
+pub struct OwnTurns {
+    pub provider_thread_ids: Vec<ProviderThreadId>,
+    pub through_run_ordinal: i64,
+}
+
+/// Asked right before the session is removed; true keeps it.
+pub type KeepIf = Arc<dyn Fn() -> BoxFuture<'static, bool> + Send + Sync>;
+
+/// The live agent processes (`ProviderSessionManager.ts:264-358`).
+/// `talia-sessions`.
+#[async_trait]
+pub trait Sessions: Send + Sync {
+    /// Returns the live session of that id, or opens it.
+    async fn open(&self, input: OpenSession) -> Result<Arc<dyn SessionRuntime>, SessionError>;
+    async fn get(&self, id: &ProviderSessionId) -> Option<Arc<dyn SessionRuntime>>;
+    async fn release(
+        &self,
+        id: &ProviderSessionId,
+        reason: ReleaseReason,
+        detail: Option<String>,
+    ) -> Result<(), SessionError>;
+    /// Takes one thread off a session; the process ends when it was the last.
+    async fn detach(
+        &self,
+        id: &ProviderSessionId,
+        thread_id: &ThreadId,
+        detail: Option<String>,
+    ) -> Result<(), SessionError>;
+    /// Whether the session is there. Unlike [`Sessions::get`] this is no use of
+    /// it.
+    async fn is_live(&self, _id: &ProviderSessionId) -> bool {
+        false
+    }
+    /// The other threads whose agent is the same process; none when it serves
+    /// one thread at a time.
+    async fn threads_sharing(
+        &self,
+        _id: &ProviderSessionId,
+        _thread_id: &ThreadId,
+    ) -> Vec<ThreadId> {
+        Vec::new()
+    }
+    /// Releases the session of an agent that no longer answers and kills its
+    /// processes, unless another turn than the caller's own is using it or
+    /// `keep_if` says so. True when it was released. The release goes on
+    /// when the caller stops waiting.
+    async fn release_unless_busy(
+        &self,
+        id: &ProviderSessionId,
+        _reason: ReleaseReason,
+        _detail: Option<String>,
+        _own: OwnTurns,
+        _keep_if: Option<KeepIf>,
+    ) -> Result<bool, SessionError> {
+        Err(SessionError::Failed {
+            action: "release",
+            id: id.clone(),
+            cause: None,
+        })
+    }
+    /// [`Sessions::detach`] for a thread that another session is about to take
+    /// over (`handoffProviderThread`): fails unless this one has let go of the
+    /// native thread, because two agents must not write to it.
+    async fn detach_for_handoff(
+        &self,
+        id: &ProviderSessionId,
+        _thread_id: &ThreadId,
+        _detail: Option<String>,
+        _provider_thread: &ProviderThread,
+    ) -> Result<(), SessionError> {
+        Err(SessionError::Failed {
+            action: "release",
+            id: id.clone(),
+            cause: None,
+        })
+    }
+    /// The session must load this native thread again before its next turn, not
+    /// assume that it still has it (`forgetLoadedProviderThread`). Does nothing
+    /// when the session has loaded another one for the thread since.
+    async fn forget_loaded_thread(
+        &self,
+        _id: &ProviderSessionId,
+        _thread_id: &ThreadId,
+        _provider_thread: &ProviderThread,
+    ) {
+    }
+    /// Keeps the session from being released as idle until the guard drops.
+    async fn hold_for_turn(
+        &self,
+        id: &ProviderSessionId,
+        provider_thread_id: &ProviderThreadId,
+        run_ordinal: u64,
+    ) -> TurnHold;
+    /// The adapter events of one run's turn, from now on. Called before the
+    /// prompt is sent, so nothing is missed.
+    ///
+    /// On a session of several threads the stream also carries events of other
+    /// turns; the run picks its own. When the server shuts down the stream does
+    /// not end, it goes silent, so that the run stays as it is for the next
+    /// start's recovery.
+    async fn turn_events(
+        &self,
+        id: &ProviderSessionId,
+        provider_thread_ids: &[ProviderThreadId],
+    ) -> Result<talia_provider::AdapterEvents, SessionError>;
+    async fn shutdown(&self);
+}
+
+/// Stores an adapter event that belongs to the session and not to a turn, such
+/// as a question asked before any run listens
+/// (`ProviderEventIngestor.ingestNormalized`). `talia-run`; `talia-sessions`
+/// calls it.
+#[async_trait]
+pub trait SessionEventStore: Send + Sync {
+    async fn store(
+        &self,
+        session: &ProviderSession,
+        thread_id: &ThreadId,
+        event: talia_provider::AdapterEvent,
+    ) -> Result<(), Cause>;
+}
+
+/// Where the live output of a session's commands goes (`CommandOutputHub`).
+/// Nothing of it is stored. `talia-thread-stream`; without it the output is
+/// dropped.
+pub trait CommandOutput: Send + Sync {
+    fn append(&self, thread_id: &ThreadId, item_id: &TurnItemId, chunk: &str, replace: bool);
+    /// The command is over.
+    fn finish(&self, thread_id: &ThreadId, item_id: &TurnItemId);
+}
+
+/// Signs agents in to the server's own MCP endpoint. `talia-mcp`. Without it
+/// agents get no tools of this server.
+#[async_trait]
+pub trait McpCredentials: Send + Sync {
+    /// Gives the thread's agent a credential before its session opens or takes
+    /// the thread over; one that still fits is kept (`prepareMcpSession`). The
+    /// adapter finds it in [`talia_provider::McpSessions`].
+    async fn prepare(&self, thread_id: &ThreadId, instance: &ProviderInstanceId) -> McpLease;
+    /// The thread's agent works, so its credential stays valid
+    /// (`touchActiveMcpThread`).
+    fn touch(&self, thread_id: &ThreadId);
+    /// Ends every credential of the thread (`clearMcpSession`,
+    /// `ProviderSessionManager.ts:972`).
+    async fn revoke_thread(&self, thread_id: &ThreadId);
+}
+
+/// Keeps a credential valid. It is revoked when its last lease is dropped.
+pub struct McpLease(pub Option<Box<dyn FnOnce() + Send + Sync>>);
+
+impl Drop for McpLease {
+    fn drop(&mut self) {
+        if let Some(end) = self.0.take() {
+            end();
+        }
+    }
+}
+
+/// The agent that calls one of the server's own tools: the thread of an
+/// `McpInvocationScope`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentCaller {
+    pub thread_id: ThreadId,
+    pub instance_id: ProviderInstanceId,
+    /// `requestNamespace`: ids made from a key of the agent start with it, so
+    /// that a repeated call finds what the first one did.
+    pub request_namespace: String,
+    /// Its credential allows orchestration.
+    pub may_orchestrate: bool,
+    /// The environment this server is.
+    pub environment_id: String,
+}
+
+/// One thread that `create_threads` is asked to make.
+#[derive(Clone, Debug)]
+pub struct CreatedThread<'a> {
+    /// The thread that asks.
+    pub parent: &'a Thread,
+    /// The command that creates it; a receipt of it makes the call a retry.
+    pub command_id: &'a CommandId,
+    pub thread_id: &'a ThreadId,
+    /// The request's `target`, as the call sent it.
+    pub target: Option<serde_json::Value>,
+    /// `None` inherits the parent's.
+    pub runtime_mode: Option<RuntimeMode>,
+    pub interaction_mode: Option<ProviderInteractionMode>,
+}
+
+/// What a thread of [`CreatedThread`] runs with, never more than its parent.
+#[derive(Clone, Debug)]
+pub struct CreatedThreadTarget {
+    pub selection: ModelSelection,
+    pub runtime_mode: RuntimeMode,
+    pub interaction_mode: ProviderInteractionMode,
+    /// The command had a receipt: the call only asks for its answer again.
+    pub is_retry: bool,
+}
+
+/// `OrchestratorMcpFailure`: why a tool refused, in words for the agent.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{message}")]
+pub struct AgentToolFailure {
+    /// One of upstream's, such as `task_not_found`.
+    pub code: &'static str,
+    pub message: String,
+}
+
+/// The tasks an agent hands to others (`delegateTask`, `taskStatus` and
+/// `cancelTask` of `OrchestratorMcpService.ts`). Always `wants`: without it
+/// agents are not offered these tools. `talia-mcp` calls it.
+///
+/// The arguments fit the tool's input schema, without the ones that were
+/// `null`. `talia-mcp` has checked that the caller's agent still works
+/// (`actsAsCaller`). The result has the fields of the tool's output schema, in
+/// any order. A call is dropped when the agent gives up on it.
+#[async_trait]
+pub trait DelegatedTasks: Send + Sync {
+    /// The run whose reply answers for `run` once all the work it led to has
+    /// settled, and `None` while some is open (`delegatedWorkResult`).
+    /// `anchor` is set for a wait that named a run: later messages then start
+    /// work of their own.
+    async fn work_result(
+        &self,
+        _thread_id: &ThreadId,
+        _run: &Run,
+        _anchor: Option<&Run>,
+    ) -> Result<Option<Run>, Cause> {
+        Err(crate::cause("delegated work cannot be followed here"))
+    }
+
+    /// `delegate_task`. With `mode: "wait"` it takes as long as upstream waits.
+    async fn delegate(
+        &self,
+        caller: &AgentCaller,
+        arguments: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Value, AgentToolFailure>;
+    /// `task_status`. It also takes the result as read.
+    async fn status(
+        &self,
+        caller: &AgentCaller,
+        task_id: &NodeId,
+    ) -> Result<serde_json::Value, AgentToolFailure>;
+    /// `task_cancel`.
+    async fn cancel(
+        &self,
+        caller: &AgentCaller,
+        arguments: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Value, AgentToolFailure>;
+
+    /// `orchestrator_capabilities`: the agents and models the thread
+    /// `caller` may delegate to, under the modes it holds its own threads to.
+    async fn capabilities(
+        &self,
+        caller: &Thread,
+        runtime_mode: RuntimeMode,
+        interaction_mode: ProviderInteractionMode,
+        arguments: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Value, AgentToolFailure> {
+        let _ = (caller, runtime_mode, interaction_mode, arguments);
+        Err(AgentToolFailure {
+            code: "orchestration_error",
+            message: "The operation could not be completed.".to_owned(),
+        })
+    }
+
+    /// The agent, model, options and modes a thread of `create_threads` runs
+    /// with (`resolveTarget` and what `createThreads` checks after it).
+    async fn created_thread(
+        &self,
+        request: CreatedThread<'_>,
+    ) -> Result<CreatedThreadTarget, AgentToolFailure> {
+        let _ = request;
+        Err(AgentToolFailure {
+            code: "orchestration_error",
+            message: "The operation could not be completed.".to_owned(),
+        })
+    }
+
+    /// The selection a new top-level thread may start with when its caller
+    /// names one (`validateLaunchModelSelection`): the model is advertised,
+    /// the options are the model's, and no agent mode above the caller's is
+    /// picked.
+    async fn launch_selection(
+        &self,
+        caller: &Thread,
+        caller_runtime_mode: RuntimeMode,
+        requested: ModelSelection,
+    ) -> Result<ModelSelection, AgentToolFailure> {
+        let _ = (caller, caller_runtime_mode, requested);
+        Err(AgentToolFailure {
+            code: "orchestration_error",
+            message: "The operation could not be completed.".to_owned(),
+        })
+    }
+}
+
+/// Ends the hold when dropped.
+pub struct TurnHold(pub Option<Box<dyn FnOnce() + Send + Sync>>);
+
+impl Drop for TurnHold {
+    fn drop(&mut self) {
+        if let Some(end) = self.0.take() {
+            end();
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ReleaseReason {
+    IdleTimeout,
+    RuntimeError,
+    ManualShutdown,
+    ServerShutdown,
+}
+
+impl ReleaseReason {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::IdleTimeout => "idle_timeout",
+            Self::RuntimeError => "runtime_error",
+            Self::ManualShutdown => "manual_shutdown",
+            Self::ServerShutdown => "server_shutdown",
+        }
+    }
+}
+
+#[derive(Clone, Debug, thiserror::Error)]
+pub enum SessionError {
+    #[error(transparent)]
+    Adapter(#[from] AdapterError),
+    /// The thread's folder is gone.
+    #[error("{0}")]
+    WorkspaceMissing(String),
+    #[error("Failed to {action} provider session {id}.")]
+    Failed {
+        /// `open`, `close` or `release`.
+        action: &'static str,
+        id: ProviderSessionId,
+        #[source]
+        cause: Option<Cause>,
+    },
+}
+
+/// Builds the adapter of one driver from an instance's settings. Each adapter
+/// crate puts one into [`DriverList`]; `talia-providers` turns them into the
+/// `AdapterCatalog`.
+pub trait DriverFactory: Send + Sync {
+    fn driver(&self) -> &'static str;
+    /// `config` is the instance's entry in the server settings.
+    fn adapter(
+        &self,
+        instance: &ProviderInstanceId,
+        config: &serde_json::Value,
+    ) -> Result<Arc<dyn ProviderAdapter>, Cause>;
+    /// What the provider list says about an instance. `None`: the driver is
+    /// listed as one that does not work here. (Claude's is in `talia-providers`.)
+    /// An error says why `config` does not read.
+    /// `config` is as for [`Self::adapter`], with `enabled` always set to
+    /// whether the instance is on.
+    fn status(
+        &self,
+        _instance: &ProviderInstanceId,
+        _config: &serde_json::Value,
+    ) -> Result<Option<Arc<dyn ProviderStatus>>, Cause> {
+        Ok(None)
+    }
+    /// Who writes titles and commit messages with this driver. `None`: nobody.
+    fn text_generator(&self) -> Option<Arc<dyn TextGenerator>> {
+        None
+    }
+}
+
+/// One instance as the provider list shows it (`ManagedProvider` of
+/// `provider-core/src/server/managedProvider.ts`). Snapshots are `ServerProvider`
+/// as JSON. The list sets `instanceId`, `driver`, `checkedAt`, `accentColor`,
+/// and `displayName` when the settings give one. `continuation.groupKey` is the
+/// adapter's `continuation_key`. Keys may come in any order.
+#[async_trait]
+pub trait ProviderStatus: Send + Sync {
+    /// What is shown until the first check has ended, and all that is shown of
+    /// an instance that is off. `now` is in epoch milliseconds.
+    fn pending(&self, now: i64) -> serde_json::Value;
+    /// Asks the agent. With `usageLimits` when the account's are known.
+    async fn check(&self, now: i64) -> serde_json::Value;
+    /// The limits alone (`ServerProviderUsageLimits`), for when somebody asks
+    /// again. `None`: this driver has none.
+    async fn limits(&self, _now: i64) -> Option<serde_json::Value> {
+        None
+    }
+    /// The windows of the limits that a turn's report changes, as an array of
+    /// `ServerProviderUsageWindow`. The default takes the report for just that.
+    fn reported(&self, info: &serde_json::Value) -> Option<serde_json::Value> {
+        Some(info.clone())
+    }
+    /// What the instance offers in one folder, `None` when that is what it
+    /// offers everywhere. `machine` is the last checked snapshot.
+    async fn folder(&self, _cwd: &str, _machine: &serde_json::Value) -> Option<FolderCatalog> {
+        None
+    }
+}
+
+/// The commands and skills of one project beside the user's own.
+#[derive(Clone, Debug, PartialEq)]
+pub struct FolderCatalog {
+    pub skills: serde_json::Value,
+    pub slash_commands: serde_json::Value,
+    /// The agent did not answer for this folder, so `slash_commands` are the
+    /// machine's.
+    pub pending: bool,
+}
+
+/// One question to a model outside of any thread, answered in the form of
+/// `schema`.
+#[derive(Clone, Debug)]
+pub struct TextQuestion {
+    /// The provider instance's entry in the settings, `null` for a built-in one.
+    pub instance: serde_json::Value,
+    pub selection: ModelSelection,
+    pub cwd: String,
+    pub prompt: String,
+    /// As stored; images are shown to the model.
+    pub attachments: Vec<serde_json::Value>,
+    pub schema: &'static str,
+    /// Run in a folder kept for titles instead of `cwd`.
+    pub for_title: bool,
+}
+
+/// `TextGenerationOperations.Runner`. Dropping the future stops the model.
+#[async_trait]
+pub trait TextGenerator: Send + Sync {
+    /// Whether it writes for instances of this driver.
+    fn writes(&self, driver: &str) -> bool;
+    /// The object the model answered with; whether it fits the schema is for
+    /// the asker to check. The error is upstream's `TextGenerationError.detail`.
+    async fn ask(&self, question: &TextQuestion) -> Result<serde_json::Value, String>;
+}
+
+#[derive(Clone, Default)]
+pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
+
+/// Whether a program still runs in one of a thread's terminals
+/// (`TerminalManager.hasActiveSubprocess`). Always `wants`: without it none
+/// does. `talia-terminal`.
+#[async_trait]
+pub trait TerminalActivity: Send + Sync {
+    async fn has_active_subprocess(&self, thread_id: &ThreadId) -> bool;
+
+    /// Closes what a settled thread has no further use for
+    /// (`TerminalManager.closeOnSettle`); returns once they are closed.
+    async fn close_on_settle(&self, _thread_id: &ThreadId) {}
+}
+
+/// Runs the settle script of a project (`ProjectSetupScriptRunner.ts`, trigger
+/// `settle`). Always `wants`: without it none runs. `talia-vcs`.
+#[async_trait]
+pub trait SettleScripts: Send + Sync {
+    /// Opens a new terminal of the thread in its worktree and types the
+    /// project's settle script into it once the shell reads. `None` if the
+    /// project has none, or nothing may be run for the thread.
+    async fn start(&self, script: SettleScript) -> Result<Option<SettleRun>, Cause>;
+}
+
+pub struct SettleScript {
+    pub thread_id: ThreadId,
+    pub project_id: ProjectId,
+    pub worktree: String,
+    /// Asked when the shell is ready.
+    pub may_write: MayWrite,
+}
+
+/// A settle script that was started. It goes on when this is dropped.
+pub struct SettleRun {
+    /// False when the script was not typed into the shell.
+    pub written: BoxFuture<'static, bool>,
+    /// Ends when the script did. The terminal of one that worked is closed.
+    pub ended: BoxFuture<'static, ()>,
+}
+
+/// What automatic settlement asks about pull requests: the parts of
+/// `PullRequestService`, `GitManager` and `RepositoryIdentityResolver` that
+/// `ThreadSettlementService.ts` calls. Always `wants`: without it every answer
+/// is unknown, as upstream's is without a login. `talia-pull-requests`.
+#[async_trait]
+pub trait SettlementPullRequests: Send + Sync {
+    /// The state of a linked pull request (`PullRequestService.summary`,
+    /// without retrying a transient failure).
+    async fn summary(
+        &self,
+        reference: &PullRequestReference,
+        bypass_cache: bool,
+    ) -> Result<PullRequestSummary, Cause>;
+
+    /// The pull request of a checkout's branch (`GitManager.branchPullRequest`);
+    /// `None` when it has none, and for a folder that is no repository.
+    async fn branch_pull_request(
+        &self,
+        cwd: &str,
+        branch: &str,
+        lookup: BranchLookup,
+    ) -> Result<Option<CheckoutPullRequest>, Cause>;
+
+    /// Forgets what is cached of a checkout's status
+    /// (`GitManager.invalidateStatus`).
+    async fn invalidate_status(&self, _cwd: &str) {}
+
+    /// The canonical key (`host/owner/name`) of the repository the folder is a
+    /// clone of, read fresh (`RepositoryIdentityResolver.resolve`).
+    async fn repository_key(&self, workspace_root: &str) -> Option<String>;
+
+    /// Merges made through the server.
+    fn merges(&self) -> BoxStream<'static, PullRequestMerge> {
+        Box::pin(futures_util::stream::pending())
+    }
+
+    /// Each time somebody refreshed pull requests by hand.
+    fn refreshes(&self) -> BoxStream<'static, ()> {
+        Box::pin(futures_util::stream::pending())
+    }
+}
+
+/// A pull request as a thread names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestReference {
+    pub project_id: ProjectId,
+    /// `owner/name`.
+    pub repository: String,
+    pub number: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PullRequestOutcome {
+    Open,
+    Closed,
+    Merged,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestSummary {
+    pub state: PullRequestOutcome,
+    /// ISO 8601, as the host writes it.
+    pub closed_at: Option<String>,
+    pub merged_at: Option<String>,
+    pub updated_at: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckoutPullRequest {
+    pub state: PullRequestOutcome,
+    pub number: u64,
+    pub url: String,
+    /// The canonical key of the repository the pull request is on.
+    pub repository_key: Option<String>,
+    pub closed_at: Option<String>,
+    pub merged_at: Option<String>,
+}
+
+/// The options of one `branchPullRequest` call. By default an answer from the
+/// cache will do, and one that says the pull request is closed or merged is
+/// checked again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BranchLookup {
+    /// Ask the host again.
+    pub refresh: bool,
+    /// Ask again before answering that it is closed or merged
+    /// (`confirmTerminal`).
+    pub confirm_terminal: bool,
+    /// Read the branch and remote from git again (`freshGitState`).
+    pub fresh_git_state: bool,
+}
+
+impl Default for BranchLookup {
+    fn default() -> Self {
+        Self {
+            refresh: false,
+            confirm_terminal: true,
+            fresh_git_state: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestMerge {
+    pub project_id: ProjectId,
+    pub repository: String,
+    pub number: u64,
+    pub merged_at: String,
+}
+
+/// Terminals a project's script is typed into: what upstream's
+/// `ProjectSetupScriptRunner.ts` uses of its terminal manager.
+/// `talia-terminal`.
+#[async_trait]
+pub trait ScriptTerminals: Send + Sync {
+    /// Starts a shell, or takes the one the terminal of that id already runs.
+    /// `None` when it has no shell. It finishes even if the caller is dropped;
+    /// a caller that gives up closes the terminal.
+    async fn open(&self, terminal: ScriptTerminal) -> Result<Option<ScriptShell>, Cause>;
+
+    /// What the terminal does from now on. Taken before [`Self::open`], it
+    /// misses nothing of the new shell. What is not read is held, so a reader
+    /// that is done drops the stream.
+    fn watch(&self, thread_id: &str, terminal_id: &str) -> BoxStream<'static, ShellEvent>;
+
+    /// Types `data` into the shell of process `pid`, and nothing into another
+    /// one. `may_write` is asked at the moment of writing; false when it said
+    /// no.
+    async fn write(
+        &self,
+        thread_id: &str,
+        terminal_id: &str,
+        data: String,
+        pid: Option<i32>,
+        may_write: Option<MayWrite>,
+    ) -> Result<bool, Cause>;
+
+    /// Closes the terminal; with `pid`, only if that process runs in it.
+    async fn close(
+        &self,
+        thread_id: &str,
+        terminal_id: &str,
+        pid: Option<i32>,
+    ) -> Result<(), Cause>;
+
+    /// Closes the terminal and forgets what it showed.
+    async fn delete(&self, thread_id: &str, terminal_id: &str) -> Result<(), Cause>;
+
+    /// Closes it only if the shell runs no command and prints nothing while it
+    /// is looked at.
+    async fn close_idle(&self, thread_id: &str, terminal_id: &str, pid: Option<i32>);
+}
+
+pub type MayWrite = Arc<dyn Fn() -> BoxFuture<'static, bool> + Send + Sync>;
+
+#[derive(Clone, Debug, Default)]
+pub struct ScriptTerminal {
+    pub thread_id: String,
+    pub terminal_id: String,
+    pub cwd: String,
+    pub worktree_path: Option<String>,
+    /// Added to the environment of the shell.
+    pub env: BTreeMap<String, String>,
+    /// The terminal closes when its thread is settled.
+    pub stop_on_settle: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScriptShell {
+    pub pid: i32,
+    /// The program, for example `/bin/zsh`.
+    pub shell: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ShellEvent {
+    /// A new shell, which runs nothing yet.
+    Started,
+    /// Output as the program wrote it.
+    Output(String),
+    /// Whether the shell runs a command.
+    Activity {
+        running: bool,
+    },
+    Exited {
+        code: Option<i64>,
+        signal: Option<i64>,
+    },
+    Closed,
+    /// The shell could not be started.
+    Failed(String),
+}
+
+/// The pull request of the branch a folder is on, for the folder's status
+/// (`lookupStatusPr`, `GitManager.ts`). Always `wants`: without it no status
+/// names a pull request. `talia-pull-requests`.
+#[async_trait]
+pub trait BranchPullRequests: Send + Sync {
+    /// Never fails: what cannot be read is the last answer for the branch, or
+    /// none. `refresh_missing` asks again if the last answer was that there is
+    /// none, as after a run.
+    async fn branch_pull_request(
+        &self,
+        head: BranchHead<'_>,
+        refresh_missing: bool,
+    ) -> BranchPullRequest;
+
+    /// Drops what was read for the folder, after a change made to it.
+    fn forget(&self, cwd: &str);
+}
+
+/// A branch a folder is on.
+#[derive(Clone, Copy, Debug)]
+pub struct BranchHead<'a> {
+    pub cwd: &'a str,
+    pub branch: &'a str,
+    pub upstream_ref: Option<&'a str>,
+    pub default_branch: Option<&'a str>,
+    pub is_default_branch: bool,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct BranchPullRequest {
+    /// The `pr` of the folder's status.
+    pub pr: Option<serde_json::Value>,
+    /// The checked-out commit is what that pull request merged into the default
+    /// branch, so nothing of it is left to ship.
+    pub shipped: bool,
+}
+
+/// Where a project's icon is, as a signed asset URL names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FaviconSource {
+    /// Below a project's folder; no path when it has no icon.
+    Workspace {
+        root: String,
+        relative: Option<String>,
+    },
+    /// A file outside it, which the project names.
+    External { path: String },
+}
+
+/// What `assets.createUrl` signs for a project's icon.
+#[derive(Clone, Debug)]
+pub struct Favicon {
+    pub source: FaviconSource,
+    /// The last part of the URL.
+    pub name: String,
+    /// Where the icon comes from, as the app shows it.
+    pub source_path: Option<String>,
+}
+
+/// Projects' icons. `talia-files`; `talia-web` signs and serves them.
+#[async_trait]
+pub trait ProjectFavicons: Send + Sync {
+    /// The icon for a `project-favicon` resource. The error is the wire one.
+    async fn locate(&self, resource: &serde_json::Value) -> Result<Favicon, serde_json::Value>;
+    /// The file to serve for a signed source, checked again: a link can be
+    /// repointed after the URL was issued.
+    async fn file(&self, source: &FaviconSource) -> Option<PathBuf>;
+}
+
+/// What a signed URL of a file on this machine names (`AssetAccess.ts`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum AssetSource {
+    /// One file anywhere, by its identity when the URL was issued.
+    MediaFile {
+        path: String,
+        download: bool,
+        device: String,
+        inode: String,
+    },
+    /// One file of a workspace.
+    WorkspaceFile { root: String, relative: String },
+    /// An HTML page of a workspace and the files beside it. `base` is the
+    /// page's folder, `entry` its name.
+    Preview {
+        root: String,
+        base: String,
+        entry: Option<String>,
+    },
+}
+
+/// A file that may be served, for `assets.createUrl` to sign.
+#[derive(Debug)]
+pub struct LocatedAsset {
+    pub source: AssetSource,
+    /// The last part of the URL.
+    pub name: String,
+    /// The file as it was checked, to read an image's size from.
+    pub image: Option<std::fs::File>,
+    pub revision: Option<String>,
+}
+
+/// The file a signed URL asks for.
+#[derive(Debug)]
+pub struct ServedAsset {
+    pub path: PathBuf,
+    /// Set when the answer must come from this descriptor, not from the path.
+    pub file: Option<std::fs::File>,
+    pub mime_type: Option<&'static str>,
+    pub download: bool,
+    /// A page of a workspace or a file it loads (`file-preview`).
+    pub preview: bool,
+}
+
+/// Files of this machine as assets. `talia-files`; `talia-web` signs and
+/// serves them.
+#[async_trait]
+pub trait FileAssets: Send + Sync {
+    /// For a `media-file`, `workspace-file` or `draft-workspace-file` resource
+    /// as decoded. The error is the wire one.
+    async fn locate(&self, resource: &serde_json::Value)
+    -> Result<LocatedAsset, serde_json::Value>;
+    /// The file to serve under a signed source for the name in the URL, still
+    /// percent-encoded; every check is made again.
+    async fn open(&self, source: &AssetSource, name: &str) -> Option<ServedAsset>;
+}
+
+/// A new thread and its first message, started by the server itself for a
+/// scheduled task: `ThreadLaunchService.launch` with the fields only the
+/// server sets.
+#[derive(Debug, Clone)]
+pub struct ServerLaunch {
+    pub input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    /// Who the thread and its message are from.
+    pub created_by: talia_contracts::OrchestrationV2Actor,
+    pub scheduled_task_id: String,
+}
+
+/// `talia-launch`.
+#[async_trait]
+pub trait ServerLaunches: Send + Sync {
+    /// The thread that was made or taken. The error is the short reason a
+    /// run's history keeps. Once called, the launch ends even if the future
+    /// is dropped.
+    async fn launch_for_server(&self, launch: ServerLaunch) -> Result<ThreadId, String>;
+
+    /// The launch of `t3_thread_launch` (`ThreadMessageIntake.launchThread`
+    /// with `createdBy: agent`). Answers the encoded
+    /// `OrchestrationV2ThreadLaunchResult`.
+    async fn launch_for_agent(
+        &self,
+        launch: AgentLaunch,
+    ) -> Result<serde_json::Value, AgentLaunchError> {
+        let _ = launch;
+        Err(AgentLaunchError::Unavailable)
+    }
+
+    /// The registered git worktree of the repository at `root` that `path`
+    /// is, as git names it.
+    async fn registered_worktree(&self, root: &str, path: &str) -> Option<String> {
+        let _ = (root, path);
+        None
+    }
+
+    /// Where a new worktree of the repository at `root` starts when the launch
+    /// names no base: the primary remote's default branch, else the branch
+    /// checked out, else `HEAD`. `None` when git cannot say.
+    async fn default_worktree_base(&self, root: &str) -> Option<String> {
+        let _ = root;
+        None
+    }
+}
+
+/// See [`ServerLaunches::launch_for_agent`].
+#[derive(Debug, Clone)]
+pub struct AgentLaunch {
+    pub input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    /// The thread whose agent asks.
+    pub sender_thread_id: ThreadId,
+    /// The caller's tool switches, which the new thread starts with.
+    pub tool_overrides: Option<serde_json::Value>,
+}
+
+/// Why an agent's launch made no thread.
+#[derive(Debug, Clone)]
+pub enum AgentLaunchError {
+    /// The uploads cannot be claimed (`AttachmentClaimError`).
+    Attachment(String),
+    /// The instance is off for the project, or the mode is above the
+    /// organisation's limit.
+    Refused(String),
+    /// The worktree cannot be made (`checkWorktreeBase`); nothing was stored.
+    Worktree(WorktreeRefusal),
+    Unavailable,
+}
+
+/// The scheduled tasks as the agent tools use them: `list`, `upsert`, `delete`
+/// and `runNow` of `ScheduledTaskService`. A task and an input are the JSON of
+/// upstream's `ScheduledTask` and `ScheduledTaskUpsertInput`. What the caller
+/// may see and change is for the tool to check. An error is the message of
+/// upstream's `ScheduledTaskError`.
+#[async_trait]
+pub trait ScheduledTaskTools: Send + Sync {
+    /// Every task, newest first.
+    async fn list_tasks(&self) -> Result<Vec<serde_json::Value>, String>;
+    async fn save_task(&self, input: serde_json::Value) -> Result<serde_json::Value, String>;
+    async fn delete_task(&self, task_id: &str) -> Result<(), String>;
+    /// Runs on when the caller leaves.
+    async fn run_task_now(&self, task_id: &str) -> Result<ScheduledTaskRan, String>;
+}
+
+/// What a run asked for by hand left.
+#[derive(Debug, Clone)]
+pub struct ScheduledTaskRan {
+    /// The task afterwards.
+    pub task: serde_json::Value,
+    /// The thread that took the prompt.
+    pub thread_id: Option<ThreadId>,
+    pub dispatch_failed: bool,
+}
+
+/// One question to the model that writes for source control.
+#[derive(Debug, Clone)]
+pub struct ModelQuestion {
+    pub cwd: String,
+    /// Whose settings choose the model.
+    pub project_id: Option<String>,
+    pub prompt: String,
+    /// The JSON schema of the answer.
+    pub schema: &'static str,
+}
+
+/// Upstream's `textGeneration` with the model of the source control writer:
+/// commit messages and change request texts. `talia-launch`.
+#[async_trait]
+pub trait SourceControlModel: Send + Sync {
+    /// The object the model answered with. The error is upstream's
+    /// `TextGenerationError.detail`. Dropping the future stops the model.
+    async fn ask(&self, question: ModelQuestion) -> Result<serde_json::Value, String>;
+}
+
+/// Where a branch's commits are published, as a pull request of it names them.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct PublishedHead {
+    pub local_branch: String,
+    /// The branch's name there.
+    pub head_branch: String,
+    /// The names a listing is asked for, the likeliest first.
+    pub selectors: Vec<String>,
+    pub remote_name: Option<String>,
+    /// `owner/name` of the repository it is published in.
+    pub repository: Option<String>,
+    pub owner: Option<String>,
+    /// Published in another repository than the one requests are opened in.
+    pub cross_repository: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OpenPullRequest {
+    pub number: i64,
+    pub title: String,
+    pub url: String,
+    pub base: String,
+    pub head: String,
+    pub draft: bool,
+}
+
+/// Why the forge did not answer, as its error goes over the wire.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ForgeFailure {
+    pub operation: &'static str,
+    pub reference: Option<String>,
+    pub detail: String,
+    pub reason: Option<&'static str>,
+    /// The failure underneath: its name and message.
+    pub cause: Option<(&'static str, String)>,
+}
+
+/// What a git action needs of GitHub to open a pull request. Implemented by
+/// `talia-pull-requests`.
+#[async_trait]
+pub trait PullRequestCreation: Send + Sync {
+    /// Where `branch` is published (`resolveBranchHeadContext`).
+    /// `remote_name` is read in place of the branch's configured remote.
+    async fn published_head(
+        &self,
+        cwd: &str,
+        branch: &str,
+        upstream_ref: Option<&str>,
+        remote_name: Option<&str>,
+    ) -> PublishedHead;
+
+    /// The open pull request of that head, and into `base` when one is named
+    /// (`findOpenPr`).
+    async fn open_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: Option<&str>,
+    ) -> Result<Option<OpenPullRequest>, ForgeFailure>;
+
+    /// The default branch of the repository requests are opened in.
+    async fn default_branch(&self, cwd: &str) -> Result<Option<String>, ForgeFailure>;
+
+    /// Opens a pull request of `head` into `base` (`createChangeRequest`).
+    async fn create_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<(), ForgeFailure>;
+}
+
+/// A pull request that somebody named by its number, URL or branch.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NamedPullRequest {
+    pub number: i64,
+    pub title: String,
+    pub url: String,
+    pub base: String,
+    pub head: String,
+    /// `open`, `closed` or `merged`.
+    pub state: &'static str,
+    pub head_sha: Option<String>,
+    /// Its head is in another repository than the one it was opened in.
+    pub cross_repository: bool,
+    /// `owner/name` of the head's repository; `None` when that is gone.
+    pub head_repository: Option<String>,
+    pub head_owner: Option<String>,
+}
+
+/// Where a repository is cloned from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CloneUrls {
+    pub https: String,
+    pub ssh: String,
+}
+
+/// What opening an existing pull request as a thread needs of GitHub.
+/// Implemented by `talia-pull-requests`.
+#[async_trait]
+pub trait PullRequestCheckout: Send + Sync {
+    /// The pull request `reference` names, for a checkout at `cwd`
+    /// (`getChangeRequest`).
+    async fn pull_request(
+        &self,
+        cwd: &str,
+        reference: &str,
+    ) -> Result<NamedPullRequest, ForgeFailure>;
+
+    /// Checks its branch out in `cwd` itself (`checkoutChangeRequest`). An
+    /// existing branch is only fast-forwarded.
+    async fn check_out(&self, cwd: &str, reference: &str) -> Result<(), ForgeFailure>;
+
+    /// `repository` is `owner/name` on `host` (`getRepositoryCloneUrls`).
+    async fn clone_urls(
+        &self,
+        cwd: &str,
+        host: &str,
+        repository: &str,
+    ) -> Result<CloneUrls, ForgeFailure>;
+
+    /// The URL git fetches from, as it is configured (`readRemoteUrl`).
+    async fn remote_url(&self, cwd: &str, remote: &str) -> Option<String>;
+
+    /// One name for all the URLs of a repository (`repositoryKeyFromRemote`).
+    fn repository_key(&self, url: &str) -> String;
+
+    /// Whether git would fetch from `url` over SSH (`isSshRemoteUrl`).
+    fn is_ssh(&self, url: &str) -> bool;
+}
+
+/// What the agents' worktree tools ask for (`WorktreeMcpService.ts`).
+/// `talia-vcs`; the tools are `talia-mcp`'s.
+#[async_trait]
+pub trait ThreadWorktrees: Send + Sync {
+    /// Moves a thread into a new worktree. It goes on to its end when the call
+    /// is dropped.
+    async fn handoff(
+        &self,
+        handoff: WorktreeHandoff,
+    ) -> Result<serde_json::Value, WorktreeToolError>;
+    async fn status(&self, thread_id: &ThreadId) -> Result<serde_json::Value, WorktreeToolError>;
+    /// `vcs.listRefs` where the thread works: `query` is its input without
+    /// `cwd`.
+    async fn refs(
+        &self,
+        thread_id: &ThreadId,
+        query: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Value, WorktreeToolError>;
+}
+
+#[derive(Clone, Debug)]
+pub struct WorktreeHandoff {
+    pub thread_id: ThreadId,
+    /// Of the update that moves the thread.
+    pub command_id: String,
+    /// Of the message that follows it.
+    pub message_id: String,
+    pub branch: String,
+    pub base_ref: Option<String>,
+    pub start_from_origin: Option<bool>,
+    pub run_setup_script: bool,
+    pub continuation_prompt: Option<String>,
+    /// The run that asks. Without a prompt the thread is woken after it.
+    pub resume_run_id: Option<RunId>,
+}
+
+/// `WorktreeMcpFailure`.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{message}")]
+pub struct WorktreeToolError {
+    pub code: &'static str,
+    pub message: String,
+}

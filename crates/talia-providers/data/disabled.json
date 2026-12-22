@@ -1,0 +1,308 @@
+{
+  "codex": {
+    "displayName": "Codex",
+    "showInteractionModeToggle": true,
+    "reportsContextWindow": true,
+    "investigatesCheckout": true,
+    "setup": {
+      "canAuthenticate": true,
+      "canInstall": true
+    },
+    "enabled": false,
+    "installed": false,
+    "version": null,
+    "status": "disabled",
+    "auth": {
+      "status": "unknown"
+    },
+    "message": "Codex is disabled in T3 Code settings.",
+    "models": [],
+    "slashCommands": [],
+    "skills": []
+  },
+  "cursor": {
+    "displayName": "Grok Build",
+    "showInteractionModeToggle": true,
+    "supportsConversationRollback": true,
+    "investigatesCheckout": false,
+    "setup": {
+      "canAuthenticate": true,
+      "canInstall": false
+    },
+    "enabled": false,
+    "installed": false,
+    "version": null,
+    "status": "disabled",
+    "auth": {
+      "status": "unknown",
+      "canLogout": true
+    },
+    "message": "Grok Build is disabled in T3 Code settings.",
+    "models": [],
+    "slashCommands": [],
+    "skills": []
+  },
+  "fx": {
+    "displayName": "fx",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+      "approval-required",
+      "auto"
+    ],
+    "supportsTextGeneration": false,
+    "investigatesCheckout": false,
+    "setup": {
+      "canAuthenticate": false,
+      "canInstall": false
+    },
+    "enabled": false,
+    "installed": false,
+    "version": null,
+    "status": "disabled",
+    "auth": {
+      "status": "unknown"
+    },
+    "message": "fx is disabled in T3 Code settings.",
+    "models": [
+      {
+        "slug": "default",
+        "name": "Default",
+        "isCustom": false,
+        "isDefault": true,
+        "capabilities": {
+          "optionDescriptors": [
+            {
+              "id": "effort",
+              "label": "Effort",
+              "type": "select",
+              "options": [
+                {
+                  "id": "auto",
+                  "label": "Auto"
+                },
+                {
+                  "id": "low",
+                  "label": "Low"
+                },
+                {
+                  "id": "medium",
+                  "label": "Medium",
+                  "isDefault": true
+                },
+                {
+                  "id": "high",
+                  "label": "High"
+                },
+                {
+                  "id": "xhigh",
+                  "label": "Extra High"
+                },
+                {
+                  "id": "max",
+                  "label": "Max"
+                }
+              ]
+            }
+          ]
+        }
+      }
+    ],
+    "slashCommands": [],
+    "skills": [],
+    "versionAdvisory": {
+      "status": "unknown",
+      "currentVersion": null,
+      "latestVersion": null,
+      "updateCommand": null,
+      "canUpdate": false,
+      "canInstallVersion": false,
+      "message": null
+    }
+  },
+  "opencode": {
+    "displayName": "OpenCode",
+    "showInteractionModeToggle": false,
+    "investigatesCheckout": false,
+    "setup": {
+      "canAuthenticate": false,
+      "canInstall": false
+    },
+    "enabled": false,
+    "installed": false,
+    "version": null,
+    "status": "disabled",
+    "auth": {
+      "status": "unknown"
+    },
+    "message": "OpenCode is disabled in T3 Code settings.",
+    "models": [],
+    "slashCommands": [],
+    "skills": []
+  },
+  "antigravity": {
+    "displayName": "Antigravity",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+      "approval-required",
+      "auto-accept-edits",
+      "full-access"
+    ],
+    "supportsConversationRollback": true,
+    "supportsTextGeneration": false,
+    "investigatesCheckout": false,
+    "setup": {
+      "canAuthenticate": true,
+      "canInstall": true
+    },
+    "enabled": false,
+    "installed": false,
+    "version": null,
+    "status": "disabled",
+    "auth": {
+      "status": "unknown",
+      "type": "oauth-personal"
+    },
+    "message": "Antigravity is disabled in T3 Code settings.",
+    "models": [],
+    "slashCommands": [],
+    "skills": [],
+    "workspaceSnapshots": []
+  },
+  "kiro": {
+    "displayName": "Kiro",
+    "showInteractionModeToggle": false,
+    "supportedRuntimeModes": [
+      "approval-required",
+      "full-access"
+    ],
+    "investigatesCheckout": false,
+    "setup": {
+      "canAuthenticate": false,
+      "canInstall": false
+    },
+    "enabled": false,
+    "installed": false,
+    "version": null,
+    "status": "disabled",
+    "auth": {
+      "status": "unknown"
+    },
+    "message": "Kiro is disabled in T3 Code settings.",
+    "models": [
+      {
+        "slug": "default",
+        "name": "Kiro default",
+        "isCustom": false,
+        "capabilities": {
+          "optionDescriptors": []
+        }
+      }
+    ],
+    "slashCommands": [
+      {
+        "name": "compact",
+        "description": "Summarize the conversation and reduce context usage"
+      }
+    ],
+    "skills": [],
+    "versionAdvisory": {
+      "status": "unknown",
+      "currentVersion": null,
+      "latestVersion": null,
+      "updateCommand": null,
+      "canUpdate": false,
+      "canInstallVersion": false,
+      "message": null
+    }
+  },
+  "pi": {
+    "displayName": "Pi",
+    "showInteractionModeToggle": false,
+    "reportsContextWindow": true,
+    "supportedRuntimeModes": [
+      "approval-required",
+      "auto-accept-edits",
+      "full-access"
+    ],
+    "investigatesCheckout": false,
+    "setup": {
+      "canAuthenticate": false,
+      "canInstall": false
+    },
+    "enabled": false,
+    "installed": false,
+    "version": null,
+    "status": "disabled",
+    "auth": {
+      "status": "unknown"
+    },
+    "message": "Pi is disabled in T3 Code settings.",
+    "models": [
+      {
+        "slug": "default",
+        "name": "Pi default",
+        "isCustom": false,
+        "capabilities": {
+          "optionDescriptors": []
+        }
+      }
+    ],
+    "slashCommands": [],
+    "skills": []
+  },
+  "muse": {
+    "displayName": "Muse Code",
+    "showInteractionModeToggle": false,
+    "reportsContextWindow": true,
+    "supportedRuntimeModes": [
+      "approval-required",
+      "auto",
+      "full-access"
+    ],
+    "investigatesCheckout": false,
+    "setup": {
+      "canAuthenticate": false,
+      "canInstall": false
+    },
+    "enabled": false,
+    "installed": false,
+    "version": null,
+    "status": "disabled",
+    "auth": {
+      "status": "unknown"
+    },
+    "message": "Muse Code is disabled in T3 Code settings.",
+    "models": [],
+    "slashCommands": [],
+    "skills": []
+  },
+  "acpRegistry": {
+    "investigatesCheckout": false,
+    "setup": {
+      "canAuthenticate": false,
+      "canInstall": false
+    },
+    "enabled": false,
+    "installed": false,
+    "version": null,
+    "status": "disabled",
+    "auth": {
+      "status": "unknown",
+      "canLogout": false
+    },
+    "message": "ACP Registry is disabled in T3 Code settings.",
+    "models": [
+      {
+        "slug": "default",
+        "name": "Default",
+        "isCustom": false,
+        "isDefault": true,
+        "capabilities": {
+          "optionDescriptors": []
+        }
+      }
+    ],
+    "slashCommands": [],
+    "skills": []
+  }
+}

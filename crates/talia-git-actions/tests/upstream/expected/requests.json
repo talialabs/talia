@@ -1,0 +1,1109 @@
+[
+ {
+  "items": [
+   {
+    "actionId": "a64",
+    "cwd": "$ROOT/main",
+    "action": "commit_push_pr",
+    "kind": "action_started",
+    "phases": [
+     "commit",
+     "push",
+     "pr"
+    ]
+   },
+   {
+    "actionId": "a64",
+    "cwd": "$ROOT/main",
+    "action": "commit_push_pr",
+    "kind": "action_failed",
+    "phase": null,
+    "message": "Source control provider github failed in listChangeRequests: No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI and run `gh auth login`."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "SourceControlProviderError",
+      "provider": "github",
+      "operation": "listChangeRequests",
+      "cwd": "$ROOT/main",
+      "reference": "main",
+      "reason": "missing-tool",
+      "detail": "No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI and run `gh auth login`.",
+      "cause": {
+       "name": "GitHubCliMissingError",
+       "message": "No GitHub credential for github.com: set GH_TOKEN, or install the GitHub CLI and run `gh auth login`."
+      }
+     }
+    }
+   ]
+  }
+ },
+ "refs/heads/main\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (HEAD -> main, origin/main, origin/HEAD)\n\n M a.txt\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n",
+ {
+  "items": [
+   {
+    "actionId": "a65",
+    "cwd": "$ROOT/main",
+    "action": "commit_push",
+    "kind": "action_started",
+    "phases": [
+     "commit",
+     "push"
+    ]
+   },
+   {
+    "actionId": "a65",
+    "cwd": "$ROOT/main",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a65",
+    "cwd": "$ROOT/main",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main 9cf47be] On main"
+   },
+   {
+    "actionId": "a65",
+    "cwd": "$ROOT/main",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a65",
+    "cwd": "$ROOT/main",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a65",
+    "cwd": "$ROOT/main",
+    "action": "commit_push",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit_push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "9cf47be1514f9efdae5ffa4e04213340465b2e60",
+      "subject": "On main"
+     },
+     "push": {
+      "status": "pushed",
+      "branch": "main",
+      "upstreamBranch": "origin/main",
+      "setUpstream": false
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Pushed 9cf47be to origin/main",
+      "description": "On main",
+      "cta": {
+       "kind": "none"
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a66",
+    "cwd": "$ROOT/main",
+    "action": "create_pr",
+    "kind": "action_started",
+    "phases": [
+     "pr"
+    ]
+   },
+   {
+    "actionId": "a66",
+    "cwd": "$ROOT/main",
+    "action": "create_pr",
+    "kind": "action_failed",
+    "phase": null,
+    "message": "Source control provider github failed in listChangeRequests: No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI and run `gh auth login`."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "SourceControlProviderError",
+      "provider": "github",
+      "operation": "listChangeRequests",
+      "cwd": "$ROOT/main",
+      "reference": "main",
+      "reason": "missing-tool",
+      "detail": "No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI and run `gh auth login`.",
+      "cause": {
+       "name": "GitHubCliMissingError",
+       "message": "No GitHub credential for github.com: set GH_TOKEN, or install the GitHub CLI and run `gh auth login`."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a67",
+    "cwd": "$ROOT/feature",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a67",
+    "cwd": "$ROOT/feature",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a67",
+    "cwd": "$ROOT/feature",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[topic 1479c39] Topic work"
+   },
+   {
+    "actionId": "a67",
+    "cwd": "$ROOT/feature",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a67",
+    "cwd": "$ROOT/feature",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "1479c399c72f6867ea8cc77bb521259f4591472c",
+      "subject": "Topic work"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 1479c39",
+      "description": "Topic work",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a68",
+    "cwd": "$ROOT/feature",
+    "action": "commit_push",
+    "kind": "action_started",
+    "phases": [
+     "commit",
+     "push"
+    ]
+   },
+   {
+    "actionId": "a68",
+    "cwd": "$ROOT/feature",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a68",
+    "cwd": "$ROOT/feature",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[topic 8b46169] More topic work"
+   },
+   {
+    "actionId": "a68",
+    "cwd": "$ROOT/feature",
+    "action": "commit_push",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a68",
+    "cwd": "$ROOT/feature",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a68",
+    "cwd": "$ROOT/feature",
+    "action": "commit_push",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit_push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "8b4616929279c2a613fbd1a6334e977ab25cd0fe",
+      "subject": "More topic work"
+     },
+     "push": {
+      "status": "pushed",
+      "branch": "topic",
+      "upstreamBranch": "origin/topic",
+      "setUpstream": true
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Pushed 8b46169 to origin/topic",
+      "description": "More topic work",
+      "cta": {
+       "kind": "run_action",
+       "label": "Create PR",
+       "action": {
+        "kind": "create_pr"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a69",
+    "cwd": "$ROOT/feature",
+    "action": "create_pr",
+    "kind": "action_started",
+    "phases": [
+     "pr"
+    ]
+   },
+   {
+    "actionId": "a69",
+    "cwd": "$ROOT/feature",
+    "action": "create_pr",
+    "kind": "phase_started",
+    "phase": "pr",
+    "label": "Preparing PR..."
+   },
+   {
+    "actionId": "a69",
+    "cwd": "$ROOT/feature",
+    "action": "create_pr",
+    "kind": "action_failed",
+    "phase": "pr",
+    "message": "Source control provider github failed in listChangeRequests: No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI and run `gh auth login`."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "SourceControlProviderError",
+      "provider": "github",
+      "operation": "listChangeRequests",
+      "cwd": "$ROOT/feature",
+      "reference": "topic",
+      "reason": "missing-tool",
+      "detail": "No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI and run `gh auth login`.",
+      "cause": {
+       "name": "GitHubCliMissingError",
+       "message": "No GitHub credential for github.com: set GH_TOKEN, or install the GitHub CLI and run `gh auth login`."
+      }
+     }
+    }
+   ]
+  }
+ },
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a70",
+    "cwd": "$ROOT/feature",
+    "action": "commit_push_pr",
+    "kind": "action_started",
+    "phases": [
+     "commit",
+     "push",
+     "pr"
+    ]
+   },
+   {
+    "actionId": "a70",
+    "cwd": "$ROOT/feature",
+    "action": "commit_push_pr",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a70",
+    "cwd": "$ROOT/feature",
+    "action": "commit_push_pr",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[topic 19f0fbf] Even more"
+   },
+   {
+    "actionId": "a70",
+    "cwd": "$ROOT/feature",
+    "action": "commit_push_pr",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a70",
+    "cwd": "$ROOT/feature",
+    "action": "commit_push_pr",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a70",
+    "cwd": "$ROOT/feature",
+    "action": "commit_push_pr",
+    "kind": "phase_started",
+    "phase": "pr",
+    "label": "Preparing PR..."
+   },
+   {
+    "actionId": "a70",
+    "cwd": "$ROOT/feature",
+    "action": "commit_push_pr",
+    "kind": "action_failed",
+    "phase": "pr",
+    "message": "Source control provider github failed in listChangeRequests: No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI and run `gh auth login`."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "SourceControlProviderError",
+      "provider": "github",
+      "operation": "listChangeRequests",
+      "cwd": "$ROOT/feature",
+      "reference": "topic",
+      "reason": "missing-tool",
+      "detail": "No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI and run `gh auth login`.",
+      "cause": {
+       "name": "GitHubCliMissingError",
+       "message": "No GitHub credential for github.com: set GH_TOKEN, or install the GitHub CLI and run `gh auth login`."
+      }
+     }
+    }
+   ]
+  }
+ },
+ "refs/heads/topic\n19f0fbf7008ab60007c8ae24c5a72ba434fc43cc Even more (HEAD -> topic, origin/topic)\n\n8b4616929279c2a613fbd1a6334e977ab25cd0fe More topic work\n\n1479c399c72f6867ea8cc77bb521259f4591472c Topic work\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (origin/main, origin/HEAD, main)\n\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.topic.merge=refs/heads/topic\nbranch.topic.remote=origin\n",
+ {
+  "items": [
+   {
+    "actionId": "a71",
+    "cwd": "$ROOT/ready",
+    "action": "create_pr",
+    "kind": "action_started",
+    "phases": [
+     "pr"
+    ]
+   },
+   {
+    "actionId": "a71",
+    "cwd": "$ROOT/ready",
+    "action": "create_pr",
+    "kind": "phase_started",
+    "phase": "pr",
+    "label": "Preparing PR..."
+   },
+   {
+    "actionId": "a71",
+    "cwd": "$ROOT/ready",
+    "action": "create_pr",
+    "kind": "action_failed",
+    "phase": "pr",
+    "message": "Source control provider github failed in listChangeRequests: No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI and run `gh auth login`."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "SourceControlProviderError",
+      "provider": "github",
+      "operation": "listChangeRequests",
+      "cwd": "$ROOT/ready",
+      "reference": "topic",
+      "reason": "missing-tool",
+      "detail": "No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI and run `gh auth login`.",
+      "cause": {
+       "name": "GitHubCliMissingError",
+       "message": "No GitHub credential for github.com: set GH_TOKEN, or install the GitHub CLI and run `gh auth login`."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a72",
+    "cwd": "$ROOT/ready",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a72",
+    "cwd": "$ROOT/ready",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a72",
+    "cwd": "$ROOT/ready",
+    "action": "push",
+    "kind": "action_finished",
+    "result": {
+     "action": "push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_not_requested"
+     },
+     "push": {
+      "status": "skipped_up_to_date",
+      "branch": "topic",
+      "upstreamBranch": "origin/topic"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Done",
+      "cta": {
+       "kind": "none"
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a73",
+    "cwd": "$ROOT/unpushed",
+    "action": "create_pr",
+    "kind": "action_started",
+    "phases": [
+     "push",
+     "pr"
+    ]
+   },
+   {
+    "actionId": "a73",
+    "cwd": "$ROOT/unpushed",
+    "action": "create_pr",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a73",
+    "cwd": "$ROOT/unpushed",
+    "action": "create_pr",
+    "kind": "phase_started",
+    "phase": "pr",
+    "label": "Preparing PR..."
+   },
+   {
+    "actionId": "a73",
+    "cwd": "$ROOT/unpushed",
+    "action": "create_pr",
+    "kind": "action_failed",
+    "phase": "pr",
+    "message": "Source control provider github failed in listChangeRequests: No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI and run `gh auth login`."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "SourceControlProviderError",
+      "provider": "github",
+      "operation": "listChangeRequests",
+      "cwd": "$ROOT/unpushed",
+      "reference": "topic",
+      "reason": "missing-tool",
+      "detail": "No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI and run `gh auth login`.",
+      "cause": {
+       "name": "GitHubCliMissingError",
+       "message": "No GitHub credential for github.com: set GH_TOKEN, or install the GitHub CLI and run `gh auth login`."
+      }
+     }
+    }
+   ]
+  }
+ },
+ "refs/heads/topic\ndec0512a96345ef9cb3d3ffb257a513c36b627f9 Topic (HEAD -> topic, origin/topic)\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (origin/main, origin/HEAD, main)\n\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.topic.remote=origin\nbranch.topic.merge=refs/heads/topic\n",
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a74",
+    "cwd": "$ROOT/plain",
+    "action": "create_pr",
+    "kind": "action_started",
+    "phases": [
+     "push",
+     "pr"
+    ]
+   },
+   {
+    "actionId": "a74",
+    "cwd": "$ROOT/plain",
+    "action": "create_pr",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a74",
+    "cwd": "$ROOT/plain",
+    "action": "create_pr",
+    "kind": "phase_started",
+    "phase": "pr",
+    "label": "Preparing change request..."
+   },
+   {
+    "actionId": "a74",
+    "cwd": "$ROOT/plain",
+    "action": "create_pr",
+    "kind": "phase_started",
+    "phase": "pr",
+    "label": "Generating change request content..."
+   },
+   {
+    "actionId": "a74",
+    "cwd": "$ROOT/plain",
+    "action": "create_pr",
+    "kind": "phase_started",
+    "phase": "pr",
+    "label": "Creating change request..."
+   },
+   {
+    "actionId": "a74",
+    "cwd": "$ROOT/plain",
+    "action": "create_pr",
+    "kind": "action_failed",
+    "phase": "pr",
+    "message": "Source control provider unknown failed in createChangeRequest: No unknown source control provider is registered."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "SourceControlProviderError",
+      "provider": "unknown",
+      "operation": "createChangeRequest",
+      "cwd": "$ROOT/plain",
+      "reference": "topic",
+      "detail": "No unknown source control provider is registered."
+     }
+    }
+   ]
+  }
+ },
+ "refs/heads/topic\ndec0512a96345ef9cb3d3ffb257a513c36b627f9 Topic (HEAD -> topic, origin/topic)\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (origin/main, origin/HEAD, main)\n\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.topic.merge=refs/heads/topic\nbranch.topic.remote=origin\n",
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a75",
+    "cwd": "$ROOT/plain",
+    "action": "commit_push_pr",
+    "kind": "action_started",
+    "phases": [
+     "commit",
+     "push",
+     "pr"
+    ]
+   },
+   {
+    "actionId": "a75",
+    "cwd": "$ROOT/plain",
+    "action": "commit_push_pr",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a75",
+    "cwd": "$ROOT/plain",
+    "action": "commit_push_pr",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[topic 6f6cfe0] More"
+   },
+   {
+    "actionId": "a75",
+    "cwd": "$ROOT/plain",
+    "action": "commit_push_pr",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a75",
+    "cwd": "$ROOT/plain",
+    "action": "commit_push_pr",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a75",
+    "cwd": "$ROOT/plain",
+    "action": "commit_push_pr",
+    "kind": "phase_started",
+    "phase": "pr",
+    "label": "Preparing change request..."
+   },
+   {
+    "actionId": "a75",
+    "cwd": "$ROOT/plain",
+    "action": "commit_push_pr",
+    "kind": "phase_started",
+    "phase": "pr",
+    "label": "Generating change request content..."
+   },
+   {
+    "actionId": "a75",
+    "cwd": "$ROOT/plain",
+    "action": "commit_push_pr",
+    "kind": "phase_started",
+    "phase": "pr",
+    "label": "Creating change request..."
+   },
+   {
+    "actionId": "a75",
+    "cwd": "$ROOT/plain",
+    "action": "commit_push_pr",
+    "kind": "action_failed",
+    "phase": "pr",
+    "message": "Source control provider unknown failed in createChangeRequest: No unknown source control provider is registered."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "SourceControlProviderError",
+      "provider": "unknown",
+      "operation": "createChangeRequest",
+      "cwd": "$ROOT/plain",
+      "reference": "topic",
+      "detail": "No unknown source control provider is registered."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a76",
+    "cwd": "$ROOT/plain",
+    "action": "commit_push",
+    "kind": "action_started",
+    "phases": [
+     "commit",
+     "push"
+    ]
+   },
+   {
+    "actionId": "a76",
+    "cwd": "$ROOT/plain",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a76",
+    "cwd": "$ROOT/plain",
+    "action": "commit_push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a76",
+    "cwd": "$ROOT/plain",
+    "action": "commit_push",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit_push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_no_changes"
+     },
+     "push": {
+      "status": "skipped_up_to_date",
+      "branch": "topic",
+      "upstreamBranch": "origin/topic"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Done",
+      "cta": {
+       "kind": "none"
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a77",
+    "cwd": "$ROOT/onmain",
+    "action": "commit_push_pr",
+    "kind": "action_started",
+    "phases": [
+     "commit",
+     "push",
+     "pr"
+    ]
+   },
+   {
+    "actionId": "a77",
+    "cwd": "$ROOT/onmain",
+    "action": "commit_push_pr",
+    "kind": "action_failed",
+    "phase": null,
+    "message": "Git manager failed in runStackedAction: main is the base branch. Check out a feature branch to create a change request."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitManagerError",
+      "operation": "runStackedAction",
+      "cwd": "$ROOT/onmain",
+      "reason": "head-is-base",
+      "detail": "main is the base branch. Check out a feature branch to create a change request."
+     }
+    }
+   ]
+  }
+ },
+ "refs/heads/main\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (HEAD -> main, origin/main, origin/HEAD)\n\n M a.txt\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\n",
+ {
+  "items": [
+   {
+    "actionId": "a78",
+    "cwd": "$ROOT/onmain",
+    "action": "create_pr",
+    "kind": "action_started",
+    "phases": [
+     "pr"
+    ]
+   },
+   {
+    "actionId": "a78",
+    "cwd": "$ROOT/onmain",
+    "action": "create_pr",
+    "kind": "action_failed",
+    "phase": null,
+    "message": "Git manager failed in runStackedAction: main is the base branch. Check out a feature branch to create a change request."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitManagerError",
+      "operation": "runStackedAction",
+      "cwd": "$ROOT/onmain",
+      "reason": "head-is-base",
+      "detail": "main is the base branch. Check out a feature branch to create a change request."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a79",
+    "cwd": "$ROOT/branching",
+    "action": "commit_push_pr",
+    "kind": "action_started",
+    "phases": [
+     "branch",
+     "commit",
+     "push",
+     "pr"
+    ]
+   },
+   {
+    "actionId": "a79",
+    "cwd": "$ROOT/branching",
+    "action": "commit_push_pr",
+    "kind": "phase_started",
+    "phase": "branch",
+    "label": "Preparing feature branch..."
+   },
+   {
+    "actionId": "a79",
+    "cwd": "$ROOT/branching",
+    "action": "commit_push_pr",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing...",
+    "createdBranch": "feature/start-a-branch"
+   },
+   {
+    "actionId": "a79",
+    "cwd": "$ROOT/branching",
+    "action": "commit_push_pr",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[feature/start-a-branch 6152434] Start a branch"
+   },
+   {
+    "actionId": "a79",
+    "cwd": "$ROOT/branching",
+    "action": "commit_push_pr",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "a79",
+    "cwd": "$ROOT/branching",
+    "action": "commit_push_pr",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a79",
+    "cwd": "$ROOT/branching",
+    "action": "commit_push_pr",
+    "kind": "phase_started",
+    "phase": "pr",
+    "label": "Preparing PR..."
+   },
+   {
+    "actionId": "a79",
+    "cwd": "$ROOT/branching",
+    "action": "commit_push_pr",
+    "kind": "action_failed",
+    "phase": "pr",
+    "message": "Source control provider github failed in listChangeRequests: No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI and run `gh auth login`.",
+    "createdBranch": "feature/start-a-branch"
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "SourceControlProviderError",
+      "provider": "github",
+      "operation": "listChangeRequests",
+      "cwd": "$ROOT/branching",
+      "reference": "feature/start-a-branch",
+      "reason": "missing-tool",
+      "detail": "No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI and run `gh auth login`.",
+      "cause": {
+       "name": "GitHubCliMissingError",
+       "message": "No GitHub credential for github.com: set GH_TOKEN, or install the GitHub CLI and run `gh auth login`."
+      }
+     }
+    }
+   ]
+  }
+ },
+ "refs/heads/feature/start-a-branch\n615243469d54c1143899f2a1fe2840c49fb3158e Start a branch (HEAD -> feature/start-a-branch, origin/feature/start-a-branch)\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (origin/main, origin/HEAD, main)\n\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.feature/start-a-branch.merge=refs/heads/feature/start-a-branch\nbranch.feature/start-a-branch.remote=origin\n",
+ {
+  "items": [
+   {
+    "actionId": "a80",
+    "cwd": "$ROOT/based",
+    "action": "push",
+    "kind": "action_started",
+    "phases": [
+     "push"
+    ]
+   },
+   {
+    "actionId": "a80",
+    "cwd": "$ROOT/based",
+    "action": "push",
+    "kind": "phase_started",
+    "phase": "push",
+    "label": "Pushing..."
+   },
+   {
+    "actionId": "a80",
+    "cwd": "$ROOT/based",
+    "action": "push",
+    "kind": "action_finished",
+    "result": {
+     "action": "push",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_not_requested"
+     },
+     "push": {
+      "status": "pushed",
+      "branch": "topic",
+      "upstreamBranch": "origin/topic",
+      "setUpstream": true
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Pushed to origin/topic",
+      "cta": {
+       "kind": "run_action",
+       "label": "Create PR",
+       "action": {
+        "kind": "create_pr"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/topic\ndec0512a96345ef9cb3d3ffb257a513c36b627f9 Topic (HEAD -> topic, origin/topic)\n\n09ba5b9d7da9ba03efcb5926b68e2ceda0ce0591 Start (origin/main, origin/HEAD, main)\n\nbranch.main.remote=origin\nbranch.main.merge=refs/heads/main\nbranch.topic.remote=origin\nbranch.topic.merge=refs/heads/topic\nbranch.topic.t3-merge-base=main\nbranch.topic.t3-merge-base-ref=refs/remotes/origin/main\nbranch.topic.gh-merge-base=main\n"
+]

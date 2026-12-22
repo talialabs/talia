@@ -1,0 +1,42 @@
+[package]
+name = "talia-schedules"
+version = "0.0.0"
+description = "Scheduled tasks: their storage and schedule, the runs, and what survives a restart"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+talia-rules = { path = "../talia-rules" }
+talia-schema = { path = "../talia-schema" }
+talia-store = { path = "../talia-store" }
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
+tracing.workspace = true
+
+[dev-dependencies]
+async-trait.workspace = true
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

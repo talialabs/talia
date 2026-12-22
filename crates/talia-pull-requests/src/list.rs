@@ -1,0 +1,1497 @@
+//! `pullRequests.list` over the GitHub repositories of the projects
+//! (`PullRequestService.list`, `GitHubPullRequestApi` for the two listings).
+
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
+
+use futures_util::future::{BoxFuture, FutureExt, join_all};
+use indexmap::IndexMap;
+use serde_json::{Map, Value, json};
+use talia_app::Want;
+use talia_git::{GitDriver, Invoke};
+use talia_prims::Clock;
+use talia_shell::ProjectShells;
+
+use crate::detail::Refusals;
+use crate::github::rows::{self, ListRow, Slice};
+use crate::github::{Context, GitHub, GitHubError, GraphQlRequest, RestRequest};
+use crate::routing::Identity;
+use crate::summary::{ReadFailure, Reason};
+use crate::{remote, repository};
+
+const DEFAULT_LIMIT: usize = 99;
+const SEARCH_MAX_ROWS: usize = 100;
+const FALLBACK_MAX_ROWS: usize = 1_000;
+const SEARCH_CHUNK: usize = 100;
+const FILTERED_READS: usize = 5;
+const LIST_TTL_MS: i64 = 30_000;
+const CACHE_CAPACITY: usize = 192;
+const VIEWER_TTL_MS: i64 = 10 * 60_000;
+const COVERAGE_TTL_MS: i64 = 60 * 60_000;
+const MERGEABILITY_DELAY: Duration = Duration::from_millis(350);
+const MERGEABILITY_TIMEOUT: Duration = Duration::from_secs(2);
+const GIT_TIMEOUT: Duration = Duration::from_secs(10);
+/// What a GitHub host lets a client do to a pull request.
+pub(crate) const ACTIONS: [&str; 11] = [
+    "merge",
+    "ready",
+    "draft",
+    "close",
+    "reopen",
+    "delete-branch",
+    "update-branch",
+    "enable-auto-merge",
+    "disable-auto-merge",
+    "revert",
+    "approve-workflows",
+];
+
+/// One repository of the projects, listed once however many projects are on it.
+#[derive(Clone, Debug)]
+pub(crate) struct Repository {
+    pub project_id: String,
+    pub title: String,
+    /// The project's folder.
+    pub root: String,
+    pub host: String,
+    pub name: String,
+}
+
+impl Repository {
+    fn key(&self) -> String {
+        format!("{} {}", self.host, self.name.to_lowercase())
+    }
+}
+
+/// Where the last slice of a repository ended.
+#[derive(Clone, Debug, Default)]
+struct Cursor {
+    updated_before: String,
+    delivered: u64,
+    seen_at: Vec<u64>,
+}
+
+struct Input {
+    state: String,
+    involvement: String,
+    limit: usize,
+    query: String,
+    filters: Option<Value>,
+}
+
+/// One repository's part of the answer.
+struct Batch {
+    key: String,
+    entries: Vec<Value>,
+    errors: Vec<Value>,
+    truncated: bool,
+    next_cursor: Option<String>,
+}
+
+/// Rows of one of the listings.
+struct Page {
+    rows: Vec<ListRow>,
+    truncated: bool,
+    /// The next slice starts where this one ended.
+    continues: bool,
+}
+
+pub struct Listing {
+    pub(crate) github: GitHub,
+    git: GitDriver,
+    projects: Want<dyn ProjectShells>,
+    pub(crate) clock: Arc<dyn Clock>,
+    pub(crate) cache: Mutex<HashMap<String, (i64, Value)>>,
+    /// The last detail read of each pull request, kept past its time.
+    pub(crate) seen: Mutex<IndexMap<String, Value>>,
+    /// The reads under way that others wait for instead of asking again.
+    flights: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
+    /// The line counts of listed rows, by pull request.
+    pub(crate) counts: Mutex<HashMap<String, (i64, Value)>>,
+    viewers: Mutex<HashMap<String, (i64, String)>>,
+    coverage: Mutex<HashMap<String, (i64, bool)>>,
+    pub(crate) refused: Refusals,
+    /// Whose each credential is, by its fingerprint.
+    pub(crate) identities: Mutex<IndexMap<String, (i64, Identity)>>,
+}
+
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn requirement(reason: &Reason) -> Option<&'static str> {
+    match reason {
+        Reason::MissingTool => Some(
+            "No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI (https://cli.github.com/) and run `gh auth login`.",
+        ),
+        Reason::Unauthenticated => Some(
+            "GitHub has no working credential for this host. Run `gh auth login`, or check the account and hosts in Settings → Source control & issues.",
+        ),
+        _ => None,
+    }
+}
+
+fn read_error(name: &str, failure: Option<&ReadFailure>) -> String {
+    if let Some(ReadFailure {
+        reason: Reason::RateLimited(Some(at)),
+        ..
+    }) = failure
+    {
+        return format!(
+            "Reads of {name} are paused due to a rate limit. {}",
+            crate::github::retry_hint(*at)
+        );
+    }
+    format!("{name} could not be read.")
+}
+
+fn project_error(repository: &Repository, failure: Option<&ReadFailure>) -> Value {
+    json!({
+        "projectId": repository.project_id,
+        "projectTitle": repository.title,
+        "message": read_error(&repository.name, failure),
+    })
+}
+
+fn text<'a>(value: &'a Value, key: &str) -> Option<&'a str> {
+    value.get(key).and_then(Value::as_str)
+}
+
+fn strings(value: Option<&Value>) -> Vec<&str> {
+    let list = value.and_then(Value::as_array);
+    list.into_iter()
+        .flatten()
+        .filter_map(Value::as_str)
+        .collect()
+}
+
+/// `@me` in an author filter names the viewer.
+fn author_filter<'a>(author: &'a str, viewer: &'a str) -> &'a str {
+    let author = talia_prims::js::trim(author);
+    let me = author.eq_ignore_ascii_case("me") || author.eq_ignore_ascii_case("@me");
+    if me && !viewer.trim().is_empty() {
+        viewer
+    } else {
+        author
+    }
+}
+
+/// Labels and logins cannot hold quotes; without them nothing can be injected.
+fn qualifier(value: &str) -> String {
+    format!("\"{}\"", talia_prims::js::trim(&value.replace('"', "")))
+}
+
+fn filter_qualifiers(filters: Option<&Value>, viewer: &str) -> Vec<String> {
+    let Some(filters) = filters else {
+        return Vec::new();
+    };
+    let mut found = Vec::new();
+    for group in filters["labels"].as_array().into_iter().flatten() {
+        let names: Vec<String> = strings(Some(group)).into_iter().map(qualifier).collect();
+        if !names.is_empty() {
+            found.push(format!("label:{}", names.join(",")));
+        }
+    }
+    for label in strings(filters.get("excludedLabels")) {
+        found.push(format!("-label:{}", qualifier(label)));
+    }
+    if let Some(author) = text(filters, "author") {
+        found.push(format!(
+            "author:{}",
+            qualifier(author_filter(author, viewer))
+        ));
+    }
+    if let Some(draft) = text(filters, "draft") {
+        found.push(format!("draft:{}", draft == "only"));
+    }
+    if let Some(review) = text(filters, "review") {
+        let review = match review {
+            "changes-requested" => "changes_requested",
+            "review-required" => "required",
+            other => other,
+        };
+        found.push(format!("review:{review}"));
+    }
+    if let Some(checks) = text(filters, "checks") {
+        let status = if checks == "passing" {
+            "success"
+        } else {
+            "failure"
+        };
+        found.push(format!("status:{status}"));
+    }
+    found
+}
+
+/// Whether a row passes the filters.
+fn matches_filters(row: &ListRow, filters: Option<&Value>, viewer: &str) -> bool {
+    let Some(filters) = filters else {
+        return true;
+    };
+    let labels: HashSet<String> = row
+        .labels()
+        .map(|name| name.trim().to_lowercase())
+        .collect();
+    let holds = |label: &str| labels.contains(&label.trim().to_lowercase());
+    let draft = text(filters, "draft").is_none_or(|draft| row.is_draft == (draft == "only"));
+    let review = text(filters, "review").is_none_or(|wanted| match row.review_decision {
+        None => wanted == "none",
+        Some(found) => found == wanted,
+    });
+    let checks = text(filters, "checks").is_none_or(|wanted| row.checks_state == Some(wanted));
+    let groups = filters["labels"].as_array();
+    let all_groups = groups
+        .into_iter()
+        .flatten()
+        .all(|group| strings(Some(group)).into_iter().any(holds));
+    let excluded = strings(filters.get("excludedLabels"))
+        .into_iter()
+        .any(holds);
+    let author = text(filters, "author").is_none_or(|wanted| {
+        row.author_login()
+            .is_some_and(|login| login.eq_ignore_ascii_case(author_filter(wanted, viewer)))
+    });
+    draft && review && checks && all_groups && !excluded && author
+}
+
+/// `searchPhrase`: the words as one quoted phrase, unless they are qualifiers
+/// of the reader's own.
+fn search_phrase(query: &str) -> String {
+    format!("\"{}\"", query.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+fn search_query(
+    repositories: &[&str],
+    input: &Input,
+    viewer: &str,
+    cursor: Option<&Cursor>,
+) -> Option<String> {
+    let part = |text: &str| {
+        !text.is_empty()
+            && text
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'))
+    };
+    let named = |name: &&str| {
+        name.trim()
+            .split_once('/')
+            .is_some_and(|(owner, name)| part(owner) && part(name))
+    };
+    if repositories.is_empty() || !repositories.iter().all(named) {
+        return None;
+    }
+    let mut words = vec!["is:pr".to_owned()];
+    let mut word = |text: &str| words.push(text.to_owned());
+    match input.state.as_str() {
+        "open" => word("is:open"),
+        "closed" => {
+            word("is:closed");
+            word("is:unmerged");
+        }
+        "merged" => word("is:merged"),
+        _ => {}
+    }
+    match input.involvement.as_str() {
+        "authored" => word(&format!("author:{viewer}")),
+        "reviewing" => word(&format!("review-requested:{viewer}")),
+        _ => {}
+    }
+    if !input.query.is_empty() {
+        word(&search_phrase(&input.query));
+    }
+    if let Some(cursor) = cursor {
+        word(&format!("updated:<={}", cursor.updated_before));
+    }
+    words.extend(filter_qualifiers(input.filters.as_ref(), viewer));
+    words.push("sort:updated-desc".to_owned());
+    words.extend(
+        repositories
+            .iter()
+            .map(|name| format!("repo:{}", name.trim())),
+    );
+    Some(words.join(" "))
+}
+
+/// The cursor a client hands back: `time|delivered|numbers`.
+fn parse_cursor(raw: &str) -> Option<Cursor> {
+    let mut parts = raw.split('|');
+    let (at, delivered, seen) = (parts.next()?, parts.next()?, parts.next()?);
+    let digits =
+        |text: &str| (1..=9).contains(&text.len()) && text.bytes().all(|b| b.is_ascii_digit());
+    let shaped = at.len() >= 20
+        && at.len() <= 35
+        && at.bytes().enumerate().all(|(index, b)| match index {
+            4 | 7 => b == b'-',
+            10 => b == b'T',
+            13 | 16 => b == b':',
+            0..=18 => b.is_ascii_digit(),
+            _ => b.is_ascii_digit() || matches!(b, b'.' | b'Z' | b'+' | b'-' | b':'),
+        });
+    if !shaped || !digits(delivered) {
+        return None;
+    }
+    let seen_at = if seen.is_empty() {
+        Vec::new()
+    } else {
+        seen.split(',')
+            .map(|number| digits(number).then(|| number.parse().ok()).flatten())
+            .collect::<Option<Vec<u64>>>()?
+    };
+    Some(Cursor {
+        updated_before: at.to_owned(),
+        delivered: delivered.parse().ok()?,
+        seen_at,
+    })
+}
+
+fn cursor_at(
+    previous: Option<&Cursor>,
+    boundary: &str,
+    fetched: &[&ListRow],
+    delivered: usize,
+) -> String {
+    let mut seen: Vec<u64> = previous
+        .filter(|previous| previous.updated_before == boundary)
+        .map(|previous| previous.seen_at.clone())
+        .unwrap_or_default();
+    for row in fetched.iter().filter(|row| row.updated_at == boundary) {
+        if !seen.contains(&row.number) {
+            seen.push(row.number);
+        }
+    }
+    let seen: Vec<String> = seen.iter().map(u64::to_string).collect();
+    let delivered = previous.map_or(0, |previous| previous.delivered) + delivered as u64;
+    format!("{boundary}|{delivered}|{}", seen.join(","))
+}
+
+/// The rows of a slice that the one before it has not sent.
+fn unsent(row: &ListRow, cursor: Option<&Cursor>) -> bool {
+    cursor.is_none_or(|cursor| {
+        row.updated_at != cursor.updated_before || !cursor.seen_at.contains(&row.number)
+    })
+}
+
+fn entry(repository: &Repository, row: &ListRow, viewer: &str, observed: i64) -> Value {
+    let mut fields = Map::new();
+    let mut put = |key: &str, value: Value| {
+        fields.insert(key.to_owned(), value);
+    };
+    if let Some(stack) = &row.stack {
+        put("stack", stack.clone());
+    }
+    put("viewer", json!(viewer));
+    put("provider", json!("github"));
+    put("host", json!(repository.host));
+    put("projectId", json!(repository.project_id));
+    put("projectTitle", json!(repository.title));
+    put("repository", json!(repository.name));
+    put("number", json!(row.number));
+    for key in ["title", "url", "author", "headBranch", "baseBranch"] {
+        put(key, row.fields[key].clone());
+    }
+    for key in ["state", "isDraft", "mergeability", "additions", "deletions"] {
+        put(key, row.fields[key].clone());
+    }
+    put("createdAt", row.fields["createdAt"].clone());
+    put("updatedAt", json!(row.updated_at));
+    put("observedAt", json!(observed));
+    if let Some(checks) = row.checks_state {
+        put("checksState", json!(checks));
+    }
+    let requested = row
+        .author_login()
+        .is_none_or(|login| !login.eq_ignore_ascii_case(viewer))
+        && row
+            .requested
+            .iter()
+            .any(|login| login.eq_ignore_ascii_case(viewer));
+    put("viewerReviewRequested", json!(requested));
+    put("labels", row.fields["labels"].clone());
+    if let Some(decision) = row.review_decision {
+        put("reviewDecision", json!(decision));
+    }
+    Value::Object(fields)
+}
+
+fn server_error(error: &GitHubError) -> bool {
+    matches!(error, GitHubError::Response { status, .. } if *status >= 500)
+}
+
+impl Listing {
+    pub fn new(
+        github: GitHub,
+        git: GitDriver,
+        projects: Want<dyn ProjectShells>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            github,
+            git,
+            projects,
+            clock,
+            cache: Mutex::default(),
+            counts: Mutex::default(),
+            viewers: Mutex::default(),
+            coverage: Mutex::default(),
+            refused: Refusals::default(),
+            identities: Mutex::default(),
+            flights: Mutex::default(),
+            seen: Mutex::default(),
+        }
+    }
+
+    /// Forgets what has been answered.
+    pub fn invalidate(&self) {
+        lock(&self.cache).clear();
+        lock(&self.counts).clear();
+    }
+
+    /// An answer given less than `ttl` ago, or `merged_ttl` for a merged pull
+    /// request.
+    pub(crate) fn held(&self, key: &str, ttl: i64, merged_ttl: i64) -> Option<Value> {
+        let cache = lock(&self.cache);
+        let (at, held) = cache.get(key)?;
+        let ttl = if held["state"] == "merged" {
+            merged_ttl
+        } else {
+            ttl
+        };
+        (self.clock.now_millis() - at < ttl).then(|| held.clone())
+    }
+
+    /// Forgets one answer.
+    pub(crate) fn release(&self, key: &str) {
+        lock(&self.cache).remove(key);
+    }
+
+    pub(crate) fn hold(&self, key: String, answer: Value) {
+        let mut cache = lock(&self.cache);
+        if cache.len() >= CACHE_CAPACITY {
+            cache.clear();
+        }
+        cache.insert(key, (self.clock.now_millis(), answer));
+    }
+
+    /// Held while one caller reads what `key` names, so that those who ask
+    /// meanwhile find its answer (`Cache.get` upstream).
+    pub(crate) fn flight(&self, key: String) -> Arc<tokio::sync::Mutex<()>> {
+        let mut flights = lock(&self.flights);
+        if flights.len() >= CACHE_CAPACITY {
+            flights.retain(|_, held| Arc::strong_count(held) > 1);
+        }
+        Arc::clone(flights.entry(key).or_default())
+    }
+
+    /// Upstream's `pullRequests.list`, or its error.
+    pub async fn list(&self, input: &Value) -> Result<Value, Value> {
+        let key = format!("list {input}");
+        if let Some(held) = self.held(&key, LIST_TTL_MS, LIST_TTL_MS) {
+            return Ok(held);
+        }
+        let answer = self.list_uncached(input).await?;
+        self.hold(key, answer.clone());
+        Ok(answer)
+    }
+
+    async fn list_uncached(&self, raw: &Value) -> Result<Value, Value> {
+        let cursors = self.cursors(raw)?;
+        let input = Input {
+            state: text(raw, "state").unwrap_or("open").to_owned(),
+            involvement: text(raw, "involvement").unwrap_or("all").to_owned(),
+            limit: raw["limit"]
+                .as_u64()
+                .and_then(|limit| usize::try_from(limit).ok())
+                .unwrap_or(DEFAULT_LIMIT),
+            query: talia_prims::js::trim(text(raw, "query").unwrap_or_default()).to_owned(),
+            filters: raw.get("filters").filter(|f| !f.is_null()).cloned(),
+        };
+        let (supported, unimplemented) = self.repositories(raw).await?;
+
+        let mut hosts: Vec<&str> = Vec::new();
+        for repository in &supported {
+            if !hosts.contains(&repository.host.as_str()) {
+                hosts.push(&repository.host);
+            }
+        }
+        let viewers: Vec<Result<String, ReadFailure>> =
+            join_all(hosts.iter().map(|host| self.viewer(host))).await;
+        let viewer_of = |host: &str| {
+            let at = hosts.iter().position(|each| *each == host)?;
+            viewers.get(at)
+        };
+
+        let mut providers = Vec::new();
+        let mut known = Map::new();
+        for (host, viewer) in hosts.iter().zip(&viewers) {
+            let detail = match viewer {
+                Ok(login) => {
+                    known.insert((*host).to_owned(), json!(login));
+                    Value::Null
+                }
+                Err(failure) => json!(requirement(&failure.reason).unwrap_or(&failure.detail)),
+            };
+            let count = supported.iter().filter(|r| r.host == *host).count();
+            providers.push(json!({
+                "host": host,
+                "kind": "github",
+                "searchesOnHost": true,
+                "actions": ACTIONS,
+                "projectCount": count,
+                "configured": viewer.is_ok(),
+                "detail": detail,
+            }));
+        }
+        for (host, kind, count) in &unimplemented {
+            providers.push(json!({
+                "host": host,
+                "kind": kind,
+                "searchesOnHost": false,
+                "actions": [],
+                "projectCount": count,
+                "configured": false,
+                "detail": "This host cannot be browsed here yet.",
+            }));
+        }
+
+        let selected: Vec<&Repository> = supported
+            .iter()
+            .filter(|repository| {
+                cursors
+                    .as_ref()
+                    .is_none_or(|cursors| cursors.contains_key(&repository.key()))
+            })
+            .collect();
+        let mut readable: Vec<(&Repository, &str)> = Vec::new();
+        let mut errors = Vec::new();
+        let mut blocking: Vec<&ReadFailure> = Vec::new();
+        for repository in &selected {
+            match viewer_of(&repository.host) {
+                Some(Ok(viewer)) => readable.push((repository, viewer)),
+                other => {
+                    let failure = other.and_then(|viewer| viewer.as_ref().err());
+                    blocking.extend(failure);
+                    errors.push(project_error(repository, failure));
+                }
+            }
+        }
+        if readable.is_empty() {
+            let answer = json!({
+                "viewers": known,
+                "providers": providers,
+                "entries": [],
+                "errors": errors,
+                "truncated": false,
+                "nextCursors": {},
+            });
+            let unusable = blocking
+                .iter()
+                .find(|failure| requirement(&failure.reason).is_some());
+            let Some(failure) = unusable.or(blocking.first()) else {
+                return Ok(answer);
+            };
+            let mut error = failure.wire();
+            if error["_tag"] == "PullRequestOperationError" {
+                error["operation"] = json!("list");
+            }
+            error["listResult"] = answer;
+            return Err(error);
+        }
+
+        let cursor_of = |repository: &Repository| {
+            cursors
+                .as_ref()
+                .and_then(|cursors| cursors.get(&repository.key()))
+        };
+        // Repositories of one host that stopped at one time are searched together.
+        let mut groups: Vec<(String, Vec<(&Repository, &str)>)> = Vec::new();
+        for (repository, viewer) in &readable {
+            let at = cursor_of(repository).map_or("", |c| c.updated_before.as_str());
+            let key = format!("{}\n{at}", repository.host);
+            match groups.iter_mut().find(|(each, _)| *each == key) {
+                Some((_, group)) => group.push((repository, viewer)),
+                None => groups.push((key, vec![(repository, viewer)])),
+            }
+        }
+        let reads = groups.iter().flat_map(|(_, group)| {
+            group
+                .chunks(SEARCH_CHUNK)
+                .map(|chunk| self.read_together(chunk, &input, raw, &cursors))
+        });
+        let batches: Vec<Batch> = join_all(reads).await.into_iter().flatten().collect();
+
+        let mut next = Map::new();
+        for repository in &selected {
+            let unread = !matches!(viewer_of(&repository.host), Some(Ok(_)));
+            if unread && let Some(cursor) = raw["cursors"].get(repository.key()) {
+                next.insert(repository.key(), cursor.clone());
+            }
+        }
+        let mut entries = Vec::new();
+        let mut truncated = false;
+        for batch in batches {
+            if let Some(cursor) = batch.next_cursor {
+                next.insert(batch.key, json!(cursor));
+            }
+            truncated |= batch.truncated;
+            entries.extend(batch.entries);
+            errors.extend(batch.errors);
+        }
+        entries.sort_by(|a, b| {
+            let at = |v: &Value| text(v, "updatedAt").unwrap_or_default().to_owned();
+            at(b).cmp(&at(a))
+        });
+        Ok(json!({
+            "viewers": known,
+            "providers": providers,
+            "entries": entries,
+            "errors": errors,
+            "truncated": truncated || !next.is_empty(),
+            "nextCursors": next,
+        }))
+    }
+
+    fn cursors(&self, raw: &Value) -> Result<Option<HashMap<String, Cursor>>, Value> {
+        let Some(given) = raw.get("cursors").and_then(Value::as_object) else {
+            return Ok(None);
+        };
+        let decoded = given.iter().map(|(key, value)| {
+            let cursor = value.as_str().and_then(parse_cursor);
+            cursor.map(|cursor| (key.clone(), cursor)).ok_or_else(|| {
+                json!({
+                    "_tag": "PullRequestOperationError",
+                    "operation": "list",
+                    "detail": "The list could not be carried on from where it left off.",
+                })
+            })
+        });
+        decoded.collect::<Result<_, _>>().map(Some)
+    }
+
+    /// The repositories of the projects the input names, and the hosts among
+    /// them that cannot be read, with their kind and how many are on each.
+    pub(crate) async fn repositories(
+        &self,
+        input: &Value,
+    ) -> Result<(Vec<Repository>, Vec<(String, String, usize)>), Value> {
+        let unread = || {
+            json!({
+                "_tag": "PullRequestOperationError",
+                "operation": "listProjects",
+                "detail": "The project list could not be read.",
+            })
+        };
+        let projects = self.projects.get().ok_or_else(unread)?;
+        let shells = projects.list().await.map_err(|_| unread())?;
+        let only = text(input, "projectId");
+        let among = input.get("projectIds").and_then(Value::as_array);
+        let host_wanted = text(input, "host").map(str::to_lowercase);
+
+        let mut supported: Vec<Repository> = Vec::new();
+        let mut unimplemented: Vec<(String, String, usize)> = Vec::new();
+        let mut seen = HashSet::new();
+        for shell in shells {
+            let Ok(shell) = serde_json::to_value(&shell) else {
+                continue;
+            };
+            let Some(id) = text(&shell, "id") else {
+                continue;
+            };
+            if only.is_some_and(|only| only != id)
+                || among.is_some_and(|among| !among.iter().any(|v| v.as_str() == Some(id)))
+            {
+                continue;
+            }
+            let found = self.repository_of(&shell).await;
+            let Some((kind, host, name)) = found else {
+                continue;
+            };
+            if host_wanted.as_ref().is_some_and(|wanted| *wanted != host) {
+                continue;
+            }
+            let readable = kind == "github"
+                || (kind == "unknown" && (host == "github.com" || remote::is_github_name(&host)));
+            let repository = Repository {
+                project_id: id.to_owned(),
+                title: text(&shell, "title").unwrap_or_default().to_owned(),
+                root: text(&shell, "workspaceRoot").unwrap_or_default().to_owned(),
+                host,
+                name,
+            };
+            if !seen.insert(repository.key()) {
+                continue;
+            }
+            if readable {
+                supported.push(repository);
+            } else {
+                match unimplemented
+                    .iter_mut()
+                    .find(|(host, ..)| *host == repository.host)
+                {
+                    Some((_, _, count)) => *count += 1,
+                    None => unimplemented.push((repository.host, kind, 1)),
+                }
+            }
+        }
+        Ok((supported, unimplemented))
+    }
+
+    /// The kind of forge, the host and the name of a project's repository.
+    async fn repository_of(&self, shell: &Value) -> Option<(String, String, String)> {
+        let identity = &shell["repositoryIdentity"];
+        if !identity.is_object() {
+            let root = text(shell, "workspaceRoot")?;
+            let (host, name) = self.remote_of(Path::new(root)).await?;
+            return Some(("github".to_owned(), host, name));
+        }
+        let name = text(identity, "displayName")
+            .map(str::to_owned)
+            .or_else(|| {
+                let owner = text(identity, "owner")?;
+                Some(format!("{owner}/{}", text(identity, "name")?))
+            });
+        let host = text(identity, "canonicalKey")
+            .and_then(|key| key.split('/').next())
+            .map(str::to_lowercase);
+        match (text(identity, "provider"), host, name) {
+            (Some(kind), Some(host), Some(name)) => Some((kind.to_owned(), host, name)),
+            _ => None,
+        }
+    }
+
+    /// Every project's repository, those of several projects each time.
+    pub(crate) async fn checkouts(&self) -> Vec<Repository> {
+        let Some(projects) = self.projects.get() else {
+            return Vec::new();
+        };
+        let mut found = Vec::new();
+        for shell in projects.list().await.unwrap_or_default() {
+            let Ok(shell) = serde_json::to_value(&shell) else {
+                continue;
+            };
+            let Some(id) = text(&shell, "id") else {
+                continue;
+            };
+            let Some((_, host, name)) = self.repository_of(&shell).await else {
+                continue;
+            };
+            found.push(Repository {
+                project_id: id.to_owned(),
+                title: text(&shell, "title").unwrap_or_default().to_owned(),
+                root: text(&shell, "workspaceRoot").unwrap_or_default().to_owned(),
+                host,
+                name,
+            });
+        }
+        found
+    }
+
+    /// The GitHub repository of a folder whose identity is not looked up yet.
+    async fn remote_of(&self, root: &Path) -> Option<(String, String)> {
+        let args = ["remote", "-v"];
+        let invoke = Invoke::new("PullRequestService.resolveRepository", root, args)
+            .allow_failure()
+            .timeout(GIT_TIMEOUT)
+            .max_output(1024 * 1024);
+        let done = self.git.run(invoke).await.ok()?;
+        let found = repository::resolve(&done.stdout, "", None, "github.com").1?;
+        Some((found.host.clone(), found.name_with_owner()))
+    }
+
+    pub(crate) async fn viewer(&self, host: &str) -> Result<String, ReadFailure> {
+        let now = self.clock.now_millis();
+        if let Some((at, login)) = lock(&self.viewers).get(host)
+            && now - at < VIEWER_TTL_MS
+        {
+            return Ok(login.clone());
+        }
+        let context = Context::new(host, "getRoutingIdentity").interactive(true);
+        let response = self.github.rest(&context, RestRequest::get("user")).await?;
+        let login = response
+            .json()
+            .and_then(|user| text(&user, "login").map(str::to_owned))
+            .ok_or_else(|| ReadFailure {
+                reason: Reason::Failed,
+                detail: "GitHub returned an invalid user.".to_owned(),
+                operation: "list",
+            })?;
+        lock(&self.viewers).insert(host.to_owned(), (now, login.clone()));
+        Ok(login)
+    }
+
+    pub(crate) async fn graphql(
+        &self,
+        host: &str,
+        operation: &str,
+        name: &str,
+        query: &str,
+        variables: Value,
+    ) -> Result<Value, GitHubError> {
+        let request = GraphQlRequest {
+            query: query.trim_end().to_owned(),
+            operation_name: name.to_owned(),
+            variables,
+            max_bytes: None,
+            timeout: None,
+        };
+        let context = Context::new(host, operation);
+        self.github.graphql(&context, request).await?.strict()
+    }
+
+    async fn search(
+        &self,
+        host: &str,
+        operation: &str,
+        stacks: bool,
+        variables: Value,
+    ) -> Result<Value, GitHubError> {
+        let (name, query) = if stacks {
+            (
+                "PullRequestSearchWithStacks",
+                include_str!("github/queries/search_with_stacks.graphql"),
+            )
+        } else {
+            (
+                "PullRequestSearch",
+                include_str!("github/queries/search.graphql"),
+            )
+        };
+        let data = self
+            .graphql(host, operation, name, query, variables)
+            .await?;
+        Ok(data["search"].clone())
+    }
+
+    /// `searchPullRequests`: one search over several repositories of a host.
+    async fn search_across(
+        &self,
+        host: &str,
+        repositories: &[&str],
+        input: &Input,
+        viewer: &str,
+        cursor: Option<&Cursor>,
+        seen: &HashSet<String>,
+    ) -> Result<Option<Page>, GitHubError> {
+        let Some(q) = search_query(repositories, input, viewer, cursor) else {
+            return Ok(None);
+        };
+        let stacks = host.eq_ignore_ascii_case("github.com");
+        let ended_short = Mutex::new(false);
+        let wanted = (input.limit + 1).min(SEARCH_MAX_ROWS) + seen.len();
+        let collected = collect(
+            wanted,
+            |after, rows| {
+                let (q, ended_short) = (&q, &ended_short);
+                async move {
+                    let first = rows.clamp(1, SEARCH_MAX_ROWS);
+                    let variables =
+                        json!({ "q": q, "first": first, "after": after, "stats": false });
+                    let found = self
+                        .search(host, "searchPullRequests", stacks, variables)
+                        .await?;
+                    let mut page = rows::slice(&found, host);
+                    if page.end.is_some() && page.raw < first {
+                        *lock(ended_short) = true;
+                        page.end = None;
+                    }
+                    Ok(page)
+                }
+                .boxed()
+            },
+            |_| false,
+        )
+        .await?;
+        let raw_items = collected.rows.len();
+        let items: Vec<ListRow> = collected
+            .rows
+            .into_iter()
+            .filter(|row| row.repository.is_some())
+            .filter(|row| {
+                let repository = row.repository.as_deref().unwrap_or_default();
+                let held = format!("{}#{}", repository.trim().to_lowercase(), row.number);
+                cursor.is_none_or(|cursor| row.updated_at != cursor.updated_before)
+                    || !seen.contains(&held)
+            })
+            .collect();
+        let dropped = raw_items - items.len();
+        let truncated = collected.truncated
+            || *lock(&ended_short)
+            || collected.raw.saturating_sub(dropped) > input.limit;
+        let mut rows = items;
+        rows.truncate(input.limit);
+        Ok(Some(Page {
+            rows,
+            truncated,
+            continues: true,
+        }))
+    }
+
+    /// `listPullRequests`: one repository, by search, or by its own listing
+    /// where search answers nothing.
+    async fn list_one(
+        &self,
+        repository: &Repository,
+        input: &Input,
+        viewer: &str,
+        cursor: Option<&Cursor>,
+    ) -> Result<Page, ReadFailure> {
+        let host = repository.host.as_str();
+        let invalid = || ReadFailure {
+            reason: Reason::Failed,
+            detail: "The repository name is not valid.".to_owned(),
+            operation: "list",
+        };
+        let q = search_query(&[&repository.name], input, viewer, cursor).ok_or_else(invalid)?;
+        let (owner, name) = repository.name.split_once('/').ok_or_else(invalid)?;
+        let seen: HashSet<u64> = cursor
+            .map(|cursor| cursor.seen_at.iter().copied().collect())
+            .unwrap_or_default();
+        let matches = |row: &ListRow| {
+            let state = input.state == "all" || row.fields["state"] == input.state.as_str();
+            let mine = |login: &str| login.eq_ignore_ascii_case(viewer);
+            let involved = match input.involvement.as_str() {
+                "all" => true,
+                "authored" => row.author_login().is_some_and(mine),
+                _ => row.team_requested || row.requested.iter().any(|login| mine(login)),
+            };
+            state && involved && matches_filters(row, input.filters.as_ref(), viewer)
+        };
+        let listing_serves = cursor.is_none() && input.query.is_empty();
+
+        let requested = input.limit + 1 + seen.len();
+        let searched = collect(
+            requested,
+            |after, rows| {
+                let q = &q;
+                async move {
+                    let first = rows.clamp(1, SEARCH_MAX_ROWS);
+                    let variables =
+                        json!({ "q": q, "first": first, "after": after, "stats": true });
+                    let found = self
+                        .search(host, "listPullRequests", false, variables)
+                        .await?;
+                    Ok(rows::slice(&found, host))
+                }
+                .boxed()
+            },
+            |_| false,
+        )
+        .await;
+        let searched = searched.map(|collected| {
+            let raw_items = collected.rows.len();
+            let mut rows: Vec<ListRow> = collected
+                .rows
+                .into_iter()
+                .filter(|row| {
+                    !(cursor.is_some_and(|c| row.updated_at == c.updated_before)
+                        && seen.contains(&row.number))
+                })
+                .collect();
+            let dropped = raw_items - rows.len();
+            let truncated =
+                collected.truncated || collected.raw.saturating_sub(dropped) > input.limit;
+            rows.truncate(input.limit);
+            Page {
+                rows,
+                truncated,
+                continues: true,
+            }
+        });
+        let listed = match searched {
+            Ok(page) if !page.rows.is_empty() || !listing_serves => page,
+            Err(error) if !(listing_serves && server_error(&error)) => return Err(error.into()),
+            _ => {
+                let states: &[&str] = match input.state.as_str() {
+                    "open" => &["OPEN"],
+                    "closed" => &["CLOSED", "MERGED"],
+                    "merged" => &["MERGED"],
+                    _ => &["OPEN", "CLOSED", "MERGED"],
+                };
+                let requested = input.limit + 1;
+                let collected = collect(
+                    requested.max(FALLBACK_MAX_ROWS),
+                    |after, rows| {
+                        async move {
+                            let rows = if after.is_none() {
+                                rows.min(requested)
+                            } else {
+                                rows
+                            };
+                            let variables = json!({
+                                "owner": owner,
+                                "name": name,
+                                "states": states,
+                                "first": rows.clamp(1, SEARCH_MAX_ROWS),
+                                "after": after,
+                                "stats": true,
+                            });
+                            let data = self
+                                .graphql(
+                                    host,
+                                    "listPullRequests",
+                                    "PullRequestList",
+                                    include_str!("github/queries/list.graphql"),
+                                    variables,
+                                )
+                                .await?;
+                            Ok(rows::slice(&data["repository"]["pullRequests"], host))
+                        }
+                        .boxed()
+                    },
+                    |rows| rows.iter().filter(|row| matches(row)).count() >= input.limit,
+                )
+                .await?;
+                let mut rows: Vec<ListRow> = collected
+                    .rows
+                    .into_iter()
+                    .filter(|row| matches(row))
+                    .collect();
+                let truncated = collected.truncated || rows.len() > input.limit;
+                rows.truncate(input.limit);
+                Page {
+                    rows,
+                    truncated,
+                    continues: false,
+                }
+            }
+        };
+        let mut page = listed;
+        if host.eq_ignore_ascii_case("github.com") && !page.rows.is_empty() {
+            self.add_stacks(host, &repository.name, &mut page.rows)
+                .await;
+        }
+        Ok(page)
+    }
+
+    /// Where each row stands in a stack. Without an answer the rows stay as
+    /// they are.
+    async fn add_stacks(&self, host: &str, repository: &str, rows: &mut [ListRow]) {
+        let Some((owner, name)) = repository.split_once('/') else {
+            return;
+        };
+        for chunk in rows.chunks_mut(SEARCH_CHUNK) {
+            let mut declared = String::new();
+            let mut selected = String::new();
+            let mut variables = Map::new();
+            for (at, row) in chunk.iter().enumerate() {
+                declared.push_str(&format!(
+                    "$_{at}_owner:String!$_{at}_name:String!$_{at}_number:Int!"
+                ));
+                selected.push_str(&format!(
+                    "_{at}_repository:repository(owner:$_{at}_owner name:$_{at}_name){{pullRequest(number:$_{at}_number){{stack{{number size baseRefName}}stackEntry{{position}}}}}}"
+                ));
+                variables.insert(format!("_{at}_owner"), json!(owner));
+                variables.insert(format!("_{at}_name"), json!(name));
+                variables.insert(format!("_{at}_number"), json!(row.number));
+            }
+            let query = format!(
+                "query PullRequestStackMembership({declared}){{rateLimit{{cost}} {selected}}}"
+            );
+            let answered = self
+                .graphql(
+                    host,
+                    "listPullRequestStackMemberships",
+                    "PullRequestStackMembership",
+                    &query,
+                    Value::Object(variables),
+                )
+                .await;
+            let Ok(data) = answered else {
+                tracing::warn!(host, "pull request stack membership enrichment failed");
+                continue;
+            };
+            for (at, row) in chunk.iter_mut().enumerate() {
+                let pull = &data[format!("_{at}_repository")]["pullRequest"];
+                if let Some(stack) = rows::stack(pull) {
+                    row.stack = Some(stack);
+                }
+            }
+        }
+    }
+
+    /// Asks again for what GitHub had not worked out when it listed the rows.
+    async fn resolve_mergeability(&self, host: &str, rows: &mut [ListRow]) {
+        let pending = |row: &ListRow| {
+            row.fields["state"] == "open" && row.fields["mergeability"] == "unknown"
+        };
+        let mut ids: Vec<&str> = Vec::new();
+        for row in rows.iter().filter(|row| pending(row)) {
+            if let Some(id) = row.node_id.as_deref()
+                && !ids.contains(&id)
+            {
+                ids.push(id);
+            }
+        }
+        if ids.is_empty() {
+            return;
+        }
+        let never = std::future::pending::<()>();
+        let _ = talia_prims::timeout(self.clock.as_ref(), MERGEABILITY_DELAY, never).await;
+        let batches = join_all(ids.chunks(SEARCH_CHUNK).map(|chunk| async move {
+            let asked = self.graphql(
+                host,
+                "listMergeability",
+                "PullRequestMergeability",
+                include_str!("github/queries/mergeability.graphql"),
+                json!({ "ids": chunk }),
+            );
+            let asked = talia_prims::timeout(self.clock.as_ref(), MERGEABILITY_TIMEOUT, asked);
+            match asked.await {
+                Some(Ok(data)) => data["nodes"].as_array().cloned().unwrap_or_default(),
+                _ => Vec::new(),
+            }
+        }))
+        .await;
+        let found: Vec<Value> = batches.into_iter().flatten().collect();
+        for row in rows.iter_mut() {
+            if !pending(row) {
+                continue;
+            }
+            let Some(id) = row.node_id.as_deref() else {
+                continue;
+            };
+            let Some(now) = found.iter().find(|node| node["id"] == id) else {
+                continue;
+            };
+            if now["state"] == "OPEN"
+                && now["headRefName"] == row.fields["headBranch"]
+                && now["baseRefName"] == row.fields["baseBranch"]
+                && now["updatedAt"] == row.updated_at.as_str()
+            {
+                let mergeability = match now["mergeable"].as_str() {
+                    Some("MERGEABLE") => "mergeable",
+                    Some("CONFLICTING") => "conflicting",
+                    _ => "unknown",
+                };
+                row.fields
+                    .insert("mergeability".to_owned(), json!(mergeability));
+            }
+        }
+    }
+
+    /// Whether search knows the repository at all.
+    async fn covered(&self, repository: &Repository, viewer: &str) -> bool {
+        let key = repository.key();
+        let now = self.clock.now_millis();
+        if let Some((at, covered)) = lock(&self.coverage).get(&key)
+            && now - at < COVERAGE_TTL_MS
+        {
+            return *covered;
+        }
+        let input = Input {
+            state: "all".to_owned(),
+            involvement: "all".to_owned(),
+            limit: 1,
+            query: String::new(),
+            filters: None,
+        };
+        let names = [repository.name.as_str()];
+        let found = self
+            .search_across(
+                &repository.host,
+                &names,
+                &input,
+                viewer,
+                None,
+                &HashSet::new(),
+            )
+            .await;
+        match found {
+            Ok(page) => {
+                let covered = page.is_some_and(|page| !page.rows.is_empty());
+                lock(&self.coverage).insert(key, (now, covered));
+                covered
+            }
+            Err(_) => false,
+        }
+    }
+
+    /// One repository's slice, read on its own.
+    async fn read_slice(
+        &self,
+        repository: &Repository,
+        viewer: &str,
+        input: &Input,
+        cursor: Option<&Cursor>,
+        given: Option<&Value>,
+    ) -> Batch {
+        match self.list_one(repository, input, viewer, cursor).await {
+            Ok(mut page) => {
+                self.resolve_mergeability(&repository.host, &mut page.rows)
+                    .await;
+                if page.continues {
+                    request_viewer(&mut page.rows, input, viewer);
+                }
+                let observed = self.clock.now_millis();
+                let items: Vec<&ListRow> =
+                    page.rows.iter().filter(|row| unsent(row, cursor)).collect();
+                let entries = items
+                    .iter()
+                    .filter(|row| matches_filters(row, input.filters.as_ref(), viewer))
+                    .map(|row| entry(repository, row, viewer, observed))
+                    .collect();
+                let oldest = page.rows.iter().map(|row| row.updated_at.as_str()).min();
+                let next_cursor =
+                    oldest
+                        .filter(|_| page.continues && page.truncated)
+                        .map(|oldest| {
+                            let fetched: Vec<&ListRow> = page.rows.iter().collect();
+                            cursor_at(cursor, oldest, &fetched, items.len())
+                        });
+                Batch {
+                    key: repository.key(),
+                    entries,
+                    errors: Vec::new(),
+                    truncated: page.truncated,
+                    next_cursor,
+                }
+            }
+            Err(failure) => {
+                let mut error = project_error(repository, Some(&failure));
+                let reason = match failure.reason {
+                    Reason::MissingTool => Some("missing-tool"),
+                    Reason::Unauthenticated => Some("unauthenticated"),
+                    Reason::RateLimited(_) => Some("rate-limited"),
+                    Reason::NotFound => Some("not-found"),
+                    _ => None,
+                };
+                if let Some(reason) = reason {
+                    error["reason"] = json!(reason);
+                }
+                Batch {
+                    key: repository.key(),
+                    entries: Vec::new(),
+                    errors: vec![error],
+                    // The same slice is tried again with the next load.
+                    truncated: cursor.is_some(),
+                    next_cursor: cursor.and(given).and_then(Value::as_str).map(str::to_owned),
+                }
+            }
+        }
+    }
+
+    /// Reads a repository until it has a page of rows that pass the filters.
+    async fn read_repository(
+        &self,
+        repository: &Repository,
+        viewer: &str,
+        input: &Input,
+        raw: &Value,
+        cursor: Option<&Cursor>,
+    ) -> Batch {
+        let given = raw["cursors"].get(repository.key());
+        let mut batch = self
+            .read_slice(repository, viewer, input, cursor, given)
+            .await;
+        let mut reads = 1;
+        while input.filters.is_some()
+            && batch.errors.is_empty()
+            && batch.entries.len() < input.limit
+            && reads < FILTERED_READS
+        {
+            let Some(at) = batch.next_cursor.as_deref().and_then(parse_cursor) else {
+                break;
+            };
+            let next = self
+                .read_slice(repository, viewer, input, Some(&at), given)
+                .await;
+            // A slice that failed keeps the cursor before it.
+            if !next.errors.is_empty() {
+                break;
+            }
+            let mut entries = std::mem::take(&mut batch.entries);
+            entries.extend(next.entries);
+            batch = Batch { entries, ..next };
+            reads += 1;
+        }
+        batch
+    }
+
+    fn read_together<'a>(
+        &'a self,
+        chunk: &'a [(&'a Repository, &'a str)],
+        input: &'a Input,
+        raw: &'a Value,
+        cursors: &'a Option<HashMap<String, Cursor>>,
+    ) -> BoxFuture<'a, Vec<Batch>> {
+        async move {
+            let cursor_of = |repository: &Repository| {
+                cursors
+                    .as_ref()
+                    .and_then(|cursors| cursors.get(&repository.key()))
+            };
+            let Some(&(first, viewer)) = chunk.first() else {
+                return Vec::new();
+            };
+            let names: Vec<&str> = chunk.iter().map(|(r, _)| r.name.as_str()).collect();
+            let seen: HashSet<String> = chunk
+                .iter()
+                .flat_map(|(repository, _)| {
+                    let name = repository.name.trim().to_lowercase();
+                    cursor_of(repository)
+                        .map(|cursor| cursor.seen_at.clone())
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(move |number| format!("{name}#{number}"))
+                })
+                .collect();
+            let cursor = cursor_of(first);
+            let searched = self
+                .search_across(&first.host, &names, input, viewer, cursor, &seen)
+                .await;
+            let Ok(Some(mut page)) = searched else {
+                return join_all(chunk.iter().map(|(repository, viewer)| {
+                    self.read_repository(repository, viewer, input, raw, cursor_of(repository))
+                }))
+                .await;
+            };
+
+            // Search says nothing of a repository it does not index.
+            let answered: HashSet<String> = page
+                .rows
+                .iter()
+                .filter_map(|row| row.repository.as_deref())
+                .map(str::to_lowercase)
+                .collect();
+            for (repository, _) in chunk {
+                if answered.contains(&repository.name.to_lowercase()) {
+                    let now = self.clock.now_millis();
+                    lock(&self.coverage).insert(repository.key(), (now, true));
+                }
+            }
+            let mut unresolved = HashSet::new();
+            for (repository, _) in chunk {
+                let name = repository.name.to_lowercase();
+                if answered.contains(&name) {
+                    continue;
+                }
+                // A full first slice may only have cut the rows off.
+                if (cursor.is_none() && page.truncated) || !self.covered(repository, viewer).await {
+                    unresolved.insert(name);
+                }
+            }
+            self.resolve_mergeability(&first.host, &mut page.rows).await;
+            request_viewer(&mut page.rows, input, viewer);
+            let observed = self.clock.now_millis();
+            let boundary = page.rows.iter().map(|row| row.updated_at.as_str()).min();
+
+            join_all(chunk.iter().map(|&(repository, viewer)| {
+                let name = repository.name.to_lowercase();
+                let fetched: Vec<&ListRow> = page
+                    .rows
+                    .iter()
+                    .filter(|row| {
+                        row.repository
+                            .as_deref()
+                            .is_some_and(|found| found.trim().eq_ignore_ascii_case(&name))
+                    })
+                    .collect();
+                let alone = fetched.is_empty() && unresolved.contains(&name);
+                let here = cursor_of(repository);
+                let (truncated, page_continues) = (page.truncated, page.continues);
+                async move {
+                    if alone {
+                        return self
+                            .read_repository(repository, viewer, input, raw, here)
+                            .await;
+                    }
+                    let items: Vec<&&ListRow> =
+                        fetched.iter().filter(|row| unsent(row, here)).collect();
+                    let entries = items
+                        .iter()
+                        .filter(|row| matches_filters(row, input.filters.as_ref(), viewer))
+                        .map(|row| entry(repository, row, viewer, observed))
+                        .collect();
+                    let next_cursor = boundary
+                        .filter(|_| truncated && page_continues)
+                        .map(|boundary| cursor_at(here, boundary, &fetched, items.len()));
+                    Batch {
+                        key: repository.key(),
+                        entries,
+                        errors: Vec::new(),
+                        truncated,
+                        next_cursor,
+                    }
+                }
+            }))
+            .await
+        }
+        .boxed()
+    }
+}
+
+/// A search for what awaits the viewer also finds what awaits their team.
+fn request_viewer(rows: &mut [ListRow], input: &Input, viewer: &str) {
+    if input.involvement != "reviewing" {
+        return;
+    }
+    for row in rows {
+        if !row
+            .requested
+            .iter()
+            .any(|login| login.eq_ignore_ascii_case(viewer))
+        {
+            row.requested.push(viewer.to_owned());
+        }
+    }
+}
+
+struct Collected {
+    rows: Vec<ListRow>,
+    raw: usize,
+    truncated: bool,
+}
+
+/// Pages of up to a hundred until `wanted` rows have arrived, `enough` holds,
+/// or GitHub has no more.
+async fn collect<'a, F>(
+    wanted: usize,
+    mut page: F,
+    enough: impl Fn(&[ListRow]) -> bool,
+) -> Result<Collected, GitHubError>
+where
+    F: FnMut(Option<String>, usize) -> BoxFuture<'a, Result<Slice, GitHubError>>,
+{
+    let mut rows = Vec::new();
+    let mut raw = 0;
+    let mut seen = HashSet::new();
+    let mut after = None;
+    let mut truncated = false;
+    loop {
+        let read = page(after, wanted.saturating_sub(raw)).await?;
+        raw += read.raw;
+        rows.extend(read.rows);
+        let Some(next) = read.end else { break };
+        if seen.contains(&next) || raw >= wanted || enough(&rows) {
+            truncated = true;
+            break;
+        }
+        seen.insert(next.clone());
+        after = Some(next);
+    }
+    Ok(Collected {
+        rows,
+        raw,
+        truncated,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_cursor_is_read_back_or_refused() {
+        let read = parse_cursor("2026-01-02T00:00:08Z|2|8,9").unwrap();
+        assert_eq!((read.delivered, read.seen_at), (2, vec![8, 9]));
+        assert!(parse_cursor("2026-01-02T00:00:08.5+01:00|0|").is_some());
+        for bad in [
+            "later",
+            "2026-01-02T00:00:08Z|x|",
+            "2026-01-02 OR repo:x|1|",
+        ] {
+            assert!(parse_cursor(bad).is_none(), "{bad}");
+        }
+    }
+}

@@ -1,0 +1,209 @@
+# Running talia
+
+talia runs Claude. Threads of Codex and other agents are there after an import, to read and to
+go on with Claude: click the model below the message field, choose Claude and one of its
+models, and send. Claude gets what was said so far. Without that, a message there is not sent:
+"No orchestration provider adapter is registered for codex." "Set up Codex", which the page
+offers, does not work yet. T3 Code stays as it is, and going back to it is just using it.
+
+The commands below take `~/.local/share/talia-app`, the installed version (see
+[Updating](#updating)), as given. Do not build it again before the first try: that takes ten
+minutes or more.
+
+1. **On your laptop**, in a normal terminal and not in one of T3 Code's own (which ends when
+   T3 Code restarts), sign in to the machine talia is on, and leave this open:
+
+       ssh -L 4773:127.0.0.1:4773 <machine>
+
+   `<machine>` is what you always write after `ssh` to get there. If it says that 4773 is in
+   use, on either side, write 4774 for it here and in step 4.
+
+2. **There**, open tmux, so that talia outlives the connection:
+
+       tmux -L talia new -As talia
+
+   `-L talia` gives it a tmux server of its own. One that an agent of T3 Code started ends
+   with that agent, and everything in it too.
+
+3. **Import, before the first start.** T3 Code can go on running, and nothing of it is changed:
+
+       ~/.local/share/talia-app/talia import
+
+   With a large database this can take a minute or two while agents are busy: let it run. Do
+   not update T3 Code before it, because the database of a newer one may be refused.
+
+   Read what it prints: what was stopped in the copy, which secrets have to be entered again,
+   what was left out. What it ends, it ends in the copy: T3 Code and its agents go on. "Nothing
+   was imported" is followed by the reason.
+
+4. **Start it:**
+
+       ~/.local/share/talia-app/talia serve --port 4773
+
+   It is ready in a second or so and keeps this terminal.
+
+5. **Open the link** after `Pairing URL:` in the laptop's browser. It works once and for five
+   minutes; for a new one, press Ctrl+C and start again. The imported threads are on the left.
+   Just after a large import the first page can take a minute; later it takes seconds.
+   Lines with `WARN methods: missing`, or with "is not available on this server yet", can be
+   ignored: they name what talia cannot do yet.
+
+6. **Leave it running** with Ctrl+B and then D, or just close the window. After the laptop was
+   closed, do step 1 again; the page connects by itself, or reload it. `tmux -L talia attach`
+   comes back to the server. If that finds none, do steps 2 and 4 again: the browser stays
+   signed in, and a turn that was cut off goes on ("T3 Code restarted and resumed this turn").
+
+Ctrl+C, a closed terminal and a signal all stop it in order, and turns that ran go on at the
+next start (the setting "Continue threads after restarts", on as in T3 Code).
+
+**The redesigned web app**, `web-redesign` in the same folder (`scripts/package.sh` does not add it),
+works on the same data. Press Ctrl+C, start talia like this, and reload the page; without
+`--static-dir` it is the usual one again:
+
+       ~/.local/share/talia-app/talia serve --port 4773 --static-dir ~/.local/share/talia-app/web-redesign
+
+More on the import:
+
+- A folder that talia already uses is refused. To import again, stop talia and add `--replace`:
+  that puts away everything made in talia since, accounts and threads too, in
+  `~/.talia/userdata.backup-<time>`, and starts again from what T3 Code has now.
+- It needs one and a half times the size of `~/.t3/userdata/statev2.sqlite` plus that of
+  `~/.t3/userdata/attachments`, and says so if there is less. A database of 5 GB took 15 to
+  18 seconds here with little else going on, one of 1 GB up to 70 seconds on a busy disk.
+- Ctrl+C stops it, and nothing of T3 Code is changed. The half copy stays until the next
+  `talia import`, which removes it; without one, `rm -r ~/.talia/userdata.importing-*` does.
+- Without an import talia starts empty, and "Add project" is the first click: `serve <folder>`
+  makes no project by itself.
+
+## Updating
+
+**What you install**, in a checkout of talia with everything committed; talia can go on running:
+
+    scripts/package.sh
+    scripts/install target/package
+
+The first builds what is checked out into `target/package`, in ten minutes or more. The second
+copies that to `~/.local/share/talia-apps/<commit>`, checks the copy, and points
+`~/.local/share/talia-app` at it. It writes to no version that is there, and starts and stops
+nothing. The redesigned web app is not built by either: to keep the one you have, run
+`cp -R ~/.local/share/talia-app/web-redesign target/package/` before installing.
+
+**What you restart:** talia, when it suits you. `tmux -L talia attach`, Ctrl+C, start it again
+as in step 4, and reload the page; turns that ran go on. Until then it runs the version it was
+started from, web app included. `~/.local/share/talia-app/talia --version` says what is
+installed, and the log says at each start what runs. (A talia from before this that was started
+with `--static-dir` through `talia-app` does follow the link: `scripts/install` then asks you to
+stop it first.)
+
+**How to go back:** run the command that `scripts/install` printed, and restart. The version
+before stays; older ones are removed unless something runs from them.
+
+If the newer version changed the database, the older one does not start: "This talia build does
+not support database migration …". Before talia changes the database, it copies it to
+`~/.talia/userdata/statev2.sqlite.before-<number>`, says so, and keeps the newest two. That
+needs one and a half times the database's size free, or it does not start. To go back to the
+copy, with talia stopped:
+
+    cd ~/.talia/userdata
+    mkdir newer
+    mv statev2.sqlite* newer/
+    cp newer/statev2.sqlite.before-<number> statev2.sqlite
+
+The higher number is from the last update. What was done since that update is not in the copy;
+it stays in `newer/`.
+
+## When something goes wrong
+
+What talia logs is also in `~/.talia/userdata/logs/talia.log`, with older parts in
+`talia.log.1` to `.4`: 50 MB at most, readable by you only. The pairing link is never in it,
+and passwords and keys that it recognises are cut out. **One sentence and the time it happened
+is enough to report a problem**; the times in the log are UTC.
+
+## Opening it from elsewhere
+
+- The browser stays signed in for thirty days, over restarts too. To sign in another one,
+  start talia again: each start prints a new link.
+- Without `--port` it is 4773, or a free one when that is taken; the link has the real one, and
+  `ssh -L` needs it too. A browser is signed in per port.
+- Only the machine itself can reach talia. `tailscale serve --https=8443 4773` in front of it
+  makes it `https://<machine>.<tailnet>.ts.net:8443` for your devices; open the printed link
+  with that in place of `http://127.0.0.1:4773`. (Tried with a proxy that sends the same
+  headers, not with Tailscale: page, sign-in and socket work, and a page of another origin is
+  refused. 8443, because T3 Code may have the usual port.)
+- `--host <address>` listens on an address of a network you trust. That is plain HTTP.
+
+## After an import
+
+The copy is of one moment. What either app does afterwards the other does not see, except
+in what both work with:
+
+- Project folders and worktrees are the same ones, and neither app knows what the other's
+  agents do there. **While T3 Code works in a project, give new talia threads in it a new
+  worktree**, not the project's own folder and not a worktree that T3 Code uses.
+  Go on with an imported thread in one of the two apps, not in both, and do not switch the
+  branch of a folder that T3 Code works in: talia warns only of its own agents there.
+- "Check out" and "Fix in a thread" on a pull request whose branch has a worktree of T3 Code open
+  the thread there, but leave its files as they are and run no setup script. If they are behind
+  the pull request, the page says "Checked out, but not confirmed on the latest commit". In a
+  project's own folder the branch is switched only when nothing is uncommitted, new files included.
+- "Revert files too" is refused in worktrees that came with the import and in all others below
+  `~/.t3`, also for new talia threads there: "File restore requires an isolated worktree". It
+  would put the whole worktree back to how it was, and with it remove what an agent of T3 Code
+  has changed there since. "Revert and keep changes" works, and in new worktrees of talia both do.
+- talia removes no worktree that it was given by the import; do that in T3 Code. A yes to "Delete the
+  worktree too?" is answered with that. If such a worktree is gone, a message in its thread makes it
+  again, in the same place below `~/.t3/worktrees`.
+- After that yes, talia removes a worktree of its own unless something would be lost: changes that are
+  not committed, commits that are on no branch, or a program that still runs there. The branch stays.
+- "Create PR" in the git menu asks nothing: it pushes the branch and creates the pull request.
+- Claude's sessions: the first message in an imported thread goes on in a copy of the
+  session (`--fork-session`), so both apps can continue the same thread, each its own way.
+- Turns that ran, queued messages, scheduled tasks, pull request watches and delegated
+  tasks go on in T3 Code only. In the copy such a turn ended with "Server restarted", and
+  scheduled tasks are switched off.
+
+`--from` and `--to` name other folders than `~/.t3` and `~/.talia`.
+
+## More about the server
+
+- `scripts/package.sh` takes `--web <directory>` to pack another built web app than
+  upstream's, and a folder to put the package in (not an installed one). It refuses
+  uncommitted changes. To check a package before using it,
+  `scripts/acceptance [folder]` walks through its web app in a headless browser, on a
+  temporary home and data: with a scripted agent, then on a home that `talia import`
+  took from upstream's server, then with the real `claude`.
+- Data is in `~/.talia` (`--base-dir` names another folder; `~/.t3` is refused). The server neither reads nor
+  writes `~/.t3`; what is below it that imported threads work in, such as worktrees, is used
+  where it is.
+- `talia` without `serve` also opens a browser and makes a project of the folder it is
+  started in.
+- `talia methods` lists which of the web app's calls are built, answered by a placeholder or
+  missing (`--missing`, `--placeholder`).
+- `talia --help` lists the other options.
+
+## What agents get
+
+Agents run as you: talia starts the installed `claude` with your login, settings,
+hooks, plugins and MCP servers, and by default a thread has full access. It was tried with the
+real `claude` and a made-up setup of that kind (`docs/design/first-morning.md`).
+
+They also get the environment of the shell that started talia, as with upstream's server.
+What is set there counts, above all these:
+
+- `CLAUDE_CONFIG_DIR`: the default Claude account uses the login and settings of that
+  folder instead of `~/.claude`, unless the account has a folder in talia's settings.
+- `ANTHROPIC_API_KEY` and other variables that `claude` reads itself, and `PATH`, which
+  decides which `claude`, `git` and `gh` are run.
+
+A shell inside another agent's session often has such variables set. To start without
+them:
+
+    env -i HOME="$HOME" PATH="$PATH" TERM="$TERM" LANG="$LANG" SHELL="$SHELL" \
+      ~/.local/share/talia-app/talia serve ~/some/project
+
+Nothing else is installed: no service, nothing that starts by itself. To remove talia,
+delete `~/.local/share/talia-app`, `~/.local/share/talia-apps` and `~/.talia`. (`~/.local/share/talia` holds the Node
+installs of the development tools.)
+
+What is missing is in `docs/design/as-built/`; the server names each call that nobody
+answers yet in its output (`methods: missing …`).

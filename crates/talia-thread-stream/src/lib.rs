@@ -1,0 +1,113 @@
+//! One thread for a client: `subscribeThread`, its snapshot and then its
+//! events, so that the web app can open a thread and watch it live, and the
+//! HTTP routes the app reads the same thread from.
+
+mod coalesce;
+pub mod command_output;
+mod delta;
+mod encode;
+mod http;
+mod input;
+mod projection;
+mod replay;
+mod subscribe;
+mod turn_item;
+
+use std::sync::Arc;
+
+use serde::Serialize;
+use talia_app::{ConfigParts, EnvironmentCapabilities, Feature, FixedConfig, Registry};
+use talia_kernel::{CommandOutput, EventSink};
+use talia_model::{Event, ThreadId};
+use talia_store::Store;
+
+pub use command_output::{CommandOutputHub, SubscribeCommandOutput};
+pub use projection::GetThreadProjection;
+pub use subscribe::ThreadStream;
+pub use turn_item::GetTurnItem;
+
+#[derive(Debug, thiserror::Error)]
+pub enum StreamError {
+    #[error(transparent)]
+    Sqlite(#[from] talia_store::rusqlite::Error),
+    #[error(transparent)]
+    Store(#[from] talia_store::Error),
+    #[error(transparent)]
+    Timeline(#[from] talia_timeline::Error),
+    #[error(transparent)]
+    Decode(#[from] serde_json::Error),
+    #[error(transparent)]
+    Json(#[from] talia_json::Error),
+    /// The thread's record says it is deleted, which `getThreadProjection`
+    /// finds itself where it reads no window.
+    #[error("Thread {0} was deleted.")]
+    Deleted(ThreadId),
+}
+
+/// An event on its way to one client, already cut for the wire.
+#[derive(Clone, Debug)]
+struct Live {
+    sequence: i64,
+    event: Event,
+}
+
+#[derive(Serialize)]
+struct EventItem<'a> {
+    kind: &'static str,
+    sequence: i64,
+    event: &'a Event,
+}
+
+impl Live {
+    fn item(&self) -> EventItem<'_> {
+        EventItem {
+            kind: "event",
+            sequence: self.sequence,
+            event: &self.event,
+        }
+    }
+}
+
+/// Registers the thread stream.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ThreadStreamFeature;
+
+impl Feature for ThreadStreamFeature {
+    fn name(&self) -> &'static str {
+        "thread-stream"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["commandOutputStreaming"]);
+        let handler = ThreadStream {
+            store: app.needs::<Store>(),
+            sink: app.needs::<dyn EventSink>(),
+        };
+        app.stream("orchestration.subscribeThread", handler);
+        let projection = projection::GetThreadProjection {
+            store: app.needs::<Store>(),
+        };
+        app.unary("orchestration.getThreadProjection", projection);
+        let hub = Arc::new(CommandOutputHub::default());
+        app.provides::<dyn CommandOutput>(Arc::clone(&hub) as Arc<dyn CommandOutput>);
+        let output = SubscribeCommandOutput {
+            store: app.needs::<Store>(),
+            sink: app.needs::<dyn EventSink>(),
+            hub: Arc::clone(&hub),
+        };
+        app.stream("orchestration.subscribeCommandOutput", output);
+        let item = turn_item::GetTurnItem {
+            store: app.needs::<Store>(),
+            output: Arc::clone(&hub),
+        };
+        app.unary("orchestration.getTurnItem", item);
+        http::register(app, hub);
+        let config = FixedConfig::flags(&[
+            "threadResumeCompletionMarker",
+            "threadSnapshotPagination",
+            "commandOutputStreaming",
+        ]);
+        app.slot::<ConfigParts>().0.push(Arc::new(config));
+    }
+}

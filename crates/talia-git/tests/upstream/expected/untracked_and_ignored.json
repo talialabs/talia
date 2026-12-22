@@ -1,0 +1,89 @@
+[
+ {
+  "op": "listWorkspaceFiles",
+  "ok": {
+   "paths": [
+    "dir/b.txt",
+    "u.txt",
+    ".gitignore",
+    "a.txt",
+    "forced.log"
+   ],
+   "truncated": false
+  }
+ },
+ {
+  "op": "filterIgnoredPaths",
+  "ok": [
+   "a.txt",
+   ":weird",
+   "nothing"
+  ]
+ },
+ {
+  "op": "captureCheckpoint",
+  "ok": null
+ },
+ {
+  "op": "captureCheckpoint",
+  "ok": {
+   "from": "f0bb8f45d2ca46dd68d7f538c42b29e3a0cf6a04",
+   "to": "956ecd30735a716c2c9536ed02e38d972033600b",
+   "fromCapturedAt": "1700000000",
+   "startHead": "972da5afe230b8502e867bdccf2af467d67ef4e1",
+   "endHead": "972da5afe230b8502e867bdccf2af467d67ef4e1",
+   "unchanged": false
+  }
+ },
+ {
+  "op": "snapshot",
+  "ok": "== head\nrefs/heads/main\n972da5afe230b8502e867bdccf2af467d67ef4e1\n== refs\nrefs/heads/main 972da5afe230b8502e867bdccf2af467d67ef4e1\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/1 f0bb8f45d2ca46dd68d7f538c42b29e3a0cf6a04\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/2 956ecd30735a716c2c9536ed02e38d972033600b\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\ntree 57c51cf19a92041cd5041ebc189adf5289a57435\nparent 972da5afe230b8502e867bdccf2af467d67ef4e1\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 7baf3a82b6efc6b97a0d6219e878045a8a51d98b\t.gitignore\n100644 blob 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402\ta.txt\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\tdir/b.txt\n100644 blob 4d8aad6a484bc3f4c7814fa4334c659e190fab1d\tforced.log\n100644 blob 4ae8ef021bf6fcfff43a13be5abfa52bb6fb5dbc\tu.txt\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\ntree 0c24ab43faf6659b1c2bcdef01741628cb7afb7a\nparent 972da5afe230b8502e867bdccf2af467d67ef4e1\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 7baf3a82b6efc6b97a0d6219e878045a8a51d98b\t.gitignore\n100644 blob 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402\ta.txt\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\tdir/b.txt\n100644 blob 5ea2ed416fbd4a4cbe227b75fe255dd7fa6bd4d6\tforced.log\n== status\n1 D. N... 100644 000000 000000 61780798228d17af2d34fce4cfbdf35556832472 0000000000000000000000000000000000000000 dir/b.txt\n1 AM N... 000000 100644 100644 0000000000000000000000000000000000000000 4d8aad6a484bc3f4c7814fa4334c659e190fab1d forced.log\n? dir/b.txt\n! a.log\n! ignored/x\n! ignored/y\n== index\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 4d8aad6a484bc3f4c7814fa4334c659e190fab1d 0\tforced.log\n== files\n32b19f3f92910718  ./.gitignore\n9b75290f6a6359a2  ./a.log\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n7f8b1dfc466b6249  ./forced.log\nf660a7996deacfbc  ./ignored/x\n2396099c6c084fa4  ./ignored/y\n== leftovers\n== fsck\n"
+ },
+ {
+  "op": "patch",
+  "ok": "diff --git a/forced.log b/forced.log\nindex 4d8aad6..5ea2ed4 100644\n--- a/forced.log\n+++ b/forced.log\n@@ -1 +1 @@\n-forced\n+changed\ndiff --git a/u.txt b/u.txt\ndeleted file mode 100644\nindex 4ae8ef0..0000000\n--- a/u.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-u\n"
+ },
+ {
+  "op": "diffCheckpoints",
+  "ok": "diff --git a/forced.log b/forced.log\nindex 4d8aad6..5ea2ed4 100644\n--- a/forced.log\n+++ b/forced.log\n@@ -1 +1 @@\n-forced\n+changed\ndiff --git a/u.txt b/u.txt\ndeleted file mode 100644\nindex 4ae8ef0..0000000\n--- a/u.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-u\n"
+ },
+ {
+  "op": "diffCheckpoints",
+  "ok": "1\t1\tforced.log\u00000\t1\tu.txt\u0000"
+ },
+ {
+  "op": "listAuthoredPaths",
+  "ok": null
+ },
+ {
+  "op": "turnFiles",
+  "ok": [
+   {
+    "path": "forced.log",
+    "additions": 1,
+    "deletions": 1
+   },
+   {
+    "path": "u.txt",
+    "additions": 0,
+    "deletions": 1
+   }
+  ]
+ },
+ {
+  "op": "restoreCheckpoint",
+  "ok": true
+ },
+ {
+  "op": "snapshot",
+  "ok": "== head\nrefs/heads/main\n972da5afe230b8502e867bdccf2af467d67ef4e1\n== refs\nrefs/heads/main 972da5afe230b8502e867bdccf2af467d67ef4e1\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/1 f0bb8f45d2ca46dd68d7f538c42b29e3a0cf6a04\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/2 956ecd30735a716c2c9536ed02e38d972033600b\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\ntree 57c51cf19a92041cd5041ebc189adf5289a57435\nparent 972da5afe230b8502e867bdccf2af467d67ef4e1\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 7baf3a82b6efc6b97a0d6219e878045a8a51d98b\t.gitignore\n100644 blob 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402\ta.txt\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\tdir/b.txt\n100644 blob 4d8aad6a484bc3f4c7814fa4334c659e190fab1d\tforced.log\n100644 blob 4ae8ef021bf6fcfff43a13be5abfa52bb6fb5dbc\tu.txt\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\ntree 0c24ab43faf6659b1c2bcdef01741628cb7afb7a\nparent 972da5afe230b8502e867bdccf2af467d67ef4e1\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 7baf3a82b6efc6b97a0d6219e878045a8a51d98b\t.gitignore\n100644 blob 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402\ta.txt\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\tdir/b.txt\n100644 blob 5ea2ed416fbd4a4cbe227b75fe255dd7fa6bd4d6\tforced.log\n== status\n? u.txt\n! a.log\n! forced.log\n! ignored/x\n! ignored/y\n== index\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\n== files\n32b19f3f92910718  ./.gitignore\n9b75290f6a6359a2  ./a.log\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n7e3b822bbdabebed  ./forced.log\nf660a7996deacfbc  ./ignored/x\n2396099c6c084fa4  ./ignored/y\nea46748e171abd2d  ./u.txt\n== leftovers\n== fsck\n"
+ },
+ {
+  "op": "restoreCheckpoint",
+  "ok": true
+ },
+ {
+  "op": "snapshot",
+  "ok": "== head\nrefs/heads/main\n972da5afe230b8502e867bdccf2af467d67ef4e1\n== refs\nrefs/heads/main 972da5afe230b8502e867bdccf2af467d67ef4e1\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/1 f0bb8f45d2ca46dd68d7f538c42b29e3a0cf6a04\nrefs/t3/orchestration-v2/checkpoints/scope/ordinal/2 956ecd30735a716c2c9536ed02e38d972033600b\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\ntree 57c51cf19a92041cd5041ebc189adf5289a57435\nparent 972da5afe230b8502e867bdccf2af467d67ef4e1\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/1\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 7baf3a82b6efc6b97a0d6219e878045a8a51d98b\t.gitignore\n100644 blob 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402\ta.txt\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\tdir/b.txt\n100644 blob 4d8aad6a484bc3f4c7814fa4334c659e190fab1d\tforced.log\n100644 blob 4ae8ef021bf6fcfff43a13be5abfa52bb6fb5dbc\tu.txt\n== commit refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\ntree 0c24ab43faf6659b1c2bcdef01741628cb7afb7a\nparent 972da5afe230b8502e867bdccf2af467d67ef4e1\nauthor T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\ncommitter T3 Code <t3code@users.noreply.github.com> 1700000000 +0000\n\nt3 checkpoint ref=refs/t3/orchestration-v2/checkpoints/scope/ordinal/2\n\nT3-Head-Moved-At: 1700000000 1\n100644 blob 7baf3a82b6efc6b97a0d6219e878045a8a51d98b\t.gitignore\n100644 blob 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402\ta.txt\n100644 blob 61780798228d17af2d34fce4cfbdf35556832472\tdir/b.txt\n100644 blob 5ea2ed416fbd4a4cbe227b75fe255dd7fa6bd4d6\tforced.log\n== status\n! a.log\n! forced.log\n! ignored/x\n! ignored/y\n== index\nH 100644 7baf3a82b6efc6b97a0d6219e878045a8a51d98b 0\t.gitignore\nH 100644 4cb29ea38f70d7c61b2a3a25b02e3bdf44905402 0\ta.txt\nH 100644 61780798228d17af2d34fce4cfbdf35556832472 0\tdir/b.txt\n== files\n32b19f3f92910718  ./.gitignore\n9b75290f6a6359a2  ./a.log\nb6285c57e8797db5  ./a.txt\n0263829989b6fd95  ./dir/b.txt\n7f8b1dfc466b6249  ./forced.log\nf660a7996deacfbc  ./ignored/x\n2396099c6c084fa4  ./ignored/y\n== leftovers\n== fsck\n"
+ }
+]

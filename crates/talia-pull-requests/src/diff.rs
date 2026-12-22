@@ -1,0 +1,630 @@
+//! `pullRequests.diff` on GitHub (`getPullRequestDiff`): the whole patch, or
+//! the changed files page by page when GitHub refuses to send one, one
+//! commit's, or one file GitHub withheld from the pages.
+
+use std::fmt::Write as _;
+use std::time::Duration;
+
+use serde_json::{Map, Value, json};
+
+use crate::github::{Context, GitHubError, RestRequest, RestResponse};
+use crate::list::{Listing, Repository};
+use crate::summary::ReadFailure;
+
+const OPERATION: &str = "getPullRequestDiff";
+const MAX_BYTES: usize = 8 * 1024 * 1024;
+const WITHHELD_MAX_BYTES: usize = 32 * 1024 * 1024;
+const WITHHELD_MAX_LINE: usize = 1_000;
+const TIMEOUT: Duration = Duration::from_secs(60);
+const PAGE_SIZE: usize = 30;
+const TTL_MS: i64 = 60_000;
+const COMMIT_TTL_MS: i64 = 10 * 60_000;
+/// A patch longer than this is read again rather than kept.
+const KEPT_BYTES: usize = 512 * 1024;
+const ENTRY: &str = "diff --git ";
+
+enum Failed {
+    GitHub(GitHubError),
+    Told(&'static str),
+}
+
+impl From<GitHubError> for Failed {
+    fn from(error: GitHubError) -> Self {
+        Self::GitHub(error)
+    }
+}
+
+const UNREADABLE: Failed =
+    Failed::Told("GitHub returned an unreadable getPullRequestDiff response.");
+
+fn told(detail: &str) -> Value {
+    json!({
+        "_tag": "PullRequestOperationError",
+        "operation": "diff",
+        "detail": detail,
+    })
+}
+
+impl Listing {
+    /// Upstream's `pullRequests.diff`, or its error.
+    pub async fn diff(&self, input: &Value) -> Result<Value, Value> {
+        let mut input = input.clone();
+        if let Some(wanted) = input["commit"].as_str() {
+            let wanted = wanted.to_lowercase();
+            input["commit"] = json!(self.listed_commit(&input, "diff", &wanted).await?);
+        }
+        let key = format!("diff {input}");
+        let ttl = if input["commit"].is_string() {
+            COMMIT_TTL_MS
+        } else {
+            TTL_MS
+        };
+        if let Some(held) = self.held(&key, ttl, ttl) {
+            return Ok(held);
+        }
+        let repository = self.addressed(&input).await?;
+        let found = self.patch(&repository, &input).await;
+        let found = found.map_err(|failed| match failed {
+            Failed::Told(detail) => told(detail),
+            Failed::GitHub(error) => {
+                let mut wire = ReadFailure::from(error).wire();
+                if wire["_tag"] == "PullRequestOperationError" {
+                    wire["operation"] = json!("diff");
+                }
+                wire
+            }
+        })?;
+        if found["patch"].as_str().map_or(0, str::len) <= KEPT_BYTES {
+            self.hold(key, found.clone());
+        }
+        // Which files it names is kept also where the patch is not; one
+        // withheld file is not the page's file list.
+        if input["path"].is_null() {
+            self.hold(paths_key(&input), changed_paths(&found));
+        }
+        Ok(found)
+    }
+
+    /// Whether the diff the pull request shows has this pair of paths
+    /// (`changesFile`): the credential must not read any other file.
+    pub(crate) async fn changes_file(&self, input: &Value) -> Result<bool, Value> {
+        let wanted = json!([input["oldPath"], input["newPath"]]);
+        let mut page = Map::new();
+        for field in ["projectId", "repository", "host", "number", "commit"] {
+            if let Some(value) = input.get(field) {
+                page.insert(field.to_owned(), value.clone());
+            }
+        }
+        let mut page = Value::Object(page);
+        loop {
+            let slice = match self.held(&paths_key(&page), TTL_MS, TTL_MS) {
+                Some(slice) => slice,
+                None => changed_paths(&self.diff(&page).await?),
+            };
+            let files = slice["files"].as_array();
+            if files.is_some_and(|files| files.contains(&wanted)) {
+                return Ok(true);
+            }
+            let next = &slice["nextCursor"];
+            // A cursor handed out twice would walk for ever.
+            if next.is_null() || *next == page["cursor"] {
+                return Ok(false);
+            }
+            page["cursor"] = next.clone();
+        }
+    }
+
+    /// A host reads a commit's diff from the repository, not from the pull
+    /// request, so only a commit the pull request lists is asked for
+    /// (`withListedCommit`).
+    pub(crate) async fn listed_commit(
+        &self,
+        input: &Value,
+        operation: &str,
+        wanted: &str,
+    ) -> Result<String, Value> {
+        let mut of = input.as_object().cloned().unwrap_or_default();
+        for key in ["commit", "cursor", "path"] {
+            of.remove(key);
+        }
+        let activity = self.activity(&Value::Object(of)).await?;
+        let sha = (7..=64).contains(&wanted.len()) && wanted.chars().all(|c| c.is_ascii_hexdigit());
+        let mut listed = activity["commits"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|commit| commit["oid"].as_str())
+            .filter(|oid| sha && oid.to_lowercase().starts_with(wanted));
+        match (listed.next(), listed.next()) {
+            (Some(oid), None) => Ok(oid.to_owned()),
+            _ => {
+                let mut error = told("This commit is not part of the change request.");
+                error["operation"] = json!(operation);
+                error["reason"] = json!("not-found");
+                Err(error)
+            }
+        }
+    }
+
+    async fn patch(&self, repository: &Repository, input: &Value) -> Result<Value, Failed> {
+        let number = input["number"].as_u64().unwrap_or_default();
+        let name = &repository.name;
+        let commit = input["commit"].as_str();
+        let whole = |max| {
+            let path = match commit {
+                None => format!("repos/{name}/pulls/{number}"),
+                Some(sha) => format!("repos/{name}/commits/{sha}"),
+            };
+            let mut request = RestRequest::get(path);
+            request.accept = Some("application/vnd.github.diff");
+            request.max_bytes = Some(max);
+            self.ask(repository, request)
+        };
+        if let Some(path) = input["path"].as_str() {
+            let response = whole(WITHHELD_MAX_BYTES).await?;
+            let section = file_section(&response.body, path);
+            return match section.filter(|_| !response.truncated) {
+                Some(section) => Ok(json!({
+                    "patch": cut_long_lines(section, WITHHELD_MAX_LINE),
+                    "truncated": false,
+                    "nextCursor": null,
+                })),
+                None => Err(UNREADABLE),
+            };
+        }
+        if let Some(cursor) = input["cursor"].as_str() {
+            let page = cursor_page(cursor).ok_or(Failed::Told(
+                "The diff cursor was not one this pull request handed out.",
+            ))?;
+            return self.files_page(repository, number, page, commit).await;
+        }
+        // A withheld file is cut from the whole diff, so it can be read unless
+        // GitHub refuses that.
+        let readable = async |listing: &Self| {
+            let mut slice = listing.files_page(repository, number, 1, commit).await?;
+            slice["withheldFilesReadable"] = json!(true);
+            Ok(slice)
+        };
+        if commit.is_some() {
+            return readable(self).await;
+        }
+        let first = match whole(MAX_BYTES).await {
+            Ok(response) if response.truncated => readable(self).await,
+            Ok(response) => Ok(json!({
+                "patch": response.body,
+                "truncated": false,
+                "nextCursor": null,
+            })),
+            Err(error) => Err(error.into()),
+        };
+        match first {
+            // Above 300 files or about 20,000 lines GitHub refuses the whole
+            // diff, and then any single file of it too.
+            Err(Failed::GitHub(refusal @ GitHubError::Response { .. })) => self
+                .files_page(repository, number, 1, commit)
+                .await
+                .map_err(|_| Failed::GitHub(refusal)),
+            found => found,
+        }
+    }
+
+    async fn ask(
+        &self,
+        repository: &Repository,
+        mut request: RestRequest,
+    ) -> Result<RestResponse, GitHubError> {
+        request.timeout = Some(TIMEOUT);
+        let context = Context::new(&repository.host, OPERATION);
+        self.github.rest(&context, request).await
+    }
+
+    async fn files_page(
+        &self,
+        repository: &Repository,
+        number: u64,
+        page: u64,
+        commit: Option<&str>,
+    ) -> Result<Value, Failed> {
+        let name = &repository.name;
+        let paging = format!("per_page={PAGE_SIZE}&page={page}");
+        let path = match commit {
+            None => format!("repos/{name}/pulls/{number}/files?{paging}"),
+            Some(sha) => format!("repos/{name}/commits/{sha}?{paging}"),
+        };
+        let mut request = RestRequest::get(path);
+        request.max_bytes = Some(MAX_BYTES);
+        let response = self.ask(repository, request).await?;
+        if response.truncated {
+            return Err(UNREADABLE);
+        }
+        let mut body = response.json().ok_or(UNREADABLE)?;
+        if commit.is_some() {
+            if !body.is_object() {
+                return Err(UNREADABLE);
+            }
+            body = match body["files"].take() {
+                Value::Null => json!([]),
+                files => files,
+            };
+        }
+        let files = body.as_array().ok_or(UNREADABLE)?;
+        let mut slice = files_patch(files);
+        let next = (files.len() >= PAGE_SIZE).then(|| (page + 1).to_string());
+        slice.insert("nextCursor".to_owned(), json!(next));
+        Ok(Value::Object(slice))
+    }
+}
+
+fn cursor_page(cursor: &str) -> Option<u64> {
+    let digits =
+        cursor.len() <= 7 && !cursor.starts_with('0') && cursor.chars().all(|c| c.is_ascii_digit());
+    digits.then(|| cursor.parse().ok()).flatten()
+}
+
+/// The patch of a page of the files API, which leaves out the `diff --git`
+/// headers a patch viewer needs.
+fn files_patch(files: &[Value]) -> Map<String, Value> {
+    let mut patch = String::new();
+    let mut omitted = Vec::new();
+    for file in files {
+        let Some(filename) = file["filename"].as_str() else {
+            continue;
+        };
+        let hunks = file["patch"].as_str().unwrap_or_default();
+        let status = file["status"].as_str().unwrap_or_default();
+        let status = talia_prims::js::trim(status).to_lowercase();
+        let additions = file["additions"].as_u64().unwrap_or_default();
+        let deletions = file["deletions"].as_u64().unwrap_or_default();
+        let changed = additions + deletions > 0;
+        // A rename without hunks is complete. Without hunks anything else that
+        // changed leaves a gap: GitHub drops large patches.
+        if hunks.is_empty() && (changed || status == "modified") {
+            omitted.push(json!({
+                "path": filename,
+                "additions": additions,
+                "deletions": deletions,
+            }));
+        }
+        let old = file["previous_filename"]
+            .as_str()
+            .filter(|old| status == "renamed" && !old.is_empty())
+            .unwrap_or(filename);
+        let before = quoted(&format!("a/{old}"));
+        let after = quoted(&format!("b/{filename}"));
+        let _ = writeln!(patch, "{ENTRY}{before} {after}");
+        match status.as_str() {
+            "added" => patch.push_str("new file mode 100644\n"),
+            "removed" => patch.push_str("deleted file mode 100644\n"),
+            "renamed" => {
+                let similarity = if !hunks.is_empty() || changed { 0 } else { 100 };
+                let _ = write!(
+                    patch,
+                    "similarity index {similarity}%\nrename from {}\nrename to {}\n",
+                    quoted(old),
+                    quoted(filename)
+                );
+            }
+            _ => {}
+        }
+        let before = if status == "added" {
+            "/dev/null"
+        } else {
+            &before
+        };
+        let after = if status == "removed" {
+            "/dev/null"
+        } else {
+            &after
+        };
+        let _ = writeln!(patch, "--- {before}\n+++ {after}");
+        patch.push_str(hunks);
+        if !hunks.is_empty() && !hunks.ends_with('\n') {
+            patch.push('\n');
+        }
+    }
+    let mut slice = Map::new();
+    slice.insert("patch".to_owned(), json!(patch));
+    slice.insert("truncated".to_owned(), json!(!omitted.is_empty()));
+    if !omitted.is_empty() {
+        slice.insert("omittedFileStats".to_owned(), json!(omitted));
+    }
+    slice
+}
+
+/// A path as Git writes it in a patch header.
+fn quoted(path: &str) -> String {
+    if !path
+        .chars()
+        .any(|c| c == '"' || c == '\\' || c.is_ascii_control())
+    {
+        return path.to_owned();
+    }
+    let mut written = String::from("\"");
+    for c in path.chars() {
+        match c {
+            '"' => written.push_str("\\\""),
+            '\\' => written.push_str("\\\\"),
+            '\u{7}' => written.push_str("\\a"),
+            '\u{8}' => written.push_str("\\b"),
+            '\t' => written.push_str("\\t"),
+            '\n' => written.push_str("\\n"),
+            '\u{b}' => written.push_str("\\v"),
+            '\u{c}' => written.push_str("\\f"),
+            '\r' => written.push_str("\\r"),
+            c if c.is_ascii_control() => {
+                let _ = write!(written, "\\{:03o}", u32::from(c));
+            }
+            c => written.push(c),
+        }
+    }
+    written.push('"');
+    written
+}
+
+/// Undoes [`quoted`], and Git's octal escapes of single bytes.
+fn unquoted(token: &str) -> String {
+    let body = token
+        .strip_prefix('"')
+        .and_then(|rest| rest.strip_suffix('"'))
+        .unwrap_or(token);
+    let mut bytes = Vec::with_capacity(body.len());
+    let mut rest = body.as_bytes();
+    while let Some((&first, after)) = rest.split_first() {
+        rest = after;
+        if first != b'\\' {
+            bytes.push(first);
+            continue;
+        }
+        let named = after.first().and_then(|escaped| match escaped {
+            b'"' => Some(b'"'),
+            b'\\' => Some(b'\\'),
+            b'a' => Some(7),
+            b'b' => Some(8),
+            b'f' => Some(12),
+            b'n' => Some(b'\n'),
+            b'r' => Some(b'\r'),
+            b't' => Some(b'\t'),
+            b'v' => Some(11),
+            _ => None,
+        });
+        let octal = after.get(..3).and_then(|digits| {
+            let digits = std::str::from_utf8(digits).ok()?;
+            let all = digits.bytes().all(|d| (b'0'..=b'7').contains(&d));
+            all.then(|| u32::from_str_radix(digits, 8).ok()).flatten()
+        });
+        if let Some(named) = named {
+            bytes.push(named);
+            rest = &after[1..];
+        } else if let Some(octal) = octal {
+            bytes.push(u8::try_from(octal & 0xff).unwrap_or_default());
+            rest = &after[3..];
+        } else {
+            bytes.push(b'\\');
+        }
+    }
+    String::from_utf8_lossy(&bytes).into_owned()
+}
+
+/// The two paths a `diff --git` line names. Unquoted paths with spaces are
+/// only told apart when both sides are the same.
+fn header_paths(rest: &str) -> [Option<String>; 2] {
+    let side = |token: &str, prefix: &str| unquoted(token).strip_prefix(prefix).map(str::to_owned);
+    if rest.starts_with('"') {
+        let mut escaped = false;
+        let end = rest.char_indices().skip(1).find(|(_, c)| {
+            let ends = *c == '"' && !escaped;
+            escaped = *c == '\\' && !escaped;
+            ends
+        });
+        return match end.and_then(|(end, _)| Some((end, rest[end + 1..].strip_prefix(' ')?))) {
+            Some((end, second)) => [side(&rest[..=end], "a/"), side(second, "b/")],
+            None => [None, None],
+        };
+    }
+    if rest.ends_with('"') {
+        return match rest.split_once(" \"") {
+            Some((first, second)) => [side(first, "a/"), side(&format!("\"{second}"), "b/")],
+            None => [None, None],
+        };
+    }
+    if !rest.starts_with("a/") {
+        return [None, None];
+    }
+    let splits: Vec<usize> = rest.match_indices(" b/").map(|(at, _)| at).collect();
+    let same = splits
+        .iter()
+        .find(|&&at| rest.get(2..at) == rest.get(at + 3..));
+    let chosen = same.or_else(|| (splits.len() == 1).then(|| &splits[0]));
+    match chosen {
+        Some(&at) => [
+            rest.get(2..at).map(str::to_owned),
+            rest.get(at + 3..).map(str::to_owned),
+        ],
+        None => [None, None],
+    }
+}
+
+/// Where the paths of one page of a diff are kept.
+fn paths_key(input: &Value) -> String {
+    format!(
+        "paths {} {} {} {} {} {}",
+        input["projectId"],
+        input["host"],
+        input["repository"]
+            .as_str()
+            .unwrap_or_default()
+            .to_lowercase(),
+        input["number"],
+        input["cursor"],
+        input["commit"],
+    )
+}
+
+/// The `[old, new]` of every file a page of a diff names, and where the next
+/// page starts (`parseDiffFilePaths`).
+fn changed_paths(slice: &Value) -> Value {
+    let patch = slice["patch"].as_str().unwrap_or_default();
+    let next = |from: usize| {
+        let found = patch[from..].find(&format!("\n{ENTRY}"));
+        found.map(|at| from + at + 1)
+    };
+    let mut start = if patch.starts_with(ENTRY) {
+        Some(0)
+    } else {
+        next(0)
+    };
+    let mut files = Vec::new();
+    while let Some(at) = start {
+        start = next(at);
+        let section = &patch[at..start.unwrap_or(patch.len())];
+        let [old, new] = section_sides(section.strip_suffix('\n').unwrap_or(section));
+        if old.is_some() || new.is_some() {
+            files.push(json!([
+                old.as_ref().or(new.as_ref()),
+                new.as_ref().or(old.as_ref())
+            ]));
+        }
+    }
+    json!({ "files": files, "nextCursor": slice["nextCursor"] })
+}
+
+/// The path a section of a patch is about: the new one, or the old one.
+fn section_path(section: &str) -> Option<String> {
+    let [old, new] = section_sides(section);
+    new.or(old)
+}
+
+/// The old and new paths a section's header lines name.
+fn section_sides(section: &str) -> [Option<String>; 2] {
+    let header = section
+        .split_once("\n@@")
+        .map_or(section, |(header, _)| header);
+    let mut lines = header.split('\n');
+    let first = lines.next().and_then(|line| line.strip_prefix(ENTRY));
+    let Some(first) = first else {
+        return [None, None];
+    };
+    let [mut old, mut new] = header_paths(first);
+    // Git ends a name with a tab when it holds a space.
+    let side = |rest: &str, prefix: &str| {
+        let token = rest.split_once('\t').map_or(rest, |(token, _)| token);
+        (token != "/dev/null").then(|| {
+            let path = unquoted(token);
+            path.strip_prefix(prefix).map(str::to_owned).unwrap_or(path)
+        })
+    };
+    for line in lines {
+        if let Some(rest) = line.strip_prefix("copy from ") {
+            old = Some(unquoted(rest));
+        } else if let Some(rest) = line.strip_prefix("copy to ") {
+            new = Some(unquoted(rest));
+        } else if let Some(rest) = line.strip_prefix("rename from ") {
+            old = Some(unquoted(rest));
+        } else if let Some(rest) = line.strip_prefix("rename to ") {
+            new = Some(unquoted(rest));
+        } else if let Some(rest) = line.strip_prefix("--- ") {
+            old = side(rest, "a/");
+        } else if let Some(rest) = line.strip_prefix("+++ ") {
+            new = side(rest, "b/");
+        }
+    }
+    [old, new]
+}
+
+/// The one file's section of a patch of many.
+fn file_section<'a>(patch: &'a str, path: &str) -> Option<&'a str> {
+    let next = |from: usize| {
+        let found = patch[from..].find(&format!("\n{ENTRY}"));
+        found.map(|at| from + at + 1)
+    };
+    let mut start = if patch.starts_with(ENTRY) {
+        Some(0)
+    } else {
+        next(0)
+    };
+    while let Some(at) = start {
+        let end = next(at);
+        let section = &patch[at..end.unwrap_or(patch.len())];
+        if section_path(section).as_deref() == Some(path) {
+            return Some(section);
+        }
+        start = end;
+    }
+    None
+}
+
+/// `1234567` as `1,234,567`.
+fn grouped(number: usize) -> String {
+    let digits = number.to_string();
+    let mut written = String::new();
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            written.push(',');
+        }
+        written.push(digit);
+    }
+    written
+}
+
+/// Cuts hunk lines past `max` characters, as JavaScript counts them, and says
+/// how much was cut. Headers stay whole.
+fn cut_long_lines(patch: &str, max: usize) -> String {
+    let mut in_body = false;
+    let lines = patch.split('\n').map(|line| {
+        if line.starts_with(ENTRY) {
+            in_body = false;
+        } else if line.starts_with("@@") {
+            in_body = true;
+        }
+        let (content, end) = match line.strip_suffix('\r') {
+            Some(content) => (content, "\r"),
+            None => (line, ""),
+        };
+        let length: usize = content.chars().map(char::len_utf16).sum();
+        if !in_body || length <= max + 1 {
+            return line.to_owned();
+        }
+        let (mut kept, mut bytes) = (0, 0);
+        for c in content.chars() {
+            if kept + c.len_utf16() > max + 1 {
+                break;
+            }
+            kept += c.len_utf16();
+            bytes += c.len_utf8();
+        }
+        format!(
+            "{} …[{} more characters]{end}",
+            &content[..bytes],
+            grouped(length - kept)
+        )
+    });
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{file_section, grouped, quoted, section_path, unquoted};
+
+    #[test]
+    fn a_path_is_read_back_as_it_was_quoted() {
+        let path = "a/odd \"name\"\twith\\marks\u{1}.txt";
+        assert_eq!(unquoted(&quoted(path)), path);
+        assert_eq!(unquoted("\"a/\\303\\251.txt\""), "a/é.txt");
+    }
+
+    #[test]
+    fn a_section_is_found_by_the_path_it_is_about() {
+        let patch = "diff --git a/x y b/x y\nold mode 100644\nnew mode 100755\n\
+                     diff --git a/o b/n\nrename from o\nrename to n\n\
+                     diff --git a/gone b/gone\n--- a/gone\n+++ /dev/null\n@@ -1 +0,0 @@\n-x\n";
+        assert!(file_section(patch, "x y").is_some_and(|found| found.contains("100755")));
+        assert!(file_section(patch, "n").is_some_and(|found| found.contains("rename")));
+        assert!(file_section(patch, "o").is_none());
+        assert!(file_section(patch, "gone").is_some());
+        assert_eq!(
+            section_path("diff --git \"a/q\\t\" \"b/q\\t\""),
+            Some("q\t".to_owned())
+        );
+        assert_eq!(grouped(1_234_567), "1,234,567");
+    }
+}

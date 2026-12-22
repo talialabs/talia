@@ -1,0 +1,167 @@
+//! Which folders a project works in, and who uses a worktree
+//! (`workspace/WorkspaceFolders.ts`, `workspace/TaskFolders.ts`).
+
+use std::path::Path;
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use talia_app::RpcError;
+use talia_contracts::{OrchestrationV2GetWorktreeThreadIdsInput, ProjectTrackedFolder, lit};
+use talia_contracts_rpc::{
+    WorkspaceFolder, WorkspaceFolderState, WorkspaceFoldersError, WorkspaceFoldersErrorOperation,
+    WorkspaceListFoldersInput, WorkspaceListFoldersResult,
+};
+use talia_kernel::ImportedWork;
+use talia_store::Store;
+
+use crate::at_risk::reason_to_keep;
+use crate::broadcaster::real_folder;
+use crate::error::VcsError;
+use crate::feature::Services;
+use crate::records;
+use crate::rpc::encode;
+
+/// Whether `folder` is one of `roots` or inside one.
+fn is_within(folder: &str, roots: &[String]) -> bool {
+    roots.iter().any(|root| Path::new(folder).starts_with(root))
+}
+
+/// The threads whose worktree is `path` or inside it, archived ones too
+/// (`worktreeThreadIds`). Threads may name it through a symbolic link.
+pub(crate) async fn threads_in(store: &Store, path: &str) -> talia_store::Result<Vec<String>> {
+    let real = real_folder(path).await;
+    let mut threads = Vec::new();
+    for (thread, worktree) in records::worktrees(store).await? {
+        if Path::new(&worktree).starts_with(path)
+            || Path::new(&real_folder(&worktree).await).starts_with(&real)
+        {
+            threads.push(thread);
+        }
+    }
+    Ok(threads)
+}
+
+impl Services {
+    /// Refuses to remove a worktree that a project, a thread, a program or the
+    /// server that the data was imported from still uses, or that has work which
+    /// is nowhere else.
+    pub(crate) async fn refuse_used_worktree(
+        &self,
+        cwd: &str,
+        path: &str,
+        force: bool,
+    ) -> Result<(), VcsError> {
+        let refused = |detail: &str| {
+            VcsError::command("TaskFolders.remove", "git worktree remove", cwd, detail)
+        };
+        let target = talia_git::resolve_path(Path::new(cwd), path);
+        let target = target.to_string_lossy().into_owned();
+        let removed = [real_folder(&target).await, target.clone()];
+        let shared = |imported: &Arc<dyn ImportedWork>| {
+            let mut folders = removed.iter();
+            folders.any(|folder| imported.has_folder(Path::new(folder)))
+        };
+        if self.imported.as_ref().is_some_and(shared) {
+            return Err(refused(
+                "The worktree is also used by the server that this data was imported from. \
+                 Remove it there.",
+            ));
+        }
+        let projects = records::projects(&self.store).await.map_err(|error| {
+            refused(&format!(
+                "Could not check which projects use the worktree: {error}"
+            ))
+        })?;
+        for project in projects.values() {
+            let root = &project.workspace_root;
+            if is_within(root, &removed) || is_within(&real_folder(root).await, &removed) {
+                return Err(refused(&format!(
+                    "The worktree is still used by the project \"{}\".",
+                    project.title
+                )));
+            }
+        }
+        let threads = threads_in(&self.store, &target)
+            .await
+            .map_err(|error| refused(&format!("Could not list the threads' worktrees: {error}")))?;
+        if !threads.is_empty() {
+            return Err(refused("The worktree is still used by a thread."));
+        }
+        let git = &self.workflow.git;
+        let real = real_folder(&target).await.into();
+        match reason_to_keep(git, self.env.clock.as_ref(), real, force).await {
+            Some(reason) => Err(refused(&reason)),
+            None => Ok(()),
+        }
+    }
+
+    /// Who uses a worktree, so that the app can ask whether it goes with its
+    /// last thread.
+    pub(crate) async fn worktree_thread_ids(
+        &self,
+        input: OrchestrationV2GetWorktreeThreadIdsInput,
+    ) -> Result<Value, RpcError> {
+        let threads = threads_in(&self.store, &input.worktree_path).await;
+        let threads = threads.map_err(|error| {
+            tracing::warn!(%error, "could not list the threads of a worktree");
+            RpcError::Fail(json!({
+                "_tag": "OrchestrationV2GetShellSnapshotError",
+                "message": "Failed to load the worktree's threads",
+            }))
+        })?;
+        Ok(json!({ "threadIds": threads }))
+    }
+
+    /// The project's tracked folders with what is there now. Repositories
+    /// inside the project folder that the project does not list are not looked
+    /// for.
+    pub(crate) async fn list_folders(
+        &self,
+        input: WorkspaceListFoldersInput,
+    ) -> Result<Value, RpcError> {
+        let refused = |detail: String| {
+            let error = encode(WorkspaceFoldersError {
+                tag: lit::WorkspaceFoldersError,
+                operation: WorkspaceFoldersErrorOperation::List,
+                detail,
+            });
+            error.map_or_else(|error| error, RpcError::Fail)
+        };
+        let id = input.project_id.as_str();
+        let tracked = records::tracked_folders(&self.store, id)
+            .await
+            .map_err(|_| refused("Failed to read project.".to_owned()))?
+            .ok_or_else(|| refused(format!("Project {id} was not found.")))?;
+        let mut folders = Vec::new();
+        for folder in tracked {
+            folders.push(self.classified(folder).await);
+        }
+        encode(WorkspaceListFoldersResult { folders })
+    }
+
+    async fn classified(&self, folder: ProjectTrackedFolder) -> WorkspaceFolder {
+        let path = Path::new(folder.path.as_str());
+        let exists = async |path: &Path| tokio::fs::try_exists(path).await.unwrap_or(false);
+        let state = if exists(&path.join(".git")).await {
+            WorkspaceFolderState::Git
+        } else if exists(path).await {
+            WorkspaceFolderState::Plain
+        } else {
+            WorkspaceFolderState::Missing
+        };
+        let empty = state == WorkspaceFolderState::Git
+            && self
+                .workflow
+                .git
+                .has_no_commits(path)
+                .await
+                .unwrap_or(false);
+        WorkspaceFolder {
+            state,
+            name: folder.name,
+            path: folder.path,
+            discovered: folder.discovered,
+            has_commits: empty.then_some(Some(false)),
+        }
+    }
+}

@@ -1,0 +1,70 @@
+[
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "folders": []
+  }
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "folders": [
+    {
+     "name": "full",
+     "path": "$ROOT/full",
+     "state": "git"
+    },
+    {
+     "name": "Fresh",
+     "path": "$ROOT/empty",
+     "state": "git",
+     "hasCommits": false
+    },
+    {
+     "name": "repo",
+     "path": "$ROOT/repo",
+     "state": "git"
+    }
+   ]
+  }
+ },
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "folders": [
+    {
+     "name": "full",
+     "path": "$ROOT/full",
+     "state": "missing"
+    },
+    {
+     "name": "Fresh",
+     "path": "$ROOT/empty",
+     "state": "git",
+     "hasCommits": false
+    },
+    {
+     "name": "repo",
+     "path": "$ROOT/repo",
+     "state": "git"
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "WorkspaceFoldersError",
+     "operation": "list",
+     "detail": "Project nobody was not found."
+    }
+   }
+  ]
+ }
+]

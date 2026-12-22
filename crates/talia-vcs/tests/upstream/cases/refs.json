@@ -1,0 +1,153 @@
+{
+ "setup": [
+  "git init -q --bare remote.git",
+  "git clone -q remote.git repo; cd repo; echo 1 > a; git add -A; git commit -qm one; git push -q origin main; git remote set-head origin main",
+  "git clone -q remote.git other; cd other; echo 2 > b; git add -A; git commit -qm two",
+  "cd repo; git branch old; git branch feature/a; git tag v1; git worktree add -q ../wt feature/a"
+ ],
+ "steps": [
+  {
+   "call": "vcs.listRefs",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "call": "vcs.listRefs",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refKind": "local",
+    "limit": 2
+   }
+  },
+  {
+   "call": "vcs.listRefs",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refKind": "local",
+    "limit": 2,
+    "cursor": 2
+   }
+  },
+  {
+   "call": "vcs.listRefs",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "query": "fea",
+    "includeMatchingRemoteRefs": true
+   }
+  },
+  {
+   "open": "full",
+   "method": "subscribeVcsStatus",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "open": "wt",
+   "method": "subscribeVcsStatus",
+   "payload": {
+    "cwd": "$ROOT/wt"
+   }
+  },
+  {
+   "settle": "wt"
+  },
+  {
+   "call": "vcs.createRef",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "new"
+   }
+  },
+  {
+   "call": "vcs.createRef",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "new"
+   }
+  },
+  {
+   "call": "vcs.createRef",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "bad name"
+   }
+  },
+  {
+   "call": "vcs.createRef",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "switched",
+    "switchRef": true
+   }
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "call": "vcs.switchRef",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "main"
+   }
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "call": "vcs.switchRef",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "feature/a"
+   }
+  },
+  {
+   "call": "vcs.switchRef",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "nope"
+   }
+  },
+  {
+   "call": "vcs.switchRef",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "origin/main"
+   }
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "sh": "cd repo; git switch -q old; echo changed > a; git add -A; git commit -qm changed; git switch -q main; echo dirty > a"
+  },
+  {
+   "call": "vcs.switchRef",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "old"
+   }
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "call": "vcs.listRefs",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refresh": true
+   }
+  },
+  {
+   "call": "vcs.listRefs",
+   "payload": {
+    "cwd": "$ROOT/wt"
+   }
+  }
+ ]
+}

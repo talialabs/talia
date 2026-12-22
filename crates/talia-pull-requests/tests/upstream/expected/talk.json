@@ -1,0 +1,1926 @@
+[
+ {
+  "name": "a reply",
+  "method": "replyToThread",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "threadId": "T_1",
+   "body": "Done."
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": true,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "WRITE"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSubject($owner:String!$name:String!$number:Int!$subjectId:ID!){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){id}}node(id:$subjectId){__typename id...on IssueComment{pullRequest{id}}...on PullRequestReviewComment{reviewCommentPullRequest:pullRequest{id}}...on PullRequestReview{reviewPullRequest:pullRequest{id}}...on PullRequestReviewThread{threadPullRequest:pullRequest{id}}}}",
+      "operationName": "PullRequestSubject",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "subjectId": "T_1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "id": "PR_7"
+        }
+       },
+       "node": {
+        "__typename": "PullRequestReviewThread",
+        "id": "T_1",
+        "threadPullRequest": {
+         "id": "PR_7"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "mutation AddReviewThreadReply($threadId:ID!$body:String!){addPullRequestReviewThreadReply(input:{pullRequestReviewThreadId:$threadId body:$body}){comment{id}}}",
+      "operationName": "AddReviewThreadReply",
+      "variables": {
+       "threadId": "T_1",
+       "body": "Done."
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "addPullRequestReviewThreadReply": null
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "a reply to another pull request's thread",
+  "method": "replyToThread",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "threadId": "T_1",
+   "body": "Done."
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": true,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "WRITE"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSubject($owner:String!$name:String!$number:Int!$subjectId:ID!){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){id}}node(id:$subjectId){__typename id...on IssueComment{pullRequest{id}}...on PullRequestReviewComment{reviewCommentPullRequest:pullRequest{id}}...on PullRequestReview{reviewPullRequest:pullRequest{id}}...on PullRequestReviewThread{threadPullRequest:pullRequest{id}}}}",
+      "operationName": "PullRequestSubject",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "subjectId": "T_1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "id": "PR_7"
+        }
+       },
+       "node": {
+        "__typename": "PullRequestReviewThread",
+        "id": "T_1",
+        "threadPullRequest": {
+         "id": "PR_8"
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "replyToThread",
+    "detail": "The named subject did not belong to the named pull request."
+   }
+  }
+ },
+ {
+  "name": "an empty reply",
+  "method": "replyToThread",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "threadId": "T_1",
+   "body": " \n"
+  },
+  "exchanges": [],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "replyToThread",
+    "detail": "A reply cannot be empty."
+   }
+  }
+ },
+ {
+  "name": "a thread resolved",
+  "method": "setThreadResolution",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "threadId": "T_1",
+   "resolved": true
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": true,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "WRITE"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSubject($owner:String!$name:String!$number:Int!$subjectId:ID!){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){id}}node(id:$subjectId){__typename id...on IssueComment{pullRequest{id}}...on PullRequestReviewComment{reviewCommentPullRequest:pullRequest{id}}...on PullRequestReview{reviewPullRequest:pullRequest{id}}...on PullRequestReviewThread{threadPullRequest:pullRequest{id}}}}",
+      "operationName": "PullRequestSubject",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "subjectId": "T_1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "id": "PR_7"
+        }
+       },
+       "node": {
+        "__typename": "PullRequestReviewThread",
+        "id": "T_1",
+        "threadPullRequest": {
+         "id": "PR_7"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "mutation ResolveReviewThread($threadId:ID!){resolveReviewThread(input:{threadId:$threadId}){thread{isResolved}}}",
+      "operationName": "ResolveReviewThread",
+      "variables": {
+       "threadId": "T_1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "resolveReviewThread": null
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "a thread opened again",
+  "method": "setThreadResolution",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "threadId": "T_1",
+   "resolved": false
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": true,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "WRITE"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSubject($owner:String!$name:String!$number:Int!$subjectId:ID!){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){id}}node(id:$subjectId){__typename id...on IssueComment{pullRequest{id}}...on PullRequestReviewComment{reviewCommentPullRequest:pullRequest{id}}...on PullRequestReview{reviewPullRequest:pullRequest{id}}...on PullRequestReviewThread{threadPullRequest:pullRequest{id}}}}",
+      "operationName": "PullRequestSubject",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "subjectId": "T_1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "id": "PR_7"
+        }
+       },
+       "node": {
+        "__typename": "PullRequestReviewThread",
+        "id": "T_1",
+        "threadPullRequest": {
+         "id": "PR_7"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "mutation UnresolveReviewThread($threadId:ID!){unresolveReviewThread(input:{threadId:$threadId}){thread{isResolved}}}",
+      "operationName": "UnresolveReviewThread",
+      "variables": {
+       "threadId": "T_1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "unresolveReviewThread": null
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "resolving without access",
+  "method": "setThreadResolution",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "threadId": "T_1",
+   "resolved": true
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": true,
+        "autoMergeAllowed": true,
+        "viewerPermission": "READ",
+        "pullRequest": {
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "READ"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "setThreadResolution",
+    "detail": "You need write access on this repository, or to have opened this change request, to resolve a review conversation."
+   }
+  }
+ },
+ {
+  "name": "the author resolves",
+  "method": "setThreadResolution",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "threadId": "T_1",
+   "resolved": true
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": true,
+        "autoMergeAllowed": true,
+        "viewerPermission": "READ",
+        "pullRequest": {
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": true,
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "READ"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSubject($owner:String!$name:String!$number:Int!$subjectId:ID!){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){id}}node(id:$subjectId){__typename id...on IssueComment{pullRequest{id}}...on PullRequestReviewComment{reviewCommentPullRequest:pullRequest{id}}...on PullRequestReview{reviewPullRequest:pullRequest{id}}...on PullRequestReviewThread{threadPullRequest:pullRequest{id}}}}",
+      "operationName": "PullRequestSubject",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "subjectId": "T_1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "id": "PR_7"
+        }
+       },
+       "node": {
+        "__typename": "PullRequestReviewThread",
+        "id": "T_1",
+        "threadPullRequest": {
+         "id": "PR_7"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "mutation ResolveReviewThread($threadId:ID!){resolveReviewThread(input:{threadId:$threadId}){thread{isResolved}}}",
+      "operationName": "ResolveReviewThread",
+      "variables": {
+       "threadId": "T_1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "resolveReviewThread": null
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "a reaction to the pull request",
+  "method": "setReaction",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "content": "rocket",
+   "reacted": true
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestNodeId($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){id}}}",
+      "operationName": "PullRequestNodeId",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "id": "PR_7"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "mutation AddReaction($subjectId:ID!$content:ReactionContent!){addReaction(input:{subjectId:$subjectId content:$content}){reaction{content}}}",
+      "operationName": "AddReaction",
+      "variables": {
+       "subjectId": "PR_7",
+       "content": "ROCKET"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "addReaction": null
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "a reaction taken off a comment",
+  "method": "setReaction",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "subjectId": "IC_1",
+   "content": "thumbs-down",
+   "reacted": false
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSubject($owner:String!$name:String!$number:Int!$subjectId:ID!){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){id}}node(id:$subjectId){__typename id...on IssueComment{pullRequest{id}}...on PullRequestReviewComment{reviewCommentPullRequest:pullRequest{id}}...on PullRequestReview{reviewPullRequest:pullRequest{id}}...on PullRequestReviewThread{threadPullRequest:pullRequest{id}}}}",
+      "operationName": "PullRequestSubject",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "subjectId": "IC_1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "id": "PR_7"
+        }
+       },
+       "node": {
+        "__typename": "IssueComment",
+        "id": "IC_1",
+        "pullRequest": {
+         "id": "PR_7"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "mutation RemoveReaction($subjectId:ID!$content:ReactionContent!){removeReaction(input:{subjectId:$subjectId content:$content}){reaction{content}}}",
+      "operationName": "RemoveReaction",
+      "variables": {
+       "subjectId": "IC_1",
+       "content": "THUMBS_DOWN"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "removeReaction": null
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "a comment rewritten",
+  "method": "updateComment",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "commentId": "IC_1",
+   "kind": "issue-comment",
+   "body": "Better."
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSubject($owner:String!$name:String!$number:Int!$subjectId:ID!){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){id}}node(id:$subjectId){__typename id...on IssueComment{pullRequest{id}}...on PullRequestReviewComment{reviewCommentPullRequest:pullRequest{id}}...on PullRequestReview{reviewPullRequest:pullRequest{id}}...on PullRequestReviewThread{threadPullRequest:pullRequest{id}}}}",
+      "operationName": "PullRequestSubject",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "subjectId": "IC_1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "id": "PR_7"
+        }
+       },
+       "node": {
+        "__typename": "IssueComment",
+        "id": "IC_1",
+        "pullRequest": {
+         "id": "PR_7"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "mutation UpdateIssueComment($commentId:ID!$body:String!){updateIssueComment(input:{id:$commentId body:$body}){issueComment{id}}}",
+      "operationName": "UpdateIssueComment",
+      "variables": {
+       "commentId": "IC_1",
+       "body": "Better."
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "updateIssueComment": null
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "a line comment rewritten",
+  "method": "updateComment",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "commentId": "IC_1",
+   "kind": "review-comment",
+   "body": "Better."
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query PullRequestSubject($owner:String!$name:String!$number:Int!$subjectId:ID!){rateLimit{cost} repository(owner:$owner name:$name){pullRequest(number:$number){id}}node(id:$subjectId){__typename id...on IssueComment{pullRequest{id}}...on PullRequestReviewComment{reviewCommentPullRequest:pullRequest{id}}...on PullRequestReview{reviewPullRequest:pullRequest{id}}...on PullRequestReviewThread{threadPullRequest:pullRequest{id}}}}",
+      "operationName": "PullRequestSubject",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "subjectId": "IC_1"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "id": "PR_7"
+        }
+       },
+       "node": {
+        "__typename": "IssueComment",
+        "id": "IC_1",
+        "pullRequest": {
+         "id": "PR_7"
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "mutation UpdateReviewComment($commentId:ID!$body:String!){updatePullRequestReviewComment(input:{pullRequestReviewCommentId:$commentId body:$body}){pullRequestReviewComment{id}}}",
+      "operationName": "UpdateReviewComment",
+      "variables": {
+       "commentId": "IC_1",
+       "body": "Better."
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "updatePullRequestReviewComment": null
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "a comment emptied",
+  "method": "updateComment",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "commentId": "IC_1",
+   "kind": "issue-comment",
+   "body": " "
+  },
+  "exchanges": [],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "updateComment",
+    "detail": "A comment cannot be empty."
+   }
+  }
+ },
+ {
+  "name": "the labels to choose from",
+  "method": "labelCandidates",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": true,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "WRITE"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query LabelCandidates($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){labels(first:100 orderBy:{field:NAME direction:ASC}){pageInfo{hasNextPage}nodes{name color description}}pullRequest(number:$number){labels(first:100){nodes{name}}}}}",
+      "operationName": "LabelCandidates",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "labels": {
+         "pageInfo": {
+          "hasNextPage": true,
+          "endCursor": "next"
+         },
+         "nodes": [
+          {
+           "name": "bug",
+           "color": "d73a4a",
+           "description": "Something is wrong"
+          },
+          {
+           "name": "docs",
+           "color": "0075ca",
+           "description": null
+          }
+         ]
+        },
+        "pullRequest": {
+         "labels": {
+          "nodes": [
+           {
+            "name": "docs"
+           },
+           {
+            "name": "gone"
+           }
+          ]
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "candidates": [
+     {
+      "name": "gone",
+      "color": null,
+      "description": null,
+      "isApplied": true
+     },
+     {
+      "name": "bug",
+      "color": "d73a4a",
+      "description": "Something is wrong",
+      "isApplied": false
+     },
+     {
+      "name": "docs",
+      "color": "0075ca",
+      "description": null,
+      "isApplied": true
+     }
+    ],
+    "truncated": true
+   }
+  }
+ },
+ {
+  "name": "labels without triage access",
+  "method": "labelCandidates",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": true,
+        "autoMergeAllowed": true,
+        "viewerPermission": "READ",
+        "pullRequest": {
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "READ"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "labelCandidates",
+    "detail": "You need triage access on this repository to change its labels."
+   }
+  }
+ },
+ {
+  "name": "labels added",
+  "method": "setLabels",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "labels": [
+    "bug",
+    "needs review"
+   ],
+   "applied": true
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": true,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "WRITE"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/repos/Acme/App/issues/7/labels",
+     "body": {
+      "labels": [
+       "bug",
+       "needs review"
+      ]
+     }
+    },
+    "reply": {
+     "body": {}
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "labels removed",
+  "method": "setLabels",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "labels": [
+    "bug",
+    "needs/review"
+   ],
+   "applied": false
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": true,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "WRITE"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "DELETE",
+     "path": "/repos/Acme/App/issues/7/labels/bug",
+     "body": null
+    },
+    "reply": {
+     "body": {}
+    }
+   },
+   {
+    "request": {
+     "method": "DELETE",
+     "path": "/repos/Acme/App/issues/7/labels/needs%2Freview",
+     "body": null
+    },
+    "reply": {
+     "body": {}
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "changing labels with triage access",
+  "method": "setLabels",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "labels": [
+    "bug"
+   ],
+   "applied": true
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": true,
+        "autoMergeAllowed": true,
+        "viewerPermission": "TRIAGE",
+        "pullRequest": {
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "TRIAGE"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/repos/Acme/App/issues/7/labels",
+     "body": {
+      "labels": [
+       "bug"
+      ]
+     }
+    },
+    "reply": {
+     "body": {}
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "who may review",
+  "method": "reviewerCandidates",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": true,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "WRITE"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ReviewerCandidates($owner:String!$name:String!$number:Int!$query:String){rateLimit{cost} repository(owner:$owner name:$name){assignableUsers(first:100 query:$query){pageInfo{hasNextPage}nodes{login name avatarUrl}}pullRequest(number:$number){author{__typename login}reviewRequests(first:100){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Team{slug combinedSlug teamName:name teamAvatarUrl:avatarUrl}...on Bot{login avatarUrl}}}}}}}",
+      "operationName": "ReviewerCandidates",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "query": null
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "author": {
+          "__typename": "User",
+          "login": "author-one"
+         },
+         "reviewRequests": {
+          "nodes": [
+           {
+            "requestedReviewer": {
+             "__typename": "Team",
+             "slug": "core",
+             "combinedSlug": "Acme/core",
+             "teamName": "Core",
+             "teamAvatarUrl": null
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Bot",
+             "login": "helper-bot",
+             "avatarUrl": "https://example.test/h.png"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "asked",
+             "name": "Asked Already",
+             "avatarUrl": "https://example.test/k.png"
+            }
+           },
+           {
+            "requestedReviewer": null
+           }
+          ]
+         }
+        },
+        "assignableUsers": {
+         "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": null
+         },
+         "nodes": [
+          {
+           "__typename": "User",
+           "login": "author-one",
+           "name": "Author One",
+           "avatarUrl": "https://example.test/a.png"
+          },
+          {
+           "__typename": "User",
+           "login": "asked",
+           "name": "Asked Already",
+           "avatarUrl": "https://example.test/k.png"
+          },
+          {
+           "__typename": "User",
+           "login": "reviewer-one",
+           "name": null,
+           "avatarUrl": "https://example.test/r.png"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "candidates": [
+     {
+      "id": "core",
+      "kind": "team",
+      "login": "Acme/core",
+      "name": "Core",
+      "avatarUrl": null,
+      "isRequested": true
+     },
+     {
+      "id": "helper-bot",
+      "kind": "user",
+      "login": "helper-bot",
+      "name": null,
+      "avatarUrl": "https://example.test/h.png",
+      "isRequested": true
+     },
+     {
+      "id": "asked",
+      "kind": "user",
+      "login": "asked",
+      "name": "Asked Already",
+      "avatarUrl": "https://example.test/k.png",
+      "isRequested": true
+     },
+     {
+      "id": "reviewer-one",
+      "kind": "user",
+      "login": "reviewer-one",
+      "name": null,
+      "avatarUrl": "https://example.test/r.png",
+      "isRequested": false
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "who may review, searched",
+  "method": "reviewerCandidates",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "query": "rev"
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": true,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "WRITE"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ReviewerCandidates($owner:String!$name:String!$number:Int!$query:String){rateLimit{cost} repository(owner:$owner name:$name){assignableUsers(first:100 query:$query){pageInfo{hasNextPage}nodes{login name avatarUrl}}pullRequest(number:$number){author{__typename login}reviewRequests(first:100){nodes{requestedReviewer{__typename...on User{login name avatarUrl}...on Team{slug combinedSlug teamName:name teamAvatarUrl:avatarUrl}...on Bot{login avatarUrl}}}}}}}",
+      "operationName": "ReviewerCandidates",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7,
+       "query": "rev"
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "pullRequest": {
+         "author": {
+          "__typename": "User",
+          "login": "author-one"
+         },
+         "reviewRequests": {
+          "nodes": [
+           {
+            "requestedReviewer": {
+             "__typename": "Team",
+             "slug": "core",
+             "combinedSlug": "Acme/core",
+             "teamName": "Core",
+             "teamAvatarUrl": null
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "Bot",
+             "login": "helper-bot",
+             "avatarUrl": "https://example.test/h.png"
+            }
+           },
+           {
+            "requestedReviewer": {
+             "__typename": "User",
+             "login": "asked",
+             "name": "Asked Already",
+             "avatarUrl": "https://example.test/k.png"
+            }
+           },
+           {
+            "requestedReviewer": null
+           }
+          ]
+         }
+        },
+        "assignableUsers": {
+         "pageInfo": {
+          "hasNextPage": false,
+          "endCursor": null
+         },
+         "nodes": [
+          {
+           "__typename": "User",
+           "login": "author-one",
+           "name": "Author One",
+           "avatarUrl": "https://example.test/a.png"
+          },
+          {
+           "__typename": "User",
+           "login": "asked",
+           "name": "Asked Already",
+           "avatarUrl": "https://example.test/k.png"
+          },
+          {
+           "__typename": "User",
+           "login": "reviewer-one",
+           "name": null,
+           "avatarUrl": "https://example.test/r.png"
+          }
+         ]
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "ok": {
+    "candidates": [
+     {
+      "id": "asked",
+      "kind": "user",
+      "login": "asked",
+      "name": "Asked Already",
+      "avatarUrl": "https://example.test/k.png",
+      "isRequested": true
+     },
+     {
+      "id": "reviewer-one",
+      "kind": "user",
+      "login": "reviewer-one",
+      "name": null,
+      "avatarUrl": "https://example.test/r.png",
+      "isRequested": false
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "asking without write access",
+  "method": "reviewerCandidates",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": true,
+        "autoMergeAllowed": true,
+        "viewerPermission": "READ",
+        "pullRequest": {
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "READ"
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  ],
+  "answer": {
+   "error": {
+    "_tag": "PullRequestOperationError",
+    "operation": "reviewerCandidates",
+    "detail": "You need write access on this repository to ask for a review."
+   }
+  }
+ },
+ {
+  "name": "reviewers asked",
+  "method": "requestReviewers",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "reviewers": [
+    {
+     "id": "reviewer-one",
+     "kind": "user"
+    },
+    {
+     "id": "core",
+     "kind": "team"
+    }
+   ],
+   "requested": true
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": true,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "WRITE"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "POST",
+     "path": "/repos/Acme/App/pulls/7/requested_reviewers",
+     "body": {
+      "reviewers": [
+       "reviewer-one"
+      ],
+      "team_reviewers": [
+       "core"
+      ]
+     }
+    },
+    "reply": {
+     "body": {}
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ },
+ {
+  "name": "a request withdrawn",
+  "method": "requestReviewers",
+  "input": {
+   "projectId": "app",
+   "repository": "Acme/App",
+   "number": 7,
+   "reviewers": [
+    {
+     "id": "asked",
+     "kind": "user"
+    }
+   ],
+   "requested": false
+  },
+  "exchanges": [
+   {
+    "request": {
+     "method": "POST",
+     "path": "/graphql",
+     "body": {
+      "query": "query ViewerPermissions($owner:String!$name:String!$number:Int!){rateLimit{cost} repository(owner:$owner name:$name){autoMergeAllowed viewerPermission pullRequest(number:$number){viewerCanUpdate viewerDidAuthor headRepository{viewerPermission}}}}",
+      "operationName": "ViewerPermissions",
+      "variables": {
+       "owner": "Acme",
+       "name": "App",
+       "number": 7
+      }
+     }
+    },
+    "reply": {
+     "body": {
+      "data": {
+       "rateLimit": {
+        "cost": 1
+       },
+       "repository": {
+        "mergeCommitAllowed": true,
+        "squashMergeAllowed": true,
+        "rebaseMergeAllowed": true,
+        "autoMergeAllowed": true,
+        "viewerPermission": "WRITE",
+        "pullRequest": {
+         "viewerCanUpdate": true,
+         "viewerDidAuthor": false,
+         "headRepository": {
+          "nameWithOwner": "Acme/App",
+          "viewerPermission": "WRITE"
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   {
+    "request": {
+     "method": "DELETE",
+     "path": "/repos/Acme/App/pulls/7/requested_reviewers",
+     "body": {
+      "reviewers": [
+       "asked"
+      ],
+      "team_reviewers": []
+     }
+    },
+    "reply": {
+     "body": {}
+    }
+   }
+  ],
+  "answer": {
+   "ok": null
+  }
+ }
+]

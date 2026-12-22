@@ -1,0 +1,815 @@
+[
+ null,
+ null,
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "120000 units, sha256 4a0b2fb4f468545fa38d5b7fcb996a3373472f9bcdd9af7d7c28a5705e4395dd",
+     "diffHash": "7a3d3d6a22e7b751a2d7920e100d1072e92dbb354fa99420f2a79f0457cc8cea",
+     "truncated": true,
+     "files": [
+      {
+       "path": "big.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 40000,
+       "deletions": 40000
+      },
+      {
+       "path": "huge-untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 200000,
+       "deletions": 0
+      },
+      {
+       "path": "small.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "f9b9f2188f2060a6c4fece17d354b5f716dac197930cb2ba7af8968227dd2d9c",
+     "truncated": false,
+     "patchesDeferred": true,
+     "files": [
+      {
+       "path": "big.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 40000,
+       "deletions": 40000
+      },
+      {
+       "path": "huge-untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 200000,
+       "deletions": 0
+      },
+      {
+       "path": "small.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "4d67e2867dbf801de908ed47fe65bf9a800b81f05efe396f64e4e38bb0fc1ac1",
+     "truncated": false,
+     "patchesDeferred": true,
+     "files": [
+      {
+       "path": "big.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 40000,
+       "deletions": 40000
+      },
+      {
+       "path": "huge-untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 200000,
+       "deletions": 0
+      },
+      {
+       "path": "small.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "100644:100644:f00c965d83073084:wt-f5ac138e56e5fe5d-0b26d004a850b4db:M"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "857967 units, sha256 d3158708b5c2989418919dc98006843af50007c0ce375e6fcc40cdadf8c8f6cc",
+     "diffHash": "363bcec93e738ac0107770143d854fe7800643a14fe7b5506f4c30259ddb80fd",
+     "truncated": false,
+     "files": [
+      {
+       "path": "big.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 40000,
+       "deletions": 40000
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "1048576 units, sha256 4808f96d53a2f5ebd1d22bfc6c39863b331aadf3c7e23dfa812f619232083f95",
+     "diffHash": "2db64b12c4cdeaf6851968f4ac3c2ff331196f3f6716924b639a39513f1000ba",
+     "truncated": true,
+     "files": [
+      {
+       "path": "huge-untracked.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 200000,
+       "deletions": 0
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/repo",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "diff --git a/small.txt b/small.txt\nindex f00c965d8307308469e537302baa73048488f162..aa19f6b5c6068bdc32ea391a117acf163ff07360 100644\n--- a/small.txt\n+++ b/small.txt\n@@ -8,3 +8,4 @@\n 8\n 9\n 10\n+eleven\n",
+     "diffHash": "21dbd6b5538cd124b993888ffdfc3485b4e2f504a31ffabad560c75cc6cf7664",
+     "truncated": false,
+     "files": [
+      {
+       "path": "small.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0,
+       "fingerprint": "100644:100644:f00c965d83073084:wt-f5ac138e56e5fe5d-0b26d004a850b4db:M"
+      }
+     ]
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.getReviewDiffFileContents.workingTree.fs.stat",
+     "command": "fs.stat",
+     "cwd": "$ROOT/repo",
+     "detail": "Diff file 'huge-untracked.txt' exceeds the 1 MB expansion limit."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "oldContents": "228894 units, sha256 4dee400da20bb6b7cfd1721c3383c86bb26571402edfe6631109445b28632130",
+   "newContents": "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\neleven\n"
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/many",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": true
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "main",
+     "mergeBase": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": true
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/many",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    },
+    {
+     "id": "branch-range",
+     "kind": "branch-range",
+     "title": "Changes",
+     "baseRef": null,
+     "headRef": "main",
+     "mergeBase": "HEAD",
+     "diff": "",
+     "diffHash": "aa5598c670c7f9c9ab8594d942390dad96b52631bfb78d060476b9a719365947",
+     "truncated": false,
+     "files": []
+    }
+   ],
+   "incomplete": true,
+   "completionToken": "some"
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/wide",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "120000 units, sha256 9f80db99f3e2136c191987adb8d2375ce7c34c73c867eebf66c619f1cf9b83b1",
+     "diffHash": "892d0a346b3bb621b2bb198b2984023416e1b7f4d338cdaf28a95f0caa29b456",
+     "truncated": true,
+     "files": [
+      {
+       "path": "a.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new1.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new10.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new11.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new12.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new13.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new14.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new15.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new16.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new17.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new18.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new19.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new2.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new20.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new21.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new22.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new23.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new24.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new25.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new26.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new27.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new28.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new29.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new3.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new30.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new4.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new5.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new6.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new7.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new8.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new9.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      }
+     ]
+    }
+   ]
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "cwd": "$ROOT/wide",
+   "generatedAt": "some",
+   "sources": [
+    {
+     "id": "working-tree",
+     "kind": "working-tree",
+     "title": "Uncommitted",
+     "baseRef": "HEAD",
+     "headRef": null,
+     "diff": "",
+     "diffHash": "95db9236eedc687956b3c97987a12fa17c6f04ad44fb33f5162e0690cc1fbf6a",
+     "truncated": false,
+     "patchesDeferred": true,
+     "files": [
+      {
+       "path": "a.txt",
+       "previousPath": null,
+       "changeType": "change",
+       "additions": 1,
+       "deletions": 0
+      },
+      {
+       "path": "new1.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new10.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new11.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new12.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new13.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new14.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new15.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new16.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new17.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new18.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new19.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new2.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new20.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new21.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new22.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new23.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new24.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new25.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new26.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new27.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new28.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new29.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new3.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new30.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new4.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new5.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new6.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new7.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new8.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      },
+      {
+       "path": "new9.txt",
+       "previousPath": null,
+       "changeType": "new",
+       "additions": 1000,
+       "deletions": 0
+      }
+     ]
+    }
+   ]
+  }
+ }
+]

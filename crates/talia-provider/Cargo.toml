@@ -1,0 +1,27 @@
+[package]
+name = "talia-provider"
+version = "0.0.0"
+description = "What an agent adapter implements and what the orchestration sees of it"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+regex.workspace = true
+serde_json.workspace = true
+talia-contracts = { path = "../talia-contracts" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+thiserror.workspace = true
+tokio.workspace = true
+unicode-segmentation.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+serde = { workspace = true }
+serde_json.workspace = true

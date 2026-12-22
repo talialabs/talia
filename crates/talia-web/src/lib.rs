@@ -1,0 +1,315 @@
+//! The HTTP side of the server, apart from the socket and sign-in: the web
+//! app's files, the environment descriptor, attachment uploads and the signed
+//! asset URLs they are read back through. Uploads become a thread's own here
+//! too ([`claims`], [`IntakeFeature`]).
+//!
+//! Everything is served from the router's fallback, which follows upstream's
+//! route table itself, so a method upstream's router would pass to the static
+//! files does so here too.
+
+mod assets;
+pub mod claims;
+mod cleanup;
+mod compress;
+mod environment;
+mod images;
+mod input;
+mod intake;
+mod mime;
+mod persist;
+mod reply;
+mod serve;
+mod signer;
+mod static_files;
+mod store;
+mod upload;
+#[cfg(test)]
+mod upstream_cases;
+
+use std::collections::HashSet;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, PoisonError};
+
+use axum::body::{Body, HttpBody as _};
+use axum::extract::Request;
+use axum::http::{Method, StatusCode, header};
+use axum::middleware::Next;
+use axum::response::Response;
+use serde_json::{Value, json};
+use talia_app::{
+    Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcRequest,
+    ServerOptions, Want,
+};
+use talia_kernel::{Env, FileAssets, ProjectFavicons, Reads, SettingsReader};
+use talia_prims::{Random, SystemRandom};
+use tokio::sync::OnceCell;
+
+pub use environment::{HostFacts, SERVER_VERSION};
+pub use intake::IntakeFeature;
+
+use crate::environment::Descriptor;
+use crate::reply::{Kept, Reply};
+use crate::signer::Signer;
+
+/// The largest window of unacknowledged stream chunks the socket honours.
+const MAX_SOCKET_ACK_WINDOW: u32 = 4;
+
+pub struct WebFeature {
+    /// For the key that signs URLs.
+    random: Arc<dyn Random>,
+    host: Option<HostFacts>,
+}
+
+impl Default for WebFeature {
+    fn default() -> Self {
+        Self {
+            random: Arc::new(SystemRandom),
+            host: None,
+        }
+    }
+}
+
+impl WebFeature {
+    #[must_use]
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// With made-up chance and machine, for tests.
+    #[must_use]
+    pub fn with(random: Arc<dyn Random>, host: HostFacts) -> Self {
+        Self {
+            random,
+            host: Some(host),
+        }
+    }
+}
+
+/// What the routes and methods share.
+struct Web {
+    options: Need<ServerOptions>,
+    env: Need<Env>,
+    signer: Signer,
+    descriptor: Arc<Descriptor>,
+    immutable: OnceCell<HashSet<String>>,
+    kept: Kept,
+    last_sweep: Mutex<Option<i64>>,
+    favicons: Want<dyn ProjectFavicons>,
+    files: Want<dyn FileAssets>,
+    reads: Want<dyn Reads>,
+}
+
+impl Web {
+    fn attachments_dir(&self) -> PathBuf {
+        self.options.get().state_dir.join("attachments")
+    }
+
+    /// Clears old pending uploads, at most every quarter of an hour.
+    async fn sweep_pending(&self, now: i64) {
+        {
+            let mut last = self
+                .last_sweep
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner);
+            if last.is_some_and(|at| now - at < upload::SWEEP_INTERVAL_MILLIS) {
+                return;
+            }
+            *last = Some(now);
+        }
+        let deleted = store::sweep(&self.attachments_dir(), now).await;
+        if deleted > 0 {
+            tracing::info!(deleted, "removed expired attachment uploads");
+        }
+    }
+
+    async fn immutable(&self) -> &HashSet<String> {
+        self.immutable
+            .get_or_init(|| async {
+                match &self.options.get().static_dir {
+                    Some(root) => static_files::immutable_files(root).await,
+                    None => HashSet::new(),
+                }
+            })
+            .await
+    }
+
+    async fn describe(&self) -> Reply {
+        let json = match self.descriptor.read().await {
+            Ok(descriptor) => talia_json::to_vec(&descriptor).map_err(Into::into),
+            Err(error) => Err(error),
+        };
+        match json {
+            Ok(json) => {
+                let mut reply = Reply::empty(StatusCode::OK);
+                reply.set(header::CONTENT_TYPE, "application/json");
+                reply.body = reply::Body::Bytes(json.into());
+                reply
+            }
+            Err(error) => {
+                tracing::error!(%error, "could not describe the environment");
+                Reply::empty(StatusCode::INTERNAL_SERVER_ERROR)
+            }
+        }
+    }
+
+    async fn handle(&self, request: Request) -> Response {
+        let (parts, body) = request.into_parts();
+        if parts.method == Method::OPTIONS {
+            return reply::preflight();
+        }
+        let reply = self.route(&parts, body).await;
+        reply.send(&parts.method, &parts.headers, &self.kept).await
+    }
+
+    async fn route(&self, parts: &axum::http::request::Parts, body: Body) -> Reply {
+        let target = parts
+            .uri
+            .path_and_query()
+            .map_or("/", axum::http::uri::PathAndQuery::as_str);
+        // The URL parser resolves dot segments and decodes nothing.
+        let Ok(url) = url::Url::parse(&format!("http://localhost{target}")) else {
+            return Reply::text(StatusCode::BAD_REQUEST, "Bad Request");
+        };
+        let pathname = url.path();
+        let raw = parts.uri.path();
+        let read = parts.method == Method::GET || parts.method == Method::HEAD;
+        if read && raw == "/.well-known/t3/environment" {
+            return self.describe().await;
+        }
+        if read && raw.starts_with(assets::ROUTE) {
+            let suffix = pathname.get(assets::ROUTE.len()..).unwrap_or_default();
+            let escape = url.query_pairs().any(|(name, _)| name == "t3-fullscreen");
+            return serve::serve(self, suffix, escape, &parts.method, &parts.headers).await;
+        }
+        if parts.method == Method::POST && raw.starts_with(upload::ROUTE) {
+            let token = pathname.get(upload::ROUTE.len()..).unwrap_or_default();
+            return upload::receive(self, token, &parts.headers, body).await;
+        }
+        if !read {
+            return Reply::empty(StatusCode::NOT_FOUND);
+        }
+        match &self.options.get().static_dir {
+            None => Reply::text(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "No static directory configured and no dev URL set.",
+            ),
+            Some(root) => {
+                static_files::serve(root, self.immutable().await, pathname, &parts.headers).await
+            }
+        }
+    }
+}
+
+/// CORS and compression for the routes of other features, as upstream has them
+/// around every route:
+/// `router.layer(axum::middleware::from_fn(talia_web::around_routes))`.
+///
+/// JSON of unknown length (the whole-thread route streams it) is compressed and
+/// stays without a length. Any other body whose size is not known goes out as
+/// it is: an event stream may never end.
+///
+/// The MCP endpoint is no place for a browser and gets no CORS headers.
+pub async fn around_routes(request: Request, next: Next) -> Response {
+    let path = request.uri().path();
+    if path == MCP_ROUTE || path.starts_with(MCP_UPSTREAMS) {
+        let mut response = compress(request, next).await;
+        reply::remove_cors(response.headers_mut());
+        return response;
+    }
+    if request.method() == Method::OPTIONS {
+        return reply::preflight();
+    }
+    compress(request, next).await
+}
+
+/// `MCP_HTTP_PATH`, and the user's own servers behind it.
+const MCP_ROUTE: &str = "/mcp";
+const MCP_UPSTREAMS: &str = "/mcp/up/";
+
+async fn compress(request: Request, next: Next) -> Response {
+    let method = request.method().clone();
+    let headers = request.headers().clone();
+    let mut response = next.run(request).await;
+    let size = response.body().size_hint().exact();
+    let left_alone = match size {
+        None => !reply::is_json(response.headers()),
+        Some(size) => size == 0,
+    };
+    if left_alone || response.status().is_informational() {
+        reply::add_cors(response.headers_mut());
+        return response;
+    }
+    reply::around(response, &method, &headers).await
+}
+
+impl Feature for WebFeature {
+    fn name(&self) -> &'static str {
+        "web"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let options = app.needs::<ServerOptions>();
+        let env = app.needs::<Env>();
+        let settings = app.wants::<dyn SettingsReader>();
+
+        let built = &mut app.slot::<EnvironmentCapabilities>().0;
+        built.insert("attachmentUploads".to_owned(), Value::Bool(true));
+        built.insert(
+            "fileAttachments".to_owned(),
+            json!({ "maxUploadBytes": upload::MAX_FILE_BYTES }),
+        );
+        built.insert("wsAckWindow".to_owned(), json!(MAX_SOCKET_ACK_WINDOW));
+        let capabilities = app.needs::<EnvironmentCapabilities>();
+
+        let descriptor = Descriptor::new(
+            options.clone(),
+            env.clone(),
+            settings,
+            capabilities,
+            self.host.clone(),
+        );
+        app.provides::<dyn Environment>(descriptor.clone());
+
+        let web = Arc::new(Web {
+            signer: Signer::new(options.clone(), self.random.clone()),
+            options,
+            env,
+            descriptor,
+            immutable: OnceCell::new(),
+            kept: Kept::default(),
+            last_sweep: Mutex::new(None),
+            favicons: app.wants::<dyn ProjectFavicons>(),
+            files: app.wants::<dyn FileAssets>(),
+            reads: app.wants::<dyn Reads>(),
+        });
+
+        let handler = web.clone();
+        app.http_fallback(axum::routing::any(move |request: Request| {
+            let web = handler.clone();
+            async move { web.handle(request).await }
+        }));
+
+        macro_rules! method {
+            ($name:literal, $run:path) => {{
+                let web = web.clone();
+                app.unary($name, move |request: RpcRequest| {
+                    let web = web.clone();
+                    async move { $run(&web, &request.payload).await }
+                });
+            }};
+        }
+        method!("attachments.createUploadUrl", upload::create_url);
+        method!("attachments.delete", upload::delete);
+        method!("assets.createUrl", assets::create_url);
+        method!("assets.persistChatAttachments", persist::run);
+
+        let ready = web;
+        app.on_start(Phase::Configure, move |_stop| {
+            let web = ready.clone();
+            async move {
+                web.immutable().await;
+                Ok(web.descriptor.prepare().await?)
+            }
+        });
+    }
+}

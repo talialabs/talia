@@ -1,0 +1,58 @@
+[package]
+name = "talia-pull-requests"
+version = "0.0.0"
+description = "Pull requests on GitHub: the login, the reads and writes, and which thread they belong to"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+async-trait.workspace = true
+axum.workspace = true
+futures-util.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-rustls.workspace = true
+hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
+icu_normalizer.workspace = true
+icu_properties.workspace = true
+indexmap.workspace = true
+regex.workspace = true
+rustix = { workspace = true, features = ["process"] }
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+talia-app = { path = "../talia-app" }
+talia-auth = { path = "../talia-auth" }
+talia-contracts = { path = "../talia-contracts" }
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-fold = { path = "../talia-fold" }
+talia-model = { path = "../talia-model" }
+talia-git = { path = "../talia-git" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-prims = { path = "../talia-prims" }
+talia-shell = { path = "../talia-shell" }
+talia-store = { path = "../talia-store" }
+talia-vcs = { path = "../talia-vcs" }
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+futures-util.workspace = true
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+tempfile.workspace = true
+url.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

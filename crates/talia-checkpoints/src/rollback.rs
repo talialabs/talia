@@ -1,0 +1,529 @@
+//! The effect `provider-thread.rollback` (`CheckpointRollbackService.ts`):
+//! takes the turns after a checkpoint out of the agent's conversation, puts the
+//! files back if asked to, and marks what it discarded.
+
+use std::error::Error;
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use talia_app::Want;
+use talia_contracts::{
+    OrchestrationV2CheckpointStatus as Status, OrchestrationV2ExecutionNodeStatus as NodeStatus,
+    TrimmedNonEmptyString,
+};
+use talia_git::GIT_INDEX_LOCKED_DETAIL;
+use talia_kernel::{
+    Cause, DispatchOptions, EffectError, EffectHandler, EffectRequest, ImportedWork, PendingEffect,
+    PolicyAboveCeiling, PolicyResolver, ProjectFolders, ReadError, RecordFilter, SessionError,
+    Sessions, SinkError, ThreadShells, Write, cause,
+};
+use talia_model::*;
+use talia_provider::{
+    AdapterCatalog, AdapterError, OpenSession, ProviderAdapter, RollbackTarget, RollbackThread,
+};
+use talia_rules::latest_provider_turn_for_attempt;
+use tokio_util::sync::CancellationToken;
+
+use crate::isolation::Isolation;
+use crate::request::{SHARED_WORKSPACE, can_go_back_to};
+use crate::restore::{RestoreError, RestoreFailure};
+use crate::rewind::{
+    Rewind, Target, is_baseline_between_runs, is_current, is_inline, ordinal_of, plan_fields,
+    superseded,
+};
+use crate::{Services, SharedCheckpoints};
+
+const ROLLBACK_FAILED: &str = "The provider could not roll back this conversation. Try again; if it keeps failing, check the provider and server logs.";
+
+/// What a rollback needs besides [`Services`].
+#[derive(Clone)]
+pub struct RollbackServices {
+    pub adapters: Want<dyn AdapterCatalog>,
+    pub sessions: Want<dyn Sessions>,
+    pub policy: Want<dyn PolicyResolver>,
+    pub projects: Want<dyn ProjectFolders>,
+    pub shells: Want<dyn ThreadShells>,
+    pub imported: Want<dyn ImportedWork>,
+}
+
+/// `ProviderAdapterRegistryLookupError`.
+#[derive(Debug, thiserror::Error)]
+#[error("No orchestration provider adapter is registered for {0}.")]
+pub(crate) struct AdapterMissing(ProviderInstanceId);
+
+impl RollbackServices {
+    pub(crate) async fn adapter(
+        &self,
+        instance: &ProviderInstanceId,
+    ) -> Result<Arc<dyn ProviderAdapter>, AdapterMissing> {
+        let found = match self.adapters.get() {
+            Some(adapters) => adapters.get(instance).await,
+            None => None,
+        };
+        found.ok_or_else(|| AdapterMissing(instance.clone()))
+    }
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum RollbackError {
+    #[error("The rollback target is incomplete or invalid.")]
+    InvalidTarget,
+    #[error("The active provider changed before the rollback could execute.")]
+    ProviderChanged,
+    #[error("The provider turn of the rollback target is unavailable.")]
+    TurnUnavailable,
+    #[error("{SHARED_WORKSPACE}")]
+    SharedWorkspace,
+    #[error("The server cannot {0}: nothing provides it.")]
+    NotBuilt(&'static str),
+    #[error("Provider instance {instance} runs {found}, not {expected}.")]
+    OtherDriver {
+        instance: ProviderInstanceId,
+        expected: ProviderDriverKind,
+        found: ProviderDriverKind,
+    },
+    #[error(transparent)]
+    Adapter(#[from] Box<AdapterError>),
+    #[error(transparent)]
+    Session(#[from] Box<SessionError>),
+    #[error(transparent)]
+    Restore(#[from] RestoreError),
+    #[error(transparent)]
+    Read(#[from] ReadError),
+    #[error(transparent)]
+    Sink(#[from] SinkError),
+    #[error(transparent)]
+    Other(Cause),
+    #[error("The rollback was cancelled.")]
+    Cancelled,
+}
+
+impl RollbackError {
+    /// What the client shows. Other reasons carry internal ids or raw output of
+    /// git (`rollbackFailureClientMessage`).
+    fn client_message(&self) -> String {
+        match self {
+            Self::Other(cause) => match cause.downcast_ref::<PolicyAboveCeiling>() {
+                Some(PolicyAboveCeiling(message)) => message.clone(),
+                None => ROLLBACK_FAILED.to_owned(),
+            },
+            Self::Restore(RestoreError {
+                source: RestoreFailure::Git(talia_git::Error::Exit(exit)),
+                ..
+            }) if exit.detail == GIT_INDEX_LOCKED_DETAIL => GIT_INDEX_LOCKED_DETAIL.to_owned(),
+            _ => ROLLBACK_FAILED.to_owned(),
+        }
+    }
+}
+
+/// `provider-thread.rollback`.
+pub struct RollbackEffect {
+    services: Services,
+    rollback: RollbackServices,
+    checkpoints: Arc<SharedCheckpoints>,
+}
+
+/// The target after all checks.
+struct Checked<'a> {
+    rewind: &'a Rewind,
+    provider_thread: &'a ProviderThread,
+    checkpoint: &'a Checkpoint,
+    scope: &'a CheckpointScope,
+    target: RollbackTarget,
+}
+
+impl RollbackEffect {
+    pub fn new(
+        services: Services,
+        rollback: RollbackServices,
+        checkpoints: Arc<SharedCheckpoints>,
+    ) -> Self {
+        Self {
+            services,
+            rollback,
+            checkpoints,
+        }
+    }
+
+    async fn check<'a>(
+        &self,
+        rewind: &'a Rewind,
+        restores: bool,
+    ) -> Result<Checked<'a>, RollbackError> {
+        let (Some(provider_thread), Some(checkpoint), Some(scope)) =
+            (&rewind.provider_thread, &rewind.checkpoint, &rewind.scope)
+        else {
+            return Err(RollbackError::InvalidTarget);
+        };
+        if provider_thread.provider_session_id.is_none()
+            || scope.repository_path.is_some()
+            || checkpoint.scope_id != scope.id
+            || !can_go_back_to(checkpoint, restores)
+        {
+            return Err(RollbackError::InvalidTarget);
+        }
+        if !is_current(&rewind.thread, provider_thread) {
+            return Err(RollbackError::ProviderChanged);
+        }
+        let between_runs = is_baseline_between_runs(checkpoint);
+        if between_runs && (restores || !rewind.first_handoff.as_ref().is_some_and(is_inline)) {
+            return Err(RollbackError::InvalidTarget);
+        }
+        let ordinal = ordinal_of(checkpoint);
+        let target = if between_runs || ordinal == 0 {
+            RollbackTarget::ThreadStart {
+                checkpoint: checkpoint.id.clone(),
+            }
+        } else {
+            let (run, attempt) = rewind.kept.as_ref().ok_or(RollbackError::TurnUnavailable)?;
+            let named = |turn: &&ProviderTurn| Some(&turn.id) == attempt.provider_turn_id.as_ref();
+            let turn = latest_provider_turn_for_attempt(&rewind.turns, Some(&attempt.id))
+                .or_else(|| rewind.turns.iter().find(named))
+                .filter(|turn| turn.provider_thread_id == provider_thread.id)
+                .ok_or(RollbackError::TurnUnavailable)?;
+            let filter = RecordFilter {
+                message_ids: Some(vec![run.user_message_id.clone()]),
+                ..RecordFilter::default()
+            };
+            let reads = self.services.reads.get();
+            let fields = [RecordField::Messages];
+            let found = reads.thread_records(&rewind.thread.id, &fields, filter);
+            let message = found.await?.messages.into_iter().next();
+            RollbackTarget::Turn {
+                checkpoint: checkpoint.id.clone(),
+                run_ordinal: i64::try_from(ordinal).unwrap_or(i64::MAX),
+                turn: Box::new(turn.clone()),
+                message: message.map(Box::new),
+            }
+        };
+        Ok(Checked {
+            rewind,
+            provider_thread,
+            checkpoint,
+            scope,
+            target,
+        })
+    }
+
+    /// Lets the agent forget the turns; gives its thread as it is then.
+    async fn rewind_conversation(
+        &self,
+        checked: Checked<'_>,
+    ) -> Result<ProviderThread, RollbackError> {
+        let Checked {
+            rewind,
+            provider_thread,
+            target,
+            ..
+        } = checked;
+        let native = provider_thread.native_thread_ref.as_ref();
+        let native_id = native.and_then(|native| native.native_id.as_ref());
+        let thread = &rewind.thread;
+        let selection = &thread.model_selection;
+        // The instance can be another agent's by now, which must not get this
+        // conversation.
+        let adapter = self.rollback.adapter(&selection.instance_id).await;
+        let adapter = adapter.map_err(|error| RollbackError::Other(cause(error)))?;
+        let expected = native.map_or(&provider_thread.driver, |native| &native.driver);
+        if adapter.driver() != expected {
+            return Err(RollbackError::OtherDriver {
+                instance: selection.instance_id.clone(),
+                expected: expected.clone(),
+                found: adapter.driver().clone(),
+            });
+        }
+        let policy = self.rollback.policy.get();
+        let policy = policy.ok_or(RollbackError::NotBuilt("find a thread's modes and folder"))?;
+        let policy = policy.resolve(thread, selection, true).await;
+        let policy = policy.map_err(RollbackError::Other)?;
+        let sessions = self.rollback.sessions.get();
+        let sessions = sessions.ok_or(RollbackError::NotBuilt("open provider sessions"))?;
+        let session_id = provider_thread.provider_session_id.clone();
+        let metadata = provider_thread.native_metadata.as_ref();
+        let session = sessions.open(OpenSession {
+            thread_id: thread.id.clone(),
+            provider_session_id: session_id.ok_or(RollbackError::InvalidTarget)?,
+            model_selection: selection.clone(),
+            runtime_policy: policy,
+            allow_prompt_suggestions: false,
+            background_compaction: false,
+            resume_from: rewind.session.clone(),
+            initial_native_thread_id: native_id.map(ToString::to_string),
+            item_identity_v2: metadata
+                .is_some_and(|metadata| metadata.item_identity_version.flatten().is_some()),
+        });
+        let session = session.await.map_err(Box::new)?;
+        // Turns taken back earlier stay in the history of the thread, but the
+        // agent does not know them any more.
+        let is_there = |turn: &&ProviderTurn| {
+            turn.provider_thread_id == provider_thread.id && { turn.run_attempt_id.as_ref() }
+                .is_none_or(|attempt| !rewind.gone_attempts.contains(attempt))
+        };
+        let turns: Vec<_> = rewind.turns.iter().filter(is_there).cloned().collect();
+        // A first prompt stopped before the agent started left no conversation.
+        let never_started = native_id.is_none() && turns.is_empty();
+        if rewind.runs.is_empty() || never_started {
+            return Ok(provider_thread.clone());
+        }
+        let rolled_back = session.rollback_thread(RollbackThread {
+            provider_thread: provider_thread.clone(),
+            target,
+            turns,
+        });
+        Ok(rolled_back.await.map_err(Box::new)?.provider_thread)
+    }
+
+    async fn run(
+        &self,
+        thread_id: &ThreadId,
+        target: &Target<'_>,
+        restores: bool,
+        cancelled: &CancellationToken,
+    ) -> Result<(), RollbackError> {
+        let reads = self.services.reads.get();
+        let rewind = Rewind::read(reads.as_ref(), thread_id, target).await?;
+        if rewind.thread.deleted_at.is_some() {
+            return Ok(());
+        }
+        if rewind.is_running {
+            return Err(RollbackError::InvalidTarget);
+        }
+        let checked = self.check(&rewind, restores).await?;
+        let (scope, checkpoint) = (checked.scope, checked.checkpoint);
+        if restores {
+            // Another thread can have come to the folder since the request.
+            let isolation = Isolation {
+                reads: Arc::clone(reads),
+                shells: self.rollback.shells.clone(),
+                projects: self.rollback.projects.clone(),
+                imported: self.rollback.imported.clone(),
+            };
+            let holds = isolation.holds(&rewind.thread, scope).await;
+            if !holds.map_err(RollbackError::Other)? {
+                return Err(RollbackError::SharedWorkspace);
+            }
+        }
+        let before = checked.provider_thread;
+        let conversation = self.rewind_conversation(checked);
+        let conversation = cancelled.run_until_cancelled(conversation).await;
+        let after = conversation.ok_or(RollbackError::Cancelled)??;
+        let checkpoints = self.checkpoints.get();
+        if restores {
+            // Cancelled, it still puts back what it changed.
+            let checkpoints = checkpoints.with_cancel(cancelled.clone());
+            checkpoints.restore(scope, checkpoint).await?;
+        }
+        let commit = self.commit(thread_id, target, before, after, checkpoint, cancelled);
+        let Some(stale) = commit.await? else {
+            return Ok(());
+        };
+        // After the commit: a capture can hold the folder's lock for long. Before
+        // the effect ends, so that the next turn's baseline comes after it.
+        let stale: Vec<_> = { stale.into_iter() }
+            .filter(|it| it.scope_id == scope.id && it.status != Status::Missing)
+            .collect();
+        if !stale.is_empty()
+            && let Err(error) = checkpoints.delete_stale_refs(scope, &stale).await
+        {
+            tracing::warn!(
+                %thread_id,
+                error = &error as &dyn Error,
+                "a rewind kept the refs of discarded checkpoints"
+            );
+        }
+        Ok(())
+    }
+
+    /// Records what is gone. A capture can commit during the work above, so the
+    /// thread is read again under its lock. Gives the discarded checkpoints;
+    /// `None` when the thread was deleted meanwhile.
+    async fn commit(
+        &self,
+        thread_id: &ThreadId,
+        target: &Target<'_>,
+        before: &ProviderThread,
+        after: ProviderThread,
+        checkpoint: &Checkpoint,
+        cancelled: &CancellationToken,
+    ) -> Result<Option<Vec<Checkpoint>>, RollbackError> {
+        let _lock = self.services.dispatcher.get().lock_thread(thread_id).await;
+        if cancelled.is_cancelled() {
+            return Err(RollbackError::Cancelled);
+        }
+        let reads = self.services.reads.get();
+        let fresh = Rewind::read(reads.as_ref(), thread_id, target).await?;
+        if fresh.thread.deleted_at.is_some() {
+            return Ok(None);
+        }
+        if !{ fresh.provider_thread.as_ref() }.is_some_and(|it| is_current(&fresh.thread, it)) {
+            return Err(RollbackError::ProviderChanged);
+        }
+        let env = self.services.env.get();
+        let stale = fresh.stale.clone();
+        let drafts = events(fresh, before, after, checkpoint, env.now());
+        let events = { drafts.into_iter() }.map(|draft| draft.with_id(env.event_id()));
+        let write = Write {
+            events: events.collect(),
+            ..Write::default()
+        };
+        self.services.sink.get().write(write).await?;
+        Ok(Some(stale))
+    }
+
+    /// Tells the client that the last attempt failed.
+    async fn give_up(&self, effect: &PendingEffect, error: &RollbackError) {
+        let id = format!("{}:rollback-failed", effect.command_id);
+        let (Ok(command_id), Ok(message)) = (
+            CommandId::new(id),
+            TrimmedNonEmptyString::new(error.client_message()),
+        ) else {
+            return;
+        };
+        let command = InternalCommand::CheckpointRollbackFail {
+            command_id,
+            thread_id: effect.thread_id.clone(),
+            request_id: effect.command_id.clone(),
+            message,
+        };
+        let dispatcher = self.services.dispatcher.get();
+        let done = dispatcher.dispatch(Command::from(command), DispatchOptions::default());
+        if let Err(error) = done.await {
+            tracing::warn!(
+                effect = effect.id,
+                error = &error as &dyn Error,
+                "failed to record the failure of a rollback"
+            );
+        }
+    }
+}
+
+/// Everything that a rollback changes in the thread, in upstream's order.
+fn events(
+    fresh: Rewind,
+    before: &ProviderThread,
+    after: ProviderThread,
+    checkpoint: &Checkpoint,
+    now: Timestamp,
+) -> Vec<EventDraft> {
+    let thread_id = fresh.thread.id.clone();
+    let draft = |body| {
+        EventDraft::new(thread_id.clone(), now, body).instance(before.provider_instance_id.clone())
+    };
+    let last = ordinal_of(checkpoint);
+    // The rewind can give the agent's conversation a new id, but runs that wait
+    // point at this record. Usage measured before counts discarded turns.
+    let thread = ProviderThread {
+        id: before.id.clone(),
+        created_at: before.created_at,
+        context_usage: None.into(),
+        first_run_ordinal: if is_baseline_between_runs(checkpoint) {
+            before.first_run_ordinal
+        } else {
+            after.first_run_ordinal
+        },
+        last_run_ordinal: (last > 0).then_some(last),
+        updated_at: now,
+        ..after
+    };
+    let mut events = vec![EventDraft {
+        driver: Some(before.driver.clone()),
+        ..draft(EventBody::ProviderThreadUpdated(Box::new(thread)))
+    }];
+    // The history was part of a discarded prompt, so it has to be sent again.
+    let first = fresh.first_handoff.as_ref().map(|first| first.id.clone());
+    let others = fresh.handoffs.into_iter();
+    let others = others.filter(|handoff| Some(&handoff.id) != first.as_ref());
+    events.extend(
+        fresh
+            .first_handoff
+            .into_iter()
+            .chain(others)
+            .map(|handoff| {
+                draft(EventBody::ContextHandoffUpdated(Box::new(ContextHandoff {
+                    delivery: None,
+                    to_provider_thread_id: before.id.clone(),
+                    updated_at: now,
+                    ..handoff
+                })))
+            }),
+    );
+    events.extend(fresh.stale.into_iter().map(|stale| EventDraft {
+        run_id: stale.run_id.clone(),
+        node_id: Some(stale.node_id.clone()),
+        ..draft(EventBody::CheckpointCaptured(Box::new(Checkpoint {
+            status: Status::Stale,
+            ..stale
+        })))
+    }));
+    events.extend(fresh.plans.into_iter().map(|plan| {
+        let fields = plan_fields(&plan);
+        let (run_id, node_id) = (fields.run_id.cloned(), fields.node_id.clone());
+        EventDraft {
+            run_id,
+            node_id: Some(node_id),
+            ..draft(EventBody::PlanUpdated(Box::new(superseded(plan))))
+        }
+    }));
+    for run in fresh.runs {
+        let root = { fresh.nodes.iter() }.find(|node| Some(&node.id) == run.root_node_id.as_ref());
+        let of_run = |body| EventDraft {
+            run_id: Some(run.id.clone()),
+            node_id: root.map(|root| root.id.clone()),
+            provider_instance_id: Some(run.provider_instance_id.clone()),
+            ..draft(body)
+        };
+        events.push(of_run(EventBody::RunUpdated(Box::new(Run {
+            status: RunStatus::RolledBack,
+            completed_at: Some(now),
+            ..run.clone()
+        }))));
+        if let Some(root) = root {
+            events.push(of_run(EventBody::NodeUpdated(Box::new(Node {
+                status: NodeStatus::RolledBack,
+                completed_at: Some(now),
+                ..root.clone()
+            }))));
+        }
+    }
+    events
+}
+
+#[async_trait]
+impl EffectHandler for RollbackEffect {
+    async fn execute(
+        &self,
+        effect: &PendingEffect,
+        will_retry: bool,
+        cancelled: CancellationToken,
+    ) -> Result<(), EffectError> {
+        let failed = |retry, source| EffectError {
+            message: "The thread could not be rolled back.".to_owned(),
+            retry,
+            cause: Some(source),
+        };
+        let EffectRequest::ThreadRollback {
+            restore_files,
+            provider_thread_id,
+            checkpoint_id,
+            scope_id,
+        } = &effect.request
+        else {
+            let kind = effect.request.kind();
+            return Err(failed(false, cause(format!("not a rollback: {kind}"))));
+        };
+        let target = Target {
+            provider_thread: provider_thread_id,
+            checkpoint: checkpoint_id,
+            scope: scope_id,
+        };
+        let restores = *restore_files != Some(false);
+        let done = self.run(&effect.thread_id, &target, restores, &cancelled);
+        let Err(error) = done.await else {
+            return Ok(());
+        };
+        if !will_retry && !cancelled.is_cancelled() {
+            self.give_up(effect, &error).await;
+        }
+        Err(failed(true, Arc::new(error)))
+    }
+}

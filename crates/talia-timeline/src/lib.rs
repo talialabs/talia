@@ -1,0 +1,34 @@
+//! One thread as a client reads it: the snapshot window, what is cut before it
+//! goes on the wire, and the history pages before the window.
+
+pub mod bounded;
+pub mod dedupe;
+mod detail;
+mod error;
+pub mod history;
+pub mod item;
+pub mod paging;
+pub mod policy;
+pub mod projection;
+pub mod read;
+mod records;
+pub mod response;
+mod rows;
+mod text;
+mod tool_output;
+pub mod transcript;
+pub mod visibility;
+mod window;
+pub mod wire;
+
+pub use detail::{detail, turn_item};
+pub use error::{Error, Result};
+pub use item::Item;
+pub use projection::{Projection, VisibleItem};
+pub use read::{
+    DetachedPrompt, Snapshot, SnapshotOptions, snapshot, snapshot_window, thread_records,
+};
+pub use records::thread as thread_record;
+pub use response::{Response, WireOptions, bounded_snapshot, full_snapshot};
+pub use text::grapheme_prefix;
+pub use tool_output::{compact_dynamic_output, tool_attachment_id};

@@ -1,0 +1,288 @@
+{
+ "setup": [
+  "touch ~/.hushlogin",
+  "for name in good bad beside slow; do git init -q -b main $name; (cd $name; echo one > a.txt; git add -A; git commit -qm first); done"
+ ],
+ "steps": [
+  {
+   "project": "good",
+   "folder": "good",
+   "scripts": [
+    {
+     "id": "setup",
+     "name": "Set up",
+     "command": "echo from \"$T3CODE_PROJECT_ROOT\"\npwd > where.txt\nprintf 'it'\\''s \\\\ done\\n'\necho 'line 1 of a script that is longer than one line of a terminal may be'\necho 'line 2 of a script that is longer than one line of a terminal may be'\necho 'line 3 of a script that is longer than one line of a terminal may be'\necho 'line 4 of a script that is longer than one line of a terminal may be'\necho 'line 5 of a script that is longer than one line of a terminal may be'\necho 'line 6 of a script that is longer than one line of a terminal may be'\necho 'line 7 of a script that is longer than one line of a terminal may be'\necho 'line 8 of a script that is longer than one line of a terminal may be'\necho 'line 9 of a script that is longer than one line of a terminal may be'\necho 'line 10 of a script that is longer than one line of a terminal may be'\necho 'line 11 of a script that is longer than one line of a terminal may be'\necho 'line 12 of a script that is longer than one line of a terminal may be'\necho 'line 13 of a script that is longer than one line of a terminal may be'\necho 'line 14 of a script that is longer than one line of a terminal may be'\necho 'line 15 of a script that is longer than one line of a terminal may be'\necho 'line 16 of a script that is longer than one line of a terminal may be'\necho 'line 17 of a script that is longer than one line of a terminal may be'\necho 'line 18 of a script that is longer than one line of a terminal may be'\necho 'line 19 of a script that is longer than one line of a terminal may be'\necho 'line 20 of a script that is longer than one line of a terminal may be'\necho 'line 21 of a script that is longer than one line of a terminal may be'\necho 'line 22 of a script that is longer than one line of a terminal may be'\necho 'line 23 of a script that is longer than one line of a terminal may be'\necho 'line 24 of a script that is longer than one line of a terminal may be'\necho 'line 25 of a script that is longer than one line of a terminal may be'\necho 'line 26 of a script that is longer than one line of a terminal may be'\necho 'line 27 of a script that is longer than one line of a terminal may be'\necho 'line 28 of a script that is longer than one line of a terminal may be'\necho 'line 29 of a script that is longer than one line of a terminal may be'",
+     "icon": "configure",
+     "runOnWorktreeCreate": true,
+     "async": false
+    }
+   ]
+  },
+  {
+   "call": "orchestration.launchThread",
+   "payload": {
+    "commandId": "one:",
+    "creationSource": "web",
+    "threadId": "t1",
+    "projectId": "good",
+    "title": "t1",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "workspaceStrategy": {
+     "type": "worktree",
+     "baseRef": "main",
+     "branch": "first"
+    },
+    "initialMessage": {
+     "messageId": "message-one",
+     "text": "Hello",
+     "attachments": []
+    }
+   }
+  },
+  {
+   "open": "t1",
+   "method": "subscribeWorktreeSetup",
+   "payload": {
+    "threadId": "t1"
+   }
+  },
+  {
+   "settle": "t1"
+  },
+  {
+   "events": "one:"
+  },
+  {
+   "out": "cat $BASE/worktrees/good/first*/where.txt"
+  },
+  {
+   "project": "bad",
+   "folder": "bad",
+   "scripts": [
+    {
+     "id": "setup",
+     "name": "Set up",
+     "command": "echo no; exit 3",
+     "icon": "configure",
+     "runOnWorktreeCreate": true,
+     "async": false
+    }
+   ]
+  },
+  {
+   "call": "orchestration.launchThread",
+   "payload": {
+    "commandId": "two:",
+    "creationSource": "web",
+    "threadId": "t2",
+    "projectId": "bad",
+    "title": "t2",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "workspaceStrategy": {
+     "type": "worktree",
+     "baseRef": "main",
+     "branch": "second"
+    },
+    "initialMessage": {
+     "messageId": "message-two",
+     "text": "Hello",
+     "attachments": []
+    }
+   }
+  },
+  {
+   "open": "t2",
+   "method": "subscribeWorktreeSetup",
+   "payload": {
+    "threadId": "t2"
+   }
+  },
+  {
+   "settle": "t2"
+  },
+  {
+   "events": "two:"
+  },
+  {
+   "out": "git -C bad worktree list | wc -l"
+  },
+  {
+   "project": "beside",
+   "folder": "beside",
+   "scripts": [
+    {
+     "id": "setup",
+     "name": "Set up",
+     "command": "echo begun; until [ -e $ROOT/go ]; do sleep 0.1; done; echo ended; exit 4",
+     "icon": "configure",
+     "runOnWorktreeCreate": true
+    }
+   ]
+  },
+  {
+   "call": "orchestration.launchThread",
+   "payload": {
+    "commandId": "three:",
+    "creationSource": "web",
+    "threadId": "t3",
+    "projectId": "beside",
+    "title": "t3",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "workspaceStrategy": {
+     "type": "worktree",
+     "baseRef": "main",
+     "branch": "third"
+    }
+   }
+  },
+  {
+   "open": "t3",
+   "method": "subscribeWorktreeSetup",
+   "payload": {
+    "threadId": "t3"
+   }
+  },
+  {
+   "settle": "t3"
+  },
+  {
+   "call": "worktreeSetup.cancel",
+   "payload": {
+    "threadId": "t3"
+   }
+  },
+  {
+   "sh": "touch go"
+  },
+  {
+   "settle": "t3"
+  },
+  {
+   "events": "three:"
+  },
+  {
+   "project": "slow",
+   "folder": "slow",
+   "scripts": [
+    {
+     "id": "setup",
+     "name": "Set up",
+     "command": "touch $ROOT/started; sleep 60",
+     "icon": "configure",
+     "runOnWorktreeCreate": true,
+     "async": false
+    }
+   ]
+  },
+  {
+   "call": "orchestration.launchThread",
+   "payload": {
+    "commandId": "four:",
+    "creationSource": "web",
+    "threadId": "t4",
+    "projectId": "slow",
+    "title": "t4",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "workspaceStrategy": {
+     "type": "worktree",
+     "baseRef": "main",
+     "branch": "fourth"
+    }
+   }
+  },
+  {
+   "await": "$ROOT/started"
+  },
+  {
+   "call": "worktreeSetup.cancel",
+   "payload": {
+    "threadId": "t4"
+   }
+  },
+  {
+   "open": "t4",
+   "method": "subscribeWorktreeSetup",
+   "payload": {
+    "threadId": "t4"
+   }
+  },
+  {
+   "settle": "t4"
+  },
+  {
+   "events": "four:"
+  },
+  {
+   "out": "git -C slow worktree list | wc -l; git -C slow branch"
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/good",
+    "refName": "main",
+    "newRefName": "mine",
+    "path": null
+   },
+   "worktree": "$MINE"
+  },
+  {
+   "sh": "rm -f where; true"
+  },
+  {
+   "call": "orchestration.launchThread",
+   "payload": {
+    "commandId": "five:",
+    "creationSource": "web",
+    "threadId": "t5",
+    "projectId": "good",
+    "title": "t5",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "workspaceStrategy": {
+     "type": "existing_worktree",
+     "worktreePath": "$MINE"
+    }
+   }
+  },
+  {
+   "await": "$MINE/where.txt"
+  },
+  {
+   "open": "t5",
+   "method": "subscribeWorktreeSetup",
+   "payload": {
+    "threadId": "t5"
+   }
+  },
+  {
+   "settle": "t5"
+  },
+  {
+   "events": "five:"
+  }
+ ]
+}

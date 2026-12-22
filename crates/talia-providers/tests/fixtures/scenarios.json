@@ -1,0 +1,2172 @@
+{
+  "claude": [
+    {
+      "name": "claudeAgent",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [
+            {
+              "name": "review",
+              "description": "Review the change",
+              "argumentHint": "[pr]"
+            },
+            {
+              "name": "Review",
+              "description": "",
+              "argumentHint": ""
+            },
+            {
+              "name": "  init  ",
+              "description": "  ",
+              "argumentHint": ""
+            },
+            {
+              "name": "",
+              "description": "no name",
+              "argumentHint": ""
+            },
+            {
+              "name": "plugin",
+              "description": "A plugin",
+              "argumentHint": [
+                "a",
+                "b"
+              ]
+            },
+            {
+              "name": "plugin",
+              "description": "again",
+              "argumentHint": "late"
+            }
+          ],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [
+            {
+              "value": "default",
+              "displayName": "Default",
+              "description": "d"
+            },
+            {
+              "value": "opus",
+              "displayName": "Opus",
+              "description": "o",
+              "resolvedModel": "claude-opus-5-5"
+            },
+            {
+              "value": "sonnet[1m]",
+              "displayName": "Sonnet",
+              "description": "s"
+            },
+            {
+              "value": "claude-haiku-5-5",
+              "displayName": "Haiku",
+              "description": "h"
+            },
+            {
+              "value": "my-gateway/model-x",
+              "displayName": " Model X ",
+              "description": "x",
+              "supportsEffort": true,
+              "supportedEffortLevels": [
+                "low",
+                "high",
+                "turbo"
+              ]
+            },
+            {
+              "value": "plain-model",
+              "displayName": "",
+              "description": "p"
+            },
+            {
+              "value": "fable",
+              "displayName": "Fable",
+              "description": "f",
+              "resolvedModel": "routed-model-z"
+            },
+            {
+              "value": "routed-model-z",
+              "displayName": "Routed Z",
+              "description": "z"
+            }
+          ],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "max",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        },
+        "usage.json": {
+          "rate_limits_available": true,
+          "rate_limits": {
+            "five_hour": {
+              "utilization": 42,
+              "resets_at": "2026-12-22T05:00:00.123456+00:00"
+            },
+            "seven_day": {
+              "utilization": 7.25,
+              "resets_at": "2026-12-27T12:00:00+02:00"
+            },
+            "model_scoped": [
+              {
+                "display_name": "Opus  5 (1M)",
+                "utilization": 130,
+                "resets_at": "2026-12-28T00:00:00Z"
+              },
+              {
+                "display_name": "Fable",
+                "utilization": null,
+                "resets_at": null
+              },
+              {
+                "display_name": "Sonnet",
+                "utilization": 0,
+                "resets_at": ""
+              }
+            ],
+            "extra_usage": {
+              "is_enabled": true,
+              "monthly_limit": 5000,
+              "used_credits": 1234,
+              "utilization": 99
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "signed_out",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [],
+          "account": {
+            "tokenSource": "none",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        }
+      }
+    },
+    {
+      "name": "signed_out_home",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [],
+          "account": {
+            "tokenSource": "none"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        }
+      },
+      "home": true
+    },
+    {
+      "name": "signed_out_with_key",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [],
+          "account": {
+            "tokenSource": "none",
+            "apiKeySource": "ANTHROPIC_API_KEY"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        }
+      }
+    },
+    {
+      "name": "none_source_key",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [],
+          "account": {
+            "tokenSource": "none",
+            "apiKeySource": "none"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        }
+      }
+    },
+    {
+      "name": "api_key",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [],
+          "account": {
+            "apiKeySource": "user",
+            "tokenSource": "apiKey"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        },
+        "usage.json": {
+          "rate_limits_available": false,
+          "rate_limits": null
+        }
+      },
+      "home": true
+    },
+    {
+      "name": "pro",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "Claude_Pro_Subscription",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        },
+        "usage.json": {
+          "rate_limits_available": true,
+          "rate_limits": {
+            "five_hour": {
+              "utilization": null,
+              "resets_at": null
+            },
+            "seven_day": null,
+            "spend": {
+              "enabled": true,
+              "used": {
+                "amount_minor": 150,
+                "currency": "EUR",
+                "exponent": 2
+              },
+              "limit": {
+                "amount_minor": 1000,
+                "currency": "EUR",
+                "exponent": 2
+              }
+            }
+          }
+        }
+      },
+      "home": true
+    },
+    {
+      "name": "max20",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "max20",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        },
+        "usage.json": {
+          "rate_limits_available": true,
+          "rate_limits": {
+            "extra_usage": {
+              "is_enabled": true,
+              "monthly_limit": 0,
+              "used_credits": 0,
+              "utilization": null
+            }
+          }
+        }
+      },
+      "home": true
+    },
+    {
+      "name": "odd_plan",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "super_duper plan",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        },
+        "usage.json": {
+          "rate_limits_available": true,
+          "rate_limits": null
+        }
+      },
+      "home": true
+    },
+    {
+      "name": "no_plan",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [],
+          "account": {
+            "tokenSource": "CLAUDE_CODE_OAUTH_TOKEN"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        }
+      },
+      "home": true
+    },
+    {
+      "name": "bedrock",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [],
+          "account": {
+            "apiProvider": "bedrock"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        }
+      },
+      "home": true
+    },
+    {
+      "name": "endpoint",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [],
+          "account": {
+            "tokenSource": "none"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        }
+      },
+      "home": true,
+      "environment": [
+        {
+          "name": "ANTHROPIC_BASE_URL",
+          "value": "https://proxy.example.com:8443/v1/"
+        }
+      ]
+    },
+    {
+      "name": "endpoint_in_settings",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [
+            {
+              "name": "review",
+              "description": "Review the change",
+              "argumentHint": "[pr]"
+            },
+            {
+              "name": "Review",
+              "description": "",
+              "argumentHint": ""
+            },
+            {
+              "name": "  init  ",
+              "description": "  ",
+              "argumentHint": ""
+            },
+            {
+              "name": "",
+              "description": "no name",
+              "argumentHint": ""
+            },
+            {
+              "name": "plugin",
+              "description": "A plugin",
+              "argumentHint": [
+                "a",
+                "b"
+              ]
+            },
+            {
+              "name": "plugin",
+              "description": "again",
+              "argumentHint": "late"
+            }
+          ],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [
+            {
+              "value": "default",
+              "displayName": "Default",
+              "description": "d"
+            },
+            {
+              "value": "opus",
+              "displayName": "Opus",
+              "description": "o",
+              "resolvedModel": "claude-opus-5-5"
+            },
+            {
+              "value": "sonnet[1m]",
+              "displayName": "Sonnet",
+              "description": "s"
+            },
+            {
+              "value": "claude-haiku-5-5",
+              "displayName": "Haiku",
+              "description": "h"
+            },
+            {
+              "value": "my-gateway/model-x",
+              "displayName": " Model X ",
+              "description": "x",
+              "supportsEffort": true,
+              "supportedEffortLevels": [
+                "low",
+                "high",
+                "turbo"
+              ]
+            },
+            {
+              "value": "plain-model",
+              "displayName": "",
+              "description": "p"
+            },
+            {
+              "value": "fable",
+              "displayName": "Fable",
+              "description": "f",
+              "resolvedModel": "routed-model-z"
+            },
+            {
+              "value": "routed-model-z",
+              "displayName": "Routed Z",
+              "description": "z"
+            }
+          ],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "max",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {
+            "env": {
+              "ANTHROPIC_BASE_URL": "http://gateway.local/x"
+            }
+          }
+        }
+      },
+      "home": true
+    },
+    {
+      "name": "anthropic_endpoint",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [],
+          "account": {
+            "tokenSource": "none"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        }
+      },
+      "home": true,
+      "environment": [
+        {
+          "name": "ANTHROPIC_BASE_URL",
+          "value": "https://api.anthropic.com"
+        }
+      ]
+    },
+    {
+      "name": "capped",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [
+            {
+              "name": "review",
+              "description": "Review the change",
+              "argumentHint": "[pr]"
+            },
+            {
+              "name": "Review",
+              "description": "",
+              "argumentHint": ""
+            },
+            {
+              "name": "  init  ",
+              "description": "  ",
+              "argumentHint": ""
+            },
+            {
+              "name": "",
+              "description": "no name",
+              "argumentHint": ""
+            },
+            {
+              "name": "plugin",
+              "description": "A plugin",
+              "argumentHint": [
+                "a",
+                "b"
+              ]
+            },
+            {
+              "name": "plugin",
+              "description": "again",
+              "argumentHint": "late"
+            }
+          ],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [
+            {
+              "value": "default",
+              "displayName": "Default",
+              "description": "d"
+            },
+            {
+              "value": "opus",
+              "displayName": "Opus",
+              "description": "o",
+              "resolvedModel": "claude-opus-5-5"
+            },
+            {
+              "value": "sonnet[1m]",
+              "displayName": "Sonnet",
+              "description": "s"
+            },
+            {
+              "value": "claude-haiku-5-5",
+              "displayName": "Haiku",
+              "description": "h"
+            },
+            {
+              "value": "my-gateway/model-x",
+              "displayName": " Model X ",
+              "description": "x",
+              "supportsEffort": true,
+              "supportedEffortLevels": [
+                "low",
+                "high",
+                "turbo"
+              ]
+            },
+            {
+              "value": "plain-model",
+              "displayName": "",
+              "description": "p"
+            },
+            {
+              "value": "fable",
+              "displayName": "Fable",
+              "description": "f",
+              "resolvedModel": "routed-model-z"
+            },
+            {
+              "value": "routed-model-z",
+              "displayName": "Routed Z",
+              "description": "z"
+            }
+          ],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "max",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {
+            "maxEffortLevel": "high"
+          },
+          "sources": [
+            {
+              "source": "userSettings",
+              "settings": {
+                "maxEffortLevel": "high",
+                "modelSettings": {
+                  "opus": {
+                    "maxEffortLevel": "max"
+                  },
+                  "claude-fable-5-2-20260101": {
+                    "maxEffortLevel": "low"
+                  }
+                }
+              }
+            },
+            {
+              "source": "projectSettings",
+              "settings": {
+                "modelSettings": {
+                  "claude-sonnet-5-5[1m]": {
+                    "maxEffortLevel": "medium"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "home": true
+    },
+    {
+      "name": "old",
+      "files": {
+        "version": "2.1.290 (Claude Code)\n",
+        "init.json": {
+          "commands": [
+            {
+              "name": "review",
+              "description": "Review the change",
+              "argumentHint": "[pr]"
+            },
+            {
+              "name": "Review",
+              "description": "",
+              "argumentHint": ""
+            },
+            {
+              "name": "  init  ",
+              "description": "  ",
+              "argumentHint": ""
+            },
+            {
+              "name": "",
+              "description": "no name",
+              "argumentHint": ""
+            },
+            {
+              "name": "plugin",
+              "description": "A plugin",
+              "argumentHint": [
+                "a",
+                "b"
+              ]
+            },
+            {
+              "name": "plugin",
+              "description": "again",
+              "argumentHint": "late"
+            }
+          ],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [
+            {
+              "value": "default",
+              "displayName": "Default",
+              "description": "d"
+            },
+            {
+              "value": "opus",
+              "displayName": "Opus",
+              "description": "o",
+              "resolvedModel": "claude-opus-5-5"
+            },
+            {
+              "value": "sonnet[1m]",
+              "displayName": "Sonnet",
+              "description": "s"
+            },
+            {
+              "value": "claude-haiku-5-5",
+              "displayName": "Haiku",
+              "description": "h"
+            },
+            {
+              "value": "my-gateway/model-x",
+              "displayName": " Model X ",
+              "description": "x",
+              "supportsEffort": true,
+              "supportedEffortLevels": [
+                "low",
+                "high",
+                "turbo"
+              ]
+            },
+            {
+              "value": "plain-model",
+              "displayName": "",
+              "description": "p"
+            },
+            {
+              "value": "fable",
+              "displayName": "Fable",
+              "description": "f",
+              "resolvedModel": "routed-model-z"
+            },
+            {
+              "value": "routed-model-z",
+              "displayName": "Routed Z",
+              "description": "z"
+            }
+          ],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "max",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        }
+      },
+      "home": true
+    },
+    {
+      "name": "older",
+      "files": {
+        "version": "2.1.100\n",
+        "init.json": {
+          "commands": [
+            {
+              "name": "review",
+              "description": "Review the change",
+              "argumentHint": "[pr]"
+            },
+            {
+              "name": "Review",
+              "description": "",
+              "argumentHint": ""
+            },
+            {
+              "name": "  init  ",
+              "description": "  ",
+              "argumentHint": ""
+            },
+            {
+              "name": "",
+              "description": "no name",
+              "argumentHint": ""
+            },
+            {
+              "name": "plugin",
+              "description": "A plugin",
+              "argumentHint": [
+                "a",
+                "b"
+              ]
+            },
+            {
+              "name": "plugin",
+              "description": "again",
+              "argumentHint": "late"
+            }
+          ],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [
+            {
+              "value": "default",
+              "displayName": "Default",
+              "description": "d"
+            },
+            {
+              "value": "opus",
+              "displayName": "Opus",
+              "description": "o",
+              "resolvedModel": "claude-opus-5-5"
+            },
+            {
+              "value": "sonnet[1m]",
+              "displayName": "Sonnet",
+              "description": "s"
+            },
+            {
+              "value": "claude-haiku-5-5",
+              "displayName": "Haiku",
+              "description": "h"
+            },
+            {
+              "value": "my-gateway/model-x",
+              "displayName": " Model X ",
+              "description": "x",
+              "supportsEffort": true,
+              "supportedEffortLevels": [
+                "low",
+                "high",
+                "turbo"
+              ]
+            },
+            {
+              "value": "plain-model",
+              "displayName": "",
+              "description": "p"
+            },
+            {
+              "value": "fable",
+              "displayName": "Fable",
+              "description": "f",
+              "resolvedModel": "routed-model-z"
+            },
+            {
+              "value": "routed-model-z",
+              "displayName": "Routed Z",
+              "description": "z"
+            }
+          ],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "max",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        }
+      },
+      "home": true
+    },
+    {
+      "name": "ancient",
+      "files": {
+        "version": "v1.0.0\n",
+        "init.json": {
+          "commands": [],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "max",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        }
+      },
+      "home": true
+    },
+    {
+      "name": "no_version",
+      "files": {
+        "version": "a claude of some kind\n",
+        "init.json": {
+          "commands": [
+            {
+              "name": "review",
+              "description": "Review the change",
+              "argumentHint": "[pr]"
+            },
+            {
+              "name": "Review",
+              "description": "",
+              "argumentHint": ""
+            },
+            {
+              "name": "  init  ",
+              "description": "  ",
+              "argumentHint": ""
+            },
+            {
+              "name": "",
+              "description": "no name",
+              "argumentHint": ""
+            },
+            {
+              "name": "plugin",
+              "description": "A plugin",
+              "argumentHint": [
+                "a",
+                "b"
+              ]
+            },
+            {
+              "name": "plugin",
+              "description": "again",
+              "argumentHint": "late"
+            }
+          ],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [
+            {
+              "value": "default",
+              "displayName": "Default",
+              "description": "d"
+            },
+            {
+              "value": "opus",
+              "displayName": "Opus",
+              "description": "o",
+              "resolvedModel": "claude-opus-5-5"
+            },
+            {
+              "value": "sonnet[1m]",
+              "displayName": "Sonnet",
+              "description": "s"
+            },
+            {
+              "value": "claude-haiku-5-5",
+              "displayName": "Haiku",
+              "description": "h"
+            },
+            {
+              "value": "my-gateway/model-x",
+              "displayName": " Model X ",
+              "description": "x",
+              "supportsEffort": true,
+              "supportedEffortLevels": [
+                "low",
+                "high",
+                "turbo"
+              ]
+            },
+            {
+              "value": "plain-model",
+              "displayName": "",
+              "description": "p"
+            },
+            {
+              "value": "fable",
+              "displayName": "Fable",
+              "description": "f",
+              "resolvedModel": "routed-model-z"
+            },
+            {
+              "value": "routed-model-z",
+              "displayName": "Routed Z",
+              "description": "z"
+            }
+          ],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "max",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        }
+      },
+      "home": true
+    },
+    {
+      "name": "version_fails",
+      "files": {
+        "version": "boom 9.9.9\n",
+        "init.json": {
+          "commands": [
+            {
+              "name": "review",
+              "description": "Review the change",
+              "argumentHint": "[pr]"
+            },
+            {
+              "name": "Review",
+              "description": "",
+              "argumentHint": ""
+            },
+            {
+              "name": "  init  ",
+              "description": "  ",
+              "argumentHint": ""
+            },
+            {
+              "name": "",
+              "description": "no name",
+              "argumentHint": ""
+            },
+            {
+              "name": "plugin",
+              "description": "A plugin",
+              "argumentHint": [
+                "a",
+                "b"
+              ]
+            },
+            {
+              "name": "plugin",
+              "description": "again",
+              "argumentHint": "late"
+            }
+          ],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [
+            {
+              "value": "default",
+              "displayName": "Default",
+              "description": "d"
+            },
+            {
+              "value": "opus",
+              "displayName": "Opus",
+              "description": "o",
+              "resolvedModel": "claude-opus-5-5"
+            },
+            {
+              "value": "sonnet[1m]",
+              "displayName": "Sonnet",
+              "description": "s"
+            },
+            {
+              "value": "claude-haiku-5-5",
+              "displayName": "Haiku",
+              "description": "h"
+            },
+            {
+              "value": "my-gateway/model-x",
+              "displayName": " Model X ",
+              "description": "x",
+              "supportsEffort": true,
+              "supportedEffortLevels": [
+                "low",
+                "high",
+                "turbo"
+              ]
+            },
+            {
+              "value": "plain-model",
+              "displayName": "",
+              "description": "p"
+            },
+            {
+              "value": "fable",
+              "displayName": "Fable",
+              "description": "f",
+              "resolvedModel": "routed-model-z"
+            },
+            {
+              "value": "routed-model-z",
+              "displayName": "Routed Z",
+              "description": "z"
+            }
+          ],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "max",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        },
+        "version-exit": "3"
+      },
+      "home": true
+    },
+    {
+      "name": "version_hangs",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [
+            {
+              "name": "review",
+              "description": "Review the change",
+              "argumentHint": "[pr]"
+            },
+            {
+              "name": "Review",
+              "description": "",
+              "argumentHint": ""
+            },
+            {
+              "name": "  init  ",
+              "description": "  ",
+              "argumentHint": ""
+            },
+            {
+              "name": "",
+              "description": "no name",
+              "argumentHint": ""
+            },
+            {
+              "name": "plugin",
+              "description": "A plugin",
+              "argumentHint": [
+                "a",
+                "b"
+              ]
+            },
+            {
+              "name": "plugin",
+              "description": "again",
+              "argumentHint": "late"
+            }
+          ],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [
+            {
+              "value": "default",
+              "displayName": "Default",
+              "description": "d"
+            },
+            {
+              "value": "opus",
+              "displayName": "Opus",
+              "description": "o",
+              "resolvedModel": "claude-opus-5-5"
+            },
+            {
+              "value": "sonnet[1m]",
+              "displayName": "Sonnet",
+              "description": "s"
+            },
+            {
+              "value": "claude-haiku-5-5",
+              "displayName": "Haiku",
+              "description": "h"
+            },
+            {
+              "value": "my-gateway/model-x",
+              "displayName": " Model X ",
+              "description": "x",
+              "supportsEffort": true,
+              "supportedEffortLevels": [
+                "low",
+                "high",
+                "turbo"
+              ]
+            },
+            {
+              "value": "plain-model",
+              "displayName": "",
+              "description": "p"
+            },
+            {
+              "value": "fable",
+              "displayName": "Fable",
+              "description": "f",
+              "resolvedModel": "routed-model-z"
+            },
+            {
+              "value": "routed-model-z",
+              "displayName": "Routed Z",
+              "description": "z"
+            }
+          ],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "max",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        },
+        "version-hang": ""
+      },
+      "home": true
+    },
+    {
+      "name": "init_fails",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [
+            {
+              "name": "review",
+              "description": "Review the change",
+              "argumentHint": "[pr]"
+            },
+            {
+              "name": "Review",
+              "description": "",
+              "argumentHint": ""
+            },
+            {
+              "name": "  init  ",
+              "description": "  ",
+              "argumentHint": ""
+            },
+            {
+              "name": "",
+              "description": "no name",
+              "argumentHint": ""
+            },
+            {
+              "name": "plugin",
+              "description": "A plugin",
+              "argumentHint": [
+                "a",
+                "b"
+              ]
+            },
+            {
+              "name": "plugin",
+              "description": "again",
+              "argumentHint": "late"
+            }
+          ],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [
+            {
+              "value": "default",
+              "displayName": "Default",
+              "description": "d"
+            },
+            {
+              "value": "opus",
+              "displayName": "Opus",
+              "description": "o",
+              "resolvedModel": "claude-opus-5-5"
+            },
+            {
+              "value": "sonnet[1m]",
+              "displayName": "Sonnet",
+              "description": "s"
+            },
+            {
+              "value": "claude-haiku-5-5",
+              "displayName": "Haiku",
+              "description": "h"
+            },
+            {
+              "value": "my-gateway/model-x",
+              "displayName": " Model X ",
+              "description": "x",
+              "supportsEffort": true,
+              "supportedEffortLevels": [
+                "low",
+                "high",
+                "turbo"
+              ]
+            },
+            {
+              "value": "plain-model",
+              "displayName": "",
+              "description": "p"
+            },
+            {
+              "value": "fable",
+              "displayName": "Fable",
+              "description": "f",
+              "resolvedModel": "routed-model-z"
+            },
+            {
+              "value": "routed-model-z",
+              "displayName": "Routed Z",
+              "description": "z"
+            }
+          ],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "max",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        },
+        "init-exit": "1"
+      },
+      "home": true
+    },
+    {
+      "name": "init_hangs",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [
+            {
+              "name": "review",
+              "description": "Review the change",
+              "argumentHint": "[pr]"
+            },
+            {
+              "name": "Review",
+              "description": "",
+              "argumentHint": ""
+            },
+            {
+              "name": "  init  ",
+              "description": "  ",
+              "argumentHint": ""
+            },
+            {
+              "name": "",
+              "description": "no name",
+              "argumentHint": ""
+            },
+            {
+              "name": "plugin",
+              "description": "A plugin",
+              "argumentHint": [
+                "a",
+                "b"
+              ]
+            },
+            {
+              "name": "plugin",
+              "description": "again",
+              "argumentHint": "late"
+            }
+          ],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [
+            {
+              "value": "default",
+              "displayName": "Default",
+              "description": "d"
+            },
+            {
+              "value": "opus",
+              "displayName": "Opus",
+              "description": "o",
+              "resolvedModel": "claude-opus-5-5"
+            },
+            {
+              "value": "sonnet[1m]",
+              "displayName": "Sonnet",
+              "description": "s"
+            },
+            {
+              "value": "claude-haiku-5-5",
+              "displayName": "Haiku",
+              "description": "h"
+            },
+            {
+              "value": "my-gateway/model-x",
+              "displayName": " Model X ",
+              "description": "x",
+              "supportsEffort": true,
+              "supportedEffortLevels": [
+                "low",
+                "high",
+                "turbo"
+              ]
+            },
+            {
+              "value": "plain-model",
+              "displayName": "",
+              "description": "p"
+            },
+            {
+              "value": "fable",
+              "displayName": "Fable",
+              "description": "f",
+              "resolvedModel": "routed-model-z"
+            },
+            {
+              "value": "routed-model-z",
+              "displayName": "Routed Z",
+              "description": "z"
+            }
+          ],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "max",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        },
+        "init-hang": ""
+      },
+      "home": true
+    },
+    {
+      "name": "missing",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [
+            {
+              "name": "review",
+              "description": "Review the change",
+              "argumentHint": "[pr]"
+            },
+            {
+              "name": "Review",
+              "description": "",
+              "argumentHint": ""
+            },
+            {
+              "name": "  init  ",
+              "description": "  ",
+              "argumentHint": ""
+            },
+            {
+              "name": "",
+              "description": "no name",
+              "argumentHint": ""
+            },
+            {
+              "name": "plugin",
+              "description": "A plugin",
+              "argumentHint": [
+                "a",
+                "b"
+              ]
+            },
+            {
+              "name": "plugin",
+              "description": "again",
+              "argumentHint": "late"
+            }
+          ],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [
+            {
+              "value": "default",
+              "displayName": "Default",
+              "description": "d"
+            },
+            {
+              "value": "opus",
+              "displayName": "Opus",
+              "description": "o",
+              "resolvedModel": "claude-opus-5-5"
+            },
+            {
+              "value": "sonnet[1m]",
+              "displayName": "Sonnet",
+              "description": "s"
+            },
+            {
+              "value": "claude-haiku-5-5",
+              "displayName": "Haiku",
+              "description": "h"
+            },
+            {
+              "value": "my-gateway/model-x",
+              "displayName": " Model X ",
+              "description": "x",
+              "supportsEffort": true,
+              "supportedEffortLevels": [
+                "low",
+                "high",
+                "turbo"
+              ]
+            },
+            {
+              "value": "plain-model",
+              "displayName": "",
+              "description": "p"
+            },
+            {
+              "value": "fable",
+              "displayName": "Fable",
+              "description": "f",
+              "resolvedModel": "routed-model-z"
+            },
+            {
+              "value": "routed-model-z",
+              "displayName": "Routed Z",
+              "description": "z"
+            }
+          ],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "max",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        }
+      },
+      "binary": "nowhere/claude",
+      "home": true
+    },
+    {
+      "name": "disabled",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [
+            {
+              "name": "review",
+              "description": "Review the change",
+              "argumentHint": "[pr]"
+            },
+            {
+              "name": "Review",
+              "description": "",
+              "argumentHint": ""
+            },
+            {
+              "name": "  init  ",
+              "description": "  ",
+              "argumentHint": ""
+            },
+            {
+              "name": "",
+              "description": "no name",
+              "argumentHint": ""
+            },
+            {
+              "name": "plugin",
+              "description": "A plugin",
+              "argumentHint": [
+                "a",
+                "b"
+              ]
+            },
+            {
+              "name": "plugin",
+              "description": "again",
+              "argumentHint": "late"
+            }
+          ],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [
+            {
+              "value": "default",
+              "displayName": "Default",
+              "description": "d"
+            },
+            {
+              "value": "opus",
+              "displayName": "Opus",
+              "description": "o",
+              "resolvedModel": "claude-opus-5-5"
+            },
+            {
+              "value": "sonnet[1m]",
+              "displayName": "Sonnet",
+              "description": "s"
+            },
+            {
+              "value": "claude-haiku-5-5",
+              "displayName": "Haiku",
+              "description": "h"
+            },
+            {
+              "value": "my-gateway/model-x",
+              "displayName": " Model X ",
+              "description": "x",
+              "supportsEffort": true,
+              "supportedEffortLevels": [
+                "low",
+                "high",
+                "turbo"
+              ]
+            },
+            {
+              "value": "plain-model",
+              "displayName": "",
+              "description": "p"
+            },
+            {
+              "value": "fable",
+              "displayName": "Fable",
+              "description": "f",
+              "resolvedModel": "routed-model-z"
+            },
+            {
+              "value": "routed-model-z",
+              "displayName": "Routed Z",
+              "description": "z"
+            }
+          ],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "max",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        }
+      },
+      "enabled": false,
+      "home": true
+    },
+    {
+      "name": "config_disabled",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [
+            {
+              "name": "review",
+              "description": "Review the change",
+              "argumentHint": "[pr]"
+            },
+            {
+              "name": "Review",
+              "description": "",
+              "argumentHint": ""
+            },
+            {
+              "name": "  init  ",
+              "description": "  ",
+              "argumentHint": ""
+            },
+            {
+              "name": "",
+              "description": "no name",
+              "argumentHint": ""
+            },
+            {
+              "name": "plugin",
+              "description": "A plugin",
+              "argumentHint": [
+                "a",
+                "b"
+              ]
+            },
+            {
+              "name": "plugin",
+              "description": "again",
+              "argumentHint": "late"
+            }
+          ],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [
+            {
+              "value": "default",
+              "displayName": "Default",
+              "description": "d"
+            },
+            {
+              "value": "opus",
+              "displayName": "Opus",
+              "description": "o",
+              "resolvedModel": "claude-opus-5-5"
+            },
+            {
+              "value": "sonnet[1m]",
+              "displayName": "Sonnet",
+              "description": "s"
+            },
+            {
+              "value": "claude-haiku-5-5",
+              "displayName": "Haiku",
+              "description": "h"
+            },
+            {
+              "value": "my-gateway/model-x",
+              "displayName": " Model X ",
+              "description": "x",
+              "supportsEffort": true,
+              "supportedEffortLevels": [
+                "low",
+                "high",
+                "turbo"
+              ]
+            },
+            {
+              "value": "plain-model",
+              "displayName": "",
+              "description": "p"
+            },
+            {
+              "value": "fable",
+              "displayName": "Fable",
+              "description": "f",
+              "resolvedModel": "routed-model-z"
+            },
+            {
+              "value": "routed-model-z",
+              "displayName": "Routed Z",
+              "description": "z"
+            }
+          ],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "max",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        }
+      },
+      "config": {
+        "enabled": false
+      },
+      "home": true
+    },
+    {
+      "name": "named",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [
+            {
+              "name": "review",
+              "description": "Review the change",
+              "argumentHint": "[pr]"
+            },
+            {
+              "name": "Review",
+              "description": "",
+              "argumentHint": ""
+            },
+            {
+              "name": "  init  ",
+              "description": "  ",
+              "argumentHint": ""
+            },
+            {
+              "name": "",
+              "description": "no name",
+              "argumentHint": ""
+            },
+            {
+              "name": "plugin",
+              "description": "A plugin",
+              "argumentHint": [
+                "a",
+                "b"
+              ]
+            },
+            {
+              "name": "plugin",
+              "description": "again",
+              "argumentHint": "late"
+            }
+          ],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [
+            {
+              "value": "default",
+              "displayName": "Default",
+              "description": "d"
+            },
+            {
+              "value": "opus",
+              "displayName": "Opus",
+              "description": "o",
+              "resolvedModel": "claude-opus-5-5"
+            },
+            {
+              "value": "sonnet[1m]",
+              "displayName": "Sonnet",
+              "description": "s"
+            },
+            {
+              "value": "claude-haiku-5-5",
+              "displayName": "Haiku",
+              "description": "h"
+            },
+            {
+              "value": "my-gateway/model-x",
+              "displayName": " Model X ",
+              "description": "x",
+              "supportsEffort": true,
+              "supportedEffortLevels": [
+                "low",
+                "high",
+                "turbo"
+              ]
+            },
+            {
+              "value": "plain-model",
+              "displayName": "",
+              "description": "p"
+            },
+            {
+              "value": "fable",
+              "displayName": "Fable",
+              "description": "f",
+              "resolvedModel": "routed-model-z"
+            },
+            {
+              "value": "routed-model-z",
+              "displayName": "Routed Z",
+              "description": "z"
+            }
+          ],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "max",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        }
+      },
+      "displayName": "Work Claude",
+      "accentColor": "#ff8800",
+      "home": true
+    },
+    {
+      "name": "custom",
+      "files": {
+        "version": "2.1.353 (Claude Code)\n",
+        "init.json": {
+          "commands": [
+            {
+              "name": "review",
+              "description": "Review the change",
+              "argumentHint": "[pr]"
+            },
+            {
+              "name": "Review",
+              "description": "",
+              "argumentHint": ""
+            },
+            {
+              "name": "  init  ",
+              "description": "  ",
+              "argumentHint": ""
+            },
+            {
+              "name": "",
+              "description": "no name",
+              "argumentHint": ""
+            },
+            {
+              "name": "plugin",
+              "description": "A plugin",
+              "argumentHint": [
+                "a",
+                "b"
+              ]
+            },
+            {
+              "name": "plugin",
+              "description": "again",
+              "argumentHint": "late"
+            }
+          ],
+          "agents": [],
+          "output_style": "default",
+          "available_output_styles": [
+            "default"
+          ],
+          "models": [
+            {
+              "value": "default",
+              "displayName": "Default",
+              "description": "d"
+            },
+            {
+              "value": "opus",
+              "displayName": "Opus",
+              "description": "o",
+              "resolvedModel": "claude-opus-5-5"
+            },
+            {
+              "value": "sonnet[1m]",
+              "displayName": "Sonnet",
+              "description": "s"
+            },
+            {
+              "value": "claude-haiku-5-5",
+              "displayName": "Haiku",
+              "description": "h"
+            },
+            {
+              "value": "my-gateway/model-x",
+              "displayName": " Model X ",
+              "description": "x",
+              "supportsEffort": true,
+              "supportedEffortLevels": [
+                "low",
+                "high",
+                "turbo"
+              ]
+            },
+            {
+              "value": "plain-model",
+              "displayName": "",
+              "description": "p"
+            },
+            {
+              "value": "fable",
+              "displayName": "Fable",
+              "description": "f",
+              "resolvedModel": "routed-model-z"
+            },
+            {
+              "value": "routed-model-z",
+              "displayName": "Routed Z",
+              "description": "z"
+            }
+          ],
+          "account": {
+            "email": "someone@example.com",
+            "subscriptionType": "max",
+            "tokenSource": "claude.ai",
+            "apiProvider": "firstParty"
+          }
+        },
+        "settings.json": {
+          "effective": {},
+          "sources": []
+        }
+      },
+      "home": true,
+      "config": {
+        "customModels": [
+          "my-own-model",
+          {
+            "slug": "claude-opus-5-5",
+            "name": "House Opus"
+          },
+          {
+            "slug": "opus",
+            "name": "Own Opus"
+          },
+          {
+            "slug": "tuned",
+            "name": "Tuned",
+            "capabilities": {
+              "optionDescriptors": [
+                {
+                  "id": "effort",
+                  "label": "Reasoning",
+                  "type": "select",
+                  "options": [
+                    {
+                      "id": "high",
+                      "label": "High"
+                    },
+                    {
+                      "id": "ultracode",
+                      "label": "Ultracode",
+                      "isDefault": true
+                    }
+                  ]
+                }
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "others": {
+    "codex": {
+      "driver": "codex",
+      "enabled": false
+    },
+    "cursor": {
+      "driver": "cursor",
+      "enabled": false
+    },
+    "fx": {
+      "driver": "fx",
+      "enabled": false
+    },
+    "opencode": {
+      "driver": "opencode",
+      "enabled": false
+    },
+    "antigravity": {
+      "driver": "antigravity",
+      "enabled": false
+    },
+    "kiro": {
+      "driver": "kiro",
+      "enabled": false
+    },
+    "pi": {
+      "driver": "pi",
+      "enabled": false
+    },
+    "muse": {
+      "driver": "muse",
+      "enabled": false
+    },
+    "codex_work": {
+      "driver": "codex",
+      "enabled": false,
+      "displayName": "Codex at work",
+      "accentColor": "#00aa00"
+    },
+    "agent": {
+      "driver": "acpRegistry",
+      "enabled": false
+    },
+    "mystery": {
+      "driver": "someFutureDriver",
+      "displayName": "Mystery"
+    },
+    "mystery2": {
+      "driver": "another"
+    },
+    "old_grok": {
+      "driver": "grok"
+    }
+  }
+}

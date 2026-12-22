@@ -1,0 +1,63 @@
+use std::sync::Arc;
+
+use talia_app::{Feature, HookError, Phase, Registry};
+use talia_kernel::{
+    CommandOutput, Dispatcher, Env, EventSink, McpCredentials, Reads, SessionEventStore, Sessions,
+    SettingsReader,
+};
+use talia_provider::AdapterCatalog;
+use tokio::signal::unix::{SignalKind, signal};
+
+use crate::manager::{SessionDeps, SessionManager};
+
+/// Provides [`Sessions`]. Register it before the feature that runs turns: the
+/// stop hooks run in reverse, and the runs have to stop first.
+pub struct SessionsFeature;
+
+impl Feature for SessionsFeature {
+    fn name(&self) -> &'static str {
+        "sessions"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let manager = SessionManager::new(SessionDeps {
+            env: app.needs::<Env>(),
+            catalog: app.needs::<dyn AdapterCatalog>(),
+            sink: app.needs::<dyn EventSink>(),
+            reads: app.needs::<dyn Reads>(),
+            dispatcher: app.needs::<dyn Dispatcher>(),
+            settings: app.wants::<dyn SettingsReader>(),
+            session_events: app.wants::<dyn SessionEventStore>(),
+            mcp: app.wants::<dyn McpCredentials>(),
+            command_output: app.wants::<dyn CommandOutput>(),
+        });
+        app.provides::<dyn Sessions>(Arc::new(manager.clone()));
+
+        // The agents get a signal of the terminal or the service manager too.
+        // What they report then must not be taken for the end of their turns,
+        // so this does not wait for the stop hooks.
+        let on_signal = manager.clone();
+        app.on_start(Phase::Configure, move |stop| {
+            let manager = on_signal.clone();
+            async move {
+                let mut terminate = signal(SignalKind::terminate())?;
+                let mut interrupt = signal(SignalKind::interrupt())?;
+                tokio::spawn(async move {
+                    tokio::select! {
+                        _ = terminate.recv() => manager.ignore_events(),
+                        _ = interrupt.recv() => manager.ignore_events(),
+                        () = stop.cancelled() => {}
+                    }
+                });
+                Ok::<_, HookError>(())
+            }
+        });
+        app.on_stop(move || {
+            let manager = manager.clone();
+            async move {
+                manager.shutdown().await;
+                Ok(())
+            }
+        });
+    }
+}

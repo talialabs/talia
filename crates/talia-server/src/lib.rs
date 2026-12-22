@@ -1,0 +1,22 @@
+//! The server: it opens the state folder, assembles the features of
+//! [`features`], and serves them over HTTP and `/ws`. It knows nothing about
+//! what they do; a feature reaches a client by being in that list.
+
+mod access;
+mod core;
+mod features;
+mod front;
+pub mod listing;
+pub mod logfile;
+mod methods;
+pub mod options;
+mod run;
+mod runtime_state;
+pub mod shell;
+mod test_session;
+pub mod version;
+mod watch;
+mod ws;
+
+pub use features::features;
+pub use run::{Error, run, system_env};

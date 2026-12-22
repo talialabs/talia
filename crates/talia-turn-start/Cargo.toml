@@ -1,0 +1,36 @@
+[package]
+name = "talia-turn-start"
+version = "0.0.0"
+description = "Prepares a stored run and hands it to the agent: session, native thread, prompt"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+regex.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+talia-provider = { path = "../talia-provider" }
+talia-rules = { path = "../talia-rules" }
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+unicode-segmentation.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+talia-cmd-fork = { path = "../talia-cmd-fork" }
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }

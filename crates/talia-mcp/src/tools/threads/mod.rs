@@ -1,0 +1,134 @@
+//! The thread tools (`OrchestratorMcpService`).
+
+mod configure;
+mod create;
+mod group;
+mod grouping;
+mod interrupt;
+mod item;
+mod launch;
+pub(super) mod links;
+mod list;
+mod notice;
+mod organize;
+mod queue;
+mod read;
+mod rows;
+mod search;
+mod send;
+mod update;
+mod wait;
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use talia_app::{Registry, Want};
+use talia_kernel::DelegatedTasks;
+
+use super::access::{self, Services};
+pub(super) use super::output;
+use crate::tool::{Tool, ToolCall, ToolError, ToolOutput, add_tool};
+
+/// `THREAD_RESULT_MAX_BYTES`: what one read or list may answer with.
+pub(super) const MAX_RESULT_BYTES: usize = 30_000;
+
+#[derive(Clone, Copy)]
+enum Kind {
+    List,
+    Read,
+    Send,
+    Wait,
+    Organize,
+}
+
+struct ThreadTool {
+    services: Arc<Services>,
+    kind: Kind,
+    /// What a wait for delegated work asks.
+    delegated: Want<dyn DelegatedTasks>,
+}
+
+#[async_trait]
+impl Tool for ThreadTool {
+    fn is_available(&self) -> bool {
+        let services = &self.services;
+        let writes = matches!(self.kind, Kind::Send | Kind::Organize);
+        services.reads.get().is_some() && (!writes || services.dispatcher.get().is_some())
+    }
+
+    async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {
+        let services = &self.services;
+        let arguments = &call.arguments;
+        match self.kind {
+            Kind::List => services.list_threads(&call.caller, arguments).await,
+            Kind::Read => services.read_thread(&call.caller, arguments).await,
+            Kind::Send => services.send_to_thread(&call.caller, arguments).await,
+            Kind::Wait => {
+                let delegated = self.delegated.get();
+                let caller = &call.caller;
+                services.wait_for_thread(caller, arguments, delegated).await
+            }
+            Kind::Organize => services.organize_thread(&call.caller, arguments).await,
+        }
+    }
+}
+
+pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
+    for (name, kind) in [
+        ("t3_thread_list", Kind::List),
+        ("t3_thread_read", Kind::Read),
+        ("t3_thread_send", Kind::Send),
+        ("t3_thread_wait", Kind::Wait),
+        ("t3_thread_organize", Kind::Organize),
+    ] {
+        let services = Arc::clone(services);
+        let delegated = app.wants();
+        let tool = ThreadTool {
+            services,
+            kind,
+            delegated,
+        };
+        add_tool(app, name, tool);
+    }
+    let groups = grouping::SpawnGroups::new(Arc::clone(services));
+    let launch = launch::Launch {
+        services: Arc::clone(services),
+        groups: Arc::clone(&groups),
+        launches: app.wants(),
+        delegated: app.wants(),
+        modes: app.wants(),
+    };
+    add_tool(app, "t3_thread_launch", launch);
+    let create = create::CreateThreads {
+        services: Arc::clone(services),
+        delegated: app.wants(),
+        groups,
+    };
+    add_tool(app, "create_threads", create);
+    let group = group::Group {
+        services: Arc::clone(services),
+    };
+    add_tool(app, "t3_thread_group", group);
+    let configure = configure::Configure {
+        services: Arc::clone(services),
+        providers: app.wants(),
+    };
+    add_tool(app, "t3_thread_configure", configure);
+    let search = search::Search {
+        services: Arc::clone(services),
+        search: app.wants(),
+    };
+    add_tool(app, "t3_thread_search", search);
+    let update = update::Update {
+        services: Arc::clone(services),
+    };
+    add_tool(app, "t3_thread_update", update);
+    let interrupt = interrupt::Interrupt {
+        services: Arc::clone(services),
+    };
+    add_tool(app, "t3_thread_interrupt", interrupt);
+    let queue = queue::Queue {
+        services: Arc::clone(services),
+    };
+    add_tool(app, "t3_queue", queue);
+}

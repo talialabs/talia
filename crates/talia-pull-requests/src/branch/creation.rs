@@ -1,0 +1,286 @@
+//! Opening a pull request of a branch, for the git actions
+//! (`findOpenPr`, `createChangeRequest` and `getDefaultBranch` of the GitHub
+//! provider, and its `fromGitHubApiError`).
+
+use async_trait::async_trait;
+use serde_json::json;
+use talia_kernel::{ForgeFailure, OpenPullRequest, PublishedHead, PullRequestCreation};
+use talia_prims::DateTimeUtc;
+
+use super::head::{self, Forge, HeadContext, Query};
+use super::repo::Repo;
+use super::{BranchLookup, PAGE};
+use crate::github::{Context, CredentialError, GitHubError, Method, RestRequest, Wanted};
+use crate::repository::Locator;
+
+const STAKES: &str = crate::github::ACCESS_HINT_STAKES;
+
+/// What a repository GitHub does not show is called.
+pub(super) fn unreadable(locator: &Locator) -> String {
+    format!(
+        "GitHub could not find the repository {} on {}, or the credential cannot see it.",
+        locator.name_with_owner(),
+        locator.host
+    )
+}
+
+/// `rateLimitReset`
+fn reset(retry_at: Option<i64>) -> String {
+    match retry_at.and_then(DateTimeUtc::from_millis) {
+        Some(time) => {
+            let iso = time.format_iso();
+            let seconds = iso.get(..19).unwrap_or(&iso).replacen('T', " ", 1);
+            format!("at {seconds} UTC")
+        }
+        None => "when the limit resets".to_owned(),
+    }
+}
+
+/// `fromGitHubApiError` as the provider's error.
+pub(super) fn failure(
+    operation: &'static str,
+    reference: Option<&str>,
+    not_found: &str,
+    error: &GitHubError,
+) -> ForgeFailure {
+    let message = error.to_string();
+    let said = || match message.trim() {
+        "" => "GitHub request failed.".to_owned(),
+        said => said.to_owned(),
+    };
+    let (detail, reason) = match error {
+        GitHubError::Credential(CredentialError::CliMissing { .. }) => (
+            "No GitHub credential on the server. Set GH_TOKEN, or install the GitHub CLI and run \
+             `gh auth login`."
+                .to_owned(),
+            Some("missing-tool"),
+        ),
+        GitHubError::Credential(
+            CredentialError::NotSignedIn { .. }
+            | CredentialError::HostDisabled { .. }
+            | CredentialError::SecretUnresolved { .. },
+        ) => (message.clone(), Some("unauthenticated")),
+        GitHubError::Credential(
+            CredentialError::CliFailed { .. } | CredentialError::CliTimeout { .. },
+        ) => (said(), None),
+        GitHubError::Authentication { .. } => (
+            "GitHub is not authenticated. Run `gh auth login` (or set GH_TOKEN) and retry."
+                .to_owned(),
+            Some("unauthenticated"),
+        ),
+        GitHubError::RateLimit { retry_at, .. } => (
+            format!(
+                "GitHub API rate limit exceeded. Requests resume {}.",
+                reset(*retry_at)
+            ),
+            Some("rate-limited"),
+        ),
+        GitHubError::Paused { retry_at, .. } => (
+            format!(
+                "GitHub API rate limit exceeded. Requests resume {}.",
+                reset(Some(*retry_at))
+            ),
+            Some("rate-limited"),
+        ),
+        GitHubError::NotFound { .. } => (
+            match error.access_hint() {
+                None => not_found.to_owned(),
+                Some(hint) => format!("{not_found} {hint} {STAKES}"),
+            },
+            Some("not-found"),
+        ),
+        GitHubError::Response { status, .. } => {
+            let reason = if error.is_forbidden() {
+                Some("forbidden")
+            } else {
+                (*status == 422).then_some("invalid")
+            };
+            (said(), reason)
+        }
+        GitHubError::Request { .. } => (said(), Some("unreachable")),
+    };
+    ForgeFailure {
+        operation,
+        reference: reference.map(str::to_owned),
+        detail,
+        reason,
+        cause: Some((error.tag(), message)),
+    }
+}
+
+/// A failure of our own, before anything was asked.
+pub(super) fn nowhere(
+    operation: &'static str,
+    reference: Option<&str>,
+    host: &str,
+) -> ForgeFailure {
+    ForgeFailure {
+        operation,
+        reference: reference.map(str::to_owned),
+        detail: format!(
+            "No GitHub repository on {host} was found among this checkout's git remotes."
+        ),
+        reason: None,
+        cause: None,
+    }
+}
+
+fn context_of(head: &PublishedHead) -> HeadContext {
+    HeadContext {
+        local_branch: head.local_branch.clone(),
+        head_branch: head.head_branch.clone(),
+        head_selectors: head.selectors.clone(),
+        remote_name: head.remote_name.clone(),
+        head_remote_key: None,
+        head_repository: head.repository.clone(),
+        head_owner: head.owner.clone(),
+        is_cross_repository: head.cross_repository,
+    }
+}
+
+impl BranchLookup {
+    /// The forge and repository requests about `head` go to.
+    pub(super) async fn destination(
+        &self,
+        cwd: &str,
+        repo: &Repo<'_>,
+        remote: Option<&str>,
+    ) -> Result<(Forge, Locator), String> {
+        let Some(forge) = self.forge(cwd, repo, remote).await else {
+            return Err("github.com".to_owned());
+        };
+        match head::listing_repository(repo, &forge).await {
+            Some(locator) => Ok((forge, locator)),
+            None => Err("github.com".to_owned()),
+        }
+    }
+}
+
+#[async_trait]
+impl PullRequestCreation for BranchLookup {
+    async fn published_head(
+        &self,
+        cwd: &str,
+        branch: &str,
+        upstream_ref: Option<&str>,
+        remote_name: Option<&str>,
+    ) -> PublishedHead {
+        let repo = Repo::new(&self.git, cwd, &self.environment, &self.ids);
+        let query = Query {
+            branch,
+            upstream_ref,
+            default_branch: None,
+            remote_name,
+        };
+        let found = head::resolve_head(&repo, query).await;
+        PublishedHead {
+            local_branch: found.local_branch,
+            head_branch: found.head_branch,
+            selectors: found.head_selectors,
+            remote_name: found.remote_name,
+            repository: found.head_repository,
+            owner: found.head_owner,
+            cross_repository: found.is_cross_repository,
+        }
+    }
+
+    async fn open_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: Option<&str>,
+    ) -> Result<Option<OpenPullRequest>, ForgeFailure> {
+        const OPERATION: &str = "listChangeRequests";
+        let repo = Repo::new(&self.git, cwd, &self.environment, &self.ids);
+        let context = context_of(head);
+        for selector in super::selectors(&context, None) {
+            let (_, locator) = self
+                .destination(cwd, &repo, head.remote_name.as_deref())
+                .await
+                .map_err(|host| nowhere(OPERATION, Some(&selector), &host))?;
+            let listed = self
+                .github
+                .pull_requests_by_head(&locator, &selector, Wanted::Open, PAGE, true)
+                .await
+                .map_err(|error| {
+                    failure(OPERATION, Some(&selector), &unreadable(&locator), &error)
+                })?;
+            let found = listed.into_iter().find(|pr| {
+                head::matches(pr, &context) && base.is_none_or(|base| pr.base_ref == base)
+            });
+            if let Some(found) = found {
+                return Ok(Some(OpenPullRequest {
+                    number: found.number,
+                    title: found.title,
+                    url: found.url,
+                    base: found.base_ref,
+                    head: found.head_ref,
+                    draft: found.is_draft,
+                }));
+            }
+        }
+        Ok(None)
+    }
+
+    async fn default_branch(&self, cwd: &str) -> Result<Option<String>, ForgeFailure> {
+        const OPERATION: &str = "getDefaultBranch";
+        let repo = Repo::new(&self.git, cwd, &self.environment, &self.ids);
+        let (_, locator) = self
+            .destination(cwd, &repo, None)
+            .await
+            .map_err(|host| nowhere(OPERATION, None, &host))?;
+        let name = locator.name_with_owner();
+        let context = Context::new(&locator.host, "getRepository")
+            .repository(&name)
+            .interactive(true);
+        let path = format!("repos/{name}");
+        let response = self
+            .github
+            .rest(&context, RestRequest::get(path))
+            .await
+            .map_err(|error| failure(OPERATION, None, &unreadable(&locator), &error))?;
+        let repository = response.json().unwrap_or_default();
+        let branch = repository["default_branch"].as_str().unwrap_or_default();
+        let branch = branch.trim_ascii();
+        Ok((!branch.is_empty()).then(|| branch.to_owned()))
+    }
+
+    async fn create_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<(), ForgeFailure> {
+        const OPERATION: &str = "createChangeRequest";
+        let selector = match &head.owner {
+            Some(owner) if head.cross_repository && !head.head_branch.is_empty() => {
+                format!("{owner}:{}", head.head_branch)
+            }
+            _ => head.head_branch.clone(),
+        };
+        let repo = Repo::new(&self.git, cwd, &self.environment, &self.ids);
+        let (_, locator) = self
+            .destination(cwd, &repo, None)
+            .await
+            .map_err(|host| nowhere(OPERATION, Some(&selector), &host))?;
+        let name = locator.name_with_owner();
+        let context = Context::new(&locator.host, "createPullRequest")
+            .repository(&name)
+            .interactive(true);
+        let request = RestRequest::new(Method::POST, format!("repos/{name}/pulls")).body(json!({
+            "base": base,
+            "head": selector,
+            "title": title,
+            "body": body,
+            // As `gh` does; the API's default is not documented.
+            "maintainer_can_modify": true,
+        }));
+        self.github
+            .rest(&context, request)
+            .await
+            .map(drop)
+            .map_err(|error| failure(OPERATION, Some(&selector), &unreadable(&locator), &error))
+    }
+}

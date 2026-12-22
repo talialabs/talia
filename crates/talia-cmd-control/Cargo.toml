@@ -1,0 +1,31 @@
+[package]
+name = "talia-cmd-control"
+version = "0.0.0"
+description = "Stop and answers: run.interrupt, thread.stop and runtime-request.respond"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-provider = { path = "../talia-provider" }
+talia-prims = { path = "../talia-prims" }
+talia-rules = { path = "../talia-rules" }
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+talia-cmd-message = { path = "../talia-cmd-message" }
+talia-fold = { path = "../talia-fold" }
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }

@@ -1,0 +1,1086 @@
+// talia: records what upstream answers for the thread tools over a small set of
+// stored threads. Not upstream code. See record.sh.
+//
+// The orchestrator, the projections and the MCP server are upstream's, over an in-memory
+// database. Projects are two made-up rows.
+//
+// Writes wire/thread-tools.json: the events it started from and each call with its result.
+import { NodeHttpServer } from "@effect/platform-node";
+import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
+import { it } from "@effect/vitest";
+import {
+  EventId,
+  MessageId,
+  NodeId,
+  OrchestrationV2DomainEvent,
+  ProjectId,
+  ProviderDriverKind,
+  ProviderInstanceId,
+  RunAttemptId,
+  RunId,
+  ThreadId,
+  TurnItemId,
+} from "@t3tools/contracts";
+import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
+import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
+import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
+import { HttpBody, HttpClient, HttpRouter } from "effect/http";
+
+import { HistoryReads } from "../diagnostics/HistoryReads.ts";
+import * as ThreadLaunch from "../orchestration-v2/ThreadLaunchService.ts";
+import { ProviderRegistry } from "../provider/ProviderRegistry.ts";
+import { GitVcsDriver } from "../vcs/GitVcsDriver.ts";
+import { PeerLinks } from "../peer/PeerLinks.ts";
+import * as ProviderReplayHarness from "../../testkit/ProviderReplayHarness.ts";
+import { CodexProviderCapabilities } from "../orchestration-v2/Adapters/CodexAdapterSupport.ts";
+import * as CommandReceiptStore from "../orchestration-v2/CommandReceiptStore.ts";
+import * as LegacyV1ThreadImporter from "../orchestration-v2/legacy/LegacyV1ThreadImporter.ts";
+import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
+import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
+import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
+import * as SqlitePersistence from "../persistence/Sqlite.ts";
+import { ProjectService } from "../project/ProjectService.ts";
+import * as ServerSettings from "../serverSettings.ts";
+import * as McpHttpServer from "./McpHttpServer.ts";
+import type * as McpInvocationContext from "./McpInvocationContext.ts";
+import * as McpSessionRegistry from "./McpSessionRegistry.ts";
+import * as ThreadMetadataMcpService from "./ThreadMetadataMcpService.ts";
+import { header, parseBody, writeJson } from "./TaliaMcpDump.ts";
+import { environmentId, layerOutsideClients, toolHandlerServices } from "./TaliaMcpServices.ts";
+
+const instanceId = ProviderInstanceId.make("codex");
+const driver = ProviderDriverKind.make("codex");
+const modelSelection = { instanceId, model: "gpt-5.4" };
+const at = (minutes: number) =>
+  DateTime.makeUnsafe(`2026-01-01T00:${String(minutes).padStart(2, "0")}:00.000Z`);
+
+const scope: McpInvocationContext.McpThreadInvocationScope = {
+  environmentId,
+  requestNamespace: "namespace-talia",
+  thread: {
+    threadId: ThreadId.make("t-running"),
+    providerSessionId: "namespace-talia",
+    providerInstanceId: instanceId,
+  },
+  client: undefined,
+  capabilities: new Set(["orchestration"] as const),
+  issuedAt: 1,
+};
+
+const stubAdapter: ProviderAdapter.ProviderAdapter["Service"] = {
+  instanceId,
+  driver,
+  getCapabilities: () => Effect.succeed(CodexProviderCapabilities),
+  planSelectionTransition: () => Effect.succeed({ type: "apply_on_next_turn" }),
+  openSession: () => Effect.die("the thread recorder opens no provider session"),
+};
+
+const seed: Array<OrchestrationV2DomainEvent> = [];
+let events = 0;
+const event = (type: string, threadId: string, payload: unknown, minutes = 0) => {
+  seed.push({
+    id: EventId.make(`seed:${++events}`),
+    type,
+    threadId: ThreadId.make(threadId),
+    occurredAt: at(minutes),
+    payload,
+  } as OrchestrationV2DomainEvent);
+};
+
+const thread = (id: string, minutes: number, over: Record<string, unknown> = {}) =>
+  event(
+    "thread.created",
+    id,
+    {
+      id: ThreadId.make(id),
+      projectId: ProjectId.make("project:one"),
+      title: `Thread ${id}`,
+      providerInstanceId: instanceId,
+      modelSelection,
+      runtimeMode: "full-access",
+      interactionMode: "default",
+      branch: null,
+      worktreePath: null,
+      createdBy: "user",
+      creationSource: "web",
+      activeProviderThreadId: null,
+      lineage: { rootThreadId: ThreadId.make(id), parentThreadId: null, relationshipToParent: null },
+      forkedFrom: null,
+      createdAt: at(0),
+      updatedAt: at(minutes),
+      archivedAt: null,
+      settledOverride: null,
+      settledAt: null,
+      lastVisitedAt: null,
+      deletedAt: null,
+      ...over,
+    },
+    minutes,
+  );
+
+const run = (
+  threadId: string,
+  ordinal: number,
+  status: string,
+  minutes: number,
+  over: Record<string, unknown> = {},
+) =>
+  event(
+    status === "running" ? "run.created" : "run.updated",
+    threadId,
+    {
+      id: RunId.make(`run:${threadId}:${ordinal}`),
+      threadId: ThreadId.make(threadId),
+      ordinal,
+      providerInstanceId: instanceId,
+      modelSelection,
+      providerThreadId: null,
+      userMessageId: MessageId.make(`message:${threadId}:${ordinal}`),
+      rootNodeId: NodeId.make(`node:${threadId}:${ordinal}`),
+      activeAttemptId: RunAttemptId.make(`attempt:${threadId}:${ordinal}`),
+      status,
+      requestedAt: at(minutes),
+      startedAt: at(minutes),
+      completedAt: status === "running" ? null : at(minutes + 1),
+      checkpointId: null,
+      contextHandoffId: null,
+      ...over,
+    },
+    minutes,
+  );
+
+const item = (
+  threadId: string,
+  runOrdinal: number,
+  ordinal: number,
+  body: Record<string, unknown>,
+) => {
+  const id = TurnItemId.make(`item:${threadId}:${ordinal}`);
+  event("turn-item.updated", threadId, {
+    id,
+    threadId: ThreadId.make(threadId),
+    runId: RunId.make(`run:${threadId}:${runOrdinal}`),
+    nodeId: NodeId.make(`node:${threadId}:${runOrdinal}`),
+    providerThreadId: null,
+    providerTurnId: null,
+    nativeItemRef: null,
+    parentItemId: null,
+    ordinal,
+    status: "completed",
+    title: null,
+    startedAt: at(ordinal),
+    completedAt: at(ordinal),
+    updatedAt: at(ordinal),
+    ...body,
+  });
+};
+const said = (threadId: string, runOrdinal: number, ordinal: number, text: string) =>
+  item(threadId, runOrdinal, ordinal, {
+    type: "user_message",
+    messageId: MessageId.make(`message:${threadId}:${ordinal}`),
+    text,
+    attachments: [],
+    createdBy: "user",
+    creationSource: "web",
+    inputIntent: "turn_start",
+  });
+const answered = (threadId: string, runOrdinal: number, ordinal: number, text: string) =>
+  item(threadId, runOrdinal, ordinal, {
+    type: "assistant_message",
+    messageId: MessageId.make(`message:${threadId}:${ordinal}`),
+    text,
+    streaming: false,
+  });
+const ran = (threadId: string, runOrdinal: number, ordinal: number, input: string, output: string) =>
+  item(threadId, runOrdinal, ordinal, {
+    type: "command_execution",
+    input,
+    output,
+    exitCode: 0,
+  });
+
+const child = (parent: string, relationshipToParent: string) => ({
+  rootThreadId: ThreadId.make(parent),
+  parentThreadId: ThreadId.make(parent),
+  relationshipToParent,
+});
+
+thread("t-running", 50);
+run("t-running", 1, "running", 50);
+said("t-running", 1, 1, "List the threads.");
+
+thread("t-done", 40, { title: "Ärger with the flaky test" });
+run("t-done", 1, "completed", 10);
+said("t-done", 1, 1, "Fix the flaky test.");
+ran("t-done", 1, 2, "npm test", "1 failed");
+answered("t-done", 1, 3, "The test waited on a timer.");
+run("t-done", 2, "completed", 20);
+said("t-done", 2, 4, "Now push it. " + "y".repeat(900));
+answered("t-done", 2, 5, "Pushed. " + "é".repeat(700));
+
+thread("t-failed", 30, { runtimeMode: "approval-required" });
+run("t-failed", 1, "failed", 30);
+thread("t-idle", 20);
+thread("t-settled", 19, { settledOverride: "settled", settledAt: at(19) });
+thread("t-snoozed", 18, {
+  snoozedUntil: DateTime.makeUnsafe("2030-01-01T00:00:00.000Z"),
+  snoozedAt: at(18),
+});
+thread("t-archived", 17, { archivedAt: at(17) });
+thread("t-sub", 16, { lineage: child("t-running", "subagent"), createdBy: "agent" });
+thread("t-side", 15, {
+  lineage: { ...child("t-running", "fork"), sideChat: true },
+});
+thread("t-elsewhere", 14, { projectId: ProjectId.make("project:two") });
+thread("t-deleted", 13, { deletedAt: at(13) });
+thread("t-worktree", 12, { branch: "fix/one", worktreePath: "/work/one" });
+thread("t-native", 11, {
+  lineage: child("t-running", "subagent"),
+  createdBy: "agent",
+  creationSource: "provider",
+});
+// A finished run whose delegated task is still at work.
+thread("t-delegating", 9);
+run("t-delegating", 1, "completed", 8);
+event(
+  "subagent.updated",
+  "t-delegating",
+  {
+    id: NodeId.make("node:t-delegating:task"),
+    threadId: ThreadId.make("t-delegating"),
+    runId: RunId.make("run:t-delegating:1"),
+    parentNodeId: NodeId.make("node:t-delegating:1"),
+    origin: "app_owned",
+    createdBy: "agent",
+    driver,
+    providerInstanceId: instanceId,
+    providerThreadId: null,
+    childThreadId: ThreadId.make("t-elsewhere"),
+    nativeTaskRef: null,
+    prompt: "Look into it.",
+    title: null,
+    model: null,
+    status: "running",
+    result: null,
+    startedAt: at(8),
+    completedAt: null,
+    updatedAt: at(8),
+  },
+  8,
+);
+
+// Threads the caller delegated to, for what a wait that gives up says of them.
+const childrenFrom = seed.length;
+const taskRun = (name: string, status: string, ordinal = 1, own = true) =>
+  run(`t-${name}`, ordinal, status, 8 + ordinal, {
+    ...(own ? { delegatedTaskId: NodeId.make(`node:t-running:${name}`) } : {}),
+  });
+const delegated = (name: string, task: Record<string, unknown> = {}) => {
+  const nodeId = NodeId.make(`node:t-running:${name}`);
+  thread(`t-${name}`, 9, {
+    lineage: child("t-running", "subagent"),
+    forkedFrom: { type: "node", nodeId },
+    createdBy: "agent",
+  });
+  event(
+    "subagent.updated",
+    "t-running",
+    {
+      id: nodeId,
+      threadId: ThreadId.make("t-running"),
+      runId: RunId.make("run:t-running:1"),
+      parentNodeId: NodeId.make("node:t-running:1"),
+      origin: "app_owned",
+      createdBy: "agent",
+      driver,
+      providerInstanceId: instanceId,
+      providerThreadId: null,
+      childThreadId: ThreadId.make(`t-${name}`),
+      nativeTaskRef: null,
+      prompt: "Look into it.",
+      title: null,
+      model: null,
+      status: "running",
+      result: null,
+      startedAt: at(8),
+      completedAt: null,
+      updatedAt: at(8),
+      ...task,
+    },
+    8,
+  );
+};
+const answeredTask = { status: "completed", result: "Done.", completedAt: at(9) };
+delegated("working");
+taskRun("working", "running");
+delegated("asking");
+taskRun("asking", "running");
+event("runtime-request.updated", "t-asking", {
+  id: "request:asking",
+  nodeId: NodeId.make("node:t-asking:1"),
+  providerTurnId: null,
+  nativeRequestRef: null,
+  kind: "user_input",
+  status: "pending",
+  responseCapability: { type: "live", providerSessionId: "session:t-asking" },
+  createdAt: at(9),
+  resolvedAt: null,
+});
+delegated("disposed", { completionDelivery: { state: "disposed", observedByRunId: null } });
+taskRun("disposed", "running");
+delegated("answered", answeredTask);
+taskRun("answered", "running");
+delegated("after-answer", answeredTask);
+taskRun("after-answer", "completed");
+taskRun("after-answer", "running", 2, false);
+delegated("follow-up");
+taskRun("follow-up", "completed");
+taskRun("follow-up", "running", 2, false);
+delegated("finished", answeredTask);
+taskRun("finished", "completed");
+const waitSeed = seed.splice(childrenFrom);
+const given = (label: string, name: string) =>
+  wait(label, { threadId: `t-${name}`, timeoutMs: 1 });
+
+// A thread with messages that wait behind its run, for `t3_queue`.
+const queueFrom = seed.length;
+thread("t-busy", 8);
+run("t-busy", 1, "running", 3);
+const queuedText = [
+  "Then run the tests.",
+  "a".repeat(998) + "\u{1f1eb}\u{1f1f7}\u{1f1eb}\u{1f1f7} " + "e\u0301".repeat(8000),
+  "And say what changed.",
+];
+queuedText.forEach((text, index) => {
+  const ordinal = index + 2;
+  const messageId = MessageId.make(`message:t-busy:${ordinal}`);
+  run("t-busy", ordinal, "queued", 3 + ordinal, {
+    queuePosition: index + 1,
+    startedAt: null,
+    completedAt: null,
+  });
+  event("message.updated", "t-busy", {
+    id: messageId,
+    threadId: ThreadId.make("t-busy"),
+    runId: RunId.make(`run:t-busy:${ordinal}`),
+    nodeId: NodeId.make(`node:t-busy:${ordinal}`),
+    role: "user",
+    text,
+    // With a file, a message that reads as a sign-out is an ordinary prompt.
+    attachments:
+      ordinal === 4
+        ? [{ type: "image", id: "attachment-1", name: "a.png", mimeType: "image/png", sizeBytes: 4 }]
+        : [],
+    streaming: false,
+    createdAt: at(3 + ordinal),
+    updatedAt: at(3 + ordinal),
+    createdBy: "agent",
+    creationSource: "mcp",
+  });
+});
+const queueSeed = seed.splice(queueFrom);
+const queue = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_queue", label, arguments: { threadId: "t-busy", ...args } }) as const;
+const queued = (ordinal: number) => `run:t-busy:${ordinal}`;
+const queueCalls = [
+  queue("the queue", { action: "list" }),
+  queue("two of them", { action: "list", limit: 2 }),
+  queue("the rest", { action: "list", cursor: 2, limit: 2 }),
+  queue("past the end", { action: "list", cursor: 9 }),
+  queue("nothing waits", { action: "list", threadId: "t-done" }),
+  { tool: "t3_queue", label: "the calling thread", arguments: { action: "list" } } as const,
+  queue("one in full", { action: "read", queuedRunId: queued(3) }),
+  queue("one that runs", { action: "read", queuedRunId: queued(1) }),
+  queue("read without an id", { action: "read" }),
+  queue("a thread that is not there", { action: "list", threadId: "t-none" }),
+  queue("a deleted thread", { action: "list", threadId: "t-deleted" }),
+  queue("edit without an id", { action: "edit", text: "x" }),
+  queue("edit without text", { action: "edit", queuedRunId: queued(2) }),
+  queue("cancel without an id", { action: "cancel" }),
+  queue("reorder without a place", { action: "reorder", queuedRunId: queued(2) }),
+  queue("promote without a target", { action: "promote_to_steer", queuedRunId: queued(2) }),
+  queue("edit into a sign-out", { action: "edit", queuedRunId: queued(2), text: " /Logout " }),
+  queue("edit", { action: "edit", queuedRunId: queued(2), text: "Then run all the tests." }),
+  queue("the last goes first", { action: "reorder", queuedRunId: queued(4), beforeRunId: queued(2) }),
+  queue("the queue as reordered", { action: "list" }),
+  queue("back to the end", { action: "reorder", queuedRunId: queued(4), beforeRunId: null }),
+  queue("cancel", { action: "cancel", queuedRunId: queued(3) }),
+  queue("cancel it again", { action: "cancel", queuedRunId: queued(3) }),
+  queue("edit what left", { action: "edit", queuedRunId: queued(3), text: "Late." }),
+  queue("the queue at the end", { action: "list" }),
+  queue("a sign-out text beside a file", { action: "edit", queuedRunId: queued(4), text: "/logout" }),
+  queue("kept as a prompt", { action: "read", queuedRunId: queued(4) }),
+  queue("steer what left", {
+    action: "promote_to_steer",
+    queuedRunId: queued(3),
+    targetRunId: queued(1),
+  }),
+  queue("steer a turn that is not there", {
+    action: "promote_to_steer",
+    queuedRunId: queued(2),
+    targetRunId: queued(1),
+  }),
+  queue("reorder before a run that runs", {
+    action: "reorder",
+    queuedRunId: queued(2),
+    beforeRunId: queued(1),
+  }),
+];
+
+// The node of the caller's run, which a thread it creates is recorded under.
+const rootNode = {
+  id: EventId.make("seed:root-node"),
+  type: "node.updated",
+  threadId: ThreadId.make("t-running"),
+  occurredAt: at(50),
+  payload: {
+    id: NodeId.make("node:t-running:1"),
+    threadId: ThreadId.make("t-running"),
+    runId: RunId.make("run:t-running:1"),
+    parentNodeId: null,
+    rootNodeId: NodeId.make("node:t-running:1"),
+    kind: "root_turn",
+    status: "running",
+    countsForRun: true,
+    providerThreadId: null,
+    providerTurnId: null,
+    nativeItemRef: null,
+    runtimeRequestId: null,
+    checkpointScopeId: null,
+    startedAt: at(50),
+    completedAt: null,
+  },
+} as OrchestrationV2DomainEvent;
+
+const read = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_read", label, arguments: args }) as const;
+const send = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_send", label, arguments: args }) as const;
+const wait = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_wait", label, arguments: args }) as const;
+const list = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_list", label, arguments: args }) as const;
+
+const configure = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_configure", label, arguments: args }) as const;
+const capabilities = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "orchestrator_capabilities", label, arguments: args }) as const;
+const organize = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_organize", label, arguments: args }) as const;
+const launch = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_launch", label, arguments: { title: "Fix it", ...args } }) as const;
+const pick = (model: string, options?: Record<string, unknown>) => ({
+  modelSelection: { instanceId: "codex", model, ...(options === undefined ? {} : { options }) },
+});
+const inWorktree = { type: "worktree" };
+const search = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_search", label, arguments: args }) as const;
+const update = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_update", label, arguments: args }) as const;
+const interrupt = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_interrupt", label, arguments: args }) as const;
+
+const PROJECTS = ["one", "two"].map(
+  (name) => `INSERT INTO projection_projects
+      (project_id, title, workspace_root, scripts_json, created_at, updated_at)
+    VALUES ('project:${name}', 'Project ${name}', '/work', '[]',
+      '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+);
+
+const calls = [
+  list("the caller's project", {}),
+  list("everywhere", { allProjects: true, limit: 50 }),
+  list("another project", { projectId: "project:two" }),
+  list("a project that is not there", { projectId: "project:none" }),
+  list("a page", { limit: 3 }),
+  list("the next page", { limit: 3, cursor: 3 }),
+  list("by title", { titleContains: "ärger" }),
+  list("by status", { statuses: ["failed", "idle"] }),
+  list("settled", { settled: true }),
+  list("not snoozed", { snoozed: false, limit: 50 }),
+  list("snoozed", { snoozed: true }),
+  list("with subagents", { includeSubagents: true, limit: 50 }),
+  list("archived", { archived: true }),
+  read("the calling thread", {}),
+  read("a finished thread", { threadId: "t-done" }),
+  read("both runs", { threadId: "t-done", runLimit: 2 }),
+  read("with activity", { threadId: "t-done", view: "activity", runLimit: 2 }),
+  read("the newest item", { threadId: "t-done", limit: 1 }),
+  read("before it", { threadId: "t-done", limit: 2, beforePosition: 4 }),
+  read("after the first", { threadId: "t-done", limit: 2, afterPosition: 0 }),
+  read("cut short", { threadId: "t-done", maxCharsPerItem: 100 }),
+  read("one item from within", { threadId: "t-done", itemId: "item:t-done:5", textOffset: 6 }),
+  read("an item that is not there", { threadId: "t-done", itemId: "item:none" }),
+  read("a thread without a run", { threadId: "t-idle" }),
+  read("a deleted thread", { threadId: "t-deleted" }),
+  read("a thread that is not there", { threadId: "t-none" }),
+  read("a link for an id", { threadId: `t3-thread://v2/${environmentId}/t-done` }),
+  wait("a finished thread", { threadId: "t-done" }),
+  wait("delegated work of a finished thread", {
+    threadId: "t-done",
+    untilDelegatedWorkSettled: true,
+  }),
+  wait("delegated work of its first run", {
+    threadId: "t-done",
+    runId: "run:t-done:1",
+    untilDelegatedWorkSettled: true,
+  }),
+  wait("delegated work of a thread without a run", {
+    threadId: "t-settled",
+    untilDelegatedWorkSettled: true,
+  }),
+  wait("delegated work of a failed run", {
+    threadId: "t-failed",
+    untilDelegatedWorkSettled: true,
+  }),
+  wait("a run whose task is still at work", { threadId: "t-delegating" }),
+  wait("work a task holds open", {
+    threadId: "t-delegating",
+    untilDelegatedWorkSettled: true,
+    timeoutMs: 1,
+  }),
+  wait("delegated work of a run that goes on", {
+    threadId: "t-running",
+    untilDelegatedWorkSettled: true,
+    timeoutMs: 1,
+  }),
+  wait("its first run", { threadId: "t-done", runId: "run:t-done:1" }),
+  wait("a run of another thread", { threadId: "t-done", runId: "run:t-running:1" }),
+  wait("a thread without a run", { threadId: "t-idle" }),
+  wait("a failed run", { threadId: "t-failed" }),
+  wait("a run that goes on", { threadId: "t-running", timeoutMs: 1 }),
+  wait("too long", { threadId: "t-done", timeoutMs: 46000 }),
+  wait("too short", { threadId: "t-done", timeoutMs: 0 }),
+  wait("a thread that is not there", { threadId: "t-none" }),
+  send("to an idle thread", { threadId: "t-idle", message: "Go.", clientRequestId: "one" }),
+  send("the same again", { threadId: "t-idle", message: "Go.", clientRequestId: "one" }),
+  send("its key for other words", { threadId: "t-idle", message: "Stop.", clientRequestId: "one" }),
+  send("queued behind it", {
+    threadId: "t-idle",
+    message: "Then this.",
+    mode: "queue",
+    clientRequestId: "two",
+  }),
+  send("to a thread that runs", { threadId: "t-running", message: "Me.", clientRequestId: "own" }),
+  send("steer with nothing to steer", {
+    threadId: "t-done",
+    message: "Left.",
+    mode: "steer",
+    clientRequestId: "three",
+  }),
+  send("restart with nothing to restart", {
+    threadId: "t-done",
+    message: "Again.",
+    mode: "restart",
+    clientRequestId: "four",
+  }),
+  send("to an archived thread", { threadId: "t-archived", message: "Hi.", clientRequestId: "five" }),
+  send("to a provider's subagent", { threadId: "t-native", message: "Hi.", clientRequestId: "six" }),
+  send("to a thread that is not there", { threadId: "t-none", message: "Hi." }),
+  launch("plain", { message: "Look.", clientRequestId: "plain" }),
+  launch("idle, with a title over two lines", {
+    title: " \n  Two words  \nand more",
+    projectId: "project:two",
+    interactionMode: "plan",
+    runtimeMode: "approval-required",
+    clientRequestId: "idle",
+  }),
+  launch("a generated title", { message: "Look.", generateTitle: true, clientRequestId: "gen" }),
+  launch("a title to generate from nothing", { message: "  ", generateTitle: true }),
+  launch("a new worktree without a base", {
+    message: "Go.",
+    workspaceStrategy: inWorktree,
+    clientRequestId: "wt",
+  }),
+  launch("a new worktree from a base", {
+    message: "Go.",
+    workspaceStrategy: { type: "worktree", baseRef: "release", startFromOrigin: false },
+    clientRequestId: "wt-base",
+  }),
+  launch("a worktree that is not the project's", {
+    message: "Go.",
+    workspaceStrategy: { type: "existing_worktree", worktreePath: "/elsewhere" },
+  }),
+  launch("a picked model and effort", {
+    message: "Go.",
+    ...pick("gpt-5.4", { reasoningEffort: "high" }),
+    clientRequestId: "model",
+  }),
+  launch("a model the provider lacks", { message: "Go.", ...pick("gpt-9") }),
+  launch("an option the model lacks", { message: "Go.", ...pick("gpt-5.4", { speed: "fast" }) }),
+  launch("an attachment already stored", {
+    message: "Go.",
+    attachments: [
+      {
+        type: "file",
+        id: "t-done-0f8fad5b-d9cb-469f-a165-70867728950e",
+        name: "a.txt",
+        mimeType: "text/plain",
+        sizeBytes: 1,
+      },
+    ],
+  }),
+  launch("scratch in a project", { message: "Go.", scratch: true, projectId: "project:two" }),
+  launch("a project that is not there", { message: "Go.", projectId: "project:none" }),
+  organize("settle another thread", { action: "settle", threadId: "t-done" }),
+  organize("unsettle it", { action: "unsettle", threadId: "t-done" }),
+  organize("snooze", { action: "snooze", threadId: "t-done" }),
+  organize("snooze until a day", {
+    action: "snooze",
+    threadId: "t-failed",
+    snoozedUntil: "2030-01-01T00:00:00.000Z",
+  }),
+  organize("wake", { action: "unsnooze", threadId: "t-done" }),
+  organize("pin", { action: "pin", threadId: "t-done" }),
+  organize("pin above it", { action: "pin", threadId: "t-failed" }),
+  organize("unpin", { action: "unpin", threadId: "t-done" }),
+  organize("mark unread", { action: "mark_unread", threadId: "t-done" }),
+  organize("archive", { action: "archive", threadId: "t-done" }),
+  organize("unarchive", { action: "unarchive", threadId: "t-done" }),
+  organize("a thread that is not there", { action: "pin", threadId: "t-none" }),
+  organize("a provider's subagent", { action: "archive", threadId: "t-native" }),
+  configure("what the calling thread runs with", {}),
+  configure("another thread's", { threadId: "t-failed" }),
+  configure("a new model and effort", {
+    threadId: "t-failed",
+    modelSelection: { instanceId: "codex", model: "gpt-5.5", options: { reasoningEffort: "low" } },
+  }),
+  configure("what it runs with now", { threadId: "t-failed" }),
+  configure("a thread that is not there", { threadId: "t-none" }),
+  search("by title", { query: "flaky" }),
+  search("by text", { query: "waited on a timer" }),
+  search("nothing", { query: "zzzz" }),
+  search("in another project", { query: "elsewhere", projectId: "project:two", limit: 5 }),
+  search("by the project's name", { query: "project two", projectId: "project:two" }),
+  update("a new title", {
+    threadId: "t-idle",
+    action: "rename",
+    title: "A better name\nand more",
+    clientRequestId: "up-one",
+  }),
+  update("a title to be made", {
+    threadId: "t-done",
+    action: "regenerate_title",
+    clientRequestId: "up-two",
+  }),
+  update("a thread that is not there", { threadId: "t-none", action: "rename", title: "x" }),
+  interrupt("a thread that does not run", { threadId: "t-done", clientRequestId: "int-one" }),
+  interrupt("a finished run", { threadId: "t-done", runId: "run:t-done:1" }),
+  interrupt("a run of another thread", { threadId: "t-done", runId: "run:t-failed:1" }),
+  interrupt("a stop of a thread that does not run", {
+    threadId: "t-done",
+    stop: true,
+    clientRequestId: "int-two",
+  }),
+  interrupt("a turn that starts", {
+    threadId: "t-idle",
+    reason: "enough",
+    clientRequestId: "int-three",
+  }),
+  interrupt("a thread that is not there", { threadId: "t-none" }),
+  organize("settle the calling thread", { action: "settle" }),
+  capabilities("what may be delegated to", {}),
+  capabilities("a search for models", { search: "BIG 1" }),
+  capabilities("a search that names a provider", { search: "opencode" }),
+  capabilities("a search that finds nothing", { search: "codex zzz" }),
+];
+
+// With Thread groups on: a thread is grouped, renamed and taken out, and new
+// threads join the caller's group.
+const group = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_group", label, arguments: args }) as const;
+const create = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "create_threads", label, arguments: args }) as const;
+const flask = { kind: "lucide", name: "flask-conical", color: "blue" };
+const tests = { id: "tests", name: "Tests" };
+const into = (threadId: string, group: unknown) => ({ threadId, action: "group", group });
+
+const groupCalls = [
+  group("an ungrouped thread", into("t-done", { ...tests, icon: flask })),
+  group("the same again", into("t-done", { ...tests, icon: flask })),
+  group("a new name keeps the icon", into("t-done", { id: "tests", name: " Flaky tests " })),
+  group("a second member", into("t-failed", { id: "tests", name: "Flaky tests", icon: flask })),
+  list("the group in a list", { titleContains: "r" }),
+  read("the group of a thread", { threadId: "t-done" }),
+  group("a thread of another group", into("t-done", { id: "other", name: "Other" })),
+  group("no group to join", { threadId: "t-idle", action: "group" }),
+  group("a monogram of two", into("t-idle", { ...tests, icon: { kind: "monogram", text: "ab", color: "red" } })),
+  group("an emoji", into("t-idle", { ...tests, icon: { kind: "emoji", emoji: "🧪" } })),
+  group("a monogram of three", into("t-settled", { ...tests, icon: { kind: "monogram", text: "abc", color: "red" } })),
+  group("an id with a space", into("t-idle", { id: "a b", name: "Tests" })),
+  group("an id too long", into("t-idle", { id: "i".repeat(65), name: "Tests" })),
+  group("a name too long", into("t-idle", { id: "tests", name: "n".repeat(81) })),
+  group("a name over two lines", into("t-idle", { id: "tests", name: "a\nb" })),
+  group("a blank emoji", into("t-idle", { ...tests, icon: { kind: "emoji", emoji: " " } })),
+  group("a blank monogram", into("t-idle", { ...tests, icon: { kind: "monogram", text: "", color: "red" } })),
+  group("a monogram of punctuation", into("t-idle", { ...tests, icon: { kind: "monogram", text: "!", color: "red" } })),
+  group("an icon name in capitals", into("t-idle", { ...tests, icon: { kind: "lucide", name: "Flask", color: "red" } })),
+  group("an emoji with a colour", into("t-idle", { ...tests, icon: { kind: "emoji", emoji: "🧪", color: "red" } })),
+  group("a side chat", into("t-side", tests)),
+  group("a provider's subagent", into("t-native", tests)),
+  group("an archived thread", into("t-archived", tests)),
+  group("a deleted thread", into("t-deleted", tests)),
+  group("a thread that is not there", into("t-none", tests)),
+  group("out of the group", { threadId: "t-done", action: "ungroup" }),
+  group("out of it again", { threadId: "t-done", action: "ungroup" }),
+  read("a thread without a group", { threadId: "t-done" }),
+  group("a group for a snoozed thread", into("t-snoozed", { id: "later", name: "Later" })),
+  group("a thread that joins a sleeping group", into("t-idle", { id: "later", name: "Later" })),
+  group("its old group first", { threadId: "t-idle", action: "ungroup" }),
+  group("then the sleeping group", into("t-idle", { id: "later", name: "Later" })),
+  list("asleep with its group", { snoozed: true }),
+  // The launch service here makes no thread, so nothing joins and the caller leaves.
+  launch("a launch that nothing joins", { message: "Look.", clientRequestId: "grouped" }),
+  list("the caller has no group", { titleContains: "Thread t-running" }),
+  // These settings give the project its own start for new worktrees.
+  launch("a new worktree under the project's setting", {
+    message: "Go.",
+    workspaceStrategy: { type: "worktree" },
+    clientRequestId: "own",
+  }),
+  create("two threads", {
+    threads: [
+      { prompt: "  Fix the build.\nThen say so. ", title: " \n Build \nmore" },
+      { prompt: "Read the notes and say what is missing from them, one point after another, shortly." },
+    ],
+    clientRequestId: "two",
+  }),
+  create("the same two again", {
+    threads: [
+      { prompt: "Fix the build.\nThen say so.", title: "Build" },
+      { prompt: "Read the notes and say what is missing from them, one point after another, shortly." },
+    ],
+    clientRequestId: "two",
+  }),
+  create("without a prompt or a title", { threads: [{}], clientRequestId: "bare" }),
+  create("another model, and a narrower mode", {
+    threads: [
+      {
+        prompt: "Plan it.",
+        target: { model: "gpt-5.4", options: { reasoningEffort: "low" } },
+        runtimeMode: "approval-required",
+        interactionMode: "plan",
+      },
+      { prompt: "Do it.", runtimeMode: "inherit", interactionMode: "inherit" },
+    ],
+    clientRequestId: "modes",
+  }),
+  create("a model the provider lacks", {
+    threads: [{ prompt: "Do it.", target: { model: "gpt-9" } }],
+    clientRequestId: "lacks",
+  }),
+  create("a provider that is not there", {
+    threads: [{ prompt: "Do it.", target: { providerInstanceId: "nobody" } }],
+    clientRequestId: "nobody",
+  }),
+  create("the second of two cannot be", {
+    threads: [{ prompt: "Do it." }, { prompt: "Do it.", target: { model: "gpt-9" } }],
+    clientRequestId: "half",
+  }),
+  create("a prompt that is too long", { threads: [{ prompt: "p".repeat(120_001) }] }),
+  create("a title that is too long", { threads: [{ title: "t".repeat(513) }] }),
+  list("what was made", { limit: 50 }),
+];
+
+it.live(
+  "talia: a wait on the caller's own task",
+  () =>
+    record(
+      "wire/thread-waits.json",
+      {},
+      scope,
+      [
+        given("a task at work", "working"),
+        given("a task that asks", "asking"),
+        given("a task whose result nobody wants", "disposed"),
+        given("a run of an answered task", "answered"),
+        given("a later run of an answered task", "after-answer"),
+        given("a later run of an open task", "follow-up"),
+        given("a task that ended", "finished"),
+        wait("another thread's task", { threadId: "t-elsewhere", timeoutMs: 1 }),
+      ],
+      [...seed, ...waitSeed],
+    ),
+  120_000,
+);
+
+it.live(
+  "talia: the queue",
+  () => record("wire/thread-queue.json", {}, scope, queueCalls, [...seed, ...queueSeed]),
+  120_000,
+);
+
+// The launches upstream's handler asked its service for.
+const launches: Array<unknown> = [];
+const launchService = Layer.mock(ThreadLaunch.ThreadLaunchService)({
+  checkWorktreeBase: () => Effect.void,
+  launch: (input) => {
+    launches.push(input);
+    return Effect.succeed({
+      threadId: input.threadId,
+      projection: {
+        thread: {
+          id: input.threadId,
+          title: input.title,
+          projectId: input.projectId,
+          modelSelection: input.modelSelection,
+        },
+        runs:
+          input.initialMessage === undefined
+            ? []
+            : [{ id: "run:launched", userMessageId: input.initialMessage.messageId, status: "preparing" }],
+        messages: [],
+      },
+      resumed: false,
+    } as never);
+  },
+});
+const effort = {
+  type: "select",
+  id: "reasoningEffort",
+  label: "Reasoning",
+  options: [
+    { id: "low", label: "Low" },
+    { id: "high", label: "High" },
+  ],
+};
+const providers = [
+  {
+    instanceId: "codex",
+    driver: "codex",
+    enabled: true,
+    installed: true,
+    version: null,
+    status: "ready",
+    auth: { status: "authenticated" },
+    checkedAt: "2026-01-01T00:00:00.000Z",
+    models: [
+      {
+        slug: "gpt-5.4",
+        name: "GPT-5.4",
+        isCustom: false,
+        capabilities: { optionDescriptors: [effort] },
+      },
+    ],
+    slashCommands: [],
+    skills: [],
+  },
+  {
+    // A large catalog of a driver nothing here can run a child on.
+    instanceId: "opencode",
+    driver: "opencode",
+    displayName: "Open Code",
+    enabled: true,
+    installed: true,
+    version: null,
+    status: "error",
+    message: "It did not answer.",
+    auth: { status: "unauthenticated" },
+    checkedAt: "2026-01-01T00:00:00.000Z",
+    supportedRuntimeModes: ["approval-required", "full-access"],
+    models: [
+      { slug: "big-old", name: "Big Old", isCustom: false, isLegacy: true, capabilities: null },
+      ...Array.from({ length: 11 }, (_, index) => ({
+        slug: `big-${index}`,
+        name: `big-${index}`,
+        isCustom: false,
+        capabilities: null,
+      })),
+      {
+        slug: "mine",
+        name: "My Model",
+        isCustom: true,
+        capabilities: {
+          optionDescriptors: [
+            { type: "boolean", id: "fast", label: "Fast", currentValue: true },
+            {
+              type: "select",
+              id: "effort",
+              label: "Effort",
+              options: [
+                { id: "low", label: "Low" },
+                { id: "high", label: "High", isDefault: true },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+    slashCommands: [],
+    skills: [],
+  },
+];
+const launchLayers = Layer.mergeAll(
+  launchService,
+  Layer.mock(ProviderRegistry)({
+    getProviders: Effect.succeed(providers as never),
+    refreshWorkspaceSnapshot: () => Effect.succeed(providers as never),
+    refreshInstance: () => Effect.succeed(providers as never),
+  }),
+  Layer.mock(GitVcsDriver)({
+    resolvePrimaryRemoteName: () => Effect.succeed("origin"),
+    resolveDefaultBranchName: () => Effect.succeed("main"),
+    listWorktreePaths: () => Effect.succeed(["/work"]),
+  }),
+);
+
+const projects = Layer.mock(ProjectService)({
+  workspaceScanDirectory: (cwd) => Effect.succeed(cwd),
+  getById: (id) =>
+    Effect.succeed(
+      id === "project:one" || id === "project:two"
+        ? Option.some({ id, title: String(id), workspaceRoot: "/work" } as never)
+        : Option.none(),
+    ),
+});
+
+const services = (settings: Parameters<typeof ServerSettings.layerTest>[0] = {}) => {
+  const layerDb = SqlitePersistence.layerMemory;
+  const layerProjection = ProjectionStore.layer.pipe(
+    Layer.provide(NodeCrypto.layerDigest),
+    Layer.provide(layerDb),
+  );
+  const layerCore = ProviderReplayHarness.layerWithRegistry(
+    { name: "talia-threads" },
+    ProviderAdapterRegistry.layerFromAdapters([stubAdapter]),
+    // The engine reads these settings; the layer below is for everything above it.
+    { databaseLayer: layerDb, runEffectWorker: false, settings },
+  );
+  const layerThreads = ThreadManagementService.layer.pipe(
+    Layer.provideMerge(layerCore),
+    Layer.provide(
+      LegacyV1ThreadImporter.layer.pipe(Layer.provide(layerCore), Layer.provide(layerDb)),
+    ),
+    Layer.provide(CommandReceiptStore.layer.pipe(Layer.provide(layerDb))),
+    Layer.provideMerge(ServerSettings.layerTest(settings)),
+  );
+  return Layer.mergeAll(
+    NodeCrypto.layer,
+    ThreadSearch.layer.pipe(Layer.provide(layerDb)),
+    ThreadMetadataMcpService.layer.pipe(
+      Layer.provide(layerThreads),
+      Layer.provide(NodeCrypto.layer),
+    ),
+    layerDb,
+    layerCore,
+    layerProjection,
+    layerThreads,
+    projects,
+    launchLayers,
+    Layer.succeed(HistoryReads, null),
+    // No environment is linked.
+    Layer.mock(PeerLinks)({ get: () => Effect.succeed(Option.none()) }),
+  );
+};
+
+const record = (
+  file: string,
+  settings: Parameters<typeof ServerSettings.layerTest>[0],
+  caller: McpInvocationContext.McpThreadInvocationScope,
+  calls: ReadonlyArray<{
+    readonly tool: string;
+    readonly label: string;
+    readonly arguments: Record<string, unknown>;
+  }>,
+  seeded: ReadonlyArray<OrchestrationV2DomainEvent> = seed,
+) =>
+    Effect.gen(function* () {
+      const real = yield* Layer.build(services(settings));
+      const mocked = yield* Layer.build(toolHandlerServices);
+      // The real services win over the mocks of the same kind.
+      const context = Context.merge(mocked, real);
+      const projections = Context.get(context, ProjectionStore.ProjectionStoreV2);
+      for (const one of seeded) yield* projections.apply(one);
+      // Search reads the project's name beside each thread's.
+      const sql = Context.get(context, SqlClient.SqlClient);
+      for (const statement of PROJECTS) yield* sql.unsafe(statement);
+
+      const registry = Layer.mock(McpSessionRegistry.McpSessionRegistry)({
+        resolve: (presented) => Effect.succeed(presented === "tokentalia" ? caller : undefined),
+      });
+      const server = McpHttpServer.layer.pipe(
+        Layer.provide(registry),
+        Layer.provide(layerOutsideClients),
+        Layer.provide(Layer.succeedContext(context)),
+      );
+      yield* HttpRouter.serve(server, {
+        disableListenLog: true,
+        disableLogger: process.env.TALIA_MCP_LOG !== "1",
+      }).pipe(Layer.build);
+
+      const http = yield* HttpClient.HttpClient;
+      let nextId = 1;
+      const post = (body: unknown, session?: string) =>
+        http.post("/mcp", {
+          headers: {
+            accept: "application/json, text/event-stream",
+            authorization: "Bearer tokentalia",
+            ...(session === undefined ? {} : { "mcp-session-id": session }),
+          },
+          body: HttpBody.text(JSON.stringify(body), "application/json"),
+        });
+      const recorded: Array<unknown> = [];
+      for (const given of calls) {
+        const opened = yield* post({
+          jsonrpc: "2.0",
+          id: nextId++,
+          method: "initialize",
+          params: {
+            protocolVersion: "2025-06-18",
+            capabilities: {},
+            clientInfo: { name: "talia-recorder", version: "1.0.0" },
+          },
+        });
+        const session = opened.headers["mcp-session-id"];
+        const answer = yield* post(
+          {
+            jsonrpc: "2.0",
+            id: nextId++,
+            method: "tools/call",
+            params: { name: given.tool, arguments: given.arguments },
+          },
+          session,
+        );
+        const parsed = parseBody(answer.headers["content-type"], yield* answer.text);
+        const body = parsed.value as { readonly result?: unknown; readonly error?: unknown };
+        const asked = launches.splice(0).map((one) => JSON.parse(JSON.stringify(one)));
+        recorded.push({
+          ...given,
+          ...(asked.length === 0 ? {} : { launched: asked }),
+          ...(body.error === undefined ? { result: body.result } : { error: body.error }),
+        });
+      }
+      const encode = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2DomainEvent));
+      writeJson(file, {
+        ...header(),
+        environmentId,
+        providers,
+        seed: seeded.map((one) => encode(one)),
+        projects: PROJECTS,
+        calls: recorded,
+      });
+    }).pipe(Effect.scoped, Effect.provide(NodeHttpServer.layerTest));
+
+it.live("talia: threads", () => record("wire/thread-tools.json", {}, scope, calls), 120_000);
+
+it.live(
+  "talia: thread groups",
+  () =>
+    record(
+      "wire/thread-groups.json",
+      {
+        threadGroupsEnabled: true,
+        projectSettingsOverrides: { "project:one": { newWorktreesStartFromOrigin: false } },
+      },
+      { ...scope, threadGroups: true },
+      groupCalls,
+      [...seed, rootNode],
+    ),
+  120_000,
+);

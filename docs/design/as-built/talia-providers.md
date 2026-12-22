@@ -1,0 +1,47 @@
+# talia-providers (T18)
+
+The configured provider instances: the `AdapterCatalog` built from the driver list, the `providers` part of the server config, its `providerStatuses` events and `server.refreshProviders`. `ProvidersFeature` needs `Env` and `ServerOptions`, takes `SettingsReader` if there is one and the default settings if not.
+
+## What exists
+
+- **Instances** as upstream derives them: those in the settings, a built-in one for each driver they do not name, and those a project turns on. Ordered as upstream orders them.
+- **Claude**: `claude --version` and a session asked `initialize` and `get_settings`, then closed. Version, sign-in state and its wording, subscription label, custom endpoint, models (bundled ones the version can run, ones the CLI reports, custom ones, effort caps, "new" badge), slash commands, upgrade message, compatibility rating. Missing, too old, signed out, failing and hanging CLIs.
+- **Other drivers** are listed as upstream lists them while off. One the settings have on (Codex by default) is listed on, with status `error` and "not available on this server yet": the web app decides from the settings what is on and starts a new thread with the first such agent that has no error. Unknown drivers and unreadable Claude configs are "unavailable".
+- **One hook per driver** (`talia_kernel::ProviderStatus`, from `DriverFactory::status`): the pending snapshot, the check with the limits, the limits alone, what a turn's report means and what a folder offers. An adapter crate returns one beside its adapter. Claude's is here (`claude::Status`); a driver without one is listed as below.
+- **Continuation key**: `AdapterCatalog::metadata` gives each Claude instance `claude:home:<real path>`, upstream's `continuationKey`. Instances with the same key share their native conversations.
+- **Usage limits** (`usage.rs`, upstream's `applyUsageLimitsUpdate`): a signed-in Claude is asked `get_usage` with its check (4 s), a turn's `rate_limit_event` moves a window (`RateLimitReports`), `server.refreshProviders {limitsOnly}` reads them again, and a client that asks gets `/usage-limits`. Another account in the same instance starts empty.
+- **Refresh**: all at once, requests made during a check share it; a failed check after a ready one keeps the models. Checks run at start, when settings change and, while a client watches the list, every `providerHealthRefreshInterval`.
+- **Folders**: `server.refreshProviders` with an `instanceId` and a `cwd` asks the instance what it offers in that folder (skills from `talia_claude`, slash commands from the CLI run there) and puts it into that instance's `workspaceSnapshots`. The composer's `$` list needs it. Up to 16 folders an instance, good for five minutes; simultaneous requests share one scan. A client that asks on demand gets only the folder it named, and its config stream carries none.
+- **MCP servers that failed to start**: `mcpStartupFailures` of an instance, from `talia_provider::McpSessions`, for clients with `providers:manage`. A change is sent as `providerStatuses`.
+
+## Proof
+
+`tests/oracle/regenerate.sh` starts upstream's real server with a private home and about thirty scripted `claude` instances (`tests/fixtures/scenarios.json`) and records `providers`. `tests/it/upstream.rs` builds the same folder and compares every field and the order, apart from `checkedAt`; `usageLimits` is compared for Claude only. `tests/oracle/usage-limits.mjs` records what upstream's functions make of invented answers (`tests/it/usage.rs`). It also records two folders asked on demand. The same script writes `data/disabled.json` and `data/claude-policy.json`.
+
+An instance's environment and Claude home are `talia_claude::settings::Instance`, so a probe runs as the sessions do.
+
+## What is missing
+
+- Usage: reset credits and usage access (they need the account's token), the usage page and its history, hub sources.
+- Every driver but Claude, installation, sign-in, the downloaded model manifest and the look-up of the newest CLI version. Until
+  installation and sign-in are built every snapshot says it can do neither (Cursor's has no `setup` at all: with one the app
+  says an API key is set), so the app offers no button that would fail.
+- Of the folder catalogs: a deleted worktree is not replaced by its project's root (`fallbackCwd`), `workspaceRescannedAt` is not sent, the config stream has no digests, and a catalog that is still pending is only tried again when a client asks.
+- No status cache on disk: after a restart an instance is "not checked" until its first check ends.
+- Upstream holds back a failed periodic check over a ready instance and tries again after 30 s; talia publishes it, keeping the models.
+- Upstream refuses to open a session on a version rated "broken". The bundled policy has none for Claude.
+- A probe does not wait for gateway model discovery after `initialize`, so a gateway's models may appear only at the next check.
+- `Adapters` passes a factory the whole settings entry as JSON. `talia_claude::ClaudeFeature` puts `ClaudeFactory` into `DriverList` and `talia-server` loads it; no test here runs that factory.
+
+## What surprised us
+
+- A `claude --version` that exits with a failure gives no version, even if it printed one.
+- A missing CLI still lists every model: the models of the "not checked" snapshot survive the failed check.
+
+## Changes outside the crate
+
+- Usage limits: `talia-kernel` `RateLimitReports`; `talia-claude` hands `rate_limit_event` to it.
+- `talia-claude`: `catalog::listed()`; its generated catalog also holds `shortName`, `isDefault`, `isLegacy`, `releasedAt` and the version bounds.
+- `talia-claude-cli`: `executable::version_in`, `--version` run in a directory.
+- The hooks: `talia-kernel` `ProviderStatus`, `TextGenerator`, `DriverFactory::{status, text_generator}`. `talia-launch` asks any driver that has a `TextGenerator` for titles, branch names and commit messages, not only Claude.
+- `talia-kernel`: `SettingsReader::changes()`, silent by default. `talia-settings` should implement it, or settings changes are only seen at the next check.

@@ -1,0 +1,5921 @@
+{
+ "name": "update-instances",
+ "files": {
+  "settings.json": "{\n  \"favorites\": [\n    {\n      \"provider\": \"work\",\n      \"model\": \"m\"\n    },\n    {\n      \"provider\": \"claudeAgent\",\n      \"model\": \"n\"\n    }\n  ],\n  \"providerModelPreferences\": {\n    \"work\": {\n      \"hiddenModels\": [\n        \"a\"\n      ]\n    },\n    \"claudeAgent\": {\n      \"hiddenModels\": [\n        \"b\"\n      ]\n    }\n  },\n  \"defaultModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"fallbackModelSelection\": {\n    \"instanceId\": \"claudeAgent\",\n    \"model\": \"n\"\n  },\n  \"reviewGuideModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"textGenerationModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"providerInstances\": {\n    \"work\": {\n      \"driver\": \"claudeAgent\"\n    },\n    \"claudeAgent\": {\n      \"driver\": \"claudeAgent\"\n    }\n  },\n  \"projectSettingsOverrides\": {\n    \"p\": {\n      \"providerInstances\": {\n        \"work\": {\n          \"enabled\": false\n        },\n        \"claudeAgent\": {\n          \"enabled\": true\n        }\n      },\n      \"defaultModelSelection\": {\n        \"instanceId\": \"work\",\n        \"model\": \"m\"\n      },\n      \"textGenerationModelSelection\": {\n        \"instanceId\": \"claudeAgent\",\n        \"model\": \"n\"\n      }\n    },\n    \"q\": {\n      \"sourceControlWriterModelSelection\": {\n        \"instanceId\": \"work\",\n        \"model\": \"m\"\n      }\n    }\n  }\n}\n"
+ },
+ "loaded": {
+  "settings": {
+   "favorites": [
+    {
+     "provider": "work",
+     "model": "m"
+    },
+    {
+     "provider": "claudeAgent",
+     "model": "n"
+    }
+   ],
+   "providerModelPreferences": {
+    "work": {
+     "hiddenModels": [
+      "a"
+     ],
+     "modelOrder": []
+    },
+    "claudeAgent": {
+     "hiddenModels": [
+      "b"
+     ],
+     "modelOrder": []
+    }
+   },
+   "worktreeCleanup": null,
+   "storageCleanup": {
+    "worktreeKeepWhen": "uncommitted-changes",
+    "worktreeAfterDays": null,
+    "worktreeSettledAfterDays": null,
+    "worktreeOnMerge": false,
+    "worktreeOnDelete": false,
+    "worktreeUnchanged": false,
+    "browserArtifactsAfterDays": null,
+    "logsAfterDays": null
+   },
+   "worktreesDirectory": "",
+   "fastWorktreeCheckout": false,
+   "previousWorktreesDirectories": [],
+   "responseStreamingMode": "paragraph",
+   "agentFeedback": {
+    "mode": "on-request"
+   },
+   "enableProviderUpdateChecks": true,
+   "autoUpdateProviders": false,
+   "continueThreadsAfterServerUpdate": true,
+   "keepAwakeWhileAgentsWork": true,
+   "requireConnectDeviceApproval": false,
+   "enableAgentBrowserAccess": true,
+   "enablePreviewTunnel": true,
+   "cloudSpeechCredentials": {
+    "openai": "",
+    "xai": "",
+    "openrouter": "",
+    "elevenlabs": ""
+   },
+   "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+   "speechAcceleration": "auto",
+   "speechModelUnloadTimeout": "min_15",
+   "speechProjectCustomWords": [],
+   "speechPostProcessingModelSelection": null,
+   "projectAgentBrowserAccessOverrides": {},
+   "defaultAutoPull": false,
+   "defaultProjectScripts": [],
+   "projectScriptOverrides": {},
+   "projectAutoPullOverrides": {},
+   "defaultModelSelection": {
+    "instanceId": "work",
+    "model": "m"
+   },
+   "fallbackModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "n"
+   },
+   "defaultRuntimeMode": "full-access",
+   "projectSettingsOverrides": {
+    "p": {
+     "defaultModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "textGenerationModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "n"
+     },
+     "providerInstances": {
+      "work": {
+       "enabled": false
+      },
+      "claudeAgent": {
+       "enabled": true
+      }
+     }
+    },
+    "q": {
+     "sourceControlWriterModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     }
+    }
+   },
+   "projectSettingsFolded": false,
+   "providerDisplayNamesMigrated": true,
+   "enableAgentDeviceAccess": false,
+   "enableDeviceSupport": false,
+   "deviceOnboardingCompleted": false,
+   "githubStarPromptDismissed": false,
+   "deviceHosts": [],
+   "easDeviceHosts": [],
+   "simlockDeviceHosts": [],
+   "simlockDeviceHostsEnabled": false,
+   "sidebarAutoSettleAfterDays": 7,
+   "compactIdleThreads": false,
+   "idleCompaction": "onReturn",
+   "snoozeLimitedThreads": false,
+   "autoResumeLimitedThreads": false,
+   "snoozePresets": [
+    {
+     "kind": "after",
+     "minutes": 60
+    },
+    {
+     "kind": "after",
+     "minutes": 180
+    },
+    {
+     "kind": "at",
+     "day": "today",
+     "time": "18:00"
+    },
+    {
+     "kind": "at",
+     "day": "tomorrow",
+     "time": "09:00"
+    },
+    {
+     "kind": "at",
+     "day": "monday",
+     "time": "09:00"
+    }
+   ],
+   "hiddenThreadTags": [],
+   "hideTaggedThreads": false,
+   "guestSharingEnabled": false,
+   "threadGroupsEnabled": false,
+   "workflowsEnabled": false,
+   "workflowSkippedRunsKept": 500,
+   "promptSuggestionsEnabled": true,
+   "backgroundCompactionEnabled": false,
+   "mcpGatewayEnabled": false,
+   "dismissedMcpSignIns": [],
+   "disabledAgentMcpServers": [],
+   "sidebarAutoSettleKeepPullRequests": false,
+   "sidebarAutoSettleOnMerge": true,
+   "backgroundActivity": {
+    "schemaVersion": 1,
+    "profile": "balanced",
+    "overrides": {}
+   },
+   "automaticGitFetchInterval": 30000,
+   "providerHealthRefreshInterval": 300000,
+   "backgroundActivityProfile": "balanced",
+   "defaultTheme": "",
+   "defaultThemeSetAt": "",
+   "defaultAppearance": "",
+   "defaultAppearanceSetAt": "",
+   "defaultSidebarRowLayout": {},
+   "defaultSidebarRowLayoutSetAt": "",
+   "environmentIcon": null,
+   "environmentName": "",
+   "newWorktreesStartFromOrigin": true,
+   "worktreeSubmodules": null,
+   "addProjectBaseDirectory": "",
+   "ghqCloneLayout": false,
+   "textGenerationModelSelection": {
+    "instanceId": "work",
+    "model": "m"
+   },
+   "threadTitleInstructions": "",
+   "branchNamingMode": "static",
+   "branchNamePrefix": "t3",
+   "branchNameInstructions": "",
+   "removeAgentCreditsOnMerge": false,
+   "sourceControlWritingStyle": {
+    "mode": "repo_conventions",
+    "customInstructions": "",
+    "followChangeRequestTemplates": true
+   },
+   "sourceControlWriterModelSelection": null,
+   "reviewGuidesEnabled": false,
+   "reviewGuideModelSelection": {
+    "instanceId": "work",
+    "model": "m"
+   },
+   "reviewGuideInstructions": "",
+   "pullRequestMergeMethod": null,
+   "providerInstances": {
+    "work": {
+     "driver": "claudeAgent"
+    },
+    "claudeAgent": {
+     "driver": "claudeAgent"
+    }
+   },
+   "observability": {
+    "otlpTracesUrl": "",
+    "otlpMetricsUrl": "",
+    "otlpLogsUrl": ""
+   },
+   "sourceControlHosts": {},
+   "offeredSourceControlProviders": {},
+   "usageLimitSources": {},
+   "textGenerators": {},
+   "secretProviders": {},
+   "usageHistoryRetentionDays": 92,
+   "usagePriceOverrides": {},
+   "usageModelAliases": {},
+   "mcpServers": {},
+   "codexMcpToolApprovals": [],
+   "disabledSkills": []
+  },
+  "sparse": {
+   "favorites": [
+    {
+     "provider": "work",
+     "model": "m"
+    },
+    {
+     "provider": "claudeAgent",
+     "model": "n"
+    }
+   ],
+   "providerModelPreferences": {
+    "work": {
+     "hiddenModels": [
+      "a"
+     ],
+     "modelOrder": []
+    },
+    "claudeAgent": {
+     "hiddenModels": [
+      "b"
+     ],
+     "modelOrder": []
+    }
+   },
+   "defaultModelSelection": {
+    "instanceId": "work",
+    "model": "m"
+   },
+   "fallbackModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "n"
+   },
+   "projectSettingsOverrides": {
+    "p": {
+     "defaultModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "textGenerationModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "n"
+     },
+     "providerInstances": {
+      "work": {
+       "enabled": false
+      },
+      "claudeAgent": {
+       "enabled": true
+      }
+     }
+    },
+    "q": {
+     "sourceControlWriterModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     }
+    }
+   },
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn",
+   "textGenerationModelSelection": {
+    "instanceId": "work",
+    "model": "m"
+   },
+   "reviewGuideModelSelection": {
+    "instanceId": "work",
+    "model": "m"
+   },
+   "providerInstances": {
+    "work": {
+     "driver": "claudeAgent"
+    },
+    "claudeAgent": {
+     "driver": "claudeAgent"
+    }
+   }
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "favorites": [
+     {
+      "provider": "work",
+      "model": "m"
+     },
+     {
+      "provider": "claudeAgent",
+      "model": "n"
+     }
+    ],
+    "providerModelPreferences": {
+     "work": {
+      "hiddenModels": [
+       "a"
+      ],
+      "modelOrder": []
+     },
+     "claudeAgent": {
+      "hiddenModels": [
+       "b"
+      ],
+      "modelOrder": []
+     }
+    },
+    "defaultModelSelection": {
+     "instanceId": "work",
+     "model": "m"
+    },
+    "fallbackModelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "n"
+    },
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "textGenerationModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "providerInstances": {
+       "work": {
+        "enabled": false
+       },
+       "claudeAgent": {
+        "enabled": true
+       }
+      }
+     },
+     "q": {
+      "sourceControlWriterModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      }
+     }
+    },
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn",
+    "textGenerationModelSelection": {
+     "instanceId": "work",
+     "model": "m"
+    },
+    "reviewGuideModelSelection": {
+     "instanceId": "work",
+     "model": "m"
+    },
+    "providerInstances": {
+     "work": {
+      "driver": "claudeAgent"
+     },
+     "claudeAgent": {
+      "driver": "claudeAgent"
+     }
+    }
+   }
+  },
+  "clients": {
+   "old": {
+    "favorites": [
+     {
+      "provider": "work",
+      "model": "m"
+     },
+     {
+      "provider": "claudeAgent",
+      "model": "n"
+     }
+    ],
+    "providerModelPreferences": {
+     "work": {
+      "hiddenModels": [
+       "a"
+      ],
+      "modelOrder": []
+     },
+     "claudeAgent": {
+      "hiddenModels": [
+       "b"
+      ],
+      "modelOrder": []
+     }
+    },
+    "worktreeCleanup": null,
+    "storageCleanup": {
+     "worktreeKeepWhen": "uncommitted-changes",
+     "worktreeAfterDays": null,
+     "worktreeSettledAfterDays": null,
+     "worktreeOnMerge": false,
+     "worktreeOnDelete": false,
+     "worktreeUnchanged": false,
+     "browserArtifactsAfterDays": null,
+     "logsAfterDays": null
+    },
+    "worktreesDirectory": "",
+    "fastWorktreeCheckout": false,
+    "previousWorktreesDirectories": [],
+    "responseStreamingMode": "paragraph",
+    "agentFeedback": {
+     "mode": "on-request"
+    },
+    "enableProviderUpdateChecks": true,
+    "autoUpdateProviders": false,
+    "continueThreadsAfterServerUpdate": true,
+    "keepAwakeWhileAgentsWork": true,
+    "requireConnectDeviceApproval": false,
+    "enableAgentBrowserAccess": true,
+    "enablePreviewTunnel": true,
+    "cloudSpeechCredentials": {
+     "openai": "",
+     "xai": "",
+     "openrouter": "",
+     "elevenlabs": ""
+    },
+    "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+    "speechAcceleration": "auto",
+    "speechModelUnloadTimeout": "min_15",
+    "speechProjectCustomWords": [],
+    "speechPostProcessingModelSelection": null,
+    "projectAgentBrowserAccessOverrides": {},
+    "defaultAutoPull": false,
+    "defaultProjectScripts": [],
+    "projectScriptOverrides": {},
+    "projectAutoPullOverrides": {},
+    "defaultModelSelection": {
+     "instanceId": "work",
+     "model": "m"
+    },
+    "fallbackModelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "n"
+    },
+    "defaultRuntimeMode": "full-access",
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "textGenerationModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "providerInstances": {
+       "work": {
+        "enabled": false
+       },
+       "claudeAgent": {
+        "enabled": true
+       }
+      }
+     },
+     "q": {
+      "sourceControlWriterModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      }
+     }
+    },
+    "projectSettingsFolded": false,
+    "providerDisplayNamesMigrated": true,
+    "enableAgentDeviceAccess": false,
+    "enableDeviceSupport": false,
+    "deviceOnboardingCompleted": false,
+    "githubStarPromptDismissed": false,
+    "deviceHosts": [],
+    "easDeviceHosts": [],
+    "simlockDeviceHosts": [],
+    "simlockDeviceHostsEnabled": false,
+    "sidebarAutoSettleAfterDays": 7,
+    "compactIdleThreads": false,
+    "idleCompaction": "onReturn",
+    "snoozeLimitedThreads": false,
+    "autoResumeLimitedThreads": false,
+    "snoozePresets": [
+     {
+      "kind": "after",
+      "minutes": 60
+     },
+     {
+      "kind": "after",
+      "minutes": 180
+     },
+     {
+      "kind": "at",
+      "day": "today",
+      "time": "18:00"
+     },
+     {
+      "kind": "at",
+      "day": "tomorrow",
+      "time": "09:00"
+     },
+     {
+      "kind": "at",
+      "day": "monday",
+      "time": "09:00"
+     }
+    ],
+    "hiddenThreadTags": [],
+    "hideTaggedThreads": false,
+    "guestSharingEnabled": false,
+    "threadGroupsEnabled": false,
+    "workflowsEnabled": false,
+    "workflowSkippedRunsKept": 500,
+    "promptSuggestionsEnabled": true,
+    "backgroundCompactionEnabled": false,
+    "mcpGatewayEnabled": false,
+    "dismissedMcpSignIns": [],
+    "disabledAgentMcpServers": [],
+    "sidebarAutoSettleKeepPullRequests": false,
+    "sidebarAutoSettleOnMerge": true,
+    "backgroundActivity": {
+     "schemaVersion": 1,
+     "profile": "balanced",
+     "overrides": {}
+    },
+    "automaticGitFetchInterval": 30000,
+    "providerHealthRefreshInterval": 300000,
+    "backgroundActivityProfile": "balanced",
+    "defaultTheme": "",
+    "defaultThemeSetAt": "",
+    "defaultAppearance": "",
+    "defaultAppearanceSetAt": "",
+    "defaultSidebarRowLayout": {},
+    "defaultSidebarRowLayoutSetAt": "",
+    "environmentIcon": null,
+    "environmentName": "",
+    "newWorktreesStartFromOrigin": true,
+    "worktreeSubmodules": null,
+    "addProjectBaseDirectory": "",
+    "ghqCloneLayout": false,
+    "textGenerationModelSelection": {
+     "instanceId": "work",
+     "model": "m"
+    },
+    "threadTitleInstructions": "",
+    "branchNamingMode": "static",
+    "branchNamePrefix": "t3",
+    "branchNameInstructions": "",
+    "removeAgentCreditsOnMerge": false,
+    "sourceControlWritingStyle": {
+     "mode": "repo_conventions",
+     "customInstructions": "",
+     "followChangeRequestTemplates": true
+    },
+    "sourceControlWriterModelSelection": null,
+    "reviewGuidesEnabled": false,
+    "reviewGuideModelSelection": {
+     "instanceId": "work",
+     "model": "m"
+    },
+    "reviewGuideInstructions": "",
+    "pullRequestMergeMethod": null,
+    "providerInstances": {
+     "work": {
+      "driver": "claudeAgent"
+     },
+     "claudeAgent": {
+      "driver": "claudeAgent"
+     }
+    },
+    "observability": {
+     "otlpTracesUrl": "",
+     "otlpMetricsUrl": "",
+     "otlpLogsUrl": ""
+    },
+    "sourceControlHosts": {},
+    "offeredSourceControlProviders": {},
+    "usageLimitSources": {},
+    "textGenerators": {},
+    "secretProviders": {},
+    "usageHistoryRetentionDays": 92,
+    "usagePriceOverrides": {},
+    "usageModelAliases": {},
+    "mcpServers": {},
+    "codexMcpToolApprovals": [],
+    "disabledSkills": []
+   },
+   "current": {
+    "favorites": [
+     {
+      "provider": "work",
+      "model": "m"
+     },
+     {
+      "provider": "claudeAgent",
+      "model": "n"
+     }
+    ],
+    "providerModelPreferences": {
+     "work": {
+      "hiddenModels": [
+       "a"
+      ],
+      "modelOrder": []
+     },
+     "claudeAgent": {
+      "hiddenModels": [
+       "b"
+      ],
+      "modelOrder": []
+     }
+    },
+    "worktreeCleanup": null,
+    "storageCleanup": {
+     "worktreeKeepWhen": "uncommitted-changes",
+     "worktreeAfterDays": null,
+     "worktreeSettledAfterDays": null,
+     "worktreeOnMerge": false,
+     "worktreeOnDelete": false,
+     "worktreeUnchanged": false,
+     "browserArtifactsAfterDays": null,
+     "logsAfterDays": null
+    },
+    "worktreesDirectory": "",
+    "fastWorktreeCheckout": false,
+    "previousWorktreesDirectories": [],
+    "responseStreamingMode": "paragraph",
+    "agentFeedback": {
+     "mode": "on-request"
+    },
+    "enableProviderUpdateChecks": true,
+    "autoUpdateProviders": false,
+    "continueThreadsAfterServerUpdate": true,
+    "keepAwakeWhileAgentsWork": true,
+    "requireConnectDeviceApproval": false,
+    "enableAgentBrowserAccess": true,
+    "enablePreviewTunnel": true,
+    "cloudSpeechCredentials": {
+     "openai": "",
+     "xai": "",
+     "openrouter": "",
+     "elevenlabs": ""
+    },
+    "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+    "speechAcceleration": "auto",
+    "speechModelUnloadTimeout": "min_15",
+    "speechProjectCustomWords": [],
+    "speechPostProcessingModelSelection": null,
+    "projectAgentBrowserAccessOverrides": {},
+    "defaultAutoPull": false,
+    "defaultProjectScripts": [],
+    "projectScriptOverrides": {},
+    "projectAutoPullOverrides": {},
+    "defaultModelSelection": {
+     "instanceId": "work",
+     "model": "m"
+    },
+    "fallbackModelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "n"
+    },
+    "defaultRuntimeMode": "full-access",
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "textGenerationModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "providerInstances": {
+       "work": {
+        "enabled": false
+       },
+       "claudeAgent": {
+        "enabled": true
+       }
+      }
+     },
+     "q": {
+      "sourceControlWriterModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      }
+     }
+    },
+    "projectSettingsFolded": false,
+    "providerDisplayNamesMigrated": true,
+    "enableAgentDeviceAccess": false,
+    "enableDeviceSupport": false,
+    "deviceOnboardingCompleted": false,
+    "githubStarPromptDismissed": false,
+    "deviceHosts": [],
+    "easDeviceHosts": [],
+    "simlockDeviceHosts": [],
+    "simlockDeviceHostsEnabled": false,
+    "sidebarAutoSettleAfterDays": 7,
+    "compactIdleThreads": false,
+    "idleCompaction": "onReturn",
+    "snoozeLimitedThreads": false,
+    "autoResumeLimitedThreads": false,
+    "snoozePresets": [
+     {
+      "kind": "after",
+      "minutes": 60
+     },
+     {
+      "kind": "after",
+      "minutes": 180
+     },
+     {
+      "kind": "at",
+      "day": "today",
+      "time": "18:00"
+     },
+     {
+      "kind": "at",
+      "day": "tomorrow",
+      "time": "09:00"
+     },
+     {
+      "kind": "at",
+      "day": "monday",
+      "time": "09:00"
+     }
+    ],
+    "hiddenThreadTags": [],
+    "hideTaggedThreads": false,
+    "guestSharingEnabled": false,
+    "threadGroupsEnabled": false,
+    "workflowsEnabled": false,
+    "workflowSkippedRunsKept": 500,
+    "promptSuggestionsEnabled": true,
+    "backgroundCompactionEnabled": false,
+    "mcpGatewayEnabled": false,
+    "dismissedMcpSignIns": [],
+    "disabledAgentMcpServers": [],
+    "sidebarAutoSettleKeepPullRequests": false,
+    "sidebarAutoSettleOnMerge": true,
+    "backgroundActivity": {
+     "schemaVersion": 1,
+     "profile": "balanced",
+     "overrides": {}
+    },
+    "automaticGitFetchInterval": 30000,
+    "providerHealthRefreshInterval": 300000,
+    "backgroundActivityProfile": "balanced",
+    "defaultTheme": "",
+    "defaultThemeSetAt": "",
+    "defaultAppearance": "",
+    "defaultAppearanceSetAt": "",
+    "defaultSidebarRowLayout": {},
+    "defaultSidebarRowLayoutSetAt": "",
+    "environmentIcon": null,
+    "environmentName": "",
+    "newWorktreesStartFromOrigin": true,
+    "worktreeSubmodules": null,
+    "addProjectBaseDirectory": "",
+    "ghqCloneLayout": false,
+    "textGenerationModelSelection": {
+     "instanceId": "work",
+     "model": "m"
+    },
+    "threadTitleInstructions": "",
+    "branchNamingMode": "static",
+    "branchNamePrefix": "t3",
+    "branchNameInstructions": "",
+    "removeAgentCreditsOnMerge": false,
+    "sourceControlWritingStyle": {
+     "mode": "repo_conventions",
+     "customInstructions": "",
+     "followChangeRequestTemplates": true
+    },
+    "sourceControlWriterModelSelection": null,
+    "reviewGuidesEnabled": false,
+    "reviewGuideModelSelection": {
+     "instanceId": "work",
+     "model": "m"
+    },
+    "reviewGuideInstructions": "",
+    "pullRequestMergeMethod": null,
+    "providerInstances": {
+     "work": {
+      "driver": "claudeAgent"
+     },
+     "claudeAgent": {
+      "driver": "claudeAgent"
+     }
+    },
+    "observability": {
+     "otlpTracesUrl": "",
+     "otlpMetricsUrl": "",
+     "otlpLogsUrl": ""
+    },
+    "sourceControlHosts": {},
+    "offeredSourceControlProviders": {},
+    "usageLimitSources": {},
+    "textGenerators": {},
+    "secretProviders": {},
+    "usageHistoryRetentionDays": 92,
+    "usagePriceOverrides": {},
+    "usageModelAliases": {},
+    "mcpServers": {},
+    "codexMcpToolApprovals": [],
+    "disabledSkills": []
+   }
+  },
+  "file": "{\n  \"favorites\": [\n    {\n      \"provider\": \"work\",\n      \"model\": \"m\"\n    },\n    {\n      \"provider\": \"claudeAgent\",\n      \"model\": \"n\"\n    }\n  ],\n  \"providerModelPreferences\": {\n    \"work\": {\n      \"hiddenModels\": [\n        \"a\"\n      ]\n    },\n    \"claudeAgent\": {\n      \"hiddenModels\": [\n        \"b\"\n      ]\n    }\n  },\n  \"defaultModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"fallbackModelSelection\": {\n    \"instanceId\": \"claudeAgent\",\n    \"model\": \"n\"\n  },\n  \"reviewGuideModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"textGenerationModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"providerInstances\": {\n    \"work\": {\n      \"driver\": \"claudeAgent\"\n    },\n    \"claudeAgent\": {\n      \"driver\": \"claudeAgent\"\n    }\n  },\n  \"projectSettingsOverrides\": {\n    \"p\": {\n      \"providerInstances\": {\n        \"work\": {\n          \"enabled\": false\n        },\n        \"claudeAgent\": {\n          \"enabled\": true\n        }\n      },\n      \"defaultModelSelection\": {\n        \"instanceId\": \"work\",\n        \"model\": \"m\"\n      },\n      \"textGenerationModelSelection\": {\n        \"instanceId\": \"claudeAgent\",\n        \"model\": \"n\"\n      }\n    },\n    \"q\": {\n      \"sourceControlWriterModelSelection\": {\n        \"instanceId\": \"work\",\n        \"model\": \"m\"\n      }\n    }\n  }\n}\n",
+  "secrets": {}
+ },
+ "steps": [
+  {
+   "action": {
+    "payload": {
+     "patch": {},
+     "providerInstanceMutation": {
+      "operation": "create",
+      "instanceId": "personal",
+      "instance": {
+       "driver": "codex",
+       "displayName": " Personal "
+      }
+     }
+    }
+   },
+   "result": {
+    "settings": {
+     "favorites": [
+      {
+       "provider": "work",
+       "model": "m"
+      },
+      {
+       "provider": "claudeAgent",
+       "model": "n"
+      }
+     ],
+     "providerModelPreferences": {
+      "work": {
+       "hiddenModels": [
+        "a"
+       ],
+       "modelOrder": []
+      },
+      "claudeAgent": {
+       "hiddenModels": [
+        "b"
+       ],
+       "modelOrder": []
+      }
+     },
+     "worktreeCleanup": null,
+     "storageCleanup": {
+      "worktreeKeepWhen": "uncommitted-changes",
+      "worktreeAfterDays": null,
+      "worktreeSettledAfterDays": null,
+      "worktreeOnMerge": false,
+      "worktreeOnDelete": false,
+      "worktreeUnchanged": false,
+      "browserArtifactsAfterDays": null,
+      "logsAfterDays": null
+     },
+     "worktreesDirectory": "",
+     "fastWorktreeCheckout": false,
+     "previousWorktreesDirectories": [],
+     "responseStreamingMode": "paragraph",
+     "agentFeedback": {
+      "mode": "on-request"
+     },
+     "enableProviderUpdateChecks": true,
+     "autoUpdateProviders": false,
+     "continueThreadsAfterServerUpdate": true,
+     "keepAwakeWhileAgentsWork": true,
+     "requireConnectDeviceApproval": false,
+     "enableAgentBrowserAccess": true,
+     "enablePreviewTunnel": true,
+     "cloudSpeechCredentials": {
+      "openai": "",
+      "xai": "",
+      "openrouter": "",
+      "elevenlabs": ""
+     },
+     "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+     "speechAcceleration": "auto",
+     "speechModelUnloadTimeout": "min_15",
+     "speechProjectCustomWords": [],
+     "speechPostProcessingModelSelection": null,
+     "projectAgentBrowserAccessOverrides": {},
+     "defaultAutoPull": false,
+     "defaultProjectScripts": [],
+     "projectScriptOverrides": {},
+     "projectAutoPullOverrides": {},
+     "defaultModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "fallbackModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "n"
+     },
+     "defaultRuntimeMode": "full-access",
+     "projectSettingsOverrides": {
+      "p": {
+       "defaultModelSelection": {
+        "instanceId": "work",
+        "model": "m"
+       },
+       "textGenerationModelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "n"
+       },
+       "providerInstances": {
+        "work": {
+         "enabled": false
+        },
+        "claudeAgent": {
+         "enabled": true
+        }
+       }
+      },
+      "q": {
+       "sourceControlWriterModelSelection": {
+        "instanceId": "work",
+        "model": "m"
+       }
+      }
+     },
+     "projectSettingsFolded": false,
+     "providerDisplayNamesMigrated": true,
+     "enableAgentDeviceAccess": false,
+     "enableDeviceSupport": false,
+     "deviceOnboardingCompleted": false,
+     "githubStarPromptDismissed": false,
+     "deviceHosts": [],
+     "easDeviceHosts": [],
+     "simlockDeviceHosts": [],
+     "simlockDeviceHostsEnabled": false,
+     "sidebarAutoSettleAfterDays": 7,
+     "compactIdleThreads": false,
+     "idleCompaction": "onReturn",
+     "snoozeLimitedThreads": false,
+     "autoResumeLimitedThreads": false,
+     "snoozePresets": [
+      {
+       "kind": "after",
+       "minutes": 60
+      },
+      {
+       "kind": "after",
+       "minutes": 180
+      },
+      {
+       "kind": "at",
+       "day": "today",
+       "time": "18:00"
+      },
+      {
+       "kind": "at",
+       "day": "tomorrow",
+       "time": "09:00"
+      },
+      {
+       "kind": "at",
+       "day": "monday",
+       "time": "09:00"
+      }
+     ],
+     "hiddenThreadTags": [],
+     "hideTaggedThreads": false,
+     "guestSharingEnabled": false,
+     "threadGroupsEnabled": false,
+     "workflowsEnabled": false,
+     "workflowSkippedRunsKept": 500,
+     "promptSuggestionsEnabled": true,
+     "backgroundCompactionEnabled": false,
+     "mcpGatewayEnabled": false,
+     "dismissedMcpSignIns": [],
+     "disabledAgentMcpServers": [],
+     "sidebarAutoSettleKeepPullRequests": false,
+     "sidebarAutoSettleOnMerge": true,
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "balanced",
+      "overrides": {}
+     },
+     "automaticGitFetchInterval": 30000,
+     "providerHealthRefreshInterval": 300000,
+     "backgroundActivityProfile": "balanced",
+     "defaultTheme": "",
+     "defaultThemeSetAt": "",
+     "defaultAppearance": "",
+     "defaultAppearanceSetAt": "",
+     "defaultSidebarRowLayout": {},
+     "defaultSidebarRowLayoutSetAt": "",
+     "environmentIcon": null,
+     "environmentName": "",
+     "newWorktreesStartFromOrigin": true,
+     "worktreeSubmodules": null,
+     "addProjectBaseDirectory": "",
+     "ghqCloneLayout": false,
+     "textGenerationModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "threadTitleInstructions": "",
+     "branchNamingMode": "static",
+     "branchNamePrefix": "t3",
+     "branchNameInstructions": "",
+     "removeAgentCreditsOnMerge": false,
+     "sourceControlWritingStyle": {
+      "mode": "repo_conventions",
+      "customInstructions": "",
+      "followChangeRequestTemplates": true
+     },
+     "sourceControlWriterModelSelection": null,
+     "reviewGuidesEnabled": false,
+     "reviewGuideModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "reviewGuideInstructions": "",
+     "pullRequestMergeMethod": null,
+     "providerInstances": {
+      "work": {
+       "driver": "claudeAgent"
+      },
+      "claudeAgent": {
+       "driver": "claudeAgent"
+      },
+      "personal": {
+       "driver": "codex",
+       "displayName": "Personal"
+      }
+     },
+     "observability": {
+      "otlpTracesUrl": "",
+      "otlpMetricsUrl": "",
+      "otlpLogsUrl": ""
+     },
+     "sourceControlHosts": {},
+     "offeredSourceControlProviders": {},
+     "usageLimitSources": {},
+     "textGenerators": {},
+     "secretProviders": {},
+     "usageHistoryRetentionDays": 92,
+     "usagePriceOverrides": {},
+     "usageModelAliases": {},
+     "mcpServers": {},
+     "codexMcpToolApprovals": [],
+     "disabledSkills": []
+    },
+    "sparse": {
+     "favorites": [
+      {
+       "provider": "work",
+       "model": "m"
+      },
+      {
+       "provider": "claudeAgent",
+       "model": "n"
+      }
+     ],
+     "providerModelPreferences": {
+      "work": {
+       "hiddenModels": [
+        "a"
+       ],
+       "modelOrder": []
+      },
+      "claudeAgent": {
+       "hiddenModels": [
+        "b"
+       ],
+       "modelOrder": []
+      }
+     },
+     "defaultModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "fallbackModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "n"
+     },
+     "projectSettingsOverrides": {
+      "p": {
+       "defaultModelSelection": {
+        "instanceId": "work",
+        "model": "m"
+       },
+       "textGenerationModelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "n"
+       },
+       "providerInstances": {
+        "work": {
+         "enabled": false
+        },
+        "claudeAgent": {
+         "enabled": true
+        }
+       }
+      },
+      "q": {
+       "sourceControlWriterModelSelection": {
+        "instanceId": "work",
+        "model": "m"
+       }
+      }
+     },
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "textGenerationModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "reviewGuideModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "providerInstances": {
+      "work": {
+       "driver": "claudeAgent"
+      },
+      "claudeAgent": {
+       "driver": "claudeAgent"
+      },
+      "personal": {
+       "driver": "codex",
+       "displayName": "Personal"
+      }
+     }
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "favorites": [
+       {
+        "provider": "work",
+        "model": "m"
+       },
+       {
+        "provider": "claudeAgent",
+        "model": "n"
+       }
+      ],
+      "providerModelPreferences": {
+       "work": {
+        "hiddenModels": [
+         "a"
+        ],
+        "modelOrder": []
+       },
+       "claudeAgent": {
+        "hiddenModels": [
+         "b"
+        ],
+        "modelOrder": []
+       }
+      },
+      "defaultModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "fallbackModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "projectSettingsOverrides": {
+       "p": {
+        "defaultModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        },
+        "textGenerationModelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "n"
+        },
+        "providerInstances": {
+         "work": {
+          "enabled": false
+         },
+         "claudeAgent": {
+          "enabled": true
+         }
+        }
+       },
+       "q": {
+        "sourceControlWriterModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        }
+       }
+      },
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "textGenerationModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "reviewGuideModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "providerInstances": {
+       "work": {
+        "driver": "claudeAgent"
+       },
+       "claudeAgent": {
+        "driver": "claudeAgent"
+       },
+       "personal": {
+        "driver": "codex",
+        "displayName": "Personal"
+       }
+      }
+     }
+    },
+    "clients": {
+     "old": {
+      "favorites": [
+       {
+        "provider": "work",
+        "model": "m"
+       },
+       {
+        "provider": "claudeAgent",
+        "model": "n"
+       }
+      ],
+      "providerModelPreferences": {
+       "work": {
+        "hiddenModels": [
+         "a"
+        ],
+        "modelOrder": []
+       },
+       "claudeAgent": {
+        "hiddenModels": [
+         "b"
+        ],
+        "modelOrder": []
+       }
+      },
+      "worktreeCleanup": null,
+      "storageCleanup": {
+       "worktreeKeepWhen": "uncommitted-changes",
+       "worktreeAfterDays": null,
+       "worktreeSettledAfterDays": null,
+       "worktreeOnMerge": false,
+       "worktreeOnDelete": false,
+       "worktreeUnchanged": false,
+       "browserArtifactsAfterDays": null,
+       "logsAfterDays": null
+      },
+      "worktreesDirectory": "",
+      "fastWorktreeCheckout": false,
+      "previousWorktreesDirectories": [],
+      "responseStreamingMode": "paragraph",
+      "agentFeedback": {
+       "mode": "on-request"
+      },
+      "enableProviderUpdateChecks": true,
+      "autoUpdateProviders": false,
+      "continueThreadsAfterServerUpdate": true,
+      "keepAwakeWhileAgentsWork": true,
+      "requireConnectDeviceApproval": false,
+      "enableAgentBrowserAccess": true,
+      "enablePreviewTunnel": true,
+      "cloudSpeechCredentials": {
+       "openai": "",
+       "xai": "",
+       "openrouter": "",
+       "elevenlabs": ""
+      },
+      "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+      "speechAcceleration": "auto",
+      "speechModelUnloadTimeout": "min_15",
+      "speechProjectCustomWords": [],
+      "speechPostProcessingModelSelection": null,
+      "projectAgentBrowserAccessOverrides": {},
+      "defaultAutoPull": false,
+      "defaultProjectScripts": [],
+      "projectScriptOverrides": {},
+      "projectAutoPullOverrides": {},
+      "defaultModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "fallbackModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "defaultRuntimeMode": "full-access",
+      "projectSettingsOverrides": {
+       "p": {
+        "defaultModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        },
+        "textGenerationModelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "n"
+        },
+        "providerInstances": {
+         "work": {
+          "enabled": false
+         },
+         "claudeAgent": {
+          "enabled": true
+         }
+        }
+       },
+       "q": {
+        "sourceControlWriterModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        }
+       }
+      },
+      "projectSettingsFolded": false,
+      "providerDisplayNamesMigrated": true,
+      "enableAgentDeviceAccess": false,
+      "enableDeviceSupport": false,
+      "deviceOnboardingCompleted": false,
+      "githubStarPromptDismissed": false,
+      "deviceHosts": [],
+      "easDeviceHosts": [],
+      "simlockDeviceHosts": [],
+      "simlockDeviceHostsEnabled": false,
+      "sidebarAutoSettleAfterDays": 7,
+      "compactIdleThreads": false,
+      "idleCompaction": "onReturn",
+      "snoozeLimitedThreads": false,
+      "autoResumeLimitedThreads": false,
+      "snoozePresets": [
+       {
+        "kind": "after",
+        "minutes": 60
+       },
+       {
+        "kind": "after",
+        "minutes": 180
+       },
+       {
+        "kind": "at",
+        "day": "today",
+        "time": "18:00"
+       },
+       {
+        "kind": "at",
+        "day": "tomorrow",
+        "time": "09:00"
+       },
+       {
+        "kind": "at",
+        "day": "monday",
+        "time": "09:00"
+       }
+      ],
+      "hiddenThreadTags": [],
+      "hideTaggedThreads": false,
+      "guestSharingEnabled": false,
+      "threadGroupsEnabled": false,
+      "workflowsEnabled": false,
+      "workflowSkippedRunsKept": 500,
+      "promptSuggestionsEnabled": true,
+      "backgroundCompactionEnabled": false,
+      "mcpGatewayEnabled": false,
+      "dismissedMcpSignIns": [],
+      "disabledAgentMcpServers": [],
+      "sidebarAutoSettleKeepPullRequests": false,
+      "sidebarAutoSettleOnMerge": true,
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "balanced",
+       "overrides": {}
+      },
+      "automaticGitFetchInterval": 30000,
+      "providerHealthRefreshInterval": 300000,
+      "backgroundActivityProfile": "balanced",
+      "defaultTheme": "",
+      "defaultThemeSetAt": "",
+      "defaultAppearance": "",
+      "defaultAppearanceSetAt": "",
+      "defaultSidebarRowLayout": {},
+      "defaultSidebarRowLayoutSetAt": "",
+      "environmentIcon": null,
+      "environmentName": "",
+      "newWorktreesStartFromOrigin": true,
+      "worktreeSubmodules": null,
+      "addProjectBaseDirectory": "",
+      "ghqCloneLayout": false,
+      "textGenerationModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "threadTitleInstructions": "",
+      "branchNamingMode": "static",
+      "branchNamePrefix": "t3",
+      "branchNameInstructions": "",
+      "removeAgentCreditsOnMerge": false,
+      "sourceControlWritingStyle": {
+       "mode": "repo_conventions",
+       "customInstructions": "",
+       "followChangeRequestTemplates": true
+      },
+      "sourceControlWriterModelSelection": null,
+      "reviewGuidesEnabled": false,
+      "reviewGuideModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "reviewGuideInstructions": "",
+      "pullRequestMergeMethod": null,
+      "providerInstances": {
+       "work": {
+        "driver": "claudeAgent"
+       },
+       "claudeAgent": {
+        "driver": "claudeAgent"
+       },
+       "personal": {
+        "driver": "codex",
+        "displayName": "Personal"
+       }
+      },
+      "observability": {
+       "otlpTracesUrl": "",
+       "otlpMetricsUrl": "",
+       "otlpLogsUrl": ""
+      },
+      "sourceControlHosts": {},
+      "offeredSourceControlProviders": {},
+      "usageLimitSources": {},
+      "textGenerators": {},
+      "secretProviders": {},
+      "usageHistoryRetentionDays": 92,
+      "usagePriceOverrides": {},
+      "usageModelAliases": {},
+      "mcpServers": {},
+      "codexMcpToolApprovals": [],
+      "disabledSkills": []
+     },
+     "current": {
+      "favorites": [
+       {
+        "provider": "work",
+        "model": "m"
+       },
+       {
+        "provider": "claudeAgent",
+        "model": "n"
+       }
+      ],
+      "providerModelPreferences": {
+       "work": {
+        "hiddenModels": [
+         "a"
+        ],
+        "modelOrder": []
+       },
+       "claudeAgent": {
+        "hiddenModels": [
+         "b"
+        ],
+        "modelOrder": []
+       }
+      },
+      "worktreeCleanup": null,
+      "storageCleanup": {
+       "worktreeKeepWhen": "uncommitted-changes",
+       "worktreeAfterDays": null,
+       "worktreeSettledAfterDays": null,
+       "worktreeOnMerge": false,
+       "worktreeOnDelete": false,
+       "worktreeUnchanged": false,
+       "browserArtifactsAfterDays": null,
+       "logsAfterDays": null
+      },
+      "worktreesDirectory": "",
+      "fastWorktreeCheckout": false,
+      "previousWorktreesDirectories": [],
+      "responseStreamingMode": "paragraph",
+      "agentFeedback": {
+       "mode": "on-request"
+      },
+      "enableProviderUpdateChecks": true,
+      "autoUpdateProviders": false,
+      "continueThreadsAfterServerUpdate": true,
+      "keepAwakeWhileAgentsWork": true,
+      "requireConnectDeviceApproval": false,
+      "enableAgentBrowserAccess": true,
+      "enablePreviewTunnel": true,
+      "cloudSpeechCredentials": {
+       "openai": "",
+       "xai": "",
+       "openrouter": "",
+       "elevenlabs": ""
+      },
+      "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+      "speechAcceleration": "auto",
+      "speechModelUnloadTimeout": "min_15",
+      "speechProjectCustomWords": [],
+      "speechPostProcessingModelSelection": null,
+      "projectAgentBrowserAccessOverrides": {},
+      "defaultAutoPull": false,
+      "defaultProjectScripts": [],
+      "projectScriptOverrides": {},
+      "projectAutoPullOverrides": {},
+      "defaultModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "fallbackModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "defaultRuntimeMode": "full-access",
+      "projectSettingsOverrides": {
+       "p": {
+        "defaultModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        },
+        "textGenerationModelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "n"
+        },
+        "providerInstances": {
+         "work": {
+          "enabled": false
+         },
+         "claudeAgent": {
+          "enabled": true
+         }
+        }
+       },
+       "q": {
+        "sourceControlWriterModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        }
+       }
+      },
+      "projectSettingsFolded": false,
+      "providerDisplayNamesMigrated": true,
+      "enableAgentDeviceAccess": false,
+      "enableDeviceSupport": false,
+      "deviceOnboardingCompleted": false,
+      "githubStarPromptDismissed": false,
+      "deviceHosts": [],
+      "easDeviceHosts": [],
+      "simlockDeviceHosts": [],
+      "simlockDeviceHostsEnabled": false,
+      "sidebarAutoSettleAfterDays": 7,
+      "compactIdleThreads": false,
+      "idleCompaction": "onReturn",
+      "snoozeLimitedThreads": false,
+      "autoResumeLimitedThreads": false,
+      "snoozePresets": [
+       {
+        "kind": "after",
+        "minutes": 60
+       },
+       {
+        "kind": "after",
+        "minutes": 180
+       },
+       {
+        "kind": "at",
+        "day": "today",
+        "time": "18:00"
+       },
+       {
+        "kind": "at",
+        "day": "tomorrow",
+        "time": "09:00"
+       },
+       {
+        "kind": "at",
+        "day": "monday",
+        "time": "09:00"
+       }
+      ],
+      "hiddenThreadTags": [],
+      "hideTaggedThreads": false,
+      "guestSharingEnabled": false,
+      "threadGroupsEnabled": false,
+      "workflowsEnabled": false,
+      "workflowSkippedRunsKept": 500,
+      "promptSuggestionsEnabled": true,
+      "backgroundCompactionEnabled": false,
+      "mcpGatewayEnabled": false,
+      "dismissedMcpSignIns": [],
+      "disabledAgentMcpServers": [],
+      "sidebarAutoSettleKeepPullRequests": false,
+      "sidebarAutoSettleOnMerge": true,
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "balanced",
+       "overrides": {}
+      },
+      "automaticGitFetchInterval": 30000,
+      "providerHealthRefreshInterval": 300000,
+      "backgroundActivityProfile": "balanced",
+      "defaultTheme": "",
+      "defaultThemeSetAt": "",
+      "defaultAppearance": "",
+      "defaultAppearanceSetAt": "",
+      "defaultSidebarRowLayout": {},
+      "defaultSidebarRowLayoutSetAt": "",
+      "environmentIcon": null,
+      "environmentName": "",
+      "newWorktreesStartFromOrigin": true,
+      "worktreeSubmodules": null,
+      "addProjectBaseDirectory": "",
+      "ghqCloneLayout": false,
+      "textGenerationModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "threadTitleInstructions": "",
+      "branchNamingMode": "static",
+      "branchNamePrefix": "t3",
+      "branchNameInstructions": "",
+      "removeAgentCreditsOnMerge": false,
+      "sourceControlWritingStyle": {
+       "mode": "repo_conventions",
+       "customInstructions": "",
+       "followChangeRequestTemplates": true
+      },
+      "sourceControlWriterModelSelection": null,
+      "reviewGuidesEnabled": false,
+      "reviewGuideModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "reviewGuideInstructions": "",
+      "pullRequestMergeMethod": null,
+      "providerInstances": {
+       "work": {
+        "driver": "claudeAgent"
+       },
+       "claudeAgent": {
+        "driver": "claudeAgent"
+       },
+       "personal": {
+        "driver": "codex",
+        "displayName": "Personal"
+       }
+      },
+      "observability": {
+       "otlpTracesUrl": "",
+       "otlpMetricsUrl": "",
+       "otlpLogsUrl": ""
+      },
+      "sourceControlHosts": {},
+      "offeredSourceControlProviders": {},
+      "usageLimitSources": {},
+      "textGenerators": {},
+      "secretProviders": {},
+      "usageHistoryRetentionDays": 92,
+      "usagePriceOverrides": {},
+      "usageModelAliases": {},
+      "mcpServers": {},
+      "codexMcpToolApprovals": [],
+      "disabledSkills": []
+     }
+    }
+   },
+   "file": "{\n  \"favorites\": [\n    {\n      \"provider\": \"work\",\n      \"model\": \"m\"\n    },\n    {\n      \"provider\": \"claudeAgent\",\n      \"model\": \"n\"\n    }\n  ],\n  \"providerModelPreferences\": {\n    \"work\": {\n      \"hiddenModels\": [\n        \"a\"\n      ],\n      \"modelOrder\": []\n    },\n    \"claudeAgent\": {\n      \"hiddenModels\": [\n        \"b\"\n      ],\n      \"modelOrder\": []\n    }\n  },\n  \"defaultModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"fallbackModelSelection\": {\n    \"instanceId\": \"claudeAgent\",\n    \"model\": \"n\"\n  },\n  \"projectSettingsOverrides\": {\n    \"p\": {\n      \"defaultModelSelection\": {\n        \"instanceId\": \"work\",\n        \"model\": \"m\"\n      },\n      \"textGenerationModelSelection\": {\n        \"instanceId\": \"claudeAgent\",\n        \"model\": \"n\"\n      },\n      \"providerInstances\": {\n        \"work\": {\n          \"enabled\": false\n        },\n        \"claudeAgent\": {\n          \"enabled\": true\n        }\n      }\n    },\n    \"q\": {\n      \"sourceControlWriterModelSelection\": {\n        \"instanceId\": \"work\",\n        \"model\": \"m\"\n      }\n    }\n  },\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"textGenerationModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"reviewGuideModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"providerInstances\": {\n    \"work\": {\n      \"driver\": \"claudeAgent\"\n    },\n    \"claudeAgent\": {\n      \"driver\": \"claudeAgent\"\n    },\n    \"personal\": {\n      \"driver\": \"codex\",\n      \"displayName\": \"Personal\"\n    }\n  }\n}\n",
+   "secrets": {},
+   "patched": {
+    "set": {
+     "providerInstances": {
+      "work": {
+       "driver": "claudeAgent"
+      },
+      "claudeAgent": {
+       "driver": "claudeAgent"
+      },
+      "personal": {
+       "driver": "codex",
+       "displayName": "Personal"
+      }
+     }
+    }
+   }
+  },
+  {
+   "action": {
+    "payload": {
+     "patch": {},
+     "providerInstanceMutation": {
+      "operation": "create",
+      "instanceId": "personal",
+      "instance": {
+       "driver": "codex"
+      }
+     }
+    }
+   },
+   "error": {
+    "_tag": "ServerSettingsError",
+    "settingsPath": "<base>/userdata/settings.json",
+    "operation": "create-provider-instance",
+    "providerInstanceId": "personal"
+   },
+   "file": "{\n  \"favorites\": [\n    {\n      \"provider\": \"work\",\n      \"model\": \"m\"\n    },\n    {\n      \"provider\": \"claudeAgent\",\n      \"model\": \"n\"\n    }\n  ],\n  \"providerModelPreferences\": {\n    \"work\": {\n      \"hiddenModels\": [\n        \"a\"\n      ],\n      \"modelOrder\": []\n    },\n    \"claudeAgent\": {\n      \"hiddenModels\": [\n        \"b\"\n      ],\n      \"modelOrder\": []\n    }\n  },\n  \"defaultModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"fallbackModelSelection\": {\n    \"instanceId\": \"claudeAgent\",\n    \"model\": \"n\"\n  },\n  \"projectSettingsOverrides\": {\n    \"p\": {\n      \"defaultModelSelection\": {\n        \"instanceId\": \"work\",\n        \"model\": \"m\"\n      },\n      \"textGenerationModelSelection\": {\n        \"instanceId\": \"claudeAgent\",\n        \"model\": \"n\"\n      },\n      \"providerInstances\": {\n        \"work\": {\n          \"enabled\": false\n        },\n        \"claudeAgent\": {\n          \"enabled\": true\n        }\n      }\n    },\n    \"q\": {\n      \"sourceControlWriterModelSelection\": {\n        \"instanceId\": \"work\",\n        \"model\": \"m\"\n      }\n    }\n  },\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"textGenerationModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"reviewGuideModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"providerInstances\": {\n    \"work\": {\n      \"driver\": \"claudeAgent\"\n    },\n    \"claudeAgent\": {\n      \"driver\": \"claudeAgent\"\n    },\n    \"personal\": {\n      \"driver\": \"codex\",\n      \"displayName\": \"Personal\"\n    }\n  }\n}\n",
+   "secrets": {}
+  },
+  {
+   "action": {
+    "payload": {
+     "patch": {
+      "branchNamePrefix": "both"
+     },
+     "providerInstanceMutation": {
+      "operation": "upsert",
+      "instanceId": "personal",
+      "instance": {
+       "driver": "codex",
+       "environment": [
+        {
+         "name": "K",
+         "value": "not-a-real-value",
+         "sensitive": true
+        }
+       ]
+      }
+     }
+    }
+   },
+   "result": {
+    "settings": {
+     "favorites": [
+      {
+       "provider": "work",
+       "model": "m"
+      },
+      {
+       "provider": "claudeAgent",
+       "model": "n"
+      }
+     ],
+     "providerModelPreferences": {
+      "work": {
+       "hiddenModels": [
+        "a"
+       ],
+       "modelOrder": []
+      },
+      "claudeAgent": {
+       "hiddenModels": [
+        "b"
+       ],
+       "modelOrder": []
+      }
+     },
+     "worktreeCleanup": null,
+     "storageCleanup": {
+      "worktreeKeepWhen": "uncommitted-changes",
+      "worktreeAfterDays": null,
+      "worktreeSettledAfterDays": null,
+      "worktreeOnMerge": false,
+      "worktreeOnDelete": false,
+      "worktreeUnchanged": false,
+      "browserArtifactsAfterDays": null,
+      "logsAfterDays": null
+     },
+     "worktreesDirectory": "",
+     "fastWorktreeCheckout": false,
+     "previousWorktreesDirectories": [],
+     "responseStreamingMode": "paragraph",
+     "agentFeedback": {
+      "mode": "on-request"
+     },
+     "enableProviderUpdateChecks": true,
+     "autoUpdateProviders": false,
+     "continueThreadsAfterServerUpdate": true,
+     "keepAwakeWhileAgentsWork": true,
+     "requireConnectDeviceApproval": false,
+     "enableAgentBrowserAccess": true,
+     "enablePreviewTunnel": true,
+     "cloudSpeechCredentials": {
+      "openai": "",
+      "xai": "",
+      "openrouter": "",
+      "elevenlabs": ""
+     },
+     "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+     "speechAcceleration": "auto",
+     "speechModelUnloadTimeout": "min_15",
+     "speechProjectCustomWords": [],
+     "speechPostProcessingModelSelection": null,
+     "projectAgentBrowserAccessOverrides": {},
+     "defaultAutoPull": false,
+     "defaultProjectScripts": [],
+     "projectScriptOverrides": {},
+     "projectAutoPullOverrides": {},
+     "defaultModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "fallbackModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "n"
+     },
+     "defaultRuntimeMode": "full-access",
+     "projectSettingsOverrides": {
+      "p": {
+       "defaultModelSelection": {
+        "instanceId": "work",
+        "model": "m"
+       },
+       "textGenerationModelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "n"
+       },
+       "providerInstances": {
+        "work": {
+         "enabled": false
+        },
+        "claudeAgent": {
+         "enabled": true
+        }
+       }
+      },
+      "q": {
+       "sourceControlWriterModelSelection": {
+        "instanceId": "work",
+        "model": "m"
+       }
+      }
+     },
+     "projectSettingsFolded": false,
+     "providerDisplayNamesMigrated": true,
+     "enableAgentDeviceAccess": false,
+     "enableDeviceSupport": false,
+     "deviceOnboardingCompleted": false,
+     "githubStarPromptDismissed": false,
+     "deviceHosts": [],
+     "easDeviceHosts": [],
+     "simlockDeviceHosts": [],
+     "simlockDeviceHostsEnabled": false,
+     "sidebarAutoSettleAfterDays": 7,
+     "compactIdleThreads": false,
+     "idleCompaction": "onReturn",
+     "snoozeLimitedThreads": false,
+     "autoResumeLimitedThreads": false,
+     "snoozePresets": [
+      {
+       "kind": "after",
+       "minutes": 60
+      },
+      {
+       "kind": "after",
+       "minutes": 180
+      },
+      {
+       "kind": "at",
+       "day": "today",
+       "time": "18:00"
+      },
+      {
+       "kind": "at",
+       "day": "tomorrow",
+       "time": "09:00"
+      },
+      {
+       "kind": "at",
+       "day": "monday",
+       "time": "09:00"
+      }
+     ],
+     "hiddenThreadTags": [],
+     "hideTaggedThreads": false,
+     "guestSharingEnabled": false,
+     "threadGroupsEnabled": false,
+     "workflowsEnabled": false,
+     "workflowSkippedRunsKept": 500,
+     "promptSuggestionsEnabled": true,
+     "backgroundCompactionEnabled": false,
+     "mcpGatewayEnabled": false,
+     "dismissedMcpSignIns": [],
+     "disabledAgentMcpServers": [],
+     "sidebarAutoSettleKeepPullRequests": false,
+     "sidebarAutoSettleOnMerge": true,
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "balanced",
+      "overrides": {}
+     },
+     "automaticGitFetchInterval": 30000,
+     "providerHealthRefreshInterval": 300000,
+     "backgroundActivityProfile": "balanced",
+     "defaultTheme": "",
+     "defaultThemeSetAt": "",
+     "defaultAppearance": "",
+     "defaultAppearanceSetAt": "",
+     "defaultSidebarRowLayout": {},
+     "defaultSidebarRowLayoutSetAt": "",
+     "environmentIcon": null,
+     "environmentName": "",
+     "newWorktreesStartFromOrigin": true,
+     "worktreeSubmodules": null,
+     "addProjectBaseDirectory": "",
+     "ghqCloneLayout": false,
+     "textGenerationModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "threadTitleInstructions": "",
+     "branchNamingMode": "static",
+     "branchNamePrefix": "both",
+     "branchNameInstructions": "",
+     "removeAgentCreditsOnMerge": false,
+     "sourceControlWritingStyle": {
+      "mode": "repo_conventions",
+      "customInstructions": "",
+      "followChangeRequestTemplates": true
+     },
+     "sourceControlWriterModelSelection": null,
+     "reviewGuidesEnabled": false,
+     "reviewGuideModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "reviewGuideInstructions": "",
+     "pullRequestMergeMethod": null,
+     "providerInstances": {
+      "work": {
+       "driver": "claudeAgent"
+      },
+      "claudeAgent": {
+       "driver": "claudeAgent"
+      },
+      "personal": {
+       "driver": "codex",
+       "environment": [
+        {
+         "name": "K",
+         "value": "not-a-real-value",
+         "sensitive": true,
+         "valueRedacted": true
+        }
+       ]
+      }
+     },
+     "observability": {
+      "otlpTracesUrl": "",
+      "otlpMetricsUrl": "",
+      "otlpLogsUrl": ""
+     },
+     "sourceControlHosts": {},
+     "offeredSourceControlProviders": {},
+     "usageLimitSources": {},
+     "textGenerators": {},
+     "secretProviders": {},
+     "usageHistoryRetentionDays": 92,
+     "usagePriceOverrides": {},
+     "usageModelAliases": {},
+     "mcpServers": {},
+     "codexMcpToolApprovals": [],
+     "disabledSkills": []
+    },
+    "sparse": {
+     "favorites": [
+      {
+       "provider": "work",
+       "model": "m"
+      },
+      {
+       "provider": "claudeAgent",
+       "model": "n"
+      }
+     ],
+     "providerModelPreferences": {
+      "work": {
+       "hiddenModels": [
+        "a"
+       ],
+       "modelOrder": []
+      },
+      "claudeAgent": {
+       "hiddenModels": [
+        "b"
+       ],
+       "modelOrder": []
+      }
+     },
+     "defaultModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "fallbackModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "n"
+     },
+     "projectSettingsOverrides": {
+      "p": {
+       "defaultModelSelection": {
+        "instanceId": "work",
+        "model": "m"
+       },
+       "textGenerationModelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "n"
+       },
+       "providerInstances": {
+        "work": {
+         "enabled": false
+        },
+        "claudeAgent": {
+         "enabled": true
+        }
+       }
+      },
+      "q": {
+       "sourceControlWriterModelSelection": {
+        "instanceId": "work",
+        "model": "m"
+       }
+      }
+     },
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "textGenerationModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "branchNamePrefix": "both",
+     "reviewGuideModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "providerInstances": {
+      "work": {
+       "driver": "claudeAgent"
+      },
+      "claudeAgent": {
+       "driver": "claudeAgent"
+      },
+      "personal": {
+       "driver": "codex",
+       "environment": [
+        {
+         "name": "K",
+         "value": "",
+         "sensitive": true,
+         "valueRedacted": true
+        }
+       ]
+      }
+     }
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "favorites": [
+       {
+        "provider": "work",
+        "model": "m"
+       },
+       {
+        "provider": "claudeAgent",
+        "model": "n"
+       }
+      ],
+      "providerModelPreferences": {
+       "work": {
+        "hiddenModels": [
+         "a"
+        ],
+        "modelOrder": []
+       },
+       "claudeAgent": {
+        "hiddenModels": [
+         "b"
+        ],
+        "modelOrder": []
+       }
+      },
+      "defaultModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "fallbackModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "projectSettingsOverrides": {
+       "p": {
+        "defaultModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        },
+        "textGenerationModelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "n"
+        },
+        "providerInstances": {
+         "work": {
+          "enabled": false
+         },
+         "claudeAgent": {
+          "enabled": true
+         }
+        }
+       },
+       "q": {
+        "sourceControlWriterModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        }
+       }
+      },
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "textGenerationModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "branchNamePrefix": "both",
+      "reviewGuideModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "providerInstances": {
+       "work": {
+        "driver": "claudeAgent"
+       },
+       "claudeAgent": {
+        "driver": "claudeAgent"
+       },
+       "personal": {
+        "driver": "codex",
+        "environment": [
+         {
+          "name": "K",
+          "value": "",
+          "sensitive": true,
+          "valueRedacted": true
+         }
+        ]
+       }
+      }
+     }
+    },
+    "clients": {
+     "old": {
+      "favorites": [
+       {
+        "provider": "work",
+        "model": "m"
+       },
+       {
+        "provider": "claudeAgent",
+        "model": "n"
+       }
+      ],
+      "providerModelPreferences": {
+       "work": {
+        "hiddenModels": [
+         "a"
+        ],
+        "modelOrder": []
+       },
+       "claudeAgent": {
+        "hiddenModels": [
+         "b"
+        ],
+        "modelOrder": []
+       }
+      },
+      "worktreeCleanup": null,
+      "storageCleanup": {
+       "worktreeKeepWhen": "uncommitted-changes",
+       "worktreeAfterDays": null,
+       "worktreeSettledAfterDays": null,
+       "worktreeOnMerge": false,
+       "worktreeOnDelete": false,
+       "worktreeUnchanged": false,
+       "browserArtifactsAfterDays": null,
+       "logsAfterDays": null
+      },
+      "worktreesDirectory": "",
+      "fastWorktreeCheckout": false,
+      "previousWorktreesDirectories": [],
+      "responseStreamingMode": "paragraph",
+      "agentFeedback": {
+       "mode": "on-request"
+      },
+      "enableProviderUpdateChecks": true,
+      "autoUpdateProviders": false,
+      "continueThreadsAfterServerUpdate": true,
+      "keepAwakeWhileAgentsWork": true,
+      "requireConnectDeviceApproval": false,
+      "enableAgentBrowserAccess": true,
+      "enablePreviewTunnel": true,
+      "cloudSpeechCredentials": {
+       "openai": "",
+       "xai": "",
+       "openrouter": "",
+       "elevenlabs": ""
+      },
+      "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+      "speechAcceleration": "auto",
+      "speechModelUnloadTimeout": "min_15",
+      "speechProjectCustomWords": [],
+      "speechPostProcessingModelSelection": null,
+      "projectAgentBrowserAccessOverrides": {},
+      "defaultAutoPull": false,
+      "defaultProjectScripts": [],
+      "projectScriptOverrides": {},
+      "projectAutoPullOverrides": {},
+      "defaultModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "fallbackModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "defaultRuntimeMode": "full-access",
+      "projectSettingsOverrides": {
+       "p": {
+        "defaultModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        },
+        "textGenerationModelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "n"
+        },
+        "providerInstances": {
+         "work": {
+          "enabled": false
+         },
+         "claudeAgent": {
+          "enabled": true
+         }
+        }
+       },
+       "q": {
+        "sourceControlWriterModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        }
+       }
+      },
+      "projectSettingsFolded": false,
+      "providerDisplayNamesMigrated": true,
+      "enableAgentDeviceAccess": false,
+      "enableDeviceSupport": false,
+      "deviceOnboardingCompleted": false,
+      "githubStarPromptDismissed": false,
+      "deviceHosts": [],
+      "easDeviceHosts": [],
+      "simlockDeviceHosts": [],
+      "simlockDeviceHostsEnabled": false,
+      "sidebarAutoSettleAfterDays": 7,
+      "compactIdleThreads": false,
+      "idleCompaction": "onReturn",
+      "snoozeLimitedThreads": false,
+      "autoResumeLimitedThreads": false,
+      "snoozePresets": [
+       {
+        "kind": "after",
+        "minutes": 60
+       },
+       {
+        "kind": "after",
+        "minutes": 180
+       },
+       {
+        "kind": "at",
+        "day": "today",
+        "time": "18:00"
+       },
+       {
+        "kind": "at",
+        "day": "tomorrow",
+        "time": "09:00"
+       },
+       {
+        "kind": "at",
+        "day": "monday",
+        "time": "09:00"
+       }
+      ],
+      "hiddenThreadTags": [],
+      "hideTaggedThreads": false,
+      "guestSharingEnabled": false,
+      "threadGroupsEnabled": false,
+      "workflowsEnabled": false,
+      "workflowSkippedRunsKept": 500,
+      "promptSuggestionsEnabled": true,
+      "backgroundCompactionEnabled": false,
+      "mcpGatewayEnabled": false,
+      "dismissedMcpSignIns": [],
+      "disabledAgentMcpServers": [],
+      "sidebarAutoSettleKeepPullRequests": false,
+      "sidebarAutoSettleOnMerge": true,
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "balanced",
+       "overrides": {}
+      },
+      "automaticGitFetchInterval": 30000,
+      "providerHealthRefreshInterval": 300000,
+      "backgroundActivityProfile": "balanced",
+      "defaultTheme": "",
+      "defaultThemeSetAt": "",
+      "defaultAppearance": "",
+      "defaultAppearanceSetAt": "",
+      "defaultSidebarRowLayout": {},
+      "defaultSidebarRowLayoutSetAt": "",
+      "environmentIcon": null,
+      "environmentName": "",
+      "newWorktreesStartFromOrigin": true,
+      "worktreeSubmodules": null,
+      "addProjectBaseDirectory": "",
+      "ghqCloneLayout": false,
+      "textGenerationModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "threadTitleInstructions": "",
+      "branchNamingMode": "static",
+      "branchNamePrefix": "both",
+      "branchNameInstructions": "",
+      "removeAgentCreditsOnMerge": false,
+      "sourceControlWritingStyle": {
+       "mode": "repo_conventions",
+       "customInstructions": "",
+       "followChangeRequestTemplates": true
+      },
+      "sourceControlWriterModelSelection": null,
+      "reviewGuidesEnabled": false,
+      "reviewGuideModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "reviewGuideInstructions": "",
+      "pullRequestMergeMethod": null,
+      "providerInstances": {
+       "work": {
+        "driver": "claudeAgent"
+       },
+       "claudeAgent": {
+        "driver": "claudeAgent"
+       },
+       "personal": {
+        "driver": "codex",
+        "environment": [
+         {
+          "name": "K",
+          "value": "",
+          "sensitive": true,
+          "valueRedacted": true
+         }
+        ]
+       }
+      },
+      "observability": {
+       "otlpTracesUrl": "",
+       "otlpMetricsUrl": "",
+       "otlpLogsUrl": ""
+      },
+      "sourceControlHosts": {},
+      "offeredSourceControlProviders": {},
+      "usageLimitSources": {},
+      "textGenerators": {},
+      "secretProviders": {},
+      "usageHistoryRetentionDays": 92,
+      "usagePriceOverrides": {},
+      "usageModelAliases": {},
+      "mcpServers": {},
+      "codexMcpToolApprovals": [],
+      "disabledSkills": []
+     },
+     "current": {
+      "favorites": [
+       {
+        "provider": "work",
+        "model": "m"
+       },
+       {
+        "provider": "claudeAgent",
+        "model": "n"
+       }
+      ],
+      "providerModelPreferences": {
+       "work": {
+        "hiddenModels": [
+         "a"
+        ],
+        "modelOrder": []
+       },
+       "claudeAgent": {
+        "hiddenModels": [
+         "b"
+        ],
+        "modelOrder": []
+       }
+      },
+      "worktreeCleanup": null,
+      "storageCleanup": {
+       "worktreeKeepWhen": "uncommitted-changes",
+       "worktreeAfterDays": null,
+       "worktreeSettledAfterDays": null,
+       "worktreeOnMerge": false,
+       "worktreeOnDelete": false,
+       "worktreeUnchanged": false,
+       "browserArtifactsAfterDays": null,
+       "logsAfterDays": null
+      },
+      "worktreesDirectory": "",
+      "fastWorktreeCheckout": false,
+      "previousWorktreesDirectories": [],
+      "responseStreamingMode": "paragraph",
+      "agentFeedback": {
+       "mode": "on-request"
+      },
+      "enableProviderUpdateChecks": true,
+      "autoUpdateProviders": false,
+      "continueThreadsAfterServerUpdate": true,
+      "keepAwakeWhileAgentsWork": true,
+      "requireConnectDeviceApproval": false,
+      "enableAgentBrowserAccess": true,
+      "enablePreviewTunnel": true,
+      "cloudSpeechCredentials": {
+       "openai": "",
+       "xai": "",
+       "openrouter": "",
+       "elevenlabs": ""
+      },
+      "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+      "speechAcceleration": "auto",
+      "speechModelUnloadTimeout": "min_15",
+      "speechProjectCustomWords": [],
+      "speechPostProcessingModelSelection": null,
+      "projectAgentBrowserAccessOverrides": {},
+      "defaultAutoPull": false,
+      "defaultProjectScripts": [],
+      "projectScriptOverrides": {},
+      "projectAutoPullOverrides": {},
+      "defaultModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "fallbackModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "defaultRuntimeMode": "full-access",
+      "projectSettingsOverrides": {
+       "p": {
+        "defaultModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        },
+        "textGenerationModelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "n"
+        },
+        "providerInstances": {
+         "work": {
+          "enabled": false
+         },
+         "claudeAgent": {
+          "enabled": true
+         }
+        }
+       },
+       "q": {
+        "sourceControlWriterModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        }
+       }
+      },
+      "projectSettingsFolded": false,
+      "providerDisplayNamesMigrated": true,
+      "enableAgentDeviceAccess": false,
+      "enableDeviceSupport": false,
+      "deviceOnboardingCompleted": false,
+      "githubStarPromptDismissed": false,
+      "deviceHosts": [],
+      "easDeviceHosts": [],
+      "simlockDeviceHosts": [],
+      "simlockDeviceHostsEnabled": false,
+      "sidebarAutoSettleAfterDays": 7,
+      "compactIdleThreads": false,
+      "idleCompaction": "onReturn",
+      "snoozeLimitedThreads": false,
+      "autoResumeLimitedThreads": false,
+      "snoozePresets": [
+       {
+        "kind": "after",
+        "minutes": 60
+       },
+       {
+        "kind": "after",
+        "minutes": 180
+       },
+       {
+        "kind": "at",
+        "day": "today",
+        "time": "18:00"
+       },
+       {
+        "kind": "at",
+        "day": "tomorrow",
+        "time": "09:00"
+       },
+       {
+        "kind": "at",
+        "day": "monday",
+        "time": "09:00"
+       }
+      ],
+      "hiddenThreadTags": [],
+      "hideTaggedThreads": false,
+      "guestSharingEnabled": false,
+      "threadGroupsEnabled": false,
+      "workflowsEnabled": false,
+      "workflowSkippedRunsKept": 500,
+      "promptSuggestionsEnabled": true,
+      "backgroundCompactionEnabled": false,
+      "mcpGatewayEnabled": false,
+      "dismissedMcpSignIns": [],
+      "disabledAgentMcpServers": [],
+      "sidebarAutoSettleKeepPullRequests": false,
+      "sidebarAutoSettleOnMerge": true,
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "balanced",
+       "overrides": {}
+      },
+      "automaticGitFetchInterval": 30000,
+      "providerHealthRefreshInterval": 300000,
+      "backgroundActivityProfile": "balanced",
+      "defaultTheme": "",
+      "defaultThemeSetAt": "",
+      "defaultAppearance": "",
+      "defaultAppearanceSetAt": "",
+      "defaultSidebarRowLayout": {},
+      "defaultSidebarRowLayoutSetAt": "",
+      "environmentIcon": null,
+      "environmentName": "",
+      "newWorktreesStartFromOrigin": true,
+      "worktreeSubmodules": null,
+      "addProjectBaseDirectory": "",
+      "ghqCloneLayout": false,
+      "textGenerationModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "threadTitleInstructions": "",
+      "branchNamingMode": "static",
+      "branchNamePrefix": "both",
+      "branchNameInstructions": "",
+      "removeAgentCreditsOnMerge": false,
+      "sourceControlWritingStyle": {
+       "mode": "repo_conventions",
+       "customInstructions": "",
+       "followChangeRequestTemplates": true
+      },
+      "sourceControlWriterModelSelection": null,
+      "reviewGuidesEnabled": false,
+      "reviewGuideModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "reviewGuideInstructions": "",
+      "pullRequestMergeMethod": null,
+      "providerInstances": {
+       "work": {
+        "driver": "claudeAgent"
+       },
+       "claudeAgent": {
+        "driver": "claudeAgent"
+       },
+       "personal": {
+        "driver": "codex",
+        "environment": [
+         {
+          "name": "K",
+          "value": "",
+          "sensitive": true,
+          "valueRedacted": true
+         }
+        ]
+       }
+      },
+      "observability": {
+       "otlpTracesUrl": "",
+       "otlpMetricsUrl": "",
+       "otlpLogsUrl": ""
+      },
+      "sourceControlHosts": {},
+      "offeredSourceControlProviders": {},
+      "usageLimitSources": {},
+      "textGenerators": {},
+      "secretProviders": {},
+      "usageHistoryRetentionDays": 92,
+      "usagePriceOverrides": {},
+      "usageModelAliases": {},
+      "mcpServers": {},
+      "codexMcpToolApprovals": [],
+      "disabledSkills": []
+     }
+    }
+   },
+   "file": "{\n  \"favorites\": [\n    {\n      \"provider\": \"work\",\n      \"model\": \"m\"\n    },\n    {\n      \"provider\": \"claudeAgent\",\n      \"model\": \"n\"\n    }\n  ],\n  \"providerModelPreferences\": {\n    \"work\": {\n      \"hiddenModels\": [\n        \"a\"\n      ],\n      \"modelOrder\": []\n    },\n    \"claudeAgent\": {\n      \"hiddenModels\": [\n        \"b\"\n      ],\n      \"modelOrder\": []\n    }\n  },\n  \"defaultModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"fallbackModelSelection\": {\n    \"instanceId\": \"claudeAgent\",\n    \"model\": \"n\"\n  },\n  \"projectSettingsOverrides\": {\n    \"p\": {\n      \"defaultModelSelection\": {\n        \"instanceId\": \"work\",\n        \"model\": \"m\"\n      },\n      \"textGenerationModelSelection\": {\n        \"instanceId\": \"claudeAgent\",\n        \"model\": \"n\"\n      },\n      \"providerInstances\": {\n        \"work\": {\n          \"enabled\": false\n        },\n        \"claudeAgent\": {\n          \"enabled\": true\n        }\n      }\n    },\n    \"q\": {\n      \"sourceControlWriterModelSelection\": {\n        \"instanceId\": \"work\",\n        \"model\": \"m\"\n      }\n    }\n  },\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"textGenerationModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"branchNamePrefix\": \"both\",\n  \"reviewGuideModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"providerInstances\": {\n    \"work\": {\n      \"driver\": \"claudeAgent\"\n    },\n    \"claudeAgent\": {\n      \"driver\": \"claudeAgent\"\n    },\n    \"personal\": {\n      \"driver\": \"codex\",\n      \"environment\": [\n        {\n          \"name\": \"K\",\n          \"value\": \"\",\n          \"sensitive\": true,\n          \"valueRedacted\": true\n        }\n      ]\n    }\n  }\n}\n",
+   "secrets": {
+    "provider-env-cGVyc29uYWw-Sw": "not-a-real-value"
+   },
+   "patched": {
+    "set": {
+     "branchNamePrefix": "both",
+     "providerInstances": {
+      "work": {
+       "driver": "claudeAgent"
+      },
+      "claudeAgent": {
+       "driver": "claudeAgent"
+      },
+      "personal": {
+       "driver": "codex",
+       "environment": [
+        {
+         "name": "K",
+         "value": "",
+         "sensitive": true,
+         "valueRedacted": true
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "action": {
+    "payload": {
+     "patch": {},
+     "providerInstanceMutation": {
+      "operation": "remove",
+      "instanceId": "claudeAgent"
+     }
+    }
+   },
+   "result": {
+    "settings": {
+     "favorites": [
+      {
+       "provider": "work",
+       "model": "m"
+      },
+      {
+       "provider": "claudeAgent",
+       "model": "n"
+      }
+     ],
+     "providerModelPreferences": {
+      "work": {
+       "hiddenModels": [
+        "a"
+       ],
+       "modelOrder": []
+      },
+      "claudeAgent": {
+       "hiddenModels": [
+        "b"
+       ],
+       "modelOrder": []
+      }
+     },
+     "worktreeCleanup": null,
+     "storageCleanup": {
+      "worktreeKeepWhen": "uncommitted-changes",
+      "worktreeAfterDays": null,
+      "worktreeSettledAfterDays": null,
+      "worktreeOnMerge": false,
+      "worktreeOnDelete": false,
+      "worktreeUnchanged": false,
+      "browserArtifactsAfterDays": null,
+      "logsAfterDays": null
+     },
+     "worktreesDirectory": "",
+     "fastWorktreeCheckout": false,
+     "previousWorktreesDirectories": [],
+     "responseStreamingMode": "paragraph",
+     "agentFeedback": {
+      "mode": "on-request"
+     },
+     "enableProviderUpdateChecks": true,
+     "autoUpdateProviders": false,
+     "continueThreadsAfterServerUpdate": true,
+     "keepAwakeWhileAgentsWork": true,
+     "requireConnectDeviceApproval": false,
+     "enableAgentBrowserAccess": true,
+     "enablePreviewTunnel": true,
+     "cloudSpeechCredentials": {
+      "openai": "",
+      "xai": "",
+      "openrouter": "",
+      "elevenlabs": ""
+     },
+     "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+     "speechAcceleration": "auto",
+     "speechModelUnloadTimeout": "min_15",
+     "speechProjectCustomWords": [],
+     "speechPostProcessingModelSelection": null,
+     "projectAgentBrowserAccessOverrides": {},
+     "defaultAutoPull": false,
+     "defaultProjectScripts": [],
+     "projectScriptOverrides": {},
+     "projectAutoPullOverrides": {},
+     "defaultModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "fallbackModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "n"
+     },
+     "defaultRuntimeMode": "full-access",
+     "projectSettingsOverrides": {
+      "p": {
+       "defaultModelSelection": {
+        "instanceId": "work",
+        "model": "m"
+       },
+       "textGenerationModelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "n"
+       },
+       "providerInstances": {
+        "work": {
+         "enabled": false
+        },
+        "claudeAgent": {
+         "enabled": true
+        }
+       }
+      },
+      "q": {
+       "sourceControlWriterModelSelection": {
+        "instanceId": "work",
+        "model": "m"
+       }
+      }
+     },
+     "projectSettingsFolded": false,
+     "providerDisplayNamesMigrated": true,
+     "enableAgentDeviceAccess": false,
+     "enableDeviceSupport": false,
+     "deviceOnboardingCompleted": false,
+     "githubStarPromptDismissed": false,
+     "deviceHosts": [],
+     "easDeviceHosts": [],
+     "simlockDeviceHosts": [],
+     "simlockDeviceHostsEnabled": false,
+     "sidebarAutoSettleAfterDays": 7,
+     "compactIdleThreads": false,
+     "idleCompaction": "onReturn",
+     "snoozeLimitedThreads": false,
+     "autoResumeLimitedThreads": false,
+     "snoozePresets": [
+      {
+       "kind": "after",
+       "minutes": 60
+      },
+      {
+       "kind": "after",
+       "minutes": 180
+      },
+      {
+       "kind": "at",
+       "day": "today",
+       "time": "18:00"
+      },
+      {
+       "kind": "at",
+       "day": "tomorrow",
+       "time": "09:00"
+      },
+      {
+       "kind": "at",
+       "day": "monday",
+       "time": "09:00"
+      }
+     ],
+     "hiddenThreadTags": [],
+     "hideTaggedThreads": false,
+     "guestSharingEnabled": false,
+     "threadGroupsEnabled": false,
+     "workflowsEnabled": false,
+     "workflowSkippedRunsKept": 500,
+     "promptSuggestionsEnabled": true,
+     "backgroundCompactionEnabled": false,
+     "mcpGatewayEnabled": false,
+     "dismissedMcpSignIns": [],
+     "disabledAgentMcpServers": [],
+     "sidebarAutoSettleKeepPullRequests": false,
+     "sidebarAutoSettleOnMerge": true,
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "balanced",
+      "overrides": {}
+     },
+     "automaticGitFetchInterval": 30000,
+     "providerHealthRefreshInterval": 300000,
+     "backgroundActivityProfile": "balanced",
+     "defaultTheme": "",
+     "defaultThemeSetAt": "",
+     "defaultAppearance": "",
+     "defaultAppearanceSetAt": "",
+     "defaultSidebarRowLayout": {},
+     "defaultSidebarRowLayoutSetAt": "",
+     "environmentIcon": null,
+     "environmentName": "",
+     "newWorktreesStartFromOrigin": true,
+     "worktreeSubmodules": null,
+     "addProjectBaseDirectory": "",
+     "ghqCloneLayout": false,
+     "textGenerationModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "threadTitleInstructions": "",
+     "branchNamingMode": "static",
+     "branchNamePrefix": "both",
+     "branchNameInstructions": "",
+     "removeAgentCreditsOnMerge": false,
+     "sourceControlWritingStyle": {
+      "mode": "repo_conventions",
+      "customInstructions": "",
+      "followChangeRequestTemplates": true
+     },
+     "sourceControlWriterModelSelection": null,
+     "reviewGuidesEnabled": false,
+     "reviewGuideModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "reviewGuideInstructions": "",
+     "pullRequestMergeMethod": null,
+     "providerInstances": {
+      "work": {
+       "driver": "claudeAgent"
+      },
+      "personal": {
+       "driver": "codex",
+       "environment": [
+        {
+         "name": "K",
+         "value": "not-a-real-value",
+         "sensitive": true,
+         "valueRedacted": true
+        }
+       ]
+      }
+     },
+     "observability": {
+      "otlpTracesUrl": "",
+      "otlpMetricsUrl": "",
+      "otlpLogsUrl": ""
+     },
+     "sourceControlHosts": {},
+     "offeredSourceControlProviders": {},
+     "usageLimitSources": {},
+     "textGenerators": {},
+     "secretProviders": {},
+     "usageHistoryRetentionDays": 92,
+     "usagePriceOverrides": {},
+     "usageModelAliases": {},
+     "mcpServers": {},
+     "codexMcpToolApprovals": [],
+     "disabledSkills": []
+    },
+    "sparse": {
+     "favorites": [
+      {
+       "provider": "work",
+       "model": "m"
+      },
+      {
+       "provider": "claudeAgent",
+       "model": "n"
+      }
+     ],
+     "providerModelPreferences": {
+      "work": {
+       "hiddenModels": [
+        "a"
+       ],
+       "modelOrder": []
+      },
+      "claudeAgent": {
+       "hiddenModels": [
+        "b"
+       ],
+       "modelOrder": []
+      }
+     },
+     "defaultModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "fallbackModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "n"
+     },
+     "projectSettingsOverrides": {
+      "p": {
+       "defaultModelSelection": {
+        "instanceId": "work",
+        "model": "m"
+       },
+       "textGenerationModelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "n"
+       },
+       "providerInstances": {
+        "work": {
+         "enabled": false
+        },
+        "claudeAgent": {
+         "enabled": true
+        }
+       }
+      },
+      "q": {
+       "sourceControlWriterModelSelection": {
+        "instanceId": "work",
+        "model": "m"
+       }
+      }
+     },
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "textGenerationModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "branchNamePrefix": "both",
+     "reviewGuideModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "providerInstances": {
+      "work": {
+       "driver": "claudeAgent"
+      },
+      "personal": {
+       "driver": "codex",
+       "environment": [
+        {
+         "name": "K",
+         "value": "",
+         "sensitive": true,
+         "valueRedacted": true
+        }
+       ]
+      }
+     }
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "favorites": [
+       {
+        "provider": "work",
+        "model": "m"
+       },
+       {
+        "provider": "claudeAgent",
+        "model": "n"
+       }
+      ],
+      "providerModelPreferences": {
+       "work": {
+        "hiddenModels": [
+         "a"
+        ],
+        "modelOrder": []
+       },
+       "claudeAgent": {
+        "hiddenModels": [
+         "b"
+        ],
+        "modelOrder": []
+       }
+      },
+      "defaultModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "fallbackModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "projectSettingsOverrides": {
+       "p": {
+        "defaultModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        },
+        "textGenerationModelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "n"
+        },
+        "providerInstances": {
+         "work": {
+          "enabled": false
+         },
+         "claudeAgent": {
+          "enabled": true
+         }
+        }
+       },
+       "q": {
+        "sourceControlWriterModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        }
+       }
+      },
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "textGenerationModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "branchNamePrefix": "both",
+      "reviewGuideModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "providerInstances": {
+       "work": {
+        "driver": "claudeAgent"
+       },
+       "personal": {
+        "driver": "codex",
+        "environment": [
+         {
+          "name": "K",
+          "value": "",
+          "sensitive": true,
+          "valueRedacted": true
+         }
+        ]
+       }
+      }
+     }
+    },
+    "clients": {
+     "old": {
+      "favorites": [
+       {
+        "provider": "work",
+        "model": "m"
+       },
+       {
+        "provider": "claudeAgent",
+        "model": "n"
+       }
+      ],
+      "providerModelPreferences": {
+       "work": {
+        "hiddenModels": [
+         "a"
+        ],
+        "modelOrder": []
+       },
+       "claudeAgent": {
+        "hiddenModels": [
+         "b"
+        ],
+        "modelOrder": []
+       }
+      },
+      "worktreeCleanup": null,
+      "storageCleanup": {
+       "worktreeKeepWhen": "uncommitted-changes",
+       "worktreeAfterDays": null,
+       "worktreeSettledAfterDays": null,
+       "worktreeOnMerge": false,
+       "worktreeOnDelete": false,
+       "worktreeUnchanged": false,
+       "browserArtifactsAfterDays": null,
+       "logsAfterDays": null
+      },
+      "worktreesDirectory": "",
+      "fastWorktreeCheckout": false,
+      "previousWorktreesDirectories": [],
+      "responseStreamingMode": "paragraph",
+      "agentFeedback": {
+       "mode": "on-request"
+      },
+      "enableProviderUpdateChecks": true,
+      "autoUpdateProviders": false,
+      "continueThreadsAfterServerUpdate": true,
+      "keepAwakeWhileAgentsWork": true,
+      "requireConnectDeviceApproval": false,
+      "enableAgentBrowserAccess": true,
+      "enablePreviewTunnel": true,
+      "cloudSpeechCredentials": {
+       "openai": "",
+       "xai": "",
+       "openrouter": "",
+       "elevenlabs": ""
+      },
+      "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+      "speechAcceleration": "auto",
+      "speechModelUnloadTimeout": "min_15",
+      "speechProjectCustomWords": [],
+      "speechPostProcessingModelSelection": null,
+      "projectAgentBrowserAccessOverrides": {},
+      "defaultAutoPull": false,
+      "defaultProjectScripts": [],
+      "projectScriptOverrides": {},
+      "projectAutoPullOverrides": {},
+      "defaultModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "fallbackModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "defaultRuntimeMode": "full-access",
+      "projectSettingsOverrides": {
+       "p": {
+        "defaultModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        },
+        "textGenerationModelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "n"
+        },
+        "providerInstances": {
+         "work": {
+          "enabled": false
+         },
+         "claudeAgent": {
+          "enabled": true
+         }
+        }
+       },
+       "q": {
+        "sourceControlWriterModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        }
+       }
+      },
+      "projectSettingsFolded": false,
+      "providerDisplayNamesMigrated": true,
+      "enableAgentDeviceAccess": false,
+      "enableDeviceSupport": false,
+      "deviceOnboardingCompleted": false,
+      "githubStarPromptDismissed": false,
+      "deviceHosts": [],
+      "easDeviceHosts": [],
+      "simlockDeviceHosts": [],
+      "simlockDeviceHostsEnabled": false,
+      "sidebarAutoSettleAfterDays": 7,
+      "compactIdleThreads": false,
+      "idleCompaction": "onReturn",
+      "snoozeLimitedThreads": false,
+      "autoResumeLimitedThreads": false,
+      "snoozePresets": [
+       {
+        "kind": "after",
+        "minutes": 60
+       },
+       {
+        "kind": "after",
+        "minutes": 180
+       },
+       {
+        "kind": "at",
+        "day": "today",
+        "time": "18:00"
+       },
+       {
+        "kind": "at",
+        "day": "tomorrow",
+        "time": "09:00"
+       },
+       {
+        "kind": "at",
+        "day": "monday",
+        "time": "09:00"
+       }
+      ],
+      "hiddenThreadTags": [],
+      "hideTaggedThreads": false,
+      "guestSharingEnabled": false,
+      "threadGroupsEnabled": false,
+      "workflowsEnabled": false,
+      "workflowSkippedRunsKept": 500,
+      "promptSuggestionsEnabled": true,
+      "backgroundCompactionEnabled": false,
+      "mcpGatewayEnabled": false,
+      "dismissedMcpSignIns": [],
+      "disabledAgentMcpServers": [],
+      "sidebarAutoSettleKeepPullRequests": false,
+      "sidebarAutoSettleOnMerge": true,
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "balanced",
+       "overrides": {}
+      },
+      "automaticGitFetchInterval": 30000,
+      "providerHealthRefreshInterval": 300000,
+      "backgroundActivityProfile": "balanced",
+      "defaultTheme": "",
+      "defaultThemeSetAt": "",
+      "defaultAppearance": "",
+      "defaultAppearanceSetAt": "",
+      "defaultSidebarRowLayout": {},
+      "defaultSidebarRowLayoutSetAt": "",
+      "environmentIcon": null,
+      "environmentName": "",
+      "newWorktreesStartFromOrigin": true,
+      "worktreeSubmodules": null,
+      "addProjectBaseDirectory": "",
+      "ghqCloneLayout": false,
+      "textGenerationModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "threadTitleInstructions": "",
+      "branchNamingMode": "static",
+      "branchNamePrefix": "both",
+      "branchNameInstructions": "",
+      "removeAgentCreditsOnMerge": false,
+      "sourceControlWritingStyle": {
+       "mode": "repo_conventions",
+       "customInstructions": "",
+       "followChangeRequestTemplates": true
+      },
+      "sourceControlWriterModelSelection": null,
+      "reviewGuidesEnabled": false,
+      "reviewGuideModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "reviewGuideInstructions": "",
+      "pullRequestMergeMethod": null,
+      "providerInstances": {
+       "work": {
+        "driver": "claudeAgent"
+       },
+       "personal": {
+        "driver": "codex",
+        "environment": [
+         {
+          "name": "K",
+          "value": "",
+          "sensitive": true,
+          "valueRedacted": true
+         }
+        ]
+       }
+      },
+      "observability": {
+       "otlpTracesUrl": "",
+       "otlpMetricsUrl": "",
+       "otlpLogsUrl": ""
+      },
+      "sourceControlHosts": {},
+      "offeredSourceControlProviders": {},
+      "usageLimitSources": {},
+      "textGenerators": {},
+      "secretProviders": {},
+      "usageHistoryRetentionDays": 92,
+      "usagePriceOverrides": {},
+      "usageModelAliases": {},
+      "mcpServers": {},
+      "codexMcpToolApprovals": [],
+      "disabledSkills": []
+     },
+     "current": {
+      "favorites": [
+       {
+        "provider": "work",
+        "model": "m"
+       },
+       {
+        "provider": "claudeAgent",
+        "model": "n"
+       }
+      ],
+      "providerModelPreferences": {
+       "work": {
+        "hiddenModels": [
+         "a"
+        ],
+        "modelOrder": []
+       },
+       "claudeAgent": {
+        "hiddenModels": [
+         "b"
+        ],
+        "modelOrder": []
+       }
+      },
+      "worktreeCleanup": null,
+      "storageCleanup": {
+       "worktreeKeepWhen": "uncommitted-changes",
+       "worktreeAfterDays": null,
+       "worktreeSettledAfterDays": null,
+       "worktreeOnMerge": false,
+       "worktreeOnDelete": false,
+       "worktreeUnchanged": false,
+       "browserArtifactsAfterDays": null,
+       "logsAfterDays": null
+      },
+      "worktreesDirectory": "",
+      "fastWorktreeCheckout": false,
+      "previousWorktreesDirectories": [],
+      "responseStreamingMode": "paragraph",
+      "agentFeedback": {
+       "mode": "on-request"
+      },
+      "enableProviderUpdateChecks": true,
+      "autoUpdateProviders": false,
+      "continueThreadsAfterServerUpdate": true,
+      "keepAwakeWhileAgentsWork": true,
+      "requireConnectDeviceApproval": false,
+      "enableAgentBrowserAccess": true,
+      "enablePreviewTunnel": true,
+      "cloudSpeechCredentials": {
+       "openai": "",
+       "xai": "",
+       "openrouter": "",
+       "elevenlabs": ""
+      },
+      "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+      "speechAcceleration": "auto",
+      "speechModelUnloadTimeout": "min_15",
+      "speechProjectCustomWords": [],
+      "speechPostProcessingModelSelection": null,
+      "projectAgentBrowserAccessOverrides": {},
+      "defaultAutoPull": false,
+      "defaultProjectScripts": [],
+      "projectScriptOverrides": {},
+      "projectAutoPullOverrides": {},
+      "defaultModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "fallbackModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "defaultRuntimeMode": "full-access",
+      "projectSettingsOverrides": {
+       "p": {
+        "defaultModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        },
+        "textGenerationModelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "n"
+        },
+        "providerInstances": {
+         "work": {
+          "enabled": false
+         },
+         "claudeAgent": {
+          "enabled": true
+         }
+        }
+       },
+       "q": {
+        "sourceControlWriterModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        }
+       }
+      },
+      "projectSettingsFolded": false,
+      "providerDisplayNamesMigrated": true,
+      "enableAgentDeviceAccess": false,
+      "enableDeviceSupport": false,
+      "deviceOnboardingCompleted": false,
+      "githubStarPromptDismissed": false,
+      "deviceHosts": [],
+      "easDeviceHosts": [],
+      "simlockDeviceHosts": [],
+      "simlockDeviceHostsEnabled": false,
+      "sidebarAutoSettleAfterDays": 7,
+      "compactIdleThreads": false,
+      "idleCompaction": "onReturn",
+      "snoozeLimitedThreads": false,
+      "autoResumeLimitedThreads": false,
+      "snoozePresets": [
+       {
+        "kind": "after",
+        "minutes": 60
+       },
+       {
+        "kind": "after",
+        "minutes": 180
+       },
+       {
+        "kind": "at",
+        "day": "today",
+        "time": "18:00"
+       },
+       {
+        "kind": "at",
+        "day": "tomorrow",
+        "time": "09:00"
+       },
+       {
+        "kind": "at",
+        "day": "monday",
+        "time": "09:00"
+       }
+      ],
+      "hiddenThreadTags": [],
+      "hideTaggedThreads": false,
+      "guestSharingEnabled": false,
+      "threadGroupsEnabled": false,
+      "workflowsEnabled": false,
+      "workflowSkippedRunsKept": 500,
+      "promptSuggestionsEnabled": true,
+      "backgroundCompactionEnabled": false,
+      "mcpGatewayEnabled": false,
+      "dismissedMcpSignIns": [],
+      "disabledAgentMcpServers": [],
+      "sidebarAutoSettleKeepPullRequests": false,
+      "sidebarAutoSettleOnMerge": true,
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "balanced",
+       "overrides": {}
+      },
+      "automaticGitFetchInterval": 30000,
+      "providerHealthRefreshInterval": 300000,
+      "backgroundActivityProfile": "balanced",
+      "defaultTheme": "",
+      "defaultThemeSetAt": "",
+      "defaultAppearance": "",
+      "defaultAppearanceSetAt": "",
+      "defaultSidebarRowLayout": {},
+      "defaultSidebarRowLayoutSetAt": "",
+      "environmentIcon": null,
+      "environmentName": "",
+      "newWorktreesStartFromOrigin": true,
+      "worktreeSubmodules": null,
+      "addProjectBaseDirectory": "",
+      "ghqCloneLayout": false,
+      "textGenerationModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "threadTitleInstructions": "",
+      "branchNamingMode": "static",
+      "branchNamePrefix": "both",
+      "branchNameInstructions": "",
+      "removeAgentCreditsOnMerge": false,
+      "sourceControlWritingStyle": {
+       "mode": "repo_conventions",
+       "customInstructions": "",
+       "followChangeRequestTemplates": true
+      },
+      "sourceControlWriterModelSelection": null,
+      "reviewGuidesEnabled": false,
+      "reviewGuideModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "reviewGuideInstructions": "",
+      "pullRequestMergeMethod": null,
+      "providerInstances": {
+       "work": {
+        "driver": "claudeAgent"
+       },
+       "personal": {
+        "driver": "codex",
+        "environment": [
+         {
+          "name": "K",
+          "value": "",
+          "sensitive": true,
+          "valueRedacted": true
+         }
+        ]
+       }
+      },
+      "observability": {
+       "otlpTracesUrl": "",
+       "otlpMetricsUrl": "",
+       "otlpLogsUrl": ""
+      },
+      "sourceControlHosts": {},
+      "offeredSourceControlProviders": {},
+      "usageLimitSources": {},
+      "textGenerators": {},
+      "secretProviders": {},
+      "usageHistoryRetentionDays": 92,
+      "usagePriceOverrides": {},
+      "usageModelAliases": {},
+      "mcpServers": {},
+      "codexMcpToolApprovals": [],
+      "disabledSkills": []
+     }
+    }
+   },
+   "file": "{\n  \"favorites\": [\n    {\n      \"provider\": \"work\",\n      \"model\": \"m\"\n    },\n    {\n      \"provider\": \"claudeAgent\",\n      \"model\": \"n\"\n    }\n  ],\n  \"providerModelPreferences\": {\n    \"work\": {\n      \"hiddenModels\": [\n        \"a\"\n      ],\n      \"modelOrder\": []\n    },\n    \"claudeAgent\": {\n      \"hiddenModels\": [\n        \"b\"\n      ],\n      \"modelOrder\": []\n    }\n  },\n  \"defaultModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"fallbackModelSelection\": {\n    \"instanceId\": \"claudeAgent\",\n    \"model\": \"n\"\n  },\n  \"projectSettingsOverrides\": {\n    \"p\": {\n      \"defaultModelSelection\": {\n        \"instanceId\": \"work\",\n        \"model\": \"m\"\n      },\n      \"textGenerationModelSelection\": {\n        \"instanceId\": \"claudeAgent\",\n        \"model\": \"n\"\n      },\n      \"providerInstances\": {\n        \"work\": {\n          \"enabled\": false\n        },\n        \"claudeAgent\": {\n          \"enabled\": true\n        }\n      }\n    },\n    \"q\": {\n      \"sourceControlWriterModelSelection\": {\n        \"instanceId\": \"work\",\n        \"model\": \"m\"\n      }\n    }\n  },\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"textGenerationModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"branchNamePrefix\": \"both\",\n  \"reviewGuideModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"providerInstances\": {\n    \"work\": {\n      \"driver\": \"claudeAgent\"\n    },\n    \"personal\": {\n      \"driver\": \"codex\",\n      \"environment\": [\n        {\n          \"name\": \"K\",\n          \"value\": \"\",\n          \"sensitive\": true,\n          \"valueRedacted\": true\n        }\n      ]\n    }\n  }\n}\n",
+   "secrets": {
+    "provider-env-cGVyc29uYWw-Sw": "not-a-real-value"
+   },
+   "patched": {
+    "set": {
+     "providerInstances": {
+      "work": {
+       "driver": "claudeAgent"
+      },
+      "personal": {
+       "driver": "codex",
+       "environment": [
+        {
+         "name": "K",
+         "value": "",
+         "sensitive": true,
+         "valueRedacted": true
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
+  {
+   "action": {
+    "payload": {
+     "patch": {},
+     "providerInstanceMutation": {
+      "operation": "remove",
+      "instanceId": "missing"
+     }
+    }
+   },
+   "result": {
+    "settings": {
+     "favorites": [
+      {
+       "provider": "work",
+       "model": "m"
+      },
+      {
+       "provider": "claudeAgent",
+       "model": "n"
+      }
+     ],
+     "providerModelPreferences": {
+      "work": {
+       "hiddenModels": [
+        "a"
+       ],
+       "modelOrder": []
+      },
+      "claudeAgent": {
+       "hiddenModels": [
+        "b"
+       ],
+       "modelOrder": []
+      }
+     },
+     "worktreeCleanup": null,
+     "storageCleanup": {
+      "worktreeKeepWhen": "uncommitted-changes",
+      "worktreeAfterDays": null,
+      "worktreeSettledAfterDays": null,
+      "worktreeOnMerge": false,
+      "worktreeOnDelete": false,
+      "worktreeUnchanged": false,
+      "browserArtifactsAfterDays": null,
+      "logsAfterDays": null
+     },
+     "worktreesDirectory": "",
+     "fastWorktreeCheckout": false,
+     "previousWorktreesDirectories": [],
+     "responseStreamingMode": "paragraph",
+     "agentFeedback": {
+      "mode": "on-request"
+     },
+     "enableProviderUpdateChecks": true,
+     "autoUpdateProviders": false,
+     "continueThreadsAfterServerUpdate": true,
+     "keepAwakeWhileAgentsWork": true,
+     "requireConnectDeviceApproval": false,
+     "enableAgentBrowserAccess": true,
+     "enablePreviewTunnel": true,
+     "cloudSpeechCredentials": {
+      "openai": "",
+      "xai": "",
+      "openrouter": "",
+      "elevenlabs": ""
+     },
+     "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+     "speechAcceleration": "auto",
+     "speechModelUnloadTimeout": "min_15",
+     "speechProjectCustomWords": [],
+     "speechPostProcessingModelSelection": null,
+     "projectAgentBrowserAccessOverrides": {},
+     "defaultAutoPull": false,
+     "defaultProjectScripts": [],
+     "projectScriptOverrides": {},
+     "projectAutoPullOverrides": {},
+     "defaultModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "fallbackModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "n"
+     },
+     "defaultRuntimeMode": "full-access",
+     "projectSettingsOverrides": {
+      "p": {
+       "defaultModelSelection": {
+        "instanceId": "work",
+        "model": "m"
+       },
+       "textGenerationModelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "n"
+       },
+       "providerInstances": {
+        "work": {
+         "enabled": false
+        },
+        "claudeAgent": {
+         "enabled": true
+        }
+       }
+      },
+      "q": {
+       "sourceControlWriterModelSelection": {
+        "instanceId": "work",
+        "model": "m"
+       }
+      }
+     },
+     "projectSettingsFolded": false,
+     "providerDisplayNamesMigrated": true,
+     "enableAgentDeviceAccess": false,
+     "enableDeviceSupport": false,
+     "deviceOnboardingCompleted": false,
+     "githubStarPromptDismissed": false,
+     "deviceHosts": [],
+     "easDeviceHosts": [],
+     "simlockDeviceHosts": [],
+     "simlockDeviceHostsEnabled": false,
+     "sidebarAutoSettleAfterDays": 7,
+     "compactIdleThreads": false,
+     "idleCompaction": "onReturn",
+     "snoozeLimitedThreads": false,
+     "autoResumeLimitedThreads": false,
+     "snoozePresets": [
+      {
+       "kind": "after",
+       "minutes": 60
+      },
+      {
+       "kind": "after",
+       "minutes": 180
+      },
+      {
+       "kind": "at",
+       "day": "today",
+       "time": "18:00"
+      },
+      {
+       "kind": "at",
+       "day": "tomorrow",
+       "time": "09:00"
+      },
+      {
+       "kind": "at",
+       "day": "monday",
+       "time": "09:00"
+      }
+     ],
+     "hiddenThreadTags": [],
+     "hideTaggedThreads": false,
+     "guestSharingEnabled": false,
+     "threadGroupsEnabled": false,
+     "workflowsEnabled": false,
+     "workflowSkippedRunsKept": 500,
+     "promptSuggestionsEnabled": true,
+     "backgroundCompactionEnabled": false,
+     "mcpGatewayEnabled": false,
+     "dismissedMcpSignIns": [],
+     "disabledAgentMcpServers": [],
+     "sidebarAutoSettleKeepPullRequests": false,
+     "sidebarAutoSettleOnMerge": true,
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "balanced",
+      "overrides": {}
+     },
+     "automaticGitFetchInterval": 30000,
+     "providerHealthRefreshInterval": 300000,
+     "backgroundActivityProfile": "balanced",
+     "defaultTheme": "",
+     "defaultThemeSetAt": "",
+     "defaultAppearance": "",
+     "defaultAppearanceSetAt": "",
+     "defaultSidebarRowLayout": {},
+     "defaultSidebarRowLayoutSetAt": "",
+     "environmentIcon": null,
+     "environmentName": "",
+     "newWorktreesStartFromOrigin": true,
+     "worktreeSubmodules": null,
+     "addProjectBaseDirectory": "",
+     "ghqCloneLayout": false,
+     "textGenerationModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "threadTitleInstructions": "",
+     "branchNamingMode": "static",
+     "branchNamePrefix": "both",
+     "branchNameInstructions": "",
+     "removeAgentCreditsOnMerge": false,
+     "sourceControlWritingStyle": {
+      "mode": "repo_conventions",
+      "customInstructions": "",
+      "followChangeRequestTemplates": true
+     },
+     "sourceControlWriterModelSelection": null,
+     "reviewGuidesEnabled": false,
+     "reviewGuideModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "reviewGuideInstructions": "",
+     "pullRequestMergeMethod": null,
+     "providerInstances": {
+      "work": {
+       "driver": "claudeAgent"
+      },
+      "personal": {
+       "driver": "codex",
+       "environment": [
+        {
+         "name": "K",
+         "value": "not-a-real-value",
+         "sensitive": true,
+         "valueRedacted": true
+        }
+       ]
+      }
+     },
+     "observability": {
+      "otlpTracesUrl": "",
+      "otlpMetricsUrl": "",
+      "otlpLogsUrl": ""
+     },
+     "sourceControlHosts": {},
+     "offeredSourceControlProviders": {},
+     "usageLimitSources": {},
+     "textGenerators": {},
+     "secretProviders": {},
+     "usageHistoryRetentionDays": 92,
+     "usagePriceOverrides": {},
+     "usageModelAliases": {},
+     "mcpServers": {},
+     "codexMcpToolApprovals": [],
+     "disabledSkills": []
+    },
+    "sparse": {
+     "favorites": [
+      {
+       "provider": "work",
+       "model": "m"
+      },
+      {
+       "provider": "claudeAgent",
+       "model": "n"
+      }
+     ],
+     "providerModelPreferences": {
+      "work": {
+       "hiddenModels": [
+        "a"
+       ],
+       "modelOrder": []
+      },
+      "claudeAgent": {
+       "hiddenModels": [
+        "b"
+       ],
+       "modelOrder": []
+      }
+     },
+     "defaultModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "fallbackModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "n"
+     },
+     "projectSettingsOverrides": {
+      "p": {
+       "defaultModelSelection": {
+        "instanceId": "work",
+        "model": "m"
+       },
+       "textGenerationModelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "n"
+       },
+       "providerInstances": {
+        "work": {
+         "enabled": false
+        },
+        "claudeAgent": {
+         "enabled": true
+        }
+       }
+      },
+      "q": {
+       "sourceControlWriterModelSelection": {
+        "instanceId": "work",
+        "model": "m"
+       }
+      }
+     },
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "textGenerationModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "branchNamePrefix": "both",
+     "reviewGuideModelSelection": {
+      "instanceId": "work",
+      "model": "m"
+     },
+     "providerInstances": {
+      "work": {
+       "driver": "claudeAgent"
+      },
+      "personal": {
+       "driver": "codex",
+       "environment": [
+        {
+         "name": "K",
+         "value": "",
+         "sensitive": true,
+         "valueRedacted": true
+        }
+       ]
+      }
+     }
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "favorites": [
+       {
+        "provider": "work",
+        "model": "m"
+       },
+       {
+        "provider": "claudeAgent",
+        "model": "n"
+       }
+      ],
+      "providerModelPreferences": {
+       "work": {
+        "hiddenModels": [
+         "a"
+        ],
+        "modelOrder": []
+       },
+       "claudeAgent": {
+        "hiddenModels": [
+         "b"
+        ],
+        "modelOrder": []
+       }
+      },
+      "defaultModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "fallbackModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "projectSettingsOverrides": {
+       "p": {
+        "defaultModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        },
+        "textGenerationModelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "n"
+        },
+        "providerInstances": {
+         "work": {
+          "enabled": false
+         },
+         "claudeAgent": {
+          "enabled": true
+         }
+        }
+       },
+       "q": {
+        "sourceControlWriterModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        }
+       }
+      },
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "textGenerationModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "branchNamePrefix": "both",
+      "reviewGuideModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "providerInstances": {
+       "work": {
+        "driver": "claudeAgent"
+       },
+       "personal": {
+        "driver": "codex",
+        "environment": [
+         {
+          "name": "K",
+          "value": "",
+          "sensitive": true,
+          "valueRedacted": true
+         }
+        ]
+       }
+      }
+     }
+    },
+    "clients": {
+     "old": {
+      "favorites": [
+       {
+        "provider": "work",
+        "model": "m"
+       },
+       {
+        "provider": "claudeAgent",
+        "model": "n"
+       }
+      ],
+      "providerModelPreferences": {
+       "work": {
+        "hiddenModels": [
+         "a"
+        ],
+        "modelOrder": []
+       },
+       "claudeAgent": {
+        "hiddenModels": [
+         "b"
+        ],
+        "modelOrder": []
+       }
+      },
+      "worktreeCleanup": null,
+      "storageCleanup": {
+       "worktreeKeepWhen": "uncommitted-changes",
+       "worktreeAfterDays": null,
+       "worktreeSettledAfterDays": null,
+       "worktreeOnMerge": false,
+       "worktreeOnDelete": false,
+       "worktreeUnchanged": false,
+       "browserArtifactsAfterDays": null,
+       "logsAfterDays": null
+      },
+      "worktreesDirectory": "",
+      "fastWorktreeCheckout": false,
+      "previousWorktreesDirectories": [],
+      "responseStreamingMode": "paragraph",
+      "agentFeedback": {
+       "mode": "on-request"
+      },
+      "enableProviderUpdateChecks": true,
+      "autoUpdateProviders": false,
+      "continueThreadsAfterServerUpdate": true,
+      "keepAwakeWhileAgentsWork": true,
+      "requireConnectDeviceApproval": false,
+      "enableAgentBrowserAccess": true,
+      "enablePreviewTunnel": true,
+      "cloudSpeechCredentials": {
+       "openai": "",
+       "xai": "",
+       "openrouter": "",
+       "elevenlabs": ""
+      },
+      "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+      "speechAcceleration": "auto",
+      "speechModelUnloadTimeout": "min_15",
+      "speechProjectCustomWords": [],
+      "speechPostProcessingModelSelection": null,
+      "projectAgentBrowserAccessOverrides": {},
+      "defaultAutoPull": false,
+      "defaultProjectScripts": [],
+      "projectScriptOverrides": {},
+      "projectAutoPullOverrides": {},
+      "defaultModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "fallbackModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "defaultRuntimeMode": "full-access",
+      "projectSettingsOverrides": {
+       "p": {
+        "defaultModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        },
+        "textGenerationModelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "n"
+        },
+        "providerInstances": {
+         "work": {
+          "enabled": false
+         },
+         "claudeAgent": {
+          "enabled": true
+         }
+        }
+       },
+       "q": {
+        "sourceControlWriterModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        }
+       }
+      },
+      "projectSettingsFolded": false,
+      "providerDisplayNamesMigrated": true,
+      "enableAgentDeviceAccess": false,
+      "enableDeviceSupport": false,
+      "deviceOnboardingCompleted": false,
+      "githubStarPromptDismissed": false,
+      "deviceHosts": [],
+      "easDeviceHosts": [],
+      "simlockDeviceHosts": [],
+      "simlockDeviceHostsEnabled": false,
+      "sidebarAutoSettleAfterDays": 7,
+      "compactIdleThreads": false,
+      "idleCompaction": "onReturn",
+      "snoozeLimitedThreads": false,
+      "autoResumeLimitedThreads": false,
+      "snoozePresets": [
+       {
+        "kind": "after",
+        "minutes": 60
+       },
+       {
+        "kind": "after",
+        "minutes": 180
+       },
+       {
+        "kind": "at",
+        "day": "today",
+        "time": "18:00"
+       },
+       {
+        "kind": "at",
+        "day": "tomorrow",
+        "time": "09:00"
+       },
+       {
+        "kind": "at",
+        "day": "monday",
+        "time": "09:00"
+       }
+      ],
+      "hiddenThreadTags": [],
+      "hideTaggedThreads": false,
+      "guestSharingEnabled": false,
+      "threadGroupsEnabled": false,
+      "workflowsEnabled": false,
+      "workflowSkippedRunsKept": 500,
+      "promptSuggestionsEnabled": true,
+      "backgroundCompactionEnabled": false,
+      "mcpGatewayEnabled": false,
+      "dismissedMcpSignIns": [],
+      "disabledAgentMcpServers": [],
+      "sidebarAutoSettleKeepPullRequests": false,
+      "sidebarAutoSettleOnMerge": true,
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "balanced",
+       "overrides": {}
+      },
+      "automaticGitFetchInterval": 30000,
+      "providerHealthRefreshInterval": 300000,
+      "backgroundActivityProfile": "balanced",
+      "defaultTheme": "",
+      "defaultThemeSetAt": "",
+      "defaultAppearance": "",
+      "defaultAppearanceSetAt": "",
+      "defaultSidebarRowLayout": {},
+      "defaultSidebarRowLayoutSetAt": "",
+      "environmentIcon": null,
+      "environmentName": "",
+      "newWorktreesStartFromOrigin": true,
+      "worktreeSubmodules": null,
+      "addProjectBaseDirectory": "",
+      "ghqCloneLayout": false,
+      "textGenerationModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "threadTitleInstructions": "",
+      "branchNamingMode": "static",
+      "branchNamePrefix": "both",
+      "branchNameInstructions": "",
+      "removeAgentCreditsOnMerge": false,
+      "sourceControlWritingStyle": {
+       "mode": "repo_conventions",
+       "customInstructions": "",
+       "followChangeRequestTemplates": true
+      },
+      "sourceControlWriterModelSelection": null,
+      "reviewGuidesEnabled": false,
+      "reviewGuideModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "reviewGuideInstructions": "",
+      "pullRequestMergeMethod": null,
+      "providerInstances": {
+       "work": {
+        "driver": "claudeAgent"
+       },
+       "personal": {
+        "driver": "codex",
+        "environment": [
+         {
+          "name": "K",
+          "value": "",
+          "sensitive": true,
+          "valueRedacted": true
+         }
+        ]
+       }
+      },
+      "observability": {
+       "otlpTracesUrl": "",
+       "otlpMetricsUrl": "",
+       "otlpLogsUrl": ""
+      },
+      "sourceControlHosts": {},
+      "offeredSourceControlProviders": {},
+      "usageLimitSources": {},
+      "textGenerators": {},
+      "secretProviders": {},
+      "usageHistoryRetentionDays": 92,
+      "usagePriceOverrides": {},
+      "usageModelAliases": {},
+      "mcpServers": {},
+      "codexMcpToolApprovals": [],
+      "disabledSkills": []
+     },
+     "current": {
+      "favorites": [
+       {
+        "provider": "work",
+        "model": "m"
+       },
+       {
+        "provider": "claudeAgent",
+        "model": "n"
+       }
+      ],
+      "providerModelPreferences": {
+       "work": {
+        "hiddenModels": [
+         "a"
+        ],
+        "modelOrder": []
+       },
+       "claudeAgent": {
+        "hiddenModels": [
+         "b"
+        ],
+        "modelOrder": []
+       }
+      },
+      "worktreeCleanup": null,
+      "storageCleanup": {
+       "worktreeKeepWhen": "uncommitted-changes",
+       "worktreeAfterDays": null,
+       "worktreeSettledAfterDays": null,
+       "worktreeOnMerge": false,
+       "worktreeOnDelete": false,
+       "worktreeUnchanged": false,
+       "browserArtifactsAfterDays": null,
+       "logsAfterDays": null
+      },
+      "worktreesDirectory": "",
+      "fastWorktreeCheckout": false,
+      "previousWorktreesDirectories": [],
+      "responseStreamingMode": "paragraph",
+      "agentFeedback": {
+       "mode": "on-request"
+      },
+      "enableProviderUpdateChecks": true,
+      "autoUpdateProviders": false,
+      "continueThreadsAfterServerUpdate": true,
+      "keepAwakeWhileAgentsWork": true,
+      "requireConnectDeviceApproval": false,
+      "enableAgentBrowserAccess": true,
+      "enablePreviewTunnel": true,
+      "cloudSpeechCredentials": {
+       "openai": "",
+       "xai": "",
+       "openrouter": "",
+       "elevenlabs": ""
+      },
+      "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+      "speechAcceleration": "auto",
+      "speechModelUnloadTimeout": "min_15",
+      "speechProjectCustomWords": [],
+      "speechPostProcessingModelSelection": null,
+      "projectAgentBrowserAccessOverrides": {},
+      "defaultAutoPull": false,
+      "defaultProjectScripts": [],
+      "projectScriptOverrides": {},
+      "projectAutoPullOverrides": {},
+      "defaultModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "fallbackModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "defaultRuntimeMode": "full-access",
+      "projectSettingsOverrides": {
+       "p": {
+        "defaultModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        },
+        "textGenerationModelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "n"
+        },
+        "providerInstances": {
+         "work": {
+          "enabled": false
+         },
+         "claudeAgent": {
+          "enabled": true
+         }
+        }
+       },
+       "q": {
+        "sourceControlWriterModelSelection": {
+         "instanceId": "work",
+         "model": "m"
+        }
+       }
+      },
+      "projectSettingsFolded": false,
+      "providerDisplayNamesMigrated": true,
+      "enableAgentDeviceAccess": false,
+      "enableDeviceSupport": false,
+      "deviceOnboardingCompleted": false,
+      "githubStarPromptDismissed": false,
+      "deviceHosts": [],
+      "easDeviceHosts": [],
+      "simlockDeviceHosts": [],
+      "simlockDeviceHostsEnabled": false,
+      "sidebarAutoSettleAfterDays": 7,
+      "compactIdleThreads": false,
+      "idleCompaction": "onReturn",
+      "snoozeLimitedThreads": false,
+      "autoResumeLimitedThreads": false,
+      "snoozePresets": [
+       {
+        "kind": "after",
+        "minutes": 60
+       },
+       {
+        "kind": "after",
+        "minutes": 180
+       },
+       {
+        "kind": "at",
+        "day": "today",
+        "time": "18:00"
+       },
+       {
+        "kind": "at",
+        "day": "tomorrow",
+        "time": "09:00"
+       },
+       {
+        "kind": "at",
+        "day": "monday",
+        "time": "09:00"
+       }
+      ],
+      "hiddenThreadTags": [],
+      "hideTaggedThreads": false,
+      "guestSharingEnabled": false,
+      "threadGroupsEnabled": false,
+      "workflowsEnabled": false,
+      "workflowSkippedRunsKept": 500,
+      "promptSuggestionsEnabled": true,
+      "backgroundCompactionEnabled": false,
+      "mcpGatewayEnabled": false,
+      "dismissedMcpSignIns": [],
+      "disabledAgentMcpServers": [],
+      "sidebarAutoSettleKeepPullRequests": false,
+      "sidebarAutoSettleOnMerge": true,
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "balanced",
+       "overrides": {}
+      },
+      "automaticGitFetchInterval": 30000,
+      "providerHealthRefreshInterval": 300000,
+      "backgroundActivityProfile": "balanced",
+      "defaultTheme": "",
+      "defaultThemeSetAt": "",
+      "defaultAppearance": "",
+      "defaultAppearanceSetAt": "",
+      "defaultSidebarRowLayout": {},
+      "defaultSidebarRowLayoutSetAt": "",
+      "environmentIcon": null,
+      "environmentName": "",
+      "newWorktreesStartFromOrigin": true,
+      "worktreeSubmodules": null,
+      "addProjectBaseDirectory": "",
+      "ghqCloneLayout": false,
+      "textGenerationModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "threadTitleInstructions": "",
+      "branchNamingMode": "static",
+      "branchNamePrefix": "both",
+      "branchNameInstructions": "",
+      "removeAgentCreditsOnMerge": false,
+      "sourceControlWritingStyle": {
+       "mode": "repo_conventions",
+       "customInstructions": "",
+       "followChangeRequestTemplates": true
+      },
+      "sourceControlWriterModelSelection": null,
+      "reviewGuidesEnabled": false,
+      "reviewGuideModelSelection": {
+       "instanceId": "work",
+       "model": "m"
+      },
+      "reviewGuideInstructions": "",
+      "pullRequestMergeMethod": null,
+      "providerInstances": {
+       "work": {
+        "driver": "claudeAgent"
+       },
+       "personal": {
+        "driver": "codex",
+        "environment": [
+         {
+          "name": "K",
+          "value": "",
+          "sensitive": true,
+          "valueRedacted": true
+         }
+        ]
+       }
+      },
+      "observability": {
+       "otlpTracesUrl": "",
+       "otlpMetricsUrl": "",
+       "otlpLogsUrl": ""
+      },
+      "sourceControlHosts": {},
+      "offeredSourceControlProviders": {},
+      "usageLimitSources": {},
+      "textGenerators": {},
+      "secretProviders": {},
+      "usageHistoryRetentionDays": 92,
+      "usagePriceOverrides": {},
+      "usageModelAliases": {},
+      "mcpServers": {},
+      "codexMcpToolApprovals": [],
+      "disabledSkills": []
+     }
+    }
+   },
+   "file": "{\n  \"favorites\": [\n    {\n      \"provider\": \"work\",\n      \"model\": \"m\"\n    },\n    {\n      \"provider\": \"claudeAgent\",\n      \"model\": \"n\"\n    }\n  ],\n  \"providerModelPreferences\": {\n    \"work\": {\n      \"hiddenModels\": [\n        \"a\"\n      ],\n      \"modelOrder\": []\n    },\n    \"claudeAgent\": {\n      \"hiddenModels\": [\n        \"b\"\n      ],\n      \"modelOrder\": []\n    }\n  },\n  \"defaultModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"fallbackModelSelection\": {\n    \"instanceId\": \"claudeAgent\",\n    \"model\": \"n\"\n  },\n  \"projectSettingsOverrides\": {\n    \"p\": {\n      \"defaultModelSelection\": {\n        \"instanceId\": \"work\",\n        \"model\": \"m\"\n      },\n      \"textGenerationModelSelection\": {\n        \"instanceId\": \"claudeAgent\",\n        \"model\": \"n\"\n      },\n      \"providerInstances\": {\n        \"work\": {\n          \"enabled\": false\n        },\n        \"claudeAgent\": {\n          \"enabled\": true\n        }\n      }\n    },\n    \"q\": {\n      \"sourceControlWriterModelSelection\": {\n        \"instanceId\": \"work\",\n        \"model\": \"m\"\n      }\n    }\n  },\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"textGenerationModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"branchNamePrefix\": \"both\",\n  \"reviewGuideModelSelection\": {\n    \"instanceId\": \"work\",\n    \"model\": \"m\"\n  },\n  \"providerInstances\": {\n    \"work\": {\n      \"driver\": \"claudeAgent\"\n    },\n    \"personal\": {\n      \"driver\": \"codex\",\n      \"environment\": [\n        {\n          \"name\": \"K\",\n          \"value\": \"\",\n          \"sensitive\": true,\n          \"valueRedacted\": true\n        }\n      ]\n    }\n  }\n}\n",
+   "secrets": {
+    "provider-env-cGVyc29uYWw-Sw": "not-a-real-value"
+   },
+   "patched": {
+    "set": {}
+   }
+  },
+  {
+   "action": {
+    "payload": {
+     "patch": {},
+     "providerInstanceMutation": {
+      "operation": "remove",
+      "instanceId": "work"
+     }
+    }
+   },
+   "result": {
+    "settings": {
+     "favorites": [
+      {
+       "provider": "claudeAgent",
+       "model": "n"
+      }
+     ],
+     "providerModelPreferences": {
+      "claudeAgent": {
+       "hiddenModels": [
+        "b"
+       ],
+       "modelOrder": []
+      }
+     },
+     "worktreeCleanup": null,
+     "storageCleanup": {
+      "worktreeKeepWhen": "uncommitted-changes",
+      "worktreeAfterDays": null,
+      "worktreeSettledAfterDays": null,
+      "worktreeOnMerge": false,
+      "worktreeOnDelete": false,
+      "worktreeUnchanged": false,
+      "browserArtifactsAfterDays": null,
+      "logsAfterDays": null
+     },
+     "worktreesDirectory": "",
+     "fastWorktreeCheckout": false,
+     "previousWorktreesDirectories": [],
+     "responseStreamingMode": "paragraph",
+     "agentFeedback": {
+      "mode": "on-request"
+     },
+     "enableProviderUpdateChecks": true,
+     "autoUpdateProviders": false,
+     "continueThreadsAfterServerUpdate": true,
+     "keepAwakeWhileAgentsWork": true,
+     "requireConnectDeviceApproval": false,
+     "enableAgentBrowserAccess": true,
+     "enablePreviewTunnel": true,
+     "cloudSpeechCredentials": {
+      "openai": "",
+      "xai": "",
+      "openrouter": "",
+      "elevenlabs": ""
+     },
+     "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+     "speechAcceleration": "auto",
+     "speechModelUnloadTimeout": "min_15",
+     "speechProjectCustomWords": [],
+     "speechPostProcessingModelSelection": null,
+     "projectAgentBrowserAccessOverrides": {},
+     "defaultAutoPull": false,
+     "defaultProjectScripts": [],
+     "projectScriptOverrides": {},
+     "projectAutoPullOverrides": {},
+     "defaultModelSelection": null,
+     "fallbackModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "n"
+     },
+     "defaultRuntimeMode": "full-access",
+     "projectSettingsOverrides": {
+      "p": {
+       "textGenerationModelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "n"
+       },
+       "providerInstances": {
+        "claudeAgent": {
+         "enabled": true
+        }
+       }
+      },
+      "q": {}
+     },
+     "projectSettingsFolded": false,
+     "providerDisplayNamesMigrated": true,
+     "enableAgentDeviceAccess": false,
+     "enableDeviceSupport": false,
+     "deviceOnboardingCompleted": false,
+     "githubStarPromptDismissed": false,
+     "deviceHosts": [],
+     "easDeviceHosts": [],
+     "simlockDeviceHosts": [],
+     "simlockDeviceHostsEnabled": false,
+     "sidebarAutoSettleAfterDays": 7,
+     "compactIdleThreads": false,
+     "idleCompaction": "onReturn",
+     "snoozeLimitedThreads": false,
+     "autoResumeLimitedThreads": false,
+     "snoozePresets": [
+      {
+       "kind": "after",
+       "minutes": 60
+      },
+      {
+       "kind": "after",
+       "minutes": 180
+      },
+      {
+       "kind": "at",
+       "day": "today",
+       "time": "18:00"
+      },
+      {
+       "kind": "at",
+       "day": "tomorrow",
+       "time": "09:00"
+      },
+      {
+       "kind": "at",
+       "day": "monday",
+       "time": "09:00"
+      }
+     ],
+     "hiddenThreadTags": [],
+     "hideTaggedThreads": false,
+     "guestSharingEnabled": false,
+     "threadGroupsEnabled": false,
+     "workflowsEnabled": false,
+     "workflowSkippedRunsKept": 500,
+     "promptSuggestionsEnabled": true,
+     "backgroundCompactionEnabled": false,
+     "mcpGatewayEnabled": false,
+     "dismissedMcpSignIns": [],
+     "disabledAgentMcpServers": [],
+     "sidebarAutoSettleKeepPullRequests": false,
+     "sidebarAutoSettleOnMerge": true,
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "balanced",
+      "overrides": {}
+     },
+     "automaticGitFetchInterval": 30000,
+     "providerHealthRefreshInterval": 300000,
+     "backgroundActivityProfile": "balanced",
+     "defaultTheme": "",
+     "defaultThemeSetAt": "",
+     "defaultAppearance": "",
+     "defaultAppearanceSetAt": "",
+     "defaultSidebarRowLayout": {},
+     "defaultSidebarRowLayoutSetAt": "",
+     "environmentIcon": null,
+     "environmentName": "",
+     "newWorktreesStartFromOrigin": true,
+     "worktreeSubmodules": null,
+     "addProjectBaseDirectory": "",
+     "ghqCloneLayout": false,
+     "textGenerationModelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-6-luna",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "value": "low"
+       }
+      ]
+     },
+     "threadTitleInstructions": "",
+     "branchNamingMode": "static",
+     "branchNamePrefix": "both",
+     "branchNameInstructions": "",
+     "removeAgentCreditsOnMerge": false,
+     "sourceControlWritingStyle": {
+      "mode": "repo_conventions",
+      "customInstructions": "",
+      "followChangeRequestTemplates": true
+     },
+     "sourceControlWriterModelSelection": null,
+     "reviewGuidesEnabled": false,
+     "reviewGuideModelSelection": null,
+     "reviewGuideInstructions": "",
+     "pullRequestMergeMethod": null,
+     "providerInstances": {
+      "personal": {
+       "driver": "codex",
+       "environment": [
+        {
+         "name": "K",
+         "value": "not-a-real-value",
+         "sensitive": true,
+         "valueRedacted": true
+        }
+       ]
+      }
+     },
+     "observability": {
+      "otlpTracesUrl": "",
+      "otlpMetricsUrl": "",
+      "otlpLogsUrl": ""
+     },
+     "sourceControlHosts": {},
+     "offeredSourceControlProviders": {},
+     "usageLimitSources": {},
+     "textGenerators": {},
+     "secretProviders": {},
+     "usageHistoryRetentionDays": 92,
+     "usagePriceOverrides": {},
+     "usageModelAliases": {},
+     "mcpServers": {},
+     "codexMcpToolApprovals": [],
+     "disabledSkills": []
+    },
+    "sparse": {
+     "favorites": [
+      {
+       "provider": "claudeAgent",
+       "model": "n"
+      }
+     ],
+     "providerModelPreferences": {
+      "claudeAgent": {
+       "hiddenModels": [
+        "b"
+       ],
+       "modelOrder": []
+      }
+     },
+     "fallbackModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "n"
+     },
+     "projectSettingsOverrides": {
+      "p": {
+       "textGenerationModelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "n"
+       },
+       "providerInstances": {
+        "claudeAgent": {
+         "enabled": true
+        }
+       }
+      },
+      "q": {}
+     },
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "branchNamePrefix": "both",
+     "providerInstances": {
+      "personal": {
+       "driver": "codex",
+       "environment": [
+        {
+         "name": "K",
+         "value": "",
+         "sensitive": true,
+         "valueRedacted": true
+        }
+       ]
+      }
+     }
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "favorites": [
+       {
+        "provider": "claudeAgent",
+        "model": "n"
+       }
+      ],
+      "providerModelPreferences": {
+       "claudeAgent": {
+        "hiddenModels": [
+         "b"
+        ],
+        "modelOrder": []
+       }
+      },
+      "fallbackModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "projectSettingsOverrides": {
+       "p": {
+        "textGenerationModelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "n"
+        },
+        "providerInstances": {
+         "claudeAgent": {
+          "enabled": true
+         }
+        }
+       },
+       "q": {}
+      },
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "branchNamePrefix": "both",
+      "providerInstances": {
+       "personal": {
+        "driver": "codex",
+        "environment": [
+         {
+          "name": "K",
+          "value": "",
+          "sensitive": true,
+          "valueRedacted": true
+         }
+        ]
+       }
+      }
+     }
+    },
+    "clients": {
+     "old": {
+      "favorites": [
+       {
+        "provider": "claudeAgent",
+        "model": "n"
+       }
+      ],
+      "providerModelPreferences": {
+       "claudeAgent": {
+        "hiddenModels": [
+         "b"
+        ],
+        "modelOrder": []
+       }
+      },
+      "worktreeCleanup": null,
+      "storageCleanup": {
+       "worktreeKeepWhen": "uncommitted-changes",
+       "worktreeAfterDays": null,
+       "worktreeSettledAfterDays": null,
+       "worktreeOnMerge": false,
+       "worktreeOnDelete": false,
+       "worktreeUnchanged": false,
+       "browserArtifactsAfterDays": null,
+       "logsAfterDays": null
+      },
+      "worktreesDirectory": "",
+      "fastWorktreeCheckout": false,
+      "previousWorktreesDirectories": [],
+      "responseStreamingMode": "paragraph",
+      "agentFeedback": {
+       "mode": "on-request"
+      },
+      "enableProviderUpdateChecks": true,
+      "autoUpdateProviders": false,
+      "continueThreadsAfterServerUpdate": true,
+      "keepAwakeWhileAgentsWork": true,
+      "requireConnectDeviceApproval": false,
+      "enableAgentBrowserAccess": true,
+      "enablePreviewTunnel": true,
+      "cloudSpeechCredentials": {
+       "openai": "",
+       "xai": "",
+       "openrouter": "",
+       "elevenlabs": ""
+      },
+      "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+      "speechAcceleration": "auto",
+      "speechModelUnloadTimeout": "min_15",
+      "speechProjectCustomWords": [],
+      "speechPostProcessingModelSelection": null,
+      "projectAgentBrowserAccessOverrides": {},
+      "defaultAutoPull": false,
+      "defaultProjectScripts": [],
+      "projectScriptOverrides": {},
+      "projectAutoPullOverrides": {},
+      "defaultModelSelection": null,
+      "fallbackModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "defaultRuntimeMode": "full-access",
+      "projectSettingsOverrides": {
+       "p": {
+        "textGenerationModelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "n"
+        },
+        "providerInstances": {
+         "claudeAgent": {
+          "enabled": true
+         }
+        }
+       },
+       "q": {}
+      },
+      "projectSettingsFolded": false,
+      "providerDisplayNamesMigrated": true,
+      "enableAgentDeviceAccess": false,
+      "enableDeviceSupport": false,
+      "deviceOnboardingCompleted": false,
+      "githubStarPromptDismissed": false,
+      "deviceHosts": [],
+      "easDeviceHosts": [],
+      "simlockDeviceHosts": [],
+      "simlockDeviceHostsEnabled": false,
+      "sidebarAutoSettleAfterDays": 7,
+      "compactIdleThreads": false,
+      "idleCompaction": "onReturn",
+      "snoozeLimitedThreads": false,
+      "autoResumeLimitedThreads": false,
+      "snoozePresets": [
+       {
+        "kind": "after",
+        "minutes": 60
+       },
+       {
+        "kind": "after",
+        "minutes": 180
+       },
+       {
+        "kind": "at",
+        "day": "today",
+        "time": "18:00"
+       },
+       {
+        "kind": "at",
+        "day": "tomorrow",
+        "time": "09:00"
+       },
+       {
+        "kind": "at",
+        "day": "monday",
+        "time": "09:00"
+       }
+      ],
+      "hiddenThreadTags": [],
+      "hideTaggedThreads": false,
+      "guestSharingEnabled": false,
+      "threadGroupsEnabled": false,
+      "workflowsEnabled": false,
+      "workflowSkippedRunsKept": 500,
+      "promptSuggestionsEnabled": true,
+      "backgroundCompactionEnabled": false,
+      "mcpGatewayEnabled": false,
+      "dismissedMcpSignIns": [],
+      "disabledAgentMcpServers": [],
+      "sidebarAutoSettleKeepPullRequests": false,
+      "sidebarAutoSettleOnMerge": true,
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "balanced",
+       "overrides": {}
+      },
+      "automaticGitFetchInterval": 30000,
+      "providerHealthRefreshInterval": 300000,
+      "backgroundActivityProfile": "balanced",
+      "defaultTheme": "",
+      "defaultThemeSetAt": "",
+      "defaultAppearance": "",
+      "defaultAppearanceSetAt": "",
+      "defaultSidebarRowLayout": {},
+      "defaultSidebarRowLayoutSetAt": "",
+      "environmentIcon": null,
+      "environmentName": "",
+      "newWorktreesStartFromOrigin": true,
+      "worktreeSubmodules": null,
+      "addProjectBaseDirectory": "",
+      "ghqCloneLayout": false,
+      "textGenerationModelSelection": {
+       "instanceId": "codex",
+       "model": "gpt-6-luna",
+       "options": [
+        {
+         "id": "reasoningEffort",
+         "value": "low"
+        }
+       ]
+      },
+      "threadTitleInstructions": "",
+      "branchNamingMode": "static",
+      "branchNamePrefix": "both",
+      "branchNameInstructions": "",
+      "removeAgentCreditsOnMerge": false,
+      "sourceControlWritingStyle": {
+       "mode": "repo_conventions",
+       "customInstructions": "",
+       "followChangeRequestTemplates": true
+      },
+      "sourceControlWriterModelSelection": null,
+      "reviewGuidesEnabled": false,
+      "reviewGuideModelSelection": null,
+      "reviewGuideInstructions": "",
+      "pullRequestMergeMethod": null,
+      "providerInstances": {
+       "personal": {
+        "driver": "codex",
+        "environment": [
+         {
+          "name": "K",
+          "value": "",
+          "sensitive": true,
+          "valueRedacted": true
+         }
+        ]
+       }
+      },
+      "observability": {
+       "otlpTracesUrl": "",
+       "otlpMetricsUrl": "",
+       "otlpLogsUrl": ""
+      },
+      "sourceControlHosts": {},
+      "offeredSourceControlProviders": {},
+      "usageLimitSources": {},
+      "textGenerators": {},
+      "secretProviders": {},
+      "usageHistoryRetentionDays": 92,
+      "usagePriceOverrides": {},
+      "usageModelAliases": {},
+      "mcpServers": {},
+      "codexMcpToolApprovals": [],
+      "disabledSkills": []
+     },
+     "current": {
+      "favorites": [
+       {
+        "provider": "claudeAgent",
+        "model": "n"
+       }
+      ],
+      "providerModelPreferences": {
+       "claudeAgent": {
+        "hiddenModels": [
+         "b"
+        ],
+        "modelOrder": []
+       }
+      },
+      "worktreeCleanup": null,
+      "storageCleanup": {
+       "worktreeKeepWhen": "uncommitted-changes",
+       "worktreeAfterDays": null,
+       "worktreeSettledAfterDays": null,
+       "worktreeOnMerge": false,
+       "worktreeOnDelete": false,
+       "worktreeUnchanged": false,
+       "browserArtifactsAfterDays": null,
+       "logsAfterDays": null
+      },
+      "worktreesDirectory": "",
+      "fastWorktreeCheckout": false,
+      "previousWorktreesDirectories": [],
+      "responseStreamingMode": "paragraph",
+      "agentFeedback": {
+       "mode": "on-request"
+      },
+      "enableProviderUpdateChecks": true,
+      "autoUpdateProviders": false,
+      "continueThreadsAfterServerUpdate": true,
+      "keepAwakeWhileAgentsWork": true,
+      "requireConnectDeviceApproval": false,
+      "enableAgentBrowserAccess": true,
+      "enablePreviewTunnel": true,
+      "cloudSpeechCredentials": {
+       "openai": "",
+       "xai": "",
+       "openrouter": "",
+       "elevenlabs": ""
+      },
+      "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+      "speechAcceleration": "auto",
+      "speechModelUnloadTimeout": "min_15",
+      "speechProjectCustomWords": [],
+      "speechPostProcessingModelSelection": null,
+      "projectAgentBrowserAccessOverrides": {},
+      "defaultAutoPull": false,
+      "defaultProjectScripts": [],
+      "projectScriptOverrides": {},
+      "projectAutoPullOverrides": {},
+      "defaultModelSelection": null,
+      "fallbackModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "defaultRuntimeMode": "full-access",
+      "projectSettingsOverrides": {
+       "p": {
+        "textGenerationModelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "n"
+        },
+        "providerInstances": {
+         "claudeAgent": {
+          "enabled": true
+         }
+        }
+       },
+       "q": {}
+      },
+      "projectSettingsFolded": false,
+      "providerDisplayNamesMigrated": true,
+      "enableAgentDeviceAccess": false,
+      "enableDeviceSupport": false,
+      "deviceOnboardingCompleted": false,
+      "githubStarPromptDismissed": false,
+      "deviceHosts": [],
+      "easDeviceHosts": [],
+      "simlockDeviceHosts": [],
+      "simlockDeviceHostsEnabled": false,
+      "sidebarAutoSettleAfterDays": 7,
+      "compactIdleThreads": false,
+      "idleCompaction": "onReturn",
+      "snoozeLimitedThreads": false,
+      "autoResumeLimitedThreads": false,
+      "snoozePresets": [
+       {
+        "kind": "after",
+        "minutes": 60
+       },
+       {
+        "kind": "after",
+        "minutes": 180
+       },
+       {
+        "kind": "at",
+        "day": "today",
+        "time": "18:00"
+       },
+       {
+        "kind": "at",
+        "day": "tomorrow",
+        "time": "09:00"
+       },
+       {
+        "kind": "at",
+        "day": "monday",
+        "time": "09:00"
+       }
+      ],
+      "hiddenThreadTags": [],
+      "hideTaggedThreads": false,
+      "guestSharingEnabled": false,
+      "threadGroupsEnabled": false,
+      "workflowsEnabled": false,
+      "workflowSkippedRunsKept": 500,
+      "promptSuggestionsEnabled": true,
+      "backgroundCompactionEnabled": false,
+      "mcpGatewayEnabled": false,
+      "dismissedMcpSignIns": [],
+      "disabledAgentMcpServers": [],
+      "sidebarAutoSettleKeepPullRequests": false,
+      "sidebarAutoSettleOnMerge": true,
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "balanced",
+       "overrides": {}
+      },
+      "automaticGitFetchInterval": 30000,
+      "providerHealthRefreshInterval": 300000,
+      "backgroundActivityProfile": "balanced",
+      "defaultTheme": "",
+      "defaultThemeSetAt": "",
+      "defaultAppearance": "",
+      "defaultAppearanceSetAt": "",
+      "defaultSidebarRowLayout": {},
+      "defaultSidebarRowLayoutSetAt": "",
+      "environmentIcon": null,
+      "environmentName": "",
+      "newWorktreesStartFromOrigin": true,
+      "worktreeSubmodules": null,
+      "addProjectBaseDirectory": "",
+      "ghqCloneLayout": false,
+      "textGenerationModelSelection": {
+       "instanceId": "codex",
+       "model": "gpt-6-luna",
+       "options": [
+        {
+         "id": "reasoningEffort",
+         "value": "low"
+        }
+       ]
+      },
+      "threadTitleInstructions": "",
+      "branchNamingMode": "static",
+      "branchNamePrefix": "both",
+      "branchNameInstructions": "",
+      "removeAgentCreditsOnMerge": false,
+      "sourceControlWritingStyle": {
+       "mode": "repo_conventions",
+       "customInstructions": "",
+       "followChangeRequestTemplates": true
+      },
+      "sourceControlWriterModelSelection": null,
+      "reviewGuidesEnabled": false,
+      "reviewGuideModelSelection": null,
+      "reviewGuideInstructions": "",
+      "pullRequestMergeMethod": null,
+      "providerInstances": {
+       "personal": {
+        "driver": "codex",
+        "environment": [
+         {
+          "name": "K",
+          "value": "",
+          "sensitive": true,
+          "valueRedacted": true
+         }
+        ]
+       }
+      },
+      "observability": {
+       "otlpTracesUrl": "",
+       "otlpMetricsUrl": "",
+       "otlpLogsUrl": ""
+      },
+      "sourceControlHosts": {},
+      "offeredSourceControlProviders": {},
+      "usageLimitSources": {},
+      "textGenerators": {},
+      "secretProviders": {},
+      "usageHistoryRetentionDays": 92,
+      "usagePriceOverrides": {},
+      "usageModelAliases": {},
+      "mcpServers": {},
+      "codexMcpToolApprovals": [],
+      "disabledSkills": []
+     }
+    }
+   },
+   "file": "{\n  \"favorites\": [\n    {\n      \"provider\": \"claudeAgent\",\n      \"model\": \"n\"\n    }\n  ],\n  \"providerModelPreferences\": {\n    \"claudeAgent\": {\n      \"hiddenModels\": [\n        \"b\"\n      ],\n      \"modelOrder\": []\n    }\n  },\n  \"fallbackModelSelection\": {\n    \"instanceId\": \"claudeAgent\",\n    \"model\": \"n\"\n  },\n  \"projectSettingsOverrides\": {\n    \"p\": {\n      \"textGenerationModelSelection\": {\n        \"instanceId\": \"claudeAgent\",\n        \"model\": \"n\"\n      },\n      \"providerInstances\": {\n        \"claudeAgent\": {\n          \"enabled\": true\n        }\n      }\n    },\n    \"q\": {}\n  },\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"branchNamePrefix\": \"both\",\n  \"providerInstances\": {\n    \"personal\": {\n      \"driver\": \"codex\",\n      \"environment\": [\n        {\n          \"name\": \"K\",\n          \"value\": \"\",\n          \"sensitive\": true,\n          \"valueRedacted\": true\n        }\n      ]\n    }\n  }\n}\n",
+   "secrets": {
+    "provider-env-cGVyc29uYWw-Sw": "not-a-real-value"
+   },
+   "patched": {
+    "set": {
+     "favorites": [
+      {
+       "provider": "claudeAgent",
+       "model": "n"
+      }
+     ],
+     "providerModelPreferences": {
+      "claudeAgent": {
+       "hiddenModels": [
+        "b"
+       ],
+       "modelOrder": []
+      }
+     },
+     "projectSettingsOverrides": {
+      "p": {
+       "textGenerationModelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "n"
+       },
+       "providerInstances": {
+        "claudeAgent": {
+         "enabled": true
+        }
+       }
+      },
+      "q": {}
+     },
+     "providerInstances": {
+      "personal": {
+       "driver": "codex",
+       "environment": [
+        {
+         "name": "K",
+         "value": "",
+         "sensitive": true,
+         "valueRedacted": true
+        }
+       ]
+      }
+     }
+    },
+    "reset": [
+     "defaultModelSelection",
+     "textGenerationModelSelection",
+     "reviewGuideModelSelection"
+    ]
+   }
+  },
+  {
+   "action": {
+    "payload": {
+     "patch": {},
+     "providerInstanceMutation": {
+      "operation": "remove",
+      "instanceId": "personal"
+     }
+    }
+   },
+   "result": {
+    "settings": {
+     "favorites": [
+      {
+       "provider": "claudeAgent",
+       "model": "n"
+      }
+     ],
+     "providerModelPreferences": {
+      "claudeAgent": {
+       "hiddenModels": [
+        "b"
+       ],
+       "modelOrder": []
+      }
+     },
+     "worktreeCleanup": null,
+     "storageCleanup": {
+      "worktreeKeepWhen": "uncommitted-changes",
+      "worktreeAfterDays": null,
+      "worktreeSettledAfterDays": null,
+      "worktreeOnMerge": false,
+      "worktreeOnDelete": false,
+      "worktreeUnchanged": false,
+      "browserArtifactsAfterDays": null,
+      "logsAfterDays": null
+     },
+     "worktreesDirectory": "",
+     "fastWorktreeCheckout": false,
+     "previousWorktreesDirectories": [],
+     "responseStreamingMode": "paragraph",
+     "agentFeedback": {
+      "mode": "on-request"
+     },
+     "enableProviderUpdateChecks": true,
+     "autoUpdateProviders": false,
+     "continueThreadsAfterServerUpdate": true,
+     "keepAwakeWhileAgentsWork": true,
+     "requireConnectDeviceApproval": false,
+     "enableAgentBrowserAccess": true,
+     "enablePreviewTunnel": true,
+     "cloudSpeechCredentials": {
+      "openai": "",
+      "xai": "",
+      "openrouter": "",
+      "elevenlabs": ""
+     },
+     "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+     "speechAcceleration": "auto",
+     "speechModelUnloadTimeout": "min_15",
+     "speechProjectCustomWords": [],
+     "speechPostProcessingModelSelection": null,
+     "projectAgentBrowserAccessOverrides": {},
+     "defaultAutoPull": false,
+     "defaultProjectScripts": [],
+     "projectScriptOverrides": {},
+     "projectAutoPullOverrides": {},
+     "defaultModelSelection": null,
+     "fallbackModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "n"
+     },
+     "defaultRuntimeMode": "full-access",
+     "projectSettingsOverrides": {
+      "p": {
+       "textGenerationModelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "n"
+       },
+       "providerInstances": {
+        "claudeAgent": {
+         "enabled": true
+        }
+       }
+      },
+      "q": {}
+     },
+     "projectSettingsFolded": false,
+     "providerDisplayNamesMigrated": true,
+     "enableAgentDeviceAccess": false,
+     "enableDeviceSupport": false,
+     "deviceOnboardingCompleted": false,
+     "githubStarPromptDismissed": false,
+     "deviceHosts": [],
+     "easDeviceHosts": [],
+     "simlockDeviceHosts": [],
+     "simlockDeviceHostsEnabled": false,
+     "sidebarAutoSettleAfterDays": 7,
+     "compactIdleThreads": false,
+     "idleCompaction": "onReturn",
+     "snoozeLimitedThreads": false,
+     "autoResumeLimitedThreads": false,
+     "snoozePresets": [
+      {
+       "kind": "after",
+       "minutes": 60
+      },
+      {
+       "kind": "after",
+       "minutes": 180
+      },
+      {
+       "kind": "at",
+       "day": "today",
+       "time": "18:00"
+      },
+      {
+       "kind": "at",
+       "day": "tomorrow",
+       "time": "09:00"
+      },
+      {
+       "kind": "at",
+       "day": "monday",
+       "time": "09:00"
+      }
+     ],
+     "hiddenThreadTags": [],
+     "hideTaggedThreads": false,
+     "guestSharingEnabled": false,
+     "threadGroupsEnabled": false,
+     "workflowsEnabled": false,
+     "workflowSkippedRunsKept": 500,
+     "promptSuggestionsEnabled": true,
+     "backgroundCompactionEnabled": false,
+     "mcpGatewayEnabled": false,
+     "dismissedMcpSignIns": [],
+     "disabledAgentMcpServers": [],
+     "sidebarAutoSettleKeepPullRequests": false,
+     "sidebarAutoSettleOnMerge": true,
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "balanced",
+      "overrides": {}
+     },
+     "automaticGitFetchInterval": 30000,
+     "providerHealthRefreshInterval": 300000,
+     "backgroundActivityProfile": "balanced",
+     "defaultTheme": "",
+     "defaultThemeSetAt": "",
+     "defaultAppearance": "",
+     "defaultAppearanceSetAt": "",
+     "defaultSidebarRowLayout": {},
+     "defaultSidebarRowLayoutSetAt": "",
+     "environmentIcon": null,
+     "environmentName": "",
+     "newWorktreesStartFromOrigin": true,
+     "worktreeSubmodules": null,
+     "addProjectBaseDirectory": "",
+     "ghqCloneLayout": false,
+     "textGenerationModelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-6-luna",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "value": "low"
+       }
+      ]
+     },
+     "threadTitleInstructions": "",
+     "branchNamingMode": "static",
+     "branchNamePrefix": "both",
+     "branchNameInstructions": "",
+     "removeAgentCreditsOnMerge": false,
+     "sourceControlWritingStyle": {
+      "mode": "repo_conventions",
+      "customInstructions": "",
+      "followChangeRequestTemplates": true
+     },
+     "sourceControlWriterModelSelection": null,
+     "reviewGuidesEnabled": false,
+     "reviewGuideModelSelection": null,
+     "reviewGuideInstructions": "",
+     "pullRequestMergeMethod": null,
+     "providerInstances": {},
+     "observability": {
+      "otlpTracesUrl": "",
+      "otlpMetricsUrl": "",
+      "otlpLogsUrl": ""
+     },
+     "sourceControlHosts": {},
+     "offeredSourceControlProviders": {},
+     "usageLimitSources": {},
+     "textGenerators": {},
+     "secretProviders": {},
+     "usageHistoryRetentionDays": 92,
+     "usagePriceOverrides": {},
+     "usageModelAliases": {},
+     "mcpServers": {},
+     "codexMcpToolApprovals": [],
+     "disabledSkills": []
+    },
+    "sparse": {
+     "favorites": [
+      {
+       "provider": "claudeAgent",
+       "model": "n"
+      }
+     ],
+     "providerModelPreferences": {
+      "claudeAgent": {
+       "hiddenModels": [
+        "b"
+       ],
+       "modelOrder": []
+      }
+     },
+     "fallbackModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "n"
+     },
+     "projectSettingsOverrides": {
+      "p": {
+       "textGenerationModelSelection": {
+        "instanceId": "claudeAgent",
+        "model": "n"
+       },
+       "providerInstances": {
+        "claudeAgent": {
+         "enabled": true
+        }
+       }
+      },
+      "q": {}
+     },
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "branchNamePrefix": "both"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "favorites": [
+       {
+        "provider": "claudeAgent",
+        "model": "n"
+       }
+      ],
+      "providerModelPreferences": {
+       "claudeAgent": {
+        "hiddenModels": [
+         "b"
+        ],
+        "modelOrder": []
+       }
+      },
+      "fallbackModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "projectSettingsOverrides": {
+       "p": {
+        "textGenerationModelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "n"
+        },
+        "providerInstances": {
+         "claudeAgent": {
+          "enabled": true
+         }
+        }
+       },
+       "q": {}
+      },
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "branchNamePrefix": "both"
+     }
+    },
+    "clients": {
+     "old": {
+      "favorites": [
+       {
+        "provider": "claudeAgent",
+        "model": "n"
+       }
+      ],
+      "providerModelPreferences": {
+       "claudeAgent": {
+        "hiddenModels": [
+         "b"
+        ],
+        "modelOrder": []
+       }
+      },
+      "worktreeCleanup": null,
+      "storageCleanup": {
+       "worktreeKeepWhen": "uncommitted-changes",
+       "worktreeAfterDays": null,
+       "worktreeSettledAfterDays": null,
+       "worktreeOnMerge": false,
+       "worktreeOnDelete": false,
+       "worktreeUnchanged": false,
+       "browserArtifactsAfterDays": null,
+       "logsAfterDays": null
+      },
+      "worktreesDirectory": "",
+      "fastWorktreeCheckout": false,
+      "previousWorktreesDirectories": [],
+      "responseStreamingMode": "paragraph",
+      "agentFeedback": {
+       "mode": "on-request"
+      },
+      "enableProviderUpdateChecks": true,
+      "autoUpdateProviders": false,
+      "continueThreadsAfterServerUpdate": true,
+      "keepAwakeWhileAgentsWork": true,
+      "requireConnectDeviceApproval": false,
+      "enableAgentBrowserAccess": true,
+      "enablePreviewTunnel": true,
+      "cloudSpeechCredentials": {
+       "openai": "",
+       "xai": "",
+       "openrouter": "",
+       "elevenlabs": ""
+      },
+      "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+      "speechAcceleration": "auto",
+      "speechModelUnloadTimeout": "min_15",
+      "speechProjectCustomWords": [],
+      "speechPostProcessingModelSelection": null,
+      "projectAgentBrowserAccessOverrides": {},
+      "defaultAutoPull": false,
+      "defaultProjectScripts": [],
+      "projectScriptOverrides": {},
+      "projectAutoPullOverrides": {},
+      "defaultModelSelection": null,
+      "fallbackModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "defaultRuntimeMode": "full-access",
+      "projectSettingsOverrides": {
+       "p": {
+        "textGenerationModelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "n"
+        },
+        "providerInstances": {
+         "claudeAgent": {
+          "enabled": true
+         }
+        }
+       },
+       "q": {}
+      },
+      "projectSettingsFolded": false,
+      "providerDisplayNamesMigrated": true,
+      "enableAgentDeviceAccess": false,
+      "enableDeviceSupport": false,
+      "deviceOnboardingCompleted": false,
+      "githubStarPromptDismissed": false,
+      "deviceHosts": [],
+      "easDeviceHosts": [],
+      "simlockDeviceHosts": [],
+      "simlockDeviceHostsEnabled": false,
+      "sidebarAutoSettleAfterDays": 7,
+      "compactIdleThreads": false,
+      "idleCompaction": "onReturn",
+      "snoozeLimitedThreads": false,
+      "autoResumeLimitedThreads": false,
+      "snoozePresets": [
+       {
+        "kind": "after",
+        "minutes": 60
+       },
+       {
+        "kind": "after",
+        "minutes": 180
+       },
+       {
+        "kind": "at",
+        "day": "today",
+        "time": "18:00"
+       },
+       {
+        "kind": "at",
+        "day": "tomorrow",
+        "time": "09:00"
+       },
+       {
+        "kind": "at",
+        "day": "monday",
+        "time": "09:00"
+       }
+      ],
+      "hiddenThreadTags": [],
+      "hideTaggedThreads": false,
+      "guestSharingEnabled": false,
+      "threadGroupsEnabled": false,
+      "workflowsEnabled": false,
+      "workflowSkippedRunsKept": 500,
+      "promptSuggestionsEnabled": true,
+      "backgroundCompactionEnabled": false,
+      "mcpGatewayEnabled": false,
+      "dismissedMcpSignIns": [],
+      "disabledAgentMcpServers": [],
+      "sidebarAutoSettleKeepPullRequests": false,
+      "sidebarAutoSettleOnMerge": true,
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "balanced",
+       "overrides": {}
+      },
+      "automaticGitFetchInterval": 30000,
+      "providerHealthRefreshInterval": 300000,
+      "backgroundActivityProfile": "balanced",
+      "defaultTheme": "",
+      "defaultThemeSetAt": "",
+      "defaultAppearance": "",
+      "defaultAppearanceSetAt": "",
+      "defaultSidebarRowLayout": {},
+      "defaultSidebarRowLayoutSetAt": "",
+      "environmentIcon": null,
+      "environmentName": "",
+      "newWorktreesStartFromOrigin": true,
+      "worktreeSubmodules": null,
+      "addProjectBaseDirectory": "",
+      "ghqCloneLayout": false,
+      "textGenerationModelSelection": {
+       "instanceId": "codex",
+       "model": "gpt-6-luna",
+       "options": [
+        {
+         "id": "reasoningEffort",
+         "value": "low"
+        }
+       ]
+      },
+      "threadTitleInstructions": "",
+      "branchNamingMode": "static",
+      "branchNamePrefix": "both",
+      "branchNameInstructions": "",
+      "removeAgentCreditsOnMerge": false,
+      "sourceControlWritingStyle": {
+       "mode": "repo_conventions",
+       "customInstructions": "",
+       "followChangeRequestTemplates": true
+      },
+      "sourceControlWriterModelSelection": null,
+      "reviewGuidesEnabled": false,
+      "reviewGuideModelSelection": null,
+      "reviewGuideInstructions": "",
+      "pullRequestMergeMethod": null,
+      "providerInstances": {},
+      "observability": {
+       "otlpTracesUrl": "",
+       "otlpMetricsUrl": "",
+       "otlpLogsUrl": ""
+      },
+      "sourceControlHosts": {},
+      "offeredSourceControlProviders": {},
+      "usageLimitSources": {},
+      "textGenerators": {},
+      "secretProviders": {},
+      "usageHistoryRetentionDays": 92,
+      "usagePriceOverrides": {},
+      "usageModelAliases": {},
+      "mcpServers": {},
+      "codexMcpToolApprovals": [],
+      "disabledSkills": []
+     },
+     "current": {
+      "favorites": [
+       {
+        "provider": "claudeAgent",
+        "model": "n"
+       }
+      ],
+      "providerModelPreferences": {
+       "claudeAgent": {
+        "hiddenModels": [
+         "b"
+        ],
+        "modelOrder": []
+       }
+      },
+      "worktreeCleanup": null,
+      "storageCleanup": {
+       "worktreeKeepWhen": "uncommitted-changes",
+       "worktreeAfterDays": null,
+       "worktreeSettledAfterDays": null,
+       "worktreeOnMerge": false,
+       "worktreeOnDelete": false,
+       "worktreeUnchanged": false,
+       "browserArtifactsAfterDays": null,
+       "logsAfterDays": null
+      },
+      "worktreesDirectory": "",
+      "fastWorktreeCheckout": false,
+      "previousWorktreesDirectories": [],
+      "responseStreamingMode": "paragraph",
+      "agentFeedback": {
+       "mode": "on-request"
+      },
+      "enableProviderUpdateChecks": true,
+      "autoUpdateProviders": false,
+      "continueThreadsAfterServerUpdate": true,
+      "keepAwakeWhileAgentsWork": true,
+      "requireConnectDeviceApproval": false,
+      "enableAgentBrowserAccess": true,
+      "enablePreviewTunnel": true,
+      "cloudSpeechCredentials": {
+       "openai": "",
+       "xai": "",
+       "openrouter": "",
+       "elevenlabs": ""
+      },
+      "speechModelId": "handy-computer/parakeet-unified-en-0.6b-gguf",
+      "speechAcceleration": "auto",
+      "speechModelUnloadTimeout": "min_15",
+      "speechProjectCustomWords": [],
+      "speechPostProcessingModelSelection": null,
+      "projectAgentBrowserAccessOverrides": {},
+      "defaultAutoPull": false,
+      "defaultProjectScripts": [],
+      "projectScriptOverrides": {},
+      "projectAutoPullOverrides": {},
+      "defaultModelSelection": null,
+      "fallbackModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "n"
+      },
+      "defaultRuntimeMode": "full-access",
+      "projectSettingsOverrides": {
+       "p": {
+        "textGenerationModelSelection": {
+         "instanceId": "claudeAgent",
+         "model": "n"
+        },
+        "providerInstances": {
+         "claudeAgent": {
+          "enabled": true
+         }
+        }
+       },
+       "q": {}
+      },
+      "projectSettingsFolded": false,
+      "providerDisplayNamesMigrated": true,
+      "enableAgentDeviceAccess": false,
+      "enableDeviceSupport": false,
+      "deviceOnboardingCompleted": false,
+      "githubStarPromptDismissed": false,
+      "deviceHosts": [],
+      "easDeviceHosts": [],
+      "simlockDeviceHosts": [],
+      "simlockDeviceHostsEnabled": false,
+      "sidebarAutoSettleAfterDays": 7,
+      "compactIdleThreads": false,
+      "idleCompaction": "onReturn",
+      "snoozeLimitedThreads": false,
+      "autoResumeLimitedThreads": false,
+      "snoozePresets": [
+       {
+        "kind": "after",
+        "minutes": 60
+       },
+       {
+        "kind": "after",
+        "minutes": 180
+       },
+       {
+        "kind": "at",
+        "day": "today",
+        "time": "18:00"
+       },
+       {
+        "kind": "at",
+        "day": "tomorrow",
+        "time": "09:00"
+       },
+       {
+        "kind": "at",
+        "day": "monday",
+        "time": "09:00"
+       }
+      ],
+      "hiddenThreadTags": [],
+      "hideTaggedThreads": false,
+      "guestSharingEnabled": false,
+      "threadGroupsEnabled": false,
+      "workflowsEnabled": false,
+      "workflowSkippedRunsKept": 500,
+      "promptSuggestionsEnabled": true,
+      "backgroundCompactionEnabled": false,
+      "mcpGatewayEnabled": false,
+      "dismissedMcpSignIns": [],
+      "disabledAgentMcpServers": [],
+      "sidebarAutoSettleKeepPullRequests": false,
+      "sidebarAutoSettleOnMerge": true,
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "balanced",
+       "overrides": {}
+      },
+      "automaticGitFetchInterval": 30000,
+      "providerHealthRefreshInterval": 300000,
+      "backgroundActivityProfile": "balanced",
+      "defaultTheme": "",
+      "defaultThemeSetAt": "",
+      "defaultAppearance": "",
+      "defaultAppearanceSetAt": "",
+      "defaultSidebarRowLayout": {},
+      "defaultSidebarRowLayoutSetAt": "",
+      "environmentIcon": null,
+      "environmentName": "",
+      "newWorktreesStartFromOrigin": true,
+      "worktreeSubmodules": null,
+      "addProjectBaseDirectory": "",
+      "ghqCloneLayout": false,
+      "textGenerationModelSelection": {
+       "instanceId": "codex",
+       "model": "gpt-6-luna",
+       "options": [
+        {
+         "id": "reasoningEffort",
+         "value": "low"
+        }
+       ]
+      },
+      "threadTitleInstructions": "",
+      "branchNamingMode": "static",
+      "branchNamePrefix": "both",
+      "branchNameInstructions": "",
+      "removeAgentCreditsOnMerge": false,
+      "sourceControlWritingStyle": {
+       "mode": "repo_conventions",
+       "customInstructions": "",
+       "followChangeRequestTemplates": true
+      },
+      "sourceControlWriterModelSelection": null,
+      "reviewGuidesEnabled": false,
+      "reviewGuideModelSelection": null,
+      "reviewGuideInstructions": "",
+      "pullRequestMergeMethod": null,
+      "providerInstances": {},
+      "observability": {
+       "otlpTracesUrl": "",
+       "otlpMetricsUrl": "",
+       "otlpLogsUrl": ""
+      },
+      "sourceControlHosts": {},
+      "offeredSourceControlProviders": {},
+      "usageLimitSources": {},
+      "textGenerators": {},
+      "secretProviders": {},
+      "usageHistoryRetentionDays": 92,
+      "usagePriceOverrides": {},
+      "usageModelAliases": {},
+      "mcpServers": {},
+      "codexMcpToolApprovals": [],
+      "disabledSkills": []
+     }
+    }
+   },
+   "file": "{\n  \"favorites\": [\n    {\n      \"provider\": \"claudeAgent\",\n      \"model\": \"n\"\n    }\n  ],\n  \"providerModelPreferences\": {\n    \"claudeAgent\": {\n      \"hiddenModels\": [\n        \"b\"\n      ],\n      \"modelOrder\": []\n    }\n  },\n  \"fallbackModelSelection\": {\n    \"instanceId\": \"claudeAgent\",\n    \"model\": \"n\"\n  },\n  \"projectSettingsOverrides\": {\n    \"p\": {\n      \"textGenerationModelSelection\": {\n        \"instanceId\": \"claudeAgent\",\n        \"model\": \"n\"\n      },\n      \"providerInstances\": {\n        \"claudeAgent\": {\n          \"enabled\": true\n        }\n      }\n    },\n    \"q\": {}\n  },\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"branchNamePrefix\": \"both\"\n}\n",
+   "secrets": {},
+   "patched": {
+    "set": {},
+    "reset": [
+     "providerInstances"
+    ]
+   }
+  }
+ ],
+ "refusal": null
+}

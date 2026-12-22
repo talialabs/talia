@@ -1,0 +1,1 @@
+query PullRequestMergeability($ids:[ID!]!){rateLimit{cost} nodes(ids:$ids){__typename...on PullRequest{id state mergeable updatedAt headRefName baseRefName}}}

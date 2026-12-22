@@ -1,0 +1,29 @@
+[package]
+name = "talia-cmd-fork"
+version = "0.0.0"
+description = "Takes a conversation to another agent or into a fork, and tells the next agent about it"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+talia-provider = { path = "../talia-provider" }
+talia-rules = { path = "../talia-rules" }
+thiserror.workspace = true
+
+[dev-dependencies]
+serde.workspace = true
+serde_json.workspace = true
+talia-fold = { path = "../talia-fold" }
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+tokio.workspace = true

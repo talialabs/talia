@@ -1,0 +1,144 @@
+{
+ "github": true,
+ "vcs": true,
+ "setup": [
+  "mkdir -p hub\ncat > ssh-hub <<'END'\n#!/bin/sh\nfor last; do :; done\npath=${last#*\\'}\nexec ${last%% *} \"$ROOT/hub/${path%\\'*}\"\nEND\nchmod +x ssh-hub\ncat > lib.sh <<'END'\n# A repository of acme with a first commit, cloned over the ssh above.\nrepo() {\n  git init -q --bare \"hub/acme/$1.git\"\n  git init -q \"$1\" && cd \"$1\"\n  git config core.sshCommand \"$ROOT/ssh-hub\"\n  git config ssh.variant simple\n  printf 'a\\n' > a.txt && git add -A && git commit -qm Start\n  git remote add origin \"git@github.com:acme/$1.git\"\n  git push -qu origin main\n  git remote set-head origin main\n}\n# A commit on a branch made at the current one: branch, file, subject.\nwork() { git switch -qC \"$1\" && printf '%s\\n' \"$3\" >> \"$2\" && git add -A && git commit -qm \"$3\"; }\n# Publishes the current commit as a branch of owner/name and as pull request\n# number of acme's: number, branch, owner/name, more fields for the fake GitHub.\nopened() {\n  here=$(basename \"$PWD\")\n  [ -d \"$ROOT/hub/$3.git\" ] || git init -q --bare \"$ROOT/hub/$3.git\"\n  git push -qf \"$ROOT/hub/$3.git\" \"HEAD:refs/heads/$2\"\n  git push -qf \"$ROOT/hub/acme/$here.git\" \"HEAD:refs/pull/$1/head\"\n  noted \"$@\"\n}\nnoted() {\n  here=$(basename \"$PWD\")\n  grep -v \"\\\"number\\\":$1,\" \"$ROOT/pulls\" > \"$ROOT/pulls.new\" || true\n  mv \"$ROOT/pulls.new\" \"$ROOT/pulls\"\n  echo \"{\\\"number\\\":$1,\\\"repo\\\":\\\"acme/$here\\\",\\\"title\\\":\\\"Pull $1\\\",\\\"head\\\":\\\"$2\\\",\\\"base\\\":\\\"main\\\",\\\"sha\\\":\\\"$(git rev-parse HEAD)\\\"${4:-}}\" >> \"$ROOT/pulls\"\n  echo \"{\\\"pulls\\\":[$(paste -sd, \"$ROOT/pulls\")]}\" > \"$ROOT/github.json\"\n}\n# Forgets what was made locally.\nback() { git switch -q main && git branch -qD \"$@\"; }\nEND\ntouch pulls",
+  ". ./lib.sh; repo same; work topic b.txt One; opened 1 topic acme/same; git switch -q main; git worktree add -q ../same-tree topic; cd ../same-tree; git fetch -q; git branch -q -u origin/topic; ",
+  ". ./lib.sh; repo moved; work topic b.txt One; opened 2 topic acme/moved; git switch -q main; git worktree add -q ../moved-tree topic; cd ../moved-tree; git fetch -q; git branch -q -u origin/topic; cd ../moved; git switch -qc next topic; printf 'Two\\n' >> b.txt; git commit -qam Two; opened 2 topic acme/moved; back next; cd ../moved-tree",
+  ". ./lib.sh; repo commits; work topic b.txt One; opened 3 topic acme/commits; git switch -q main; git worktree add -q ../commits-tree topic; cd ../commits-tree; git fetch -q; git branch -q -u origin/topic; cd ../commits; git switch -qc next topic; printf 'Two\\n' >> b.txt; git commit -qam Two; opened 3 topic acme/commits; back next; cd ../commits-tree; echo mine > c.txt; git add -A; git commit -qm Mine",
+  ". ./lib.sh; repo dirty; work topic b.txt One; opened 4 topic acme/dirty; git switch -q main; git worktree add -q ../dirty-tree topic; cd ../dirty-tree; git fetch -q; git branch -q -u origin/topic; cd ../dirty; git switch -qc next topic; printf 'Two\\n' >> b.txt; git commit -qam Two; opened 4 topic acme/dirty; back next; cd ../dirty-tree; echo mine >> a.txt",
+  ". ./lib.sh; repo rewritten; work topic b.txt One; opened 5 topic acme/rewritten; git switch -q main; git worktree add -q ../rewritten-tree topic; cd ../rewritten-tree; git fetch -q; git branch -q -u origin/topic; cd ../rewritten; git switch -qc next topic; git commit -q --amend -m Rewritten; opened 5 topic acme/rewritten; back next; cd ../rewritten-tree",
+  ". ./lib.sh; repo norefs; work topic b.txt One; opened 6 topic acme/norefs; git switch -q main; git worktree add -q ../norefs-tree topic; cd ../norefs-tree; git fetch -q; git branch -q -u origin/topic; cd ../norefs; git switch -qc next topic; printf 'Two\\n' >> b.txt; git commit -qam Two; opened 6 topic acme/norefs; back next; cd ../norefs-tree; git push -q \"$ROOT/hub/acme/norefs.git\" :refs/pull/6/head",
+  ". ./lib.sh; repo nothing; work topic b.txt One; opened 7 topic acme/nothing; git switch -q main; git worktree add -q ../nothing-tree topic; cd ../nothing-tree; git fetch -q; git branch -q -u origin/topic; git push -q \"$ROOT/hub/acme/nothing.git\" :refs/pull/7/head :refs/heads/topic; git branch -q -u origin/main",
+  ". ./lib.sh; repo merged; work topic b.txt One; opened 8 topic acme/merged; git switch -q main; git worktree add -q ../merged-tree topic; cd ../merged-tree; git fetch -q; git branch -q -u origin/topic; cd ../merged; git switch -q --detach topic; noted 8 topic x ',\"state\":\"MERGED\"'; git switch -q main; git push -q \"$ROOT/hub/acme/merged.git\" :refs/pull/8/head :refs/heads/topic; cd ../merged-tree",
+  ". ./lib.sh; repo forked; work patch b.txt One; opened 9 patch octo/forked ',\"fork\":\"octo/forked\"'; git branch -qm t3code/pr-9/patch; git switch -q main; git worktree add -q ../forked-tree t3code/pr-9/patch"
+ ],
+ "steps": [
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/same",
+    "reference": "1",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd same; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "show": "git -C same-tree status --porcelain -b; git -C same-tree for-each-ref refs/t3code; git -C same-tree log -2 --format=%s"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/moved",
+    "reference": "2",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd moved; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "show": "git -C moved-tree status --porcelain -b; git -C moved-tree for-each-ref refs/t3code; git -C moved-tree log -2 --format=%s"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/commits",
+    "reference": "3",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd commits; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "show": "git -C commits-tree status --porcelain -b; git -C commits-tree for-each-ref refs/t3code; git -C commits-tree log -2 --format=%s"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/dirty",
+    "reference": "4",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd dirty; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "show": "git -C dirty-tree status --porcelain -b; git -C dirty-tree for-each-ref refs/t3code; git -C dirty-tree log -2 --format=%s"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/rewritten",
+    "reference": "5",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd rewritten; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "show": "git -C rewritten-tree status --porcelain -b; git -C rewritten-tree for-each-ref refs/t3code; git -C rewritten-tree log -2 --format=%s"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/norefs",
+    "reference": "6",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd norefs; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "show": "git -C norefs-tree status --porcelain -b; git -C norefs-tree for-each-ref refs/t3code; git -C norefs-tree log -2 --format=%s"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/nothing",
+    "reference": "7",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd nothing; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "show": "git -C nothing-tree status --porcelain -b; git -C nothing-tree for-each-ref refs/t3code; git -C nothing-tree log -2 --format=%s"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/merged",
+    "reference": "8",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd merged; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "show": "git -C merged-tree status --porcelain -b; git -C merged-tree for-each-ref refs/t3code; git -C merged-tree log -2 --format=%s"
+  },
+  {
+   "call": "git.preparePullRequestThread",
+   "payload": {
+    "cwd": "$ROOT/forked",
+    "reference": "9",
+    "mode": "worktree"
+   }
+  },
+  {
+   "show": "cd forked; git log --all --format='%D | %s' | grep . | LC_ALL=C sort; git status --porcelain; git config --get-regexp '^(branch|remote)[.]' | LC_ALL=C sort; git worktree list"
+  },
+  {
+   "show": "git -C forked-tree status --porcelain -b; git -C forked-tree for-each-ref refs/t3code; git -C forked-tree log -2 --format=%s"
+  }
+ ]
+}

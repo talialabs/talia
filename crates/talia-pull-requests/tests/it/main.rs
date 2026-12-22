@@ -1,0 +1,25 @@
+//! The crate's integration tests: one binary. Answers come from a scripted
+//! `gh` and a local server; nothing reaches GitHub or uses anyone's login.
+
+#![allow(clippy::unwrap_used, reason = "test helpers")]
+
+mod act;
+mod activity;
+mod around;
+mod branch;
+mod clone;
+mod detail;
+mod diff;
+mod discovery;
+mod fake;
+mod github;
+mod linked;
+mod links;
+mod list;
+mod parts;
+mod refresh;
+mod settlement;
+mod stats;
+mod summary;
+mod talk;
+mod viewed;

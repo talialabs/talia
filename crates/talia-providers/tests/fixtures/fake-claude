@@ -1,0 +1,42 @@
+#!/bin/sh
+# A scripted `claude`: `--version` and the answers to the control requests of
+# the capability probe. What it says is read from the files beside it, so
+# that one script plays every case, against upstream and against talia.
+#   version        what `--version` prints
+#   version-exit   its exit code
+#   version-hang   `--version` never answers
+#   init.json      the body of the `initialize` answer, on one line
+#   settings.json  the body of the `get_settings` answer, on one line
+#   usage.json     the body of the `get_usage` answer, on one line
+#   init-exit      exits with this code instead of answering
+#   init-hang      never answers `initialize`
+#   runs           gets one line per run: the first argument
+here=${0%/*}
+printf '%s\n' "$1" >>"$here/runs"
+if [ "$1" = "--version" ]; then
+  [ -f "$here/version-hang" ] && exec sleep 600
+  cat "$here/version"
+  [ -f "$here/version-exit" ] && exit "$(cat "$here/version-exit")"
+  exit 0
+fi
+[ -f "$here/init-exit" ] && exit "$(cat "$here/init-exit")"
+[ -f "$here/init-hang" ] && exec sleep 600
+while IFS= read -r line; do
+  case $line in
+    *'"type":"control_request"'*) ;;
+    *) continue ;;
+  esac
+  id=${line#*'"request_id":"'}
+  id=${id%%'"'*}
+  case $line in
+    *'"subtype":"initialize"'*) body=$here/init.json ;;
+    *'"subtype":"get_settings"'*) body=$here/settings.json ;;
+    *'"subtype":"get_usage"'*) body=$here/usage.json ;;
+    *) body= ;;
+  esac
+  if [ -n "$body" ] && [ -f "$body" ]; then
+    printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":%s}}\n' "$id" "$(cat "$body")"
+  else
+    printf '{"type":"control_response","response":{"subtype":"error","request_id":"%s","error":"unsupported"}}\n' "$id"
+  fi
+done

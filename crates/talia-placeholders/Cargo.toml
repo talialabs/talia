@@ -1,0 +1,26 @@
+[package]
+name = "talia-placeholders"
+version = "0.0.0"
+description = "Empty answers for what the web app calls while loading and no feature answers yet"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-config = { path = "../talia-config" }
+talia-kernel = { path = "../talia-kernel" }
+tokio-util.workspace = true
+
+[dev-dependencies]
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-contracts = { path = "../talia-contracts" }
+talia-json = { path = "../talia-json" }
+tokio.workspace = true

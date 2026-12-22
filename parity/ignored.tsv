@@ -1,0 +1,13 @@
+# What is not compared, and why. Columns: scope, path, reason (tab-separated).
+# The scope names the step (`http:GET /path`, `rpc:<method>`, `stream:<method>`,
+# `db:<table>`, `event:<type>`); `*` in it matches any text. In the path, `*` is
+# one segment and `**` any number of them. A field listed here must still be
+# present; only its value is not compared. Ids, times, ports and paths are not
+# listed: they are mapped, not ignored (lib/run/normalize.mjs).
+http:*	headers.content-length	Follows from the body, which is compared, and from the number of digits in the port.
+*	**.pid	Process ids are assigned by the kernel.
+rpc:assets.createUrl	exit.value.fileRevision	The device, inode, size and times of the file on disk, which no two copies share.
+http:GET /api/assets/*	headers.etag	A weak tag made of the size and the modification time of the file on disk.
+http:GET /api/assets/*	headers.last-modified	The modification time of the file on disk, which no two copies share.
+codex	**.additionalContext	The texts about the server's own tools leave out the tools talia does not have yet.
+*	**.steps.*.durationMs	How long the agent took for one step of its list.

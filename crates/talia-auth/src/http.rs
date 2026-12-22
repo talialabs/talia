@@ -1,0 +1,611 @@
+//! The HTTP routes. Upstream: `auth/http.ts` 293-635; the bodies are in
+//! `packages/contracts/src/auth.ts`.
+//!
+//! The order of the checks shows in the answers: first who asks, then the body,
+//! then the scope.
+
+use std::sync::Arc;
+
+use axum::body::{Bytes, to_bytes};
+use axum::extract::Request;
+use axum::http::request::Parts;
+use axum::response::Response;
+use axum::routing::{MethodRouter, get, post};
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use talia_app::Registry;
+use talia_contracts::TrimmedNonEmptyString;
+use talia_contracts::{
+    AuthEnvironmentScope as Scope, AuthMcpClientAccess, ServerAuthSessionMethod as Method,
+};
+use talia_prims::DateTimeUtc;
+
+use crate::answer;
+use crate::check::TicketUse;
+use crate::core::{Descriptor, Issued, Verified};
+use crate::error::AuthError;
+use crate::request::{self, Source};
+use crate::rows::DeviceType;
+use crate::scopes::{self, Granted};
+use crate::service::{Auth, Service};
+
+const MAX_BODY: usize = 1024 * 1024;
+const JSON: &str = "application/json";
+const FORM: &str = "application/x-www-form-urlencoded";
+
+const TOKEN_EXCHANGE: &str = "urn:ietf:params:oauth:grant-type:token-exchange";
+const ACCESS_TOKEN: &str = "urn:ietf:params:oauth:token-type:access_token";
+const PAIRING_CODE: &str = "urn:t3:params:oauth:token-type:environment-bootstrap";
+
+type Answer = Result<Response, Response>;
+
+/// A route's handler, given the request's head and its unread body.
+fn route<F, Fut>(
+    service: &Arc<Service>,
+    handler: F,
+) -> impl Fn(Request) -> BoxedAnswer + Clone + use<F, Fut>
+where
+    F: Fn(Arc<Service>, Parts, axum::body::Body) -> Fut + Clone + Send + Sync + 'static,
+    Fut: Future<Output = Answer> + Send + 'static,
+{
+    let service = Arc::clone(service);
+    move |request| {
+        let (parts, body) = request.into_parts();
+        let answer = handler(Arc::clone(&service), parts, body);
+        Box::pin(async move { answer.await.unwrap_or_else(|refusal| refusal) })
+    }
+}
+
+type BoxedAnswer = std::pin::Pin<Box<dyn Future<Output = Response> + Send>>;
+
+pub(crate) fn register(app: &mut Registry, service: &Arc<Service>) {
+    let mut add = |path: &str, handler: MethodRouter, method| app.http(method, path, handler);
+    use axum::http::Method as Verb;
+    add("/api/auth/session", get(route(service, session)), Verb::GET);
+    let mut posts = |path: &str, handler: MethodRouter| add(path, handler, Verb::POST);
+    posts(
+        "/api/auth/browser-session",
+        post(route(service, browser_session)),
+    );
+    posts("/oauth/token", post(route(service, token)));
+    posts(
+        "/api/auth/websocket-ticket",
+        post(route(service, |service, parts, _| {
+            ticket(service, parts, None)
+        })),
+    );
+    for (path, usage) in [
+        ("/api/auth/websocket-ticket/rpc", TicketUse::Rpc),
+        ("/api/auth/websocket-ticket/media", TicketUse::Media),
+    ] {
+        let handler = route(service, move |service, parts, _| {
+            ticket(service, parts, Some(usage))
+        });
+        posts(path, post(handler));
+    }
+    posts(
+        "/api/auth/websocket-ticket/{use}",
+        post(route(service, |service, parts, _| async move {
+            service.check(&parts).await?;
+            Err(answer::malformed())
+        })),
+    );
+    posts(
+        "/api/auth/pairing-token",
+        post(route(service, pairing_code)),
+    );
+    posts(
+        "/api/auth/pairing-links/revoke",
+        post(route(service, revoke_pairing_code)),
+    );
+    posts(
+        "/api/auth/clients/revoke",
+        post(route(service, revoke_client)),
+    );
+    posts(
+        "/api/auth/clients/revoke-others",
+        post(route(service, revoke_others)),
+    );
+    posts(
+        "/api/auth/connect-devices/approve",
+        post(route(service, approve_device)),
+    );
+    posts(
+        "/api/auth/connect-devices/revoke",
+        post(route(service, revoke_device)),
+    );
+}
+
+impl Service {
+    fn refuse(&self, error: &AuthError, internal: &str) -> Response {
+        answer::refusal(self.random.as_ref(), error, internal)
+    }
+
+    fn opened(&self, internal: &str) -> Result<&Auth, Response> {
+        self.auth().map_err(|error| self.refuse(&error, internal))
+    }
+
+    fn require(&self, session: &Verified, scope: Scope) -> Result<(), Response> {
+        if session.scopes.contains(&scope) {
+            Ok(())
+        } else {
+            Err(answer::scope_required(self.random.as_ref(), scope))
+        }
+    }
+}
+
+async fn read_body(parts: &Parts, body: axum::body::Body, wanted: &str) -> Result<Bytes, Response> {
+    let content_type = request::header(parts, "content-type");
+    let content_type = content_type.as_deref().map_or_else(
+        || JSON.to_owned(),
+        |value| {
+            let essence = value.split(';').next().unwrap_or_default();
+            talia_prims::js::trim(essence).to_ascii_lowercase()
+        },
+    );
+    if content_type != wanted {
+        return Err(answer::unsupported_type(&content_type));
+    }
+    let length = request::header(parts, "content-length").and_then(|length| length.parse().ok());
+    if length.is_some_and(|length: usize| length > MAX_BODY) {
+        return Err(answer::too_large());
+    }
+    to_bytes(body, MAX_BODY)
+        .await
+        .map_err(|_| answer::too_large())
+}
+
+async fn read_json<T: for<'de> Deserialize<'de>>(
+    parts: &Parts,
+    body: axum::body::Body,
+) -> Result<T, Response> {
+    let bytes = read_body(parts, body, JSON).await?;
+    // Into an object first: serde would take an array for a struct too.
+    let object: Map<String, Value> =
+        talia_json::from_str(&String::from_utf8_lossy(&bytes)).map_err(|_| answer::malformed())?;
+    T::deserialize(Value::Object(object)).map_err(|_| answer::malformed())
+}
+
+/// A key that may be left out, but not be `null`.
+fn present<'de, T: Deserialize<'de>, D: serde::Deserializer<'de>>(
+    from: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(from).map(Some)
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SessionState<'a> {
+    authenticated: bool,
+    auth: &'a Descriptor,
+    #[serde(flatten)]
+    session: Option<SessionDetails>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SessionDetails {
+    #[serde(flatten)]
+    granted: Granted,
+    session_method: Method,
+    session_id: String,
+    expires_at: DateTimeUtc,
+}
+
+/// Who am I? A credential that is not good is no error here.
+async fn session(service: Arc<Service>, parts: Parts, _: axum::body::Body) -> Answer {
+    const FAILED: &str = "internal_error";
+    let auth = service.opened(FAILED)?;
+    let found = match auth.check(&parts).await {
+        Ok(session) => Some(session),
+        Err(error) if error.is_credential() => None,
+        Err(error) => return Err(service.refuse(&error, FAILED)),
+    };
+    let moved = found
+        .as_ref()
+        .filter(|session| session.method == Method::BrowserSessionCookie)
+        .and_then(|session| {
+            // A cookie under the old name is given the new one.
+            request::credential(&parts, &auth.core.cookies)
+                .filter(|credential| credential.source == Source::LegacyCookie)
+                .map(|credential| (credential.token, session.expires_at))
+        });
+    let response = answer::ok(&SessionState {
+        authenticated: found.is_some(),
+        auth: &auth.core.descriptor,
+        session: found.map(|session| SessionDetails {
+            granted: session.scopes.as_slice().into(),
+            session_method: session.method,
+            session_id: session.id,
+            expires_at: session.expires_at,
+        }),
+    });
+    Ok(match moved {
+        Some((token, expires_at)) => cookie(auth, &parts, response, &token, expires_at),
+        None => response,
+    })
+}
+
+fn cookie(
+    auth: &Auth,
+    parts: &Parts,
+    response: Response,
+    token: &str,
+    expires_at: DateTimeUtc,
+) -> Response {
+    answer::not_stored(answer::with_session_cookie(
+        response,
+        &auth.core.cookies.name,
+        token,
+        expires_at,
+        request::is_secure(parts),
+    ))
+}
+
+#[derive(Deserialize)]
+struct BrowserSessionRequest {
+    credential: TrimmedNonEmptyString,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BrowserSession {
+    authenticated: bool,
+    #[serde(flatten)]
+    granted: Granted,
+    session_method: Method,
+    expires_at: DateTimeUtc,
+}
+
+/// Exchanges a pairing code for a cookie.
+async fn browser_session(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> Answer {
+    const FAILED: &str = "browser_session_issuance_failed";
+    let request: BrowserSessionRequest = read_json(&parts, body).await?;
+    let auth = service.opened(FAILED)?;
+    let previous = request::credential(&parts, &auth.core.cookies)
+        .filter(|credential| credential.source.is_cookie())
+        .map(|credential| credential.token);
+    let client = request::client(&parts);
+    let issued = auth
+        .write(move |core, tx| {
+            core.pair_browser(tx, request.credential.as_str(), client, previous.as_deref())
+        })
+        .await
+        .map_err(|error| service.refuse(&error, FAILED))?;
+    let response = answer::ok(&BrowserSession {
+        authenticated: true,
+        granted: issued.scopes.as_slice().into(),
+        session_method: issued.method,
+        expires_at: issued.expires_at,
+    });
+    Ok(cookie(
+        auth,
+        &parts,
+        response,
+        &issued.token,
+        issued.expires_at,
+    ))
+}
+
+/// The form of a token request. A key given twice is an error.
+#[derive(Deserialize)]
+struct TokenRequest {
+    grant_type: String,
+    subject_token: TrimmedNonEmptyString,
+    subject_token_type: String,
+    requested_token_type: String,
+    scope: Option<TrimmedNonEmptyString>,
+    client_label: Option<TrimmedNonEmptyString>,
+    client_device_type: Option<DeviceType>,
+    client_os: Option<TrimmedNonEmptyString>,
+}
+
+fn token_request(form: &[u8]) -> Option<TokenRequest> {
+    let mut fields = Map::new();
+    for (name, value) in url::form_urlencoded::parse(form) {
+        let value = Value::String(value.into_owned());
+        // `null` stands for a list, which no field takes.
+        fields
+            .entry(name)
+            .and_modify(|value| *value = Value::Array(Vec::new()))
+            .or_insert(value);
+    }
+    let request: TokenRequest = serde_json::from_value(Value::Object(fields)).ok()?;
+    let known = request.grant_type == TOKEN_EXCHANGE
+        && request.requested_token_type == ACCESS_TOKEN
+        && [PAIRING_CODE, ACCESS_TOKEN].contains(&request.subject_token_type.as_str());
+    known.then_some(request)
+}
+
+/// `None` when the text is not a list of scopes or names none that exist.
+fn requested_scopes(text: &str) -> Option<Vec<Scope>> {
+    let mut scopes = Vec::new();
+    for word in text.split(' ') {
+        let is_token = !word.is_empty()
+            && word
+                .bytes()
+                .all(|byte| matches!(byte, 0x21 | 0x23..=0x5b | 0x5d..=0x7e));
+        if !is_token {
+            return None;
+        }
+        if let Ok(scope) = serde_json::from_value::<Scope>(word.into())
+            && scopes::can_be_granted(scope)
+            && !scopes.contains(&scope)
+        {
+            scopes.push(scope);
+        }
+    }
+    (!scopes.is_empty()).then_some(scopes)
+}
+
+#[derive(Serialize)]
+struct AccessToken {
+    access_token: String,
+    issued_token_type: &'static str,
+    token_type: &'static str,
+    expires_in: i64,
+    scope: String,
+}
+
+/// Exchanges a pairing code for a bearer token (RFC 8693).
+async fn token(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> Answer {
+    const FAILED: &str = "access_token_issuance_failed";
+    let random = service.random.as_ref();
+    let bytes = read_body(&parts, body, FORM).await?;
+    let request = token_request(&bytes).ok_or_else(answer::malformed)?;
+    let requested = match request.scope.as_ref() {
+        None => None,
+        Some(text) => Some(
+            requested_scopes(text.as_str())
+                .ok_or_else(|| answer::invalid_request(random, "invalid_scope"))?,
+        ),
+    };
+    if parts.headers.contains_key("dpop") {
+        // A client that sends a proof wants a token bound to its key. talia has
+        // none to give, and a plain one instead would be less than it asked for.
+        let error = AuthError::Proof("a proof sent with a pairing code");
+        let refusal = service.refuse(&error, FAILED);
+        return Err(answer::with_dpop_challenge(refusal, true));
+    }
+    let answered = async {
+        if request.subject_token_type == ACCESS_TOKEN {
+            // Only a token bound to a key can be renewed.
+            if requested.is_some() {
+                return Err(answer::invalid_request(random, "invalid_scope"));
+            }
+            let error = AuthError::Invalid("a renewal without a proof");
+            let refusal = service.refuse(&error, FAILED);
+            return Err(answer::with_dpop_challenge(refusal, true));
+        }
+        let mut client = request::client(&parts);
+        client.label = request.client_label.map(String::from);
+        if let Some(device_type) = request.client_device_type {
+            client.device_type = device_type;
+        }
+        if let Some(os) = request.client_os {
+            client.os = Some(os.into());
+        }
+        let auth = service.opened(FAILED)?;
+        let issued = auth
+            .write(move |core, tx| {
+                let code = request.subject_token.as_str();
+                let issued = core.pair_bearer(tx, code, client, requested.as_deref())?;
+                Ok((issued, core.now()))
+            })
+            .await;
+        let (issued, now): (Issued, _) = issued.map_err(|error| service.refuse(&error, FAILED))?;
+        let scope: Vec<&str> = issued.scopes.iter().map(|scope| scope.as_str()).collect();
+        Ok(answer::ok(&AccessToken {
+            access_token: issued.token,
+            issued_token_type: ACCESS_TOKEN,
+            token_type: "Bearer",
+            expires_in: (issued.expires_at.millis() - now.millis()).max(0) / 1000,
+            scope: scope.join(" "),
+        }))
+    };
+    match answered.await {
+        Ok(response) => Ok(answer::not_stored(response)),
+        Err(response) => Err(answer::not_stored(response)),
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Ticket {
+    ticket: String,
+    expires_at: DateTimeUtc,
+}
+
+/// A ticket for a socket, or for what a page loads without headers.
+async fn ticket(service: Arc<Service>, parts: Parts, usage: Option<TicketUse>) -> Answer {
+    const FAILED: &str = "websocket_ticket_issuance_failed";
+    let session = service.check(&parts).await?;
+    let (ticket, expires_at) = service
+        .opened(FAILED)?
+        .core
+        .ticket(&session.id, usage)
+        .map_err(|error| answer::not_stored(service.refuse(&error, FAILED)))?;
+    Ok(answer::not_stored(answer::ok(&Ticket {
+        ticket,
+        expires_at,
+    })))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PairingCodeRequest {
+    #[serde(default, deserialize_with = "present")]
+    label: Option<TrimmedNonEmptyString>,
+    #[serde(default, deserialize_with = "present")]
+    scopes: Option<Vec<Scope>>,
+    #[serde(default, deserialize_with = "present")]
+    access: Option<AuthMcpClientAccess>,
+    #[serde(default, deserialize_with = "present")]
+    purpose: Option<String>,
+    /// Only `true` has a meaning, and only without a purpose.
+    #[serde(default, deserialize_with = "present")]
+    bind_to_session_key: Option<Value>,
+}
+
+impl PairingCodeRequest {
+    fn is_valid(&self) -> bool {
+        let scopes = self.scopes.iter().flatten().copied();
+        let known = scopes.into_iter().all(scopes::can_be_granted);
+        known
+            && match self.purpose.as_deref() {
+                None => self
+                    .bind_to_session_key
+                    .as_ref()
+                    .is_none_or(|value| *value == Value::Bool(true)),
+                Some("peer-link") => self.access.is_some(),
+                Some(_) => false,
+            }
+    }
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PairingCode {
+    id: String,
+    credential: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    label: Option<String>,
+    expires_at: DateTimeUtc,
+}
+
+/// Makes a code for another device, with no more scopes than the caller has.
+async fn pairing_code(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> Answer {
+    const FAILED: &str = "pairing_credential_issuance_failed";
+    let session = service.check(&parts).await?;
+    let request: PairingCodeRequest = read_json(&parts, body).await?;
+    if !request.is_valid() {
+        return Err(answer::malformed());
+    }
+    service.require(&session, Scope::AccessWrite)?;
+    if request.access.is_some() {
+        return Err(service.refuse(&AuthError::Unsupported, FAILED));
+    }
+    let scopes = request.scopes.unwrap_or_else(scopes::standard);
+    let repeated = (1..scopes.len()).any(|index| scopes[..index].contains(&scopes[index]));
+    if scopes.is_empty() || repeated {
+        let random = service.random.as_ref();
+        return Err(answer::invalid_request(random, "invalid_scope"));
+    }
+    for scope in &scopes {
+        service.require(&session, *scope)?;
+    }
+    if request.bind_to_session_key.is_some() {
+        let random = service.random.as_ref();
+        return Err(answer::invalid_request(random, "session_key_required"));
+    }
+    let label = request.label.map(String::from);
+    let code = service
+        .opened(FAILED)?
+        .write(move |core, tx| core.create_pairing_code(tx, &session.id, scopes, label))
+        .await
+        .map_err(|error| service.refuse(&error, FAILED))?;
+    Ok(answer::ok(&PairingCode {
+        id: code.link.id,
+        credential: code.credential,
+        label: code.link.label,
+        expires_at: code.link.expires_at,
+    }))
+}
+
+#[derive(Serialize)]
+struct Revoked {
+    revoked: bool,
+}
+
+#[derive(Deserialize)]
+struct RevokeCodeRequest {
+    id: TrimmedNonEmptyString,
+}
+
+async fn revoke_pairing_code(
+    service: Arc<Service>,
+    parts: Parts,
+    body: axum::body::Body,
+) -> Answer {
+    const FAILED: &str = "pairing_link_revoke_failed";
+    let session = service.check(&parts).await?;
+    let request: RevokeCodeRequest = read_json(&parts, body).await?;
+    service.require(&session, Scope::AccessWrite)?;
+    let revoked = service
+        .opened(FAILED)?
+        .write(move |core, tx| core.revoke_code(tx, request.id.as_str()))
+        .await
+        .map_err(|error| service.refuse(&error, FAILED))?;
+    Ok(answer::ok(&Revoked { revoked }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RevokeClientRequest {
+    session_id: TrimmedNonEmptyString,
+}
+
+async fn revoke_client(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> Answer {
+    const FAILED: &str = "client_session_revoke_failed";
+    let session = service.check(&parts).await?;
+    let request: RevokeClientRequest = read_json(&parts, body).await?;
+    service.require(&session, Scope::AccessWrite)?;
+    let revoked = service
+        .opened(FAILED)?
+        .write(move |core, tx| core.revoke_client(tx, &session.id, request.session_id.as_str()))
+        .await
+        .map_err(|error| service.refuse(&error, FAILED))?;
+    Ok(answer::ok(&Revoked { revoked }))
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RevokedCount {
+    revoked_count: usize,
+}
+
+async fn revoke_others(service: Arc<Service>, parts: Parts, _: axum::body::Body) -> Answer {
+    const FAILED: &str = "client_session_revoke_failed";
+    let session = service.check(&parts).await?;
+    service.require(&session, Scope::AccessWrite)?;
+    let revoked_count = service
+        .opened(FAILED)?
+        .write(move |core, tx| core.revoke_others(tx, &session.id))
+        .await
+        .map_err(|error| service.refuse(&error, FAILED))?;
+    Ok(answer::ok(&RevokedCount { revoked_count }))
+}
+
+#[derive(Deserialize)]
+struct ApproveDeviceRequest {
+    #[serde(rename = "pairingLinkId")]
+    _pairing_link_id: TrimmedNonEmptyString,
+}
+
+/// Lets in a device that waits with its key. None can wait here without cloud
+/// accounts, so this only refuses.
+async fn approve_device(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> Answer {
+    let session = service.check(&parts).await?;
+    let _: ApproveDeviceRequest = read_json(&parts, body).await?;
+    service.require(&session, Scope::AccessWrite)?;
+    Err(service.refuse(&AuthError::Unsupported, "connect_device_approve_failed"))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RevokeDeviceRequest {
+    proof_key_thumbprint: TrimmedNonEmptyString,
+}
+
+async fn revoke_device(service: Arc<Service>, parts: Parts, body: axum::body::Body) -> Answer {
+    const FAILED: &str = "connect_device_revoke_failed";
+    let session = service.check(&parts).await?;
+    let request: RevokeDeviceRequest = read_json(&parts, body).await?;
+    service.require(&session, Scope::AccessWrite)?;
+    let revoked = service
+        .opened(FAILED)?
+        .write(move |core, tx| core.revoke_device(tx, request.proof_key_thumbprint.as_str()))
+        .await
+        .map_err(|error| service.refuse(&error, FAILED))?;
+    Ok(answer::ok(&Revoked { revoked }))
+}

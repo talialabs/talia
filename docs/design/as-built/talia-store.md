@@ -1,0 +1,88 @@
+# talia-store
+
+talia's access to upstream's SQLite database, `<state-dir>/statev2.sqlite`.
+
+## What exists
+
+- `Store::open`: takes the ownership lock (`server-owner.sqlite`, the same
+  lock upstream's server takes), copies a V1 `state.sqlite` when there is no
+  `statev2.sqlite`, applies upstream's pragmas and runs the migrations.
+- One writer thread. `write` runs a closure in `BEGIN IMMEDIATE`; `after_commit`
+  hooks run on that thread in commit order; `savepoint` nests. Work runs in the
+  order of the calls, even when its future is dropped. An error or a panic rolls
+  back and the writer goes on.
+- Four read-only connections, each closure in one snapshot.
+- A checkpoint thread with upstream's thresholds, `reclaim_free_pages` (the
+  server calls it every `RECLAIM_INTERVAL`), and `owns_database` (every
+  `OWNER_WATCH_INTERVAL`; stop the server when false).
+- `Query`, `FromRow` and `Json<T>`, a JSON column read and written by
+  talia-json. The migrations write JSON through it too.
+- `readable_search_text` and `cjk_search_pairs`: what `search_text` and
+  `cjk_bigrams` must hold. Whoever writes messages has to set both, as
+  upstream's `ProjectionStore` does; no trigger computes them.
+
+## The copy before migrating
+
+With `Options::backup` set, as the server sets it, a database that exists and has
+migrations pending is first copied to `statev2.sqlite.before-<first pending>` with
+SQLite's backup in one step, mode 0600, under the ownership lock. It asks for one
+and a half times the database's size, as `talia import` does, and fails the start
+if that is not there. The newest two copies are kept. `talia import` does not set
+it: its copy is the app's own database. Upstream makes no such copy.
+
+## Migrations
+
+All 173, with upstream's ledger rows. `upstream/gen-migrations.mjs` records the
+statements from upstream's migrator; run it and the fixture scripts when the pin
+moves. Upstream writes some in JavaScript:
+
+| id | what it does | here |
+|---|---|---|
+| 55 | project rows become events | ported |
+| 81 | `search_text` for quotes | ported |
+| 133 | strips image bytes from tool results | ported |
+| 134 | `search_text` for link labels | ported |
+| 163 | CJK letter pairs | ported |
+| 50 | linked pull requests of V1 threads (before 10-02) | refused if there are rows |
+| 64 | pull request links of V2 threads (10-18) | refused if there are rows |
+| 66 | times of swept settlements (before 09-05) | refused if there are any |
+
+A refusal writes nothing and says to start upstream's server once. A V1 user who
+still has rows for 50 or 66 gets it.
+
+## Proof
+
+`cargo test` compares with what upstream recorded: schema, ledger, every row and
+the search index words, for a fresh database and for databases stopped at thirteen
+earlier migrations with rows in them (`upstream/make-fixtures.mjs`), and the text
+ports on about 3,500 inputs (`upstream/make-text-fixtures.mjs`).
+`upstream/check-interop.mjs` needs Node: each side opens the other's files, and
+upstream's real server and talia keep each other out.
+
+Write throughput (release, 16 cores, load 10, `/tmp`, two inserts a
+transaction): 8,500/s awaited one at a time, 12,400/s queued. There is no group
+commit: a failed commit or a rollback SQLite makes by itself would take other
+callers' work with it. 100 inserts in one transaction run at 128,000 rows/s, so
+a caller with many rows should write them in one closure.
+
+## Missing
+
+- Upstream's periodic pruning of old events and of the effect outbox, and the
+  offline `doctor` (prune, `VACUUM`, search index rebuild). They are domain work
+  on top of this crate. `VACUUM` may change rowids, after which the search
+  indexes must be rebuilt.
+- Backups. Upstream's server makes none; its service launcher does on update.
+- The other ways upstream detects a running server (runtime state of pre-lock
+  servers, an installed boot service), and reading another machine's claim.
+- Upstream reads ahead large databases before index migrations; a speed step only.
+
+## Surprises
+
+- The ledger table's name is quoted in the schema, and SQLite keeps the trailing
+  whitespace of `CREATE` statements, so the statements are kept byte for byte.
+- `node:sqlite` differs from a default SQLite: defensive mode on, double-quoted
+  strings off. Both are set here. rusqlite's bundled SQLite (3.54.1, as Node's)
+  lacks Node's math and percentile functions; no upstream query uses them.
+- Migration 133 keeps an image block by object identity, not equality.
+- `JSON.stringify` writes lone surrogates, which `serde_json` cannot read;
+  talia-json can.

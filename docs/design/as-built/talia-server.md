@@ -1,0 +1,138 @@
+# talia-server
+
+The binary `talia`. It knows nothing about threads: what it can do is the list
+in `src/features.rs`.
+
+## Adding a feature
+
+One line in `features()`, one dependency in `Cargo.toml`. The test
+`the_features_fit_together` says what is missing or claimed twice. A service
+that somebody `needs` and nobody provides stops the start with both names; so
+does a method the contract does not have, or has as the other kind.
+
+## What exists
+
+- **Start** (`run.rs`): folders; the store, which takes the ownership lock and
+  migrates; the listener as soon as the lock is known to be held; the features;
+  the phases up to Welcome; `server-runtime.json`; the Background phase.
+- **Requests** (`front.rs`): during a migration a 503 with
+  `{status:"starting", migration}` or a page; during the phases they wait, as in
+  upstream, which keeps commands out until Recover is done.
+- **Methods** (`methods.rs`): for each of the 281 methods, decode the payload
+  with `talia-schema` (a misfit is a defect in upstream's words), authorize,
+  call. **`RpcRequest::payload` is the decoded value**: a handler need not decode
+  again. Decoding twice does no harm (tried on the 1207 recorded payloads that
+  decode).
+- **Stop** on SIGTERM (exit 0) and SIGINT (130): sockets close with 1001, stop
+  hooks run, the hooks' token is cancelled, the store closes. A second signal
+  ends the process at once. Exit 78 when another server has the folder.
+- `reclaim_free_pages` and `owns_database` at the store's intervals.
+- `Env` (real clock and ids), `Store` and `ServerOptions` as services.
+
+## A packaged server
+
+- **Log file** (`logfile.rs`): `<state-dir>/logs/talia.log`, info and up whatever the
+  terminal shows, rotated as upstream's sinks are (`.1` newest), five files of 10 MB,
+  0600. Upstream has a trace file there (10 MB, ten files), which talia does not write.
+  The way in goes to standard output only; secrets are cut out of each entry by
+  pattern, which catches the usual shapes and not every possible one. Panics are in it.
+- `--version` and the first log line: the `VERSION` beside the program (`version.rs`).
+- The program's folder and `--static-dir` are resolved through links once, so
+  `scripts/install` can switch the `talia-app` link under a running server.
+- The store copies the database before it migrates it (see `talia-store.md`).
+
+## Seeing what a client misses
+
+The server logs, once per method, `missing`; and each `refused`, `failed` and
+`defect`, with target `methods`; and at the end one line with all missing
+methods and how often they were called. `RUST_LOG=methods=debug` adds every call.
+`talia methods` (`listing.rs`) says the same without a server: every call of the
+contract as built, placeholder or missing.
+
+`tests/it` starts the binary in a temporary home. `boot.rs` makes the web app's
+first calls with its payloads and prints a line per method; it passes while a
+method is missing and fails when a built one answers wrongly:
+
+    scripts/heavy cargo nextest run -p talia-server --no-capture boot
+
+`first_turn.rs` goes the main path with a scripted `claude` (the program
+`fake-claude` of this package, `tests/programs/`). It fails on every refusal,
+failed effect and warning that `KNOWN_GAPS` does not name. `defaults.rs` lists
+the port methods whose service still keeps the trait's default. One test uses
+the installed `claude` and runs by hand only; `TALIA_TEST_CLAUDE_CONFIG_DIR`
+names the folder with the login, and nothing else of its owner is loaded.
+
+`tests/web/walk` goes through the real, unmodified web app in a headless browser,
+step by step, on talia, on upstream (`--upstream`) or with the installed `claude`
+(`--real-claude`), and ends in PASS or FAIL. Its head says what it takes and leaves.
+`--web <directory>` serves another build of the web app. The redesigned one has some
+controls elsewhere: `--look redesign` takes the second set in `LOOKS` (`steps.mjs`),
+and a step uses `LOOKS` when a control differs. `--dark` and `--size 390x844` change the
+window; a narrow one gets the steps marked `small`.
+Every step passes on upstream; a new one belongs in `steps.mjs` once it does. The one
+exception is "every settings page", which is about talia's gaps: it opens each settings
+page with a second account, and fails on a text of loading or of a raw error, and on a
+missing call that its list does not excuse with a reason. With
+the real agent, `real-claude.mjs` stands between server and CLI and kills the CLI if
+an MCP server, a plugin that does not ship with it, a hook, another model or another
+command turns up. It sees a command when it is asked for, so it detects and does not
+prevent.
+
+T3 Code marks its Claude CLI with `T3CODE_CLAUDE_CLI` and kills what still has the marker when
+the CLI ends. `shell.rs` runs talia again without it, `T3CODE_*` and the variables of the
+agent's thread. Where T3 Code runs agents in systemd scopes it sets no marker and stops the
+whole scope: talia cannot leave that, so `docs/running.md` gives it a tmux server of its own.
+
+How to run talia for use: `docs/running.md`; `scripts/package.sh` builds the folder and
+`scripts/acceptance` takes both walks, scripted and real, on exactly the files in it.
+Between them it walks an imported home (`--imported`): upstream's server and the
+scripted agent make it once per pin (`talia-import`, `tests/home/make`), the
+package's `talia import` copies it, and the walk opens an old thread, goes on in it,
+takes that back, is refused the files in an old worktree, starts a thread in a worktree and restarts. Both walks close and
+open the lid on a page in the middle of a turn.
+
+The real agent stands behind a guard (`real-claude.mjs`), which stops it when anything of
+the user's setup turns up. It lets through the server's own MCP server and one request
+for a thread's title. That one asks for `claude-haiku-4-5`; the CLI uses the walk's model
+beside it.
+
+`TALIA_TEST_SESSION=<secret>` replaces sign-in for whoever sends
+`Authorization: Bearer <secret>` or `?wsTicket=<secret>`; loopback only.
+
+## Where it differs from upstream
+
+- Data is in `~/.talia` and `T3CODE_HOME` is not read: a shell of an agent has it set
+  to a live server's home. The first port tried is 4773, not 3773, so that talia
+  never sits where the clients of an installed T3 Code connect.
+- The token is printed to standard output only and never logged.
+- When the ownership lock file is replaced the server stops; upstream logs an
+  error and goes on.
+- `--port 0` takes a free port; `--static-dir` is talia's own, by
+  default the folder `web` beside the program.
+- The automatic port is tried only on the address to listen on, not on the other
+  loopback family.
+- `server-runtime.json` has no `serverVersion` and no `managedPolicy`.
+
+## Missing
+
+- `--mode desktop`, `--dev-url`, `--bootstrap-fd`, `--lan`, Tailscale: refused by
+  name. No subcommands but `start` and `serve`.
+- Capabilities stay unannounced until they work in the app. Announced: threadStop,
+  threadSettlement, threadSnooze, threadPinning, threadPinReorder,
+  threadActiveReorder, threadAutoSettleOptOut, threadVisitedTracking,
+  projectOrganization, shellThreadFamilies, shellOlderSettled; each by the crate
+  that serves it. The log's last line names the methods nobody answers.
+- An unbuilt stream stays open and silent, so the app waits instead of retrying;
+  it is logged as missing.
+- The login shell's `PATH` (upstream's `fixPath`): a `claude` that only the
+  shell's profile puts on `PATH` is not found.
+- Log and trace files; the check for servers older than the ownership lock.
+- Migrations are not interrupted by a signal; a second one ends the process.
+
+## Proof
+
+`tests/upstream/record.sh` runs upstream's whole server and records its frames
+for an unknown method, a payload that does not fit and an interrupted stream,
+its folders and file modes, and its exit codes. `start_stop.rs` compares. A
+method nobody has built has no counterpart upstream; its frame is compared with
+that of another defect.

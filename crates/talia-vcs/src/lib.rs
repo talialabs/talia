@@ -1,0 +1,36 @@
+//! The branch, the changes and the worktrees of a folder, as clients follow and
+//! change them (`vcs/` and `git/` of upstream's server).
+
+mod actions;
+mod at_risk;
+mod broadcaster;
+mod changes;
+mod error;
+mod feature;
+mod guard;
+mod handoff;
+mod launches;
+mod leases;
+mod locks;
+mod places;
+mod provider;
+mod records;
+mod restore;
+mod rpc;
+mod scripts;
+mod settings;
+mod settle;
+mod setup;
+mod text;
+mod tools;
+mod watch;
+mod workflow;
+
+pub use actions::GitActionHost;
+pub use broadcaster::{Broadcaster, Policy};
+pub use error::VcsError;
+pub use feature::VcsFeature;
+pub use handoff::{HandoffHost, HandoffProject, HandoffThread, Setup, handoff};
+pub use leases::{CheckoutLease, Leases};
+pub use provider::recognize_remote;
+pub use workflow::Workflow;
