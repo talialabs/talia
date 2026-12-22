@@ -7,7 +7,8 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_app::Want;
-use talia_prims::{Clock, Sleep};
+use talia_prims::Clock;
+use talia_prims::clock::Sleep;
 use talia_pull_requests::Listing;
 use talia_pull_requests::github::{GhProcess, GitHub, GitHubConfig, NoSettings};
 use talia_shell::ProjectShells;
