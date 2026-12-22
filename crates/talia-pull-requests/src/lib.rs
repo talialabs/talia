@@ -2,6 +2,7 @@
 //! pull request belongs to a branch or a thread, reading and acting on one.
 
 mod branch;
+mod discovery;
 mod feature;
 pub mod github;
 mod links;
@@ -10,6 +11,7 @@ mod repository;
 mod summary;
 
 pub use branch::BranchLookup;
+pub use discovery::Discovery;
 pub use feature::PullRequestsFeature;
 pub use links::PullRequestCommands;
 pub use repository::Locator;
