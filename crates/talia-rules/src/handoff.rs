@@ -85,7 +85,7 @@ impl Route {
         let last = items.last().map(|item| item.id());
         let coverage = history::coverage(source, from, to, first, last);
         let none = Omitted::default();
-        let picked = history::select(messages, &coverage, &none, history::BYTE_CAP);
+        let picked = history::select(messages, &coverage, &none, history::byte_cap());
         (picked, coverage)
     }
 }

@@ -31,6 +31,8 @@ pub struct Manifest {
     /// Claude's models. `None` when it says nothing about them, and the
     /// bundled ones stand.
     pub claude: Option<Vec<Listed>>,
+    /// How it rates the providers' versions.
+    pub(crate) policies: Vec<Policy>,
 }
 
 /// Upstream's `Schema.optional` takes a missing key, but no `null`.
@@ -105,27 +107,24 @@ enum Status {
 }
 
 /// `ProviderCompatibilityPolicy`, as far as its shape goes.
-#[derive(Deserialize)]
+#[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
-struct Policy {
-    #[allow(dead_code)]
-    driver: TrimmedNonEmptyString,
-    t3_code_range: TrimmedNonEmptyString,
+pub(crate) struct Policy {
+    pub(crate) driver: TrimmedNonEmptyString,
+    pub(crate) t3_code_range: TrimmedNonEmptyString,
     #[serde(default, deserialize_with = "present")]
-    #[allow(dead_code)]
-    version_pattern: Option<TrimmedNonEmptyString>,
+    pub(crate) version_pattern: Option<TrimmedNonEmptyString>,
     #[serde(default, deserialize_with = "present")]
-    recommended_range: Option<TrimmedNonEmptyString>,
+    pub(crate) recommended_range: Option<TrimmedNonEmptyString>,
     #[serde(default, deserialize_with = "present")]
-    recommended_version: Option<TrimmedNonEmptyString>,
-    ranges: Vec<PolicyRange>,
+    pub(crate) recommended_version: Option<TrimmedNonEmptyString>,
+    pub(crate) ranges: Vec<PolicyRange>,
 }
 
-#[derive(Deserialize)]
-struct PolicyRange {
-    range: TrimmedNonEmptyString,
-    #[allow(dead_code)]
-    status: ServerProviderCompatibilityStatus,
+#[derive(Debug, Deserialize)]
+pub(crate) struct PolicyRange {
+    pub(crate) range: TrimmedNonEmptyString,
+    pub(crate) status: ServerProviderCompatibilityStatus,
 }
 
 impl Policy {
@@ -415,10 +414,10 @@ pub fn decode(value: &Value) -> Option<Manifest> {
     let envelope = value
         .is_object()
         .then(|| Envelope::deserialize(value).ok())??;
-    let policies = envelope.compatibility.iter().flatten();
+    let policies = envelope.compatibility.unwrap_or_default();
     let providers = envelope.providers.unwrap_or_default();
     if envelope.version != 1.0
-        || !policies.into_iter().all(Policy::reads)
+        || !policies.iter().all(Policy::reads)
         || !providers.values().all(refers_to_what_it_has)
     {
         return None;
@@ -436,6 +435,7 @@ pub fn decode(value: &Value) -> Option<Manifest> {
         updated_at_ms,
         updated_at: envelope.updated_at,
         claude,
+        policies,
     })
 }
 

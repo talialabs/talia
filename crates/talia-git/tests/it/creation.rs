@@ -113,3 +113,33 @@ async fn cancel_removes_what_was_half_made() {
         .unwrap_or(0);
     assert_eq!(left, 0);
 }
+
+/// No file of a new worktree is as new as its index, so git does not read each
+/// of them again on every status. The last step is left to the background and
+/// waits for the next second.
+#[tokio::test]
+async fn the_index_of_a_new_worktree_ends_up_newer_than_its_files() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let env = repository(&root);
+    let git = driver(env.clone());
+    let made = git
+        .create_worktree(&request(&root, "fresh"), &settings(&root), None)
+        .await
+        .unwrap();
+    let worktree = Path::new(&made.path);
+    git.index_refreshed(worktree).await;
+
+    let index = shell(&env, worktree, "git rev-parse --git-path index");
+    let second = |path: &Path| {
+        let modified = std::fs::metadata(path).unwrap().modified().unwrap();
+        modified
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_secs()
+    };
+    let index = Path::new(index.trim());
+    assert!(second(index) > second(&worktree.join("a.txt")));
+    assert!(!index.with_extension("talia-refresh").exists());
+    assert!(!index.with_extension("lock").exists());
+}
