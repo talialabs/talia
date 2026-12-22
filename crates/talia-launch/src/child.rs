@@ -44,6 +44,7 @@ impl RunPreparations for Launcher {
             thread_id: thread_id.clone(),
             run_id: Some(run_id.clone()),
             strategy: in_worktree_of(thread, strategy.clone()),
+            asked_by: None,
             project_check_started_at: None,
         };
         if let Err(error) = self.resume(preparation(), false, false).await {
