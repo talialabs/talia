@@ -170,7 +170,8 @@ impl GitDriver {
             if state.contains(['R', 'C']) {
                 entries.next();
             }
-            if !is_nested(path) {
+            // What is staged of a nested checkout is this worktree's own.
+            if !is_nested(path) || !state.starts_with([' ', '?']) {
                 files += 1;
             }
         }
