@@ -288,10 +288,6 @@ impl Subscriber<'_> {
             .boxed()
     }
 
-    async fn pruned_through(&self) -> Result<i64, ReadError> {
-        self.service.reader.store.read(read::pruned_through).await
-    }
-
     /// The changes in `(after, through]`, for a client that holds the rows of
     /// `after`. `None` when some of them were deleted meanwhile.
     async fn replay(&mut self, after: i64, through: i64) -> Result<Option<Vec<Item>>, ReadError> {
@@ -305,7 +301,8 @@ impl Subscriber<'_> {
             }
             changes.extend(project_changes(&self.service.reader, after, through).await?);
             // The log says how far it deletes before it does.
-            if after < self.pruned_through().await? {
+            let store = &self.service.reader.store;
+            if after < store.read(read::pruned_through).await? {
                 return Ok(None);
             }
         }
@@ -357,10 +354,11 @@ impl Subscriber<'_> {
                 .store
                 .read(read::latest_sequence)
                 .await?;
+            let pruned = { &self.service.reader.store }.read(read::pruned_through);
+            let pruned = pruned.await?;
             // At the head nothing was missed, also when all before it is gone.
             let resumes = after == head
-                || (0..=RESUME_MAX_GAP).contains(&head.saturating_sub(after))
-                    && after >= self.pruned_through().await?;
+                || (0..=RESUME_MAX_GAP).contains(&head.saturating_sub(after)) && after >= pruned;
             if resumes {
                 let (listed, resolved) = self.service.reader.projects().await?;
                 let known = input.known_project_identities.as_deref();

@@ -6,7 +6,6 @@ use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use futures_util::StreamExt;
 use serde_json::{Map, Value, json};
 use talia_app::{Phase, assemble};
 use talia_kernel::testing::CountingUuids;
@@ -444,7 +443,7 @@ async fn effects_stay_that_are_young_failed_open_or_still_counted() {
     let run = |ordinal: i64, status: &str, payload: &str| {
         json!(["orchestration_v2_projection_runs", {
             "run_id": format!("run:{ordinal}"), "thread_id": "thread:a", "ordinal": ordinal,
-            "status": status, "payload_json": payload,
+            "status": status, "payload_json": payload, "provider": "", "requested_at": "",
         }])
     };
     let cleanup = |id: &str, status: &str, done: &Value| {
@@ -528,11 +527,9 @@ async fn the_log_goes_on_after_a_pass() {
     let next = harness.log.commit_command(next).await.unwrap();
     assert_eq!(next.events[0].sequence, 4);
     let mut stream = harness.log.subscribe(Subscription::default());
-    let sequences: Vec<i64> = { take(&mut stream, 2).await.iter() }
-        .map(|event| event.sequence)
-        .collect();
+    let caught_up = take(&mut stream, 2).await;
+    let sequences: Vec<i64> = caught_up.iter().map(|event| event.sequence).collect();
     assert_eq!(sequences, [3, 4]);
-    drop(stream.next());
     let versions = "SELECT stream_version FROM orchestration_events ORDER BY sequence";
     assert_eq!(harness.column(versions).await, ["2", "3"]);
 }
