@@ -171,7 +171,7 @@ pub struct EnvironmentInput<'a> {
 }
 
 /// Programs spawned without a shell would take `~/x` for a relative path.
-fn expand_home(name: &str, value: &str, home: &Path) -> OsString {
+pub(crate) fn expand_home(name: &str, value: &str, home: &Path) -> OsString {
     if matches!(name, "CODEX_HOME" | "CLAUDE_CONFIG_DIR" | "GROK_HOME") {
         if value == "~" {
             return home.as_os_str().to_owned();

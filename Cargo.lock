@@ -2220,6 +2220,7 @@ dependencies = [
  "talia-settings",
  "talia-shell",
  "talia-store",
+ "talia-terminal",
  "talia-thread-stream",
  "talia-turn-start",
  "talia-vcs",
@@ -2361,12 +2362,21 @@ name = "talia-terminal"
 version = "0.0.0"
 dependencies = [
  "anyhow",
+ "async-trait",
+ "futures-util",
  "portable-pty",
  "rustix",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-contracts-rpc",
+ "talia-kernel",
  "talia-prims",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tracing",
 ]
 
