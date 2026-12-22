@@ -33,7 +33,7 @@ fn sql(value: &Value) -> Sql {
     }
 }
 
-async fn filled(directory: &TempDir) -> Store {
+pub(crate) async fn filled(directory: &TempDir) -> Store {
     let path =
         Path::new(env!("CARGO_MANIFEST_DIR")).join("../talia-shell/tests/fixtures/shell.json");
     let text = std::fs::read_to_string(path).expect("the file is part of the tests");

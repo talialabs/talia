@@ -227,6 +227,7 @@ async fn replay(name: &str) {
             "connected" => {
                 let id = step["sessionId"].as_str().unwrap();
                 let connection = server.sessions.connected(&Server::session(id)).await;
+                server.settled().await;
                 open.push((id.to_owned(), connection));
             }
             "disconnected" => {

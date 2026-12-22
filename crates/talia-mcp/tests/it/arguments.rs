@@ -25,7 +25,7 @@ const KNOWN: [(&str, usize); 26] = [
     ("t3_attachment_prepare_upload", 18),
     ("t3_environment_preferences_update", 6),
     ("t3_feedback", 3),
-    ("t3_mcp_server_update", 21),
+    ("t3_mcp_server_update", 20),
     ("t3_project_clone", 1),
     ("t3_project_create", 4),
     ("t3_project_update", 27),
