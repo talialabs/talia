@@ -614,9 +614,11 @@ async fn detaching_a_thread_stops_its_turn_and_keeps_the_others() {
     );
     assert!(world.is_live(S).await);
 
-    // Nobody is left to use the process.
+    // Nobody is left to use the process, but the next thread may come soon.
     let last = crate::support::id("thread:2");
     world.manager.detach(&session, &last, None).await.unwrap();
+    assert!(world.is_live(S).await);
+    world.clock.advance(Duration::from_secs(2 * 60)).await;
     assert!(!world.is_live(S).await);
     assert_eq!(world.agent(0).closes(), 1);
 }
@@ -629,8 +631,10 @@ async fn a_retry_that_goes_silent_is_stopped_and_fails_the_turn() {
         "provider-thread.updated",
         &provider_thread(P1, "thread:1", S),
     ));
-    world.open("thread:1", S).await;
+    let session = world.open("thread:1", S).await;
     let mut events = world.events(S).await;
+    let started = session.start_turn(turn("thread:1", P1, 1)).await;
+    started.unwrap();
     let retry = json!({
         "id": "item:retry", "threadId": "thread:1", "runId": "run:1", "nodeId": "node:1",
         "providerThreadId": P1, "providerTurnId": "turn:1", "nativeItemRef": null,
@@ -649,10 +653,10 @@ async fn a_retry_that_goes_silent_is_stopped_and_fails_the_turn() {
     world.agent(0).emit(retry).await;
     assert!(events.recv().await.unwrap().is_ok());
     world.clock.advance(Duration::from_secs(16 * 60 - 1)).await;
-    assert!(world.agent(0).fake.calls().is_empty());
+    assert_eq!(world.agent(0).fake.calls().len(), 1);
     world.clock.advance(Duration::from_secs(1)).await;
     let calls = world.agent(0).fake.calls();
-    assert!(matches!(&calls[..], [Call::InterruptTurn(_)]), "{calls:?}");
+    assert!(matches!(&calls[1..], [Call::InterruptTurn(_)]), "{calls:?}");
 
     let AdapterEvent::TurnTerminal {
         provider_thread,

@@ -263,6 +263,9 @@ impl Inner {
         let Some((thread_id, native_thread)) = found.flatten() else {
             return Checked::Done;
         };
+        // The timer that runs this, once it is taken from the entry. Dropping
+        // it stops what is still to be done here.
+        let _running: Option<Timer>;
         {
             let key = (live.id.clone(), thread_id.clone());
             let _attaching = self.attach_locks.lock(key).await;
@@ -295,16 +298,16 @@ impl Inner {
                 let idle = entry.idle_threads.shift_remove(native)?;
                 // The thread may have moved on to another native thread.
                 let loaded = entry.loaded.get(&thread_id);
-                let was_loaded = loaded.is_some_and(|key| key.is_of(&native_thread));
+                let was_loaded = loaded.is_none_or(|key| key.is_of(&native_thread));
                 if was_loaded {
                     entry.loaded.remove(&thread_id);
                 }
                 Some((idle, was_loaded))
             });
-            // Kept until the end: its timer is what runs this.
-            let Some((_idle, was_loaded)) = taken.flatten() else {
+            let Some((idle, was_loaded)) = taken.flatten() else {
                 return Checked::Done;
             };
+            _running = idle.timer;
             match self.unload(live, &native_thread, archive).await {
                 Ok(()) if was_loaded => self.leave_idle(live, &thread_id).await,
                 Ok(()) => {}

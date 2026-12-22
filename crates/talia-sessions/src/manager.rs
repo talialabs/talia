@@ -217,6 +217,12 @@ impl Inner {
         self.deps.env.get()
     }
 
+    fn find(&self, id: &ProviderSessionId) -> Option<(Arc<Live>, Arc<Exposed>)> {
+        let state = self.state();
+        let entry = state.sessions.get(id)?;
+        Some((Arc::clone(&entry.live), Arc::clone(&entry.exposed)))
+    }
+
     /// Works on the entry of this process, unless it was released.
     pub fn entry<T>(&self, live: &Live, change: impl FnOnce(&mut Entry) -> T) -> Option<T> {
         let mut state = self.state();
@@ -724,8 +730,8 @@ impl SessionManager {
         let mut release = Release::new(reason, detail);
         release.unless_busy = Some(own);
         let released = self.0.release(id, release).await?;
-        let kept = { self.0.state().sessions.get(id) }.map(|entry| Arc::clone(&entry.live));
-        if let Some(live) = kept.filter(|_| !released) {
+        // The end of a turn that keeps it may never arrive.
+        if !released && let Some((live, _)) = self.0.find(id) {
             self.0.touch(&live);
         }
         Ok(released)
@@ -741,11 +747,7 @@ impl SessionManager {
     ) -> Result<(), SessionError> {
         let inner = &self.0;
         let release_failed = |error: Cause| failed("release", id, error);
-        let current = inner.state().sessions.get(id).map(|entry| {
-            let exposed = Arc::clone(&entry.exposed);
-            (Arc::clone(&entry.live), exposed)
-        });
-        let Some((live, exposed)) = current else {
+        let Some((live, exposed)) = inner.find(id) else {
             return Ok(());
         };
         let mut native_threads = Vec::new();
@@ -847,11 +849,7 @@ impl Sessions for SessionManager {
     }
 
     async fn get(&self, id: &ProviderSessionId) -> Option<Arc<dyn SessionRuntime>> {
-        let (live, exposed) = {
-            let state = self.0.state();
-            let entry = state.sessions.get(id)?;
-            (Arc::clone(&entry.live), Arc::clone(&entry.exposed))
-        };
+        let (live, exposed) = self.0.find(id)?;
         self.0.touch(&live);
         Some(exposed)
     }
@@ -936,11 +934,8 @@ impl Sessions for SessionManager {
         id: &ProviderSessionId,
         _provider_thread_ids: &[ProviderThreadId],
     ) -> Result<AdapterEvents, SessionError> {
-        let live = {
-            let state = self.0.state();
-            state.sessions.get(id).map(|entry| Arc::clone(&entry.live))
-        };
-        let events = live.and_then(|live| live.subscribers.subscribe());
+        let live = self.0.find(id);
+        let events = live.and_then(|(live, _)| live.subscribers.subscribe());
         events.ok_or_else(|| {
             let why = format!("Provider session {id} is not active.");
             failed("look up", id, cause(why))
