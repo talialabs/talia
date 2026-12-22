@@ -8,15 +8,16 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
 use talia_app::RpcError;
+use talia_checkpoints::{Checkpoints, Folders, RollbackError};
 use talia_contracts::stored;
 use talia_kernel::testing::id;
 use talia_kernel::{
     BaselineInput, Cause, CheckpointScopes, CommandCommit, RootScopeInput, ThreadRepositories,
-    ThreadRepository, cause,
+    ThreadRepository, ThreadTaskFolder, cause,
 };
 use talia_model::{Checkpoint, CheckpointScope, ProjectId};
 
-use crate::support::{Place, Server, env, records};
+use crate::support::{Place, Server, Stored, env, records};
 
 /// A commit as the recorder writes it: without the ids of its events.
 fn committed(commit: &CommandCommit) -> Value {
@@ -147,6 +148,17 @@ async fn replay(name: &str) {
                 })
             };
             assert_eq!(json!(error), answer["error"], "{what}");
+            compare_files(&place, &names, &cwd, answer, &what);
+        } else if let Some(ordinal) = step["undo"].as_u64() {
+            let answer = answers.next().unwrap();
+            let is_worktree = case["task"]["projectIsWorktree"].as_bool().unwrap();
+            let done = undo(&checkpoints, answer, ordinal, is_worktree).await;
+            let (error, unrestored) = match done {
+                Ok(unrestored) => (Value::Null, unrestored),
+                Err(error) => (undo_error(&error), Value::Null),
+            };
+            assert_eq!(error, answer["error"], "{what}");
+            assert_eq!(unrestored, answer["unrestored"], "{what}");
             compare_files(&place, &names, &cwd, answer, &what);
         } else if step.get("diffs").is_some() {
             let answer = answers.next().unwrap();
@@ -301,6 +313,49 @@ impl ThreadRepositories for Reached {
         let reached = self.0.lock().unwrap().clone();
         reached.ok_or_else(|| cause("the folders cannot be read"))
     }
+
+    async fn task_folder(&self, _: &str) -> Result<Option<ThreadTaskFolder>, Cause> {
+        panic!("only the rollback asks")
+    }
+}
+
+/// The files of a rewind with files to run `ordinal`; gives what it left.
+async fn undo(
+    checkpoints: &Checkpoints,
+    answer: &Value,
+    ordinal: u64,
+    project_is_worktree: bool,
+) -> Result<Value, RollbackError> {
+    let records = records(&answer["records"]);
+    let thread = records.thread.clone();
+    let root = { records.checkpoint_scopes.iter() }
+        .find(|it| it.repository_path.is_none())
+        .unwrap()
+        .clone();
+    let checkpoint = { records.checkpoints.iter() }
+        .find(|it| it.scope_id == root.id && it.ordinal_within_scope == ordinal)
+        .unwrap()
+        .clone();
+    let task = ThreadTaskFolder {
+        project_is_worktree,
+        worktrees: Vec::new(),
+    };
+    let reads = Stored(Arc::new(Mutex::new(records)));
+    let own = (&root, &checkpoint);
+    let folders = Folders::choose(checkpoints, &reads, &thread, own, ordinal, Some(&task));
+    let folders = folders.await?;
+    folders.restore(checkpoints).await?;
+    let unrestored = folders.unrestored(&id("command:undo"));
+    Ok(unrestored.map_or(Value::Null, |it| stored::to_value(&it).unwrap()))
+}
+
+fn undo_error(error: &RollbackError) -> Value {
+    let (reason, causes) = match error {
+        RollbackError::InvalidTarget => ("rollback-target-invalid", Vec::new()),
+        RollbackError::Restore(error) => ("unexpected-failure", messages(error)),
+        error => ("unexpected-failure", vec![error.to_string()]),
+    };
+    json!({ "reason": reason, "causes": causes })
 }
 
 fn compare_files(place: &Place, names: &Names, cwd: &Path, answer: &Value, what: &str) {
@@ -389,6 +444,15 @@ cases!(
     submodule,
     switched_and_pulled,
     uncommitted_before_the_thread,
+    undo_in_a_worktree_with_repositories,
+    undo_that_fails_in_the_second_repository,
+    undo_to_run_0_in_a_linked_folder,
+    undo_to_run_1_in_a_linked_folder,
+    undo_to_run_2_in_a_linked_folder,
+    undo_when_one_snapshot_is_gone,
+    undo_with_a_repository_nobody_had_seen,
+    undo_with_nothing_to_restore,
+    undo_with_repositories_that_cannot_be_read,
     unreadable_repository,
     waiting_run,
     waiting_run_with_stop,

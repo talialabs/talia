@@ -22,6 +22,7 @@ mod restore;
 mod rewind;
 mod rollback;
 mod service;
+mod undo;
 
 use std::sync::{Arc, LazyLock};
 
@@ -40,9 +41,10 @@ pub use capture::{CaptureEffect, CaptureError};
 pub use diff::{DiffError, Diffs};
 pub use refresh::Refreshes;
 pub use request::RollbackCommands;
-pub use restore::{RestoreError, RestoreFailure};
+pub use restore::{RestoreError, RestoreFailure, RestoreTarget};
 pub use rollback::{RollbackEffect, RollbackError, RollbackServices};
 pub use service::{CheckpointError, Checkpoints, SnapshotError};
+pub use undo::Folders;
 
 /// What the effects call.
 #[derive(Clone)]
@@ -147,6 +149,7 @@ impl Feature for CheckpointsFeature {
             projects: app.wants::<dyn ProjectFolders>(),
             shells: app.wants::<dyn ThreadShells>(),
             imported: app.wants::<dyn ImportedWork>(),
+            repositories: app.wants::<dyn ThreadRepositories>(),
         };
         let commands = Arc::new(RollbackCommands::new(rollback.clone()));
         app.command("checkpoint.rollback", commands.clone());

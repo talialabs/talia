@@ -8,6 +8,8 @@
 //   { end: n, status?, stop? }  how the run is stored when the capture starts
 //   { capture: n }          the effect `checkpoint.capture`
 //   { restore: n }          puts the folder back to the checkpoint of run n
+//   { undo: n }             a rewind with files to run n, in a task folder:
+//                           `task: { projectIsWorktree }`
 //   { deleteStale: [n] }    drops the refs of the checkpoints of these runs
 //   { remove: name }        deletes the file or folder $ROOT/name
 //   { diffs: [...] }        calls of getTurnDiff, or of getFullThreadDiff
@@ -49,6 +51,23 @@ const repository = (path) =>
 const reach = (...paths) => ({
   folders: paths.map((path) => ({ name: path.split("/").at(-1), path })),
 });
+
+/** A folder with worktrees of two repositories, itself none. */
+const TASK = {
+  git: false,
+  setup: [
+    repository("project/api"),
+    repository("project/web"),
+    "git -C ../project/api worktree add -q -b task $PWD/api",
+    "git -C ../project/web worktree add -q -b task $PWD/web",
+  ],
+  reaches: {
+    folders: [
+      { name: "api", path: "repo/api", source: "project/api" },
+      { name: "web", path: "repo/web", source: "project/web" },
+    ],
+  },
+};
 
 export const cases = [
   {
@@ -115,23 +134,87 @@ export const cases = [
   },
   {
     name: "repositories_of_a_task_folder",
-    git: false,
-    setup: [
-      repository("project/api"),
-      repository("project/web"),
-      "git -C ../project/api worktree add -q -b task $PWD/api",
-      "git -C ../project/web worktree add -q -b task $PWD/web",
-    ],
-    reaches: {
-      folders: [
-        { name: "api", path: "repo/api", source: "project/api" },
-        { name: "web", path: "repo/web", source: "project/web" },
-      ],
-    },
+    ...TASK,
     steps: [
       ...turn(1, ["printf 'two\\n' >> api/file.txt"]),
       ...turn(2, ["git -C api commit -qam two && printf 'x\\n' > web/x.txt"]),
       { diffs: [range(0, 1), range(1, 2), whole(2)] },
+    ],
+  },
+  ...[0, 1, 2].map((undo) => ({
+    name: `undo_to_run_${undo}_in_a_linked_folder`,
+    ...TASK,
+    task: { projectIsWorktree: false },
+    steps: [
+      ...turn(1, ["printf 'one\\n' >> api/file.txt && printf 'kept\\n' > web/mine.txt"]),
+      ...turn(2, [
+        "printf 'two\\n' >> api/file.txt && printf 'new\\n' > api/new.txt && rm web/file.txt",
+        "git -C web add -A && git -C web commit -qm gone",
+      ]),
+      { sh: ["printf 'by hand\\n' > api/later.txt && printf 'by hand\\n' > web/mine.txt"] },
+      { undo },
+    ],
+  })),
+  {
+    // Only the project of the task folder is a repository of its own here.
+    name: "undo_in_a_worktree_with_repositories",
+    setup: [...BASE, ...TASK.setup, "printf 'api/\\nweb/\\n' >> .git/info/exclude"],
+    reaches: TASK.reaches,
+    task: { projectIsWorktree: true },
+    steps: [
+      ...turn(1, ["printf 'one\\n' >> api/file.txt && printf 'one\\n' > new.txt"]),
+      ...turn(2, ["printf 'two\\n' >> api/file.txt && printf 'two\\n' > new.txt"]),
+      { sh: ["printf 'by hand\\n' > web/mine.txt"] },
+      { undo: 1 },
+    ],
+  },
+  {
+    name: "undo_with_a_repository_nobody_had_seen",
+    ...TASK,
+    task: { projectIsWorktree: false },
+    reaches: { folders: TASK.reaches.folders.slice(0, 1) },
+    steps: [
+      ...turn(1, ["printf 'one\\n' >> api/file.txt"]),
+      { start: 2 },
+      { sh: ["printf 'two\\n' >> api/file.txt && printf 'two\\n' >> web/file.txt"] },
+      { reach: TASK.reaches },
+      { end: 2 },
+      { capture: 2 },
+      { undo: 1 },
+    ],
+  },
+  {
+    name: "undo_with_nothing_to_restore",
+    ...TASK,
+    task: { projectIsWorktree: false },
+    steps: [...turn(1, []), ...turn(2, []), { sh: ["printf 'by hand\\n' > api/file.txt"] }, { undo: 1 }],
+  },
+  {
+    name: "undo_with_repositories_that_cannot_be_read",
+    ...TASK,
+    task: { projectIsWorktree: false },
+    steps: [...turn(1, ["printf 'one\\n' >> api/file.txt"]), { reach: null }, { undo: 0 }],
+  },
+  {
+    name: "undo_when_one_snapshot_is_gone",
+    ...TASK,
+    task: { projectIsWorktree: false },
+    steps: [
+      ...turn(1, ["printf 'one\\n' >> api/file.txt && printf 'one\\n' >> web/file.txt"]),
+      { sh: ["cd web && git for-each-ref --format='delete %(refname)' refs/t3 | git update-ref --stdin"] },
+      { undo: 0 },
+    ],
+  },
+  {
+    // The first is back at the start by then.
+    name: "undo_that_fails_in_the_second_repository",
+    waits: true,
+    ...TASK,
+    task: { projectIsWorktree: false },
+    steps: [
+      ...turn(1, ["printf 'one\\n' >> api/file.txt && printf 'one\\n' >> web/file.txt"]),
+      { sh: ["printf 'by hand\\n' > api/mine.txt", "touch $(git -C web rev-parse --absolute-git-dir)/index.lock"] },
+      { undo: 0 },
     ],
   },
   {

@@ -1,5 +1,5 @@
-// Runs the cases of cases.mjs through upstream's own CheckpointService and
-// CheckpointCaptureService, on real folders and an in-memory database. See
+// Runs the cases of cases.mjs through upstream's own CheckpointService,
+// CheckpointCaptureService and CheckpointRollbackService, on real folders and an in-memory database. See
 // record.sh.
 import * as NodeChildProcess from "node:child_process";
 import * as NodeCryptoModule from "node:crypto";
@@ -25,12 +25,19 @@ import * as CheckpointDiffQuery from "./src/checkpointing/CheckpointDiffQuery.ts
 import * as CheckpointStore from "./src/checkpointing/CheckpointStore.ts";
 import * as ServerConfig from "./src/config.ts";
 import * as CheckpointCaptureService from "./src/orchestration-v2/CheckpointCaptureService.ts";
+import * as CheckpointRollbackService from "./src/orchestration-v2/CheckpointRollbackService.ts";
 import * as CheckpointService from "./src/orchestration-v2/CheckpointService.ts";
 import * as EventSink from "./src/orchestration-v2/EventSink.ts";
 import { OrchestratorProjectionError } from "./src/orchestration-v2/Orchestrator.ts";
+import * as ProjectStore from "./src/orchestration-v2/ProjectStore.ts";
 import * as ProjectionStore from "./src/orchestration-v2/ProjectionStore.ts";
+import * as ProviderSessionManager from "./src/orchestration-v2/ProviderSessionManager.ts";
+import * as RuntimePolicy from "./src/orchestration-v2/RuntimePolicy.ts";
 import * as ThreadCommandExecutor from "./src/orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadManagement from "./src/orchestration-v2/ThreadManagementService.ts";
+import * as GitWorkflowService from "./src/git/GitWorkflowService.ts";
+import * as ServerSettings from "./src/serverSettings.ts";
+import * as TaskFolders from "./src/workspace/TaskFolders.ts";
 import * as VcsDriverRegistry from "./src/vcs/VcsDriverRegistry.ts";
 import * as VcsProcess from "./src/vcs/VcsProcess.ts";
 import {
@@ -243,6 +250,89 @@ function record(test) {
     Layer.provide(layerNode),
   );
 
+  // Everything of a rollback that is not files: a thread alone in its worktree,
+  // whose agent forgets the turns after run `target` when asked to.
+  let target = 0;
+  let undone = null;
+  const layerThread = Layer.effect(
+    ProjectionStore.ProjectionStoreV2,
+    Effect.map(ProjectionStore.ProjectionStoreV2, (store) => {
+      const getThread = () =>
+        store.getThread(THREAD).pipe(Effect.map((it) => ({ ...it, branch: null, worktreePath: cwd })));
+      return {
+        ...store,
+        getThread,
+        getRestoreIsolationThreads: () => Effect.succeed({ threads: [], peers: [] }),
+        getCheckpointScopeCwds: () => Effect.succeed(new Map()),
+        getLiveSessionCwds: () => Effect.succeed(new Map()),
+        getProviderControlContext: () => Effect.succeed({}),
+        getCheckpointRollbackContext: () =>
+          Effect.gen(function* () {
+            const thread = yield* getThread();
+            const all = yield* store.getThreadProjection(THREAD);
+            const scope = all.checkpointScopes.find((it) => it.repositoryPath === undefined);
+            const checkpoints = all.checkpoints.filter((it) => it.scopeId === scope.id);
+            return {
+              thread,
+              hasActiveRun: false,
+              providerThread: {
+                ...all.providerThreads[0],
+                providerInstanceId: thread.modelSelection.instanceId,
+                providerSessionId: "provider-session:s",
+              },
+              checkpoint: checkpoints.find((it) => it.ordinalWithinScope === target),
+              scope,
+              targetAttempt: { id: "attempt:kept", providerTurnId: "turn:kept" },
+              providerTurns: [
+                { id: "turn:kept", runAttemptId: "attempt:kept", providerThreadId: PROVIDER_THREAD },
+              ],
+              rolledBackAttemptIds: [],
+              runsToRollback: all.runs.filter((it) => it.ordinal > target),
+              staleCheckpoints: [],
+              rootNodes: [],
+            };
+          }),
+      };
+    }),
+  ).pipe(Layer.provide(layerPersistence));
+  const layerRollback = CheckpointRollbackService.layer.pipe(
+    Layer.provide(
+      Layer.mergeAll(
+        layerCheckpoints,
+        layerThread,
+        IdAllocator.layer,
+        ThreadCommandExecutor.layer,
+        ServerSettings.layerTest(),
+        Layer.succeed(EventSink.EventSinkV2, {
+          // Before the refs of the discarded turns go.
+          write: ({ events: [first] }) =>
+            Effect.sync(() => {
+              undone = {
+                unrestored: plain(first.payload.rollbackUnrestored),
+                files: files(),
+                ...neighbours(),
+              };
+            }),
+        }),
+        Layer.succeed(GitWorkflowService.GitWorkflowService, {}),
+        Layer.succeed(ProjectStore.ProjectStoreV2, {}),
+        Layer.succeed(RuntimePolicy.RuntimePolicyV2, { resolve: () => Effect.succeed({}) }),
+        Layer.succeed(ProviderSessionManager.ProviderSessionManagerV2, {
+          checkCompatible: () => Effect.void,
+          open: () => Effect.succeed({ rollbackThread: ({ providerThread }) => Effect.succeed({ providerThread }) }),
+        }),
+        Layer.succeed(TaskFolders.TaskFolders, {
+          find: () =>
+            Effect.succeed({
+              projectIsWorktree: test.task.projectIsWorktree,
+              repositories: found(reached?.folders).map(({ path }) => ({ worktreePath: path })),
+            }),
+        }),
+      ),
+    ),
+    Layer.provide(layerNode),
+  );
+
   const program = Effect.gen(function* () {
     const allocator = yield* IdAllocator.IdAllocatorV2;
     for (const source of sources) {
@@ -254,6 +344,7 @@ function record(test) {
     const projections = yield* ProjectionStore.ProjectionStoreV2;
     const checkpoints = yield* CheckpointService.CheckpointServiceV2;
     const captures = yield* CheckpointCaptureService.CheckpointCaptureServiceV2;
+    const rollbacks = yield* CheckpointRollbackService.CheckpointRollbackServiceV2;
     let events = 0;
     const id = () => `event:${(events += 1)}`;
     let tick = 0;
@@ -454,6 +545,27 @@ function record(test) {
           test.waits ? Effect.raceFirst(ticking) : (it) => it,
         );
         answers.push({ scope: plain(scope), checkpoints: chosen, error, files: files(), ...neighbours() });
+      } else if (step.undo !== undefined) {
+        target = step.undo;
+        undone = null;
+        const stored = yield* records;
+        const error = yield* rollbacks
+          .execute({
+            threadId: THREAD,
+            providerThreadId: PROVIDER_THREAD,
+            checkpointId: "checkpoint:named-by-the-target",
+            scopeId: scope.id,
+            requestId: "command:undo",
+          })
+          .pipe(
+            Effect.match({
+              onFailure: ({ reason, cause }) => ({ reason, causes: messages(cause) }),
+              onSuccess: () => null,
+            }),
+            test.waits ? Effect.raceFirst(ticking) : (it) => it,
+          );
+        const left = undone ?? { unrestored: null, files: files(), ...neighbours() };
+        answers.push({ undo: target, scopeId: scope.id, records: stored, error, ...left });
       } else if (step.diffs !== undefined) {
         const answered = [];
         for (const input of step.diffs) {
@@ -467,7 +579,7 @@ function record(test) {
 
   return Effect.runPromise(
     program.pipe(
-      Effect.provide(Layer.mergeAll(layerCapture, layerCheckpoints, layerDiffs, layerPersistence, IdAllocator.layer)),
+      Effect.provide(Layer.mergeAll(layerCapture, layerCheckpoints, layerDiffs, layerRollback, layerPersistence, IdAllocator.layer)),
       Effect.provide(
         ServerConfig.layerTest(repo, NodePath.join(root, "state")).pipe(Layer.provide(layerNode)),
       ),

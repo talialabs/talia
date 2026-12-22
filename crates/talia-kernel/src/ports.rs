@@ -361,6 +361,15 @@ pub struct ThreadRepository {
     pub repository_path: String,
 }
 
+/// The folder made for a thread of a project with several repositories.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ThreadTaskFolder {
+    /// Else the project's folder is no repository, and only linked into it.
+    pub project_is_worktree: bool,
+    /// The worktrees of the tracked repositories.
+    pub worktrees: Vec<String>,
+}
+
 /// The tracked repositories of a thread and the submodules below them and its
 /// own folder (`WorkspaceFolders.forThread` and `submodules`). Always `wants`:
 /// without it only a thread's own folder has checkpoints. `talia-vcs`.
@@ -371,6 +380,9 @@ pub trait ThreadRepositories: Send + Sync {
         project_id: &ProjectId,
         worktree_path: Option<&str>,
     ) -> Result<Vec<ThreadRepository>, Cause>;
+
+    /// The task folder that is, or contains, a thread's worktree.
+    async fn task_folder(&self, worktree_path: &str) -> Result<Option<ThreadTaskFolder>, Cause>;
 }
 
 /// What the forge of a checkout adds to the environment of its agents

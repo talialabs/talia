@@ -211,7 +211,7 @@ impl CaptureEffect {
                 checkpoints.nested_scope_paths(scopes).await
             }
         };
-        let excluded = |id| nested.get(id).map_or(&[][..], Vec::as_slice);
+        let excluded = |id: &CheckpointScopeId| nested.get(id).map_or(&[][..], Vec::as_slice);
         let captured_run = CapturedRun {
             run,
             node_id: &target.root_node.id,

@@ -49,8 +49,9 @@ async fn are_those_of_upstream() -> Result<()> {
     let made = server.store.write(move |tx| {
         tx.run(
             "INSERT INTO task_folders (root, real_root, project_id, project_root, anchor,
-                                       project_path, project_is_worktree, repositories_json)
-             VALUES (?1, ?1, ?2, ?3, ?3, ?1, 0, ?4)",
+                                       project_path, project_is_worktree, repositories_json,
+                                       created_at)
+             VALUES (?1, ?1, ?2, ?3, ?3, ?1, 0, ?4, '1970-01-01T00:00:00.000Z')",
             [root, project, anchor, checkouts],
         )
     });

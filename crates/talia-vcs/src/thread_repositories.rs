@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
-use talia_kernel::{Cause, ThreadRepositories, ThreadRepository, cause};
+use talia_kernel::{Cause, ThreadRepositories, ThreadRepository, ThreadTaskFolder, cause};
 use talia_model::ProjectId;
 
 use crate::feature::{Services, Shared};
@@ -120,6 +120,9 @@ impl Services {
             path: resolved(own),
             identity: resolved(project.as_deref().unwrap_or(own)),
         }];
+        // A checkout of a task folder has a name of its own in the project.
+        // Upstream looks below it twice at once and takes whichever ends first.
+        roots.retain(|root| found.iter().all(|it| root.path != Path::new(&it.path)));
         roots.extend(found.iter().map(|it| Root {
             path: PathBuf::from(&it.path),
             identity: PathBuf::from(&it.repository_path),
@@ -140,5 +143,15 @@ impl ThreadRepositories for Shared {
         self.get()
             .repositories_of_thread(project_id.as_str(), worktree_path)
             .await
+    }
+
+    async fn task_folder(&self, worktree_path: &str) -> Result<Option<ThreadTaskFolder>, Cause> {
+        let found = store::find_containing(&self.get().store, worktree_path).await;
+        Ok(found.map_err(cause)?.map(|it| ThreadTaskFolder {
+            project_is_worktree: it.project_is_worktree,
+            worktrees: { it.repositories.into_iter() }
+                .map(|it| it.worktree_path)
+                .collect(),
+        }))
     }
 }

@@ -785,7 +785,7 @@ async function remember({ page, kept }, name) {
 }
 
 /** Takes the last message back, and the files of its turn too if `button` says so. */
-async function takeBack(walk, button, picture) {
+async function takeBack(walk, button, picture, prompt = /PARITY WRITE a file to take back/) {
   const { page, settle, shoot } = walk;
   await page.getByRole("button", { name: "Edit from here" }).last().click();
   const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
@@ -796,7 +796,7 @@ async function takeBack(walk, button, picture) {
   await said(page, "Wrote parity.txt.").waitFor({ state: "hidden" });
   await settle();
   await shoot(picture);
-  assert.match(await composer(page).innerText(), /PARITY WRITE a file to take back/, "the prompt is back in the composer");
+  assert.match(await composer(page).innerText(), prompt, "the prompt is back in the composer");
   await empty(page);
 }
 
@@ -4393,7 +4393,10 @@ async function taskFolder(walk) {
   }
 }
 
-/** What a turn changed in the repositories of the thread's folder, each by its name. */
+/**
+ * What a turn changed in the repositories of the thread's folder, each by its
+ * name, and taken back there.
+ */
 async function repositoryChanges(walk, folder) {
   const { page, settle, shoot } = walk;
   // Work of one's own that no turn did is no change of the turn.
@@ -4419,6 +4422,12 @@ async function repositoryChanges(walk, folder) {
   await settle(800);
   await shoot("task-folder-changes");
   await LOOKS[walk.look].closePanel(page);
+
+  writeFileSync(join(folder, "api", "api.txt"), "my own words\n");
+  await takeBack(walk, "Revert files too", "task-folder-undone", /PARITY WRITE in api a file/);
+  assert.ok(!existsSync(join(folder, "api", "parity.txt")), "the agent's file is gone from the repository");
+  assert.equal(readFileSync(join(folder, "api", "api.txt"), "utf8"), "api\n", "the changed file is as it was");
+  assert.equal(readFileSync(join(folder, "web", "mine.txt"), "utf8"), "my own words\n", "the other repository is left alone");
 }
 
 /** A local page that says to its server what is done to it. */

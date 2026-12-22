@@ -20,7 +20,7 @@ const FAILED: &str = "The provider could not roll back this conversation. Try ag
 
 impl Accepted {
     /// The message of the one `checkpoint.rollback.fail` that was sent.
-    fn told(&self) -> Option<String> {
+    pub fn told(&self) -> Option<String> {
         let sent = self.commands.sent.lock().unwrap();
         assert!(sent.len() <= 1);
         let Command::Internal(command) = sent.first()? else {
