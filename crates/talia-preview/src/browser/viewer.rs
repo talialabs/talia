@@ -94,6 +94,44 @@ fn modifiers(message: &Value) -> u64 {
         .unwrap_or(0)
 }
 
+type Merge = fn(&Value, Value) -> Value;
+
+/// The key under which input may be merged while it waits, as upstream merges
+/// it: moves with nothing held, and scrolling one way from one place.
+fn merged(message: &Value) -> Option<(String, Merge)> {
+    let sign = |name: &str| {
+        let value = number(&message[name], 0.0);
+        i8::from(value > 0.0) - i8::from(value < 0.0)
+    };
+    match message["type"].as_str()? {
+        "mouse"
+            if message["action"] == "move"
+                && message["button"] == "none"
+                && message["buttons"].as_f64() == Some(0.0) =>
+        {
+            Some((format!("hover:{}", modifiers(message)), |_, next| next))
+        }
+        "wheel" => {
+            let key = format!(
+                "wheel:{}:{}:{}:{}:{}",
+                number(&message["x"], 0.0),
+                number(&message["y"], 0.0),
+                modifiers(message),
+                sign("deltaX"),
+                sign("deltaY"),
+            );
+            Some((key, |waiting, mut next| {
+                for name in ["deltaX", "deltaY"] {
+                    let sum = number(&waiting[name], 0.0) + number(&next[name], 0.0);
+                    next[name] = json!(sum);
+                }
+                next
+            }))
+        }
+        _ => None,
+    }
+}
+
 /// Linux and headless Chromium need commands for Cmd editing shortcuts and for
 /// Ctrl copy and cut.
 fn editing_command(key: &str, modifiers: u64) -> Option<&'static str> {
@@ -494,11 +532,22 @@ impl Viewer {
                         .await?;
                 }
             }
-            _ => {
-                tab.control
-                    .human(&self.id, self.dispatch(tab, sessions, message))
-                    .await??;
-            }
+            _ => match merged(message) {
+                Some((key, merge)) => {
+                    let run = |message: Value| async move {
+                        self.dispatch(tab, sessions, &message).await
+                    };
+                    let input = message.clone();
+                    let control = &tab.control;
+                    let ran = control.human_latest(&self.id, &key, input, merge, run);
+                    ran.await?.transpose()?;
+                }
+                None => {
+                    tab.control
+                        .human(&self.id, self.dispatch(tab, sessions, message))
+                        .await??;
+                }
+            },
         }
         Ok(())
     }

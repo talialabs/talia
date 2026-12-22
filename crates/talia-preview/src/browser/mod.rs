@@ -556,7 +556,9 @@ impl ServerBrowser {
         Ok(browser)
     }
 
-    /// One tab fewer in `browser`; it closes with its last.
+    /// One tab fewer in `browser`. The scratch browser closes with its last; a
+    /// profile's stays until the server stops, as upstream's context does, so
+    /// that cookies that last a session outlive the tabs.
     async fn let_go(&self, home: &Home, browser: &Arc<Running>) {
         let mut browsers = self.browsers.lock().await;
         let Some(held) = browsers.get_mut(home) else {
@@ -567,15 +569,13 @@ impl ServerBrowser {
             return;
         }
         held.tabs = held.tabs.saturating_sub(1);
-        if held.tabs > 0 {
+        if held.tabs > 0 || matches!(home, Home::Profile(_)) {
             return;
         }
         if let Some(held) = browsers.remove(home) {
             held.browser.close().await;
-            if *home == Home::Scratch {
-                let directory = profiles::scratch_directory(&self.config.state_dir);
-                let _ = tokio::fs::remove_dir_all(directory).await;
-            }
+            let directory = profiles::scratch_directory(&self.config.state_dir);
+            let _ = tokio::fs::remove_dir_all(directory).await;
         }
     }
 

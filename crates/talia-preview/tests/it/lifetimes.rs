@@ -43,6 +43,16 @@ async fn no_processes(server: &Server) -> anyhow::Result<()> {
     .await
 }
 
+/// Stops the server, which ends the browsers it kept for its profiles.
+async fn stop_leaving_nothing(server: Server) -> anyhow::Result<()> {
+    let home = server.home.path().to_owned();
+    server.stop().await?;
+    until("the browsers end", async || {
+        processes_under(&home).is_empty().then_some(())
+    })
+    .await
+}
+
 fn skipped() -> anyhow::Result<()> {
     eprintln!("skipped: no headless browser in Playwright's cache, or no /proc");
     Ok(())
@@ -59,7 +69,14 @@ async fn a_tab_closed_while_its_browser_starts_leaves_nothing() -> anyhow::Resul
     };
     let site = site().await?;
     let server = Server::start(Some(&browser)).await?;
-    let tab = server.open_tab(&site).await?;
+    let open = json!({
+        "threadId": "t1", "url": site, "runtime": "server", "profileId": "incognito",
+    });
+    let opened = server
+        .call("preview.open", open)
+        .await
+        .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+    let tab = opened["tabId"].as_str().unwrap_or_default().to_owned();
     until("the browser starts", async || {
         (!processes_under(server.home.path()).is_empty()).then_some(())
     })
@@ -98,8 +115,7 @@ async fn a_browser_that_dies_takes_its_tabs_and_the_next_one_lives() -> anyhow::
         .until(|tab| tab["navStatus"]["_tag"] == "Success")
         .await?;
     close(&server, &next).await?;
-    no_processes(&server).await?;
-    server.stop().await
+    stop_leaving_nothing(server).await
 }
 
 /// Presses the mouse at a point of the page.
@@ -152,8 +168,7 @@ async fn a_popup_becomes_a_tab_and_one_that_closes_goes() -> anyhow::Result<()> 
 
     close(&server, &opener).await?;
     close(&server, &popup).await?;
-    no_processes(&server).await?;
-    server.stop().await
+    stop_leaving_nothing(server).await
 }
 
 #[tokio::test]
@@ -224,8 +239,7 @@ async fn a_page_opened_without_an_opener_is_a_tab_too() -> anyhow::Result<()> {
     for tab in ids {
         close(&server, &tab).await?;
     }
-    no_processes(&server).await?;
-    server.stop().await
+    stop_leaving_nothing(server).await
 }
 
 /// A page whose title is the cookie it was sent, and which leaves one.
@@ -238,7 +252,7 @@ async fn remembering() -> anyhow::Result<String> {
         let body = format!("<title>{}</title>", cookie.unwrap_or("none"));
         let headers = [
             (header::CONTENT_TYPE, "text/html"),
-            (header::SET_COOKIE, "kept=1; Max-Age=3600"),
+            (header::SET_COOKIE, "kept=1"),
         ];
         (headers, body)
     };
@@ -259,6 +273,7 @@ async fn a_cleared_profile_loses_its_tabs_and_its_cookies() -> anyhow::Result<()
     let titled = |title: &'static str| move |tab: &Value| tab["navStatus"]["title"] == title;
     let first = server.open_tab(&site).await?;
     server.until(titled("none")).await?;
+    // A cookie that lasts a session outlives the profile's last tab.
     close(&server, &first).await?;
     server.open_tab(&site).await?;
     server.until(titled("kept=1")).await?;

@@ -91,8 +91,7 @@ Not built:
 
 Less than upstream:
 
-- A viewer's mouse moves are not merged when they pile up.
-- Cookies that last a session go with the last tab of a profile; upstream keeps a profile's
-  context until the server stops, and closes only the incognito browser after 5 idle minutes.
+- The browser of incognito and agents' own tabs closes with its last tab, not after 5 idle
+  minutes. A profile's stays until the server stops, as upstream's context does.
 - A crashed page's tab gets its new page when somebody next looks, not at once.
 - No smaller pictures during motion, no close code 4503, no badge for service workers.
