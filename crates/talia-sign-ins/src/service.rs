@@ -11,6 +11,8 @@ use async_trait::async_trait;
 use futures_util::FutureExt;
 use serde::Deserialize;
 use serde_json::{Value, json};
+use talia_acp_registry::accounts::{Accounts, agent_key};
+use talia_acp_registry::refusal::Refusal;
 use talia_antigravity::catalog::Catalogs;
 use talia_antigravity::managed::{self, Runtimes};
 use talia_antigravity::spawner::Leasing;
@@ -19,6 +21,7 @@ use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming, Want};
 use talia_claude_cli::Spawner;
 use talia_codex::settings::{NOT_YET, RUNS_MANAGED};
 use talia_contracts::OrchestrationV2ProviderSessionStatus as SessionStatus;
+use talia_contracts_rpc::AcpRegistryOperationErrorReason as Reason;
 use talia_kernel::{
     Cause, Env, ProviderSnapshots, Reads, ReleaseReason, Sessions, SettingsReader, SignInGate,
     SignInPass, cause,
@@ -31,6 +34,7 @@ use talia_providers::config::{self, CLAUDE, Instance};
 use tokio_util::sync::CancellationToken;
 
 use crate::OnChanged;
+use crate::acp::AcpSignIn;
 use crate::antigravity::{self, Agy};
 use crate::chatgpt::secrets::{Folder, Memory, Secrets};
 use crate::chatgpt::{self, Account, ChatGptSignIn, Registration, Transferred};
@@ -55,6 +59,8 @@ pub struct Deps {
     pub snapshots: Option<Arc<dyn ProviderSnapshots>>,
     /// What Antigravity's accounts offer.
     pub catalogs: Arc<Catalogs>,
+    /// What the agents that a person added over ACP lend for signing in.
+    pub acp: Option<Arc<Accounts>>,
     /// The folder of the server's own `agy`, and what of it is in use.
     pub runtime: Option<(PathBuf, Arc<Runtimes>)>,
     pub chatgpt: ChatGpt,
@@ -75,6 +81,7 @@ pub struct ChatGpt {
 
 const CODEX: &str = "codex";
 const ANTIGRAVITY: &str = "antigravity";
+const ACP: &str = talia_acp_registry::DRIVER;
 
 /// What is missing for an instance to sign in.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -173,7 +180,8 @@ impl SignIns {
             environment_id,
             ..
         } = &self.deps.chatgpt;
-        if !matches!(instance.driver(), CLAUDE | ANTIGRAVITY | CODEX) {
+        let is_acp = instance.driver() == ACP && self.deps.acp.is_some();
+        if !is_acp && !matches!(instance.driver(), CLAUDE | ANTIGRAVITY | CODEX) {
             return Some(Lacks::Driver);
         }
         let is_offered = *is_used && !environment_id.is_empty();
@@ -187,6 +195,9 @@ impl SignIns {
         let id = instance.id.clone();
         if instance.driver() == ANTIGRAVITY {
             return self.antigravity(instance);
+        }
+        if instance.driver() == ACP {
+            return self.acp(instance);
         }
         if is_managed(&instance) {
             return Some(self.managed(instance));
@@ -363,6 +374,82 @@ impl SignIns {
             flow: Arc::new(flow),
             chatgpt: None,
         })
+    }
+
+    fn acp(&self, instance: Instance) -> Option<Controller> {
+        let accounts = Arc::clone(self.deps.acp.as_ref()?);
+        let id = instance.id.clone();
+        let entry = serde_json::to_value(&instance.entry).ok()?;
+        let own = accounts.instance(&entry).ok()?;
+        // The protocol does not say where a login is kept, so the instances of
+        // one agent are taken to share it.
+        let key = format!("acp:{}", agent_key(id.as_str(), &own));
+        let credentials: Which = Arc::new(move || (Owner::Provider, key.clone()));
+        let sign_in = AcpSignIn {
+            accounts,
+            id: id.to_string(),
+            instance: own,
+            env: self.deps.env.clone(),
+            on_changed: self.on_changed(&id, &credentials),
+        };
+        let flow = Flow::new(
+            id,
+            Owner::Provider,
+            Arc::new(sign_in),
+            self.deps.env.clone(),
+        );
+        Some(Controller {
+            instance,
+            credentials,
+            flow: Arc::new(flow),
+            chatgpt: None,
+        })
+    }
+
+    /// `server.logoutAcpRegistry`: the sign-out of `provider.auth.logout` for an
+    /// agent that says it has one.
+    pub async fn log_out_acp(
+        self: Arc<Self>,
+        id: ProviderInstanceId,
+        client: String,
+    ) -> Result<Value, Refusal> {
+        let instances = config::instances(&(self.deps.settings)());
+        let Some(instance) = instances.iter().find(|instance| instance.id == id) else {
+            return Err(Refusal::new(
+                Reason::InstanceNotFound,
+                format!("Provider instance {id} was not found."),
+            ));
+        };
+        if instance.driver() != ACP {
+            return Err(Refusal::new(
+                Reason::SessionListUnsupported,
+                format!("Provider instance {id} does not expose ACP session management."),
+            ));
+        }
+        let snapshots = self.deps.snapshots.clone();
+        let current = snapshots.iter().flat_map(|snapshots| snapshots.current());
+        let mut current = current.filter_map(|shown| serde_json::to_value(shown).ok());
+        let can = current
+            .any(|shown| shown["instanceId"] == id.as_str() && shown["auth"]["canLogout"] == true);
+        if !can {
+            return Err(Refusal::new(
+                Reason::LogoutUnsupported,
+                "The ACP agent does not advertise logout.",
+            ));
+        }
+        let call = Call {
+            name: "logout",
+            instance: id.clone(),
+            client,
+            payload: json!({}),
+        };
+        Arc::clone(&self).call(call).await.map_err(|_| {
+            Refusal::new(Reason::LogoutFailed, "Could not sign out of the ACP agent.")
+        })?;
+        if let Some(snapshots) = snapshots {
+            snapshots.refresh(&id).await;
+        }
+        Ok(json!({"loggedOut": true}))
     }
 
     /// Has the account read again of the instance and of all that share its login.
@@ -691,6 +778,9 @@ struct Call {
 
 /// Of `ProviderAuthResponse` what some sign-in here asks for.
 fn given(response: &Value) -> Option<Given> {
+    if response["type"] == "browser" {
+        return Some(Given::Consent(response["action"] == "accept"));
+    }
     if response["type"] != "credentials" {
         return None;
     }
@@ -712,6 +802,16 @@ fn instance_of(payload: &Value) -> Result<ProviderInstanceId, RpcError> {
     let id = payload["instanceId"].as_str().unwrap_or_default();
     id.parse()
         .map_err(|_| RpcError::Die("The call names no provider instance.".to_owned()))
+}
+
+/// Answers `server.logoutAcpRegistry`.
+pub async fn log_out_acp(source: Source, request: RpcRequest) -> Result<Value, RpcError> {
+    let instance = instance_of(&request.payload)?;
+    let client = request.session.session_id.clone();
+    // On its own: a client that leaves does not stop a change halfway.
+    let done = tokio::spawn((source.0)().log_out_acp(instance, client)).await;
+    done.map_err(|_| RpcError::Die("The sign-out ended unexpectedly.".to_owned()))?
+        .map_err(|refusal| RpcError::Fail(refusal.wire()))
 }
 
 /// The service, once every feature has registered.
@@ -931,6 +1031,7 @@ pub struct Needs {
     pub settings: Want<dyn SettingsReader>,
     pub snapshots: Want<dyn ProviderSnapshots>,
     pub catalogs: Want<Catalogs>,
+    pub acp: Want<Accounts>,
     pub runtimes: Want<Runtimes>,
 }
 
@@ -962,6 +1063,7 @@ impl Needs {
             sessions: Arc::clone(self.sessions.get()),
             snapshots: self.snapshots.get().cloned(),
             catalogs: self.catalogs.get().cloned().unwrap_or_default(),
+            acp: self.acp.get().cloned(),
             runtime: self.runtimes.get().map(|runtimes| {
                 let directory = managed::directory(&self.options.get().base_dir);
                 (directory, Arc::clone(runtimes))

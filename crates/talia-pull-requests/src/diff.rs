@@ -51,6 +51,9 @@ impl Listing {
         if let Some((glab, repository)) = self.on_gitlab(input).await {
             return self.gitlab_diff(glab, &repository, input).await;
         }
+        if let Some((gt, repository)) = self.on_forgejo(input).await {
+            return self.forgejo_diff(gt, &repository, input).await;
+        }
         let mut input = input.clone();
         if let Some(wanted) = input["commit"].as_str() {
             let wanted = wanted.to_lowercase();

@@ -47,7 +47,7 @@ const LABELS_QUERY: &str = "query($fullPath: ID!, $iid: String!) {
   }
 }";
 
-/// What the GitLab projects add to the list.
+/// What the projects on another forge add to the list.
 #[derive(Default)]
 pub(crate) struct Listed {
     pub viewers: Map<String, Value>,
@@ -57,6 +57,8 @@ pub(crate) struct Listed {
     pub truncated: bool,
     /// Whether any host of theirs could be asked.
     pub read: bool,
+    /// Where a repository's list carries on, by its key.
+    pub next: Map<String, Value>,
 }
 
 fn trimmed(value: &Value) -> Option<&str> {
