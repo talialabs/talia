@@ -6,11 +6,12 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde_json::{Value, json};
+use talia_acp::flavor::SubagentStatus;
 use talia_acp::testing::{Agent, Reply, Session, open_input, soon, usual};
 use talia_antigravity::catalog::Catalog;
 use talia_antigravity::flavor::Antigravity;
 use talia_antigravity::launch::Instance;
-use talia_provider::{OpenSession, StartTurn, TerminalStatus};
+use talia_provider::{AdapterEvent, OpenSession, StartTurn, TerminalStatus};
 
 /// An executable file that is named as `agy` is.
 pub fn program(folder: &Path, script: &str) -> String {
@@ -150,4 +151,99 @@ async fn work_agy_takes_up_by_itself_is_cancelled_before_it_is_continued() {
     assert_eq!(methods.pop().as_deref(), Some("session/prompt"));
     assert_eq!(methods.pop().as_deref(), Some("session/cancel"));
     answered(&agent, &mut session, &prompt).await;
+}
+
+/// What `agy` says when it starts a subagent: the call, still under way.
+fn invoke_subagent() -> Value {
+    json!({
+        "sessionUpdate": "tool_call", "toolCallId": "call-1",
+        "title": "Running invoke_subagent", "kind": "other", "status": "in_progress",
+        "rawInput": {"Subagents": [{"Role": "Reviewer", "Prompt": "Read the change."}]},
+    })
+}
+
+/// The states that the events give the subagents, in order.
+fn states(events: &[AdapterEvent]) -> Vec<SubagentStatus> {
+    let states = events.iter().filter_map(|event| match event {
+        AdapterEvent::SubagentUpdated { subagent, .. } => Some(subagent.status),
+        _ => None,
+    });
+    states.collect()
+}
+
+fn is_subagent(event: &AdapterEvent) -> bool {
+    matches!(event, AdapterEvent::SubagentUpdated { .. })
+}
+
+#[tokio::test]
+async fn a_subagent_is_a_thread_of_its_own_and_is_idle_when_its_reply_is_over() {
+    let folder = tempfile::tempdir().unwrap();
+    let agent = Agent::new(agy());
+    let mut session = Session::open(&agent, flavor(folder.path()), opening(None))
+        .await
+        .unwrap();
+    let first = turn(&mut session, "go", "antigravity-default");
+    let prompt = session.start(first).await;
+    agent.update(0, "native-1", invoke_subagent());
+    let began = session.until(is_subagent).await;
+    assert_eq!(states(&began), [SubagentStatus::Running]);
+    assert!(
+        began
+            .iter()
+            .any(|event| matches!(event, AdapterEvent::AppThreadCreated { .. }))
+    );
+    let launched = json!({
+        "sessionUpdate": "tool_call_update", "toolCallId": "call-1",
+        "status": "completed", "rawOutput": "Started.",
+    });
+    agent.update(0, "native-1", launched);
+    // The reply is over, though the prompt is not answered yet.
+    let usage = json!({"sessionUpdate": "usage_update", "used": 1, "size": 10});
+    agent.update(0, "native-1", usage);
+    let idle = session
+        .until(|event| states(std::slice::from_ref(event)) == [SubagentStatus::Idle])
+        .await;
+    // What comes late does not set it to work again.
+    agent.update(0, "native-1", invoke_subagent());
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    let rest = session
+        .until(|event| matches!(event, AdapterEvent::TurnTerminal { .. }))
+        .await;
+    assert_eq!(states(&rest), []);
+    let shown: Vec<Value> = [began, idle, rest]
+        .concat()
+        .iter()
+        .filter_map(|event| match event {
+            AdapterEvent::TurnItemUpdated { item, .. } => serde_json::to_value(item).ok(),
+            AdapterEvent::TurnUpdated { turn, .. } => serde_json::to_value(turn).ok(),
+            _ => None,
+        })
+        .collect();
+    // The call is shown as the subagent, not as a tool that was used.
+    let kinds: Vec<&str> = shown.iter().filter_map(|v| v["type"].as_str()).collect();
+    assert!(kinds.contains(&"subagent"), "{kinds:?}");
+    assert!(!kinds.contains(&"dynamic_tool"), "{kinds:?}");
+    let usage = &shown.last().unwrap()["turnTokenUsage"];
+    assert_eq!(usage["hasSubagents"], true, "{usage}");
+}
+
+#[tokio::test]
+async fn a_stop_interrupts_a_subagent_at_work() {
+    let folder = tempfile::tempdir().unwrap();
+    let agent = Agent::new(agy());
+    let mut session = Session::open(&agent, flavor(folder.path()), opening(None))
+        .await
+        .unwrap();
+    let first = turn(&mut session, "go", "antigravity-default");
+    let prompt = session.start(first).await;
+    agent.update(0, "native-1", invoke_subagent());
+    session.until(is_subagent).await;
+    let stop = session.stop();
+    agent.heard("session/cancel").await;
+    agent.reply(&prompt, json!({"stopReason": "cancelled"}));
+    soon("the Stop", stop).await.unwrap().unwrap();
+    let ended = session
+        .until(|event| matches!(event, AdapterEvent::TurnTerminal { .. }))
+        .await;
+    assert_eq!(states(&ended), [SubagentStatus::Interrupted]);
 }
