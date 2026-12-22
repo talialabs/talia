@@ -428,6 +428,8 @@ impl ProviderStatus for Status {
             skills: Value::Array(skills),
             slash_commands: Value::Array(commands::with_builtins(commands)),
             pending: false,
+            models: None,
+            models_pending: false,
         })
     }
 }
