@@ -249,7 +249,13 @@ mod tests {
         let updated = |id: &str| {
             let instances = crate::config::instances(&settings);
             let found = instances.iter().find(|one| one.id.as_str() == id);
-            program(&host, found.expect("the instance is configured"), None).is_some()
+            program(
+                &host,
+                found.expect("the instance is configured"),
+                None,
+                None,
+            )
+            .is_some()
         };
         assert!(!updated("kept"));
         assert!(updated("mine"));
