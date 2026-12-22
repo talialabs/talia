@@ -1,8 +1,8 @@
 # talia-pull-requests
 
 Pull requests on GitHub: the login, the reads and writes, and which thread they belong to. On
-GitLab there are a checkout's merge requests and pages that only read; on Forgejo and Gitea
-pages that read and change labels.
+GitLab there are a checkout's merge requests and pages that only read; on Forgejo and Gitea a
+checkout's pull requests and pages that read and change labels.
 
 ## What exists
 
@@ -43,6 +43,10 @@ pages that read and change labels.
   `forgejo_page.rs`, `forgejo_checks.rs`): the list (carried on from page to page), a pull
   request with its statuses and the ones the branch requires, its conversation with reactions,
   its changes, and its labels, which are changed. Held against `record.sh forgejo`.
+- On a Forgejo remote, over `gt` (`forgejo_branch.rs`): the git menu opens a pull request (a
+  draft by its `WIP:` title) and finds the open one, a branch's status names it, and one is
+  opened as a thread (`gt pr checkout`, or its `refs/pull/<n>/head`). An address of another
+  repository is refused; upstream reads that number in the checkout's own.
 - One open page costs GitHub what upstream's does, request for request (counted in the walk on
   the same fake): 8 to open (core, file counts, two run lists, conversation, review threads,
   commit counts, stack), 2 more for the Code tab (diff, viewed files), then 3 about every 38 s
@@ -73,8 +77,9 @@ it asked GitHub and answered; `cargo test` replays that against a fake GitHub. T
   pipeline jobs, review threads or reactions, list one page of each project without line
   counts, and read neither a file GitLab withholds nor instances too old for `/diffs`.
 - Forgejo pages change nothing but labels. `fj`'s logins are not read, so a server only `fj`
-  is signed in to says that it has no login. There is no creating or checking out from the git
-  menu, no hover preview or line counts, and `gt` is asked who is signed in before each read.
+  is signed in to says that it has no login. There is no hover preview or line counts, and `gt`
+  is asked who is signed in before each read. A branch's pull request is looked for in ten pages
+  of fifty; publishing to Forgejo is not built, nor is its pull request template read.
 - Bitbucket and Azure DevOps have nothing.
 - `publishHost` names no host, so GitLab's publish goes to `glab`'s default one and a client
   that names another is refused.
