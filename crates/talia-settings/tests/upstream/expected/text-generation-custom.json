@@ -181,6 +181,67 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "defaultModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-custom"
+   },
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn",
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-custom"
+   },
+   "providerInstances": {
+    "codex": {
+     "driver": "codex",
+     "enabled": false
+    },
+    "claudeAgent": {
+     "driver": "claudeAgent",
+     "config": {
+      "customModels": [
+       {
+        "slug": " claude-custom ",
+        "name": "C"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "defaultModelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-custom"
+    },
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn",
+    "textGenerationModelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-custom"
+    },
+    "providerInstances": {
+     "codex": {
+      "driver": "codex",
+      "enabled": false
+     },
+     "claudeAgent": {
+      "driver": "claudeAgent",
+      "config": {
+       "customModels": [
+        {
+         "slug": " claude-custom ",
+         "name": "C"
+        }
+       ]
+      }
+     }
+    }
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,

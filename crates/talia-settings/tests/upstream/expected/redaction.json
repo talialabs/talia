@@ -349,6 +349,413 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "cloudSpeechCredentials": {
+    "xai": {
+     "provider": "vault",
+     "reference": "op://a/b/c"
+    }
+   },
+   "projectSettingsOverrides": {
+    "p": {
+     "mcpServers": {
+      "local": {
+       "enabled": false
+      },
+      "own": {
+       "enabled": true,
+       "transport": {
+        "type": "stdio",
+        "command": "c",
+        "args": [],
+        "env": [
+         {
+          "name": "A",
+          "value": "",
+          "sensitive": true,
+          "valueRedacted": true
+         }
+        ]
+       }
+      }
+     }
+    }
+   },
+   "providerDisplayNamesMigrated": true,
+   "easDeviceHosts": [
+    {
+     "kind": "eas",
+     "id": "e",
+     "label": "E",
+     "accessToken": {
+      "provider": "vault",
+      "reference": "op://a/b/c"
+     },
+     "maxSessionMinutes": 30,
+     "idleMinutes": 10,
+     "maxConcurrentSessions": 2
+    }
+   ],
+   "simlockDeviceHosts": [
+    {
+     "kind": "simlock",
+     "id": "s",
+     "label": "S",
+     "gatewayUrl": "http://127.0.0.1:4700",
+     "agentToken": "••••••",
+     "maxLeases": 2,
+     "maxLeaseMinutes": 60
+    }
+   ],
+   "idleCompaction": "onReturn",
+   "providerInstances": {
+    "anti": {
+     "driver": "antigravity",
+     "config": {
+      "apiKey": "••••••"
+     }
+    },
+    "odd": {
+     "driver": "somethingNew",
+     "environment": [
+      {
+       "name": "K",
+       "value": "shown",
+       "sensitive": false
+      }
+     ],
+     "config": {
+      "apiKey": "not-a-secret-field-here"
+     }
+    }
+   },
+   "observability": {
+    "otlpTracesUrl": "https://REDACTED:REDACTED@collector.example/v1?a=REDACTED&b&c=REDACTED&=REDACTED#frag?x=1",
+    "otlpMetricsUrl": "custom://REDACTED:REDACTED@host/path@not?key=REDACTED&other=REDACTED",
+    "otlpLogsUrl": "http:/\\\\REDACTED:REDACTED@host\\\\path?q=REDACTED#"
+   },
+   "sourceControlHosts": {
+    "github": {
+     "tokens": {
+      "a.example": {
+       "provider": "vault",
+       "reference": "op://a/b/c"
+      },
+      "b.example": ""
+     }
+    },
+    "gitcafe": {
+     "token": "••••••"
+    }
+   },
+   "usageLimitSources": {
+    "web": {
+     "kind": "http",
+     "url": "https://limits.example",
+     "managementKey": {
+      "provider": "vault",
+      "reference": "op://a/b/c"
+     },
+     "enabled": true
+    },
+    "proxy": {
+     "kind": "cliproxy",
+     "url": "http://127.0.0.1:8317",
+     "managementKey": {
+      "provider": "vault",
+      "reference": "op://a/b/c"
+     },
+     "enabled": false
+    }
+   },
+   "textGenerators": {
+    "g": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:1",
+     "apiKey": {
+      "provider": "vault",
+      "reference": "op://a/b/c"
+     },
+     "enabled": true
+    }
+   },
+   "secretProviders": {
+    "vault": {
+     "kind": "one_password",
+     "label": "Vault",
+     "config": {
+      "account": "example"
+     }
+    },
+    "odd": {
+     "kind": "one_password",
+     "label": "Odd",
+     "config": {
+      "account": "has space"
+     }
+    },
+    "later": {
+     "kind": "from-a-newer-version",
+     "label": "Later"
+    }
+   },
+   "mcpServers": {
+    "local": {
+     "enabled": true,
+     "transport": {
+      "type": "stdio",
+      "command": "c",
+      "args": [],
+      "env": [
+       {
+        "name": "A",
+        "value": "",
+        "sensitive": true,
+        "valueRedacted": true
+       },
+       {
+        "name": "C",
+        "value": "",
+        "sensitive": true
+       },
+       {
+        "name": "D",
+        "value": "shown",
+        "sensitive": false
+       }
+      ]
+     }
+    },
+    "remote": {
+     "enabled": true,
+     "transport": {
+      "type": "http",
+      "url": "https://mcp.example",
+      "headers": [
+       {
+        "name": "Authorization",
+        "value": "",
+        "sensitive": true,
+        "valueRedacted": true
+       }
+      ],
+      "oauth": {
+       "clientId": "id",
+       "clientSecret": {
+        "value": "",
+        "sensitive": true,
+        "valueRedacted": true
+       }
+      }
+     }
+    }
+   }
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "cloudSpeechCredentials": {
+     "xai": {
+      "provider": "vault",
+      "reference": "op://a/b/c"
+     }
+    },
+    "projectSettingsOverrides": {
+     "p": {
+      "mcpServers": {
+       "local": {
+        "enabled": false
+       },
+       "own": {
+        "enabled": true,
+        "transport": {
+         "type": "stdio",
+         "command": "c",
+         "args": [],
+         "env": [
+          {
+           "name": "A",
+           "value": "",
+           "sensitive": true,
+           "valueRedacted": true
+          }
+         ]
+        }
+       }
+      }
+     }
+    },
+    "providerDisplayNamesMigrated": true,
+    "easDeviceHosts": [
+     {
+      "kind": "eas",
+      "id": "e",
+      "label": "E",
+      "accessToken": {
+       "provider": "vault",
+       "reference": "op://a/b/c"
+      },
+      "maxSessionMinutes": 30,
+      "idleMinutes": 10,
+      "maxConcurrentSessions": 2
+     }
+    ],
+    "simlockDeviceHosts": [
+     {
+      "kind": "simlock",
+      "id": "s",
+      "label": "S",
+      "gatewayUrl": "http://127.0.0.1:4700",
+      "agentToken": "••••••",
+      "maxLeases": 2,
+      "maxLeaseMinutes": 60
+     }
+    ],
+    "idleCompaction": "onReturn",
+    "providerInstances": {
+     "anti": {
+      "driver": "antigravity",
+      "config": {
+       "apiKey": "••••••"
+      }
+     },
+     "odd": {
+      "driver": "somethingNew",
+      "environment": [
+       {
+        "name": "K",
+        "value": "shown",
+        "sensitive": false
+       }
+      ],
+      "config": {
+       "apiKey": "not-a-secret-field-here"
+      }
+     }
+    },
+    "observability": {
+     "otlpTracesUrl": "https://REDACTED:REDACTED@collector.example/v1?a=REDACTED&b&c=REDACTED&=REDACTED#frag?x=1",
+     "otlpMetricsUrl": "custom://REDACTED:REDACTED@host/path@not?key=REDACTED&other=REDACTED",
+     "otlpLogsUrl": "http:/\\\\REDACTED:REDACTED@host\\\\path?q=REDACTED#"
+    },
+    "sourceControlHosts": {
+     "github": {
+      "tokens": {
+       "a.example": {
+        "provider": "vault",
+        "reference": "op://a/b/c"
+       },
+       "b.example": ""
+      }
+     },
+     "gitcafe": {
+      "token": "••••••"
+     }
+    },
+    "usageLimitSources": {
+     "web": {
+      "kind": "http",
+      "url": "https://limits.example",
+      "managementKey": {
+       "provider": "vault",
+       "reference": "op://a/b/c"
+      },
+      "enabled": true
+     },
+     "proxy": {
+      "kind": "cliproxy",
+      "url": "http://127.0.0.1:8317",
+      "managementKey": {
+       "provider": "vault",
+       "reference": "op://a/b/c"
+      },
+      "enabled": false
+     }
+    },
+    "textGenerators": {
+     "g": {
+      "kind": "openaiCompatible",
+      "baseUrl": "http://127.0.0.1:1",
+      "apiKey": {
+       "provider": "vault",
+       "reference": "op://a/b/c"
+      },
+      "enabled": true
+     }
+    },
+    "secretProviders": {
+     "vault": {
+      "kind": "one_password",
+      "label": "Vault",
+      "config": {
+       "account": "example"
+      }
+     },
+     "odd": {
+      "kind": "one_password",
+      "label": "Odd",
+      "config": {
+       "account": "has space"
+      }
+     },
+     "later": {
+      "kind": "from-a-newer-version",
+      "label": "Later"
+     }
+    },
+    "mcpServers": {
+     "local": {
+      "enabled": true,
+      "transport": {
+       "type": "stdio",
+       "command": "c",
+       "args": [],
+       "env": [
+        {
+         "name": "A",
+         "value": "",
+         "sensitive": true,
+         "valueRedacted": true
+        },
+        {
+         "name": "C",
+         "value": "",
+         "sensitive": true
+        },
+        {
+         "name": "D",
+         "value": "shown",
+         "sensitive": false
+        }
+       ]
+      }
+     },
+     "remote": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://mcp.example",
+       "headers": [
+        {
+         "name": "Authorization",
+         "value": "",
+         "sensitive": true,
+         "valueRedacted": true
+        }
+       ],
+       "oauth": {
+        "clientId": "id",
+        "clientSecret": {
+         "value": "",
+         "sensitive": true,
+         "valueRedacted": true
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,

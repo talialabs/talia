@@ -29,6 +29,6 @@ pub use talia_contracts::{
     OrchestrationV2RunBackgroundWorkCancelled as RunBackgroundWorkCancelled,
     OrchestrationV2RunOutputSubmitted as RunOutputSubmitted, OrchestrationV2RunStatus as RunStatus,
     OrchestrationV2RuntimeRequest as RuntimeRequest, OrchestrationV2Subagent as Subagent,
-    OrchestrationV2ThreadVisit as ThreadVisit, OrchestrationV2TurnItem as TurnItem,
-    ThreadPullRequestLink as PullRequestLink,
+    OrchestrationV2ThreadShell as ThreadShell, OrchestrationV2ThreadVisit as ThreadVisit,
+    OrchestrationV2TurnItem as TurnItem, ThreadPullRequestLink as PullRequestLink,
 };

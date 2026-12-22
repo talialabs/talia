@@ -2,7 +2,7 @@
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use talia_kernel::{Decide, DispatchError, Env, ReadError, Reads, RecordFilter, cause};
+use talia_kernel::{Decide, DispatchError, Env, Reads, RecordFilter, cause};
 use talia_model::*;
 use talia_provider::{AdapterCatalog, ProviderAdapter};
 use talia_rules::provider_turn_for_run;

@@ -137,7 +137,42 @@ WHERE deleted_at IS NULL
 ORDER BY updated_at ASC, thread_id ASC";
 
 pub(crate) fn threads_to_recover(conn: &Connection) -> Result<Vec<ThreadId>, Failure> {
-    Sql::new(RUNTIME)
+    thread_ids(conn, RUNTIME)
+}
+
+/// `getRecoveryThreadIds("unread-steers")`.
+const UNREAD_STEERS: &str = "
+SELECT thread_id FROM orchestration_v2_projection_threads
+WHERE deleted_at IS NULL
+  AND thread_id IN (
+    SELECT item.thread_id
+    FROM orchestration_v2_projection_turn_items AS item
+      INDEXED BY orchestration_v2_projection_turn_items_thread_type_idx
+    JOIN orchestration_v2_projection_runs AS run ON run.run_id = item.run_id
+    WHERE item.thread_id IN (
+      -- Probe once per thread. A todo list can stay running after its run ends.
+      SELECT DISTINCT thread_id FROM orchestration_v2_projection_turn_items
+        INDEXED BY orchestration_v2_projection_turn_items_active_run_idx
+      WHERE status IN ('pending', 'running', 'waiting')
+    )
+      AND item.type IN ('user_message', 'notification') AND item.status = 'pending'
+      AND run.status IN ('completed', 'interrupted', 'failed', 'cancelled')
+      AND CASE WHEN json_valid(item.payload_json)
+        THEN (item.type = 'user_message'
+            AND json_extract(item.payload_json, '$.inputIntent') IN ('steer', 'promoted_queued_to_steer'))
+          OR (item.type = 'notification'
+            AND json_extract(item.payload_json, '$.source.kind') = 'system'
+            AND json_extract(item.payload_json, '$.source.launchedThreadId') IS NOT NULL)
+        ELSE 0 END
+  )
+ORDER BY updated_at ASC, thread_id ASC";
+
+pub(crate) fn threads_with_unread_steers(conn: &Connection) -> Result<Vec<ThreadId>, Failure> {
+    thread_ids(conn, UNREAD_STEERS)
+}
+
+fn thread_ids(conn: &Connection, sql: &str) -> Result<Vec<ThreadId>, Failure> {
+    Sql::new(sql)
         .column::<String>(conn)?
         .into_iter()
         .map(|id| {

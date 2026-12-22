@@ -42,6 +42,8 @@ struct Call {
     #[serde(default)]
     provider_thread_id: Option<String>,
     #[serde(default)]
+    message_ids: Vec<String>,
+    #[serde(default)]
     fields: Vec<String>,
     #[serde(default)]
     filter: Option<Value>,
@@ -151,6 +153,23 @@ async fn answer(reads: &SqlReads, call: &Call) -> Result<Value> {
             .map(|(child, parent)| json!([child.as_str(), parent.as_str()]))
             .collect::<Vec<_>>()
             .into(),
+        "folderUsers" => reads
+            .folder_users()
+            .await?
+            .iter()
+            .map(|user| {
+                // Of the relationships only the one to a task matters.
+                json!({
+                    "id": user.thread_id,
+                    "projectId": user.project_id,
+                    "worktreePath": user.worktree_path,
+                    "parentThreadId": user.parent_thread_id,
+                    "isSubagent": user.is_subagent,
+                    "folders": user.other_folders,
+                })
+            })
+            .collect::<Vec<_>>()
+            .into(),
         "threadsToRecover" => reads
             .threads_to_recover()
             .await?
@@ -158,6 +177,22 @@ async fn answer(reads: &SqlReads, call: &Call) -> Result<Value> {
             .map(|id| id.as_str())
             .collect::<Vec<_>>()
             .into(),
+        "threadsWithUnreadSteers" => reads
+            .threads_with_unread_steers()
+            .await?
+            .iter()
+            .map(|id| id.as_str())
+            .collect::<Vec<_>>()
+            .into(),
+        "firstSteers" => {
+            let message_ids = { call.message_ids.iter() }
+                .map(MessageId::new)
+                .collect::<Result<Vec<_>, _>>()?;
+            let steers = reads.first_steers(&thread_id, &message_ids).await?;
+            { steers.iter().map(stored_effect) }
+                .collect::<Result<Vec<_>>>()?
+                .into()
+        }
         "effectCreatedAt" => {
             let effect_id = call.effect_id.as_deref().context("effectId")?;
             match reads.effect_created_at(effect_id).await {

@@ -8,10 +8,8 @@ use serde_json::{Value, json};
 use talia_app::{Registry, Want};
 use talia_cmd_message::{CmdMessage, Services};
 use talia_kernel::testing::id;
-use talia_kernel::{
-    CommandTable, Decide, DispatchError, QueueControl, ThreadGuard, WorkspaceHolds,
-};
-use talia_model::{Command, RunId, ThreadId};
+use talia_kernel::{CommandTable, DispatchError, QueueControl, ThreadGuard, WorkspaceHolds};
+use talia_model::{RunId, ThreadId};
 
 use crate::run::{answer, decide, error_json, services};
 
@@ -156,14 +154,6 @@ struct Rewinding(RunId);
 
 #[async_trait]
 impl QueueControl for Rewinding {
-    async fn requeue_unread_steers(
-        &self,
-        _cx: &mut Decide<'_>,
-        _command: &Command,
-        _run_id: &RunId,
-    ) -> Result<(), DispatchError> {
-        panic!("no run ends here")
-    }
     async fn start_next(&self, _lock: &ThreadGuard) -> Result<bool, DispatchError> {
         panic!("a decision starts no queued run")
     }

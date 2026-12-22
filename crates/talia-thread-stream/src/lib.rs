@@ -84,7 +84,8 @@ impl Feature for ThreadStreamFeature {
         };
         app.unary("orchestration.getTurnItem", item);
         http::register(app);
-        let config = FixedConfig::flags(&["threadResumeCompletionMarker"]);
+        let config =
+            FixedConfig::flags(&["threadResumeCompletionMarker", "threadSnapshotPagination"]);
         app.slot::<ConfigParts>()
             .0
             .push(std::sync::Arc::new(config));

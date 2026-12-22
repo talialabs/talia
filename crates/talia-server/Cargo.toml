@@ -68,6 +68,7 @@ talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
 talia-thread-stream = { path = "../talia-thread-stream" }
 talia-turn-start = { path = "../talia-turn-start" }
+talia-vcs = { path = "../talia-vcs" }
 talia-web = { path = "../talia-web" }
 tempfile.workspace = true
 thiserror.workspace = true

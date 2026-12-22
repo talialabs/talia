@@ -1,0 +1,71 @@
+{
+ "setup": [
+  "git init -q --bare remote.git",
+  "git clone -q remote.git repo; cd repo; echo 1 > a; git add -A; git commit -qm one; git push -q origin main; git remote set-head origin main",
+  "git clone -q remote.git other; cd other; echo 2 > b; git add -A; git commit -qm two"
+ ],
+ "steps": [
+  {
+   "open": "full",
+   "method": "subscribeVcsStatus",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "open": "branch",
+   "method": "subscribeVcsBranch",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "settle": "branch"
+  },
+  {
+   "sh": "cd other; git push -q origin main"
+  },
+  {
+   "sh": "cd repo; git fetch -q"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "sh": "cd repo; echo 3 > c; git add -A; git commit -qm three"
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "sh": "cd repo; git switch -qc topic; echo 4 > d; git add -A; git commit -qm four"
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "settle": "branch"
+  },
+  {
+   "call": "vcs.refreshStatus",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  }
+ ]
+}

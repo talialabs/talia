@@ -168,6 +168,35 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "continueThreadsAfterServerUpdate": false,
+   "requireConnectDeviceApproval": true,
+   "enableAgentBrowserAccess": false,
+   "enablePreviewTunnel": false,
+   "defaultRuntimeMode": "approval-required",
+   "providerDisplayNamesMigrated": true,
+   "sidebarAutoSettleAfterDays": null,
+   "idleCompaction": "onReturn",
+   "promptSuggestionsEnabled": false,
+   "sidebarAutoSettleOnMerge": false,
+   "usageHistoryRetentionDays": "unlimited"
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "continueThreadsAfterServerUpdate": false,
+    "requireConnectDeviceApproval": true,
+    "enableAgentBrowserAccess": false,
+    "enablePreviewTunnel": false,
+    "defaultRuntimeMode": "approval-required",
+    "providerDisplayNamesMigrated": true,
+    "sidebarAutoSettleAfterDays": null,
+    "idleCompaction": "onReturn",
+    "promptSuggestionsEnabled": false,
+    "sidebarAutoSettleOnMerge": false,
+    "usageHistoryRetentionDays": "unlimited"
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,

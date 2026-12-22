@@ -94,6 +94,11 @@ impl Queue {
         if run.status == RunStatus::Completed {
             self.release_unattended_holds(&lock, &run.id).await?;
         }
+        let ended = vec![Some(run.id.clone())];
+        if let Err(error) = self.requeue_unread(&lock, Some(ended)).await {
+            let error = &error as &dyn std::error::Error;
+            tracing::warn!(%thread_id, error, "failed to read unread steers");
+        }
         if after_failed_capture {
             // A newer run that ended since has its own reaction.
             let fields = &[RecordField::Runs];

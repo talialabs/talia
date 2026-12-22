@@ -168,6 +168,21 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn",
+   "automaticGitFetchInterval": 90000,
+   "backgroundActivityProfile": "performance"
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn",
+    "automaticGitFetchInterval": 90000,
+    "backgroundActivityProfile": "performance"
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,
@@ -677,6 +692,39 @@
      "codexMcpToolApprovals": [],
      "disabledSkills": []
     },
+    "sparse": {
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "custom",
+      "baseProfile": "performance",
+      "overrides": {
+       "automaticGitFetchInterval": 90000,
+       "providerHealthRefreshInterval": 300000
+      }
+     },
+     "automaticGitFetchInterval": 90000,
+     "backgroundActivityProfile": "performance"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "custom",
+       "baseProfile": "performance",
+       "overrides": {
+        "automaticGitFetchInterval": 90000,
+        "providerHealthRefreshInterval": 300000
+       }
+      },
+      "automaticGitFetchInterval": 90000,
+      "backgroundActivityProfile": "performance"
+     }
+    },
     "clients": {
      "old": {
       "favorites": null,
@@ -1017,7 +1065,20 @@
     }
    },
    "file": "{\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"backgroundActivity\": {\n    \"schemaVersion\": 1,\n    \"profile\": \"custom\",\n    \"baseProfile\": \"performance\",\n    \"overrides\": {\n      \"automaticGitFetchInterval\": 90000,\n      \"providerHealthRefreshInterval\": 300000\n    }\n  },\n  \"automaticGitFetchInterval\": 90000,\n  \"backgroundActivityProfile\": \"performance\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "custom",
+      "baseProfile": "performance",
+      "overrides": {
+       "automaticGitFetchInterval": 90000,
+       "providerHealthRefreshInterval": 300000
+      }
+     }
+    }
+   }
   },
   {
    "action": {
@@ -1194,6 +1255,37 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "custom",
+      "baseProfile": "performance",
+      "overrides": {
+       "providerHealthRefreshInterval": 300000
+      }
+     },
+     "automaticGitFetchInterval": 15000,
+     "backgroundActivityProfile": "performance"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "custom",
+       "baseProfile": "performance",
+       "overrides": {
+        "providerHealthRefreshInterval": 300000
+       }
+      },
+      "automaticGitFetchInterval": 15000,
+      "backgroundActivityProfile": "performance"
+     }
     },
     "clients": {
      "old": {
@@ -1533,7 +1625,20 @@
     }
    },
    "file": "{\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"backgroundActivity\": {\n    \"schemaVersion\": 1,\n    \"profile\": \"custom\",\n    \"baseProfile\": \"performance\",\n    \"overrides\": {\n      \"providerHealthRefreshInterval\": 300000\n    }\n  },\n  \"automaticGitFetchInterval\": 15000,\n  \"backgroundActivityProfile\": \"performance\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "custom",
+      "baseProfile": "performance",
+      "overrides": {
+       "providerHealthRefreshInterval": 300000
+      }
+     },
+     "automaticGitFetchInterval": 15000
+    }
+   }
   },
   {
    "action": {
@@ -1710,6 +1815,39 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "custom",
+      "baseProfile": "performance",
+      "overrides": {
+       "providerHealthRefreshInterval": 120000
+      }
+     },
+     "automaticGitFetchInterval": 15000,
+     "providerHealthRefreshInterval": 120000,
+     "backgroundActivityProfile": "performance"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "custom",
+       "baseProfile": "performance",
+       "overrides": {
+        "providerHealthRefreshInterval": 120000
+       }
+      },
+      "automaticGitFetchInterval": 15000,
+      "providerHealthRefreshInterval": 120000,
+      "backgroundActivityProfile": "performance"
+     }
     },
     "clients": {
      "old": {
@@ -2049,7 +2187,20 @@
     }
    },
    "file": "{\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"backgroundActivity\": {\n    \"schemaVersion\": 1,\n    \"profile\": \"custom\",\n    \"baseProfile\": \"performance\",\n    \"overrides\": {\n      \"providerHealthRefreshInterval\": 120000\n    }\n  },\n  \"automaticGitFetchInterval\": 15000,\n  \"providerHealthRefreshInterval\": 120000,\n  \"backgroundActivityProfile\": \"performance\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "custom",
+      "baseProfile": "performance",
+      "overrides": {
+       "providerHealthRefreshInterval": 120000
+      }
+     },
+     "providerHealthRefreshInterval": 120000
+    }
+   }
   },
   {
    "action": {
@@ -2223,6 +2374,33 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "battery-saver",
+      "overrides": {}
+     },
+     "automaticGitFetchInterval": 0,
+     "providerHealthRefreshInterval": 900000,
+     "backgroundActivityProfile": "battery-saver"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "battery-saver",
+       "overrides": {}
+      },
+      "automaticGitFetchInterval": 0,
+      "providerHealthRefreshInterval": 900000,
+      "backgroundActivityProfile": "battery-saver"
+     }
     },
     "clients": {
      "old": {
@@ -2556,7 +2734,19 @@
     }
    },
    "file": "{\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"backgroundActivity\": {\n    \"schemaVersion\": 1,\n    \"profile\": \"battery-saver\",\n    \"overrides\": {}\n  },\n  \"automaticGitFetchInterval\": 0,\n  \"providerHealthRefreshInterval\": 900000,\n  \"backgroundActivityProfile\": \"battery-saver\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "battery-saver",
+      "overrides": {}
+     },
+     "automaticGitFetchInterval": 0,
+     "providerHealthRefreshInterval": 900000,
+     "backgroundActivityProfile": "battery-saver"
+    }
+   }
   },
   {
    "action": {
@@ -2734,6 +2924,35 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "custom",
+      "baseProfile": "balanced",
+      "overrides": {
+       "automaticGitFetchInterval": 1000
+      }
+     },
+     "automaticGitFetchInterval": 1000
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "custom",
+       "baseProfile": "balanced",
+       "overrides": {
+        "automaticGitFetchInterval": 1000
+       }
+      },
+      "automaticGitFetchInterval": 1000
+     }
     },
     "clients": {
      "old": {
@@ -3073,7 +3292,24 @@
     }
    },
    "file": "{\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"backgroundActivity\": {\n    \"schemaVersion\": 1,\n    \"profile\": \"custom\",\n    \"baseProfile\": \"balanced\",\n    \"overrides\": {\n      \"automaticGitFetchInterval\": 1000\n    }\n  },\n  \"automaticGitFetchInterval\": 1000\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "custom",
+      "baseProfile": "balanced",
+      "overrides": {
+       "automaticGitFetchInterval": 1000
+      }
+     },
+     "automaticGitFetchInterval": 1000
+    },
+    "reset": [
+     "providerHealthRefreshInterval",
+     "backgroundActivityProfile"
+    ]
+   }
   },
   {
    "action": {
@@ -3256,6 +3492,33 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "custom",
+      "baseProfile": "balanced",
+      "overrides": {
+       "pauseWhenOnBattery": true
+      }
+     }
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "custom",
+       "baseProfile": "balanced",
+       "overrides": {
+        "pauseWhenOnBattery": true
+       }
+      }
+     }
     },
     "clients": {
      "old": {
@@ -3595,7 +3858,22 @@
     }
    },
    "file": "{\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"backgroundActivity\": {\n    \"schemaVersion\": 1,\n    \"profile\": \"custom\",\n    \"baseProfile\": \"balanced\",\n    \"overrides\": {\n      \"pauseWhenOnBattery\": true\n    }\n  }\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "custom",
+      "baseProfile": "balanced",
+      "overrides": {
+       "pauseWhenOnBattery": true
+      }
+     }
+    },
+    "reset": [
+     "automaticGitFetchInterval"
+    ]
+   }
   },
   {
    "action": {
@@ -3771,6 +4049,33 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "performance",
+      "overrides": {}
+     },
+     "automaticGitFetchInterval": 15000,
+     "providerHealthRefreshInterval": 60000,
+     "backgroundActivityProfile": "performance"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "performance",
+       "overrides": {}
+      },
+      "automaticGitFetchInterval": 15000,
+      "providerHealthRefreshInterval": 60000,
+      "backgroundActivityProfile": "performance"
+     }
     },
     "clients": {
      "old": {
@@ -4104,7 +4409,19 @@
     }
    },
    "file": "{\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"backgroundActivity\": {\n    \"schemaVersion\": 1,\n    \"profile\": \"performance\",\n    \"overrides\": {}\n  },\n  \"automaticGitFetchInterval\": 15000,\n  \"providerHealthRefreshInterval\": 60000,\n  \"backgroundActivityProfile\": \"performance\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "performance",
+      "overrides": {}
+     },
+     "automaticGitFetchInterval": 15000,
+     "providerHealthRefreshInterval": 60000,
+     "backgroundActivityProfile": "performance"
+    }
+   }
   },
   {
    "action": {
@@ -4286,6 +4603,33 @@
      "codexMcpToolApprovals": [],
      "disabledSkills": []
     },
+    "sparse": {
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "backgroundActivity": {
+      "schemaVersion": 1,
+      "profile": "performance",
+      "overrides": {}
+     },
+     "automaticGitFetchInterval": 15000,
+     "providerHealthRefreshInterval": 60000,
+     "backgroundActivityProfile": "performance"
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "backgroundActivity": {
+       "schemaVersion": 1,
+       "profile": "performance",
+       "overrides": {}
+      },
+      "automaticGitFetchInterval": 15000,
+      "providerHealthRefreshInterval": 60000,
+      "backgroundActivityProfile": "performance"
+     }
+    },
     "clients": {
      "old": {
       "favorites": null,
@@ -4618,7 +4962,10 @@
     }
    },
    "file": "{\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"backgroundActivity\": {\n    \"schemaVersion\": 1,\n    \"profile\": \"performance\",\n    \"overrides\": {}\n  },\n  \"automaticGitFetchInterval\": 15000,\n  \"providerHealthRefreshInterval\": 60000,\n  \"backgroundActivityProfile\": \"performance\"\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {}
+   }
   }
  ],
  "refusal": null

@@ -202,6 +202,87 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn",
+   "mcpServers": {
+    "local": {
+     "enabled": false,
+     "transport": {
+      "type": "stdio",
+      "command": "server",
+      "args": [
+       "--a"
+      ],
+      "env": [
+       {
+        "name": "MODE",
+        "value": "fast",
+        "sensitive": false
+       }
+      ]
+     }
+    },
+    "remote": {
+     "enabled": true,
+     "transport": {
+      "type": "http",
+      "url": "https://mcp.example/mcp",
+      "headers": []
+     }
+    },
+    "other": {
+     "enabled": false,
+     "transport": {
+      "type": "http",
+      "url": "https://mcp.example/other",
+      "headers": []
+     }
+    }
+   }
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn",
+    "mcpServers": {
+     "local": {
+      "enabled": false,
+      "transport": {
+       "type": "stdio",
+       "command": "server",
+       "args": [
+        "--a"
+       ],
+       "env": [
+        {
+         "name": "MODE",
+         "value": "fast",
+         "sensitive": false
+        }
+       ]
+      }
+     },
+     "remote": {
+      "enabled": true,
+      "transport": {
+       "type": "http",
+       "url": "https://mcp.example/mcp",
+       "headers": []
+      }
+     },
+     "other": {
+      "enabled": false,
+      "transport": {
+       "type": "http",
+       "url": "https://mcp.example/other",
+       "headers": []
+      }
+     }
+    }
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,

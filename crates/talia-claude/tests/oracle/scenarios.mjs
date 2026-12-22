@@ -206,6 +206,69 @@ const dialog = (name, ask, during, settings = {}) => ({
   play: [[[{ ask }, ...answer(10, "Hi.")]]],
 });
 
+const working = "turn_item.updated assistant_message completed";
+
+const said = (n) => `00000000-0000-4000-8000-0000000001${n}`;
+const entry = (uuid, parentUuid, more = {}) => ({ type: "assistant", uuid, parentUuid, ...more });
+const memory = "home/.claude/projects/-notes/memory";
+/** A chain of entries that write files, starting after `parent`. */
+const writes = (parent, prefix, results) => {
+  const uuid = (at) => `00000000-0000-4000-8000-00000000${prefix}${String(at).padStart(2, "0")}`;
+  return results.map(([file, more], at) => ({
+    ...entry(uuid(at), at === 0 ? parent : uuid(at - 1)),
+    type: "user",
+    toolUseResult: { filePath: `<dir>/${file}`, ...more },
+  }));
+};
+const stamped = (text, time) => `---\nname: note\nmodified: ${time}\n---\n${text}`;
+const plain = (text) => `---\nname: note\n---\n${text}`;
+const kept = [[`${memory}/kept.md`, { originalFile: null, content: "of the first turn" }]];
+const removed = [
+  [`${memory}/new.md`, { originalFile: null, content: "new" }],
+  [`${memory}/twice.md`, { originalFile: stamped("one", "1"), oldString: "one", newString: "two $&" }],
+  [`${memory}/twice.md`, { originalFile: stamped("two $&", "2"), content: stamped("three", "2") }],
+  [`${memory}/stamped.md`, { originalFile: null, content: plain("no stamp yet") }],
+  [`${memory}/all.md`, { originalFile: "a b a", oldString: "a", newString: "c", replaceAll: true }],
+  [`${memory}/changed.md`, { originalFile: "before", content: "after" }],
+  [`${memory}/between.md`, { originalFile: "first", content: "second" }],
+  [`${memory}/between.md`, { originalFile: "of another session", content: "third" }],
+  [`${memory}/gone.md`, { originalFile: "was here", content: "and removed" }],
+  [`${memory}/../secret.md`, { originalFile: "outside", content: "not a note" }],
+  ["work/readme.md", { originalFile: "old readme", content: "new readme" }],
+  [`${memory}/odd.md`, { originalFile: 1, content: "odd" }],
+];
+const notes = {
+  [`${memory}/kept.md`]: "of the first turn",
+  [`${memory}/new.md`]: "new",
+  [`${memory}/twice.md`]: stamped("three", "3"),
+  [`${memory}/stamped.md`]: stamped("no stamp yet", "3"),
+  [`${memory}/all.md`]: "c b c",
+  [`${memory}/changed.md`]: "after, and by a person",
+  [`${memory}/between.md`]: "third",
+  "home/.claude/projects/-notes/secret.md": "not a note",
+  "work/readme.md": "new readme",
+  [`${memory}/odd.md`]: "odd",
+};
+/** What Claude leaves of two turns that end with `say(10)` and `say(11)`. */
+const firstTurn = writes(null, "0a", kept);
+const secondTurn = writes(said(10), "0b", removed);
+const twoTurns = [
+  { type: "summary", summary: "no entry" },
+  ...firstTurn,
+  entry(said(10), firstTurn.at(-1).uuid),
+  ...secondTurn,
+  { ...entry("00000000-0000-4000-8000-000000000b99", said(10)), isSidechain: true },
+  entry(said(11), secondTurn.at(-1).uuid),
+];
+const other = "00000000-0000-4000-8000-0000000c0001";
+const third = "00000000-0000-4000-8000-0000000c0002";
+// Not in the form of an id, so that the fixture shows which one was taken.
+const copied = "the copy";
+const from = (sessionId, messageUuid) => ({ forkedFrom: { sessionId, messageUuid } });
+const lines = (entries) => entries.map((it) => `${JSON.stringify(it)}\n`).join("");
+const silent = [init, result(12, "")];
+const thrice = [[answer(10, "Hi."), silent, answer(11, "Hi again.")]];
+
 export const scenarios = [
   { ...base, name: "text" },
   { ...base, name: "tool", play: [[tool]] },
@@ -519,6 +582,94 @@ export const scenarios = [
     ],
     play: [[[init, say(10, "Let me"), { exit: 1 }]], [answer(11, "Hi again.")]],
   },
+  {
+    ...base,
+    name: "selection of an idle session",
+    selection: { ...sonnet, options: [{ id: "effort", value: "low" }] },
+    steps: [
+      hello,
+      { select: { ...sonnet, options: [{ id: "effort", value: "high" }] } },
+      { select: { ...sonnet, options: [{ id: "effort", value: "high" }] } },
+      { select: { model: "claude-opus-4-6", options: [{ id: "effort", value: "high" }] } },
+      again({ selection: { model: "claude-opus-4-6", options: [{ id: "effort", value: "high" }] } }),
+    ],
+    play: twice,
+  },
+  {
+    ...base,
+    name: "selection without a session",
+    steps: [{ select: { model: "claude-opus-4-6" } }, { title: "Another name" }, hello],
+  },
+  {
+    ...base,
+    name: "selection during a turn",
+    selection: { ...sonnet, options: [{ id: "effort", value: "low" }] },
+    steps: [
+      {
+        turn: {
+          text: "Hello",
+          during: [
+            { after: working, select: { ...sonnet, options: [{ id: "effort", value: "high" }] } },
+            { select: { model: "claude-opus-4-6", options: [{ id: "effort", value: "high" }] } },
+            { title: "Another name" },
+          ],
+        },
+      },
+      { title: "Another name" },
+      { title: "A third name" },
+    ],
+    play: [[[init, say(10, "Working."), { sleep: 700 }, result(10, "Working.")]]],
+  },
+  {
+    ...base,
+    name: "selection taken back during a turn",
+    steps: [
+      {
+        turn: {
+          text: "Hello",
+          during: [{ after: working, select: { model: "claude-opus-4-6" } }, { select: sonnet }],
+        },
+      },
+    ],
+    play: [[[init, say(10, "Working."), { sleep: 700 }, result(10, "Working.")]]],
+  },
+  {
+    ...base,
+    name: "selection that is refused",
+    selection: { ...sonnet, options: [{ id: "effort", value: "low" }] },
+    steps: [
+      hello,
+      { select: { ...sonnet, options: [{ id: "effort", value: "high" }] } },
+      again({ selection: { ...sonnet, options: [{ id: "effort", value: "high" }] } }),
+    ],
+    play: [[[...answer(10, "Hi."), { refuse: "apply_flag_settings" }]], [answer(11, "Hi again.")]],
+  },
+  {
+    ...base,
+    name: "title that is refused",
+    steps: [
+      { turn: { text: "Hello" } },
+      { title: "Another name" },
+      again(),
+    ],
+    play: [[[...answer(10, "Hi."), { refuse: "rename_session" }], answer(11, "Hi again.")]],
+  },
+  {
+    ...base,
+    name: "closed during text",
+    steps: [{ turn: { text: "Hello", leave: working } }],
+    play: [[[init, say(10, "Working.")]]],
+  },
+  {
+    ...base,
+    name: "closed during a command",
+    steps: [{ turn: { text: "Hello", leave: "turn_item.updated command_execution running" } }],
+    play: [[tool.slice(0, 2)]],
+  },
+  {
+    ...asks("closed while a person is asked", wants("Bash", bash), []),
+    steps: [{ turn: { text: "Hello", leave: pending } }],
+  },
   answered("approval accepted", wants("Bash", bash, { title: "Claude wants to run rm" }), {
     decision: "accept",
   }),
@@ -647,4 +798,130 @@ export const scenarios = [
   ]),
   dialog("resume dialog turned off", resumeDialog, [], { idleCompaction: "off" }),
   dialog("another dialog", { ...resumeDialog, dialog_kind: "other" }, []),
+  {
+    ...base,
+    name: "back to a turn",
+    budgets: true,
+    files: notes,
+    steps: [
+      { turn: { text: "Hello", appContext: [{ key: "board", text: "Two cards" }] } },
+      again(),
+      { rollback: { to: 1, transcript: twoTurns } },
+      { turn: { text: "Otherwise", appContext: [{ key: "board", text: "Two cards" }] } },
+      again(),
+    ],
+    play: [twice[0], [answer(14, "Fine."), answer(15, "Fine again.")]],
+  },
+  {
+    ...base,
+    name: "back to the start",
+    files: notes,
+    steps: [
+      hello,
+      again(),
+      { rollback: { to: 0, transcript: twoTurns } },
+      { turn: { text: "Otherwise", nativeThreadHasTurns: false } },
+    ],
+    play: [twice[0], [answer(14, "Fine.")]],
+  },
+  {
+    ...base,
+    name: "back twice, after a restart",
+    files: notes,
+    steps: [
+      hello,
+      again(),
+      { restart: { transcript: twoTurns } },
+      { rollback: { to: 2 } },
+      { rollback: { to: 1 } },
+      again(),
+    ],
+    play: [twice[0], [answer(14, "Fine.")]],
+  },
+  {
+    ...base,
+    name: "back to the start of a fork",
+    files: notes,
+    steps: [hello, again(), { rollback: { to: 0, forkHead: said(10), transcript: twoTurns } }, again()],
+    play: [twice[0], [answer(14, "Fine.")]],
+  },
+  {
+    ...base,
+    name: "back to a turn that a copy holds",
+    steps: [
+      hello,
+      again(),
+      { rollback: { to: 1, transcript: [entry(copied, null, from(other, said(10)))] } },
+      again(),
+    ],
+    play: [twice[0], [answer(14, "Fine.")]],
+  },
+  {
+    ...base,
+    name: "back to a turn that a copy of a copy holds",
+    files: {
+      [`home/.claude/projects/-a/${other}.jsonl`]: lines([
+        entry("a copy between", null, from(third, said(10))),
+      ]),
+      [`home/.claude/projects/-b/${third}.jsonl`]: lines([entry(said(10), null, from(other, "x"))]),
+    },
+    steps: [
+      hello,
+      again(),
+      {
+        rollback: {
+          to: 1,
+          transcript: [
+            entry("another copy", null, from(third, "another")),
+            entry(copied, null, from(other, "a copy between")),
+          ],
+        },
+      },
+      again(),
+    ],
+    play: [twice[0], [answer(14, "Fine.")]],
+  },
+  {
+    ...base,
+    name: "back to a turn that the transcript lacks",
+    files: notes,
+    steps: [hello, again(), { rollback: { to: 1, transcript: twoTurns.slice(-3) } }, again()],
+    play: [twice[0], [answer(14, "Fine.")]],
+  },
+  {
+    ...base,
+    name: "back to a turn without an answer",
+    steps: [hello, again(), again(), { rollback: { to: 2 } }, again()],
+    play: [thrice[0], [answer(14, "Fine.")]],
+  },
+  {
+    ...base,
+    name: "back to a last turn without an answer",
+    steps: [hello, again(), { rollback: { to: 2 } }, again()],
+    play: [thrice[0], [answer(14, "Fine.")]],
+  },
+  {
+    ...base,
+    name: "back to a compaction without an answer",
+    steps: [
+      hello,
+      again(),
+      again(),
+      { rollback: { to: 2, message: { role: "user", text: " /Compact ", attachments: [] } } },
+      again(),
+    ],
+    play: [thrice[0], [answer(14, "Fine.")]],
+  },
+  {
+    ...base,
+    name: "back to a turn of another thread",
+    steps: [hello, { rollback: { to: 1, ofThread: "provider-thread:other" } }, again()],
+    play: restarted,
+  },
+  {
+    ...base,
+    name: "back during a turn",
+    steps: [{ turn: { text: "Hello", during: [{ after: working, rollback: { to: 0 } }] } }],
+    play: [[[init, say(10, "Wait."), { sleep: 700 }, result(10, "Wait.")]]],
+  },
 ];

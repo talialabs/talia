@@ -10,7 +10,7 @@ use talia_contracts::{
 use talia_kernel::{Decide, DispatchError, ReadError, RecordFilter};
 use talia_model::*;
 use talia_prims::js::utf16_len;
-use talia_rules::is_compaction_command;
+use talia_rules::{expand_assistant_citations_for_provider, is_compaction_command};
 
 use crate::refuse::{projection, unbuilt, value};
 
@@ -48,26 +48,16 @@ pub(crate) async fn thread_takes_messages(
 
 /// Upstream's `PROVIDER_SEND_TURN_MAX_INPUT_CHARS`, in UTF-16 units.
 const MAX_INPUT: usize = 120_000;
-const CITATION_START: &str = "[Assistant quote](t3-citation://v1/";
 
 /// A message no provider turn can accept is refused before it is stored
-/// (`ensureWithinTurnInputLimit`).
+/// (`ensureWithinTurnInputLimit`). Quotes count as they are written out for the
+/// agent.
 pub(crate) fn within_turn_input_limit(
     cx: &Decide<'_>,
     command: &Command,
     text: &str,
 ) -> Result<(), DispatchError> {
-    let length = utf16_len(text);
-    let quotes = text.matches(CITATION_START).count();
-    if quotes > 0 {
-        // Quotes are written out for the agent. Decoded and written as JSON, a
-        // link is at most six times its length; keys and the introduction come
-        // on top. A message under that bound fits, whatever its quotes hold.
-        if length * 7 + quotes * 400 + 1_000 <= MAX_INPUT {
-            return Ok(());
-        }
-        return Err(unbuilt(cx, command, "Measuring a long message with quotes"));
-    }
+    let length = utf16_len(&expand_assistant_citations_for_provider(text));
     if length <= MAX_INPUT {
         return Ok(());
     }

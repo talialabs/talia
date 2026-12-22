@@ -9,7 +9,8 @@ use talia_app::{
     RpcRequest, RpcSink, Streaming, Want,
 };
 use talia_auth::SessionCheck;
-use talia_kernel::{Env, EventSink};
+use talia_kernel::{Cause, Env, EventSink, ThreadShells, cause};
+use talia_model::{ThreadId, ThreadShell};
 use talia_store::Store;
 
 use crate::stream::SubscribeShell;
@@ -32,6 +33,17 @@ impl Services {
             self.projects.get().cloned(),
             self.env.get().clock.clone(),
         )
+    }
+}
+
+#[async_trait]
+impl ThreadShells for Services {
+    async fn thread_shells(&self, ids: &[ThreadId]) -> Result<Vec<ThreadShell>, Cause> {
+        let shells = self.reader().thread_shells(ids).await.map_err(cause)?;
+        let shells = shells.into_iter();
+        shells
+            .map(|shell| serde_json::from_value(shell.into_value()).map_err(cause))
+            .collect()
     }
 }
 
@@ -65,6 +77,7 @@ impl Feature for ShellFeature {
             auth: app.needs::<dyn SessionCheck>(),
             projects: app.wants::<dyn ProjectShells>(),
         };
+        app.provides::<dyn ThreadShells>(Arc::new(services.clone()));
         app.stream("orchestration.subscribeShell", Subscribe(services.clone()));
         listings::register(app, &services);
         app.http(

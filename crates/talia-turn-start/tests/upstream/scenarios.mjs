@@ -254,6 +254,49 @@ const chips = {
 const quote =
   "[Assistant quote](t3-citation://v1/env-1/thread%3A1/message%3Aanswer?text=Use+the+%3Cqueue%3E.&start=0&end=15&prefix=&suffix=+Then&comment=Why%3F)";
 
+// A message that quotes an answer and names threads: history tells the agent
+// how to read them.
+const citation = (threadId) => ({
+  version: 1,
+  environmentId: "env-1",
+  threadId,
+  messageId: "message:answer",
+  text: "Use the queue.",
+  start: 0,
+  end: 14,
+  prefix: "",
+  suffix: "",
+});
+const response = (contextId, threadId) =>
+  record("response", contextId, "Answer", {
+    citation: citation(threadId),
+    itemId: "turn-item:answer:1",
+  });
+const otherThread = (contextId, threadId) =>
+  record("thread", contextId, "Queue work", {
+    environmentId: "env-1",
+    threadId,
+    title: "Queue work",
+  });
+const sources = {
+  text: [
+    "See [the thread](t3-context://v1/thread/thread_1) and [this](t3-context://v1/response/reply_1),",
+    "again [the thread](t3-context://v1/thread/thread_1), [odd](t3-context://v1/thread/thread_odd),",
+    "[not a thread](t3-context://v1/thread/reply_2), [gone](t3-context://v1/response/reply_gone)",
+    "and [queue.rs](t3-context://v1/mention/mention_1).",
+  ].join("\n"),
+  context: {
+    version: 1,
+    records: [
+      response("reply_1", "thread:2"),
+      otherThread("thread_1", "thread:3"),
+      otherThread("thread_odd", "thread:<a&b>"),
+      response("reply_2", "thread:4"),
+      otherThread("thread_unused", "thread:5"),
+      record("mention", "mention_1", "queue.rs", { path: "src/queue.rs" }),
+    ],
+  },
+};
 /** An item of a run other than its message. */
 const itemOf = (ordinal, name, place, patch) => {
   const { createdBy, creationSource, messageId: _, inputIntent, text, attachments, ...item } =
@@ -453,6 +496,36 @@ export function scenarios(capabilities) {
   ];
   const usage = (usedTokens, maxTokens) => ({ contextUsage: { usedTokens, maxTokens } });
   const gaveUp = { attemptId: attemptId(1), rootNodeId: nodeId(1) };
+
+  // A turn that was cut off, and may have taken its message with it.
+  const stopped = (ordinal, status = "interrupted", patch = {}) => ({
+    ...turn(ordinal, { run: { status }, attempt: { nativeThreadId: "native-1" } }),
+    providerTurns: [providerTurn(ordinal, { status, ...patch })],
+    turnItems: [userItem(ordinal)],
+  });
+  const says = (answers) => ({
+    hasConversation: true,
+    agent: {
+      turns: Object.fromEntries(
+        Object.entries(answers).map(([ordinal, said]) => [`native-turn-${ordinal}`, said]),
+      ),
+    },
+  });
+  // History that went along with a turn, at the time of `at(second)`.
+  const along = (name, target, second, patch = {}) =>
+    handoff(2, {
+      id: `context-handoff:${name}`,
+      targetRunId: runId(target),
+      updatedAt: at(second),
+      delivery: {
+        nativeThreadId: "native-1",
+        status: "inline",
+        runId: runId(target),
+        itemIds: [`turn-item:user:${name}`],
+        omittedItemIds: [],
+        ...patch,
+      },
+    });
 
   return [
     scenario("new-thread", 1, first()),
@@ -868,6 +941,73 @@ export function scenarios(capabilities) {
       handoff(1, told("native-1", "inline", ["turn-item:user:1"], [])),
       ...last(3),
     ]),
+
+    // Quoted answers and threads of earlier messages come with how to read them.
+    scenario("missed-with-sources", 2, [
+      threads(providerThread()),
+      missed(1, { item: sources, message: { text: sources.text } }),
+      ...last(2),
+    ], { hasConversation: true }),
+    scenario("lost-with-sources", 2, [
+      threads(loaded()),
+      { ...answered(1), turnItems: [userItem(1, sources), said(1, 1, "Done.")] },
+      ...last(2),
+    ], { agent: { resume: "resume" } }),
+
+    // Stopped turns that the agent may not have kept (`nativeTurnKept`).
+    scenario("stopped-turn-kept", 2, [threads(loaded()), stopped(1), ...last(2)], says({ 1: "kept" })),
+    scenario("stopped-turn-dropped", 2, [threads(loaded()), stopped(1), ...last(2)], says({ 1: "dropped" })),
+    scenario("stopped-turn-dropped-cancelled", 2, [
+      threads(loaded()),
+      stopped(1, "cancelled"),
+      ...last(2),
+    ], says({ 1: "dropped" })),
+    scenario("stopped-turn-no-answer", 2, [threads(loaded()), stopped(1), ...last(2)], says({ 1: "resume" })),
+    scenario("stopped-turns-dropped", 4, [
+      threads(loaded()),
+      answered(1),
+      stopped(2),
+      stopped(3, "cancelled"),
+      ...last(4),
+    ], says({ 2: "dropped", 3: "dropped" })),
+    scenario("stopped-turns-one-kept", 3, [
+      threads(loaded()),
+      stopped(1),
+      stopped(2),
+      ...last(3),
+    ], says({ 1: "kept", 2: "dropped" })),
+    // A run whose message never reached the agent does not hide the turn before it.
+    scenario("stopped-turn-behind-a-failed-start", 3, [
+      threads(loaded()),
+      stopped(1),
+      missed(2),
+      ...last(3),
+    ], says({ 1: "dropped" })),
+    scenario("stopped-turn-takes-history-along", 4, [
+      threads(loaded()),
+      answered(1),
+      stopped(2),
+      stopped(3),
+      along("own", 3, 3),
+      along("later", 1, 3),
+      along("earlier", 1, 1),
+      along("other-session", 3, 3, { nativeThreadId: "native-0" }),
+      along("unsent", 3, 3, { status: "pending" }),
+      ...last(4),
+    ], says({ 2: "dropped", 3: "dropped" })),
+    scenario("stopped-turn-run-stopped", 2, [threads(loaded()), stopped(1), ...last(2)], says({ 1: "stopped" })),
+    // Nothing to ask about.
+    scenario("stopped-turn-answered", 2, [threads(loaded()), answered(1), ...last(2)], says({ 1: "dropped" })),
+    scenario("stopped-turn-other-session", 2, [
+      threads(loaded()),
+      stopped(1, "interrupted", { nativeThreadRef: ref("native-0") }),
+      ...last(2),
+    ], says({ 1: "dropped" })),
+    scenario("stopped-turn-unnamed", 2, [
+      threads(loaded()),
+      stopped(1, "interrupted", { nativeTurnRef: null }),
+      ...last(2),
+    ], says({ 1: "dropped" })),
 
     // The effect gave up on the run.
     scenario("give-up", 1, first(), { fail: gaveUp }),

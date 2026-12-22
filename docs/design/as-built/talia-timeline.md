@@ -12,6 +12,8 @@ One thread as a client reads it. Upstream: `ProjectionStore.ts` (reads),
   the compact forms a client opts into.
 - `bounded.rs`, `paging.rs`: the bounded projection, page selection, cursors.
 - `response.rs`: `bounded_snapshot` and `full_snapshot`, the encoded items.
+- `history.rs`: one page of the history before a cursor. It reads the whole
+  thread; upstream reads an index and then the page's payloads.
 - `detail.rs`: one item as it is when opened (`getTurnItem`): bodies bounded
   at 256 KiB, and the command of an old background notice found again.
 
@@ -22,8 +24,7 @@ Compared with upstream through `talia-thread-stream`'s fixtures.
 
 ## Missing
 
-- History pages (`getThreadHistoryPage`): `paging::select_older` and `Cursor`
-  are there; reading the older rows and the jump and detached pages are not.
+- Detached pages (`readDetachedHistoryPage`).
 - Deferred work and deferred turns: left out by the task. A client that
   accepts them gets the plain window.
 - Search, transcript export.

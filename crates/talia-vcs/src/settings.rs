@@ -1,0 +1,93 @@
+//! What the server's settings say about background reads
+//! (`resolveServerBackgroundActivitySettings`) and automatic pulls.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use async_trait::async_trait;
+use talia_contracts::{
+    BackgroundActivityProfile as Profile, BackgroundActivityProfileSelection as Selection,
+    ServerSettings, ServerSettingsFullWireProjectSettingsOverridesValue,
+};
+use talia_kernel::SettingsReader;
+use talia_store::Store;
+
+use crate::broadcaster::Policy;
+use crate::records;
+
+/// `automaticGitFetchInterval` of a preset, in milliseconds.
+fn preset_interval(profile: Profile) -> f64 {
+    match profile {
+        Profile::Performance => 15_000.0,
+        Profile::Balanced => 30_000.0,
+        Profile::BatterySaver => 0.0,
+    }
+}
+
+/// How often the upstream of a followed branch is fetched; zero for never.
+fn fetch_interval(settings: &ServerSettings) -> Duration {
+    let activity = &settings.background_activity;
+    let overrides = &activity.overrides;
+    let untouched = activity.profile == Selection::Balanced
+        && activity.base_profile.is_none()
+        && serde_json::to_value(overrides).is_ok_and(|set| set == serde_json::json!({}));
+    let millis = match activity.profile {
+        // Settings from before the profiles: this value beside its default, or
+        // the default itself.
+        _ if untouched => settings.automatic_git_fetch_interval.into(),
+        Selection::Balanced => preset_interval(Profile::Balanced),
+        Selection::Performance => preset_interval(Profile::Performance),
+        Selection::BatterySaver => preset_interval(Profile::BatterySaver),
+        Selection::Custom => overrides.automatic_git_fetch_interval.map_or_else(
+            || preset_interval(activity.base_profile.unwrap_or(Profile::Balanced)),
+            Into::into,
+        ),
+    };
+    Duration::try_from_secs_f64(millis / 1000.0).unwrap_or_default()
+}
+
+type Overrides = ServerSettingsFullWireProjectSettingsOverridesValue;
+
+/// What the settings say about the project in exactly this folder, if anything.
+/// `None` when there is no project.
+pub(crate) async fn for_project_at(
+    store: &Store,
+    settings: &ServerSettings,
+    folder: &str,
+) -> Option<Option<Overrides>> {
+    match records::project_at(store, folder).await {
+        Ok(project) => {
+            let id = project?.project_id;
+            let mut overrides = settings.project_settings_overrides.iter();
+            let own = overrides.find(|(project, _)| project.as_str() == id);
+            Some(own.map(|(_, own)| own.clone()))
+        }
+        Err(error) => {
+            tracing::warn!(%error, "could not read the project of a folder");
+            None
+        }
+    }
+}
+
+pub(crate) struct ServerPolicy {
+    pub settings: Arc<dyn SettingsReader>,
+    pub store: Store,
+}
+
+#[async_trait]
+impl Policy for ServerPolicy {
+    fn fetch_interval(&self) -> Duration {
+        fetch_interval(&self.settings.current())
+    }
+
+    async fn auto_pull(&self, folder: &str) -> bool {
+        let settings = self.settings.current();
+        let own = for_project_at(&self.store, &settings, folder).await;
+        match own {
+            Some(own) => own
+                .and_then(|own| own.default_auto_pull)
+                .unwrap_or(settings.default_auto_pull),
+            None => false,
+        }
+    }
+}

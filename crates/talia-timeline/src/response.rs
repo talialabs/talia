@@ -139,6 +139,23 @@ impl IdTable {
         *value = position.into();
     }
 
+    /// The records among the values of `container`, and in its lists.
+    fn records(&mut self, container: &mut Map<String, Value>) {
+        for value in container.values_mut() {
+            match value {
+                Value::Array(entries) => {
+                    for entry in entries {
+                        if let Value::Object(record) = entry {
+                            self.record(record);
+                        }
+                    }
+                }
+                Value::Object(record) => self.record(record),
+                _ => {}
+            }
+        }
+    }
+
     fn record(&mut self, record: &mut Map<String, Value>) {
         for (key, value) in record.iter_mut() {
             if is_id_key(key) {
@@ -165,19 +182,14 @@ pub fn intern_ids(response: &mut Map<String, Value>, container: &str) {
     let Some(Value::Object(records)) = response.get_mut(container) else {
         return;
     };
-    for value in records.values_mut() {
-        match value {
-            Value::Array(entries) => {
-                for entry in entries {
-                    if let Value::Object(record) = entry {
-                        table.record(record);
-                    }
-                }
-            }
-            Value::Object(record) => table.record(record),
-            _ => {}
-        }
-    }
+    table.records(records);
+    response.insert("ids".into(), table.ids.into());
+}
+
+/// The same for a response whose records sit at its top level.
+pub fn intern_top_ids(response: &mut Map<String, Value>) {
+    let mut table = IdTable::default();
+    table.records(response);
     response.insert("ids".into(), table.ids.into());
 }
 
