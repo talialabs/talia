@@ -181,6 +181,16 @@ pub trait SessionRuntime: Send + Sync {
         false
     }
 
+    /// Sends the logs of a thread to those who make the agent, and answers with
+    /// what they call it. `None`: this agent has no such thing.
+    async fn upload_feedback(
+        &self,
+        _thread: &ProviderThread,
+        _reason: Option<String>,
+    ) -> Option<Result<String, AdapterError>> {
+        None
+    }
+
     /// Ends the process and waits for it. Upstream does this by closing the
     /// session's scope.
     async fn close(&self);

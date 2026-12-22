@@ -1,0 +1,567 @@
+[
+ {
+  "name": "access to octo/named",
+  "method": "sourceControl.appAccess",
+  "input": {
+   "provider": "github",
+   "host": "github.com",
+   "repository": "octo/named"
+  },
+  "answer": {
+   "ok": {
+    "status": "signed-out"
+   }
+  },
+  "requests": []
+ },
+ {
+  "name": "another host",
+  "method": "sourceControl.signInStart",
+  "input": {
+   "provider": "github",
+   "host": "github.example.com"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlSignInError",
+    "provider": "github",
+    "host": "github.example.com",
+    "reason": "unsupported",
+    "detail": "T3 Code for GitHub only signs in to github.com. Use a token or the GitHub CLI for github.example.com."
+   }
+  },
+  "requests": []
+ },
+ {
+  "name": "starting",
+  "method": "sourceControl.signInStart",
+  "input": {
+   "provider": "github",
+   "host": "github.com"
+  },
+  "polls": [
+   {
+    "error": "authorization_pending"
+   },
+   {
+    "error": "slow_down",
+    "interval": 1
+   },
+   {
+    "access_token": "app-access",
+    "expires_in": 28800,
+    "refresh_token": "app-refresh",
+    "refresh_token_expires_in": 15897600
+   }
+  ],
+  "answer": {
+   "ok": {
+    "userCode": "ABCD-1234",
+    "verificationUri": "https://github.com/login/device",
+    "expiresAt": "{expiresAt}"
+   }
+  },
+  "requests": [
+   {
+    "method": "POST",
+    "path": "/login/device/code",
+    "form": {
+     "client_id": "Iv-made-up"
+    },
+    "status": 200,
+    "reply": {
+     "device_code": "device-1",
+     "user_code": "ABCD-1234",
+     "verification_uri": "https://github.com/login/device",
+     "expires_in": 900,
+     "interval": 1
+    }
+   }
+  ]
+ },
+ {
+  "name": "waiting for the approval",
+  "method": "sourceControl.signInWait",
+  "input": {
+   "provider": "github",
+   "host": "github.com"
+  },
+  "answer": {
+   "ok": {
+    "account": "octo"
+   }
+  },
+  "requests": [
+   {
+    "method": "POST",
+    "path": "/login/oauth/access_token",
+    "form": {
+     "client_id": "Iv-made-up",
+     "device_code": "device-1",
+     "grant_type": "urn:ietf:params:oauth:grant-type:device_code"
+    },
+    "status": 200,
+    "reply": {
+     "error": "authorization_pending"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/login/oauth/access_token",
+    "form": {
+     "client_id": "Iv-made-up",
+     "device_code": "device-1",
+     "grant_type": "urn:ietf:params:oauth:grant-type:device_code"
+    },
+    "status": 200,
+    "reply": {
+     "error": "slow_down",
+     "interval": 1
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/login/oauth/access_token",
+    "form": {
+     "client_id": "Iv-made-up",
+     "device_code": "device-1",
+     "grant_type": "urn:ietf:params:oauth:grant-type:device_code"
+    },
+    "status": 200,
+    "reply": {
+     "access_token": "app-access",
+     "expires_in": 28800,
+     "refresh_token": "app-refresh",
+     "refresh_token_expires_in": 15897600
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/user",
+    "authorization": "Bearer app-access",
+    "status": 200,
+    "reply": {
+     "login": "octo"
+    }
+   }
+  ]
+ },
+ {
+  "name": "waiting again",
+  "method": "sourceControl.signInWait",
+  "input": {
+   "provider": "github",
+   "host": "github.com"
+  },
+  "answer": {
+   "ok": {
+    "account": "octo"
+   }
+  },
+  "requests": [
+   {
+    "method": "GET",
+    "path": "/user",
+    "authorization": "Bearer app-access",
+    "status": 200,
+    "reply": {
+     "login": "octo"
+    }
+   }
+  ]
+ },
+ {
+  "name": "access to octo/named",
+  "method": "sourceControl.appAccess",
+  "input": {
+   "provider": "github",
+   "host": "github.com",
+   "repository": "octo/named"
+  },
+  "answer": {
+   "ok": {
+    "status": "covered"
+   }
+  },
+  "requests": [
+   {
+    "method": "GET",
+    "path": "/user/installations?per_page=100&page=1",
+    "authorization": "Bearer app-access",
+    "status": 200,
+    "reply": {
+     "total_count": 2,
+     "installations": [
+      {
+       "id": 1,
+       "repository_selection": "all",
+       "account": {
+        "login": "Octo"
+       }
+      },
+      {
+       "id": 2,
+       "repository_selection": "selected",
+       "account": {
+        "login": "picked"
+       }
+      }
+     ]
+    }
+   },
+   {
+    "method": "GET",
+    "path": "/user/installations/2/repositories?per_page=100&page=1",
+    "authorization": "Bearer app-access",
+    "status": 200,
+    "reply": {
+     "total_count": 1,
+     "repositories": [
+      {
+       "full_name": "Picked/One"
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "name": "access to https://github.com/Picked/One.git",
+  "method": "sourceControl.appAccess",
+  "input": {
+   "provider": "github",
+   "host": "github.com",
+   "repository": "https://github.com/Picked/One.git"
+  },
+  "answer": {
+   "ok": {
+    "status": "covered"
+   }
+  },
+  "requests": []
+ },
+ {
+  "name": "access to picked/other",
+  "method": "sourceControl.appAccess",
+  "input": {
+   "provider": "github",
+   "host": "github.com",
+   "repository": "picked/other"
+  },
+  "answer": {
+   "ok": {
+    "status": "not-covered"
+   }
+  },
+  "requests": []
+ },
+ {
+  "name": "access to stranger/thing",
+  "method": "sourceControl.appAccess",
+  "input": {
+   "provider": "github",
+   "host": "github.com",
+   "repository": "stranger/thing"
+  },
+  "answer": {
+   "ok": {
+    "status": "not-covered"
+   }
+  },
+  "requests": []
+ },
+ {
+  "name": "a request after the sign-in",
+  "method": "sourceControl.starred",
+  "input": {
+   "provider": "github",
+   "host": "github.com",
+   "repository": "octo/named"
+  },
+  "answer": {
+   "ok": true
+  },
+  "requests": [
+   {
+    "method": "GET",
+    "path": "/user/starred/octo/named",
+    "authorization": "Bearer app-access",
+    "status": 204,
+    "reply": null
+   }
+  ]
+ },
+ {
+  "name": "starting one that is turned down",
+  "method": "sourceControl.signInStart",
+  "input": {
+   "provider": "github",
+   "host": "github.com"
+  },
+  "polls": [
+   {
+    "error": "access_denied"
+   }
+  ],
+  "answer": {
+   "ok": {
+    "userCode": "ABCD-1234",
+    "verificationUri": "https://github.com/login/device",
+    "expiresAt": "{expiresAt}"
+   }
+  },
+  "requests": [
+   {
+    "method": "POST",
+    "path": "/login/device/code",
+    "form": {
+     "client_id": "Iv-made-up"
+    },
+    "status": 200,
+    "reply": {
+     "device_code": "device-1",
+     "user_code": "ABCD-1234",
+     "verification_uri": "https://github.com/login/device",
+     "expires_in": 900,
+     "interval": 1
+    }
+   }
+  ]
+ },
+ {
+  "name": "turned down",
+  "method": "sourceControl.signInWait",
+  "input": {
+   "provider": "github",
+   "host": "github.com"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlSignInError",
+    "provider": "github",
+    "host": "github.com",
+    "reason": "denied",
+    "detail": "The sign-in was cancelled on GitHub."
+   }
+  },
+  "requests": [
+   {
+    "method": "POST",
+    "path": "/login/oauth/access_token",
+    "form": {
+     "client_id": "Iv-made-up",
+     "device_code": "device-1",
+     "grant_type": "urn:ietf:params:oauth:grant-type:device_code"
+    },
+    "status": 200,
+    "reply": {
+     "error": "access_denied"
+    }
+   }
+  ]
+ },
+ {
+  "name": "starting one that expires",
+  "method": "sourceControl.signInStart",
+  "input": {
+   "provider": "github",
+   "host": "github.com"
+  },
+  "polls": [
+   {
+    "error": "expired_token"
+   }
+  ],
+  "answer": {
+   "ok": {
+    "userCode": "ABCD-1234",
+    "verificationUri": "https://github.com/login/device",
+    "expiresAt": "{expiresAt}"
+   }
+  },
+  "requests": [
+   {
+    "method": "POST",
+    "path": "/login/device/code",
+    "form": {
+     "client_id": "Iv-made-up"
+    },
+    "status": 200,
+    "reply": {
+     "device_code": "device-1",
+     "user_code": "ABCD-1234",
+     "verification_uri": "https://github.com/login/device",
+     "expires_in": 900,
+     "interval": 1
+    }
+   }
+  ]
+ },
+ {
+  "name": "expired",
+  "method": "sourceControl.signInWait",
+  "input": {
+   "provider": "github",
+   "host": "github.com"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlSignInError",
+    "provider": "github",
+    "host": "github.com",
+    "reason": "expired",
+    "detail": "The sign-in code expired. Start again."
+   }
+  },
+  "requests": [
+   {
+    "method": "POST",
+    "path": "/login/oauth/access_token",
+    "form": {
+     "client_id": "Iv-made-up",
+     "device_code": "device-1",
+     "grant_type": "urn:ietf:params:oauth:grant-type:device_code"
+    },
+    "status": 200,
+    "reply": {
+     "error": "expired_token"
+    }
+   }
+  ]
+ },
+ {
+  "name": "starting one that is cancelled",
+  "method": "sourceControl.signInStart",
+  "input": {
+   "provider": "github",
+   "host": "github.com"
+  },
+  "polls": [
+   {
+    "error": "authorization_pending"
+   }
+  ],
+  "answer": {
+   "ok": {
+    "userCode": "ABCD-1234",
+    "verificationUri": "https://github.com/login/device",
+    "expiresAt": "{expiresAt}"
+   }
+  },
+  "requests": [
+   {
+    "method": "POST",
+    "path": "/login/device/code",
+    "form": {
+     "client_id": "Iv-made-up"
+    },
+    "status": 200,
+    "reply": {
+     "device_code": "device-1",
+     "user_code": "ABCD-1234",
+     "verification_uri": "https://github.com/login/device",
+     "expires_in": 900,
+     "interval": 1
+    }
+   }
+  ]
+ },
+ {
+  "name": "cancelling",
+  "method": "sourceControl.signInCancel",
+  "input": {
+   "provider": "github",
+   "host": "github.com"
+  },
+  "answer": {
+   "ok": null
+  },
+  "requests": []
+ },
+ {
+  "name": "waiting for the cancelled one",
+  "method": "sourceControl.signInWait",
+  "input": {
+   "provider": "github",
+   "host": "github.com"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlSignInError",
+    "provider": "github",
+    "host": "github.com",
+    "reason": "cancelled",
+    "detail": "The sign-in was cancelled."
+   }
+  },
+  "requests": []
+ },
+ {
+  "name": "GitHub will not start",
+  "method": "sourceControl.signInStart",
+  "input": {
+   "provider": "github",
+   "host": "github.com"
+  },
+  "device": {
+   "error": "unauthorized_client"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlSignInError",
+    "provider": "github",
+    "host": "github.com",
+    "reason": "failed",
+    "detail": "GitHub would not start the sign-in (unauthorized_client)."
+   }
+  },
+  "requests": [
+   {
+    "method": "POST",
+    "path": "/login/device/code",
+    "form": {
+     "client_id": "Iv-made-up"
+    },
+    "status": 200,
+    "reply": {
+     "error": "unauthorized_client"
+    }
+   }
+  ]
+ },
+ {
+  "name": "GitHub says why it will not start",
+  "method": "sourceControl.signInStart",
+  "input": {
+   "provider": "github",
+   "host": "github.com"
+  },
+  "device": {
+   "error": "x",
+   "error_description": "Device flow is off for this app."
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlSignInError",
+    "provider": "github",
+    "host": "github.com",
+    "reason": "failed",
+    "detail": "Device flow is off for this app."
+   }
+  },
+  "requests": [
+   {
+    "method": "POST",
+    "path": "/login/device/code",
+    "form": {
+     "client_id": "Iv-made-up"
+    },
+    "status": 200,
+    "reply": {
+     "error": "x",
+     "error_description": "Device flow is off for this app."
+    }
+   }
+  ]
+ }
+]

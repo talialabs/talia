@@ -267,6 +267,7 @@ impl Status {
             let looked = tokio::task::spawn_blocking(move || launch::inspect(&instance));
             return looked.await.unwrap_or(Inspection::Missing);
         };
+        agents.catalog().renew().await;
         let looked = agents.inspect(&self.instance, id).await;
         let mut cache = self.cache();
         // What an agent started another way said no longer counts.

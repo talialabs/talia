@@ -13,7 +13,8 @@ use serde_json::Value;
 use talia_app::ClientSession;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_contracts::{
-    OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild, Project,
+    OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild,
+    OrchestrationV2ThreadHistoryOrigin, Project,
 };
 use talia_model::*;
 use talia_provider::{
@@ -89,6 +90,34 @@ pub struct Dispatched {
     pub replayed: bool,
 }
 
+/// Copies the history of a thread's native session into it
+/// (`importNativeHistory`). The thread is bound to that session already, as a
+/// launch with an imported native thread leaves it. `talia-projects`; asked by
+/// the ACP registry's session import.
+#[async_trait]
+pub trait NativeHistory: Send + Sync {
+    /// How many messages were copied. None once the thread has its history or
+    /// has run a turn ([`native_history_pending`]), so a call after a failed
+    /// read repairs the thread and any later one does nothing. The session is
+    /// opened in the thread's worktree, or else in `workspace_root`.
+    async fn import_native_history(
+        &self,
+        thread_id: &ThreadId,
+        workspace_root: &str,
+    ) -> Result<usize, Cause>;
+}
+
+/// Whether a thread bound to a native session still lacks its history
+/// (`isNativeHistoryPending`): not once a turn has run, the session then
+/// holding that turn too.
+#[must_use]
+pub fn native_history_pending(
+    origin: Option<OrchestrationV2ThreadHistoryOrigin>,
+    has_run: bool,
+) -> bool {
+    origin != Some(OrchestrationV2ThreadHistoryOrigin::V1Import) && !has_run
+}
+
 /// Holds back clients' commands until startup has repaired what the last
 /// process left behind, and refuses them once the server stops
 /// (`makeCommandGate`, `serverRuntimeStartup.ts:107-151`). Server code that
@@ -144,6 +173,23 @@ pub trait SettingsWriter: Send + Sync {
 pub trait HostMachine: Send + Sync {
     /// `None` where it cannot be read.
     async fn machine(&self) -> Option<Value>;
+}
+
+/// Where a sign-in with a code keeps what it was given:
+/// `sourceControlHosts.<kind>.signIns[host]`, a secret, which
+/// [`SettingsReader::current`] gives filled in. `talia-settings`.
+#[async_trait]
+pub trait SignInStore: Send + Sync {
+    /// Saves `session`, or forgets the saved one with `None`. With `replacing`,
+    /// only while that is still the saved one. Answers with what is saved
+    /// afterwards.
+    async fn save_sign_in(
+        &self,
+        kind: &str,
+        host: &str,
+        session: Option<String>,
+        replacing: Option<String>,
+    ) -> Result<Option<String>, Cause>;
 }
 
 /// What this server's data has in common with another server that it was
@@ -2201,6 +2247,16 @@ pub trait SourceControlModel: Send + Sync {
     /// The object the model answered with. The error is upstream's
     /// `TextGenerationError.detail`. Dropping the future stops the model.
     async fn ask(&self, question: ModelQuestion) -> Result<serde_json::Value, String>;
+}
+
+/// Upstream's `textGeneration.generateTranscriptionPostProcessing`, with the
+/// model chosen for cleaning up dictation. `talia-launch`; always `wants`.
+#[async_trait]
+pub trait TranscriptCleanup: Send + Sync {
+    /// The transcript the model makes of `prompt`, asked in the folder `cwd`.
+    /// The error is upstream's `TextGenerationError.detail`. Dropping the
+    /// future stops the model.
+    async fn clean(&self, cwd: String, prompt: String) -> Result<String, String>;
 }
 
 /// Where a branch's commits are published, as a pull request of it names them.
