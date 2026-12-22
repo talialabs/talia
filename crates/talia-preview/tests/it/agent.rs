@@ -355,3 +355,78 @@ async fn an_agent_opens_reads_and_drives_a_tab() -> anyhow::Result<()> {
     assert_eq!(processes_under(home.path()), Vec::<u32>::new());
     Ok(())
 }
+
+/// A page with a password, a frame of its own site and a button.
+const FORM: &str = "<!doctype html><title>form</title>\
+    <h1>Sign in</h1>\
+    <label>Secret <input type=password value=hunter2></label>\
+    <p>Your word is hunter2, kept.</p>\
+    <button onclick=\"console.log('pressed it')\">Press</button>\
+    <iframe title=inner srcdoc='<a href=\"/next\">within</a>'></iframe>";
+
+#[tokio::test]
+async fn an_agent_reads_a_page_without_its_passwords() -> anyhow::Result<()> {
+    let Some(browser) = installed_browser() else {
+        eprintln!("no headless shell of Playwright's: skipped");
+        return Ok(());
+    };
+    let world = World::start(&browser).await?;
+    let agents = &world.agents;
+    let app = Router::new().route("/", get(|| async { Html(FORM) }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let address = format!("http://{}/", listener.local_addr()?);
+    tokio::spawn(async move { axum::serve(listener, app).await });
+    let open = json!({ "url": address, "show": false });
+    let opened = agents.call("one", Operation::Open, open, None).await;
+    assert!(opened.is_ok(), "{opened:?}");
+    agents
+        .value("document.querySelector('button').click()")
+        .await
+        .map_err(|failure| anyhow::anyhow!(failure.message))?;
+
+    let page = agents
+        .call("one", Operation::Snapshot, json!({}), None)
+        .await
+        .map_err(|failure| anyhow::anyhow!(failure.message))?;
+    assert_eq!(page["title"], "form");
+    assert_eq!(page["loading"], false);
+    let tree = page["accessibilityTree"].as_str().unwrap_or_default();
+    assert!(
+        tree.contains("heading \"Sign in\" [level=1] [ref=t3-"),
+        "{tree}"
+    );
+    assert!(tree.contains("button \"Press\""), "{tree}");
+    // The frame's elements stand under it, with refs of their own.
+    assert!(tree.contains("link \"within\""), "{tree}");
+    assert!(tree.contains("-f1e"), "{tree}");
+    assert!(!tree.contains("hunter2"), "{tree}");
+    let visible = page["visibleText"].as_str().unwrap_or_default();
+    assert!(
+        visible.contains("Your word is ••••••••, kept."),
+        "{visible}"
+    );
+    assert!(
+        page["consoleEntries"].to_string().contains("pressed it"),
+        "{page}"
+    );
+    assert!(
+        page["networkEntries"].to_string().contains(&address),
+        "{page}"
+    );
+    assert_eq!(page["screenshot"]["mimeType"], "image/png");
+    assert_eq!(page["screenshot"]["width"], 1280);
+    assert!(
+        page["screenshot"]["data"]
+            .as_str()
+            .is_some_and(|data| data.starts_with("iVBOR"))
+    );
+
+    let small = json!({ "pixelsRequired": false });
+    let page = agents
+        .call("one", Operation::Snapshot, small, None)
+        .await
+        .map_err(|failure| anyhow::anyhow!(failure.message))?;
+    assert_eq!(page["screenshot"], json!({ "width": 1280, "height": 800 }));
+    world.server.shutdown().await;
+    Ok(())
+}

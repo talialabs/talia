@@ -1,0 +1,181 @@
+//! Playwright's page-side engine (`data/playwright/`), which upstream reads and
+//! addresses pages with, in a world of its own in each frame: the page's script
+//! cannot reach it.
+
+use std::collections::HashMap;
+
+use serde_json::{Value, json};
+
+use super::tab::Tab;
+use crate::cdp::CdpError;
+
+const SOURCE: &str = include_str!("../../data/playwright/injected.js");
+const WORLD: &str = "talia-preview-engine";
+
+/// The engine of one frame's document.
+#[derive(Clone, Debug)]
+pub(crate) struct Engine {
+    /// The world it runs in.
+    pub context: i64,
+    object: String,
+}
+
+/// The frames of a tab: each has the number its element refs start with, and
+/// an engine once one was asked for.
+#[derive(Debug, Default)]
+pub(crate) struct Frames {
+    /// The frames by the order they were seen in; the first is the main one.
+    seen: Vec<String>,
+    engines: HashMap<String, Engine>,
+}
+
+impl Frames {
+    fn seq(&mut self, frame: &str) -> usize {
+        self.seen
+            .iter()
+            .position(|seen| seen == frame)
+            .unwrap_or_else(|| {
+                self.seen.push(frame.to_owned());
+                self.seen.len() - 1
+            })
+    }
+
+    /// The frame has another document now.
+    pub(crate) fn forget(&mut self, frame: &str) {
+        self.engines.remove(frame);
+    }
+}
+
+fn thrown(method: &str, answer: &Value) -> Result<(), CdpError> {
+    let details = &answer["exceptionDetails"];
+    if details.is_null() {
+        return Ok(());
+    }
+    let message = details["exception"]["description"]
+        .as_str()
+        .or_else(|| details["text"].as_str())
+        .unwrap_or_default();
+    Err(CdpError::Refused {
+        method: method.to_owned(),
+        message: message.to_owned(),
+    })
+}
+
+impl Tab {
+    /// The engine of a frame, made when first asked for and again for a new
+    /// document.
+    pub(crate) async fn engine(&self, frame: &str) -> Result<Engine, CdpError> {
+        let (seq, held) = {
+            let mut frames = self.frames();
+            (frames.seq(frame), frames.engines.get(frame).cloned())
+        };
+        if let Some(engine) = held {
+            return Ok(engine);
+        }
+        let world = self
+            .call(
+                "Page.createIsolatedWorld",
+                json!({ "frameId": frame, "worldName": WORLD }),
+            )
+            .await?;
+        let context = world["executionContextId"].as_i64().unwrap_or_default();
+        let options = json!({
+            "isUnderTest": false,
+            "sdkLanguage": "javascript",
+            "frameSeq": seq,
+            "testIdAttributeName": "data-testid",
+            "stableRafCount": 1,
+            "browserName": "chromium",
+            "shouldPrependErrorPrefix": false,
+            "isUtilityWorld": true,
+            "customEngines": [],
+        });
+        let expression = format!(
+            "(() => {{ const module = {{}};\n{SOURCE}\n\
+             return new (module.exports.InjectedScript())(globalThis, {options}); }})()"
+        );
+        let made = self
+            .call(
+                "Runtime.evaluate",
+                json!({ "contextId": context, "expression": expression }),
+            )
+            .await?;
+        thrown("Runtime.evaluate", &made)?;
+        let engine = Engine {
+            context,
+            object: made["result"]["objectId"]
+                .as_str()
+                .unwrap_or_default()
+                .to_owned(),
+        };
+        self.frames()
+            .engines
+            .insert(frame.to_owned(), engine.clone());
+        Ok(engine)
+    }
+
+    async fn on_engine(
+        &self,
+        engine: &Engine,
+        function: &str,
+        arguments: &[Value],
+        by_value: bool,
+    ) -> Result<Value, CdpError> {
+        let arguments: Vec<Value> = arguments
+            .iter()
+            .map(|value| json!({ "value": value }))
+            .collect();
+        let answer = self
+            .call(
+                "Runtime.callFunctionOn",
+                json!({
+                    "objectId": engine.object,
+                    "functionDeclaration": function,
+                    "arguments": arguments,
+                    "returnByValue": by_value,
+                    "awaitPromise": true,
+                }),
+            )
+            .await?;
+        thrown("Runtime.callFunctionOn", &answer)?;
+        Ok(answer["result"].clone())
+    }
+
+    /// What `function`, called on the engine, returns.
+    pub(crate) async fn ask(
+        &self,
+        engine: &Engine,
+        function: &str,
+        arguments: &[Value],
+    ) -> Result<Value, CdpError> {
+        let mut result = self.on_engine(engine, function, arguments, true).await?;
+        Ok(result["value"].take())
+    }
+
+    /// The object `function`, called on the engine, returns; none for no object.
+    pub(crate) async fn hold(
+        &self,
+        engine: &Engine,
+        function: &str,
+        arguments: &[Value],
+    ) -> Result<Option<String>, CdpError> {
+        let result = self.on_engine(engine, function, arguments, false).await?;
+        Ok(result["objectId"].as_str().map(str::to_owned))
+    }
+
+    /// What an expression is worth in a world of its own in a frame.
+    pub(crate) async fn read_in(&self, context: i64, expression: &str) -> Result<Value, CdpError> {
+        let mut answer = self
+            .call(
+                "Runtime.evaluate",
+                json!({
+                    "contextId": context,
+                    "expression": expression,
+                    "returnByValue": true,
+                }),
+            )
+            .await?;
+        thrown("Runtime.evaluate", &answer)?;
+        Ok(answer["result"]["value"].take())
+    }
+}

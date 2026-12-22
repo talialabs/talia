@@ -3,6 +3,7 @@
 //! `talia-mcp`'s catalogue.
 
 pub mod broker;
+mod snapshot;
 
 use async_trait::async_trait;
 use serde_json::{Map, Value, json};
@@ -31,6 +32,7 @@ enum Which {
     SetAppearance,
     Dialog,
     Evaluate,
+    Snapshot,
     List,
     Close,
 }
@@ -47,6 +49,7 @@ pub(crate) fn register(app: &mut Registry, services: &Shared) {
     };
     for (name, which) in [
         ("preview_status", Which::Status),
+        ("preview_snapshot", Which::Snapshot),
         ("t3_preview_list", Which::List),
     ] {
         add_tool(app, name, tool(which));
@@ -192,6 +195,33 @@ impl Calling<'_> {
         let web = lower.starts_with("http://") || lower.starts_with("https://");
         (web && js::utf16_len(url) <= MAX_ICON_URL)
             .then(|| json!({ "_tag": "website", "pageUrl": url }))
+    }
+
+    async fn snapshot(
+        &self,
+        mut input: Map<String, Value>,
+        tab_id: Option<String>,
+    ) -> Result<ToolOutput, ToolError> {
+        let flag = |value: Option<Value>| value == Some(Value::Bool(true));
+        let include_image = flag(input.shift_remove("includeImage"));
+        let keep = flag(input.shift_remove("save"));
+        // The saved file is for people, so it keeps the size the agent's
+        // picture is capped below.
+        if keep {
+            input.insert("fullScreenshot".to_owned(), true.into());
+        } else if !include_image {
+            input.insert("pixelsRequired".to_owned(), false.into());
+        }
+        let (page, _) = self
+            .invoke(Operation::Snapshot, input, tab_id, None)
+            .await
+            .map_err(told)?;
+        let saving = snapshot::Saving {
+            state_dir: &self.services.state_dir,
+            now: u64::try_from(self.services.clock.now_millis()).unwrap_or_default(),
+            id: self.services.uuids.v4(),
+        };
+        snapshot::answer(page, include_image, keep, saving).await
     }
 
     /// A call whose answer is an object, with the page's icon beside.
@@ -368,6 +398,7 @@ impl Tool for PreviewTool {
                 answer.insert("value".to_owned(), result);
                 answer.into()
             }
+            Which::Snapshot => return calling.snapshot(input, tab_id).await,
             Which::List => calling.list(&input),
             Which::Close => calling.close(tab_id.unwrap_or_default()).await?,
         };

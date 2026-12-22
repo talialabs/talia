@@ -4,8 +4,11 @@
 
 mod automation;
 pub mod control;
+mod engine;
+mod masking;
 pub mod profiles;
 pub mod reported;
+mod snapshot;
 pub mod tab;
 mod text;
 pub mod viewer;

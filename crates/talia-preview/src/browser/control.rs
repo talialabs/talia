@@ -78,6 +78,13 @@ impl Control {
         self.agent.as_deref().is_none_or(|owner| owner == agent)
     }
 
+    /// Whether an agent's action could run now: the tab is its own or nobody's,
+    /// and no person holds it.
+    #[must_use]
+    pub fn agent_can_act(&self, agent: &str) -> bool {
+        self.agent_may_act(agent) && self.lock().viewer.is_none()
+    }
+
     fn check_agent(&self, agent: &str) -> Result<u64, Interrupted> {
         if !self.agent_may_act(agent) {
             return Err(Interrupted {

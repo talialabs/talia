@@ -80,6 +80,13 @@ struct DialogInput {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct SnapshotInput {
+    full_screenshot: Option<bool>,
+    pixels_required: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct EvaluateInput {
     expression: String,
     await_promise: Option<bool>,
@@ -616,6 +623,14 @@ impl ServerBrowser {
                     .map_err(HostError::execution)?;
                 Ok(json!({ "tabId": tab.tab_id, "colorScheme": input.color_scheme }))
             }
+            Operation::Snapshot => {
+                let input: SnapshotInput = read(&request.input)?;
+                tab.snapshot(
+                    input.full_screenshot == Some(true),
+                    input.pixels_required != Some(false),
+                )
+                .await
+            }
             Operation::Evaluate => {
                 let input: EvaluateInput = read(&request.input)?;
                 tab.evaluate(
@@ -693,6 +708,17 @@ impl ServerBrowser {
                     }
                     self.act(&tab, request).await
                 };
+                // Reading a tab somebody else holds waits for nothing and
+                // takes nothing.
+                if request.operation == Operation::Snapshot && !tab.control.agent_can_act(agent) {
+                    if tab.dialog().is_some() {
+                        return Err(HostError::interrupted(
+                            "dialogPending",
+                            "A browser dialog is pending. Read preview_status.",
+                        ));
+                    }
+                    return self.act(&tab, request).await;
+                }
                 tab.control
                     .agent(agent, acting)
                     .await

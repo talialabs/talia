@@ -3684,6 +3684,9 @@ async function preview(walk) {
     await send(page, `PARITY CALL preview_evaluate {"expression":"location.pathname + ' ' + 6 * 7"}`);
     await said(page, '"value":"/agent 42"').waitFor();
     await shoot("preview-of-the-agent");
+    // A snapshot's first block names the page it read.
+    await send(page, `PARITY CALL preview_snapshot {}`);
+    await said(page, `{"url":"http://127.0.0.1:${port}/agent"}`).waitFor();
     await LOOKS[walk.look].closePanel(page);
   } finally {
     site.closeAllConnections();

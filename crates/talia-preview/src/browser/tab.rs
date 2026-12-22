@@ -12,7 +12,9 @@ use tokio::sync::{Notify, OnceCell, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 use super::control::Control;
+use super::engine::Frames;
 use super::profiles;
+use super::snapshot::Refs;
 use super::text;
 use super::viewer::{Output, Viewer};
 use crate::cdp::{BROWSER, CdpError, Event};
@@ -27,7 +29,7 @@ pub const UNATTACHED_SIZE: (u32, u32) = (1280, 800);
 /// Physical pixels per CSS pixel (`RENDER_SCALE`).
 const RENDER_SCALE: f64 = 2.0;
 /// How many console and network entries a tab keeps.
-const ENTRY_LIMIT: usize = 100;
+const ENTRY_LIMIT: usize = 200;
 /// How long a page may take to say its title.
 const TITLE_TIMEOUT: Duration = Duration::from_secs(2);
 const TITLE_WORLD: &str = "talia-preview-title";
@@ -142,6 +144,8 @@ pub struct Tab {
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) uuids: Arc<dyn UuidSource>,
     state: Mutex<State>,
+    frames: Mutex<Frames>,
+    refs: Mutex<Refs>,
     /// Cancelled when the tab closes.
     pub(crate) gone: CancellationToken,
     pub(crate) created: u64,
@@ -273,6 +277,8 @@ impl Tab {
                 zoom: 1.0,
                 ..State::default()
             }),
+            frames: Mutex::default(),
+            refs: Mutex::default(),
             gone: CancellationToken::new(),
             created: place.created,
             used_at: AtomicI64::new(now),
@@ -876,6 +882,7 @@ impl Tab {
             }
             "Page.frameNavigated" => {
                 let frame = &params["frame"];
+                self.document_changed(&frame["id"]);
                 if frame["parentId"].is_string() {
                     return;
                 }
@@ -891,7 +898,9 @@ impl Tab {
                     self.report_loaded().await;
                 }
             }
+            "Page.frameDetached" => self.document_changed(&params["frameId"]),
             "Page.navigatedWithinDocument" => {
+                self.refs().end();
                 let loading = {
                     let mut state = self.lock();
                     if params["frameId"].as_str() != Some(state.main_frame.as_str()) {
@@ -990,13 +999,31 @@ impl Tab {
                 let logged = &params["entry"];
                 let entry = ConsoleEntry {
                     level: logged["level"].as_str().unwrap_or_default().to_owned(),
-                    text: text::cut(logged["text"].as_str().unwrap_or_default(), 2_000).to_owned(),
+                    text: text::cut(
+                        &text::without_data_in(logged["text"].as_str().unwrap_or_default()),
+                        2_000,
+                    )
+                    .to_owned(),
                     at: now,
                 };
                 push_bounded(&mut self.lock().console, entry);
             }
             _ => {}
         }
+    }
+
+    /// A frame has another document, or none: what was read of it is over.
+    fn document_changed(&self, frame: &Value) {
+        self.refs().end();
+        self.frames().forget(frame.as_str().unwrap_or_default());
+    }
+
+    pub(crate) fn frames(&self) -> MutexGuard<'_, Frames> {
+        self.frames.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(crate) fn refs(&self) -> MutexGuard<'_, Refs> {
+        self.refs.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     async fn request_sent(&self, params: &Value) {
@@ -1180,12 +1207,10 @@ impl Tab {
         }
     }
 
-    #[expect(dead_code, reason = "the agents' snapshot reads it")]
     pub(crate) fn console_entries(&self) -> Vec<ConsoleEntry> {
         self.lock().console.iter().cloned().collect()
     }
 
-    #[expect(dead_code, reason = "the agents' snapshot reads it")]
     pub(crate) fn network_entries(&self) -> Vec<NetworkEntry> {
         self.lock().network.iter().cloned().collect()
     }

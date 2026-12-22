@@ -1,0 +1,426 @@
+//! What `preview_snapshot` reads of a page (`snapshot` of
+//! `ServerBrowserPage.ts`): its text, its elements with refs to act on, a
+//! picture, and what it logged.
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
+use std::time::Duration;
+
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use regex::Regex;
+use serde_json::{Map, Value, json};
+use talia_prims::{DateTimeUtc, timeout};
+
+use super::engine::Engine;
+use super::masking::{Hidden, without_tree_data_payloads};
+use super::tab::Tab;
+use super::text;
+use crate::cdp::CdpError;
+use crate::model::NavStatus;
+use crate::tools::broker::HostError;
+
+const PAGE_STATE: &str = include_str!("../../data/page_state.js");
+const MASKED_TEXT: &str = include_str!("../../data/masked_text.js");
+const SHRINK_IMAGE: &str = include_str!("../../data/shrink_image.js");
+
+/// A frame's tree as text, and the refs of the frames within it.
+const TREE: &str = "function() {
+  const root = this.document.body || this.document.documentElement;
+  if (!root) return { text: '', iframes: [] };
+  const text = this.ariaSnapshot(root, { mode: 'ai', boxes: true });
+  return { text, iframes: [...this._lastAriaSnapshotForQuery.iframeRefs] };
+}";
+const FRAME_ELEMENT: &str = "function(ref) {
+  return this._lastAriaSnapshotForQuery.info.get(ref)?.element;
+}";
+
+/// The broker waits 15 s for the browser.
+const TIMEOUT: Duration = Duration::from_secs(10);
+const MAX_TEXT: usize = 20_000;
+/// The widest picture an agent gets.
+const MAX_WIDTH: f64 = 1280.0;
+
+static REF: LazyLock<Option<Regex>> = LazyLock::new(|| Regex::new(r"\[ref=((?:f\d+)?e\d+)\]").ok());
+
+/// Where a ref the newest snapshot gave out leads.
+#[derive(Clone, Debug)]
+#[expect(dead_code, reason = "preview_act reads it")]
+pub(crate) struct Ref {
+    pub frame: String,
+    pub native: String,
+}
+
+/// The refs of the newest snapshot. They end with the next one, with a new
+/// document and when control changes hands.
+#[derive(Debug, Default)]
+pub(crate) struct Refs {
+    taken: u64,
+    /// Raised by whatever ends the refs.
+    ended: u64,
+    /// Who held the tab when they were given out.
+    control: u64,
+    known: HashMap<String, Ref>,
+}
+
+impl Refs {
+    pub(crate) fn end(&mut self) {
+        self.ended += 1;
+        self.known.clear();
+    }
+}
+
+enum Failed {
+    /// The page was not the same from the start to the end.
+    Changed,
+    Host(HostError),
+}
+
+impl From<CdpError> for Failed {
+    fn from(error: CdpError) -> Self {
+        Self::Host(HostError::execution(error))
+    }
+}
+
+const CHANGED: &str = "The page changed while capturing its snapshot. Take another snapshot.";
+
+/// The frames of a `Page.getFrameTree`, the main one first.
+fn frames_of(tree: &Value, frames: &mut Vec<String>) {
+    if let Some(id) = tree["frame"]["id"].as_str() {
+        frames.push(id.to_owned());
+    }
+    for child in tree["childFrames"].as_array().into_iter().flatten() {
+        frames_of(child, frames);
+    }
+}
+
+/// The width and height a PNG's header says.
+fn png_size(data: &str) -> Option<(u32, u32)> {
+    let header = STANDARD.decode(data.get(..32)?).ok()?;
+    let number = |at: usize| Some(u32::from_be_bytes(header.get(at..at + 4)?.try_into().ok()?));
+    Some((number(16)?, number(20)?))
+}
+
+fn iso(at: i64) -> String {
+    DateTimeUtc::from_millis(at).map_or_else(String::new, DateTimeUtc::format_iso)
+}
+
+fn scaled(side: u32, scale: f64) -> u32 {
+    // Both are small and positive.
+    #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+    let side = (f64::from(side) * scale).round() as u32;
+    side
+}
+
+/// One frame's tree with the trees of its frames in it.
+struct Tree {
+    text: String,
+    refs: Vec<String>,
+}
+
+/// Puts `child` under the line of the frame element `of`.
+fn splice(tree: &mut String, of: &str, child: &str) {
+    let marker = format!("[ref={of}]");
+    let mut at = 0;
+    for line in tree.split_inclusive('\n') {
+        at += line.len();
+        let trimmed = line.trim_start();
+        let frame = trimmed.starts_with("- iframe") || trimmed.starts_with("- 'iframe");
+        if frame && line.contains(&marker) {
+            let indent = " ".repeat(line.len() - trimmed.len() + 2);
+            let own = line.trim_end_matches('\n').len();
+            let start = at - line.len();
+            let inner: String = child
+                .lines()
+                .map(|line| format!("\n{indent}{line}"))
+                .collect();
+            tree.insert_str(start + own, &format!(":{inner}"));
+            return;
+        }
+    }
+}
+
+impl Tab {
+    /// Where the ref of the newest snapshot leads, unless it has ended.
+    #[expect(dead_code, reason = "preview_act reads it")]
+    pub(crate) fn element_ref(&self, name: &str) -> Option<Ref> {
+        let refs = self.refs();
+        (refs.control == self.control.generation())
+            .then(|| refs.known.get(name).cloned())
+            .flatten()
+    }
+
+    /// The tree of a frame and of the frames in it, with each tree's own refs.
+    async fn tree(&self, frame: &str, frames: &[String]) -> Result<Vec<(String, Tree)>, CdpError> {
+        let engine = self.engine(frame).await?;
+        let mut answer = self.ask(&engine, TREE, &[]).await?;
+        let text = match answer["text"].take() {
+            Value::String(text) => text,
+            _ => String::new(),
+        };
+        let refs = REF
+            .iter()
+            .flat_map(|regex| regex.captures_iter(&text))
+            .filter_map(|found| Some(found.get(1)?.as_str().to_owned()))
+            .collect();
+        let mut trees = vec![(frame.to_owned(), Tree { text, refs })];
+        let iframes = answer["iframes"].as_array().cloned().unwrap_or_default();
+        for of in iframes.iter().filter_map(Value::as_str) {
+            let Some(object) = self.hold(&engine, FRAME_ELEMENT, &[of.into()]).await? else {
+                continue;
+            };
+            let node = self
+                .call("DOM.describeNode", json!({ "objectId": object }))
+                .await?;
+            // A frame of another site runs in a process of its own, and
+            // stays empty.
+            let Some(child) = node["node"]["frameId"]
+                .as_str()
+                .filter(|child| frames.iter().any(|known| known == child))
+            else {
+                continue;
+            };
+            let Ok(mut inner) = Box::pin(self.tree(child, frames)).await else {
+                continue;
+            };
+            if let (Some((_, outer)), Some((_, first))) = (trees.first_mut(), inner.first()) {
+                splice(&mut outer.text, of, &first.text);
+            }
+            if let Some((_, first)) = inner.first_mut() {
+                first.text.clear();
+            }
+            // The child's text is in the parent's now; its refs stay its own.
+            trees.append(&mut inner);
+        }
+        Ok(trees)
+    }
+
+    /// The values the page shows as dots, in every frame.
+    async fn hidden(&self, frames: &[String]) -> Result<Vec<String>, CdpError> {
+        let mut values = Vec::new();
+        for frame in frames {
+            let engine = self.engine(frame).await?;
+            let found = self.read_in(engine.context, MASKED_TEXT).await?;
+            let found = found.as_array().into_iter().flatten();
+            values.extend(found.filter_map(Value::as_str).map(str::to_owned));
+        }
+        Ok(values)
+    }
+
+    /// The viewport as PNG, or as a small JPEG whose pixels nobody reads.
+    async fn shot(&self, format: Value) -> Result<String, CdpError> {
+        let mut shot = self.call("Page.captureScreenshot", format).await?;
+        Ok(match shot["data"].take() {
+            Value::String(data) => data,
+            _ => String::new(),
+        })
+    }
+
+    async fn shrink(
+        &self,
+        engine: &Engine,
+        data: &str,
+        width: u32,
+        height: u32,
+    ) -> Result<String, CdpError> {
+        let mut answer = self
+            .call(
+                "Runtime.callFunctionOn",
+                json!({
+                    "functionDeclaration": SHRINK_IMAGE,
+                    "executionContextId": engine.context,
+                    "arguments": [
+                        { "value": data }, { "value": "image/png" },
+                        { "value": width }, { "value": height },
+                    ],
+                    "awaitPromise": true,
+                    "returnByValue": true,
+                }),
+            )
+            .await?;
+        match answer["result"]["value"].take() {
+            Value::String(small) => Ok(small),
+            _ => Err(CdpError::Refused {
+                method: "Runtime.callFunctionOn".to_owned(),
+                message: "The snapshot could not shrink its screenshot.".to_owned(),
+            }),
+        }
+    }
+
+    /// The picture for the answer, and the one at full size when that was asked
+    /// for and is larger.
+    async fn picture(
+        &self,
+        engine: &Engine,
+        full: bool,
+        pixels: bool,
+    ) -> Result<(Value, Option<Value>), CdpError> {
+        let (width, _) = self.layout_size();
+        let scale = (MAX_WIDTH / (f64::from(width) * self.device_scale())).min(1.0);
+        if !pixels {
+            let (width, height) = self.layout_size();
+            let device = scale * self.device_scale();
+            let size = json!({ "width": scaled(width, device), "height": scaled(height, device) });
+            return Ok((size, None));
+        }
+        let data = self.shot(json!({ "format": "png" })).await?;
+        let size = png_size(&data).unwrap_or_default();
+        let picture = |data: &str, (width, height): (u32, u32)| json!({ "mimeType": "image/png", "data": data, "width": width, "height": height });
+        if scale >= 1.0 {
+            return Ok((picture(&data, size), None));
+        }
+        let wanted = (scaled(size.0, scale), scaled(size.1, scale));
+        let small = self.shrink(engine, &data, wanted.0, wanted.1).await?;
+        let small = picture(&small, png_size(&small).unwrap_or(wanted));
+        let whole = full.then(|| json!({ "data": data, "width": size.0, "height": size.1 }));
+        Ok((small, whole))
+    }
+
+    async fn capture(&self, full: bool, pixels: bool) -> Result<Value, Failed> {
+        let tree = self.call("Page.getFrameTree", json!({})).await?;
+        let mut frames = Vec::new();
+        frames_of(&tree["frameTree"], &mut frames);
+        let Some(main) = frames.first().cloned() else {
+            return Err(Failed::Changed);
+        };
+        let (ended, control) = {
+            let mut refs = self.refs();
+            refs.end();
+            (refs.ended, self.control.generation())
+        };
+        let before = self.hidden(&frames).await?;
+        let engine = self.engine(&main).await?;
+        let mut page = self
+            .call(
+                "Runtime.evaluate",
+                json!({ "expression": PAGE_STATE, "returnByValue": true }),
+            )
+            .await?;
+        let page = page["result"]["value"].take();
+        let (screenshot, whole) = self.picture(&engine, full, pixels).await?;
+        let trees = self.tree(&main, &frames).await?;
+        let after = self.hidden(&frames).await?;
+        if after != before || self.refs().ended != ended {
+            return Err(Failed::Changed);
+        }
+        let hidden = Hidden::new(&after);
+        let outer = trees.first().map_or("", |(_, tree)| tree.text.as_str());
+        let outer = hidden.mask_tree(&without_tree_data_payloads(outer));
+        let outer = text::cut(outer.trim_end_matches('\n'), MAX_TEXT);
+        let generation = {
+            let mut refs = self.refs();
+            refs.taken += 1;
+            refs.control = control;
+            let id = self.uuids.v4();
+            format!("{}-{}", id.get(..8).unwrap_or(&id), refs.taken)
+        };
+        let mut known = HashMap::new();
+        for (frame, tree) in &trees {
+            for native in &tree.refs {
+                known.insert(
+                    format!("t3-{generation}-{native}"),
+                    Ref {
+                        frame: frame.clone(),
+                        native: native.clone(),
+                    },
+                );
+            }
+        }
+        let tree = REF.as_ref().map_or_else(
+            || outer.to_owned(),
+            |regex| {
+                regex
+                    .replace_all(outer, format!("[ref=t3-{generation}-${{1}}]").as_str())
+                    .into_owned()
+            },
+        );
+        self.refs().known = known;
+        let word = |name: &str| page[name].as_str().unwrap_or_default();
+        let visible = hidden.mask(word("visibleText"));
+        let mut answer = Map::new();
+        answer.insert(
+            "url".to_owned(),
+            text::without_data_payload(word("url")).into(),
+        );
+        answer.insert("title".to_owned(), word("title").into());
+        answer.insert("loading".to_owned(), page["loading"].clone());
+        // The page shown then is the browser's own, so the address is the one
+        // that failed.
+        if let Some(NavStatus::LoadFailed {
+            url,
+            code,
+            description,
+            ..
+        }) = self.load_error()
+        {
+            let url = text::without_data_payload(&url);
+            answer.insert("url".to_owned(), url.clone().into());
+            answer.insert(
+                "loadError".to_owned(),
+                json!({ "url": url, "code": code, "description": description }),
+            );
+        }
+        answer.insert(
+            "visibleText".to_owned(),
+            text::cut(&visible, MAX_TEXT).into(),
+        );
+        answer.insert("accessibilityTree".to_owned(), tree.into());
+        answer.insert("consoleEntries".to_owned(), self.logged());
+        answer.insert("networkEntries".to_owned(), self.requested());
+        answer.insert("actionTimeline".to_owned(), json!([]));
+        answer.insert("screenshot".to_owned(), screenshot);
+        if let Some(whole) = whole {
+            answer.insert("fullScreenshot".to_owned(), whole);
+        }
+        Ok(answer.into())
+    }
+
+    fn logged(&self) -> Value {
+        self.console_entries()
+            .into_iter()
+            .map(|entry| {
+                json!({ "level": entry.level, "text": entry.text, "timestamp": iso(entry.at) })
+            })
+            .collect()
+    }
+
+    fn requested(&self) -> Value {
+        self.network_entries()
+            .into_iter()
+            .map(|entry| {
+                let mut told = json!({
+                    "url": entry.url,
+                    "method": entry.method,
+                    "status": entry.status,
+                    "failed": entry.failed,
+                });
+                if let Some(error) = entry.error_text {
+                    told["errorText"] = error.into();
+                }
+                told["timestamp"] = iso(entry.at).into();
+                told
+            })
+            .collect()
+    }
+
+    /// What the page holds now; `full` keeps the picture at its full size too,
+    /// and without `pixels` there is only its size.
+    pub(crate) async fn snapshot(&self, full: bool, pixels: bool) -> Result<Value, HostError> {
+        let captured = async {
+            match self.capture(full, pixels).await {
+                // Once more, while nothing has been given out.
+                Err(Failed::Changed) => self.capture(full, pixels).await,
+                captured => captured,
+            }
+        };
+        match timeout(&*self.clock, TIMEOUT, captured).await {
+            Some(Ok(snapshot)) => Ok(snapshot),
+            Some(Err(Failed::Changed)) => Err(HostError::execution(CHANGED)),
+            Some(Err(Failed::Host(error))) => Err(error),
+            None => Err(HostError::timed_out(
+                "Snapshot capture timed out after 10000ms. Try the snapshot again.".to_owned(),
+                10_000,
+            )),
+        }
+    }
+}
