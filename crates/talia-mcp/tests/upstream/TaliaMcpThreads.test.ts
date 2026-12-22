@@ -61,6 +61,7 @@ import {
   tokenOf as linkTokenOf,
 } from "./TaliaMcpLinkedCalls.ts";
 import { environmentId, toolHandlerServices } from "./TaliaMcpServices.ts";
+import * as Workflows from "../workflows/Workflows.ts";
 
 const instanceId = ProviderInstanceId.make("codex");
 const driver = ProviderDriverKind.make("codex");
@@ -948,6 +949,87 @@ const projects = Layer.mock(ProjectService)({
     ),
 });
 
+const workflowAt = "2026-01-01T00:00:00.000Z";
+const workflowRun = (runId: string) => ({
+  runId,
+  workflow: "nightly",
+  version: 1,
+  title: `Nightly ${runId}`,
+  status: "completed" as const,
+  detail: null,
+  result: { ok: true },
+  pauses: 0,
+  retired: false,
+  resumesAt: null,
+  parentRunId: null,
+  parentStep: null,
+  startedAt: workflowAt,
+  updatedAt: workflowAt,
+  endedAt: workflowAt,
+});
+const workflowRuns = ["wf:3", "wf:2", "wf:1"].map(workflowRun);
+const workflowDetail = (runId: string) => ({
+  run: workflowRun(runId),
+  references: [],
+  questions: [],
+  steps: [
+    {
+      name: "fetch",
+      kind: "step" as const,
+      status: "completed" as const,
+      attempts: 1,
+      detail: null,
+      threadId: null,
+      environmentId: null,
+      result: 3,
+      said: null,
+      startedAt: workflowAt,
+      endedAt: workflowAt,
+    },
+  ],
+});
+const workflowQuestions = [
+  {
+    runId: "wf:1",
+    name: "go",
+    request: { title: "Go?", choices: ["yes"] },
+    kind: "release",
+    askedAt: workflowAt,
+    thread: null,
+  },
+  { runId: "wf:2", name: "why", request: "Why?", askedAt: workflowAt, thread: null },
+];
+const workflowHooks = [{ workflow: "nightly", name: "push", path: "/api/hooks/wf-nightly.push/x" }];
+/** Kept beside the launches, as what a call asked of a service. */
+const ask = <A>(what: ReadonlyArray<unknown>, answer: Effect.Effect<A, any>) => {
+  launches.push(what);
+  return answer;
+};
+const workflowService = Layer.mock(Workflows.Workflows)({
+  list: (filter) => ask(["list", filter ?? {}], Effect.succeed(workflowRuns.slice(0, filter?.limit))),
+  get: (runId) =>
+    ask(
+      ["get", runId],
+      runId === "wf:none"
+        ? Effect.fail(new Workflows.WorkflowRunNotFoundError({ runId }))
+        : Effect.succeed(workflowDetail(runId)),
+    ),
+  questions: Effect.suspend(() => ask(["questions"], Effect.succeed(workflowQuestions))),
+  hooks: Effect.suspend(() => ask(["hooks"], Effect.succeed(workflowHooks))),
+  start: (name, input, options) =>
+    ask(
+      ["start", name, input, options?.idempotencyKey],
+      name === "nobody"
+        ? Effect.fail(new Workflows.WorkflowInputError({ problem: "Nothing is called nobody." }))
+        : Effect.succeed({ runId: "wf:started" }),
+    ),
+  resume: (runId) => ask(["resume", runId], Effect.void),
+  cancel: (runId, reason) => ask(["cancel", runId, reason ?? null], Effect.void),
+  stored: (prefix) => ask(["stored", prefix], Effect.succeed([{ key: `${prefix}a`, value: 1 }])),
+  storeSet: (key, value) => ask(["store", key, value], Effect.void),
+  storeDelete: (key) => ask(["store", key, null], Effect.void),
+});
+
 const services = (settings: Parameters<typeof ServerSettings.layerTest>[0] = {}) => {
   const layerDb = SqlitePersistence.layerMemory;
   const layerProjection = ProjectionStore.layer.pipe(
@@ -981,6 +1063,7 @@ const services = (settings: Parameters<typeof ServerSettings.layerTest>[0] = {})
     layerThreads,
     projects,
     launchLayers,
+    workflowService,
     Layer.succeed(HistoryReads, null),
     // No environment is linked.
     Layer.mock(PeerLinks)({ get: () => Effect.succeed(Option.none()) }),
@@ -1114,7 +1197,22 @@ const record = (
       writeJson(file, {
         ...header(),
         environmentId,
-        ...(caller.thread.threadId === "t-running" ? {} : { caller: caller.thread.threadId }),
+        ...(caller.thread === undefined || caller.thread.threadId === "t-running"
+          ? {}
+          : { caller: caller.thread.threadId }),
+        ...(caller.client === undefined
+          ? {}
+          : { client: `${caller.client.linked ? "link" : "client"}-${caller.client.access}` }),
+        ...(file.startsWith("wire/workflow-")
+          ? {
+              workflows: {
+                runs: workflowRuns,
+                detail: workflowDetail("wf"),
+                questions: workflowQuestions,
+                hooks: workflowHooks,
+              },
+            }
+          : {}),
         providers,
         seed: seeded.map((one) => encode(one)),
         projects: PROJECTS,
@@ -1327,3 +1425,82 @@ it.live(
   () => record("wire/output-not-asked.json", {}, scope, [submit("unasked", "1")], seed),
   120_000,
 );
+
+// The workflow tool, which only clients from outside a thread are listed.
+const workflow = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_workflow", label, arguments: args }) as const;
+const changes = [
+  workflow("start", { action: "start", workflow: "nightly", idempotencyKey: "one" }),
+  workflow("hooks", { action: "hooks" }),
+  workflow("keep a value", { action: "store_set", key: "flags/on", value: true }),
+  workflow("cancel", { action: "cancel", runId: "wf:1" }),
+];
+const workflowCalls = [
+  workflow("every run", { action: "list" }),
+  workflow("some runs", { action: "list", status: "paused", tag: "a tag ", subject: "t-running" }),
+  workflow("a page", { action: "list", limit: 2 }),
+  workflow("the last page", { action: "list", limit: 5 }),
+  workflow("after a run", { action: "list", before: "wf:2" }),
+  workflow("one run", { action: "read", runId: "wf:1" }),
+  workflow("one run with spaces around its id", { action: "read", runId: " wf:1 " }),
+  workflow("a run that is not there", { action: "read", runId: "wf:none" }),
+  workflow("which run", { action: "read" }),
+  workflow("a blank run", { action: "read", runId: "  " }),
+  workflow("a blank tag", { action: "list", tag: "  " }),
+  workflow("too many", { action: "list", limit: 501 }),
+  workflow("questions", { action: "questions" }),
+  workflow("questions of a kind", { action: "questions", kind: "release" }),
+  workflow("what is kept", { action: "store" }),
+  workflow("what is kept under a prefix", { action: "store", key: "flags/" }),
+  ...changes,
+  workflow("start with an input", {
+    action: "start",
+    workflow: " nightly ",
+    idempotencyKey: "two",
+    input: { at: [1, "two"] },
+  }),
+  workflow("start nothing", { action: "start", idempotencyKey: "one" }),
+  workflow("start without a key", { action: "start", workflow: "nightly" }),
+  workflow("start what is not there", {
+    action: "start",
+    workflow: "nobody",
+    idempotencyKey: "one",
+  }),
+  workflow("a signal without a value", { action: "signal", runId: "wf:1", wait: "go" }),
+  workflow("a signal to both", {
+    action: "signal",
+    value: 1,
+    runId: "wf:1",
+    workflow: "nightly",
+  }),
+  workflow("a signal to half of one", { action: "signal", value: 1, runId: "wf:1" }),
+  workflow("a signal to nobody", { action: "signal", value: 1 }),
+  workflow("withdraw from which run", { action: "withdraw", wait: "go" }),
+  workflow("withdraw which question", { action: "withdraw", runId: "wf:1" }),
+  workflow("keep a value without a key", { action: "store_set", value: 1 }),
+  workflow("keep no value", { action: "store_set", key: "flags/on" }),
+  workflow("remove a value", { action: "store_delete", key: "flags/on" }),
+  workflow("remove which value", { action: "store_delete" }),
+  workflow("resume", { action: "resume", runId: "wf:1" }),
+  workflow("resume which run", { action: "resume" }),
+  workflow("cancel with a reason", { action: "cancel", runId: "wf:1", reason: "enough" }),
+  workflow("cancel which run", { action: "cancel" }),
+];
+const client = (level: (typeof levels)[number], linked: boolean) =>
+  clientScope(environmentId, level, linked) as McpInvocationContext.McpThreadInvocationScope;
+const workflowCallers: ReadonlyArray<
+  readonly [string, (typeof levels)[number], boolean, ReadonlyArray<(typeof changes)[number]>]
+> = [
+  ["tools", "full-access", false, workflowCalls],
+  ["auto", "auto", false, [workflow("every run", { action: "list" }), ...changes]],
+  ["read-only", "read-only", false, [workflow("every run", { action: "list" }), ...changes]],
+  ["linked", "full-access", true, changes],
+  ["linked-narrow", "auto", true, [workflow("every run", { action: "list" }), ...changes]],
+];
+for (const [name, level, linked, asked] of workflowCallers) {
+  it.live(
+    `talia: workflow runs, ${name}`,
+    () => record(`wire/workflow-${name}.json`, {}, client(level, linked), asked, []),
+    120_000,
+  );
+}

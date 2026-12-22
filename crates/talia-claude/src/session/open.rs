@@ -19,6 +19,7 @@ use super::permissions::Handler;
 use super::{Live, Shared, TEN_SECONDS, history, required_native_id};
 use crate::adapter::{Adapter, driver};
 use crate::catalog::Selection;
+use crate::chrome;
 use crate::exit::Exit;
 use crate::launch::{self, LaunchError};
 use crate::lookup::{adopt_task_list, task_list_id};
@@ -37,6 +38,8 @@ use crate::tail;
 struct BackgroundWorkBlocksReplacement;
 
 /// The CLI waits up to 30 s for each server.
+/// How long a turn waits to hear whether Claude in Chrome is there.
+const CHROME_WAIT: Duration = Duration::from_millis(250);
 const REGISTRATION: Duration = Duration::from_secs(90);
 /// On a busy machine a CLI takes a minute to start.
 const BOOT: Duration = Duration::from_secs(5 * 60);
@@ -85,6 +88,8 @@ impl Drop for Starting<'_> {
 
 /// What a turn needs from the disk before a CLI is started for it.
 struct Reads {
+    /// Whether the CLI connects to Claude in Chrome.
+    chrome: bool,
     launch_settings: Option<Map<String, Value>>,
     append_file: Option<String>,
     tool_search_override: bool,
@@ -456,6 +461,11 @@ impl Shared {
                 .await?
                 .map_err(cause)?
         };
+        let chrome = match &mcp {
+            Some(mcp) if mcp.has_browser() => self.claude_in_chrome(cwd.clone()).await,
+            _ => false,
+        };
+        let reads = Reads { chrome, ..reads };
         let replaced = self.replace_old(native).await;
 
         let resume = head.is_some()
@@ -560,6 +570,18 @@ impl Shared {
             self.lock().events.title_applied(native, Some(&title));
         }
         Ok(ready)
+    }
+
+    /// `resolveClaudeInChrome`. A privacy prompt of macOS can stall the look
+    /// into a browser's folder: the turn does not wait long for it.
+    async fn claude_in_chrome(&self, cwd: Option<String>) -> bool {
+        let instance = Arc::clone(&self.adapter.instance);
+        let look = blocking(move || chrome::wanted(&instance, cwd.as_deref()));
+        let late = self.adapter.host.env.clock.sleep(CHROME_WAIT);
+        tokio::select! {
+            found = look => found.unwrap_or(false),
+            () = late => false,
+        }
     }
 
     /// Makes the running CLI fit the turn. `None` when it does not get there
@@ -768,6 +790,9 @@ impl Shared {
             None => self.adapter.host.task_list(&input.thread_id),
         };
         set(&mut env, "CLAUDE_CODE_TASK_LIST_ID", list);
+        if reads.chrome {
+            set(&mut env, "CLAUDE_CODE_ENABLE_CFC", "1");
+        }
 
         let settings: &ClaudeSettings = &instance.settings;
         let mut options = query_options::build(query_options::Input {
@@ -848,6 +873,7 @@ fn read(instance: &Instance, cwd: Option<&str>, subagent: bool) -> Result<Reads,
     let (args, home) = (&instance.settings.launch_args, &instance.places.home);
     let launch_settings = launch::settings(args, cwd, home)?;
     Ok(Reads {
+        chrome: false,
         append_file: launch::append_file(args, cwd, home)?,
         tool_search_override: instance.tool_search_override(cwd, launch_settings.as_ref()),
         subagent_cache_ttl: subagent.then(|| instance.subagent_cache_ttl(cwd)).flatten(),
