@@ -12,6 +12,9 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   names its answer after the calling thread. **`signal` and `withdraw` are refused by the
   server's tool ("not built on this server yet")**, though `talia-workflows/src/signals.rs`
   has both: the tool and the kernel's `WorkflowRuns` still need to call it.
+  In the text output, what a workflow or an agent wrote goes through `access_text::plain`
+  (JSON keeps its value: DEL and C1 are escaped); upstream prints it as it is. No flag of
+  `workflow` may be given twice, as upstream's.
 - `project add, remove, rename`: the server's `/api/projects`, or with no server the same routes
   in this process while it holds the data's owner lock. No worker or provider starts then; what a
   removal leaves to do, the next server does. A refusal or failure there is said in words, since

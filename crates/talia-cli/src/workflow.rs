@@ -4,6 +4,7 @@
 use serde_json::{Map, Value, json};
 
 use crate::Around;
+use crate::access_text::plain;
 use crate::failure::Failure;
 use crate::spec::Line;
 use crate::thread::{Tools, items, print_json, text, with_tools};
@@ -199,6 +200,37 @@ pub(crate) async fn run(line: &Line, around: &Around) -> Result<(), Failure> {
         answer(tools, request, json).await
     })
     .await
+    .map_err(|mut failure| {
+        // A refusal can quote what the workflow wrote.
+        let lines: Vec<String> = failure.message.split('\n').map(plain).collect();
+        failure.message = lines.join("\n");
+        failure
+    })
+}
+
+/// [`text`], safe for a terminal: workflows and agents write these.
+fn shown(value: &Value, name: &str) -> String {
+    plain(text(value, name))
+}
+
+/// JSON in the text output. The writer leaves DEL and the C1 controls as they
+/// are; escaped, the value is the same and the terminal is safe.
+fn safe_json(value: &Value) -> Result<String, Failure> {
+    let written = talia_json::to_string(value).map_err(|error| Failure::new(error.to_string()))?;
+    let mut safe = String::with_capacity(written.len());
+    for c in written.chars() {
+        if c.is_control() {
+            safe.push_str(&format!("\\u{:04x}", u32::from(c)));
+        } else {
+            safe.push(c);
+        }
+    }
+    Ok(safe)
+}
+
+fn print_safe_json(value: &Value) -> Result<(), Failure> {
+    crate::print(&safe_json(value)?);
+    Ok(())
 }
 
 async fn call(tools: &mut Tools<'_>, arguments: Map<String, Value>) -> Result<Value, Failure> {
@@ -270,12 +302,12 @@ async fn answer(tools: &mut Tools<'_>, request: Request, json: bool) -> Result<(
             }
             for question in items(&found, "questions") {
                 let line = [
-                    text(question, "runId"),
-                    text(question, "name"),
-                    text(question, "kind"),
+                    shown(question, "runId"),
+                    shown(question, "name"),
+                    shown(question, "kind"),
                 ];
                 crate::print(talia_prims::js::trim_end(&line.join("  ")));
-                print_json(&question["request"])?;
+                print_safe_json(&question["request"])?;
             }
             Ok(())
         }
@@ -287,9 +319,9 @@ async fn answer(tools: &mut Tools<'_>, request: Request, json: bool) -> Result<(
             for hook in items(&found, "hooks") {
                 crate::print(&format!(
                     "{}  {}  {}",
-                    text(hook, "workflow"),
-                    text(hook, "name"),
-                    text(hook, "path")
+                    shown(hook, "workflow"),
+                    shown(hook, "name"),
+                    shown(hook, "path")
                 ));
             }
             Ok(())
@@ -300,8 +332,8 @@ async fn answer(tools: &mut Tools<'_>, request: Request, json: bool) -> Result<(
                 return print_json(&found["entries"]);
             }
             for entry in items(&found, "entries") {
-                crate::print(text(entry, "key"));
-                print_json(&entry["value"])?;
+                crate::print(&shown(entry, "key"));
+                print_safe_json(&entry["value"])?;
             }
             Ok(())
         }
@@ -332,7 +364,7 @@ async fn read(tools: &mut Tools<'_>, run: &str) -> Result<Value, Failure> {
 /// Why `action` would leave the run as it is.
 fn no_change(action: &str, found: &Value) -> Option<String> {
     let run = &found["run"];
-    let (id, status) = (text(run, "runId"), text(run, "status"));
+    let (id, status) = (shown(run, "runId"), shown(run, "status"));
     if action == "cancel" {
         let ended = !run["endedAt"].is_null();
         return ended.then(|| format!("Run {id} is {status}; nothing to cancel."));
@@ -344,11 +376,11 @@ fn no_change(action: &str, found: &Value) -> Option<String> {
 fn run_line(run: &Value) -> String {
     let line = format!(
         "{}  {:<9}  {}  {}  {}",
-        text(run, "runId"),
-        text(run, "status"),
-        text(run, "workflow"),
-        text(run, "title"),
-        text(run, "detail")
+        shown(run, "runId"),
+        shown(run, "status"),
+        shown(run, "workflow"),
+        shown(run, "title"),
+        shown(run, "detail")
     );
     talia_prims::js::trim_end(&line).to_owned()
 }
@@ -356,19 +388,19 @@ fn run_line(run: &Value) -> String {
 fn step_line(step: &Value) -> String {
     let mut line = format!(
         "  {:<9}  {:<5}  {}",
-        text(step, "status"),
-        text(step, "kind"),
-        text(step, "name")
+        shown(step, "status"),
+        shown(step, "kind"),
+        shown(step, "name")
     );
     let attempts = step["attempts"].as_i64().unwrap_or_default();
     if attempts > 1 {
         line.push_str(&format!("  ({attempts} tries)"));
     }
     if let Some(environment) = step["environmentId"].as_str() {
-        line.push_str(&format!("  in {environment}"));
+        line.push_str(&format!("  in {}", plain(environment)));
     }
     if let Some(detail) = step["detail"].as_str() {
-        line.push_str(&format!("  {detail}"));
+        line.push_str(&format!("  {}", plain(detail)));
     }
     line
 }
@@ -385,7 +417,7 @@ fn print_run(found: &Value, json: bool) -> Result<(), Failure> {
     if result.is_null() {
         Ok(())
     } else {
-        print_json(result)
+        print_safe_json(result)
     }
 }
 
@@ -397,7 +429,7 @@ fn print_runs(found: &Value, every: bool, json: bool) -> Result<(), Failure> {
     {
         crate::complain(&format!(
             "More runs follow: pass --before {} for the next page.",
-            text(last, "runId")
+            shown(last, "runId")
         ));
     }
     // A workflow skips what was never its to do, and that is most of what a
@@ -419,6 +451,24 @@ fn print_runs(found: &Value, every: bool, json: bool) -> Result<(), Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn what_a_workflow_wrote_cannot_steer_the_terminal() {
+        let run = json!({
+            "runId": "r", "status": "paused", "workflow": "ship",
+            "title": "Ship\u{1b}[2J", "detail": "one\nr2  completed"
+        });
+        assert_eq!(
+            run_line(&run),
+            "r  paused     ship  Ship\u{fffd}[2J  one\u{fffd}r2  completed"
+        );
+        let step = json!({ "status": "failed", "kind": "step", "name": "a\rb" });
+        assert_eq!(step_line(&step), "  failed     step   a\u{fffd}b");
+        let value = json!({ "answer": "\u{9b}2J\u{7f}\n" });
+        let written = safe_json(&value).expect("JSON");
+        assert_eq!(written, r#"{"answer":"\u009b2J\u007f\n"}"#);
+        assert_eq!(talia_json::from_str::<Value>(&written).ok(), Some(value));
+    }
 
     #[test]
     fn a_run_and_its_steps_are_one_line_each() {
