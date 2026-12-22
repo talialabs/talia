@@ -14,8 +14,8 @@ on the way out.
 https. Sign-in still applies.
 
 **Missing:** `talia pair --tailscale` (the CLI can use this crate), SSH
-information (`readTailscaleSshEnabled`, remote open targets), and the LAN
-addresses of `directEndpoints`.
+information (`readTailscaleSshEnabled`, remote open targets). `talia-config`
+has its own reading of `tailscale status` for the other addresses.
 
 **Not verified:** against a real `tailscale`; the tests run a script in its place,
 and the https probe has only been tried against http.

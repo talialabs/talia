@@ -5,8 +5,8 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use serde_json::{Map, Value, json};
-use talia_app::{ClientSession, ConfigPart, ConfigParts, Feature, Registry};
+use futures_util::stream::{self, BoxStream};
+use talia_app::{Feature, Registry, ServedAddress};
 use tokio::sync::{oneshot, watch};
 use tokio::task::JoinHandle;
 use tokio_util::sync::CancellationToken;
@@ -30,7 +30,7 @@ struct State {
     origin: Option<String>,
 }
 
-/// Publishing this server; the feature shows its https address to the web app.
+/// Publishing this server; the feature tells its https address.
 #[derive(Clone)]
 pub struct Serving {
     tailscale: Tailscale,
@@ -117,20 +117,35 @@ impl Serving {
     }
 }
 
-/// The keys of the server's config that say where it is reached. Nothing
-/// while the address does not answer, which leaves the config's empty list.
-fn endpoints(origin: Option<&str>) -> Map<String, Value> {
-    let mut config = Map::new();
-    if let Some(origin) = origin {
-        let endpoint = json!({ "kind": "tailnet", "httpBaseUrl": format!("{origin}/") });
-        config.insert("directEndpoints".to_owned(), json!([endpoint]));
-    }
-    config
+/// `buildTailscaleHttpsBaseUrl` writes the address with its slash.
+fn base_url(origin: Option<&str>) -> Option<String> {
+    origin.map(|origin| format!("{origin}/"))
 }
 
-impl ConfigPart for Serving {
-    fn current(&self, _: &ClientSession, _: &Value) -> Map<String, Value> {
-        endpoints(self.state.borrow().origin.as_deref())
+impl ServedAddress for Serving {
+    fn current(&self) -> Option<String> {
+        base_url(self.state.borrow().origin.as_deref())
+    }
+
+    fn changes(&self) -> BoxStream<'static, Option<String>> {
+        let state = self.state.subscribe();
+        Box::pin(stream::unfold(
+            (state, None::<Option<String>>),
+            |(mut state, told)| async move {
+                loop {
+                    let now = {
+                        let state = state.borrow_and_update();
+                        state.settled.then(|| base_url(state.origin.as_deref()))
+                    };
+                    if let Some(now) = now
+                        && told.as_ref() != Some(&now)
+                    {
+                        return Some((now.clone(), (state, Some(now))));
+                    }
+                    state.changed().await.ok()?;
+                }
+            },
+        ))
     }
 }
 
@@ -140,24 +155,44 @@ impl Feature for Serving {
     }
 
     fn register(&self, app: &mut Registry) {
-        let part: Arc<dyn ConfigPart> = Arc::new(self.clone());
-        app.slot::<ConfigParts>().0.push(part);
+        app.provides::<dyn ServedAddress>(Arc::new(self.clone()));
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use futures_util::{FutureExt as _, StreamExt as _};
+    use talia_prims::ManualClock;
+
     use super::*;
 
     #[test]
-    fn the_address_is_a_tailnet_endpoint() {
-        let endpoints = endpoints(Some("https://desktop.tail.ts.net:8443"));
-        assert_eq!(
-            Value::Object(endpoints),
-            json!({ "directEndpoints": [
-                { "kind": "tailnet", "httpBaseUrl": "https://desktop.tail.ts.net:8443/" }
-            ] })
+    fn each_new_address_is_told_once() {
+        let serving = Serving::new(
+            Tailscale::new(Arc::new(ManualClock::at(0))),
+            Publication {
+                url_host: "127.0.0.1".to_owned(),
+                local_port: 3773,
+                serve_port: 8443,
+            },
+            "environment".to_owned(),
         );
-        assert!(super::endpoints(None).is_empty());
+        let mut changes = serving.changes();
+        let mut next = || changes.next().now_or_never();
+        // Nothing is said before the start is over.
+        assert_eq!(next(), None);
+        assert_eq!(serving.current(), None);
+        serving.settle(None);
+        assert_eq!(next(), Some(Some(None)));
+        let origin = "https://desktop.tail.ts.net:8443".to_owned();
+        serving.settle(Some(origin.clone()));
+        let told = "https://desktop.tail.ts.net:8443/".to_owned();
+        assert_eq!(next(), Some(Some(Some(told.clone()))));
+        assert_eq!(serving.current(), Some(told));
+        // Every look ends in a settle; the same answer is not said again.
+        serving.settle(Some(origin));
+        assert_eq!(next(), None);
+        serving.settle(None);
+        assert_eq!(next(), Some(Some(None)));
     }
 }
