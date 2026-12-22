@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::ffi::OsString;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, LazyLock};
 
 use async_trait::async_trait;
@@ -29,15 +29,18 @@ use talia_contracts_rpc::{
 use talia_git::{GitDriver, GitSettings};
 use talia_shell::ProjectShells;
 use talia_store::Store;
+use tokio::sync::mpsc::UnboundedSender;
+use tokio_util::sync::CancellationToken;
 
 use crate::linked::linked_threads;
 use crate::list::Listing;
 use talia_kernel::{
     BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
-    CheckoutPullRequest, CloneUrls, Env, EventFilter, EventSink, ForgeFailure, NamedPullRequest,
-    OpenPullRequest, OrchestrationRegistry, ProjectFolders, PublishedHead, PullRequestCheckout,
-    PullRequestCreation, PullRequestMerge, PullRequestReference, PullRequestSummary, Reactor,
-    Reads, SettingsReader, SettlementPullRequests, cause,
+    CheckoutPullRequest, CloneProgress, CloneSource, CloneUrls, Env, EventFilter, EventSink,
+    ForgeFailure, NamedPullRequest, OpenPullRequest, OrchestrationRegistry, ProjectFolders,
+    PublishedHead, PullRequestCheckout, PullRequestCreation, PullRequestMerge,
+    PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner, SettingsReader,
+    SettlementPullRequests, cause,
 };
 use talia_model::{EventBody, Run, RunStatus, StoredEvent};
 
@@ -278,7 +281,8 @@ impl Needs {
             home,
             options.cwd.clone(),
             default_host,
-        );
+        )
+        .with_clock(Arc::clone(&env.clock));
         let branches = Arc::new(BranchLookup::new(git.clone(), github.clone(), variables));
         let summaries = Arc::new(Summaries::new(
             git.clone(),
@@ -404,6 +408,30 @@ impl PullRequestCreation for Shared {
         let branches = &self.0.branches;
         branches
             .create_pull_request(cwd, head, base, title, body)
+            .await
+    }
+}
+
+#[async_trait]
+impl RepositoryCloner for Shared {
+    fn resolve_destination(&self, typed: &str) -> PathBuf {
+        self.0.repositories.resolve_destination(typed)
+    }
+
+    async fn prepare(&self, input: &Value) -> Result<CloneSource, Value> {
+        self.0.repositories.prepare(input).await
+    }
+
+    async fn clone_to(
+        &self,
+        source: &CloneSource,
+        folder: &Path,
+        progress: UnboundedSender<CloneProgress>,
+        cancel: CancellationToken,
+    ) -> Result<(), String> {
+        let repositories = &self.0.repositories;
+        repositories
+            .clone_to(source, folder, progress, cancel)
             .await
     }
 }
@@ -884,6 +912,7 @@ impl Feature for PullRequestsFeature {
         app.provides::<dyn SettlementPullRequests>(Arc::new(services.clone()));
         app.provides::<dyn PullRequestCreation>(Arc::new(services.clone()));
         app.provides::<dyn PullRequestCheckout>(Arc::new(services.clone()));
+        app.provides::<dyn RepositoryCloner>(Arc::new(services.clone()));
         register_methods(app, &services);
         // The list, a pull request, its conversation and diff, and acting on
         // it are built; what the other names stand for is not.

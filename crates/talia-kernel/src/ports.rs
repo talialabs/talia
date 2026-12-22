@@ -2144,3 +2144,57 @@ pub struct WorktreeToolError {
     pub code: &'static str,
     pub message: String,
 }
+
+/// What `prepareClone` found: where a repository goes and what git is given.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CloneSource {
+    pub destination: PathBuf,
+    /// What git is given. It may carry credentials and never leaves the server.
+    pub url: String,
+    /// The same without them, for clients.
+    pub shown_url: String,
+    /// The `SourceControlRepositoryInfo` it was looked up as, or null.
+    pub repository: serde_json::Value,
+    /// `auto`, `https` or `ssh`.
+    pub protocol: String,
+}
+
+/// One line of `git clone --progress` (`parseGitCloneProgressLine`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CloneProgress {
+    /// A `ProjectCloneStage`.
+    pub stage: &'static str,
+    pub percent: Option<u8>,
+    pub detail: Option<String>,
+}
+
+/// Cloning a repository (`SourceControlRepositoryService`).
+/// Implemented by `talia-pull-requests`.
+#[async_trait]
+pub trait RepositoryCloner: Send + Sync {
+    /// `path.resolve(expandHomePath(destination))`.
+    fn resolve_destination(&self, typed: &str) -> PathBuf;
+
+    /// `prepareClone` of a `projectClone.start`: looks the repository up,
+    /// refuses a destination that holds anything and makes the folder above it.
+    /// The error is the wire form of `SourceControlRepositoryError`.
+    async fn prepare(&self, input: &serde_json::Value) -> Result<CloneSource, serde_json::Value>;
+
+    /// Clones into `folder`, below the folder above the destination, which git
+    /// makes. A clone that fires `cancel` ends, git and all, before this
+    /// returns. The error is what the user is told.
+    async fn clone_to(
+        &self,
+        source: &CloneSource,
+        folder: &std::path::Path,
+        progress: tokio::sync::mpsc::UnboundedSender<CloneProgress>,
+        cancel: tokio_util::sync::CancellationToken,
+    ) -> Result<(), String>;
+}
+
+/// The repositories being cloned (`ProjectCloneTracker.get`).
+/// Implemented by `talia-projects`.
+pub trait ProjectClones: Send + Sync {
+    /// Why no thread may start in the project yet: its repository is not there.
+    fn refusal(&self, project_id: &ProjectId) -> Option<&'static str>;
+}

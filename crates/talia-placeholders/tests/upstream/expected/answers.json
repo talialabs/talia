@@ -469,12 +469,6 @@
     }
    ]
   },
-  "subscribeProjectClones": {
-   "payload": {},
-   "items": [
-    []
-   ]
-  },
   "orchestration.subscribePromptSuggestion": {
    "payload": {
     "threadId": "thread:none"

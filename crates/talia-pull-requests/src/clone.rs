@@ -1,20 +1,28 @@
 //! `sourceControl.lookupRepository` and `sourceControl.cloneRepository`, what
-//! "Add project" does with a GitHub repository. Upstream
-//! `SourceControlRepositoryService.ts`.
+//! "Add project" does with a GitHub repository, and the clones of
+//! `projectClone.*` with their progress. Upstream
+//! `SourceControlRepositoryService.ts` and `project/gitCloneProgress.ts`.
 
+use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
-use std::sync::LazyLock;
+use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 use std::time::Duration;
 
+use async_trait::async_trait;
 use regex::Regex;
 use serde_json::{Value, json};
-use talia_git::{GitDriver, Invoke};
+use talia_git::{Env, GitDriver, Invoke};
+use talia_kernel::{CloneProgress, CloneSource, RepositoryCloner};
+use talia_prims::{Clock, SystemClock};
+use tokio::sync::mpsc::UnboundedSender;
+use tokio_util::sync::CancellationToken;
 use url::Url;
 
 use crate::github::{Context, GitHub, GitHubError, RestRequest};
 use crate::repository::{self, Locator};
 
 const CLONE_TIMEOUT: Duration = Duration::from_secs(120);
+const LFS_POLL: Duration = Duration::from_secs(2);
 
 /// How a repository is cloned and looked up.
 pub struct Repositories {
@@ -24,6 +32,8 @@ pub struct Repositories {
     cwd: PathBuf,
     /// `GH_HOST`.
     default_host: Option<String>,
+    /// Waits between looks at what Git LFS has downloaded.
+    clock: Arc<dyn Clock>,
 }
 
 /// The wire form of the error.
@@ -49,11 +59,83 @@ static REFUSED_SIGN_IN: LazyLock<Option<Regex>> = LazyLock::new(|| {
 });
 static UNKNOWN_HOST_KEY: LazyLock<Option<Regex>> =
     LazyLock::new(|| pattern(r"(?i)host key verification failed"));
-static PROGRESS: LazyLock<Option<Regex>> = LazyLock::new(|| {
-    pattern(
-        r"^(?:remote: )?[A-Za-z][A-Za-z ]*:\s+\d+% \(\d+/\d+\)|^(?:remote: )?(?:Enumerating|Counting|Compressing|Total)\b",
-    )
-});
+static PERCENT: LazyLock<Option<Regex>> =
+    LazyLock::new(|| pattern(r"(?s):\s+(\d+)%\s+\((\d+)/(\d+)\)(.*)$"));
+/// Git reads the `@` of a query in a URL without a path as that of a user.
+static BARE_QUERY: LazyLock<Option<Regex>> =
+    LazyLock::new(|| pattern(r"(?i)^([a-z][a-z0-9+.-]*://[^/?#]+)\?"));
+
+/// The stage a line of git's progress starts with.
+const STAGES: [(&str, &str); 8] = [
+    ("remote: Enumerating objects", "counting"),
+    ("remote: Counting objects", "counting"),
+    ("remote: Compressing objects", "counting"),
+    ("Receiving objects", "receiving"),
+    ("Resolving deltas", "resolving"),
+    ("Updating files", "checkout"),
+    ("Checking out files", "checkout"),
+    ("Filtering content", "checkout"),
+];
+
+/// `parseGitCloneProgressLine`.
+fn progress_line(line: &str) -> Option<CloneProgress> {
+    let line = line.trim();
+    let (_, stage) = STAGES.iter().find(|(start, _)| line.starts_with(start))?;
+    let without = CloneProgress {
+        stage,
+        percent: None,
+        detail: None,
+    };
+    let found = PERCENT.as_ref().and_then(|p| p.captures(line));
+    let Some(found) = found else {
+        return Some(without);
+    };
+    let tail = found.get(4).map_or("", |tail| tail.as_str()).trim_end();
+    let tail = tail.strip_suffix(", done.").map_or(tail, str::trim_end);
+    if !tail.is_empty() && !tail.starts_with(',') {
+        return Some(without);
+    }
+    let detail = tail.get(1..).unwrap_or_default().trim();
+    // A number too long for any integer is past the end of the bar too.
+    let percent = found[1].parse::<u64>().unwrap_or(u64::MAX).min(100);
+    Some(CloneProgress {
+        percent: u8::try_from(percent).ok(),
+        detail: (!detail.is_empty() && detail != "done.").then(|| detail.to_owned()),
+        ..without
+    })
+}
+
+/// What Git LFS downloads in one piece shows only as the size of its parts.
+fn lfs_progress(bytes: u64, percent: Option<u8>) -> CloneProgress {
+    #[allow(clippy::cast_precision_loss, reason = "shown with two decimals")]
+    let bytes = bytes as f64;
+    let size = match bytes >= 1_073_741_824.0 {
+        true => format!("{:.2} GiB", bytes / 1_073_741_824.0),
+        false => format!("{:.1} MiB", bytes / 1_048_576.0),
+    };
+    CloneProgress {
+        stage: "checkout",
+        percent,
+        detail: Some(format!("Downloading Git LFS objects: {size} in progress")),
+    }
+}
+
+/// The bytes of the objects Git LFS has not finished downloading.
+async fn partial_lfs_bytes(folder: &Path) -> u64 {
+    let parts = folder.join(".git/lfs/incomplete");
+    let Ok(mut parts) = tokio::fs::read_dir(parts).await else {
+        return 0;
+    };
+    let mut total = 0;
+    while let Ok(Some(part)) = parts.next_entry().await {
+        // One that landed meanwhile counts at the next look.
+        match part.metadata().await {
+            Ok(meta) => total += meta.len(),
+            Err(_) => return 0,
+        }
+    }
+    total
+}
 static QUERY: LazyLock<Option<Regex>> =
     LazyLock::new(|| pattern(r"(?i)\b([a-z][a-z0-9+.-]*://[^\s?'\x22]*)\?[^\s'\x22]*"));
 /// Userinfo can contain `@`: all up to the last one before the host.
@@ -132,7 +214,14 @@ impl Repositories {
             home,
             cwd,
             default_host,
+            clock: Arc::new(SystemClock::new()),
         }
+    }
+
+    #[must_use]
+    pub fn with_clock(mut self, clock: Arc<dyn Clock>) -> Self {
+        self.clock = clock;
+        self
     }
 
     /// `lookupRepository`. `input` is the request's payload.
@@ -270,101 +359,9 @@ impl Repositories {
         repository::resolve(&listing, &marked, None, default).0
     }
 
-    /// Makes the folder a clone goes into, which must hold nothing yet.
-    async fn destination(&self, typed: &str) -> Result<PathBuf, Failure> {
-        let refuse = |detail: &str| refused("cloneRepository", "unknown", detail);
-        let typed = typed.trim();
-        if typed.is_empty() {
-            return Err(refuse("Choose a destination path before cloning."));
-        }
-        let destination = resolved(&self.cwd, &self.home, typed);
-        match tokio::fs::metadata(&destination).await {
-            Ok(meta) => {
-                let not_folder = "Destination path already exists and is not a directory.";
-                if !meta.is_dir() {
-                    return Err(refuse(not_folder));
-                }
-                let mut entries = tokio::fs::read_dir(&destination)
-                    .await
-                    .map_err(|_| refuse(not_folder))?;
-                if entries.next_entry().await.ok().flatten().is_some() {
-                    return Err(refuse("Destination path already exists and is not empty."));
-                }
-            }
-            Err(_) => {
-                if let Some(parent) = destination.parent() {
-                    tokio::fs::create_dir_all(parent)
-                        .await
-                        .map_err(|_| refuse("The repository could not be cloned."))?;
-                }
-            }
-        }
-        Ok(destination)
-    }
-
-    async fn run_clone(
-        &self,
-        destination: &Path,
-        url: &str,
-        ssh_fallback: bool,
-    ) -> Result<(), CloneFailure> {
-        let failed = |detail: &str| CloneFailure {
-            detail: detail.to_owned(),
-            refused_sign_in: false,
-            unknown_host_key: false,
-        };
-        let (Some(parent), Some(name)) = (destination.parent(), destination.file_name()) else {
-            return Err(failed("The repository could not be cloned."));
-        };
-        let name = name.to_string_lossy();
-        let args = ["clone", "--progress", "--", url, name.as_ref()];
-        let mut invoke = Invoke::new(
-            "SourceControlRepositoryService.cloneRepository",
-            parent,
-            args,
-        )
-        .var("GIT_PROGRESS_DELAY", "0")
-        .var("GIT_TERMINAL_PROMPT", "0")
-        .var("LANGUAGE", "C")
-        .allow_failure()
-        .timeout(CLONE_TIMEOUT)
-        .max_output(256 * 1024);
-        if ssh_fallback {
-            // No window asking for a password; the ssh agent still answers.
-            invoke = invoke
-                .var("SSH_ASKPASS", "")
-                .var("SSH_ASKPASS_REQUIRE", "never");
-        }
-        let done = self
-            .git
-            .run(invoke)
-            .await
-            .map_err(|_| failed("The repository could not be cloned."))?;
-        if done.exit_code == 0 {
-            return Ok(());
-        }
-        let lines: Vec<String> = done
-            .stderr
-            .split(['\n', '\r'])
-            .map(str::trim)
-            .filter(|line| {
-                !line.is_empty() && !line.starts_with("Cloning into") && !matches(&PROGRESS, line)
-            })
-            .map(without_credentials)
-            .collect();
-        let tail = lines[lines.len().saturating_sub(4)..].join(" ");
-        Err(CloneFailure {
-            refused_sign_in: matches(&REFUSED_SIGN_IN, &tail),
-            unknown_host_key: matches(&UNKNOWN_HOST_KEY, &tail),
-            detail: match tail.is_empty() {
-                true => "The repository could not be cloned.".to_owned(),
-                false => tail,
-            },
-        })
-    }
-
-    /// `cloneRepository`. `input` is the request's payload.
-    pub async fn clone_repository(&self, input: &Value) -> Result<Value, Failure> {
+    /// `prepareClone`: what git is to be given, and that nothing is in the
+    /// way. The folder above the destination is made.
+    async fn prepare_clone(&self, input: &Value) -> Result<CloneSource, Failure> {
         let destination = self
             .destination(input["destinationPath"].as_str().unwrap_or_default())
             .await?;
@@ -395,42 +392,274 @@ impl Repositories {
                 "Enter a repository path or clone URL before cloning.",
             ));
         };
-        let mut told = redacted(&url);
-        if let Err(first) = self.run_clone(&destination, &url, false).await {
-            let failed = |detail: String| refused("cloneRepository", provider, detail);
-            match fallback(protocol, &url, &told, &found) {
-                // Over SSH and turned away: HTTPS has `gh`'s credential helper.
-                Some(("https", other)) if first.refused_sign_in || first.unknown_host_key => {
-                    self.run_clone(&destination, &other, false)
-                        .await
-                        .map_err(|second| {
-                            failed(format!(
-                                "{} Cloning over HTTPS instead also failed: {}",
-                                first.detail, second.detail
-                            ))
-                        })?;
-                    told = redacted(&other);
+        Ok(CloneSource {
+            destination,
+            shown_url: redacted(&url),
+            url,
+            repository: found,
+            protocol: protocol.to_owned(),
+        })
+    }
+
+    /// Refuses a destination that holds something, and makes the folder above
+    /// one that is not there.
+    async fn destination(&self, typed: &str) -> Result<PathBuf, Failure> {
+        let refuse = |detail: &str| refused("cloneRepository", "unknown", detail);
+        if typed.trim().is_empty() {
+            return Err(refuse("Choose a destination path before cloning."));
+        }
+        let destination = resolved(&self.cwd, &self.home, typed.trim());
+        match tokio::fs::metadata(&destination).await {
+            Ok(meta) => {
+                let not_folder = "Destination path already exists and is not a directory.";
+                if !meta.is_dir() {
+                    return Err(refuse(not_folder));
                 }
-                Some(("ssh", other)) if first.refused_sign_in => {
-                    self.run_clone(&destination, &other, true)
-                        .await
-                        .map_err(|second| {
-                            failed(format!(
-                                "{} Cloning over SSH instead also failed: {} Run `gh auth setup-git` on the server or add an SSH key to your GitHub account, then retry.",
-                                sentence(&first.detail),
-                                sentence(&second.detail)
-                            ))
-                        })?;
-                    told = redacted(&other);
+                let mut entries = tokio::fs::read_dir(&destination)
+                    .await
+                    .map_err(|_| refuse(not_folder))?;
+                if entries.next_entry().await.ok().flatten().is_some() {
+                    return Err(refuse("Destination path already exists and is not empty."));
                 }
-                _ => return Err(failed(first.detail)),
+            }
+            Err(_) => {
+                if let Some(parent) = destination.parent() {
+                    tokio::fs::create_dir_all(parent)
+                        .await
+                        .map_err(|_| refuse("The repository could not be cloned."))?;
+                }
             }
         }
+        Ok(destination)
+    }
+
+    /// One `git clone` of `url` into `job.folder`.
+    async fn run_clone(
+        &self,
+        job: &Job<'_>,
+        url: &str,
+        ssh_fallback: bool,
+    ) -> Result<(), CloneFailure> {
+        let failed = |detail: &str| CloneFailure {
+            detail: detail.to_owned(),
+            refused_sign_in: false,
+            unknown_host_key: false,
+        };
+        let mut env: Env = [
+            // Progress at once, and no prompt that would wait without a terminal.
+            ("GIT_PROGRESS_DELAY", "0"),
+            ("GIT_TERMINAL_PROMPT", "0"),
+            ("LANGUAGE", "C"),
+        ]
+        .map(|(name, value)| (OsString::from(name), OsString::from(value)))
+        .into_iter()
+        .collect();
+        if ssh_fallback {
+            // No window asking for a password; the ssh agent still answers.
+            env.insert("SSH_ASKPASS".into(), "".into());
+            env.insert("SSH_ASKPASS_REQUIRE".into(), "never".into());
+        }
+        let url = BARE_QUERY
+            .as_ref()
+            .map_or(url.into(), |p| p.replace(url, "${1}/?"));
+        // What git says of the folder it was given is said of the destination.
+        let shown = |line: &str| match job.folder_name == job.destination_name {
+            true => line.to_owned(),
+            false => line.replace(job.folder_name, job.destination_name),
+        };
+        let filtering = Mutex::new(None);
+        let mut tail: Vec<String> = Vec::new();
+        let mut on_line = |line: &str| match progress_line(line) {
+            Some(progress) => {
+                if line.trim_start().starts_with("Filtering content") {
+                    *filtering.lock().unwrap_or_else(PoisonError::into_inner) = progress.percent;
+                }
+                if let Some(listener) = job.progress {
+                    // Nobody may be listening.
+                    let _ = listener.send(progress);
+                }
+            }
+            None => {
+                let line = line.trim();
+                if line.is_empty() || line.starts_with("Cloning into") {
+                    return;
+                }
+                tail.push(without_credentials(&shown(line)));
+                if tail.len() > 4 {
+                    tail.remove(0);
+                }
+            }
+        };
+        let watch = async {
+            let Some(listener) = job.progress else {
+                match std::future::pending::<std::convert::Infallible>().await {}
+            };
+            let mut previous = 0;
+            loop {
+                self.clock.sleep(LFS_POLL).await;
+                let current = partial_lfs_bytes(job.folder).await;
+                if current > 0 && current != previous {
+                    let percent = *filtering.lock().unwrap_or_else(PoisonError::into_inner);
+                    let _ = listener.send(lfs_progress(current, percent));
+                }
+                previous = current;
+            }
+        };
+        let git = match job.cancel {
+            Some(cancel) => self.git.with_cancel(cancel.clone()),
+            None => self.git.clone(),
+        };
+        let run = git.clone_repository(
+            job.parent,
+            &url,
+            job.folder_name,
+            &env,
+            job.timeout,
+            &mut on_line,
+        );
+        let done = tokio::select! {
+            done = run => done,
+            never = watch => match never {},
+        };
+        let code = done.map_err(|_| failed("The repository could not be cloned."))?;
+        if code == 0 {
+            return Ok(());
+        }
+        let tail = tail.join(" ");
+        Err(CloneFailure {
+            refused_sign_in: matches(&REFUSED_SIGN_IN, &tail),
+            unknown_host_key: matches(&UNKNOWN_HOST_KEY, &tail),
+            detail: match tail.is_empty() {
+                true => "The repository could not be cloned.".to_owned(),
+                false => tail,
+            },
+        })
+    }
+
+    /// The clone, tried the other way when the first is turned away
+    /// (`fallbackClone`). The answer is the URL that worked, as clients see it.
+    async fn run_with_fallback(
+        &self,
+        job: Job<'_>,
+        source: &CloneSource,
+        found: &Value,
+    ) -> Result<String, String> {
+        let told = source.shown_url.clone();
+        let Err(first) = self.run_clone(&job, &source.url, false).await else {
+            return Ok(told);
+        };
+        if job.cancel.is_some_and(CancellationToken::is_cancelled) {
+            return Err(first.detail);
+        }
+        match fallback(&source.protocol, &source.url, &told, found) {
+            // Over SSH and turned away: HTTPS has `gh`'s credential helper.
+            Some(("https", other)) if first.refused_sign_in || first.unknown_host_key => {
+                self.run_clone(&job, &other, false)
+                    .await
+                    .map_err(|second| {
+                        format!(
+                            "{} Cloning over HTTPS instead also failed: {}",
+                            first.detail, second.detail
+                        )
+                    })?;
+                Ok(redacted(&other))
+            }
+            Some(("ssh", other)) if first.refused_sign_in => {
+                self.run_clone(&job, &other, true).await.map_err(|second| {
+                    format!(
+                        "{} Cloning over SSH instead also failed: {} Run `gh auth setup-git` on the server or add an SSH key to your GitHub account, then retry.",
+                        sentence(&first.detail),
+                        sentence(&second.detail)
+                    )
+                })?;
+                Ok(redacted(&other))
+            }
+            _ => Err(first.detail),
+        }
+    }
+
+    /// `cloneRepository`. `input` is the request's payload.
+    pub async fn clone_repository(&self, input: &Value) -> Result<Value, Failure> {
+        let source = self.prepare_clone(input).await?;
+        let provider = input["provider"].as_str().unwrap_or("unknown");
+        let failed = |detail: String| refused("cloneRepository", provider, detail);
+        let cannot = || failed("The repository could not be cloned.".to_owned());
+        let destination = &source.destination;
+        let (Some(parent), Some(name)) = (destination.parent(), destination.file_name()) else {
+            return Err(cannot());
+        };
+        let name = name.to_string_lossy();
+        let job = Job {
+            parent,
+            folder: destination,
+            folder_name: &name,
+            destination_name: &name,
+            timeout: Some(CLONE_TIMEOUT),
+            progress: None,
+            cancel: None,
+        };
+        let told = self
+            .run_with_fallback(job, &source, &source.repository)
+            .await
+            .map_err(failed)?;
         Ok(json!({
             "cwd": destination.to_string_lossy(),
             "remoteUrl": told,
-            "repository": found,
+            "repository": source.repository,
         }))
+    }
+}
+
+/// Where one `git clone` runs.
+struct Job<'a> {
+    /// Git runs here, so that a relative URL means what it did when typed.
+    parent: &'a Path,
+    folder: &'a Path,
+    /// `folder` as seen from `parent`.
+    folder_name: &'a str,
+    destination_name: &'a str,
+    timeout: Option<Duration>,
+    progress: Option<&'a UnboundedSender<CloneProgress>>,
+    cancel: Option<&'a CancellationToken>,
+}
+
+#[async_trait]
+impl RepositoryCloner for Repositories {
+    fn resolve_destination(&self, typed: &str) -> PathBuf {
+        resolved(&self.cwd, &self.home, typed.trim())
+    }
+
+    async fn prepare(&self, input: &Value) -> Result<CloneSource, Value> {
+        self.prepare_clone(input).await
+    }
+
+    async fn clone_to(
+        &self,
+        source: &CloneSource,
+        folder: &Path,
+        progress: UnboundedSender<CloneProgress>,
+        cancel: CancellationToken,
+    ) -> Result<(), String> {
+        let destination = &source.destination;
+        let cannot = || "The repository could not be cloned.".to_owned();
+        let (Some(parent), Some(name)) = (destination.parent(), destination.file_name()) else {
+            return Err(cannot());
+        };
+        let within = folder.strip_prefix(parent).map_err(|_| cannot())?;
+        let (within, name) = (within.to_string_lossy(), name.to_string_lossy());
+        let job = Job {
+            parent,
+            folder,
+            folder_name: &within,
+            destination_name: &name,
+            timeout: None,
+            progress: Some(&progress),
+            cancel: Some(&cancel),
+        };
+        // Upstream's tracked clone passes no looked-up repository on.
+        self.run_with_fallback(job, source, &Value::Null)
+            .await
+            .map(drop)
     }
 }
 

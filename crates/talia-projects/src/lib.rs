@@ -4,6 +4,7 @@
 //! manages itself (`project/ManagedProjectFolders.ts`), and what the rest of
 //! the server asks about them.
 
+mod clones;
 mod delete;
 mod error;
 mod feed;
@@ -34,12 +35,15 @@ use talia_app::{
 };
 use talia_auth::SessionCheck;
 use talia_contracts::{OrchestrationProjectShell, Project};
-use talia_kernel::{Cause, OrchestrationRegistry, ProjectFolders, ScratchFolders, SettingsReader};
+use talia_kernel::{
+    Cause, OrchestrationRegistry, ProjectClones, ProjectFolders, ScratchFolders, SettingsReader,
+};
 use talia_model::ProjectId;
 use talia_shell::{ProjectChange, ProjectShells};
 use talia_store::Store;
 use tokio::sync::broadcast::error::RecvError;
 
+use clones::Clones;
 use managed::{Managed, ManagedConfig};
 use workspace::{AdoptFolder, Ports, Workspace};
 
@@ -195,6 +199,37 @@ fn register_managed(app: &mut Registry, projects: &Arc<Projects>) {
     });
 }
 
+/// Projects cloned from a repository, with their progress.
+fn register_clones(app: &mut Registry, projects: &Arc<Projects>) -> Arc<Clones> {
+    let clones = Clones::new(Arc::clone(projects), app.wants(), app.wants(), app.needs());
+    app.provides::<dyn ProjectClones>(Arc::clone(&clones) as Arc<dyn ProjectClones>);
+    let service = Arc::clone(&clones);
+    app.unary("projectClone.start", move |request| {
+        clones::start(Arc::clone(&service), request)
+    });
+    let service = Arc::clone(&clones);
+    app.unary("projectClone.cancel", move |request| {
+        clones::cancel(Arc::clone(&service), request)
+    });
+    let service = Arc::clone(&clones);
+    app.unary("projectClone.retry", move |request| {
+        clones::retry(Arc::clone(&service), request)
+    });
+    app.stream(
+        "subscribeProjectClones",
+        clones::Subscribe(Arc::clone(&clones)),
+    );
+    let service = Arc::clone(&clones);
+    app.on_stop(move || {
+        let clones = Arc::clone(&service);
+        async move {
+            clones.shutdown().await;
+            Ok(())
+        }
+    });
+    clones
+}
+
 impl Feature for ProjectsFeature {
     fn name(&self) -> &'static str {
         "projects"
@@ -215,7 +250,9 @@ impl Feature for ProjectsFeature {
         app.provides::<dyn ProjectShells>(Arc::clone(&projects) as Arc<dyn ProjectShells>);
         app.provides::<Projects>(Arc::clone(&projects));
         register_managed(app, &projects);
+        let clones = register_clones(app, &projects);
         app.slot::<EnvironmentCapabilities>().announce(&[
+            "projectCloneTracking",
             "projectOrganization",
             "threadProjectFromScratch",
             "threadWorkspaceMoves",
@@ -224,6 +261,7 @@ impl Feature for ProjectsFeature {
             auth: app.needs::<dyn SessionCheck>(),
             env: app.needs(),
             projects: Arc::clone(&projects),
+            clones: Arc::clone(&clones),
         };
         app.http(
             Method::GET,
@@ -235,9 +273,9 @@ impl Feature for ProjectsFeature {
             "/api/projects/mutate",
             http::mutate_route(services),
         );
-        let service = Arc::clone(&projects);
+        let (service, cloned) = (Arc::clone(&projects), clones);
         app.unary("projects.mutate", move |request| {
-            rpc::mutate(Arc::clone(&service), request)
+            rpc::mutate(Arc::clone(&service), Arc::clone(&cloned), request)
         });
         let (service, settings) = (Arc::clone(&projects), app.wants::<dyn SettingsReader>());
         app.unary("agentSessions.scan", move |_| {

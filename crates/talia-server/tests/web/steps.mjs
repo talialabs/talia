@@ -1315,7 +1315,6 @@ const UNANSWERED = {
   "server.searchAcpRegistry": "its error says that the registry is not built",
   subscribeDeviceState: "device tools are not built; the page calls their version unknown",
   subscribeDiscoveredLocalServers: "no local servers are looked for",
-  subscribeProjectClones: "nothing is ever cloning",
   subscribeResourceTelemetry: "the monitor is \"Unavailable\", and the page says why",
 };
 

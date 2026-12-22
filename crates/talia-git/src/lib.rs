@@ -5,6 +5,7 @@ mod actions;
 mod cache;
 mod change_requests;
 mod checkpoints;
+mod clone;
 mod core;
 mod diffs;
 mod driver;

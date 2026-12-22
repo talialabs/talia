@@ -1,5 +1,5 @@
 //! Empty and disabled answers for what the web app calls while it loads, and
-//! refusals with a sentence for two things it asks to do, where no feature
+//! refusals with a sentence for what it asks to do, where no feature
 //! answers yet (`docs/upstream/12-client-calls-and-socket-server.md`,
 //! 1(b) to 1(d)).
 //!
@@ -78,7 +78,7 @@ fn values() -> Vec<(&'static str, Value)> {
 }
 
 /// What each stream says before it falls silent.
-fn streams() -> [(&'static str, Value); 5] {
+fn streams() -> [(&'static str, Value); 4] {
     [
         (
             "orchestration.subscribeShell",
@@ -100,7 +100,6 @@ fn streams() -> [(&'static str, Value); 5] {
                 "payload": { "pairingLinks": [], "clientSessions": [], "connectDevices": [] },
             }]),
         ),
-        ("subscribeProjectClones", json!([[]])),
         ("orchestration.subscribePromptSuggestion", json!([null])),
         (
             "subscribeDiscoveredLocalServers",
@@ -156,16 +155,6 @@ fn per_instance(item: impl Fn(&str) -> Value + Send + Sync + 'static) -> Placeho
 /// instead, rather than a defect about a method.
 fn refuse(refusal: impl Fn() -> RpcError + Send + Sync + 'static) -> Placeholder {
     Placeholder::AnswerWith(Answer::new(move |_| Err(refusal())))
-}
-
-/// `projectClone.start`. The app shows the message of this error of the
-/// method's own schema under "Clone failed".
-fn no_cloning() -> RpcError {
-    RpcError::Fail(json!({
-        "_tag": "OrchestrationDispatchCommandError",
-        "message": "Cloning from here is not built into this server yet. Clone it with git, \
-                    then add the folder.",
-    }))
 }
 
 /// `agentSessions.import`. None of the method's errors carries a sentence, and
@@ -240,7 +229,6 @@ impl Feature for PlaceholdersFeature {
             per_instance(move |instance| installation(&settings, instance)),
         );
         app.placeholder("provider.auth.subscribe", per_instance(sign_in));
-        app.placeholder("projectClone.start", refuse(no_cloning));
         app.placeholder("server.searchAcpRegistry", refuse(no_registry));
         app.placeholder("agentSessions.import", refuse(no_history_import));
         app.http(Method::POST, TRACES, axum::routing::post(drop_traces));

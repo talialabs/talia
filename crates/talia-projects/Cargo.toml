@@ -29,6 +29,7 @@ talia-store = { path = "../talia-store" }
 talia-vcs = { path = "../talia-vcs" }
 thiserror.workspace = true
 tokio.workspace = true
+tokio-util.workspace = true
 tracing.workspace = true
 unicode-segmentation.workspace = true
 url.workspace = true
