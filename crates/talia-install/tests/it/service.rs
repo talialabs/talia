@@ -7,8 +7,10 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_app::RpcError;
 use talia_contracts::ServerSettings;
-use talia_install::Installs;
+use talia_install::vendor::Vendors;
+use talia_install::{Installs, Parts};
 use talia_kernel::SettingsReader;
+use talia_prims::{SystemRandom, clock::SystemClock, uuid::Uuids};
 use tokio_util::sync::CancellationToken;
 
 use crate::install::{Base, installer};
@@ -35,7 +37,17 @@ async fn installs_of(base: &Base, releases: &Releases, instances: Value) -> Arc<
     let settings = serde_json::from_value(json!({"providerInstances": instances}));
     let settings = Settings(Arc::new(settings.unwrap()));
     let (antigravity, _) = installer(base, releases);
-    Arc::new(Installs::new(antigravity, Some(Arc::new(settings)), None))
+    let clock = Arc::new(SystemClock::new());
+    let uuids = Arc::new(Uuids::new(Arc::new(SystemRandom), clock.clone()));
+    let home = base.0.path().to_owned();
+    Arc::new(Installs::new(Parts {
+        antigravity,
+        vendors: Vendors::new(home.clone(), clock, uuids),
+        host: talia_claude_cli::Env::new(),
+        home,
+        settings: Some(Arc::new(settings)),
+        snapshots: None,
+    }))
 }
 
 fn refused(answer: Result<Value, RpcError>) -> (String, String) {
@@ -53,7 +65,7 @@ async fn only_instances_with_an_installer_are_installed() {
     let base = Base::new();
     let installs = installs(&base, &releases).await;
     let unavailable = "Installation is not available for this provider instance.";
-    for id in ["gemini", "nobody", "codex"] {
+    for id in ["gemini", "nobody"] {
         let (operation, detail) = refused(installs.start(id).await);
         assert_eq!(
             (operation.as_str(), detail.as_str()),

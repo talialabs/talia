@@ -123,8 +123,13 @@ impl Status {
             "showInteractionModeToggle": true,
             "reportsContextWindow": true,
             "investigatesCheckout": true,
-            // Installing is not built yet, nor the login that the server keeps.
-            "setup": { "canAuthenticate": self.instance.refused().is_none(), "canInstall": false },
+            "setup": {
+                "canAuthenticate": self.instance.refused().is_none(),
+                // OpenAI's script installs the command; the private download of
+                // a managed instance is not built.
+                "canInstall": !settings.managed
+                    && matches!(settings.binary_path.trim(), "" | "codex"),
+            },
             "enabled": settings.enabled,
             "installed": found.installed,
             "version": found.version,

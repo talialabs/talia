@@ -244,6 +244,12 @@ impl Installer {
         self.cell.get()
     }
 
+    /// The folder of the runtime.
+    #[must_use]
+    pub fn managed(&self) -> &Path {
+        &self.setup.managed
+    }
+
     /// The state now and every one after it.
     #[must_use]
     pub fn watch(&self) -> (InstallState, tokio::sync::broadcast::Receiver<InstallState>) {

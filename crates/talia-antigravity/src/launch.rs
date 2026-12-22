@@ -93,6 +93,23 @@ pub struct Instance {
     runtime: Option<Runtime>,
 }
 
+/// `withVendorCliInstallPath`: where the vendors' install scripts put a CLI,
+/// which is not on the PATH of a server that already runs.
+pub fn add_install_path(env: &mut Env, home: &Path) {
+    let Some(path) = var(env, "PATH").map(str::to_owned) else {
+        return;
+    };
+    let home = var(env, "HOME")
+        .map(trim)
+        .filter(|home| !home.is_empty())
+        .map_or_else(|| home.display().to_string(), str::to_owned);
+    let install = format!("{home}/.local/bin");
+    let same = |entry: &str| entry.trim_end_matches(['/', '\\']) == install.trim_end_matches('/');
+    if !path.split(':').any(same) {
+        set(env, "PATH", format!("{path}:{install}"));
+    }
+}
+
 impl Instance {
     pub fn read(
         id: &str,
@@ -117,6 +134,7 @@ impl Instance {
                 }
             }
         }
+        add_install_path(&mut env, home);
         let home = var(&env, "HOME")
             .filter(|home| !home.is_empty())
             .map_or(home.into(), PathBuf::from);
