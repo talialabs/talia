@@ -1,0 +1,152 @@
+//! An agent hands work to another: `claude` calls `delegate_task` on the
+//! server's own `/mcp`, a child thread runs, and the parent hears of its result.
+
+use super::*;
+
+/// The last stored form of the records of one kind of event, in order of their
+/// first.
+fn records(stored: &Stored, kinds: &[&str]) -> Vec<Value> {
+    let mut found: Vec<Value> = Vec::new();
+    for (kind, payload) in &stored.events {
+        if !kinds.contains(&kind.as_str()) {
+            continue;
+        }
+        match found.iter_mut().find(|known| known["id"] == payload["id"]) {
+            Some(known) => *known = payload.clone(),
+            None => found.push(payload.clone()),
+        }
+    }
+    found
+}
+
+fn runs_of(stored: &Stored, thread: &str) -> Vec<Value> {
+    let mut runs = records(stored, &["run.created", "run.updated"]);
+    runs.retain(|run| run["threadId"] == thread);
+    runs
+}
+
+fn the_task(stored: &Stored) -> Value {
+    let mut tasks = records(stored, &["subagent.updated"]);
+    assert_eq!(tasks.len(), 1, "{tasks:?}");
+    tasks.remove(0)
+}
+
+/// The last text of each message of the agent, in order.
+fn said(items: &[Value]) -> Vec<String> {
+    let mut texts: Vec<(&Value, &str)> = Vec::new();
+    for item in items {
+        let payload = &item["event"]["payload"];
+        if payload["type"] != "assistant_message" {
+            continue;
+        }
+        let text = payload["text"].as_str().unwrap_or_default();
+        match texts.iter_mut().find(|(id, _)| *id == &payload["id"]) {
+            Some(known) => known.1 = text,
+            None => texts.push((&payload["id"], text)),
+        }
+    }
+    texts.into_iter().map(|(_, text)| text.to_owned()).collect()
+}
+
+#[tokio::test]
+async fn a_delegated_task_wakes_the_thread_that_asked() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+
+    let first = path.send("first", "delegate Count the files").await;
+    let end = watch.ended(&mut path.client, &first).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    let answers = said(&watch.items);
+    assert!(
+        answers[0].starts_with("delegate_task returned: {"),
+        "{answers:?}"
+    );
+
+    // The result starts a turn of its own, or is read in the one that runs.
+    watch
+        .until(&mut path.client, "answer to the result", |items| {
+            said(items).len() == 2
+        })
+        .await;
+    let stored = Stored::read(&home);
+    let [_, woken] = &runs_of(&stored, THREAD)[..] else {
+        panic!("two runs of the parent:\n{}", path.trouble());
+    };
+    let woken = woken["id"].as_str().expect("an id").to_owned();
+    let end = watch.ended(&mut path.client, &woken).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+
+    let answers = said(&watch.items);
+    assert!(
+        answers[1].contains("Delegated task [completed]")
+            && answers[1].ends_with("Count the files"),
+        "{answers:?}"
+    );
+
+    watch
+        .until(&mut path.client, "delivered result", |items| {
+            items
+                .iter()
+                .any(|item| item["event"]["payload"]["completionDelivery"]["state"] == "delivered")
+        })
+        .await;
+
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
+    let stored = Stored::read(&home);
+    let task = the_task(&stored);
+    assert_eq!(task["status"], "completed", "{task}");
+    let result = task["result"].as_str().unwrap_or_default();
+    assert!(result.ends_with("Count the files"), "{task}");
+    let child = task["childThreadId"].as_str().expect("a child");
+    let runs = runs_of(&stored, child);
+    assert_eq!(runs.len(), 1, "{runs:?}");
+    assert_eq!(runs[0]["status"], "completed");
+    let problems = stored.problems(&log.text());
+    assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
+}
+
+#[tokio::test]
+async fn a_call_that_waits_returns_the_result_of_the_task() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+
+    let first = path.send("first", "ask Count the files").await;
+    let end = watch.ended(&mut path.client, &first).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    let answers = said(&watch.items);
+    let result = answers[0].strip_prefix("delegate_task returned: ");
+    let result = talia_json::parse(result.expect("a result")).expect("JSON");
+    assert_eq!(result["status"], "completed", "{result}");
+    let summary = result["summary"].as_str().unwrap_or_default();
+    assert!(summary.ends_with("Count the files"), "{result}");
+
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
+    let stored = Stored::read(&home);
+    assert_eq!(the_task(&stored)["status"], "completed");
+    // The parent has the result already.
+    assert_eq!(runs_of(&stored, THREAD).len(), 1);
+    let problems = stored.problems(&log.text());
+    assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
+}

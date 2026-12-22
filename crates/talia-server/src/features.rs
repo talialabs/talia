@@ -32,12 +32,15 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_engine::EngineFeature),
         // Its preparations dispatch, so it ends before the engine does.
         Box::new(talia_launch::LaunchFeature),
+        Box::new(talia_web::IntakeFeature),
         Box::new(talia_shell::ShellFeature),
         Box::new(talia_thread_stream::ThreadStreamFeature),
         Box::new(talia_web::WebFeature::new()),
         Box::new(talia_config::ConfigFeature::new()),
         Box::new(talia_files::FilesFeature),
         Box::new(talia_vcs::VcsFeature::default()),
+        Box::new(talia_terminal::TerminalFeature::default()),
+        Box::new(talia_git_actions::GitActionsFeature::default()),
         // Only for methods none of the others has; the log names each one used.
         Box::new(talia_placeholders::PlaceholdersFeature),
     ]

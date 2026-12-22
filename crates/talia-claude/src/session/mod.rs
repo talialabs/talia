@@ -352,7 +352,19 @@ impl Shared {
         Ok(gone.is_some())
     }
 
-    /// Reads a CLI's lines until it is gone.
+    /// Waits, ten seconds at most, for a CLI that was told to close. Its lines end
+    /// at once, but the process can still write its transcript, and what its
+    /// commands left running is only killed after it.
+    async fn gone(&self, query: &Query, closed: &CancellationToken) {
+        let clock = &self.adapter.host.env.clock;
+        let gone = async {
+            closed.cancelled().await;
+            query.wait_exit().await;
+        };
+        talia_prims::clock::timeout(&**clock, TEN_SECONDS, gone).await;
+    }
+
+    /// Reads a CLI's lines until they end.
     async fn pump(
         self: Arc<Self>,
         process: ProcessId,

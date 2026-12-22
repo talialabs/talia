@@ -20,15 +20,19 @@ import { parseArgs } from "node:util";
 import { createRoot, createSandbox, removeRoot } from "../../../../parity/lib/run/sandbox.mjs";
 import { freePort, killEverything, startServer } from "../../../../parity/lib/run/server.mjs";
 import { Calls } from "./calls.mjs";
-import { REAL, stepsFor } from "./steps.mjs";
+import { REAL, looks, stepsFor } from "./steps.mjs";
 
 const { values } = parseArgs({
   options: {
     binary: { type: "string" },
+    dark: { type: "boolean", default: false },
+    look: { type: "string", default: "upstream" },
     only: { type: "string", multiple: true },
     out: { type: "string" },
     "real-claude": { type: "boolean", default: false },
+    size: { type: "string", default: "1360x860" },
     upstream: { type: "boolean", default: false },
+    web: { type: "string" },
   },
 });
 const repository = resolve(dirname(fileURLToPath(import.meta.url)), "../../../..");
@@ -39,7 +43,17 @@ if (real && !configDir) {
   process.exit(2);
 }
 const upstream = process.env.TALIA_UPSTREAM;
-const app = process.env.TALIA_WEB_APP;
+const app = resolve(process.env.TALIA_WEB_APP);
+if (!existsSync(join(app, "index.html"))) {
+  console.error(`no built web app in ${app}`);
+  process.exit(2);
+}
+const [width, height] = values.size.split("x").map(Number);
+if (!looks.includes(values.look) || !(width > 0 && height > 0)) {
+  console.error(`--look is one of ${looks.join(", ")}; --size is like 1360x860`);
+  process.exit(2);
+}
+const colorScheme = values.dark ? "dark" : "light";
 const isUpstream = values.upstream;
 const binary = resolve(values.binary ?? join(repository, "target/debug/talia"));
 const program = isUpstream
@@ -151,7 +165,7 @@ try {
   });
   /** A page in a browser of its own, which has at most the cookies of another. */
   const open = async (cookies) => {
-    const context = await browser.newContext({ viewport: { width: 1360, height: 860 } });
+    const context = await browser.newContext({ viewport: { width, height }, colorScheme });
     if (cookies) await context.addCookies(cookies);
     // The app may only talk to the server under test.
     await context.route(
@@ -227,14 +241,14 @@ try {
     await delay(1_500);
   };
   const walk = {
-    real, sandbox, origin, token: server.token,
+    real, look: values.look, sandbox, origin, token: server.token,
     page: await open(), open, calls, settle, shoot: (...args) => shoot(...args), detail, running, commandRuns,
     restart: async () => {
       await server.stop();
       server = await startServer({ command, upstream, sandbox, port });
     },
   };
-  const steps = stepsFor({ real, only: values.only });
+  const steps = stepsFor({ real, small: width < 640, only: values.only });
   if (steps.length === 0) throw new Error(`no step has ${values.only} in its name`);
   for (const step of steps) {
     const unmet = (step.needs ?? []).filter((name) => failed.includes(name));

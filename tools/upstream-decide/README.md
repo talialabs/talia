@@ -20,6 +20,10 @@ A case file's default export (or the JSON) is a list of these. It is plain data.
 | `prepare` | steps before the command, below |
 | `command` | the command to decide, as the client sends it. Commands only the server sends (`run.output.submit`, …) are passed on undecoded: write what the schema would decode to, except that a string under a key ending in `At` is read as a time |
 | `watch` | instead of `command`: steps to watch, for what the orchestrator does by itself (a queued run that starts). See below |
+| `tool` | instead of `command`: a call of `delegate_task`, `task_status` or `task_cancel`, `{ name, arguments, caller }`. `caller` may have `threadId` (default `thread:parent`), `providerInstanceId` (`claudeAgent`) and `capabilities` (`["orchestration"]`) |
+| `catalog` | with `tool`: what the providers report of themselves, a list of `ServerProvider` |
+| `during` | with `tool`: steps performed while the call runs, for one that waits |
+| `log` | `true`: `before.tables` also has the stored events and the receipts of commands, for a case that repeats a command |
 | `limit` | runs it under a `DispatchModeLimit` |
 | `providers` | agents by instance id, default `{ claudeAgent: {} }`. Each may have `driver` (default: the id), `capabilities` (changes to the driver's real ones, by section: `{ turns: { supportsActiveSteering: false } }`), `selectionTransition` (default `{ type: "apply_on_next_turn" }`), `needsOwnTurn`, `reportsSteerAcceptance` |
 | `settings`, `managedPolicy` | server settings over the defaults of the harness; a managed policy document |
@@ -59,6 +63,11 @@ A finished run: `dispatch` a message, `work`, `emit` `turnRunning`, `emit` `turn
 With `watch` the output has no `result`, `plan`, `receipt`, `cancelled` and `later`. `events` and
 `effects` are all rows added, `reads` all reads, and `writes` every call that stored events without a
 command, in order: `method`, its input, and `readsBefore`, how many reads came first.
+
+With `tool` the output has `tool`, `catalog` and `during` as given; `result` is `{ ok }`, encoded for
+the agent, or `{ error: { code, message } }`; `writes`, `events` and `effects` are those of `watch`.
+The tool runs in upstream's `OrchestratorMcpService` without what this needs outside the
+orchestrator: worktrees, linked environments, schedules and secrets.
 
 `/workspace` stands for the folder of threads without a worktree, which has a random name.
 

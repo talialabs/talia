@@ -1,16 +1,21 @@
 //! The HTTP side of the server, apart from the socket and sign-in: the web
 //! app's files, the environment descriptor, attachment uploads and the signed
-//! asset URLs they are read back through.
+//! asset URLs they are read back through. Uploads become a thread's own here
+//! too ([`claims`], [`IntakeFeature`]).
 //!
 //! Everything is served from the router's fallback, which follows upstream's
 //! route table itself, so a method upstream's router would pass to the static
 //! files does so here too.
 
 mod assets;
+pub mod claims;
 mod compress;
 mod environment;
 mod images;
 mod input;
+mod intake;
+#[cfg(test)]
+mod intake_cases;
 mod mime;
 mod persist;
 mod reply;
@@ -39,6 +44,7 @@ use talia_prims::{Random, SystemRandom};
 use tokio::sync::OnceCell;
 
 pub use environment::{HostFacts, SERVER_VERSION};
+pub use intake::IntakeFeature;
 
 use crate::environment::Descriptor;
 use crate::reply::{Kept, Reply};

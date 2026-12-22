@@ -1,7 +1,7 @@
 //! A server that has only this feature, with every tool of the catalogue.
 
 use std::collections::BTreeSet;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -122,6 +122,7 @@ struct Surroundings {
     needs: Mutex<Option<Needs>>,
     /// Without the fakes, for the crate's own tools.
     bare: bool,
+    state_dir: PathBuf,
 }
 
 struct Needs {
@@ -172,7 +173,7 @@ impl Feature for Surroundings {
             host: None,
             port: 3773,
             base_dir: "/nowhere".into(),
-            state_dir: "/nowhere".into(),
+            state_dir: self.state_dir.clone(),
             cwd: "/nowhere".into(),
             static_dir: None,
             no_browser: true,
@@ -235,20 +236,21 @@ pub struct Answer {
 
 impl World {
     pub fn new() -> Self {
-        Self::of(false, &[])
+        Self::of(false, Path::new("/nowhere"), &[])
     }
 
     /// The server's own tools over these services, without fakes.
-    pub fn with_tools(services: &dyn Feature) -> Self {
-        Self::of(true, &[services, &AgentToolsFeature])
+    pub fn with_tools(state_dir: &Path, services: &dyn Feature) -> Self {
+        Self::of(true, state_dir, &[services, &AgentToolsFeature])
     }
 
-    fn of(bare: bool, more: &[&dyn Feature]) -> Self {
+    fn of(bare: bool, state_dir: &Path, more: &[&dyn Feature]) -> Self {
         let around = Surroundings {
             clock: ManualClock::at(0),
             settings: Arc::new(Settings(Mutex::new(json!({})))),
             needs: Mutex::default(),
             bare,
+            state_dir: state_dir.to_owned(),
         };
         let feature = McpFeature {
             random: Arc::new(SeededRandom::from_number(1)),

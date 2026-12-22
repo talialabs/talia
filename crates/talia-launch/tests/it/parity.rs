@@ -155,6 +155,7 @@ async fn run(scenario: &Value) {
         settings: Want::ready(Arc::new(Settings(Arc::new(parse(&scenario["settings"]))))),
         policy: Want::absent(),
         scopes: Want::absent(),
+        worktrees: Want::absent(),
     };
     let attachments = root.path().join("state").join("attachments");
     std::fs::create_dir_all(&attachments).unwrap();

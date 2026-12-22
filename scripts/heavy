@@ -28,7 +28,9 @@ def acquire():
     while True:
         why = "on hold for another job on this machine" if os.path.exists(HOLD) else None
         if why is None:
-            for i in range(slots_max()):
+            # The coordinator's checks may take one slot more, so that they never queue behind builders.
+            extra = 1 if os.environ.get("TALIA_HEAVY_FIRST") else 0
+            for i in range(slots_max() + extra):
                 f = open(os.path.join(SLOTS, str(i)), "a+")
                 try:
                     fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)

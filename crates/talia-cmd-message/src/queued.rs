@@ -1,5 +1,5 @@
 //! What a person does with a message that waits in the queue
-//! (`Orchestrator.ts:14078-14775`).
+//! (`Orchestrator.ts:14078-14775`, `19078-19211`).
 
 use std::sync::Arc;
 
@@ -11,7 +11,10 @@ use crate::Services;
 use crate::refuse::{failed, unbuilt, value};
 
 mod cancel;
+mod edit;
 mod promote;
+mod reorder;
+mod resume;
 
 /// The handler of the commands on a queued message.
 pub struct QueuedMessages {
@@ -19,7 +22,14 @@ pub struct QueuedMessages {
 }
 
 impl QueuedMessages {
-    pub const COMMANDS: &[&'static str] = &["queued-message.promote-to-steer", "queued-run.cancel"];
+    pub const COMMANDS: &[&'static str] = &[
+        "queued-message.promote-to-steer",
+        "queued-run.cancel",
+        "queued-run.edit",
+        "queued-run.reorder",
+        "queued-run.start",
+        "queue.resume",
+    ];
 
     pub fn new(services: Services) -> Self {
         Self { services }
@@ -44,6 +54,18 @@ impl CommandHandler for QueuedMessages {
                 }
                 ClientCommand::QueuedRunCancel(cancel) => {
                     return cancel::run(cx, command, cancel).await;
+                }
+                ClientCommand::QueuedRunEdit(edit) => {
+                    return edit::run(services, cx, command, edit).await;
+                }
+                ClientCommand::QueuedRunReorder(reorder) => {
+                    return reorder::run(cx, command, reorder).await;
+                }
+                ClientCommand::QueuedRunStart(start) => {
+                    return resume::run(services, cx, command, Some(&start.run_id)).await;
+                }
+                ClientCommand::QueueResume(_) => {
+                    return resume::run(services, cx, command, None).await;
                 }
                 _ => {}
             }

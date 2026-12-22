@@ -49,6 +49,16 @@ pub trait Dispatcher: Send + Sync {
         Err(DispatchError::failed(&command, cause(why)))
     }
 
+    /// [`dispatch_held`](Self::dispatch_held) with options.
+    async fn dispatch_held_with(
+        &self,
+        lock: &ThreadGuard,
+        command: Command,
+        _options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
+        self.dispatch_held(lock, command).await
+    }
+
     /// The lock every decision about a thread holds. For work that must not
     /// overlap a decision and is not a command itself.
     async fn lock_thread(&self, thread_id: &ThreadId) -> ThreadGuard;
@@ -60,6 +70,9 @@ pub struct DispatchOptions {
     /// (`DispatchModeLimit.ts`): an agent may not act on a thread that may do
     /// more than itself.
     pub mode_limit: Option<(RuntimeMode, ProviderInteractionMode)>,
+    /// Stored behind the command's own events, in the same commit. For whoever
+    /// also holds the lock of the thread it is about.
+    pub also: Option<Box<EventDraft>>,
 }
 
 #[derive(Clone, Debug)]
@@ -92,7 +105,7 @@ pub struct CommandPass(pub Option<OwnedMutexGuard<()>>);
 /// call is carried out (`ThreadMessageIntake.dispatchCommand`,
 /// `ThreadManagementService.dispatch`, `prepared-run.retry` in `ws.ts:3219`).
 /// Without it the engine dispatches the command as it is and refuses the ones
-/// with files. Always `wants`. `talia-launch`.
+/// with files. Always `wants`. `talia-web` (`IntakeFeature`).
 #[async_trait]
 pub trait CommandIntake: Send + Sync {
     async fn dispatch(
@@ -282,11 +295,123 @@ pub struct StartNext {
     pub latest_run_ended: bool,
 }
 
-/// Threads whose worktree is still being prepared
-/// (`WorktreeSetupTracker.workspaceIsHeld`, `WorktreeSetupTracker.ts:375`).
-/// Always `wants`: without it nothing prepares a worktree.
+/// Threads whose worktree is still being prepared, or could not be made
+/// (`WorktreeSetupTracker.ts:351-389`). Always `wants`: without it nothing
+/// prepares a worktree. `talia-vcs`.
+#[async_trait]
 pub trait WorkspaceHolds: Send + Sync {
+    /// `workspaceIsHeld`.
     fn is_held(&self, thread_id: &ThreadId) -> bool;
+    /// Waits until nothing holds the workspace (`awaitWorkspaceRelease`).
+    async fn released(&self, _thread_id: &ThreadId) {}
+    /// Why a launch without a message could not make the thread's worktree
+    /// (`workspaceFailure`). The next hold forgets it.
+    fn failure(&self, _thread_id: &ThreadId) -> Option<String> {
+        None
+    }
+}
+
+/// Makes the worktrees of launched threads and shows clients how far each is
+/// (the git part of `ThreadLaunchService.ts`, and `WorktreeSetupTracker.ts`).
+/// Always `wants`: without it such a launch is refused. `talia-vcs`.
+#[async_trait]
+pub trait WorktreeLaunches: Send + Sync {
+    /// True only when the project's folder is known not to be a git repository
+    /// (`isNonGitProject`).
+    async fn is_plain_folder(&self, project_id: &ProjectId) -> bool;
+    /// Refuses a base or a branch that cannot work before the thread exists
+    /// (`checkWorktreeBase`).
+    async fn check(
+        &self,
+        project_id: &ProjectId,
+        wanted: &WantedWorktree,
+    ) -> Result<(), WorktreeRefusal>;
+    /// Messages to the thread wait until the hold drops (`holdWorkspace`).
+    fn hold(&self, thread_id: &ThreadId) -> WorkspaceHold;
+    /// Remembers why the thread has no worktree (`failWorkspace`).
+    fn fail(&self, thread_id: &ThreadId, detail: &str);
+    /// Starts to track one attempt. A client's `worktreeSetup.cancel` cancels it
+    /// and is answered once the attempt is dropped.
+    fn begin(
+        &self,
+        thread_id: &ThreadId,
+        project_id: &ProjectId,
+        wanted: WantedWorktree,
+    ) -> Arc<dyn WorktreeAttempt>;
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WantedWorktree {
+    pub base_ref: String,
+    /// `None` for a temporary name.
+    pub branch: Option<String>,
+    pub start_from_origin: bool,
+    /// Further repositories to check out beside the project's.
+    pub repositories: Vec<String>,
+    /// When the launch began to look for the base the client did not name.
+    pub project_check_started_at: Option<Timestamp>,
+}
+
+/// A launch that cannot get its worktree. The message is shown to the user.
+#[derive(Clone, Debug, thiserror::Error)]
+#[error("{message}")]
+pub struct WorktreeRefusal {
+    /// Upstream's `_tag`.
+    pub name: &'static str,
+    pub message: String,
+    /// As `Schema.Defect` writes it.
+    pub cause: Option<serde_json::Value>,
+}
+
+/// Ends the hold when dropped.
+#[must_use]
+pub struct WorkspaceHold(pub Option<Box<dyn FnOnce() + Send + Sync>>);
+
+impl Drop for WorkspaceHold {
+    fn drop(&mut self) {
+        if let Some(end) = self.0.take() {
+            end();
+        }
+    }
+}
+
+/// One worktree on its way. Dropping the future of [`WorktreeAttempt::create`]
+/// would leave git's leftovers behind; cancel the attempt instead.
+#[async_trait]
+pub trait WorktreeAttempt: Send + Sync {
+    fn cancel(&self);
+    fn is_cancelled(&self) -> bool;
+    /// Fetches the base and checks out the new branch. Fails soon after a
+    /// cancel.
+    async fn create(&self) -> Result<MadeWorktree, Cause>;
+    fn setup_script(&self, state: SetupScriptState);
+    /// The turn is about to start; a client can no longer cancel
+    /// (`markUncancellable`).
+    fn starting_agent(&self);
+    fn finish(&self, end: WorktreeEnd<'_>);
+    /// Removes the worktree and its branch, unless another thread works there.
+    /// True when they are gone.
+    async fn discard(&self) -> bool;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct MadeWorktree {
+    pub path: String,
+    pub branch: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SetupScriptState {
+    Running,
+    /// The project has none.
+    Skipped,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WorktreeEnd<'a> {
+    Done,
+    Cancelled,
+    Failed(&'a str),
 }
 
 /// Delegated tasks as the rest of the server sees them. Always `wants`.
@@ -541,6 +666,15 @@ pub trait SessionEventStore: Send + Sync {
     ) -> Result<(), Cause>;
 }
 
+/// Where the live output of a session's commands goes (`CommandOutputHub`).
+/// Nothing of it is stored. `talia-thread-stream`; without it the output is
+/// dropped.
+pub trait CommandOutput: Send + Sync {
+    fn append(&self, thread_id: &ThreadId, item_id: &TurnItemId, chunk: &str, replace: bool);
+    /// The command is over.
+    fn finish(&self, thread_id: &ThreadId, item_id: &TurnItemId);
+}
+
 /// Signs agents in to the server's own MCP endpoint. `talia-mcp`. Without it
 /// agents get no tools of this server.
 #[async_trait]
@@ -577,6 +711,10 @@ pub struct AgentCaller {
     /// `requestNamespace`: ids made from a key of the agent start with it, so
     /// that a repeated call finds what the first one did.
     pub request_namespace: String,
+    /// Its credential allows orchestration.
+    pub may_orchestrate: bool,
+    /// The environment this server is.
+    pub environment_id: String,
 }
 
 /// `OrchestratorMcpFailure`: why a tool refused, in words for the agent.

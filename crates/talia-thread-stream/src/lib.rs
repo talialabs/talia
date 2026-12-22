@@ -3,6 +3,7 @@
 //! HTTP routes the app reads the same thread from.
 
 mod coalesce;
+pub mod command_output;
 mod delta;
 mod encode;
 mod http;
@@ -12,12 +13,15 @@ mod replay;
 mod subscribe;
 mod turn_item;
 
+use std::sync::Arc;
+
 use serde::Serialize;
 use talia_app::{ConfigParts, Feature, FixedConfig, Registry};
-use talia_kernel::EventSink;
-use talia_model::Event;
+use talia_kernel::{CommandOutput, EventSink};
+use talia_model::{Event, ThreadId};
 use talia_store::Store;
 
+pub use command_output::{CommandOutputHub, SubscribeCommandOutput};
 pub use projection::GetThreadProjection;
 pub use subscribe::ThreadStream;
 pub use turn_item::GetTurnItem;
@@ -34,6 +38,10 @@ pub enum StreamError {
     Decode(#[from] serde_json::Error),
     #[error(transparent)]
     Json(#[from] talia_json::Error),
+    /// The thread's record says it is deleted, which `getThreadProjection`
+    /// finds itself where it reads no window.
+    #[error("Thread {0} was deleted.")]
+    Deleted(ThreadId),
 }
 
 /// An event on its way to one client, already cut for the wire.
@@ -79,15 +87,25 @@ impl Feature for ThreadStreamFeature {
             store: app.needs::<Store>(),
         };
         app.unary("orchestration.getThreadProjection", projection);
+        let hub = Arc::new(CommandOutputHub::default());
+        app.provides::<dyn CommandOutput>(Arc::clone(&hub) as Arc<dyn CommandOutput>);
+        let output = SubscribeCommandOutput {
+            store: app.needs::<Store>(),
+            sink: app.needs::<dyn EventSink>(),
+            hub: Arc::clone(&hub),
+        };
+        app.stream("orchestration.subscribeCommandOutput", output);
         let item = turn_item::GetTurnItem {
             store: app.needs::<Store>(),
+            output: Arc::clone(&hub),
         };
         app.unary("orchestration.getTurnItem", item);
-        http::register(app);
-        let config =
-            FixedConfig::flags(&["threadResumeCompletionMarker", "threadSnapshotPagination"]);
-        app.slot::<ConfigParts>()
-            .0
-            .push(std::sync::Arc::new(config));
+        http::register(app, hub);
+        let config = FixedConfig::flags(&[
+            "threadResumeCompletionMarker",
+            "threadSnapshotPagination",
+            "commandOutputStreaming",
+        ]);
+        app.slot::<ConfigParts>().0.push(Arc::new(config));
     }
 }

@@ -6,6 +6,7 @@ mod changes;
 mod error;
 mod feature;
 mod guard;
+mod launches;
 mod leases;
 mod locks;
 mod places;
@@ -13,6 +14,7 @@ mod provider;
 mod records;
 mod rpc;
 mod settings;
+mod setup;
 mod watch;
 mod workflow;
 
