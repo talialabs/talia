@@ -3,7 +3,10 @@
 //! wire and bounded by what they cost there.
 //!
 //! Upstream reads an index of the rows first and only the page's payloads, and
-//! keeps a shortcut over the newest rows. Here the whole thread is read.
+//! keeps a shortcut over the newest rows. Here every item of the thread is read.
+//!
+//! A jump far up gets a page around its target alone (`readDetachedHistoryPage`),
+//! for a client that can hold a gap.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
@@ -15,7 +18,7 @@ use talia_store::rusqlite::types::Value as Sql;
 
 use crate::dedupe::{self, Records, SubagentBodies};
 use crate::error::{Error, Result};
-use crate::item;
+use crate::item::{self, Item};
 use crate::paging::{self, Cursor, Page, Prefix, encoded_bytes, is_human_user_message};
 use crate::policy::{self, PagePolicy};
 use crate::projection::VisibleItem;
@@ -34,7 +37,26 @@ pub struct HistoryRequest {
     pub through_start: bool,
     /// Messages and what else a conversation shows, without the work.
     pub conversation_only: bool,
+    /// The client can hold a gap between this page and the rows it has.
+    pub detach: bool,
 }
+
+/// A jump closer to the cursor than this loads with the rows between them.
+const DETACH_MIN_ROWS: usize = 1_000;
+/// How far past its target a detached page runs, in rows and in turns.
+const DETACHED_LEAD_ROWS: usize = 350;
+const DETACHED_USER_TURN_LIMIT: i64 = 20;
+const DETACHED_LEAD_TURNS: usize = DETACHED_USER_TURN_LIMIT as usize - 3;
+/// Where the page ends when the lead does not fit.
+const DETACHED_TRAILING_ROWS: usize = 30;
+
+/// `THREAD_HISTORY_DETACHED_PAGE_POLICY`.
+const DETACHED_PAGE: PagePolicy = PagePolicy {
+    max_user_turns: DETACHED_USER_TURN_LIMIT,
+    max_items: policy::PAGE.max_turn_items,
+    trim_unmatched_turn: false,
+    ..policy::PAGE
+};
 
 /// What a conversation shows (`isConversationHistoryItem`).
 fn is_conversation(item: &TurnItem) -> bool {
@@ -242,162 +264,315 @@ pub fn history_page(
     request: &HistoryRequest,
     options: WireOptions,
 ) -> Result<Map<String, Value>> {
-    let projection = read::projection(conn, thread_id)?;
+    let projection = read::history_projection(conn, thread_id)?;
     if projection.thread.deleted_at.is_some() {
         return Err(Error::NotFound(thread_id.clone()));
     }
-    let sequence = read::snapshot_sequence(conn, thread_id)?;
-    let history = projection.visible_turn_items;
-    let cursor = &request.cursor;
+    let history = &projection.visible_turn_items;
     let conversation = request.conversation_only;
     let through = request
         .through_start
-        .then(|| first_entry(&history, conversation))
+        .then(|| first_entry(history, conversation))
         .flatten()
         .or_else(|| request.through_entry_id.clone());
-
-    let policy = page_policy(&history, cursor, through.as_deref());
-    let page: Page = paging::select_older(
-        &history,
-        cursor.end_index(&history),
-        sequence,
-        &policy,
-        |_| 0,
-        None,
+    let selection = Selection {
+        conn,
+        thread_id,
+        history,
+        sequence: read::snapshot_sequence(conn, thread_id)?,
+        conversation,
+        options,
+    };
+    // A fork shows rows of other threads, which a client cannot place beside a
+    // gap.
+    let forked = matches!(
+        projection.thread.forked_from,
+        Some(talia_contracts::OrchestrationV2AppThreadForkedFrom::Run(_))
     );
-    // The selection renumbers its rows; here they keep their place in history.
-    let place: HashMap<(&ThreadId, &str), u64> = history
-        .iter()
-        .map(|row| {
-            (
-                (&row.source_thread_id, row.source_item_id.as_str()),
-                row.position,
-            )
-        })
-        .collect();
-    let at = |row: &VisibleItem| {
-        place
-            .get(&(&row.source_thread_id, row.source_item_id.as_str()))
-            .copied()
-            .unwrap_or(row.position)
-    };
-    let mut candidates: Vec<VisibleItem> = page.items.clone();
-    for row in &mut candidates {
-        row.position = at(row);
-    }
-    let end = candidates.last().map_or(0, |row| row.position + 1);
-    let has_user_turns = conversation
-        && history
-            .iter()
-            .any(|row| row.position < end && item::is_user_turn(&row.item));
-    let oldest = candidates.first().map(|row| row.position);
-    if has_user_turns {
-        candidates.retain(|row| is_conversation(&row.item));
-    }
-    let (items, costs) = materialize(conn, thread_id, &candidates, &policy)?;
-    let before_start = items.first().map(|row| row.position).or(oldest);
-    let before: &[VisibleItem] = match before_start {
-        Some(start) => &history[..history.partition_point(|row| row.position < start)],
-        None => &[],
-    };
-    let prefix = prefix_of(before);
-    let bounded = paging::select_older(
-        &items,
-        items.len(),
-        sequence,
-        &policy,
-        |row| costs.get(&row.position).copied().unwrap_or(0),
-        Some(&prefix),
-    );
-    // The cursor of the bounded rows is taken before they are renumbered.
-    let next = if bounded.has_more_history {
-        bounded.next_cursor
-    } else {
-        page.next_cursor
-    };
-
-    let requests = if bounded
-        .items
-        .iter()
-        .any(|row| matches!(*row.item, TurnItem::RunInterruptResult(_)))
+    if request.detach
+        && !forked
+        && let Some(through) = &through
+        && let Some(fields) = selection.around(&projection.turn_items, &request.cursor, through)?
     {
-        let mut requests = missing_interrupt_requests(&history, &bounded.items);
-        for row in &mut requests {
-            row.item = wire::turn_item(&row.item, false);
-        }
-        requests
-    } else {
-        Vec::new()
-    };
-    let mut rows: Vec<VisibleItem> = requests.into_iter().chain(bounded.items).collect();
-    for (position, row) in rows.iter_mut().enumerate() {
-        row.position = position as u64;
+        return Ok(fields);
     }
-    if conversation {
-        rows.retain(|row| is_conversation(&row.item));
+    let policy = page_policy(history, &request.cursor, through.as_deref());
+    let page = selection.page(&request.cursor, &policy, None)?;
+    Ok(page.unwrap_or_default())
+}
+
+/// The id a jump names a row by: its message's, or its own.
+fn entry_id(item: &TurnItem) -> &str {
+    item::message_id(item).map_or_else(|| item::id(item).as_str(), MessageId::as_str)
+}
+
+/// Where a detached page around `through` may end, the better place first
+/// (`readDetachedHistoryPage`). Empty when the target is near the cursor or not
+/// before it. `items` are the thread's own, by ordinal.
+fn detached_ends<'a>(
+    items: &'a [Item],
+    cursor: &Cursor,
+    thread_id: &ThreadId,
+    through: &str,
+) -> Vec<&'a Item> {
+    if cursor.source_thread_id != thread_id.as_str() {
+        return Vec::new();
+    }
+    let by_id = |id: &str| items.iter().find(|row| item::id(row).as_str() == id);
+    let from = by_id(&cursor.source_item_id)
+        .map(|row| item::ordinal(row))
+        .or(cursor.ordinal);
+    let target = items
+        .iter()
+        .find(|row| {
+            matches!(
+                &***row,
+                TurnItem::UserMessage(_) | TurnItem::AssistantMessage(_)
+            ) && entry_id(row) == through
+        })
+        .or_else(|| by_id(through))
+        .map(|row| item::ordinal(row));
+    let (Some(from), Some(target)) = (from, target) else {
+        return Vec::new();
+    };
+    if target >= from {
+        return Vec::new();
+    }
+    let start = items.partition_point(|row| item::ordinal(row) <= target);
+    let end = items.partition_point(|row| item::ordinal(row) < from);
+    let between = &items[start..end.max(start)];
+    if between.len() <= DETACH_MIN_ROWS {
+        return Vec::new();
+    }
+    let lead = &between[DETACHED_LEAD_ROWS];
+    let near = &between[DETACHED_TRAILING_ROWS];
+    // Ending where a turn starts keeps the gap between turns.
+    let turns: Vec<&Item> = between[..=DETACHED_LEAD_ROWS]
+        .iter()
+        .filter(|row| item::is_user_turn(row))
+        .take(DETACHED_LEAD_TURNS)
+        .collect();
+    let primary = match turns.last() {
+        Some(&turn)
+            if turns.len() == DETACHED_LEAD_TURNS
+                || between.partition_point(|row| item::ordinal(row) < item::ordinal(turn)) * 2
+                    >= DETACHED_LEAD_ROWS =>
+        {
+            turn
+        }
+        _ => lead,
+    };
+    let mut ends = vec![primary];
+    if item::id(near) != item::id(primary) {
+        ends.push(near);
+    }
+    ends
+}
+
+/// What every page of one read is cut from.
+struct Selection<'a> {
+    conn: &'a Connection,
+    thread_id: &'a ThreadId,
+    history: &'a [VisibleItem],
+    sequence: u64,
+    conversation: bool,
+    options: WireOptions,
+}
+
+impl Selection<'_> {
+    /// The page around `through` alone, when the rows between it and the cursor
+    /// are many.
+    fn around(
+        &self,
+        items: &[Item],
+        cursor: &Cursor,
+        through: &str,
+    ) -> Result<Option<Map<String, Value>>> {
+        for end in detached_ends(items, cursor, self.thread_id, through) {
+            let cursor = Cursor {
+                snapshot_sequence: 0,
+                source_thread_id: self.thread_id.as_str().to_owned(),
+                source_item_id: item::id(end).as_str().to_owned(),
+                position: 0,
+                ordinal: Some(item::ordinal(end)),
+                inclusive: false,
+                deferred_turn: false,
+                deferred_subagents: None,
+            };
+            if let Some(page) = self.page(&cursor, &DETACHED_PAGE, Some(through))? {
+                return Ok(Some(page));
+            }
+        }
+        Ok(None)
     }
 
-    let ids = subagent_ids(&rows, thread_id);
-    let mut subagents: Vec<Subagent> = if ids.is_empty() {
-        Vec::new()
-    } else {
-        rows::named_all(
+    /// The page before `cursor`. With `reach`, only a page that holds that
+    /// entry, marked as one with a gap after it.
+    fn page(
+        &self,
+        cursor: &Cursor,
+        policy: &PagePolicy,
+        reach: Option<&str>,
+    ) -> Result<Option<Map<String, Value>>> {
+        let Self {
             conn,
-            "SELECT payload_json FROM orchestration_v2_projection_subagents
+            thread_id,
+            history,
+            sequence,
+            conversation,
+            options,
+        } = *self;
+        let page: Page = paging::select_older(
+            history,
+            cursor.end_index(history),
+            sequence,
+            policy,
+            |_| 0,
+            None,
+        );
+        // The selection renumbers its rows; here they keep their place in history.
+        let place: HashMap<(&ThreadId, &str), u64> = history
+            .iter()
+            .map(|row| {
+                (
+                    (&row.source_thread_id, row.source_item_id.as_str()),
+                    row.position,
+                )
+            })
+            .collect();
+        let at = |row: &VisibleItem| {
+            place
+                .get(&(&row.source_thread_id, row.source_item_id.as_str()))
+                .copied()
+                .unwrap_or(row.position)
+        };
+        let mut candidates: Vec<VisibleItem> = page.items.clone();
+        for row in &mut candidates {
+            row.position = at(row);
+        }
+        let end = candidates.last().map_or(0, |row| row.position + 1);
+        let has_user_turns = conversation
+            && history
+                .iter()
+                .any(|row| row.position < end && item::is_user_turn(&row.item));
+        let oldest = candidates.first().map(|row| row.position);
+        if has_user_turns {
+            candidates.retain(|row| is_conversation(&row.item));
+        }
+        let (items, costs) = materialize(conn, thread_id, &candidates, policy)?;
+        let before_start = items.first().map(|row| row.position).or(oldest);
+        let before: &[VisibleItem] = match before_start {
+            Some(start) => &history[..history.partition_point(|row| row.position < start)],
+            None => &[],
+        };
+        let prefix = prefix_of(before);
+        let bounded = paging::select_older(
+            &items,
+            items.len(),
+            sequence,
+            policy,
+            |row| costs.get(&row.position).copied().unwrap_or(0),
+            Some(&prefix),
+        );
+        // The cursor of the bounded rows is taken before they are renumbered.
+        let next = if bounded.has_more_history {
+            bounded.next_cursor
+        } else {
+            page.next_cursor
+        };
+
+        let requests = if bounded
+            .items
+            .iter()
+            .any(|row| matches!(*row.item, TurnItem::RunInterruptResult(_)))
+        {
+            let mut requests = missing_interrupt_requests(history, &bounded.items);
+            for row in &mut requests {
+                row.item = wire::turn_item(&row.item, false);
+            }
+            requests
+        } else {
+            Vec::new()
+        };
+        let mut rows: Vec<VisibleItem> = requests.into_iter().chain(bounded.items).collect();
+        for (position, row) in rows.iter_mut().enumerate() {
+            row.position = position as u64;
+        }
+        if conversation {
+            rows.retain(|row| is_conversation(&row.item));
+        }
+        if let Some(reach) = reach
+            && !rows
+                .iter()
+                .any(|row| item::id(&row.item).as_str() == reach || entry_id(&row.item) == reach)
+        {
+            return Ok(None);
+        }
+
+        let ids = subagent_ids(&rows, thread_id);
+        let mut subagents: Vec<Subagent> = if ids.is_empty() {
+            Vec::new()
+        } else {
+            rows::named_all(
+                conn,
+                "SELECT payload_json FROM orchestration_v2_projection_subagents
              WHERE thread_id = :thread
                AND subagent_id IN (SELECT value FROM json_each(:ids))
              ORDER BY COALESCE(started_at, ''), subagent_id ASC",
-            &[
-                (":thread", Sql::Text(thread_id.as_str().to_owned())),
-                (":ids", Sql::Text(id_list(ids.iter().copied()))),
-            ],
-        )?
-    };
-    let has_more = bounded.has_more_history || page.has_more_history;
-    let earlier_user = has_more
-        && if bounded.has_more_history {
-            bounded.has_earlier_user_message
-        } else {
-            page.has_earlier_user_message
+                &[
+                    (":thread", Sql::Text(thread_id.as_str().to_owned())),
+                    (":ids", Sql::Text(id_list(ids.iter().copied()))),
+                ],
+            )?
         };
+        let has_more = bounded.has_more_history || page.has_more_history;
+        let earlier_user = has_more
+            && if bounded.has_more_history {
+                bounded.has_earlier_user_message
+            } else {
+                page.has_earlier_user_message
+            };
 
-    if options.compact_item_bodies {
-        for row in &mut rows {
-            if let Some(compacted) = wire::compact_item(&row.item) {
-                row.item = Arc::new(compacted);
+        if options.compact_item_bodies {
+            for row in &mut rows {
+                if let Some(compacted) = wire::compact_item(&row.item) {
+                    row.item = Arc::new(compacted);
+                }
+            }
+            for subagent in &mut subagents {
+                if let Some(compacted) = wire::compact_subagent(subagent) {
+                    *subagent = compacted;
+                }
             }
         }
-        for subagent in &mut subagents {
-            if let Some(compacted) = wire::compact_subagent(subagent) {
-                *subagent = compacted;
+        if options.dedupe_bodies && !subagents.is_empty() {
+            let records = PageRecords(&subagents);
+            for row in &mut rows {
+                if let Some(deduped) = dedupe::turn_item(&row.item, &records) {
+                    row.item = Arc::new(deduped);
+                }
             }
         }
-    }
-    if options.dedupe_bodies && !subagents.is_empty() {
-        let records = PageRecords(&subagents);
-        for row in &mut rows {
-            if let Some(deduped) = dedupe::turn_item(&row.item, &records) {
-                row.item = Arc::new(deduped);
-            }
-        }
-    }
 
-    let mut fields = Map::new();
-    fields.insert("snapshotSequence".into(), sequence.into());
-    fields.insert("items".into(), serde_json::to_value(&rows)?);
-    fields.insert(
-        "nextCursor".into(),
-        next.map(|cursor| cursor.encode()).into(),
-    );
-    fields.insert("hasMoreHistory".into(), has_more.into());
-    if !subagents.is_empty() {
-        fields.insert("subagents".into(), serde_json::to_value(&subagents)?);
+        let mut fields = Map::new();
+        fields.insert("snapshotSequence".into(), sequence.into());
+        fields.insert("items".into(), serde_json::to_value(&rows)?);
+        fields.insert(
+            "nextCursor".into(),
+            next.map(|cursor| cursor.encode()).into(),
+        );
+        fields.insert("hasMoreHistory".into(), has_more.into());
+        if !subagents.is_empty() {
+            fields.insert("subagents".into(), serde_json::to_value(&subagents)?);
+        }
+        if reach.is_some() {
+            fields.insert("detached".into(), true.into());
+        } else if earlier_user {
+            fields.insert("hasEarlierUserMessage".into(), true.into());
+        }
+        if options.compact_ids {
+            intern_top_ids(&mut fields);
+        }
+        Ok(Some(fields))
     }
-    if earlier_user {
-        fields.insert("hasEarlierUserMessage".into(), true.into());
-    }
-    if options.compact_ids {
-        intern_top_ids(&mut fields);
-    }
-    Ok(fields)
 }

@@ -17,14 +17,17 @@ use talia_shell::ProjectShells;
 use crate::list::Listing;
 use talia_kernel::{
     BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
-    CheckoutPullRequest, Env, EventSink, OrchestrationRegistry, ProjectFolders,
-    PullRequestReference, PullRequestSummary, SettingsReader, SettlementPullRequests,
+    CheckoutPullRequest, Env, EventSink, ForgeFailure, OpenPullRequest, OrchestrationRegistry,
+    ProjectFolders, PublishedHead, PullRequestCreation, PullRequestReference, PullRequestSummary,
+    SettingsReader, SettlementPullRequests,
 };
 
 use crate::branch::BranchLookup;
 use crate::clone::Repositories;
 use crate::discovery::Discovery;
-use crate::github::{GhProcess, GitHub, GitHubConfig, HostSettings, api_endpoints};
+use crate::github::{
+    EndpointsFor, GhProcess, GitHub, GitHubConfig, HostSettings, api_endpoints,
+};
 use crate::links::{self, PullRequestCommands};
 use crate::settlement::Settlement;
 use crate::summary::Summaries;
@@ -60,6 +63,7 @@ impl HostSettings for Hosts {
 
 struct Needs {
     environment: Vec<(OsString, OsString)>,
+    endpoints: EndpointsFor,
     options: Need<ServerOptions>,
     env: Need<Env>,
     settings: Need<dyn SettingsReader>,
@@ -81,7 +85,7 @@ impl Needs {
             },
             clock: Arc::clone(&env.clock),
             settings: Arc::clone(&settings),
-            endpoints: Arc::new(api_endpoints),
+            endpoints: self.endpoints,
         });
         let variables: HashMap<String, String> = self
             .environment
@@ -185,9 +189,53 @@ impl SettlementPullRequests for Shared {
     }
 }
 
+#[async_trait]
+impl PullRequestCreation for Shared {
+    async fn published_head(
+        &self,
+        cwd: &str,
+        branch: &str,
+        upstream_ref: Option<&str>,
+        remote_name: Option<&str>,
+    ) -> PublishedHead {
+        self.0
+            .branches
+            .published_head(cwd, branch, upstream_ref, remote_name)
+            .await
+    }
+
+    async fn open_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: Option<&str>,
+    ) -> Result<Option<OpenPullRequest>, ForgeFailure> {
+        self.0.branches.open_pull_request(cwd, head, base).await
+    }
+
+    async fn default_branch(&self, cwd: &str) -> Result<Option<String>, ForgeFailure> {
+        self.0.branches.default_branch(cwd).await
+    }
+
+    async fn create_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<(), ForgeFailure> {
+        let branches = &self.0.branches;
+        branches
+            .create_pull_request(cwd, head, base, title, body)
+            .await
+    }
+}
+
 /// The pull request of each branch a status is shown for.
 pub struct PullRequestsFeature {
     environment: Vec<(OsString, OsString)>,
+    endpoints: EndpointsFor,
 }
 
 impl PullRequestsFeature {
@@ -196,7 +244,15 @@ impl PullRequestsFeature {
     pub fn new(environment: impl IntoIterator<Item = (OsString, OsString)>) -> Self {
         Self {
             environment: environment.into_iter().collect(),
+            endpoints: Arc::new(api_endpoints),
         }
+    }
+
+    /// Where the requests for a host go, for a test with a GitHub of its own.
+    #[must_use]
+    pub fn with_endpoints(mut self, endpoints: EndpointsFor) -> Self {
+        self.endpoints = endpoints;
+        self
     }
 }
 
@@ -277,6 +333,7 @@ impl Feature for PullRequestsFeature {
     fn register(&self, app: &mut Registry) {
         let needs = Needs {
             environment: self.environment.clone(),
+            endpoints: Arc::clone(&self.endpoints),
             options: app.needs::<ServerOptions>(),
             env: app.needs::<Env>(),
             settings: app.needs::<dyn SettingsReader>(),
@@ -286,6 +343,7 @@ impl Feature for PullRequestsFeature {
         let services = Shared(Arc::new(LazyLock::new(Box::new(move || needs.build()))));
         app.provides::<dyn BranchPullRequests>(Arc::new(services.clone()));
         app.provides::<dyn SettlementPullRequests>(Arc::new(services.clone()));
+        app.provides::<dyn PullRequestCreation>(Arc::new(services.clone()));
         register_methods(app, &services);
 
         let commands = Arc::new(PullRequestCommands::new(

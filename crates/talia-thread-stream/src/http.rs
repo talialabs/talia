@@ -418,6 +418,7 @@ async fn history(services: Services, id: String, parts: Parts) -> Response {
         through_start: flag("throughStart"),
         conversation_only: query.get("view").is_some_and(|view| view == "conversation"),
         through_entry_id: query.get("throughEntryId").cloned(),
+        detach: flag("detach"),
     };
     let wire = WireOptions {
         dedupe_bodies: flag("dedupeBodies"),

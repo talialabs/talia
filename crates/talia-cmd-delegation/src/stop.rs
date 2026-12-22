@@ -20,7 +20,7 @@ use talia_rules::{self as rules, WorkStatus};
 use tokio_util::sync::CancellationToken;
 
 use crate::Delegation;
-use crate::complete::{After, child_controls, parent_of};
+use crate::complete::{After, News, child_controls, parent_of};
 use crate::plan::{delivery_state, outstanding};
 use crate::progress::{self, State};
 use crate::support::{Scope, value};
@@ -286,7 +286,7 @@ impl Delegation {
                 .dispatch_held_with(&lock, command, options)
                 .await?;
             drop(lock);
-            self.finalize(child_id, None).await?
+            self.finalize(child_id, News::default()).await?
         };
         self.dismiss(child_id, after).await;
         Ok(())

@@ -1,0 +1,143 @@
+[
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "worktree": {
+    "path": "$BASE/worktrees/repo/five-$HASH",
+    "refName": "five"
+   }
+  }
+ },
+ null,
+ null,
+ {
+  "status": "failed",
+  "began": false,
+  "errors": [
+   {
+    "id": "turn-item:run:run%3Athread%3Afive%3Aordinal%3A1:signal:worktree-recreate-failure",
+    "threadId": "five",
+    "runId": "run:thread:five:ordinal:1",
+    "nodeId": "node:run:ILhSe_Fx0tYEZbOtT1Q87M",
+    "providerThreadId": "provider-thread:gYc8t26Bu2XreJjyHYzSaC",
+    "providerTurnId": null,
+    "nativeItemRef": null,
+    "parentItemId": null,
+    "ordinal": 1000002,
+    "status": "failed",
+    "title": "Couldn't recreate thread workspace",
+    "startedAt": "$TIME",
+    "completedAt": "$TIME",
+    "updatedAt": "$TIME",
+    "type": "error",
+    "failure": {
+     "class": "provider_error",
+     "message": "This thread's workspace folder no longer exists or is not a directory: $BASE/worktrees/repo/five-$HASH",
+     "code": "t3_workspace_missing",
+     "retryable": null
+    }
+   }
+  ]
+ },
+ "gone\n",
+ null,
+ {
+  "status": "completed",
+  "began": true,
+  "errors": []
+ },
+ "first\nfive\na.txt\nran.txt\n$ROOT/repo\n",
+ null,
+ {
+  "status": "failed",
+  "began": false,
+  "errors": [
+   {
+    "id": "turn-item:run:run%3Athread%3Aelsewhere%3Aordinal%3A1:signal:provider-session-open-failure",
+    "threadId": "elsewhere",
+    "runId": "run:thread:elsewhere:ordinal:1",
+    "nodeId": "node:run:uycoEk9ed6b9AIw1TL7E0P",
+    "providerThreadId": "provider-thread:ihEGGyAqW_B5vxN9YdIl0i",
+    "providerTurnId": null,
+    "nativeItemRef": null,
+    "parentItemId": null,
+    "ordinal": 1000002,
+    "status": "failed",
+    "title": "Provider session failed to open",
+    "startedAt": "$TIME",
+    "completedAt": "$TIME",
+    "updatedAt": "$TIME",
+    "type": "error",
+    "failure": {
+     "class": "provider_error",
+     "message": "This thread's workspace folder no longer exists or is not a directory: $ROOT/elsewhere",
+     "code": "t3_workspace_missing",
+     "retryable": null
+    }
+   }
+  ]
+ },
+ "gone\n",
+ null,
+ {
+  "status": "failed",
+  "began": false,
+  "errors": [
+   {
+    "id": "turn-item:run:run%3Athread%3Aunnamed%3Aordinal%3A1:signal:provider-session-open-failure",
+    "threadId": "unnamed",
+    "runId": "run:thread:unnamed:ordinal:1",
+    "nodeId": "node:run:tArVB98DTGUKTRsx9B_BaC",
+    "providerThreadId": "provider-thread:g7Li8FR0m-GSR4SiO9LP7c",
+    "providerTurnId": null,
+    "nativeItemRef": null,
+    "parentItemId": null,
+    "ordinal": 1000002,
+    "status": "failed",
+    "title": "Provider session failed to open",
+    "startedAt": "$TIME",
+    "completedAt": "$TIME",
+    "updatedAt": "$TIME",
+    "type": "error",
+    "failure": {
+     "class": "provider_error",
+     "message": "This thread's workspace folder no longer exists or is not a directory: $BASE/worktrees/repo/unnamed",
+     "code": "t3_workspace_missing",
+     "retryable": null
+    }
+   }
+  ]
+ },
+ null,
+ null,
+ {
+  "status": "failed",
+  "began": false,
+  "errors": [
+   {
+    "id": "turn-item:run:run%3Athread%3Aempty%3Aordinal%3A1:signal:worktree-recreate-failure",
+    "threadId": "empty",
+    "runId": "run:thread:empty:ordinal:1",
+    "nodeId": "node:run:2DCJKHRaYcMO94YYUY0Qn9",
+    "providerThreadId": "provider-thread:gjC4_xqVeHcfLOEuZ8nAAG",
+    "providerTurnId": null,
+    "nativeItemRef": null,
+    "parentItemId": null,
+    "ordinal": 1000002,
+    "status": "failed",
+    "title": "Couldn't recreate thread workspace",
+    "startedAt": "$TIME",
+    "completedAt": "$TIME",
+    "updatedAt": "$TIME",
+    "type": "error",
+    "failure": {
+     "class": "provider_error",
+     "message": "This thread's workspace folder no longer exists or is not a directory: $BASE/worktrees/empty/one",
+     "code": "t3_workspace_missing",
+     "retryable": null
+    }
+   }
+  ]
+ }
+]

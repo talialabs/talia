@@ -36,6 +36,7 @@ url.workspace = true
 zstd.workspace = true
 
 [dev-dependencies]
+talia-files = { path = "../talia-files" }
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true

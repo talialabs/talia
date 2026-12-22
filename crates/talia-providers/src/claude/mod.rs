@@ -7,7 +7,7 @@ mod models;
 mod policy;
 pub mod probe;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde_json::{Map, Value, json};
 use talia_claude::{launch, settings};
@@ -16,6 +16,7 @@ use talia_prims::js;
 use tokio::task::JoinSet;
 
 use crate::config::Instance;
+use crate::folders;
 use crate::host::Host;
 use crate::usage::{self, Limits};
 
@@ -107,8 +108,53 @@ pub async fn check(
 pub async fn limits(host: &Host, claude: &settings::Instance, now: i64) -> Reading {
     let auth_env = launch_auth_env(host, &claude.settings.launch_args);
     let executable = &claude.settings.binary_path;
-    let answer = probe::ask(host, executable, &claude.env, auth_env, probe::Ask::Usage).await;
+    let ask = probe::Ask::Usage;
+    let answer = probe::ask(host, executable, &claude.env, auth_env, None, ask).await;
     read_usage(answer.ok().and_then(|answer| answer.usage), now)
+}
+
+/// `probeClaudeWorkspaceSnapshot`: the skills and commands of one folder.
+/// `machine` are the commands found outside of any.
+pub async fn folder(
+    host: &Host,
+    claude: settings::Instance,
+    cwd: &str,
+    machine: &Value,
+) -> folders::Scan {
+    // A folder that is gone never answers; to call it pending would have the
+    // web app ask for ever.
+    let exists = tokio::fs::try_exists(cwd).await.unwrap_or(true);
+    let commands = async {
+        if !exists {
+            return None;
+        }
+        let auth_env = launch_auth_env(host, &claude.settings.launch_args);
+        let executable = &claude.settings.binary_path;
+        let (folder, ask) = (Some(Path::new(cwd)), probe::Ask::Commands);
+        probe::ask(host, executable, &claude.env, auth_env, folder, ask)
+            .await
+            .ok()
+    }
+    .await;
+    let cwd = cwd.to_owned();
+    let skills = tokio::task::spawn_blocking(move || claude.skills(Some(&cwd))).await;
+    let commands = commands.map(|answer| slash_commands(&answer.commands));
+    folders::Scan {
+        skills: json!(skills.unwrap_or_default()),
+        pending: exists && commands.is_none(),
+        slash_commands: match commands {
+            Some(commands) => commands.into(),
+            None => with_compact(machine),
+        },
+    }
+}
+
+/// The machine's commands, which have `/compact` once a check has ended.
+fn with_compact(machine: &Value) -> Value {
+    match machine.as_array() {
+        Some(commands) if !commands.is_empty() => machine.clone(),
+        _ => slash_commands(&[]).into(),
+    }
 }
 
 fn read_usage(usage: Option<Value>, now: i64) -> Reading {
@@ -139,6 +185,7 @@ async fn look(host: &Host, claude: &settings::Instance, now: i64) -> Found {
                 &executable,
                 &cli_env,
                 auth_env,
+                None,
                 probe::Ask::Everything,
             )
             .await

@@ -8,13 +8,15 @@ use async_trait::async_trait;
 use talia_contracts::OrchestrationV2CommandMessageDispatch as MessageCommand;
 use talia_contracts::OrchestrationV2CommandThreadUserInputDismiss as Dismiss;
 use talia_contracts::OrchestrationV2PendingBackgroundTask as PendingTask;
-use talia_kernel::{Cause, Decide, DelegationHooks, DispatchError, Reactor, ThreadGuard};
+use talia_kernel::{
+    Cause, Decide, DelegationHooks, DispatchError, MissedEnd, Reactor, ThreadGuard,
+};
 use talia_model::*;
 use talia_prims::random::SystemRandom;
 use talia_rules::{self as rules, WorkStatus};
 
 use crate::Delegation;
-use crate::complete::{After, parent_of};
+use crate::complete::{After, News, parent_of};
 use crate::progress::is_held;
 use crate::support::{lock, value};
 
@@ -46,7 +48,11 @@ impl Delegation {
                 // What failed may have stored the result before it offered the wake.
                 self.offer_for_child(parent_id, child_id).await?;
             }
-            self.finalize(child_id, ended).await?
+            let news = News {
+                run: ended,
+                ..News::default()
+            };
+            self.finalize(child_id, news).await?
         };
         self.dismiss(child_id, after).await;
         Ok(())
@@ -73,7 +79,10 @@ impl Delegation {
     }
 
     /// A nested subagent of the agent's own can have events and no thread here.
-    async fn child(&self, thread_id: &ThreadId) -> Result<Option<Thread>, DispatchError> {
+    pub(crate) async fn child(
+        &self,
+        thread_id: &ThreadId,
+    ) -> Result<Option<Thread>, DispatchError> {
         let found = self.services().reads.get().find_thread(thread_id).await;
         found.map_err(|error| crate::support::projection(thread_id, error))
     }
@@ -150,6 +159,14 @@ impl DelegationHooks for Delegation {
         message_id: &MessageId,
     ) -> Result<(), DispatchError> {
         crate::wake::landed(cx, command, message_id).await
+    }
+
+    async fn recover(
+        &self,
+        thread_id: &ThreadId,
+        missed: MissedEnd<'_>,
+    ) -> Result<(), DispatchError> {
+        self.recover_thread(thread_id, missed).await
     }
 
     async fn offer_deliveries(&self, lock: &ThreadGuard) -> Result<(), DispatchError> {

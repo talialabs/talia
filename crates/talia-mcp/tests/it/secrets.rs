@@ -14,7 +14,7 @@ use sha2::Sha256;
 use talia_app::{Feature, Need, Registry, RpcError};
 use talia_fold::Fold;
 use talia_kernel::McpLease;
-use talia_kernel::{Dispatcher, EventSink, Write};
+use talia_kernel::{Dispatcher, EventSink, Sessions, Write};
 use talia_log::LogFeature;
 use talia_model::{Command, CommandId, Event, InternalCommand};
 use talia_provider::McpSession;
@@ -33,6 +33,7 @@ type Services = (Need<dyn Dispatcher>, Need<dyn EventSink>);
 struct Stack {
     store: Arc<Store>,
     services: Mutex<Option<Services>>,
+    live: Option<Arc<dyn Sessions>>,
 }
 
 impl Feature for Stack {
@@ -45,18 +46,21 @@ impl Feature for Stack {
         ReadsFeature.register(app);
         Fold.register(app);
         talia_engine::EngineFeature.register(app);
+        if let Some(live) = &self.live {
+            app.provides::<dyn Sessions>(Arc::clone(live));
+        }
         *self.services.lock().unwrap() = Some((app.needs(), app.needs()));
     }
 }
 
-struct Server {
-    world: World,
+pub(crate) struct Server {
+    pub(crate) world: World,
     store: Arc<Store>,
     dispatcher: Arc<dyn Dispatcher>,
     sink: Arc<dyn EventSink>,
     directory: TempDir,
     /// One signed-in agent, so that a retry names the same commands.
-    session: Arc<McpSession>,
+    pub(crate) session: Arc<McpSession>,
     _lease: McpLease,
     /// The last event read.
     sequence: i64,
@@ -97,6 +101,11 @@ fn without_namespace(text: &str) -> String {
 
 impl Server {
     async fn new() -> Self {
+        Self::over(None).await
+    }
+
+    /// The server over the seeded thread, with these live agents.
+    pub(crate) async fn over(live: Option<Arc<dyn Sessions>>) -> Self {
         let directory = tempfile::tempdir().unwrap();
         fs::write(directory.path().join("environment-id"), "here\n").unwrap();
         // The recorder's salt, so refs and file names are upstream's.
@@ -108,6 +117,7 @@ impl Server {
         let stack = Stack {
             store: Arc::new(store.await.unwrap()),
             services: Mutex::default(),
+            live,
         };
         let world = World::stored(directory.path(), &stack);
         let (session, lease) = world.sign_in(THREAD).await;

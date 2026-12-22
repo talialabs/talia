@@ -45,7 +45,7 @@ pub struct Server {
     pub state_dir: PathBuf,
     address: SocketAddr,
     serving: tokio::task::JoinHandle<()>,
-    _home: tempfile::TempDir,
+    _home: Option<tempfile::TempDir>,
 }
 
 impl Drop for Server {
@@ -72,15 +72,26 @@ impl Server {
     /// With `others` beside the web feature.
     pub async fn start_with(static_dir: Option<PathBuf>, others: &[&dyn Feature]) -> Self {
         let home = tempfile::tempdir().expect("a temporary folder");
-        let state_dir = home.path().join("userdata");
+        let mut server = Self::start_at(home.path(), static_dir, others).await;
+        server._home = Some(home);
+        server
+    }
+
+    /// With its state below `base`, which the caller keeps.
+    pub async fn start_at(
+        base_dir: &std::path::Path,
+        static_dir: Option<PathBuf>,
+        others: &[&dyn Feature],
+    ) -> Self {
+        let state_dir = base_dir.join("userdata");
         let clock = ManualClock::at(NOW);
         let base = Base {
             options: ServerOptions {
                 host: Some("127.0.0.1".to_owned()),
                 port: 0,
-                base_dir: home.path().to_owned(),
+                base_dir: base_dir.to_owned(),
                 state_dir: state_dir.clone(),
-                cwd: home.path().join("project"),
+                cwd: base_dir.join("project"),
                 static_dir,
                 no_browser: true,
                 auto_bootstrap_project_from_cwd: false,
@@ -104,7 +115,7 @@ impl Server {
             state_dir,
             address,
             serving,
-            _home: home,
+            _home: None,
         }
     }
 

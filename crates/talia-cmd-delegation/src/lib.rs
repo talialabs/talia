@@ -21,6 +21,7 @@ mod offer;
 mod plan;
 mod progress;
 mod records;
+mod recover;
 mod release;
 mod request;
 mod result;
@@ -156,6 +157,16 @@ impl Feature for CmdDelegation {
         app.reactor(Arc::new(delegation.clone()));
         app.provides::<dyn DelegationHooks>(Arc::new(delegation.clone()));
         app.provides::<dyn DelegatedTasks>(Arc::new(delegation.clone()));
+        // After the queue's: Stop can drop an unread steer without another event of
+        // its run that would tell the parent.
+        let recovered = delegation.clone();
+        app.on_start(Phase::RecoverDelegatedTasks, move |_stop| {
+            let recovered = recovered.clone();
+            async move {
+                recovered.recover().await;
+                Ok(())
+            }
+        });
         app.on_start(Phase::StartWorkers, move |stop| {
             let sender = delegation.clone().send_offers();
             tokio::spawn(async move { stop.run_until_cancelled(sender).await });

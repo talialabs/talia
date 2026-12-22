@@ -347,6 +347,7 @@ macro_rules! recordings {
 recordings!(
     synthetic: "synthetic",
     history: "history",
+    detached: "detached",
     transcript: "transcript",
     claude_message_steering: "claudeAgent-message_steering",
     claude_multi_turn: "claudeAgent-multi_turn",
