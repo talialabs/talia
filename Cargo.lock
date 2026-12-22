@@ -4512,6 +4512,7 @@ dependencies = [
  "hyper-rustls",
  "hyper-util",
  "indexmap",
+ "rusqlite",
  "rustls",
  "serde",
  "serde_json",
