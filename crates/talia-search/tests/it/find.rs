@@ -30,7 +30,8 @@ fn texts(frames: &[Value]) -> Vec<String> {
 #[tokio::test]
 async fn find_answers_as_upstream() -> Result<()> {
     let recorded = recorded()?;
-    let server = Server::new(&recorded["tables"], 0).await?;
+    let provider = serde_json::from_value(recorded["provider"].clone())?;
+    let server = Server::with_providers(&recorded["tables"], 0, vec![provider]).await?;
     let cases = recorded["cases"].as_array().cloned().unwrap_or_default();
     assert!(!cases.is_empty(), "nothing was recorded");
     let mut different = Vec::new();
