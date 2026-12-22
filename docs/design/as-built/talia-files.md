@@ -14,6 +14,17 @@ and `project/ProjectFaviconResolver.ts` answer for them.
   while it is being built.
 - A project's icon, as the `ProjectFavicons` port of `talia-kernel`;
   `talia-web` signs its URL and serves it (`.icns` as the PNG inside).
+- Which files of the machine a browser may read (`assets.rs`, the `FileAssets`
+  port; `AssetAccess.ts`): an absolute, `~/` or thread-relative media file
+  anywhere but in the server's secrets and database, previewable files of a
+  thread's folder, and an HTML page with the files beside it (nothing hidden,
+  nothing whose real path leaves the folder). Everything is checked again when
+  the URL is fetched. Compared with upstream over HTTP in
+  `talia-web/tests/it/files.rs`.
+
+As upstream has it, any signed-in client can read every previewable file of the
+account, and every file at all as a download (`disposition: "attachment"`),
+except the server's `secrets/` and `*.sqlite*`.
 
 All are compared with upstream's server, request by request:
 `tests/upstream/record.sh` (and `never-ready.sh` for the `git grep` path) makes
