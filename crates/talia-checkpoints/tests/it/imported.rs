@@ -80,12 +80,12 @@ async fn the_checkpoints_of_the_other_server_stay_as_they_are() {
     // Both can be gone back to.
     let a_txt = || std::fs::read_to_string(place.repo().join("a.txt")).unwrap();
     here.checkpoints
-        .restore("command:1", &scope, &theirs)
+        .restore("command:1", &scope, &theirs, &[])
         .await
         .unwrap();
     assert_eq!(a_txt(), "theirs\n");
     here.checkpoints
-        .restore("command:2", &scope, &ours)
+        .restore("command:2", &scope, &ours, &[])
         .await
         .unwrap();
 

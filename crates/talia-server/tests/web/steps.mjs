@@ -918,18 +918,20 @@ async function remember({ page, kept }, name) {
 }
 
 /** Takes the last message back, and the files of its turn too if `button` says so. */
-async function takeBack(walk, button, picture) {
+async function takeBack(walk, button, picture, { prompt = /PARITY WRITE a file to take back/, notice } = {}) {
   const { page, settle, shoot } = walk;
   await page.getByRole("button", { name: "Edit from here" }).last().click();
   const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
   await dialog.waitFor();
   await shoot(`${picture}-question`);
   await dialog.getByRole("button", { name: button }).click();
+  // It is gone again after a few seconds.
+  if (notice) await page.getByText(notice).first().waitFor();
   await dialog.waitFor({ state: "hidden" });
   await said(page, "Wrote parity.txt.").waitFor({ state: "hidden" });
   await settle();
   await shoot(picture);
-  assert.match(await composer(page).innerText(), /PARITY WRITE a file to take back/, "the prompt is back in the composer");
+  assert.match(await composer(page).innerText(), prompt, "the prompt is back in the composer");
   await empty(page);
 }
 
@@ -5528,11 +5530,94 @@ async function taskFolder(walk) {
   const branch = git(join(folder, "api"), "branch", "--show-current");
   assert.equal(git(join(folder, "web"), "branch", "--show-current"), branch, "one branch for both");
 
+  await repositoryChanges(walk, folder);
+  await repositoryFromTheMiddle(walk, shop, folder);
+
   await deleteThread(walk);
   await answerWorktreeToo(walk, /^(Confirm|Delete)/);
   await waitUntil(() => !existsSync(folder), "the worktrees are gone");
   for (const name of ["api", "web"]) {
     assert.equal(git(join(shop, name), "worktree", "list").includes(folder), false, "for git too");
+  }
+}
+
+/**
+ * What a turn changed in the repositories of the thread's folder, each by its
+ * name. When the turn is taken back they keep it (upstream takes it back there
+ * too), and the app names them.
+ */
+async function repositoryChanges(walk, folder) {
+  const { page, settle, shoot } = walk;
+  // Work of one's own since the last turn counts with the next, as in one repository.
+  writeFileSync(join(folder, "web", "mine.txt"), "my own words\n");
+  await send(page, "PARITY WRITE in api a file");
+  await said(page, "Wrote parity.txt.").waitFor();
+  await settle();
+  assert.equal(readFileSync(join(folder, "api", "parity.txt"), "utf8"), "parity\n", "the agent wrote in the repository");
+  await page.getByRole("button", { name: /^Worked for/ }).last().click();
+  await page.getByRole("button", { name: "Changed 1 file" }).click();
+  await page.getByRole("button", { name: "Open diff" }).click();
+  const panel = page.getByRole("region", { name: "Workspace panel" });
+  await panel.getByText("Tool call").click();
+  await page.getByRole("menuitemradio", { name: "Latest turn" }).click();
+  await panel.getByRole("button", { name: /^Repository: / }).click();
+  await page.getByRole("menuitemradio", { name: /^web\b/ }).waitFor();
+  await page.getByRole("menuitemradio", { name: /^api\b/ }).click();
+  await panel.getByText("mine.txt").waitFor({ state: "hidden" });
+  await panel.getByRole("button", { name: /^Expand (api\/)?parity\.txt$/ }).click();
+  await panel.getByText(/^\s*parity\s*$/).first().waitFor();
+  await settle(800);
+  await shoot("task-folder-changes");
+  await LOOKS[walk.look].closePanel(page);
+
+  writeFileSync(join(folder, "api", "api.txt"), "my own words\n");
+  await takeBack(walk, "Revert repositories too", "task-folder-undone", {
+    prompt: /PARITY WRITE in api a file/,
+    notice: /\bapi\b.* had no snapshot from before these turns/,
+  });
+  assert.ok(existsSync(join(folder, "api", "parity.txt")), "the repository keeps the agent's file");
+  assert.equal(readFileSync(join(folder, "api", "api.txt"), "utf8"), "my own words\n", "and what was written since");
+  assert.equal(readFileSync(join(folder, "web", "mine.txt"), "utf8"), "my own words\n");
+  // The next turn has something to change again.
+  rmSync(join(folder, "api", "parity.txt"));
+}
+
+/**
+ * A repository that was checked out in the folder while the agent worked is named
+ * too, though nobody knows it from before.
+ */
+async function repositoryFromTheMiddle(walk, shop, folder) {
+  const { page, sandbox, settle, shoot } = walk;
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: sandbox.env });
+  await send(page, "PARITY WRITE in api a file, then PARITY HOLD");
+  await said(page, "Holding until interrupted.").waitFor();
+  const [tools, late] = [join(shop, "tools"), join(folder, "tools")];
+  mkdirSync(tools);
+  git(tools, "init", "--quiet");
+  git(tools, "commit", "--quiet", "--allow-empty", "-m", "One");
+  git(tools, "worktree", "add", "--quiet", "-b", "late", late);
+  writeFileSync(join(late, "work.txt"), "of the turn\n");
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor();
+  await settle();
+
+  await page.getByRole("button", { name: "Edit from here" }).last().click();
+  const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
+  await dialog.getByRole("button", { name: "Revert repositories too" }).click();
+  await page.getByText("Some repositories were not rewound").first().waitFor();
+  await page.getByText(/\btools\b.* had no snapshot from before these turns, so they keep the changes\./).first().waitFor();
+  // Until it has slid in.
+  await settle(500);
+  await shoot("task-folder-not-rewound");
+  assert.ok(existsSync(join(folder, "api", "parity.txt")), "the other repository keeps its file");
+  assert.equal(readFileSync(join(late, "work.txt"), "utf8"), "of the turn\n", "the named one keeps its work");
+  await settle();
+  await empty(page);
+  git(tools, "worktree", "remove", "--force", late);
+  // Their worktrees do not go with the thread while they hold work.
+  for (const name of ["api", "web"]) {
+    git(join(folder, name), "checkout", "--quiet", ".");
+    git(join(folder, name), "clean", "--quiet", "--force");
   }
 }
 
