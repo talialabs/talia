@@ -58,12 +58,14 @@ Not built, and said so or left out:
 - A repeated send whose steering target is gone is refused: upstream reads the command's receipt first.
 - Another environment (`environmentId`) on any of them.
 
+The worktree tools are `tools/worktrees.rs` over the kernel's `ThreadWorktrees` (`talia-vcs`).
+
 ## Missing
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - The other `t3_thread_*` tools and `create_threads`. Uncompiled drafts are on the local branch `wip/talia-mcp-thread-tools`.
-- Launching threads, scheduled tasks, projects, worktrees, links, themes; preview, devices, issues and pull requests are other tasks.
+- Launching threads, scheduled tasks, projects, links, themes; preview, devices, issues and pull requests are other tasks.
 - Clients from outside a thread and OAuth; the gateway for other MCP servers (`routeThroughGateway`); the methods for events and skills; variables looked up in a login shell; the report of the user's servers that failed to start.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.

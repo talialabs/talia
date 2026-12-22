@@ -1528,3 +1528,47 @@ pub trait PullRequestCreation: Send + Sync {
         body: &str,
     ) -> Result<(), ForgeFailure>;
 }
+
+/// What the agents' worktree tools ask for (`WorktreeMcpService.ts`).
+/// `talia-vcs`; the tools are `talia-mcp`'s.
+#[async_trait]
+pub trait ThreadWorktrees: Send + Sync {
+    /// Moves a thread into a new worktree. It goes on to its end when the call
+    /// is dropped.
+    async fn handoff(
+        &self,
+        handoff: WorktreeHandoff,
+    ) -> Result<serde_json::Value, WorktreeToolError>;
+    async fn status(&self, thread_id: &ThreadId) -> Result<serde_json::Value, WorktreeToolError>;
+    /// `vcs.listRefs` where the thread works: `query` is its input without
+    /// `cwd`.
+    async fn refs(
+        &self,
+        thread_id: &ThreadId,
+        query: serde_json::Map<String, serde_json::Value>,
+    ) -> Result<serde_json::Value, WorktreeToolError>;
+}
+
+#[derive(Clone, Debug)]
+pub struct WorktreeHandoff {
+    pub thread_id: ThreadId,
+    /// Of the update that moves the thread.
+    pub command_id: String,
+    /// Of the message that follows it.
+    pub message_id: String,
+    pub branch: String,
+    pub base_ref: Option<String>,
+    pub start_from_origin: Option<bool>,
+    pub run_setup_script: bool,
+    pub continuation_prompt: Option<String>,
+    /// The run that asks. Without a prompt the thread is woken after it.
+    pub resume_run_id: Option<RunId>,
+}
+
+/// `WorktreeMcpFailure`.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{message}")]
+pub struct WorktreeToolError {
+    pub code: &'static str,
+    pub message: String,
+}

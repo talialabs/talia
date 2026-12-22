@@ -7,18 +7,20 @@ mod html;
 mod secret;
 mod tasks;
 mod threads;
+mod worktrees;
 
 use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 use talia_app::{Feature, Registry};
-use talia_kernel::{DelegatedTasks, Dispatcher, Reads, Sessions, SettingsReader};
+use talia_kernel::{DelegatedTasks, Dispatcher, Reads, Sessions, SettingsReader, ThreadWorktrees};
 use talia_shell::ProjectShells;
 use tokio::sync::OnceCell;
 use tokio::sync::Semaphore;
 
 use self::access::Services;
 use self::tasks::{Task, TaskTool};
+use self::worktrees::{Worktree, WorktreeTool};
 use crate::catalogue::DEFINITIONS;
 use crate::secrets::Secrets;
 use crate::tool::{ToolCall, ToolError, ToolOutput, add_tool};
@@ -57,6 +59,20 @@ impl Feature for AgentToolsFeature {
                 services: Arc::clone(&services),
                 tasks: tasks.clone(),
                 task,
+            };
+            add_tool(app, name, tool);
+        }
+
+        let worktrees = app.wants::<dyn ThreadWorktrees>();
+        for (name, tool) in [
+            ("t3_worktree_handoff", Worktree::Handoff),
+            ("t3_worktree_status", Worktree::Status),
+            ("t3_worktree_list", Worktree::List),
+        ] {
+            let tool = WorktreeTool {
+                services: Arc::clone(&services),
+                worktrees: worktrees.clone(),
+                tool,
             };
             add_tool(app, name, tool);
         }
