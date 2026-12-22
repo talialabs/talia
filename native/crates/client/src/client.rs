@@ -138,6 +138,13 @@ pub enum Action {
         source: Source,
         decode: Decoder,
     },
+    /// Sends a file to the path the server gave for it. Answered by an [`Event::Answered`].
+    Upload {
+        number: u64,
+        path: String,
+        mime: &'static str,
+        bytes: Arc<[u8]>,
+    },
 }
 
 /// What happened once, as opposed to what is.
@@ -477,6 +484,12 @@ impl Worker {
                         source,
                         decode,
                     } => self.get(number, source, decode),
+                    Action::Upload {
+                        number,
+                        path,
+                        mime,
+                        bytes,
+                    } => self.put(number, path, mime, bytes),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -525,6 +538,12 @@ impl Worker {
                         source,
                         decode,
                     } => self.get(number, source, decode),
+                    Action::Upload {
+                        number,
+                        path,
+                        mime,
+                        bytes,
+                    } => self.put(number, path, mime, bytes),
                     Action::Follow { number, follow } => self.follow_later(number, follow),
                     Action::Unfollow { number } => {
                         self.unfollow(number);
@@ -745,6 +764,20 @@ impl Worker {
             let file = fetch(&origin, source, decode).await;
             // Nobody listens when the app is closing.
             let _ = events.send(Event::Fetched { number, file });
+            wake();
+        });
+    }
+
+    /// Sends a file beside the socket.
+    fn put(&self, number: u64, path: String, mime: &'static str, bytes: Arc<[u8]>) {
+        let origin = self.session.origin.clone();
+        let (events, wake) = (self.events.clone(), Arc::clone(&self.wake));
+        tokio::spawn(async move {
+            let sent = http::send_file(&origin, &path, mime, &bytes).await;
+            let answer = sent.map_err(|error| calls::not_reached(&error.to_string()));
+            let answer = answer.map(|()| Value::Null);
+            // Nobody listens when the app is closing.
+            let _ = events.send(Event::Answered { number, answer });
             wake();
         });
     }
