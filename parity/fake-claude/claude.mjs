@@ -754,25 +754,32 @@ async function runElicit() {
 
 /** The subagent that works until it is stopped, and what stops it. */
 let heldAgent;
+// How long after the notice of a stopped agent the stop is answered.
+const STOP_ANSWERED_MS = 500;
 
 /** A subagent the CLI runs itself: its lines name the call that started it. */
 async function runAgent(holds) {
   const id = nextId("toolu");
   const task = nextId("task");
-  const input = { description: "Look around", prompt: "Look at the files", subagent_type: "Explore" };
+  const input = { description: "Look around", prompt: "Look at the files", subagent_type: "Explore", ...(holds ? { run_in_background: true } : {}) };
   await say({ type: "tool_use", id, name: "Agent", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
   system("task_started", { task_id: task, tool_use_id: id, description: input.description, task_type: "local_agent", subagent_type: input.subagent_type, prompt: input.prompt });
   await beat();
   if (holds) {
-    await new Promise((stop) => {
+    // A held agent is one in the background: its launch is acknowledged at once, and
+    // only the notice of its end settles it.
+    const ack = "Async agent launched successfully.";
+    const launched = { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text: ack }] }] };
+    remember("user", launched);
+    const held = new Promise((stop) => {
       heldAgent = { task, stop };
     });
+    envelope({ type: "user", message: launched, parent_tool_use_id: null, tool_use_result: { isAsync: true, status: "async_launched", agentId: task, description: input.description, prompt: input.prompt } });
+    await held;
     heldAgent = undefined;
     system("task_notification", { task_id: task, tool_use_id: id, status: "stopped", output_file: "", summary: input.description });
-    const stopped = { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text: "Stopped by the user." }], is_error: true }] };
-    remember("user", stopped);
-    envelope({ type: "user", message: stopped, parent_tool_use_id: null });
-    await beat();
+    // Not before the server has done with the stop, which it does after the answer.
+    await delay(2 * STOP_ANSWERED_MS);
     const reply = "The agent was stopped.";
     await text(reply);
     await finish(reply);
@@ -944,11 +951,18 @@ async function control(frame) {
   const users = Object.entries(given ?? {}).filter(([name]) => name !== "t3-code");
   if (given) userConfigs = Object.fromEntries(users);
   log({ control: subtype, ...(users.length > 0 ? { servers: userConfigs } : {}) });
-  send({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response } });
+  const answer = () => send({ type: "control_response", response: { subtype: "success", request_id: frame.request_id, response } });
+  // The answer to the stop of a held agent comes after the notice of its end, so
+  // that a server has stored what the notice says before it goes on.
+  const stopsAgent = subtype === "stop_task" && heldAgent?.task === frame.request.task_id;
+  if (!stopsAgent) answer();
   if (subtype === "stop_task" && workflow?.task === frame.request.task_id) {
     turns = turns.then(stopWorkflow).catch((error) => log({ error: String(error?.stack ?? error) }));
   }
-  if (subtype === "stop_task" && heldAgent?.task === frame.request.task_id) heldAgent.stop();
+  if (stopsAgent) {
+    heldAgent.stop();
+    delay(STOP_ANSWERED_MS).then(answer);
+  }
   if (subtype === "interrupt" && held) {
     held = false;
     envelope({
