@@ -86,6 +86,10 @@ pub trait LinkSessions: Send + Sync {
     /// cookies and tickets do not count. Each use keeps the link for longer.
     async fn authenticate(&self, parts: &Parts) -> Result<LinkedCaller, LinkRefused>;
 
+    /// Completes once the session of a [`LinkedCaller`] is revoked or expires,
+    /// also if it already has (`awaitInvalidation`).
+    async fn ended(&self, session: &str);
+
     /// Read it before a sign-in is approved and give it to
     /// [`issue`](Self::issue): "revoke all others" ends sign-ins under way too.
     fn revocations(&self) -> u64;
@@ -277,6 +281,14 @@ impl LinkSessions for Service {
                 .await?;
         }
         Ok(caller)
+    }
+
+    async fn ended(&self, session: &str) {
+        // Without a server nobody can have been let in.
+        if let Ok(auth) = self.auth() {
+            let changes = auth.core.changes.subscribe();
+            auth.clone().ended(session.to_owned(), changes).await;
+        }
     }
 
     fn revocations(&self) -> u64 {

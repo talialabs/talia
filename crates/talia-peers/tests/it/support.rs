@@ -24,8 +24,8 @@ use talia_auth::{AuthFeature, StartupPairing};
 use talia_kernel::testing::FakeReads;
 use talia_kernel::{
     CommandCommit, CommandReceipt, Committed, DispatchError, DispatchOptions, Dispatched,
-    Dispatcher, Env, EventSink, EventStream, Reads, RejectedCommand, SinkError, Subscription,
-    ThreadGuard, Write, Written,
+    Dispatcher, Env, EventSink, EventStream, LinkedEnvironments, Reads, RejectedCommand, SinkError,
+    Subscription, ThreadGuard, Write, Written,
 };
 use talia_model::{Command, CommandId, ThreadId};
 use talia_peers::PeersFeature;
@@ -106,6 +106,7 @@ impl EventSink for NoEvents {
 struct Found {
     pairing: Need<dyn StartupPairing>,
     environment: Need<dyn Environment>,
+    linked: Need<dyn LinkedEnvironments>,
 }
 
 struct Surroundings {
@@ -149,6 +150,7 @@ impl Feature for Surroundings {
         *self.found.lock().unwrap() = Some(Found {
             pairing: app.needs(),
             environment: app.needs(),
+            linked: app.needs(),
         });
         let described = Arc::new(Described {
             id: format!("{}-environment", self.name),
@@ -241,6 +243,8 @@ pub struct Side {
     pub store: Store,
     pub exchanges: Exchanges,
     pub descriptor: Value,
+    /// Calls to the other side.
+    pub linked: Arc<dyn LinkedEnvironments>,
     /// `name=token` of the browser that signed in here.
     pub cookie: String,
     name: &'static str,
@@ -402,6 +406,7 @@ impl Side {
             store,
             exchanges,
             descriptor: found.environment.get().descriptor().await.unwrap(),
+            linked: Arc::clone(found.linked.get()),
             cookie: String::new(),
             name,
             dir,

@@ -6,8 +6,12 @@
 //! (`telemetry/AnalyticsService.ts`) is left out.
 
 mod activity;
+mod generators;
+mod http;
 mod limits;
 mod monitor;
+mod npm;
+mod otlp;
 mod procfs;
 mod servers;
 mod signal;
@@ -20,8 +24,10 @@ use talia_contracts_rpc::ClientActivityReportInput;
 use talia_kernel::{Env, SettingsReader};
 
 use activity::{Leases, Policy};
+use generators::Generators;
 pub use limits::ClaudePlaces;
 use monitor::{Monitor, ProcSampler, Sampler, SystemSampler};
+use npm::Releases;
 pub use procfs::Procfs;
 pub use servers::{GroupSignal, Machine, SignalGroup};
 use servers::{LocalServers, Subscribe};
@@ -98,6 +104,58 @@ fn register_signal(app: &mut Registry, monitor: &Arc<Monitor>, send: SignalProce
     });
 }
 
+/// `server.getNpmRelease` and `server.checkOtlpEndpoint`.
+fn register_checks(
+    app: &mut Registry,
+    env: &Need<Env>,
+    settings: &Need<dyn SettingsReader>,
+    releases: Releases,
+) {
+    let (releases, clock) = (Arc::new(releases), env.clone());
+    app.unary("server.getNpmRelease", move |request: RpcRequest| {
+        let (releases, env) = (Arc::clone(&releases), clock.clone());
+        async move {
+            let spec = request.payload.get("spec").and_then(Value::as_str);
+            releases
+                .get(env.get().clock.as_ref(), spec.unwrap_or_default())
+                .await
+        }
+    });
+    let (env, settings) = (env.clone(), settings.clone());
+    app.unary("server.checkOtlpEndpoint", move |request: RpcRequest| {
+        let (env, settings) = (env.clone(), settings.clone());
+        async move {
+            let input = serde_json::from_value(request.payload).map_err(die)?;
+            let settings = settings.get().current();
+            Ok(otlp::check(env.get().clock.as_ref(), &settings, input).await)
+        }
+    });
+}
+
+/// `server.listTextGeneratorModels`.
+fn register_generators(app: &mut Registry, env: &Need<Env>, settings: &Need<dyn SettingsReader>) {
+    let generators = Arc::new(Generators::default());
+    let (env, settings) = (env.clone(), settings.clone());
+    app.unary(
+        "server.listTextGeneratorModels",
+        move |request: RpcRequest| {
+            let (generators, env) = (Arc::clone(&generators), env.clone());
+            let settings = settings.clone();
+            async move {
+                let input = serde_json::from_value(request.payload).map_err(die)?;
+                let settings = settings.get().current();
+                let clock = Arc::clone(&env.get().clock);
+                generators
+                    .list(clock.as_ref(), &settings, input)
+                    .await
+                    .map_err(|detail| {
+                        RpcError::Fail(json!({"_tag": "TextGeneratorError", "detail": detail}))
+                    })
+            }
+        },
+    );
+}
+
 /// The machine the server runs on, as this feature looks at it.
 pub struct TelemetryFeature {
     parts: Mutex<Option<(Machine, ClaudePlaces)>>,
@@ -137,6 +195,8 @@ impl Feature for TelemetryFeature {
             app.slot::<EnvironmentCapabilities>()
                 .announce(&["localServerStop"]);
         }
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["npmReleaseLookup", "otlpEndpointCheck"]);
         let env: Need<Env> = app.needs();
         let settings: Need<dyn SettingsReader> = app.needs();
         let leases = Arc::new(Leases::default());
@@ -154,6 +214,9 @@ impl Feature for TelemetryFeature {
         let monitor = Monitor::new(env.clone(), machine.server_pid, sampler);
         register_monitor(app, &monitor);
         register_signal(app, &monitor, Arc::clone(&machine.signal_process));
+        let releases = Releases::new(machine.programs.clone(), machine.registry.clone());
+        register_checks(app, &env, &settings, releases);
+        register_generators(app, &env, &settings);
         let servers = LocalServers::new(env.clone(), app.wants(), policy, machine);
 
         app.unary("server.reportClientActivity", move |request: RpcRequest| {
