@@ -1,5 +1,12 @@
 //! The embedded data, as everything else that needs a running `codex` is
-//! compared with upstream by `parity/run 16-codex 17-codex-items 18-codex-restart`.
+//! compared with upstream by `parity/run 16-codex 17-codex-items 18-codex-restart
+//! 30-codex-account`; and what those cannot time.
+
+#![allow(clippy::unwrap_used)]
+
+mod codex;
+mod status;
+mod unload;
 
 #[test]
 fn the_embedded_capabilities_are_read() {
