@@ -95,6 +95,8 @@ impl Exposed {
 
     async fn starting(&self, input: &StartTurn) -> Result<Starting<'_>, AdapterError> {
         self.attach(&input.thread_id).await;
+        let (inner, live) = (&self.inner, &self.live);
+        inner.hold_loaded(live, &input.thread_id, &input.provider_thread);
         let turn = (input.provider_thread.id.clone(), input.run_ordinal);
         if self.inner.mark_busy(&self.live, turn.clone()) {
             return Ok(Starting {
@@ -166,6 +168,9 @@ impl SessionRuntime for Exposed {
         let key =
             |thread: &ProviderThread| LoadKey::new(thread, selection.as_ref(), policy.as_ref());
         let wanted = key(&input.provider_thread);
+        // Before the look, so that it is not unloaded between it and the turn.
+        let (inner, live) = (&self.inner, &self.live);
+        inner.hold_loaded(live, &thread_id, &input.provider_thread);
         if self.inner.is_loaded(&self.live, &thread_id, &wanted) {
             return Ok(input.provider_thread);
         }
@@ -200,6 +205,7 @@ impl SessionRuntime for Exposed {
     }
 
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
+        self.inner.touch(&self.live);
         self.runtime().steer_turn(input).await
     }
 
@@ -212,6 +218,7 @@ impl SessionRuntime for Exposed {
             turn: input.provider_turn_id.clone(),
             timeout_ms: 15_000,
         };
+        self.inner.touch(&self.live);
         let clock = &*self.inner.env().clock;
         let interrupt = self.runtime().interrupt_turn(input);
         let interrupted = talia_prims::timeout(clock, INTERRUPT_TIMEOUT, interrupt).await;
@@ -219,6 +226,7 @@ impl SessionRuntime for Exposed {
     }
 
     async fn respond_to_request(&self, input: RequestResponse) -> Result<(), AdapterError> {
+        self.inner.touch(&self.live);
         self.runtime().respond_to_request(input).await
     }
     async fn read_thread_snapshot(
@@ -274,6 +282,12 @@ impl SessionRuntime for Exposed {
         await_closed: bool,
     ) -> Result<(), AdapterError> {
         self.runtime().unload_thread(thread, await_closed).await
+    }
+    async fn archive_thread(&self, thread: &ProviderThread) -> Result<(), AdapterError> {
+        self.runtime().archive_thread(thread).await
+    }
+    fn is_thread_archived(&self, thread: &ProviderThread) -> bool {
+        self.runtime().is_thread_archived(thread)
     }
 
     /// Releases the session. Closing the process alone would look like its

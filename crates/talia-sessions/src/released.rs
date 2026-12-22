@@ -257,14 +257,7 @@ impl Inner {
             .map(|thread_id| self.session_event(live, thread_id, updated.clone()))
             .collect();
         if let Some(thread_id) = via {
-            let detached = EventBody::ProviderSessionDetached(Box::new(ProviderSessionDetached {
-                provider_session_id: live.id.clone(),
-                detached_at: now,
-                reason: Some(Some(
-                    "Idle thread unloaded from the shared provider session.".to_owned(),
-                )),
-            }));
-            events.push(self.session_event(live, thread_id, detached));
+            events.push(self.idle_detach(live, thread_id));
         }
         if !events.is_empty() {
             // The same id may be open again by now. A stored session has one

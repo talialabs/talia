@@ -32,8 +32,8 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_thread_stream::ThreadStreamFeature),
         Box::new(talia_web::WebFeature::new()),
         Box::new(talia_config::ConfigFeature::new()),
-        Box::new(talia_vcs::VcsFeature::default()),
         Box::new(talia_files::FilesFeature),
+        Box::new(talia_vcs::VcsFeature::default()),
         // Only for methods none of the others has; the log names each one used.
         Box::new(talia_placeholders::PlaceholdersFeature),
     ]

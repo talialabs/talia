@@ -7,21 +7,23 @@
 //! - `control`: the turn an effect is about, and stopping it.
 //! - `steer`: a message for a turn that runs.
 //! - `apply`: a new model or title for a live session.
+//! - `detach`: a thread leaves its session.
 //! - `effects`: the effects, with the commands that follow them.
 
 mod apply;
 mod control;
+mod detach;
 mod effects;
 mod policy;
 mod steer;
 
 use std::sync::Arc;
 
-use talia_app::{Feature, Need, Registry};
+use talia_app::{Feature, Need, Registry, Want};
 use talia_kernel::{
-    Dispatcher, Env, EventSink, ForgeEnvironment, InstanceModes, ManagedCeiling,
+    Dispatcher, Env, EventSink, ForgeEnvironment, InstanceModes, ManagedCeiling, McpCredentials,
     OrchestrationRegistry, PolicyResolver, ProjectFolders, Reads, Sessions, SettingsReader,
-    ThreadFolders,
+    ThreadFolders, TurnStarter,
 };
 
 pub use effects::Effects;
@@ -36,6 +38,8 @@ pub struct Services {
     pub sessions: Need<dyn Sessions>,
     pub dispatcher: Need<dyn Dispatcher>,
     pub settings: Need<dyn SettingsReader>,
+    pub turns: Need<dyn TurnStarter>,
+    pub credentials: Want<dyn McpCredentials>,
 }
 
 /// Provides [`PolicyResolver`] and handles the effects of [`Effects::TYPES`].
@@ -63,6 +67,8 @@ impl Feature for SessionEffects {
             sessions: app.needs::<dyn Sessions>(),
             dispatcher: app.needs::<dyn Dispatcher>(),
             settings: app.needs::<dyn SettingsReader>(),
+            turns: app.needs::<dyn TurnStarter>(),
+            credentials: app.wants::<dyn McpCredentials>(),
         };
         for (kind, handler) in effects::handlers(services) {
             app.effect(kind, handler);
