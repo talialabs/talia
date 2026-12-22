@@ -6,7 +6,7 @@
 
 use std::collections::HashSet;
 
-use talia_model::{RunId, ThreadId, TurnItemId};
+use talia_model::{RecordField, RunId, ThreadId, TurnItemId};
 use talia_store::rusqlite::types::Value;
 use talia_store::rusqlite::{Connection, OptionalExtension, params};
 
@@ -458,6 +458,17 @@ pub struct Snapshot {
 /// thread is still readable here.
 pub fn projection(conn: &Connection, thread_id: &ThreadId) -> Result<Projection> {
     thread_with_history(conn, thread_id, &HashSet::new(), None)
+}
+
+/// The thread's own record and the named lists of it (`getThreadRecords`): no
+/// inherited history and no visible rows. A deleted thread is gone here.
+pub fn thread_records(
+    conn: &Connection,
+    thread_id: &ThreadId,
+    fields: &[RecordField],
+) -> Result<Projection> {
+    let projection = records::selected(conn, thread_id, |field| fields.contains(&field))?;
+    not_deleted(projection, thread_id)
 }
 
 /// Deletion keeps the rows for surviving forks; a client reads the thread as

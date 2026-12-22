@@ -6,8 +6,10 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use serde_json::Value;
-use talia_settings::{SettingsClient, SettingsService};
+use serde_json::{Value, json};
+use talia_app::RpcError;
+use talia_kernel::ProjectSettingsChange;
+use talia_settings::{ServerSettingsError, SettingsClient, SettingsService};
 use talia_store::{Options, Query as _, StateDir, Store};
 
 const AT: &str = "2026-01-02T03:04:05.678Z";
@@ -206,39 +208,123 @@ const CLIENTS: [(&str, SettingsClient); 2] = [
 /// value is `null` and a number may be `"Infinity"`.
 const WORDED_OTHERWISE: [&str; 2] = ["wrong-boolean", "wrong-duration"];
 
-#[tokio::test]
-async fn loads_every_state_folder_as_upstream_does() {
-    let mut differences = Differences::default();
-    let cases = expected();
-    assert!(cases.len() > 40);
-    for (name, case) in &cases {
-        let loaded = Loaded::new(case).await;
-        let theirs = &case["loaded"];
+/// A field of a project change: missing stays, `null` removes.
+fn nullable<T: serde::de::DeserializeOwned>(input: &Value, key: &str) -> Option<Option<T>> {
+    input
+        .get(key)
+        .map(|value| serde_json::from_value(value.clone()).unwrap())
+}
+
+fn project_change(input: &Value) -> ProjectSettingsChange {
+    ProjectSettingsChange {
+        scripts: nullable(input, "scripts").flatten(),
+        default_model_selection: nullable(input, "defaultModelSelection"),
+        default_thread_env_mode: nullable(input, "defaultThreadEnvMode"),
+        auto_pull: nullable(input, "autoPull").flatten(),
+    }
+}
+
+/// An error with the state folder named as the recordings name it.
+fn placed(mut error: Value, state: &Path) -> Value {
+    let path = error["settingsPath"]
+        .as_str()
+        .unwrap()
+        .replace(state.to_str().unwrap(), "<base>/userdata");
+    error["settingsPath"] = json!(path);
+    error
+}
+
+/// Runs one recorded step and gives its outcome in the recording's form.
+async fn run_step(loaded: &Loaded, action: &Value) -> Value {
+    let state = loaded.directory.path();
+    let service = &loaded.service;
+    let finished = |result: Result<(), ServerSettingsError>| match result {
+        Ok(()) => json!({ "result": {} }),
+        Err(error) => json!({ "error": placed(error.wire(), state) }),
+    };
+    if let Some(files) = action.get("write") {
+        write_state(state, files);
+        service.revalidate().await.unwrap();
+        return json!({ "result": {} });
+    }
+    if let Some(project) = action.get("project") {
+        let id = project["id"].as_str().unwrap();
+        return finished(service.update_project(id, project_change(project)).await);
+    }
+    if let Some(id) = action.get("clearProject") {
+        return finished(service.clear_project(id.as_str().unwrap()).await);
+    }
+    match service.update(&action["payload"], CLIENTS[1].1).await {
+        Ok(answer) => json!({ "result": { "answer": answer } }),
+        Err(RpcError::Fail(error)) => json!({ "error": placed(error, state) }),
+        Err(RpcError::Die(defect)) => json!({ "defect": defect }),
+        Err(RpcError::Interrupted) => panic!("interrupted"),
+    }
+}
+
+/// The settings, both clients' forms of them and what is on disk.
+fn compare_state(
+    differences: &mut Differences,
+    case: &str,
+    loaded: &Loaded,
+    forms: Option<&Value>,
+    disk: &Value,
+) {
+    if let Some(theirs) = forms {
         differences.check(
-            name,
+            case,
             "settings",
             &loaded.service.wire().unwrap(),
             &theirs["settings"],
         );
         for (kind, client) in CLIENTS {
             differences.check(
-                name,
+                case,
                 &format!("settings for an {kind} client"),
                 &loaded.service.client_settings(client).unwrap(),
                 &theirs["clients"][kind],
             );
         }
+    }
+    let (file, secrets) = read_state(loaded.directory.path());
+    differences.check(case, "settings.json", &file, &disk["file"]);
+    differences.check(
+        case,
+        "secrets",
+        &serde_json::to_value(secrets).unwrap(),
+        &disk["secrets"],
+    );
+}
+
+#[tokio::test]
+async fn loads_and_changes_state_folders_as_upstream_does() {
+    let mut differences = Differences::default();
+    let cases = expected();
+    let steps: usize = cases
+        .iter()
+        .map(|(_, case)| case["steps"].as_array().map_or(0, Vec::len))
+        .sum();
+    assert!(cases.len() > 60 && steps > 100, "{} {steps}", cases.len());
+    for (name, case) in &cases {
+        let loaded = Loaded::new(case).await;
+        let theirs = &case["loaded"];
+        compare_state(&mut differences, name, &loaded, Some(theirs), theirs);
         // What `current()` gives says the same as the wire form.
         let typed = serde_json::to_value(&*loaded.service.settings()).unwrap();
         assert!(typed.is_object(), "{name}");
-        let (file, secrets) = read_state(loaded.directory.path());
-        differences.check(name, "settings.json", &file, &theirs["file"]);
-        differences.check(
-            name,
-            "secrets",
-            &serde_json::to_value(secrets).unwrap(),
-            &theirs["secrets"],
-        );
+        for (index, step) in case["steps"].as_array().unwrap().iter().enumerate() {
+            let case = format!("{name} step {index}");
+            let outcome = run_step(&loaded, &step["action"]).await;
+            for kind in ["error", "defect"] {
+                differences.check(&case, kind, &outcome[kind], &step[kind]);
+            }
+            // What the update itself answered.
+            if let Some(answer) = outcome["result"].get("answer") {
+                let theirs = &step["result"]["clients"]["current"];
+                differences.check(&case, "answer", answer, theirs);
+            }
+            compare_state(&mut differences, &case, &loaded, step.get("result"), step);
+        }
         let failure = loaded.service.failure().unwrap().map_or(
             Value::Null,
             |failure| serde_json::json!({ "name": failure.name, "message": failure.message }),
