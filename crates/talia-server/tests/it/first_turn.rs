@@ -21,6 +21,7 @@ use tokio::net::TcpStream;
 use crate::client::Client;
 use crate::server::{Home, PATIENCE, SECRET, Server, command};
 
+mod accounts;
 mod installed;
 
 /// Shorter than the client's patience, to say what is stored instead.
@@ -185,10 +186,14 @@ struct Watch<'a> {
 impl<'a> Watch<'a> {
     /// Opens the thread and reads up to the end of what is stored.
     async fn open(home: &'a Home, client: &mut Client) -> Self {
+        Self::open_thread(home, client, THREAD).await
+    }
+
+    async fn open_thread(home: &'a Home, client: &mut Client, thread: &str) -> Self {
         let id = client
             .request(
                 "orchestration.subscribeThread",
-                json!({"threadId": THREAD, "requestCompletionMarker": true}),
+                json!({"threadId": thread, "requestCompletionMarker": true}),
             )
             .await;
         let mut watch = Self {
