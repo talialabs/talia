@@ -11,7 +11,7 @@ use std::time::Duration;
 use indexmap::IndexMap;
 use serde_json::{Value, json};
 use talia_model::*;
-use talia_provider::{AdapterEvent, ContinuationRequest};
+use talia_provider::{AdapterEvent, ContinuationDelivery, ContinuationRequest};
 
 use super::emit::Emit;
 use super::subagents::Subagent;
@@ -927,6 +927,7 @@ impl Shared {
         let shared = Arc::downgrade(self);
         let asking = shared.clone();
         self.adapter.host.continuations.offer(ContinuationRequest {
+            delivery: ContinuationDelivery::Buffered,
             thread_id,
             provider_thread_id,
             driver: self.adapter.driver.clone(),

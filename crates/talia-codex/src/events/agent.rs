@@ -434,7 +434,7 @@ pub(super) fn make(
         Some(reported) => Some(reported.model.as_str().to_owned()),
         None => spawned.model.map(str::to_owned),
     };
-    let mut task = json!({
+    let task = json!({
         "id": node,
         "threadId": owner.thread,
         "runId": owner.run,
@@ -449,15 +449,13 @@ pub(super) fn make(
         "prompt": spawned.prompt,
         "title": spawned.title,
         "model": model,
+        "modelSelection": reported,
         "status": "running",
         "result": null,
         "startedAt": now,
         "completedAt": null,
         "updatedAt": now,
     });
-    if let Some(reported) = &reported {
-        task["modelSelection"] = json!(reported);
-    }
     // Its effort can differ from the parent's. Until Codex says it, none is
     // shown.
     let shown = reported.unwrap_or_else(|| {

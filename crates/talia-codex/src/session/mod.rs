@@ -26,7 +26,8 @@ use talia_kernel::{RecordFilter, cause};
 use talia_model::*;
 use talia_prims::clock::timeout;
 use talia_provider::{
-    AdapterError, AdapterEvent, ContinuationRequest, OpenAdapterSession, OpenSession,
+    AdapterError, AdapterEvent, ContinuationDelivery, ContinuationRequest, OpenAdapterSession,
+    OpenSession,
 };
 use tokio::sync::{Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
@@ -346,6 +347,7 @@ impl Shared {
                 detail,
                 notification,
             } => self.adapter.host.continuations.offer(ContinuationRequest {
+                delivery: ContinuationDelivery::MessageText,
                 thread_id: thread,
                 provider_thread_id: provider_thread,
                 driver: self.adapter.driver.clone(),

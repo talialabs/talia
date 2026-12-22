@@ -36,6 +36,7 @@ export default {
   title: "codex in the provider list",
   priority: 2,
   codex: true,
+  racing: { "thread.metadata-updated": "the title is written beside the first turn" },
   async run(t) {
     const home = join(dirname(t.project), "home", ".codex");
     mkdirSync(home, { recursive: true });

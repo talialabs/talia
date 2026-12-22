@@ -258,29 +258,51 @@ impl Events {
         items::end_searches(turn, unfinished, ended, step);
         items::end_file_changes(turn, unfinished, ended, step);
         items::end_tools(turn, unfinished, ended, !completed, step);
-        // No run waits for the end of a subagent's turn.
         if turn.subagent.is_some() {
             self.leave(id, completed, step);
+            self.end_waiting_runs(step);
             return;
         }
         let failed = (status == "failed").then(|| {
             let snapshot = self.limits.as_ref();
             describe(turn, &ending, retry.as_ref(), snapshot, &self.zone, ended)
         });
+        let reason = turn.hook_stop.clone();
+        let status = if completed {
+            TerminalStatus::Completed { reason }
+        } else {
+            TerminalStatus::Interrupted { reason }
+        };
+        let end = terminal(turn, status, ending.prompt_dropped);
+        // `emitOrDeferRootTerminal`: a failure leaves the subagents at work. A
+        // Stop ends them too, and the run has to hear of that before its end.
+        let has_children = self.has_active_children(id);
         match failed {
-            Some(failure) => self.fail(id, failure, now, step),
-            None => {
-                let reason = turn.hook_stop.clone();
-                let status = if completed {
-                    TerminalStatus::Completed { reason }
-                } else {
-                    TerminalStatus::Interrupted { reason }
-                };
-                step.events
-                    .push(terminal(turn, status, ending.prompt_dropped));
+            Some(mut failure) => {
+                failure.child_turns_continue = has_children;
+                self.fail(id, failure, now, step);
             }
+            None if !completed && has_children => self.deferred.push((id.to_owned(), end)),
+            None => step.events.push(end),
         }
         self.leave(id, completed, step);
+    }
+
+    fn has_active_children(&self, id: &str) -> bool {
+        let root = [id.to_owned()];
+        let mut turns = self.turns.values();
+        turns.any(|turn| turn.phase == Phase::Active && self.descends(turn, &root))
+    }
+
+    /// `flushReadyRootTerminals`.
+    fn end_waiting_runs(&mut self, step: &mut Step) {
+        for (id, end) in std::mem::take(&mut self.deferred) {
+            if self.has_active_children(&id) {
+                self.deferred.push((id, end));
+            } else {
+                step.events.push(end);
+            }
+        }
     }
 
     /// Keeps a finished turn as long as something of it goes on.

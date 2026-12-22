@@ -191,6 +191,8 @@ pub(crate) struct Events {
     limited: IndexMap<ProviderThreadId, TurnItem>,
     /// Terminals that wait for the account's limits.
     waiting: Vec<Waiting>,
+    /// Ends of stopped turns, by turn, that wait for their subagents.
+    deferred: Vec<(String, AdapterEvent)>,
     /// Commands the user stopped, which ask for no turn.
     stopped_commands: HashSet<String>,
     orphans: HashMap<String, Orphan>,
@@ -225,6 +227,7 @@ impl Events {
             limits_revision: 0,
             limited: IndexMap::new(),
             waiting: Vec::new(),
+            deferred: Vec::new(),
             stopped_commands: HashSet::new(),
             orphans: HashMap::new(),
             subagents: IndexMap::new(),
