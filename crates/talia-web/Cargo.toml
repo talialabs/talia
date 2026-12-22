@@ -39,4 +39,5 @@ zstd.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 tempfile.workspace = true

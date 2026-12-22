@@ -14,6 +14,8 @@ mod environment;
 mod images;
 mod input;
 mod intake;
+#[cfg(test)]
+mod intake_cases;
 mod mime;
 mod persist;
 mod reply;
