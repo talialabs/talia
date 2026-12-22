@@ -266,6 +266,8 @@ pub struct TurnItem {
     pub ordinal: i64,
     pub status: String,
     pub title: Option<String>,
+    /// `declined` for a call the user refused.
+    pub tool_non_execution_kind: Option<String>,
     pub started_at: Option<String>,
     pub completed_at: Option<String>,
 

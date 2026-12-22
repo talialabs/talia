@@ -6,6 +6,7 @@ use rune_kit::Markdown;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool, ToolKind};
 use talia_native_client::time::{Millis, duration};
 use talia_native_client::timeline::Row;
+use talia_native_client::titles;
 
 use crate::app::{App, Aside};
 use crate::look::{BODY, Look, SMALL, SMALL_MEDIUM, TINY};
@@ -253,6 +254,7 @@ fn work(item: &Item, shown: &Shown, line: &Line, detail: Option<El>) -> El {
 fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
     let look = shown.look;
     let failed = item.status == Status::Failed || tool.exit_code.is_some_and(|code| code != 0);
+    let (title, subject) = titles::heading(tool, item.status);
     let line = Line {
         icon: match tool.kind {
             ToolKind::Command => &icons::TERMINAL,
@@ -262,9 +264,8 @@ fn tool_row(item: &Item, tool: &Tool, shown: &Shown) -> El {
             ToolKind::Agent => &icons::AGENT,
             ToolKind::Other => &icons::TOOL,
         },
-        title: &tool.title,
-        // A command can have many lines; the box below has them all.
-        subject: tool.subject.lines().next().unwrap_or_default(),
+        title: &title,
+        subject,
         failed,
     };
     let detail = printed::opens(tool)

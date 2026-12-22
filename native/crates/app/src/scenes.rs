@@ -247,6 +247,8 @@ fn tool(kind: ToolKind, title: &str, subject: &str) -> Tool {
         title: title.into(),
         subject: subject.into(),
         output: String::new(),
+        description: String::new(),
+        declined: false,
         lines: None,
         exit_code: None,
         args: Vec::new(),

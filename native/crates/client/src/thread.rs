@@ -119,6 +119,10 @@ pub struct Tool {
     pub args: Vec<(String, String)>,
     /// The server left something out that an open row asks for.
     pub omitted: bool,
+    /// What the agent says a command does. See [`crate::titles`].
+    pub description: String,
+    /// The user refused the call.
+    pub declined: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -203,6 +207,9 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
     let text = |field: &mut Option<String>| field.take().unwrap_or_default();
     let streaming = item.streaming;
     let omitted = item.output_omitted == Some(true) || item.result_omitted == Some(true);
+    let declined = item.tool_non_execution_kind.as_deref() == Some("declined");
+    let description = item.description.take().unwrap_or_default();
+    let description = description.trim().to_owned();
     let tool = |kind, title: &str, subject, output, lines, exit_code| {
         Some(Kind::Tool(Tool {
             kind,
@@ -213,6 +220,8 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
             exit_code,
             args: Vec::new(),
             omitted,
+            description: description.clone(),
+            declined,
         }))
     };
     match item.kind.as_str() {
@@ -290,6 +299,8 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 args: arguments(&item.input),
                 // A long input is sent as a summary of it.
                 omitted: omitted || item.input.get("truncated").is_some(),
+                description: String::new(),
+                declined,
             }))
         }
         "todo_list" => {

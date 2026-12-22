@@ -235,6 +235,8 @@ mod tests {
             exit_code: Some(0),
             args: Vec::new(),
             omitted: false,
+            description: String::new(),
+            declined: false,
         });
         item(id, run, kind)
     }
