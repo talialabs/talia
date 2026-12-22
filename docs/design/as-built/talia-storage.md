@@ -26,8 +26,9 @@ A worktree goes only if a rule that is on says so and all of this holds, twice:
 - no project, task or other thread uses it; its threads are idle, no session, terminal, setup or queued message;
 - no program has its current folder in it (`/proc`; on a system without it everything stays);
 - it is a linked worktree on the thread's branch, not locked, with no merge, rebase, cherry-pick or revert going on;
-- nothing changed or new, no file hidden from `git status`, no submodule, nested repository or mount; ignored files
-  too if the user's rule keeps them;
+- nothing changed or new, no file hidden from `git status`, no submodule (nor files in the folder of one that is not
+  checked out), nested repository or mount; ignored files too if the user's rule keeps them. This is
+  `what_would_be_lost` of `talia-vcs`, the same function that answers "Delete the worktree too?";
 - on a detached `HEAD` it stays. Commits of the branch are no reason, pushed or not: the branch is never deleted.
 
 `git worktree remove` then runs without `--force`. A file goes only if it is a regular file with one of those names, old

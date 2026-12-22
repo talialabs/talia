@@ -2,6 +2,8 @@ mod cleanup;
 mod fixture;
 mod guard;
 mod handoff;
+mod losses;
+mod neighbours;
 mod restore;
 mod scan;
 mod upstream;

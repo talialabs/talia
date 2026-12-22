@@ -14,6 +14,7 @@ mod launches;
 mod leases;
 mod locks;
 mod measure;
+mod neighbours;
 mod places;
 mod provider;
 mod records;

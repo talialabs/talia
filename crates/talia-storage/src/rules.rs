@@ -22,7 +22,9 @@ pub fn rules_for(settings: &ServerSettings, project: Option<&ProjectId>) -> Work
     let own = project
         .and_then(|id| settings.project_settings_overrides.get(id))
         .and_then(|own| own.worktree_cleanup.clone());
-    let policy: WorktreeCleanup = own.flatten().or_else(|| server_policy(settings));
+    // A `null` of the project is a value: the rules of `storageCleanup`,
+    // whatever the server's own policy says.
+    let policy: WorktreeCleanup = own.unwrap_or_else(|| server_policy(settings));
     match policy {
         Some(WorktreeCleanupValue::Variant1(custom)) => custom.rules,
         Some(WorktreeCleanupValue::ServerSettingsFullWireWorktreeCleanupVariant0(_)) => {
@@ -63,7 +65,7 @@ pub(crate) fn key(settings: &ServerSettings) -> impl PartialEq + use<> {
     let projects: Vec<_> = settings
         .project_settings_overrides
         .iter()
-        .filter_map(|(id, own)| Some((id.clone(), own.worktree_cleanup.clone()??)))
+        .filter_map(|(id, own)| Some((id.clone(), own.worktree_cleanup.clone()?)))
         .collect();
     (
         settings.storage_cleanup.clone(),

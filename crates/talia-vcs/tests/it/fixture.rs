@@ -5,11 +5,12 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::{Arc, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
 use anyhow::{Context as _, Result, ensure};
 use async_trait::async_trait;
+use futures_util::future::BoxFuture;
 use serde_json::{Value, json};
 use talia_app::{
     App, Feature, Registry, RpcError, RpcRequest, RpcSink, ServerOptions, SinkClosed, Want,
@@ -29,9 +30,12 @@ use talia_vcs::VcsFeature;
 use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
+/// What happens in the next pause between tries.
+type Meanwhile = Arc<Mutex<Option<BoxFuture<'static, ()>>>>;
+
 /// Pauses between tries end at once, and long waits (the next poll, a limit on
 /// a command) never do.
-struct Impatient(SystemClock);
+struct Impatient(SystemClock, Meanwhile);
 
 impl Clock for Impatient {
     fn now_millis(&self) -> i64 {
@@ -45,6 +49,9 @@ impl Clock for Impatient {
     fn sleep(&self, duration: Duration) -> Sleep {
         if duration > Duration::from_secs(1) {
             return Box::pin(std::future::pending());
+        }
+        if let Some(meanwhile) = self.1.lock().expect("lock").take() {
+            return Box::pin(meanwhile);
         }
         Box::pin(tokio::task::yield_now())
     }
@@ -99,6 +106,7 @@ struct Around {
     store: Store,
     options: ServerOptions,
     settings: Arc<ServerSettings>,
+    meanwhile: Meanwhile,
     restores: OnceLock<Want<dyn WorktreeRestore>>,
     cleanups: OnceLock<Want<dyn WorktreeCleanup>>,
 }
@@ -112,7 +120,7 @@ impl Feature for Around {
         app.provides::<Store>(Arc::new(self.store.clone()));
         app.provides::<ServerOptions>(Arc::new(self.options.clone()));
         app.provides::<Env>(Arc::new(Env {
-            clock: Arc::new(Impatient(SystemClock::new())),
+            clock: Arc::new(Impatient(SystemClock::new(), Arc::clone(&self.meanwhile))),
             uuids: Arc::new(CountingUuids::default()),
         }));
         app.provides::<dyn SettingsReader>(Arc::new(Settings(Arc::clone(&self.settings))));
@@ -132,6 +140,7 @@ pub struct Server {
     /// For `$BASE`.
     pub base: String,
     pub home: PathBuf,
+    pub meanwhile: Meanwhile,
     pub store: Store,
     pub restores: Arc<dyn WorktreeRestore>,
     pub cleanup: Arc<dyn WorktreeCleanup>,
@@ -141,6 +150,10 @@ pub struct Server {
 
 impl Server {
     pub async fn new(settings: Value) -> Result<Self> {
+        Self::with(settings, &[]).await
+    }
+
+    pub async fn with(settings: Value, variables: &[(&str, &str)]) -> Result<Self> {
         let directory = tempfile::tempdir()?;
         let top = directory.path().canonicalize()?;
         let [root, base, home, state] =
@@ -168,7 +181,10 @@ impl Server {
         if let Some(path) = std::env::var_os("PATH") {
             environment.insert("PATH".into(), path);
         }
+        let variables = variables.iter();
+        environment.extend(variables.map(|(name, value)| (name.into(), value.into())));
         let store = Store::open(Options::new(StateDir::new(&state))).await?;
+        let meanwhile = Meanwhile::default();
         let around = Around {
             store: store.clone(),
             options: ServerOptions {
@@ -182,6 +198,7 @@ impl Server {
                 auto_bootstrap_project_from_cwd: false,
             },
             settings: Arc::new(serde_json::from_value(settings)?),
+            meanwhile: Arc::clone(&meanwhile),
             restores: OnceLock::new(),
             cleanups: OnceLock::new(),
         };
@@ -194,6 +211,7 @@ impl Server {
             root: text(root),
             base: text(base),
             home,
+            meanwhile,
             store,
             restores: restores.context("nothing restores worktrees")?,
             cleanup: cleanup.context("nothing cleans worktrees up")?,
@@ -228,26 +246,7 @@ impl Server {
         worktree: Option<&str>,
         run: &str,
     ) -> Result<()> {
-        let payload = json!({ "title": id, "projectId": project, "worktreePath": worktree });
-        let [id, project, run] = [id, project, run].map(str::to_owned);
-        let made = self.store.write(move |tx| {
-            tx.run(
-                "INSERT INTO orchestration_v2_projection_threads
-                   (thread_id, project_id, title, default_provider, runtime_mode,
-                    interaction_mode, created_at, updated_at, payload_json)
-                 VALUES (?1, ?2, ?1, 'claudeAgent', 'full-access', 'default', 'x', 'x', ?3)",
-                [&id, &project, &payload.to_string()],
-            )?;
-            tx.run(
-                "INSERT INTO orchestration_v2_projection_runs
-                   (run_id, thread_id, ordinal, provider, status, requested_at, payload_json)
-                 VALUES (?1 || ':run', ?1, 1, 'claudeAgent', ?2, 'x', '{}')",
-                [id, run],
-            )
-        });
-        made.await
-            .map_err(|error: talia_store::Error| error.into())
-            .map(drop)
+        add_thread(&self.store, id, project, worktree, run).await
     }
 
     /// Something done in a terminal.
@@ -312,4 +311,33 @@ impl Drop for Subscription {
     fn drop(&mut self) {
         self.left.cancel();
     }
+}
+
+pub async fn add_thread(
+    store: &Store,
+    id: &str,
+    project: &str,
+    worktree: Option<&str>,
+    run: &str,
+) -> Result<()> {
+    let payload = json!({ "title": id, "projectId": project, "worktreePath": worktree });
+    let [id, project, run] = [id, project, run].map(str::to_owned);
+    let made = store.write(move |tx| {
+        tx.run(
+            "INSERT INTO orchestration_v2_projection_threads
+               (thread_id, project_id, title, default_provider, runtime_mode,
+                interaction_mode, created_at, updated_at, payload_json)
+             VALUES (?1, ?2, ?1, 'claudeAgent', 'full-access', 'default', 'x', 'x', ?3)",
+            [&id, &project, &payload.to_string()],
+        )?;
+        tx.run(
+            "INSERT INTO orchestration_v2_projection_runs
+               (run_id, thread_id, ordinal, provider, status, requested_at, payload_json)
+             VALUES (?1 || ':run', ?1, 1, 'claudeAgent', ?2, 'x', '{}')",
+            [id, run],
+        )
+    });
+    made.await
+        .map_err(|error: talia_store::Error| error.into())
+        .map(drop)
 }

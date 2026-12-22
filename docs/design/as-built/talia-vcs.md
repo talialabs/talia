@@ -18,18 +18,23 @@
 
 ## Stricter than upstream
 
-`vcs.removeWorktree` is what the app calls after a yes to that question, always with `force`. The question does not say what is lost, so `at_risk.rs` looks first and `force` is never passed on to git, which checks again as it removes. Refused, with the reason in the app's notice, is a worktree
+`vcs.removeWorktree` is what the app calls after a yes to that question, always with `force`. The question does not say what is lost, so `at_risk.rs` looks first and `force` is never passed on to git, which checks again as it removes. Whether something in it can be lost is one function, `what_would_be_lost`, for this and for the storage cleanup: a new way to lose work goes there and into the list of `tests/it/losses.rs`, which runs against both. Refused, with the reason in the app's notice, is a worktree
 
 - that the import lists or that is below the other server's home (`ImportedWork::has_folder`), by whatever link it was named;
+- below T3 Code's folder for worktrees, also without an import (`neighbours.rs`): `worktrees` in `~/.t3` and `$T3CODE_HOME`, and the current and earlier folders its settings name. If those settings are there and cannot be read, every worktree outside talia's own folder stays;
 - with changed or new files, or a submodule that is checked out. Ignored files do not count and go with it, as upstream;
+- with files in the folder of a submodule that was never checked out (git's status is silent about them), or such a folder that cannot be read;
+- with a merge, rebase, cherry-pick or revert in progress: an autostash or the rest of a rebase is only in the worktree's git folder;
+- with files marked `assume-unchanged` or `skip-worktree` whose changes `git status` hides;
+- with another repository or worktree anywhere in it, in ignored folders too, or a folder that cannot be looked into;
 - on a detached `HEAD` with commits that no branch, remote branch or tag has. Commits of a branch are no reason, pushed or not: the branch stays;
-- in which a program runs, whoever started it: agents of the other server, the user's shells, dev servers. It is found by its current folder in `/proc` (Linux only) and has ten seconds to end, since the deleted thread's own agent is just being stopped.
+- in which a program runs, whoever started it: agents of the other server, the user's shells, dev servers. It is found by its current folder in `/proc` (Linux only) and has ten seconds to end, since the deleted thread's own agent is just being stopped. Projects and threads are looked at once more after that.
 
 The thread is deleted all the same, and the worktree stays for the user to look at.
 
 These refusals go out as `EnvironmentAuthorizationError`, not as `GitCommandError`. The app prints "Could not remove <folder>. <message>" and cuts it off after four lines, and the message of a `GitCommandError` starts with the operation and the whole path, so the reason was not to be seen. It is the only other error the method may answer with, and the app only prints it. The refusals upstream has too (a project or a thread uses the folder) are as upstream sends them.
 
-`cleanup.rs` is the kernel's `WorktreeCleanup` for `talia-storage`: it removes one worktree if nothing in it can be lost, and looks at everything twice. What it adds to the list above: it is only for folders really inside `<home>/worktrees`; the branch must be the thread's; no lock, no merge, rebase, cherry-pick or revert in progress; no files marked `assume-unchanged` or `skip-worktree`; no submodule, nested repository or mount in it; no project, task or other thread that uses it. Without `/proc` everything stays. It deletes no branch. `restore.rs`, `vcs.removeWorktree` and the cleanup hold one lock per folder, so that a worktree is not made again while it is being removed.
+`cleanup.rs` is the kernel's `WorktreeCleanup` for `talia-storage`: it removes one worktree if nothing in it can be lost, and looks at everything twice. What it adds to the list above: it is only for folders really inside `<home>/worktrees`; the branch must be the thread's; no lock; no mount in it; no project, task or other thread that uses it. Without `/proc` everything stays. It deletes no branch. `restore.rs`, `vcs.removeWorktree` and the cleanup hold one lock per folder, so that a worktree is not made again while it is being removed.
 
 ## Missing
 

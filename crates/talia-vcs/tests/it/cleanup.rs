@@ -14,7 +14,7 @@ use crate::restore::thread_at;
 
 /// A repository and, among the server's own worktrees, one of the branch
 /// `feature`.
-async fn server() -> Result<Server> {
+pub async fn server() -> Result<Server> {
     let server = Server::new(json!({})).await?;
     server.sh(&format!(
         "git init -q repo; cd repo; echo a > a; echo ignored > .gitignore; git add .; \
@@ -26,11 +26,11 @@ async fn server() -> Result<Server> {
     Ok(server)
 }
 
-fn own(server: &Server, name: &str) -> String {
+pub fn own(server: &Server, name: &str) -> String {
     format!("{}/worktrees/repo/{name}", server.base)
 }
 
-fn due(server: &Server, path: &str) -> UnneededWorktree {
+pub fn due(server: &Server, path: &str) -> UnneededWorktree {
     UnneededWorktree {
         path: path.to_owned(),
         project_root: format!("{}/repo", server.root),
@@ -364,6 +364,17 @@ async fn what_happened_in_the_meantime_keeps_it() -> Result<()> {
     assert_eq!(kept(outcome), "has uncommitted changes (1 file)");
     assert!(is_there(&path));
     server.sh(&format!("rm {path}/late"))?;
+    let late = path.clone();
+    request.kept_since = Arc::new(move || {
+        let nested = Path::new(&late).join("ignored/.git");
+        Box::pin(async move {
+            std::fs::create_dir_all(nested).ok();
+            None
+        })
+    });
+    let outcome = server.cleanup.remove(request.clone()).await;
+    assert_eq!(kept(outcome), "contains a nested Git repository");
+    server.sh(&format!("rm -r {path}/ignored"))?;
     let late = path.clone();
     let repo = format!("{}/repo", server.root);
     request.kept_since = Arc::new(move || {

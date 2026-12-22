@@ -329,3 +329,25 @@ async fn a_project_has_rules_of_its_own() -> Result<()> {
     assert!(server.is_there("old"));
     Ok(())
 }
+
+/// `null` in a project's settings is the choice of `storageCleanup`'s rules, and
+/// not that nothing was chosen (`resolveProjectOverrides`).
+#[tokio::test]
+async fn a_projects_null_is_a_choice_too() -> Result<()> {
+    let mut settings = weekly();
+    settings["worktreeCleanup"] = json!({ "mode": "off" });
+    let server = Server::new(settings.clone()).await?;
+    server.thread("old", 90, json!({})).await?;
+    assert_eq!(server.outcomes().await?.len(), 0);
+
+    let mut reports = server.reports();
+    server.start().await?;
+    reports.nth(2).await?;
+    settings["projectSettingsOverrides"] = json!({ "repo": { "worktreeCleanup": null } });
+    server.set(settings)?;
+    // The change asks for a sweep.
+    let report = reports.nth(3).await?;
+    assert_eq!(report["entries"][0]["outcome"], "removed", "{report}");
+    assert!(!server.is_there("old"));
+    server.stop().await
+}

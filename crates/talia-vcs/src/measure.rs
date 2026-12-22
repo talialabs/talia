@@ -7,11 +7,20 @@ use std::path::Path;
 const MOST_ENTRIES: usize = 2_000_000;
 const REPOSITORIES: [&str; 3] = [".git", ".jj", ".hg"];
 
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Keep {
+    /// A repository or worktree of its own. In an ignored folder the one around
+    /// it says nothing of it.
+    Repository,
+    /// Not everything could be looked at, or another disk is mounted in it.
+    NotInspected,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub(crate) struct Measured {
     pub bytes: u64,
     /// Why the folder has to stay.
-    pub keep: Option<&'static str>,
+    pub keep: Option<Keep>,
 }
 
 fn is_bare_repository(names: &[std::ffi::OsString]) -> bool {
@@ -50,7 +59,7 @@ fn walk(root: &Path) -> std::io::Result<Measured> {
             .iter()
             .any(|name| REPOSITORIES.iter().any(|it| name == it));
         if inside && (has_own || is_bare_repository(&names)) {
-            found.keep = Some("contains a nested Git repository");
+            found.keep = Some(Keep::Repository);
         }
     }
     Ok(found)
@@ -63,7 +72,7 @@ pub(crate) async fn measure(folder: &Path) -> Measured {
         Ok(Ok(measured)) => measured,
         Ok(Err(_)) | Err(_) => Measured {
             bytes: 0,
-            keep: Some("worktree could not be fully inspected"),
+            keep: Some(Keep::NotInspected),
         },
     }
 }

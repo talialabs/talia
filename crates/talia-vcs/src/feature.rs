@@ -17,6 +17,7 @@ use talia_store::Store;
 use crate::actions::GitActionHost;
 use crate::broadcaster::Broadcaster;
 use crate::leases::Leases;
+use crate::neighbours::Neighbours;
 use crate::restore::Restores;
 use crate::rpc;
 use crate::settings::ServerPolicy;
@@ -43,6 +44,7 @@ pub(crate) struct Services {
     pub home: PathBuf,
     /// Worktrees that another server uses too.
     pub imported: Option<Arc<dyn ImportedWork>>,
+    pub neighbours: Neighbours,
 }
 
 /// Made at its first use: features get their services only after all have
@@ -85,7 +87,11 @@ impl Needs {
         let base = options.base_dir.clone();
         let restores = Restores::new(options.state_dir.join("pending-worktree-setup"));
         let home = self.environment.iter().find(|(name, _)| name == "HOME");
-        let home = home.map(|(_, home)| home.into()).unwrap_or_default();
+        let home: PathBuf = home.map(|(_, home)| home.into()).unwrap_or_default();
+        let mut variables = self.environment.iter();
+        let named = variables.find(|(name, _)| name == "T3CODE_HOME");
+        let named = named.map(|(_, folder)| folder.clone());
+        let neighbours = Neighbours::new(&home, named, &base);
         let mut git = GitSettings::new(self.environment.into_iter().collect());
         // A folder under the state directory never belongs to a repository
         // around it, say after `git init ~`.
@@ -119,6 +125,7 @@ impl Needs {
             worktrees: base.join("worktrees"),
             home,
             imported: self.imported.get().cloned(),
+            neighbours,
         }
     }
 }

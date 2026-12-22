@@ -154,7 +154,9 @@ in what both work with:
   worktree too?" is answered with that. If such a worktree is gone, a message in its thread makes it
   again, in the same place below `~/.t3/worktrees`.
 - After that yes, talia removes a worktree of its own unless something would be lost: changes that are
-  not committed, commits that are on no branch, or a program that still runs there. The branch stays.
+  not committed (also those git was told to ignore), a merge or rebase that is not finished, commits
+  that are on no branch, another repository inside it, or a program that still runs there. The branch
+  stays. It also removes none in T3 Code's folders for worktrees, with or without an import.
 - Settings → Worktrees has rules that remove worktrees by themselves. All are off until you turn one on,
   also after an import. They only ever touch worktrees below `~/.talia/worktrees`, never one that came
   with the import or that has something to lose. Settings → Maintenance → "Last run" says of each

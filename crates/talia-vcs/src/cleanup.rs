@@ -11,16 +11,16 @@
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
-use talia_git::{RemoteStatusOptions, RemoveWorktree, WorktreeState, resolve_path};
+use talia_git::{RemoteStatusOptions, RemoveWorktree, UnsavedWork, WorktreeState, resolve_path};
 use talia_kernel::{
     Cause, ShippedRule, UnneededWorktree, UnusedFolder, WorktreeCleanup, WorktreePlace,
     WorktreeRemoval,
 };
 
-use crate::at_risk::occupied;
+use crate::at_risk::{Loss, occupied, what_would_be_lost};
 use crate::broadcaster::real_folder;
 use crate::feature::{Services, Shared};
-use crate::measure::measure;
+use crate::measure::Keep;
 use crate::places::threads_in;
 use crate::records;
 
@@ -49,6 +49,27 @@ fn git_failed(error: talia_git::Error) -> Stop {
         talia_git::Error::Git(error) => failed(error.detail),
         error => failed(error),
     }
+}
+
+/// What would be lost, in the words of upstream's report.
+fn at_risk(loss: Loss) -> Stop {
+    let reason = match loss {
+        Loss::Unknown(error) => return git_failed(error),
+        Loss::Folder(Keep::Repository) => "contains a nested Git repository",
+        Loss::Folder(Keep::NotInspected) => "worktree could not be fully inspected",
+        Loss::Work(UnsavedWork::HalfDone) => CHANGED,
+        Loss::Work(UnsavedWork::Changes { files: 1, .. }) => "has uncommitted changes (1 file)",
+        Loss::Work(UnsavedWork::Changes { files, .. }) => {
+            return Stop::Kept(format!("has uncommitted changes ({files} files)"));
+        }
+        Loss::Work(UnsavedWork::Commits(_)) => "has commits that are on no branch",
+        Loss::Work(UnsavedWork::Unchecked(file)) => {
+            return Stop::Kept(format!("has files that git status does not check ({file})"));
+        }
+        Loss::Work(UnsavedWork::Submodule) => "has submodules",
+        Loss::Work(UnsavedWork::InSubmodule(_)) => "submodule has local files",
+    };
+    kept(reason)
 }
 
 impl Services {
@@ -131,17 +152,26 @@ impl Services {
         Ok(())
     }
 
-    /// The commit checked out in the worktree, if nothing in it keeps it.
+    /// The commit checked out in the worktree, if git sees nothing that keeps
+    /// it.
     async fn clean_head(&self, real: &Path, request: &UnneededWorktree) -> Result<String, Stop> {
         let git = &self.workflow.git;
-        let state = git
-            .inspect_worktree(real, &request.branch, request.keep_ignored_files)
-            .await
-            .map_err(git_failed)?;
-        match state {
-            WorktreeState::Keep(reason) => Err(Stop::Kept(reason)),
-            WorktreeState::Clean { head } => Ok(head),
+        let state = git.inspect_worktree(real, &request.branch).await;
+        let head = match state.map_err(git_failed)? {
+            WorktreeState::Keep(reason) => return Err(Stop::Kept(reason)),
+            WorktreeState::Clean { head } => head,
+        };
+        // Asked for before the pull request and the walk through all files:
+        // most worktrees stay for this.
+        if let Some(work) = git.unsaved_work(real).await.map_err(git_failed)? {
+            return Err(at_risk(Loss::Work(work)));
         }
+        if request.keep_ignored_files
+            && let Some(file) = git.ignored_file(real).await.map_err(git_failed)?
+        {
+            return Err(Stop::Kept(format!("has ignored files ({file})")));
+        }
+        Ok(head)
     }
 
     /// Which of the rules says that the commits are elsewhere.
@@ -204,10 +234,8 @@ impl Services {
         if let Some(reason) = occupied(&real).await {
             return Err(Stop::Kept(reason));
         }
-        let measured = measure(&real).await;
-        if let Some(reason) = measured.keep {
-            return Err(kept(reason));
-        }
+        let git = &self.workflow.git;
+        what_would_be_lost(git, &real).await.map_err(at_risk)?;
 
         // That took its time. From here on everything is looked at again.
         if let Some(reason) = (request.kept_since)().await {
@@ -216,7 +244,6 @@ impl Services {
         if self.place_of(&request.path).await != WorktreePlace::Ours(real.clone()) {
             return Err(kept("worktree moved since check"));
         }
-        self.users_of(&real, request).await?;
         let now = self.clean_head(&real, request).await;
         let now = now.map_err(|stop| match stop {
             Stop::Kept(reason) if reason == CHANGED => Stop::Kept(format!("{CHANGED} since check")),
@@ -225,6 +252,8 @@ impl Services {
         if now != head {
             return Err(kept("commit changed since check"));
         }
+        let bytes = what_would_be_lost(git, &real).await.map_err(at_risk)?;
+        self.users_of(&real, request).await?;
         if let Some(reason) = occupied(&real).await {
             return Err(Stop::Kept(reason));
         }
@@ -235,11 +264,11 @@ impl Services {
             force: false,
             allow_untracked: false,
         };
-        let removed = self.workflow.git.remove_worktree(&removal).await;
+        let removed = git.remove_worktree(&removal).await;
         removed.map_err(git_failed)?;
         tracing::info!(worktree = request.path, "removed a worktree nobody needs");
         Ok(WorktreeRemoval::Removed {
-            bytes: Some(measured.bytes),
+            bytes: Some(bytes),
             shipped,
         })
     }
