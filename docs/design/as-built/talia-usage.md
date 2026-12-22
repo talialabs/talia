@@ -30,6 +30,10 @@ The Usage page: `server.getUsageSummary` and `server.refreshUsageRates`
   transcript still counts after a restart and upstream's files can be copied in.
   `usageHistoryRetentionDays` forgets the saved usage of files written to
   before then. A folder that is gone keeps its path and volume id.
+  It is written two seconds after an answer, and as the server stops. A file
+  that cannot be read whole is kept as `<name>.unreadable`, and then the saved
+  windows do not count as read. Upstream's `.changes` file is read, and
+  removed once talia has written the whole file.
 - A `provisional` request is answered from what was saved, marked `refreshing`,
   where every transcript folder was read for the window before.
 - Grok is off in upstream and talia; its configured instances that were turned
@@ -66,3 +70,5 @@ restarts with deleted transcripts and a retention, with the files it saved;
 - `physicalSourceId` is not given: only a WSL server that the desktop app
   started has one.
 - `talia import` does not copy upstream's saved scan.
+- Only version 21 of upstream's scan file is read. Its older files (v4 to v20)
+  are ignored: their totals are read from the transcripts that are still there.
