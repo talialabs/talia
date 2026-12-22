@@ -80,6 +80,6 @@ where
     }
 
     fn events(&self, session: &ClientSession, _input: &Value) -> BoxStream<'static, Value> {
-        updates((self.0)().changes(), session)
+        updates((self.0)().changed(), session)
     }
 }

@@ -46,10 +46,10 @@ pub(crate) fn migrate_provider_display_names(settings: &mut Value) -> bool {
     true
 }
 
-/// `withIdleCompaction(settings, globalIdleCompaction(settings))`.
-pub(crate) fn with_idle_compaction(settings: &mut Value) {
+/// `globalIdleCompaction`.
+pub(crate) fn global_idle_compaction(settings: &Value) -> String {
     let legacy = settings.get("compactIdleThreads");
-    let mode = str_at(settings, "idleCompaction")
+    str_at(settings, "idleCompaction")
         .or_else(|| legacy.and_then(Value::as_str))
         .map_or_else(
             || {
@@ -60,7 +60,12 @@ pub(crate) fn with_idle_compaction(settings: &mut Value) {
                 }
             },
             str::to_owned,
-        );
+        )
+}
+
+/// `withIdleCompaction(settings, globalIdleCompaction(settings))`.
+pub(crate) fn with_idle_compaction(settings: &mut Value) {
+    let mode = global_idle_compaction(settings);
     set_idle_compaction(settings, &mode);
 }
 
@@ -104,7 +109,6 @@ pub(crate) fn derive_legacy_project_overrides(settings: &mut Value) {
 }
 
 /// `normalizeServerSettings`: through the schema once, then the repairs.
-#[expect(dead_code, reason = "for the update methods")]
 pub(crate) fn normalize(settings: &Value) -> Result<Value, Failed> {
     let wire = schema::encode("ServerSettings", settings)?;
     let mut settings = schema::decode("ServerSettings", &wire)?;

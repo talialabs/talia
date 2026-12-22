@@ -2034,8 +2034,10 @@ dependencies = [
 name = "talia-settings"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "base64",
  "futures-util",
+ "serde",
  "serde_json",
  "talia-app",
  "talia-contracts",
@@ -2048,6 +2050,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "url",
 ]
 
 [[package]]
