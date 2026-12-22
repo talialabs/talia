@@ -245,3 +245,38 @@ fn only_an_http_endpoint_is_reached() {
     }
     assert!(relay::Options::new("http://127.0.0.1:1/mcp", "Bearer\nx", None).is_err());
 }
+
+/// An open stream must not keep the process, and with it the bearer, once
+/// nobody reads what it writes.
+#[tokio::test]
+async fn a_bridge_nobody_hears_ends_although_a_stream_is_open() {
+    let pong = r#"{"jsonrpc":"2.0","id":$ID,"result":{}}"#;
+    let replies = serde_json::json!({
+        "subscriptions/listen": {"hang": true},
+        "ping": {"type": "application/json", "body": pong},
+    });
+    let (url, mut asked) = serve(&replies).await;
+    let options = relay::Options::new(&url, "Bearer bridge-test", None).unwrap();
+    let (mut agent_in, input) = tokio::io::duplex(1 << 16);
+    let (output, agent_out) = tokio::io::duplex(1 << 16);
+    let running = tokio::spawn(relay::run(options, BufReader::new(input), output));
+    let listen = br#"{"jsonrpc":"2.0","id":1,"method":"subscriptions/listen"}"#;
+    agent_in.write_all(listen).await.unwrap();
+    agent_in.write_all(b"\n").await.unwrap();
+    drop(
+        soon(asked.wait_for(|asked| asked.len() == 1))
+            .await
+            .unwrap(),
+    );
+    drop(agent_out);
+    let ping = br#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#;
+    agent_in.write_all(ping).await.unwrap();
+    agent_in.write_all(b"\n").await.unwrap();
+    // The input stays open: the broken output alone ends it.
+    soon(running).await.unwrap();
+    drop(
+        soon(asked.wait_for(|asked| asked[0].aborted))
+            .await
+            .unwrap(),
+    );
+}

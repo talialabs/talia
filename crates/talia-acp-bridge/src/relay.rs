@@ -253,14 +253,15 @@ impl Dispatch {
     }
 }
 
-/// Relays until `input` ends and every request is answered.
+/// Relays until `input` ends and every request is answered, or until `output`
+/// is broken: then what is still running is dropped.
 pub async fn run<I, O>(options: Options, input: I, mut output: O)
 where
     I: AsyncBufRead + Unpin,
     O: AsyncWrite + Unpin + Send + 'static,
 {
     let (out, mut written) = mpsc::unbounded_channel::<String>();
-    let writer = tokio::spawn(async move {
+    let mut writer = tokio::spawn(async move {
         while let Some(mut line) = written.recv().await {
             line.push('\n');
             if output.write_all(line.as_bytes()).await.is_err() || output.flush().await.is_err() {
@@ -279,17 +280,27 @@ where
         handshake: None,
         sessionless: HashMap::new(),
     };
-    let mut lines = input.split(b'\n');
-    while let Ok(Some(mut line)) = lines.next_segment().await {
-        if line.last() == Some(&b'\r') {
-            line.pop();
+    let relaying = async {
+        let mut lines = input.split(b'\n');
+        while let Ok(Some(mut line)) = lines.next_segment().await {
+            if line.last() == Some(&b'\r') {
+                line.pop();
+            }
+            dispatch.line(String::from_utf8_lossy(&line).into_owned());
+            // What is over is let go of.
+            while dispatch.running.try_join_next().is_some() {}
         }
-        dispatch.line(String::from_utf8_lossy(&line).into_owned());
-        // What is over is let go of.
-        while dispatch.running.try_join_next().is_some() {}
-    }
-    while dispatch.running.join_next().await.is_some() {}
-    // The last sender of the writer's channel.
+        while dispatch.running.join_next().await.is_some() {}
+    };
+    // The writer ends by itself only when nobody can be written to.
+    let heard = tokio::select! {
+        () = relaying => true,
+        _ = &mut writer => false,
+    };
+    // The last sender of the writer's channel. A request that still runs, such
+    // as an open stream, is aborted with its set.
     drop(dispatch);
-    let _ = writer.await;
+    if heard {
+        let _ = writer.await;
+    }
 }
