@@ -1,5 +1,5 @@
 //! Which missing worktrees are made again. How is compared with upstream by the
-//! case `launch-restored`.
+//! cases `launch-restored*`.
 
 use std::path::Path;
 
