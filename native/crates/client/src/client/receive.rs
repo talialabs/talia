@@ -15,8 +15,9 @@ impl Worker {
                 let mut changed = false;
                 for value in values {
                     // An item this client cannot read must not hide the others.
-                    if let Ok(item) = serde_json::from_str::<ShellItem>(value.get()) {
-                        changed |= self.shell.apply(item);
+                    match serde_json::from_str::<ShellItem>(value.get()) {
+                        Ok(item) => changed |= self.shell.apply(item),
+                        Err(_) => self.shell.unread(),
                     }
                 }
                 if changed {
