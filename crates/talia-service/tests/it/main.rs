@@ -7,6 +7,7 @@
 
 mod machine;
 mod up;
+mod update;
 
 use std::net::TcpListener;
 
