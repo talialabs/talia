@@ -1230,3 +1230,150 @@ async fn a_stop_overtaken_by_a_turn_leaves_that_turns_background_work() {
     let last = threads.find(|event| event["providerThread"].is_object());
     assert!(last.is_some_and(pending), "{last:?}");
 }
+
+/// A turn that only retries for ten minutes fails with the API's error, also
+/// when the CLI does not answer the interrupt that goes with it.
+#[tokio::test]
+async fn retries_past_the_budget_end_a_turn_whose_cli_hangs() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let retry = json!({"type": "system", "subtype": "api_retry", "uuid": "r", "attempt": 1,
+        "max_retries": 10, "retry_delay_ms": 500, "error_status": 503, "error": "server_error"});
+    let script = Script::new().initialize().expect_user();
+    let script = script.send(init).send(retry);
+    scripts.push(script.expect_request("interrupt", "interrupt"));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session
+        .until(|event| event["turnItem"]["retry"]["attempt"] == 1)
+        .await;
+    let clock = session.clock.clone();
+    let scripts = session.scripts.clone();
+    let time = async {
+        clock.advance(std::time::Duration::from_secs(600)).await;
+        while !scripts
+            .played
+            .lines()
+            .iter()
+            .any(|line| line.contains("interrupt"))
+        {
+            tokio::task::yield_now().await;
+        }
+        clock.advance(std::time::Duration::from_secs(20)).await;
+    };
+    let (end, ()) = tokio::join!(session.terminal(), time);
+    assert_eq!(end["status"], "failed", "{end}");
+    assert_eq!(end["failure"]["code"], "api_error_503", "{end}");
+}
+
+/// A CLI that was restarted says only what changed; the rest of the list comes
+/// from the files Claude keeps, without its internal tasks and what cannot be
+/// read (upstream's "stored tasks on the first TaskUpdate").
+#[tokio::test]
+async fn a_task_update_shows_the_stored_list() {
+    let temp = tempfile::tempdir().unwrap();
+    let config = temp.path().join("claude-config");
+    let tasks = config.join("tasks").join("mine");
+    std::fs::create_dir_all(tasks.join("5.json")).unwrap();
+    for (id, task) in [
+        ("1", json!({"subject": "Inspect", "status": "completed"})),
+        ("2", json!({"subject": "Implement", "status": "completed"})),
+        (
+            "3",
+            json!({"subject": "Internal", "status": "pending", "metadata": {"_internal": true}}),
+        ),
+    ] {
+        let mut task = task;
+        task["id"] = json!(id);
+        std::fs::write(tasks.join(format!("{id}.json")), task.to_string()).unwrap();
+    }
+    std::fs::write(tasks.join("4.json"), "{").unwrap();
+
+    let call = json!({"type": "tool_use", "id": "toolu_1", "name": "TaskUpdate",
+        "input": {"taskId": "2", "status": "completed"}});
+    let call = json!({"type": "assistant", "uuid": "a", "parent_tool_use_id": null,
+        "message": {"id": "m", "role": "assistant", "content": [call]}});
+    let output = json!({"success": true, "taskId": "2", "updatedFields": ["status"]});
+    let done = json!({"type": "tool_result", "tool_use_id": "toolu_1", "content": "Updated"});
+    let done = json!({"type": "user", "uuid": "u2", "parent_tool_use_id": null,
+        "message": {"role": "user", "content": [done]}, "tool_use_result": output});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": "Updated.", "num_turns": 1});
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let script = Script::new().initialize().expect_user().send(init);
+    let scripts = Scripts::default();
+    scripts.push(script.send(call).send(done).send(result));
+    let setup = Setup {
+        environment: [
+            ("CLAUDE_CONFIG_DIR".to_owned(), config.display().to_string()),
+            ("CLAUDE_CODE_TASK_LIST_ID".to_owned(), "mine".to_owned()),
+        ]
+        .into(),
+        ..Setup::default()
+    };
+    let mut session = Session::open(temp.path(), setup, scripts).await;
+    session.start(&json!({"text": "Update."})).await;
+    session.terminal().await;
+    let plan = session.events.iter().rev();
+    let plan = plan
+        .filter(|event| event["type"] == "plan.updated")
+        .find_map(|event| event["plan"]["steps"].as_array());
+    let steps: Vec<_> = plan
+        .into_iter()
+        .flatten()
+        .map(|step| [&step["id"], &step["text"], &step["status"]].map(|v| v.as_str().unwrap()))
+        .collect();
+    assert_eq!(
+        steps,
+        [
+            ["task-1", "Inspect", "completed"],
+            ["task-2", "Implement", "completed"]
+        ]
+    );
+}
+
+/// After `/clear` Claude goes on under another session id, also for the next
+/// CLI (upstream's "resumes the session a /clear selected").
+#[tokio::test]
+async fn the_session_a_clear_selected_is_the_one_resumed() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let lines = |id: &str| {
+        let init = json!({"type": "system", "subtype": "init", "uuid": "i", "session_id": id});
+        let result = json!({"type": "result", "subtype": "success", "is_error": false,
+            "uuid": "r", "result": "Cleared.", "num_turns": 1, "session_id": id});
+        [init, result]
+    };
+    let mut first = Script::new().initialize().expect_user();
+    for line in lines("cleared-once") {
+        first = first.send(line);
+    }
+    first = first.expect_user();
+    for line in lines("cleared-twice") {
+        first = first.send(line);
+    }
+    scripts.push(first);
+    let again = Script::new().initialize().expect_user();
+    let [init, result] = lines("cleared-twice");
+    scripts.push(again.send(init).send(result));
+
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    for _ in 0..2 {
+        session.start(&json!({"text": "/clear"})).await;
+        session.terminal().await;
+    }
+    let native = session.thread.native_thread_ref.clone().unwrap();
+    assert_eq!(
+        native.native_id.as_ref().map(|id| id.as_str()),
+        Some("cleared-twice")
+    );
+    session.interrupt(true).await.unwrap();
+    let turn = json!({"text": "Go on", "nativeThreadHasTurns": false});
+    session.start(&turn).await;
+    session.terminal().await;
+    let started = session.scripts.played.commands();
+    assert_eq!(started.len(), 2);
+    let resume = "--resume=cleared-twice".to_owned();
+    assert!(started[1].args.contains(&resume), "{:?}", started[1].args);
+}
