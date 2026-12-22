@@ -2,6 +2,7 @@
 //! answered to the same calls (`tests/oracle/calls.mjs`).
 
 mod calls;
+mod monitor;
 #[cfg(target_os = "linux")]
 mod servers;
 
@@ -11,12 +12,17 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use anyhow::{Context as _, Result, anyhow};
 use serde_json::{Value, json};
-use talia_app::{App, ClientSession, Feature, Registry, RpcError, RpcRequest, assemble};
+use talia_app::{
+    App, ClientSession, Feature, Registry, RpcError, RpcRequest, RpcSink, SinkClosed, assemble,
+};
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{Env, RunningShell, SettingsReader, TerminalActivity};
 use talia_prims::ManualClock;
 use talia_telemetry::{ClaudePlaces, Machine, TelemetryFeature};
+use tokio::sync::mpsc;
+use tokio::task::JoinHandle;
+use tokio_util::sync::CancellationToken;
 
 /// 2026-01-02T03:04:05.000Z
 const NOW: i64 = 1_767_323_045_000;
@@ -137,5 +143,48 @@ impl Server {
             "observedAt": "2026-01-02T03:04:05.000Z",
         });
         self.call("server.reportClientActivity", report).await
+    }
+}
+
+struct Sink(mpsc::UnboundedSender<Value>);
+
+#[async_trait::async_trait]
+impl RpcSink for Sink {
+    async fn send(&mut self, items: Vec<Value>) -> Result<(), SinkClosed> {
+        for item in items {
+            self.0.send(item).map_err(|_| SinkClosed)?;
+        }
+        Ok(())
+    }
+}
+
+struct Subscription {
+    items: mpsc::UnboundedReceiver<Value>,
+    stop: CancellationToken,
+    running: JoinHandle<Result<(), RpcError>>,
+}
+
+impl Subscription {
+    fn new(server: &Server, method: &str, payload: Value) -> Self {
+        let request = RpcRequest::local(method, payload);
+        let stop = request.cancelled.clone();
+        let (sender, items) = mpsc::unbounded_channel();
+        let rpc = server.app.rpc.clone();
+        let running = tokio::spawn(async move { rpc.stream(request, &mut Sink(sender)).await });
+        Self {
+            items,
+            stop,
+            running,
+        }
+    }
+
+    async fn next(&mut self) -> Result<Value> {
+        self.items.recv().await.context("the stream ended")
+    }
+
+    async fn end(self) -> Result<()> {
+        self.stop.cancel();
+        assert_eq!(self.running.await?, Err(RpcError::Interrupted));
+        Ok(())
     }
 }

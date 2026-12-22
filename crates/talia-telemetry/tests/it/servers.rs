@@ -10,20 +10,19 @@ use std::time::Duration;
 
 use anyhow::{Context as _, Result};
 use serde_json::{Value, json};
-use talia_app::{RpcError, RpcRequest, RpcSink, SinkClosed};
+use talia_app::{RpcError, RpcRequest};
 use talia_contracts::ThreadId;
 use talia_kernel::RunningShell;
 use talia_prims::ManualClock;
 use talia_telemetry::{GroupSignal, Machine, Procfs, SignalGroup};
 use tokio::io::{AsyncBufReadExt as _, BufReader};
 use tokio::process::Command;
-use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
-use tokio_util::sync::CancellationToken;
 
-use super::{Server, recorded};
+use super::{Server, Subscription, recorded};
 
 const LISTEN: &str = "TALIA_TELEMETRY_LISTEN";
+const LIST: &str = "subscribeDiscoveredLocalServers";
 /// A process id nothing has.
 const NOBODY: u32 = u32::MAX - 1;
 const TERM: i32 = 15;
@@ -128,49 +127,6 @@ fn asked(log: &Asked) -> Vec<(u32, GroupSignal)> {
     log.lock().unwrap_or_else(PoisonError::into_inner).clone()
 }
 
-struct Sink(mpsc::UnboundedSender<Value>);
-
-#[async_trait::async_trait]
-impl RpcSink for Sink {
-    async fn send(&mut self, items: Vec<Value>) -> Result<(), SinkClosed> {
-        for item in items {
-            self.0.send(item).map_err(|_| SinkClosed)?;
-        }
-        Ok(())
-    }
-}
-
-struct Subscription {
-    items: mpsc::UnboundedReceiver<Value>,
-    stop: CancellationToken,
-    running: JoinHandle<Result<(), RpcError>>,
-}
-
-impl Subscription {
-    fn new(server: &Server, payload: Value) -> Self {
-        let request = RpcRequest::local("subscribeDiscoveredLocalServers", payload);
-        let stop = request.cancelled.clone();
-        let (sender, items) = mpsc::unbounded_channel();
-        let rpc = server.app.rpc.clone();
-        let running = tokio::spawn(async move { rpc.stream(request, &mut Sink(sender)).await });
-        Self {
-            items,
-            stop,
-            running,
-        }
-    }
-
-    async fn next(&mut self) -> Result<Value> {
-        self.items.recv().await.context("the stream ended")
-    }
-
-    async fn end(self) -> Result<()> {
-        self.stop.cancel();
-        assert_eq!(self.running.await?, Err(RpcError::Interrupted));
-        Ok(())
-    }
-}
-
 /// The server listed on a port.
 fn on(list: &Value, port: u16) -> Option<&Value> {
     let servers = list["servers"].as_array()?;
@@ -218,7 +174,7 @@ async fn drive(
 async fn an_agents_server_is_listed_as_upstream_lists_it_and_stops() -> Result<()> {
     let server = Server::new(machine(NOBODY, real()))?;
     let dev = listener(Some("thread:oracle"), false).await?;
-    let mut stream = Subscription::new(&server, json!({}));
+    let mut stream = Subscription::new(&server, LIST, json!({}));
     let first = stream.next().await?;
     let found = on(&first, dev.port).context("not listed")?;
 
@@ -291,7 +247,7 @@ async fn only_a_thread_s_own_server_outside_this_server_s_group_is_signaled() ->
             terminal_id: "term-1".to_owned(),
             pid: shell.pid,
         });
-    let mut stream = Subscription::new(&server, json!({}));
+    let mut stream = Subscription::new(&server, LIST, json!({}));
     let list = stream.next().await?;
     let found = on(&list, shell.port).context("not listed")?;
     assert_eq!(
@@ -326,7 +282,7 @@ async fn a_signal_that_fails_is_told_and_one_to_nobody_is_done() -> Result<()> {
 #[tokio::test]
 async fn new_servers_are_looked_for_only_while_somebody_looks() -> Result<()> {
     let server = Server::new(machine(NOBODY, real()))?;
-    let mut stream = Subscription::new(&server, json!({}));
+    let mut stream = Subscription::new(&server, LIST, json!({}));
     stream.next().await?;
     let dev = listener(Some("thread:a"), false).await?;
     while server.clock.sleepers() == 0 {
@@ -352,7 +308,7 @@ async fn a_configured_address_that_serves_a_page_is_listed_as_given() -> Result<
     let server = Server::new(machine(NOBODY, real()))?;
     let dev = listener(None, false).await?;
     let url = format!("http://127.0.0.1:{}/app", dev.port);
-    let mut stream = Subscription::new(&server, json!({ "configuredUrls": [url] }));
+    let mut stream = Subscription::new(&server, LIST, json!({ "configuredUrls": [url] }));
     let list = stream.next().await?;
     let found = on(&list, dev.port).context("not listed")?;
     assert_eq!(found["url"], url);
