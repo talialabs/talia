@@ -157,3 +157,64 @@ async fn it_goes_back_when_the_undo_ends_before_it_is_merged() -> Result<()> {
     assert_eq!(read(&server, ".git"), None);
     Ok(())
 }
+
+/// Set aside, then killed: nothing of the process ends its work. The effect is
+/// repeated by the next server.
+fn killed(replaced: Option<Box<dyn ReplacedFolder>>) -> Result<()> {
+    std::mem::forget(replaced.ok_or_else(|| anyhow!("nothing was set aside"))?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_folder_set_aside_when_the_server_was_killed_is_found_again() -> Result<()> {
+    // Before git made the worktree again, or after it.
+    for made_already in [false, true] {
+        let server = server().await?;
+        leave_files(&server)?;
+        killed(made(&server, MissingWorktree::Leftover).await?)?;
+        if !made_already {
+            server.sh(&format!("rm -rf {TREE}"))?;
+        }
+
+        let thread = thread(&server)?;
+        let missing = server.restores.missing_for_undo(&thread, true).await;
+        let expected = if made_already {
+            MissingWorktree::SetAside
+        } else {
+            MissingWorktree::Gone
+        };
+        assert_eq!(missing, Some(expected));
+        let again = made(&server, expected).await?;
+        let mut again = again.ok_or_else(|| anyhow!("it was not found"))?;
+        again.merge().await;
+        assert_eq!(read(&server, "a.txt").as_deref(), Some("one\n"));
+        assert_eq!(read(&server, ".env").as_deref(), Some("key\n"));
+        again.discard().await;
+        assert!(aside(&server)?.is_empty());
+        assert_eq!(server.restores.missing_for_undo(&thread, true).await, None);
+    }
+    Ok(())
+}
+
+/// The checkout that is there may have been worked in, so only what was set
+/// aside waits for the next undo.
+#[tokio::test]
+async fn a_failed_retry_leaves_the_worktree_and_what_was_set_aside() -> Result<()> {
+    let server = server().await?;
+    leave_files(&server)?;
+    killed(made(&server, MissingWorktree::Leftover).await?)?;
+    server.sh(&format!("echo later > {TREE}/later"))?;
+    drop(made(&server, MissingWorktree::SetAside).await?);
+    assert_eq!(read(&server, "later").as_deref(), Some("later\n"));
+    assert_eq!(aside(&server)?.len(), 1);
+
+    // Another worktree's, whose name only starts the same.
+    let other = thread_at(
+        "project",
+        Some("two"),
+        &format!("{}/{TREE}-two", server.root),
+    )?;
+    server.sh(&format!("git -C repo worktree add -q -b two ../{TREE}-two"))?;
+    assert_eq!(server.restores.missing_for_undo(&other, true).await, None);
+    Ok(())
+}

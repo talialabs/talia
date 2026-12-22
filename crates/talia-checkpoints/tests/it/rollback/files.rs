@@ -308,7 +308,7 @@ impl WorktreeRestore for Missing {
     ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
         self.1.lock().unwrap().push("made");
         let left = || Box::new(Left(self.1.clone())) as Box<dyn ReplacedFolder>;
-        Ok((missing == MissingWorktree::Leftover).then(left))
+        Ok((missing != MissingWorktree::Gone).then(left))
     }
 }
 
@@ -361,6 +361,11 @@ async fn a_folder_set_aside_for_an_undo_is_given_back_if_it_fails() {
     let (case, notes) = missing(MissingWorktree::Leftover, true, |_| {});
     case.run(false).await.unwrap();
     let all = ["made", "opened", "merged", "discarded", "dropped"];
+    assert_eq!(*notes.lock().unwrap(), all);
+
+    // What an undo before a kill of the server left is finished with too.
+    let (case, notes) = missing(MissingWorktree::SetAside, true, |_| {});
+    case.run(false).await.unwrap();
     assert_eq!(*notes.lock().unwrap(), all);
 
     let (case, notes) = missing(MissingWorktree::Leftover, false, |_| {});

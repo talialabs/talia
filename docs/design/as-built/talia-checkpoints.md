@@ -54,7 +54,10 @@ What an undo cannot lose, stricter than upstream (`restore.rs`, `rollback.rs`,
   `.replaced-*` beside it. It goes back if the agent does not come; else what the
   new checkout lacks is moved there, and the rest is deleted once the files are
   back. Upstream deletes the rest before that. If the undo fails in between it
-  stays there and the log says where.
+  stays there and the log says where. The next undo that puts files back in that
+  worktree takes it up, one folder each time; so does the same undo, which the
+  server repeats when it was killed in it. Until then the storage page lists it
+  among the unused folders, and nothing deletes it by itself.
 - The files go back in a task of its own, which keeps the folder reserved. The
   engine drops an effect 5 s after its thread was deleted, and git can take
   longer. A stopping server waits up to 10 s for it.

@@ -262,7 +262,7 @@ impl RollbackEffect {
         // Nothing moves for an agent that cannot go back, or in a folder that
         // others use.
         self.check_agent(checked).await?;
-        if missing == MissingWorktree::Leftover {
+        if missing != MissingWorktree::Gone {
             self.check_isolated(checked).await?;
         }
         let made = worktrees.make_again_for_undo(thread, missing, lease.cloned());

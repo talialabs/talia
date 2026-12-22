@@ -679,11 +679,16 @@ pub enum MissingWorktree {
     /// A folder without its checkout, as a failed removal leaves it. It can have
     /// files of the user's.
     Leftover,
+    /// The worktree is there, but an undo that was cut off, as by the end of the
+    /// server, left files of the folder before it set aside.
+    SetAside,
 }
 
 /// The folder that was in the way of a new checkout. Dropped before
-/// [`Self::merge`] it goes back in the place of that; dropped after it, the rest
-/// stays aside and the log says where. So a failed or stopped undo loses nothing.
+/// [`Self::merge`] it goes back in the place of that, unless an earlier undo made
+/// the checkout; dropped after it, the rest stays aside, the log says where, and
+/// the next undo that puts files back takes it up. So an undo that fails, is
+/// stopped or dies with the server loses nothing.
 #[async_trait]
 pub trait ReplacedFolder: Send {
     /// Moves into the new checkout what that does not have, such as ignored
