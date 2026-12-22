@@ -75,11 +75,9 @@ As upstream, by its recorded answers (`cases/pr_*.json`), but for the last two p
 - `sourceControl.publishRepository`.
   (Lookup, clone and discovery are `talia-pull-requests`'.)
 - Pull requests on forges other than GitHub.
-- A forked thread's digest lacks what it inherited from the thread it came from.
 - Upstream's `refreshPushedPullRequests` after a push.
 - Only Claude writes: a writer set to another provider gets Claude's small model.
 - Forges other than GitHub without a login answer with a sentence of our own, not compared.
-- Text in GB18030 or EUC-KR is read as UTF-8 with replacement characters.
 - Upstream keeps a copy of the index with fresh stats between reads. That only saves time.
 - `branchChanges` of the status (`readBranchChangeTotals`) is `talia-git`'s (`status/branch.rs`).
 

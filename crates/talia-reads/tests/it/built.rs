@@ -96,6 +96,7 @@ async fn no_read_answers_not_built() -> Result<()> {
             "live_nested_threads",
             reads.live_nested_threads(&thread).await.err(),
         ),
+        ("visible_items", reads.visible_items(&thread).await.err()),
         (
             "fork_source_run_ids",
             reads.fork_source_run_ids(&thread).await.err(),

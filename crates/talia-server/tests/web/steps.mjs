@@ -649,6 +649,50 @@ async function attachedDocument(walk) {
   assert.equal(readFileSync(text, "utf8"), "Hello from a document");
 }
 
+/** This machine is one network with the server, so a file past the usual cap of 50 MB goes. */
+async function largeDocument(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  await newThread(walk);
+  const path = join(sandbox.tmp, "large.bin");
+  const size = 50 * 1024 * 1024 + 1;
+  writeFileSync(path, Buffer.alloc(size, 7));
+  await page.locator("input[type=file]").first().setInputFiles(path);
+  await settle(1500);
+  await shoot("large-attached");
+  const asked = "Keep this large file.";
+  await send(page, asked);
+  await said(page, HELLO).waitFor({ timeout: 60_000 });
+  await settle();
+  await shoot("large-sent");
+  const attachments = join(sandbox.base, "userdata", "attachments");
+  const stored = readdirSync(attachments).filter((name) => statSync(join(attachments, name)).size === size);
+  assert.ok(stored.length > 0, `the file is kept: ${readdirSync(attachments)}`);
+  rmSync(path);
+}
+
+/** A theme published beside the server brings its background image. */
+async function themeBackground(walk) {
+  const { page, sandbox, origin, settle, shoot } = walk;
+  const themes = join(sandbox.base, "userdata", "themes");
+  const colors = { background: "#1d2433" };
+  const variants = { light: { background: "#f4f1ea" }, dark: colors };
+  const theme = { version: 1, name: "Shop", appearance: "dark", canvas: "#1d2433", accent: "#e8913a", variants };
+  mkdirSync(themes, { recursive: true });
+  writeFileSync(join(themes, "shop.png"), PICTURE);
+  writeFileSync(join(themes, "shop.json"), JSON.stringify(theme));
+  await page.goto(`${origin}/settings/appearance`);
+  await page.locator('[data-theme-library-card="shop"]').click();
+  const image = () =>
+    page.evaluate(() => document.documentElement.style.getPropertyValue("--theme-background-image"));
+  await waitUntil(async () => (await image()).startsWith('url("blob:'), "the theme's background is shown");
+  await settle();
+  await shoot("theme-background");
+  rmSync(join(themes, "shop.json"));
+  rmSync(join(themes, "shop.png"));
+  await waitUntil(async () => (await image()) === "", "the theme is gone again");
+  await page.goto(origin);
+}
+
 /** A file of the project is found by its name and named in the message. */
 async function mention(walk) {
   const { page, settle, shoot } = walk;
@@ -997,6 +1041,26 @@ async function worktreeLocation(walk) {
 }
 
 /**
+ * While an agent works the machine is kept awake, here by the sandbox's own
+ * `systemd-inhibit`, which notes what it is asked.
+ */
+async function staysAwake(walk) {
+  const { page, sandbox } = walk;
+  await newThread(walk);
+  await send(page, "PARITY HOLD and stay awake");
+  const stop = page.getByRole("button", { name: "Stop generation" });
+  await stop.waitFor();
+  const log = join(sandbox.dir, "inhibit.log");
+  const until = Date.now() + 30_000;
+  while (!(existsSync(log) && readFileSync(log, "utf8").includes("--what=sleep"))) {
+    assert.ok(Date.now() < until, "the machine is kept awake");
+    await page.waitForTimeout(100);
+  }
+  await stop.click();
+  await stop.waitFor({ state: "hidden" });
+}
+
+/**
  * A drive path such as Windows writes it is a link only where the server opens
  * it (`windowsDrivePaths`), which a Linux machine outside WSL does not.
  */
@@ -1242,6 +1306,26 @@ async function review(walk) {
   await shoot("review");
   await LOOKS[walk.look].closePanel(page);
   await remember(walk, "review");
+}
+
+/** A changed file that is not UTF-8 reads as what it says, not as replacement characters. */
+async function legacyEncoding(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const file = join(sandbox.project, "legacy.txt");
+  // "中文内容" in GB18030.
+  writeFileSync(file, Buffer.from("d6d0cec4c4dac8dd0a", "hex"));
+  rmSync(join(sandbox.project, "parity.txt"), { force: true });
+  await newThread(walk);
+  await send(page, "PARITY WRITE a file");
+  await said(page, "Wrote parity.txt.").waitFor();
+  await page.getByRole("button", { name: /^Changes / }).click();
+  const panel = page.getByRole("region", { name: /^Workspace panel/ });
+  await panel.getByRole("button", { name: "Expand legacy.txt" }).click();
+  await panel.getByText("中文内容").first().waitFor();
+  await settle(800);
+  await shoot("legacy-encoding");
+  await LOOKS[walk.look].closePanel(page);
+  rmSync(file);
 }
 
 /** What the agent wrote is committed from the git menu, with a typed message. */
@@ -5513,6 +5597,8 @@ const STEPS = [
   { name: "a question of an MCP server", run: elicitation, needs: ["add a project"] },
   { name: "a picture with a message", run: image, needs: ["add a project"] },
   { name: "a document with a message", run: attachedDocument, needs: ["add a project"] },
+  { name: "a file larger than the usual cap", run: largeDocument, needs: ["add a project"] },
+  { name: "the background of a published theme", run: themeBackground, needs: ["add a project"] },
   { name: "a file by name", run: mention, needs: ["add a project"] },
   { name: "changed files of a turn", run: changes, needs: ["add a project"] },
   { name: "two threads at once", run: twoThreads, needs: ["add a project"] },
@@ -5525,6 +5611,7 @@ const STEPS = [
   { name: "a worktree retried", run: retriedWorktree, needs: ["add a project"] },
   { name: "a first start in a folder", run: firstStart },
   { name: "a worktree location of one's own", run: worktreeLocation, needs: ["add a project"] },
+  { name: "the machine stays awake while an agent works", run: staysAwake, needs: ["add a project"] },
   { name: "a drive path in a message", run: drivePath, needs: ["add a project"] },
   { name: "an agent's own server turned on again", run: agentServerBack, needs: ["add a project"] },
   { name: "a branch made in a worktree", run: renamedBranch, needs: ["add a project"] },
@@ -5536,6 +5623,7 @@ const STEPS = [
   { name: "the panel for phones and simulators", run: devices, needs: ["add a project"] },
   { name: "a phone opened in the panel", run: phone, needs: ["sign in"] },
   { name: "a review of the changes", run: review, needs: ["add a project"] },
+  { name: "a changed file that is not UTF-8", run: legacyEncoding, needs: ["add a project"] },
   { name: "a commit from the git menu", run: commit, needs: ["add a project"] },
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
   { name: "a task in a worktree of its own", run: branchOff, needs: ["add a project"] },

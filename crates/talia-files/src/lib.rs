@@ -56,6 +56,8 @@ pub struct Files {
     /// The HTML pages opened in the app, to tell an edited one.
     previews: Arc<Mutex<assets::Previews>>,
     preview_process: OnceLock<String>,
+    /// Where each project's icon was found.
+    icons: favicon::Kept,
 }
 
 impl Files {
@@ -71,6 +73,7 @@ impl Files {
         Arc::new(Self {
             git: Git::new(env.clone(), options.clone()),
             indexes: Indexes::default(),
+            icons: favicon::Kept::default(),
             store,
             settings,
             previews: Arc::default(),
