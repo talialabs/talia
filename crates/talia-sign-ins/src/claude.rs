@@ -129,10 +129,11 @@ struct Browser {
 impl Browser {
     fn new() -> std::io::Result<Self> {
         use std::io::Write;
-        use std::os::unix::fs::OpenOptionsExt;
+        use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 
         let directory = tempfile::Builder::new()
             .prefix("talia-claude-login-")
+            .permissions(std::fs::Permissions::from_mode(0o700))
             .tempdir()?;
         let browser = Self { directory };
         let (whole, partial) = (

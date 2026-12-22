@@ -441,7 +441,6 @@ impl Inner {
         if !shared.is_active(attempt) {
             return;
         }
-        shared.active = None;
         shared.state = State {
             phase: if result.is_ok() {
                 Phase::Succeeded
@@ -458,6 +457,9 @@ impl Inner {
         };
         shared.operation = Operation::Idle;
         shared.tell();
+        // After it was told: upstream's other clients read "in progress in
+        // another client" beside how it ended.
+        shared.active = None;
     }
 }
 
@@ -647,13 +649,13 @@ impl Flow {
             let _deciding = self.inner.deciding.lock().await;
             let attempt = self.attempt(client, id)?;
             let mut shared = self.shared();
-            shared.active = None;
             shared.operation = Operation::Stopping;
             shared.state.phase = Phase::Cancelled;
             shared.state.interaction = None;
             shared.state.expires_at = None;
             shared.state.message = Some("Sign-in cancelled.".to_owned());
             shared.tell();
+            shared.active = None;
             attempt
         };
         attempt.stopped.cancel();
