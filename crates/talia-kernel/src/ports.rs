@@ -382,6 +382,15 @@ pub trait ProviderSnapshots: Send + Sync {
     ) -> Vec<ProviderSnapshot> {
         self.current()
     }
+    /// [`ProviderSnapshots::refresh_folder`] that asks again, after dropping
+    /// what the other instances know of the folder (`fresh`).
+    async fn rescan_folder(
+        &self,
+        instance: &ProviderInstanceId,
+        cwd: &str,
+    ) -> Vec<ProviderSnapshot> {
+        self.refresh_folder(instance, cwd).await
+    }
 }
 
 /// The text of the documents among a message's files, made before the agent
@@ -944,6 +953,19 @@ pub trait DelegationHooks: Send + Sync {
         cx: &mut Decide<'_>,
         command: &Command,
     ) -> Result<(), DispatchError>;
+    /// Part of the decision that deletes the queued wake for `run`'s tasks,
+    /// which carried `carried`: an answer one of them shares with another task of
+    /// a linked environment moves on to that one. Returns the tasks of `run`
+    /// that wait for an answer now.
+    async fn wake_deleted(
+        &self,
+        _cx: &mut Decide<'_>,
+        _run: &RunId,
+        _tasks: &[Subagent],
+        _carried: &[NodeId],
+    ) -> Result<Vec<NodeId>, DispatchError> {
+        Ok(Vec::new())
+    }
     /// Part of the decision that sends `message` to `cx.lock()`'s thread, after
     /// its events. When it gives a delegated child new work after its result, the
     /// parent gets a task for it (`recordSubagentFollowup`,

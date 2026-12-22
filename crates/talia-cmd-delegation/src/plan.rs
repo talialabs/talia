@@ -11,7 +11,7 @@ use talia_contracts::{
     OrchestrationV2DelegatedCompletionTaskDeliveryState as DeliveryState,
     OrchestrationV2SubagentCompletionWake as Wake,
 };
-use talia_kernel::{DispatchError, RecordFilter};
+use talia_kernel::{Decide, DispatchError, RecordFilter};
 use talia_model::*;
 use talia_rules::{delegated_completion_wake_detail, is_live_run};
 
@@ -62,12 +62,31 @@ impl ParentRecords {
         thread_id: &ThreadId,
         task: &Subagent,
     ) -> Result<Self, DispatchError> {
+        Self::read_from(Source::Stored(records), thread_id, task).await
+    }
+
+    /// [`ParentRecords::read`] with the events of the command's own plan.
+    pub async fn with_pending(
+        cx: &Decide<'_>,
+        thread_id: &ThreadId,
+        task: &Subagent,
+    ) -> Result<Self, DispatchError> {
+        Self::read_from(Source::Pending(cx), thread_id, task).await
+    }
+
+    async fn read_from(
+        records: Source<'_, '_>,
+        thread_id: &ThreadId,
+        task: &Subagent,
+    ) -> Result<Self, DispatchError> {
         let filter = RecordFilter {
             run_ids: Some(task.run_id.iter().cloned().collect()),
             ..Default::default()
         };
         let mut wake = { records.of(thread_id, &[RecordField::Runs], filter) }.await?;
-        let run = wake.runs.pop();
+        let run = { wake.runs.iter() }
+            .find(|run| Some(&run.id) == task.run_id.as_ref())
+            .cloned();
         let Some(delivery) = run.as_ref().and_then(outstanding) else {
             return Ok(Self { run, wake });
         };
@@ -78,7 +97,9 @@ impl ParentRecords {
         };
         let messages = records.of(thread_id, &[RecordField::Messages], filter);
         wake.messages = messages.await?.messages;
-        let wake_run = { wake.messages.first() }.and_then(|message| message.run_id.clone());
+        let wake_run = { wake.messages.iter() }
+            .find(|message| message.id == delivery.message_id)
+            .and_then(|message| message.run_id.clone());
         let mut tasks = delivery.task_ids.clone();
         tasks.push(task.id.clone());
         let filter = RecordFilter {
@@ -90,6 +111,26 @@ impl ParentRecords {
         let found = records.of(thread_id, &fields, filter).await?;
         (wake.runs, wake.subagents) = (found.runs, found.subagents);
         Ok(Self { run, wake })
+    }
+}
+
+#[derive(Clone, Copy)]
+enum Source<'a, 'b> {
+    Stored(&'a Records<'b>),
+    Pending(&'a Decide<'b>),
+}
+
+impl Source<'_, '_> {
+    async fn of(
+        self,
+        thread_id: &ThreadId,
+        fields: &[RecordField],
+        filter: RecordFilter,
+    ) -> Result<ThreadRecords, DispatchError> {
+        match self {
+            Source::Stored(records) => records.of(thread_id, fields, filter).await,
+            Source::Pending(cx) => cx.records_with_pending(thread_id, fields, filter).await,
+        }
     }
 }
 
