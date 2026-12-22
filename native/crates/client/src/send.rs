@@ -8,6 +8,8 @@ use base64::engine::general_purpose::STANDARD;
 use serde_json::{Value, json};
 
 use crate::commands::{self, Delivery};
+use crate::places::files::{self, File};
+use crate::turns::plan;
 
 /// The largest picture the server takes, and how many go with one message.
 pub const LARGEST_PICTURE: usize = 10 * 1024 * 1024;
@@ -60,10 +62,14 @@ pub struct Outgoing {
     /// Waits for the running turn to end instead of going into it.
     pub queue: bool,
     pub pictures: Vec<Picture>,
+    /// Other files, which the server has by now.
+    pub files: Vec<File>,
     /// The model selection, if another than the thread's was chosen.
     pub model: Option<Value>,
     /// The runtime mode, if another than the thread's was chosen.
     pub access: Option<&'static str>,
+    /// The thread is in plan mode, which the web app leaves with its next message.
+    pub leave_plan: bool,
 }
 
 /// A message on its way.
@@ -76,12 +82,14 @@ pub(crate) struct Sending {
     /// The pictures as the server stored them.
     stored: Option<Value>,
     access_set: bool,
+    plan_left: bool,
     step: Step,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Step {
     Access,
+    Mode,
     Pictures,
     Message,
 }
@@ -95,6 +103,7 @@ impl Sending {
             running,
             stored: None,
             access_set: false,
+            plan_left: false,
             step: Step::Message,
         }
     }
@@ -107,6 +116,10 @@ impl Sending {
         {
             self.step = Step::Access;
             return (dispatch, commands::access(id, &self.thread, mode));
+        }
+        if self.message.leave_plan && !self.plan_left {
+            self.step = Step::Mode;
+            return (dispatch, plan::leave_plan_mode(id, &self.thread));
         }
         if !self.message.pictures.is_empty() && self.stored.is_none() {
             self.step = Step::Pictures;
@@ -128,6 +141,10 @@ impl Sending {
         if let Some(stored) = &self.stored {
             payload["attachments"] = stored.clone();
         }
+        if !self.message.files.is_empty() {
+            let pictures = payload["attachments"].take();
+            payload["attachments"] = files::with(pictures, &self.message.files);
+        }
         if let Some(model) = &self.message.model {
             payload["modelSelection"] = model.clone();
         }
@@ -138,6 +155,7 @@ impl Sending {
     pub fn goes_on(&mut self, answer: Option<Value>) -> bool {
         match self.step {
             Step::Access => self.access_set = true,
+            Step::Mode => self.plan_left = true,
             Step::Pictures => {
                 let stored =
                     answer.and_then(|mut answer| answer.get_mut("attachments").map(Value::take));
@@ -149,7 +167,7 @@ impl Sending {
     }
 }
 
-fn upload(picture: &Picture) -> Value {
+pub(crate) fn upload(picture: &Picture) -> Value {
     let data = STANDARD.encode(&picture.bytes);
     json!({
         "type": "image",
@@ -171,13 +189,20 @@ mod tests {
             text: "look".into(),
             queue: true,
             pictures: vec![picture],
+            files: Vec::new(),
             model: Some(json!({"instanceId": "claudeAgent", "model": "claude-opus-5-5"})),
             access: Some("full-access"),
+            leave_plan: true,
         };
         let mut sending = Sending::new("t".into(), message, "command:1".into(), true);
 
         let (_, access) = sending.next("command:2");
         assert_eq!(access["type"], "thread.runtime-mode.set");
+        assert!(sending.goes_on(None));
+
+        let (_, mode) = sending.next("command:9");
+        assert_eq!(mode["type"], "thread.interaction-mode.set");
+        assert_eq!(mode["interactionMode"], "default");
         assert!(sending.goes_on(None));
 
         let (method, upload) = sending.next("command:3");

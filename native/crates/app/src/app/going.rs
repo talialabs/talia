@@ -22,7 +22,7 @@ impl Main {
         let there = if back { &self.past } else { &self.ahead };
         there
             .iter()
-            .any(|id| Some(id.as_str()) != self.thread_id() && self.view.shell.thread(id).is_some())
+            .any(|id| Some(id.as_str()) != self.thread_id() && self.has_thread(id))
     }
 
     /// To the thread that was open before, or the one gone back from.
@@ -35,7 +35,7 @@ impl Main {
             };
             let Some(id) = from.pop() else { return };
             // Threads can have been removed since.
-            if Some(id.as_str()) == self.thread_id() || self.view.shell.thread(&id).is_none() {
+            if Some(id.as_str()) == self.thread_id() || !self.has_thread(&id) {
                 continue;
             }
             if let Some(left) = self.selected.clone() {
@@ -49,6 +49,11 @@ impl Main {
             self.switch(&id);
             return;
         }
+    }
+
+    /// Listed, or being written.
+    fn has_thread(&self, id: &str) -> bool {
+        self.view.shell.thread(id).is_some() || self.threads.row(id).is_some()
     }
 
     pub(super) fn switch(&mut self, id: &str) {
@@ -69,6 +74,8 @@ impl Main {
         self.selected = Some(id.to_owned());
         self.settle_requests();
         self.refold();
-        self.act(Action::Open(Some(id.to_owned())));
+        self.threads.menu = None;
+        self.act(Action::Open(self.streamed_thread(id)));
+        self.watch_setup();
     }
 }

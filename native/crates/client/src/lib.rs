@@ -9,12 +9,14 @@
 //! - [`client`] runs all of that on a thread of its own and publishes the newest [`View`]s.
 
 pub mod alerts;
+pub mod attached;
 pub mod catalog;
 pub mod changes;
 pub mod client;
 pub mod commands;
 pub mod commits;
 pub mod connection;
+pub mod file_link;
 pub mod http;
 pub mod limits;
 pub mod machines;
@@ -28,6 +30,7 @@ pub mod rpc;
 pub mod send;
 pub mod settings;
 pub mod shell;
+pub mod sign_in;
 pub mod store;
 mod term;
 pub mod terminal;
@@ -36,6 +39,7 @@ pub mod threads;
 pub mod time;
 pub mod timeline;
 pub mod titles;
+pub mod transport;
 pub mod turns;
 pub mod vcs;
 pub mod wire;
@@ -47,3 +51,4 @@ pub use client::{
 pub use pairing::Pairing;
 pub use rpc::Refusal;
 pub use store::{Session, Store};
+pub use transport::Trust;

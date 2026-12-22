@@ -31,7 +31,13 @@ impl Main {
         let Some(thread) = self.thread_id().map(str::to_owned) else {
             return;
         };
-        if text.is_empty() && self.pictures().is_empty() {
+        let attached = !self.pictures().is_empty() || !self.files().is_empty();
+        // A message waits until the server has its files.
+        if text.is_empty() && !attached || !self.files_ready() {
+            return;
+        }
+        if self.new_draft().is_some() {
+            self.launch(tx);
             return;
         }
         // Another `TextEdit` would lose the keyboard's focus.
@@ -45,7 +51,7 @@ impl Main {
             .map(|approval| (approval.request.clone(), approval.waiting.reply))
             .collect();
         if let Some((request, Reply::LiveFeedback)) = waiting.first()
-            && self.pictures().is_empty()
+            && !attached
         {
             let request = request.clone();
             self.decide_with(&request, Decision::Decline, Some(text));
@@ -57,9 +63,11 @@ impl Main {
         let row = self.view.shell.thread(&thread).cloned();
         let (model, access) = self.field.changes(row.as_deref());
         let message = Outgoing {
+            leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             text,
             queue,
             pictures: self.field.take(&thread),
+            files: self.take_files(&thread),
             model,
             access,
         };

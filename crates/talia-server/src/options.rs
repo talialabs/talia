@@ -10,6 +10,8 @@ use talia_import::Import;
 use talia_store::StateDir;
 use tracing::Level;
 
+use crate::tracefile::Recorder;
+
 /// Not upstream's 3773: a talia beside an installed T3 Code would take the port
 /// that app starts on, and its clients would reach the wrong server.
 pub const DEFAULT_PORT: u16 = 4773;
@@ -32,6 +34,10 @@ pub const USAGE: &str = "\
 Usage: talia [start|serve] [options] [cwd]
        talia import [--from <dir>] [--to <dir>] [--replace]
        talia methods [--missing] [--placeholder]
+       talia service install [--port <port>] [--host <host>] [--lan]
+                             [--static-dir <dir>] [--base-dir <dir>]
+                             [--log-level <level>]
+       talia service status|restart|stop|uninstall
 
   start  (default) opens a browser; `serve` does not, and creates no project
 
@@ -50,6 +56,9 @@ Usage: talia [start|serve] [options] [cwd]
                      create a project for cwd when missing. On by default
                      (T3CODE_AUTO_BOOTSTRAP_PROJECT_FROM_CWD)
   --log-level <level>  T3CODE_LOG_LEVEL. Default: info
+  --service          how `talia service` starts it: prints no pairing link, logs
+                     only to the file, and waits for an address of --host that
+                     the machine does not have yet
   -h, --help
   --version          the commit and web app this package was built from
 
@@ -58,6 +67,11 @@ Usage: talia [start|serve] [options] [cwd]
     --from <dir>     the app's data directory. Default: ~/.t3
     --to <dir>       the new data directory. Default: ~/.talia
     --replace        keep what is in it as a backup, and import over it
+
+  service runs the installed talia as a service of systemd, for your user: it
+  starts with the machine and comes back after a crash. The options are those
+  of `serve`; install again to change them. restart takes a newer version
+  that `scripts/install` has put there.
 
   methods lists the calls of the web app as built, placeholder (a fixed, empty
   or refusing answer) or missing.
@@ -81,13 +95,15 @@ pub struct Options {
     pub port: Port,
     /// Started with `serve`.
     pub headless: bool,
+    /// Started by systemd, with nobody at its output.
+    pub service: bool,
     /// `--lan`: connections from outside the private network are closed.
     pub private_network_only: bool,
     pub log_level: Level,
     /// The secret of [`TEST_SESSION`].
     pub test_session: Option<String>,
-    /// A variable that asks for telemetry, which is not sent.
-    pub unheeded: Option<&'static str>,
+    /// Where the log's warnings go for the diagnostics page.
+    pub recorder: Recorder,
 }
 
 #[derive(Debug)]
@@ -95,6 +111,7 @@ pub enum Command {
     Run(Box<Options>),
     Import(Import),
     Methods(crate::listing::Show),
+    Service(talia_service::Command),
     Help,
     Version,
 }
@@ -134,24 +151,9 @@ const UNBUILT_VARIABLES: &[&str] = &[
     "T3CODE_TRACE_MAX_BYTES",
     "T3CODE_TRACE_MAX_FILES",
     "T3CODE_TRACE_BATCH_WINDOW_MS",
-    "T3CODE_OTLP_TRACES_URL",
-    "T3CODE_OTLP_METRICS_URL",
-    "T3CODE_OTLP_LOGS_URL",
-    "T3CODE_OTLP_EXPORT_INTERVAL_MS",
-    "T3CODE_OTLP_HEADERS",
-    "T3CODE_OTLP_PROTOCOL",
 ];
 /// The flags of `T3CODE_FEATURE_FLAGS` that turn on what is not built.
 const UNBUILT_FLAGS: &[&str] = &["secret_providers", "home_widgets"];
-
-/// Where OpenTelemetry's own variables send to. Other programs set them too,
-/// so they are only mentioned.
-const TELEMETRY_VARIABLES: &[&str] = &[
-    "OTEL_EXPORTER_OTLP_ENDPOINT",
-    "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
-    "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
-    "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
-];
 
 /// The words of Effect's `Config.Boolean`.
 fn truth(word: &str) -> Option<bool> {
@@ -266,7 +268,12 @@ impl Flags {
             "log-level",
             "mode",
         ];
-        const SWITCHES: &[&str] = &["no-browser", "auto-bootstrap-project-from-cwd", "lan"];
+        const SWITCHES: &[&str] = &[
+            "no-browser",
+            "auto-bootstrap-project-from-cwd",
+            "lan",
+            "service",
+        ];
         let mut flags = Self {
             command: None,
             cwd: None,
@@ -376,6 +383,27 @@ impl Surroundings<'_> {
         absolute(expanded).map_err(|error| UsageError(format!("{value}: {error}")))
     }
 
+    /// The data directory a `--base-dir`, or none, stands for.
+    pub fn base_dir(&self, named: Option<&str>) -> Result<PathBuf, UsageError> {
+        // Upstream falls back to T3CODE_HOME and ~/.t3. A shell of an agent
+        // that T3 Code runs has the first set to the home of that live server,
+        // and talia is not ready to work on the data of either.
+        let base_dir = match (
+            named.map(str::trim).filter(|value| !value.is_empty()),
+            &self.home,
+        ) {
+            (Some(named), _) => self.path(named)?,
+            (None, Some(home)) if home.is_absolute() => home.join(DEFAULT_BASE_DIR),
+            (None, _) => {
+                return Err(UsageError(
+                    "--base-dir is needed: there is no home directory to keep data in".to_owned(),
+                ));
+            }
+        };
+        self.refuse_the_other_home(&base_dir)?;
+        Ok(base_dir)
+    }
+
     /// Two servers on one database lose data, and T3 Code's own may not even
     /// run now. Only the folder it uses by default: tests open other homes of
     /// its server on purpose.
@@ -442,6 +470,77 @@ fn import(
     }))
 }
 
+/// The arguments after `service`.
+fn service(
+    mut arguments: impl Iterator<Item = OsString>,
+    around: &Surroundings<'_>,
+) -> Result<Command, UsageError> {
+    const TAKEN: &[&str] = &["base-dir", "port", "host", "lan", "static-dir", "log-level"];
+    let what = arguments.next().unwrap_or_default();
+    let arguments: Vec<OsString> = arguments.collect();
+    let command = match what.to_string_lossy().as_ref() {
+        "install" => None,
+        "status" => Some(talia_service::Command::Status),
+        "restart" => Some(talia_service::Command::Restart),
+        "stop" => Some(talia_service::Command::Stop),
+        "uninstall" => Some(talia_service::Command::Uninstall),
+        "" | "-h" | "--help" => return Ok(Command::Help),
+        other => return Err(UsageError(format!("there is no `talia service {other}`"))),
+    };
+    let flags = Flags::read(arguments.iter().cloned())?;
+    if flags.help {
+        return Ok(Command::Help);
+    }
+    let unknown = flags.values.iter().find(|(name, _)| match command {
+        Some(_) => true,
+        None => !TAKEN.contains(name),
+    });
+    if let Some((name, _)) = unknown {
+        let what = what.to_string_lossy();
+        return Err(UsageError(format!("service {what} does not take --{name}")));
+    }
+    if let Some(argument) = flags.command.iter().chain(&flags.cwd).next() {
+        return Err(UsageError(format!("unexpected argument {argument}")));
+    }
+    if let Some(command) = command {
+        return Ok(Command::Service(command));
+    }
+    // Read as the server will read them, which sees none of these variables.
+    let alone = Surroundings {
+        env: &|_| None,
+        home: around.home.clone(),
+        cwd: around.cwd.clone(),
+        program: None,
+    };
+    let serve = std::iter::once(OsString::from("serve")).chain(arguments);
+    let Command::Run(options) = parse(serve, &alone)? else {
+        return Ok(Command::Help);
+    };
+    let port = match options.port {
+        Port::Automatic => DEFAULT_PORT,
+        Port::Fixed(0) => {
+            return Err(UsageError(
+                "--port: a service needs one port, so that its address stays the same".to_owned(),
+            ));
+        }
+        Port::Fixed(port) => port,
+    };
+    let static_dir = flags.get("static-dir").map(|named| around.path(named));
+    Ok(Command::Service(talia_service::Command::Install(
+        talia_service::Install {
+            base_dir: options.server.base_dir,
+            host: options
+                .server
+                .host
+                .unwrap_or_else(|| Ipv4Addr::LOCALHOST.to_string()),
+            lan: options.private_network_only,
+            port,
+            static_dir: static_dir.transpose()?,
+            log_level: flags.get("log-level").map(str::to_owned),
+        },
+    )))
+}
+
 pub fn parse(
     arguments: impl IntoIterator<Item = OsString>,
     around: &Surroundings<'_>,
@@ -449,6 +548,9 @@ pub fn parse(
     let mut arguments = arguments.into_iter().peekable();
     if arguments.next_if(|first| first == "import").is_some() {
         return import(arguments, around);
+    }
+    if arguments.next_if(|first| first == "service").is_some() {
+        return service(arguments, around);
     }
     if arguments.next_if(|first| first == "methods").is_some() {
         let show = crate::listing::flags(arguments).map_err(UsageError)?;
@@ -483,20 +585,7 @@ pub fn parse(
             "{name}: {mode} is not available on this server yet"
         )));
     }
-    // Upstream falls back to T3CODE_HOME and ~/.t3. A shell of an agent that
-    // T3 Code runs has the first set to the home of that live server, and talia
-    // is not ready to work on the data of either.
-    let named = flags.get("base-dir").map(str::trim);
-    let base_dir = match (named.filter(|value| !value.is_empty()), &around.home) {
-        (Some(named), _) => path(named)?,
-        (None, Some(home)) if home.is_absolute() => home.join(DEFAULT_BASE_DIR),
-        (None, _) => {
-            return Err(UsageError(
-                "--base-dir is needed: there is no home directory to keep data in".to_owned(),
-            ));
-        }
-    };
-    around.refuse_the_other_home(&base_dir)?;
+    let base_dir = around.base_dir(flags.get("base-dir"))?;
     // Looked up once: a `talia-app` link that `scripts/install` switches later
     // must not change the files of a server that runs.
     let real = |folder: PathBuf| folder.canonicalize().unwrap_or(folder);
@@ -510,6 +599,9 @@ pub fn parse(
         Some((name, value)) => boolean(&name, &value),
         None => Ok(default),
     };
+    let service = flags
+        .get("service")
+        .map_or(Ok(false), |value| boolean("--service", value))?;
     let no_browser = switch("no-browser", "T3CODE_NO_BROWSER", false)? || headless;
     let auto_bootstrap_project_from_cwd = switch(
         "auto-bootstrap-project-from-cwd",
@@ -550,16 +642,14 @@ pub fn parse(
             None => Port::Automatic,
         },
         headless,
+        service,
         private_network_only,
+        recorder: Recorder::default(),
         log_level: match given("log-level", "T3CODE_LOG_LEVEL") {
             Some((name, value)) => level(&name, &value)?,
             None => Level::INFO,
         },
         test_session,
-        unheeded: TELEMETRY_VARIABLES
-            .iter()
-            .copied()
-            .find(|name| (around.env)(name).is_some_and(|value| !value.trim().is_empty())),
     })))
 }
 
@@ -601,6 +691,7 @@ mod tests {
             Ok(Command::Version) => Err("version".to_owned()),
             Ok(Command::Import(_)) => Err("import".to_owned()),
             Ok(Command::Methods(_)) => Err("methods".to_owned()),
+            Ok(Command::Service(_)) => Err("service".to_owned()),
             Err(error) => Err(error.to_string()),
         }
     }
@@ -884,8 +975,6 @@ mod tests {
         );
         assert!(flags("home_widgets=true").is_err());
         assert!(flags("home_widgets,home_widgets=false,github_app_client_id=x").is_ok());
-        let telemetry = read("OTEL_EXPORTER_OTLP_ENDPOINT", "http://x").unwrap();
-        assert_eq!(telemetry.unheeded, Some("OTEL_EXPORTER_OTLP_ENDPOINT"));
     }
 
     #[test]
@@ -902,5 +991,63 @@ mod tests {
         let test = [(TEST_SESSION, "secret")];
         assert!(read("--base-dir t --host 0.0.0.0", &test).is_err());
         assert!(read("--base-dir t", &test).unwrap().test_session.is_some());
+    }
+
+    #[test]
+    fn a_service_is_installed_with_the_options_of_serve() {
+        let read = |arguments: &str| {
+            let around = Surroundings {
+                // A service sees nothing of the shell it is installed from.
+                env: &|name| (name == "T3CODE_PORT").then(|| "9".to_owned()),
+                home: Some("/home/u".into()),
+                cwd: "/work".into(),
+                program: None,
+            };
+            match parse(arguments.split_whitespace().map(OsString::from), &around) {
+                Ok(Command::Service(command)) => Ok(command),
+                Ok(other) => panic!("{arguments}: {other:?}"),
+                Err(error) => Err(error.to_string()),
+            }
+        };
+        let plain = talia_service::Install {
+            base_dir: "/home/u/.talia".into(),
+            host: "127.0.0.1".to_owned(),
+            lan: false,
+            port: DEFAULT_PORT,
+            static_dir: None,
+            log_level: None,
+        };
+        let install = talia_service::Command::Install;
+        assert_eq!(read("service install"), Ok(install(plain.clone())));
+        assert_eq!(
+            read("service install --port 5 --host localhost --static-dir ~/web --log-level debug"),
+            Ok(install(talia_service::Install {
+                port: 5,
+                static_dir: Some("/home/u/web".into()),
+                log_level: Some("debug".to_owned()),
+                ..plain.clone()
+            }))
+        );
+        assert_eq!(
+            read("service install --lan"),
+            Ok(install(talia_service::Install {
+                host: "0.0.0.0".to_owned(),
+                lan: true,
+                ..plain
+            }))
+        );
+        assert_eq!(read("service status"), Ok(talia_service::Command::Status));
+        for (wrong, why) in [
+            ("service begin", "no `talia service begin`"),
+            ("service install --port 0", "needs one port"),
+            ("service install --port x", "is not a port"),
+            ("service install --base-dir ~/.t3", "is the data of T3 Code"),
+            ("service install --no-browser", "does not take --no-browser"),
+            ("service install /work", "unexpected argument /work"),
+            ("service restart --port 5", "does not take --port"),
+        ] {
+            let refused = read(wrong).unwrap_err();
+            assert!(refused.contains(why), "{wrong}: {refused}");
+        }
     }
 }

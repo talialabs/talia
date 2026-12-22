@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use talia_app::{App, Feature, Phase, Problems, Registry, ServerOptions, StartHook};
 use talia_auth::{SessionCheck, StartupPairing};
+use talia_host::Exports;
 use talia_kernel::Env;
 use talia_prims::{Clock, SystemClock, SystemRandom, Uuids, timeout};
 use talia_store::{StateDir, Store};
@@ -24,7 +25,7 @@ use crate::private_network::{self, Rule};
 use crate::runtime_state::Published;
 use crate::serving;
 use crate::test_session::TestSession;
-use crate::tracefile::Traces;
+use crate::tracefile::{Recorder, Traces};
 use crate::ws::{self, Socket};
 use crate::{features::features, watch as intervals};
 
@@ -69,15 +70,20 @@ impl Error {
 }
 
 /// What assembling the features needs besides [`Core`].
-struct Assembled {
-    app: App,
+pub(crate) struct Assembled {
+    pub app: App,
     sessions: Arc<dyn SessionCheck>,
     /// None with a test session.
     pairing: Option<Arc<dyn StartupPairing>>,
+    /// Takes what the trace file gets.
+    exports: Exports,
 }
 
 /// Connects `features`. Fails with everything that is wrong at once.
-fn assemble(features: &[Box<dyn Feature>], test_session: bool) -> Result<Assembled, Error> {
+pub(crate) fn assemble(
+    features: &[Box<dyn Feature>],
+    test_session: bool,
+) -> Result<Assembled, Error> {
     struct Transport;
     impl Feature for Transport {
         fn name(&self) -> &'static str {
@@ -92,6 +98,7 @@ fn assemble(features: &[Box<dyn Feature>], test_session: bool) -> Result<Assembl
     registry.add(&Transport);
     let sessions = registry.needs::<dyn SessionCheck>();
     let pairing = (!test_session).then(|| registry.needs::<dyn StartupPairing>());
+    let exports = registry.slot::<Exports>().clone();
     let app = registry.finish()?;
     let misfits = app.rpc.misfits();
     if !misfits.is_empty() {
@@ -101,6 +108,7 @@ fn assemble(features: &[Box<dyn Feature>], test_session: bool) -> Result<Assembl
         app,
         sessions: Arc::clone(sessions.get()),
         pairing: pairing.map(|pairing| Arc::clone(pairing.get())),
+        exports,
     })
 }
 
@@ -121,7 +129,11 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
 
     let (stage, stages) = watch::channel(Stage::Opening(None));
     let stage: StageSender = Arc::new(stage);
-    let opening = tokio::spawn(open_store(options.server.clone(), Arc::clone(&stage)));
+    let opening = tokio::spawn(open_store(
+        options.server.clone(),
+        Arc::clone(&stage),
+        Owner::Server,
+    ));
     let mut opening = std::pin::pin!(opening);
 
     // The first migration, or the open database, shows that this server owns
@@ -132,7 +144,26 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         store = &mut opening => opened = Some(joined(store)?),
         _ = migrating.changed() => {}
     }
-    let listener = match listen(options.server.host.as_deref(), options.port).await {
+    let host = options.server.host.as_deref();
+    let listening = async {
+        if options.service {
+            listen_when_there(&*env.clock, host, options.port).await
+        } else {
+            listen(host, options.port).await
+        }
+    };
+    let listener = tokio::select! {
+        listener = listening => listener,
+        () = shutdown.as_mut() => {
+            let store = match opened {
+                Some(store) => store,
+                None => joined(opening.await)?,
+            };
+            store.close().await;
+            return Ok(());
+        }
+    };
+    let listener = match listener {
         Ok(listener) => listener,
         Err(error) => {
             if let Some(store) = opened {
@@ -165,6 +196,7 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         None => joined(opening.await)?,
     };
     let running = Running {
+        recorder: options.recorder,
         server: Arc::new(server),
         store,
         env,
@@ -174,6 +206,7 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         sockets: TaskTracker::new(),
         log: Arc::new(MethodLog::default()),
         headless: options.headless,
+        service: options.service,
         private_network_only: private,
     };
     let result = running
@@ -188,6 +221,13 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
     result
 }
 
+/// Who opens the data.
+#[derive(Clone, Copy)]
+pub(crate) enum Owner {
+    Server,
+    Command,
+}
+
 fn joined(
     opened: Result<talia_store::Result<Store>, tokio::task::JoinError>,
 ) -> Result<Store, Error> {
@@ -197,14 +237,20 @@ fn joined(
     }
 }
 
-async fn open_store(server: ServerOptions, stage: StageSender) -> talia_store::Result<Store> {
+pub(crate) async fn open_store(
+    server: ServerOptions,
+    stage: StageSender,
+    owner: Owner,
+) -> talia_store::Result<Store> {
     let mut store = talia_store::Options::new(StateDir::new(&server.state_dir));
-    store.hostname = Some(
+    // Only a server records this machine as the data's: a command holds it
+    // briefly, and others of a shared home would take it for a server.
+    store.hostname = matches!(owner, Owner::Server).then(|| {
         rustix::system::uname()
             .nodename()
             .to_string_lossy()
-            .into_owned(),
-    );
+            .into_owned()
+    });
     let copying = Arc::clone(&stage);
     store.backup = Some(Box::new(move |what| {
         tracing::info!("{what}");
@@ -253,6 +299,36 @@ async fn listen(host: Option<&str>, port: Port) -> Result<Listener, Error> {
     })
 }
 
+/// [`listen`] for a server that starts with the machine, maybe before the
+/// network that `host` belongs to, as with a VPN, or before its name is known.
+async fn listen_when_there(
+    clock: &dyn Clock,
+    host: Option<&str>,
+    port: Port,
+) -> Result<Listener, Error> {
+    const AGAIN: Duration = Duration::from_secs(2);
+    let mut told = false;
+    loop {
+        match listen(host, port).await {
+            Err(Error::Listen { address, source })
+                if source.kind() == std::io::ErrorKind::AddrNotAvailable
+                    // What the system says of a name it cannot look up has no
+                    // number, unlike what it says of an address.
+                    || source.raw_os_error().is_none() =>
+            {
+                if !told {
+                    tracing::warn!(
+                        "waiting for the address {address}: this machine has it not yet"
+                    );
+                    told = true;
+                }
+                clock.sleep(AGAIN).await;
+            }
+            listened => return listened,
+        }
+    }
+}
+
 async fn resolve(host: &str) -> Result<IpAddr, Error> {
     let failed = |source| Error::Listen {
         address: host.to_owned(),
@@ -277,7 +353,10 @@ struct Running {
     sockets: TaskTracker,
     log: Arc<MethodLog>,
     headless: bool,
+    service: bool,
     private_network_only: bool,
+    /// The log's way into the trace file.
+    recorder: Recorder,
 }
 
 type Start = (Phase, &'static str, StartHook);
@@ -305,13 +384,17 @@ impl Running {
             mut app,
             sessions,
             pairing,
+            exports,
         } = assemble(&features, is_test)?;
         let start = std::mem::take(&mut app.start);
         let rpc = std::mem::take(&mut app.rpc);
         let traces = Traces::open(&self.server.state_dir, self.env.clone())
             .inspect_err(|error| tracing::warn!(%error, "could not open the trace file"))
             .ok()
-            .map(Arc::new);
+            .map(|traces| Arc::new(traces.exporting(exports)));
+        if let Some(traces) = &traces {
+            self.recorder.attach(traces);
+        }
         let socket = Socket {
             methods: Arc::new(
                 methods::router(rpc, Arc::clone(&sessions), Arc::clone(&self.log), traces)
@@ -321,6 +404,7 @@ impl Running {
             env: self.env.clone(),
             stopping: self.sockets_stop.clone(),
             open: self.sockets.clone(),
+            closed: std::mem::take(&mut app.socket_closed),
         };
         let routes = front::routes(&mut app, ws::route(socket));
         self.stage.send_replace(Stage::Starting);
@@ -351,7 +435,8 @@ impl Running {
                 Err(error) => tracing::warn!(%error, "could not publish the runtime state"),
             }
             tracing::info!("ready on {origin}");
-            if let Some(pairing) = pairing {
+            // Nobody reads a service's output but the system's journal.
+            if let Some(pairing) = pairing.filter(|_| !self.service) {
                 self.show_the_way_in(&*pairing, origin).await?;
             }
             self.start(late).await?;

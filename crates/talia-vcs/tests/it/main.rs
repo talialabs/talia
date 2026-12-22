@@ -3,6 +3,7 @@ mod auto_pull;
 mod branch_sync;
 mod cleanup;
 mod cleanup_folders;
+mod cleanup_tasks;
 mod fixture;
 mod guard;
 mod handoff;

@@ -26,7 +26,8 @@ use talia_app::{
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    AgentServers, Cause, Env, RunningShell, SettingsReader, TerminalActivity, WorktreeRestore,
+    AgentServers, Cause, CommandStops, Env, RunningShell, SettingsReader, TerminalActivity,
+    WorktreeRestore,
 };
 use talia_prims::ManualClock;
 use talia_telemetry::{ClaudePlaces, Machine, TelemetryFeature};
@@ -92,12 +93,44 @@ impl WorktreeRestore for Worktrees {
     }
 }
 
+/// What an agent is told about its commands.
+#[derive(Default)]
+struct Told(Mutex<Vec<String>>);
+
+impl Told {
+    fn take(&self) -> Vec<String> {
+        std::mem::take(&mut self.0.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    fn note(&self, what: String) {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(what);
+    }
+}
+
+impl CommandStops for Told {
+    fn variable(&self) -> &'static str {
+        "CODEX_TOOL_CALL_ID"
+    }
+
+    fn stopping(&self, command: &str) {
+        self.note(format!("stopping {command}"));
+    }
+
+    fn abandoned(&self, command: &str) {
+        self.note(format!("abandoned {command}"));
+    }
+}
+
 /// What the rest of the server provides.
 struct Around {
     worktrees: PathBuf,
     clock: ManualClock,
     settings: Arc<ServerSettings>,
     shells: Arc<Shells>,
+    told: Arc<Told>,
     /// What the sessions ask before they end.
     agents: OnceLock<Want<dyn AgentServers>>,
 }
@@ -115,6 +148,7 @@ impl Feature for Around {
         app.provides::<dyn SettingsReader>(Arc::new(Settings(Arc::clone(&self.settings))));
         app.provides::<dyn TerminalActivity>(Arc::clone(&self.shells) as _);
         app.provides::<dyn WorktreeRestore>(Arc::new(Worktrees(self.worktrees.clone())));
+        app.provides::<dyn CommandStops>(Arc::clone(&self.told) as _);
         let _ = self.agents.set(app.wants::<dyn AgentServers>());
     }
 }
@@ -125,6 +159,7 @@ struct Server {
     root: PathBuf,
     clock: ManualClock,
     shells: Arc<Shells>,
+    told: Arc<Told>,
     app: App,
 }
 
@@ -155,8 +190,10 @@ impl Server {
         let settings = serde_json::from_value(settings)?;
         let clock = ManualClock::at(NOW);
         let shells = Arc::new(Shells::default());
+        let told = Arc::new(Told::default());
         let around = Around {
             worktrees: root.clone(),
+            told: Arc::clone(&told),
             clock: clock.clone(),
             settings: Arc::new(settings),
             shells: Arc::clone(&shells),
@@ -177,6 +214,7 @@ impl Server {
             root,
             clock,
             shells,
+            told,
             app,
         })
     }

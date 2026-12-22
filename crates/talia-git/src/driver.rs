@@ -9,6 +9,7 @@ use talia_prims::{Clock, SystemClock, UuidSource};
 use tokio::sync::{OnceCell, Semaphore};
 use tokio_util::sync::CancellationToken;
 
+use crate::checkpoints::PreparedIndex;
 use crate::core::KeyedLocks;
 use crate::error::{Error, GitCommandError, Result};
 use crate::refs::RefsState;
@@ -16,6 +17,7 @@ use crate::review::ReviewState;
 use crate::status::StatusState;
 use crate::vcs::{Done, GitSettings, Invoke, VcsProcess, WORKSPACE_HARDENED_CONFIG};
 use crate::version::GitVersion;
+use crate::worktrees::IndexRefreshes;
 
 const WORKSPACE_FILES_MAX_OUTPUT_BYTES: usize = 16 * 1024 * 1024;
 const CHECK_IGNORE_MAX_STDIN_BYTES: usize = 256 * 1024;
@@ -121,11 +123,14 @@ pub struct GitDriver {
     pub(crate) permits: Arc<Semaphore>,
     pub(crate) config_locks: KeyedLocks,
     pub(crate) creation_locks: KeyedLocks,
+    pub(crate) index_refreshes: Arc<IndexRefreshes>,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) status: Arc<StatusState>,
     pub(crate) branch_list: Arc<RefsState>,
     pub(crate) review: Arc<ReviewState>,
     pub(crate) version: Arc<GitVersion>,
+    /// The index of the next checkpoint of one folder, made ready ahead of it.
+    pub(crate) prepared: PreparedIndex,
     /// The handle's own cancel token, for work that outlives one request.
     pub(crate) lifetime: CancellationToken,
     /// Counts, per repository, what may have moved its refs.
@@ -151,11 +156,13 @@ impl GitDriver {
             permits: Arc::new(Semaphore::new(crate::core::CONCURRENCY)),
             config_locks: KeyedLocks::default(),
             creation_locks: KeyedLocks::default(),
+            index_refreshes: Arc::default(),
             clock: Arc::new(SystemClock::new()),
             status: Arc::default(),
             branch_list: Arc::default(),
             review: Arc::default(),
             version: Arc::default(),
+            prepared: PreparedIndex::default(),
             refs: Arc::default(),
             lifetime,
         }

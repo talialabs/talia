@@ -1,0 +1,217 @@
+//! Made-up diffs for pictures and tests of the Diff tab.
+
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use talia_native_client::Action;
+use talia_native_client::Event;
+use talia_native_client::changes::{Totals, Turn};
+
+use crate::app::changes::Menu;
+use crate::app::right::Surface;
+use crate::app::{App, Main, Server};
+
+const PATCH: &str = "diff --git a/src/signal.rs b/src/signal.rs
+new file mode 100644
+--- /dev/null
++++ b/src/signal.rs
+@@ -0,0 +1,9 @@
++/// Fog thicker than this starts the signal.
++const LIMIT: u32 = 900;
++
++pub fn next(state: Signal, metres: u32) -> Signal {
++    match (state, metres < LIMIT) {
++        (_, true) => Signal::Sounding { clear: 0 },
++        (Signal::Sounding { clear: 0 }, false) => Signal::Sounding { clear: 1 },
++        _ => Signal::Silent,
++    }
+";
+
+const README: &str = "diff --git a/README.md b/README.md
+--- a/README.md
++++ b/README.md
+@@ -1,3 +1,3 @@
+ # Lighthouse
+ 
+-The signal starts after two readings of fog.
++The signal starts with the first reading of fog and stops after two clear ones.
+";
+
+/// The number of the last request of this method that the app has made.
+#[must_use]
+pub fn asked(main: &Main, method: &str) -> Option<(u64, Value)> {
+    let Server::Scripted(actions) = &main.server else {
+        return None;
+    };
+    actions.iter().rev().find_map(|action| match action {
+        Action::Call { number, call } if call.method == method => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    })
+}
+
+/// Answers the last request of this method.
+pub fn answer(main: &mut Main, method: &str, answer: Value) {
+    if let Some((number, _)) = asked(main, method) {
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(answer),
+        });
+    }
+}
+
+#[must_use]
+pub fn listed() -> Value {
+    let file = |path: &str, change: &str, additions: u64, deletions: u64| {
+        json!({"path": path, "previousPath": null, "changeType": change,
+               "additions": additions, "deletions": deletions})
+    };
+    json!({"sources": [{"kind": "branch-range", "baseRef": "main", "truncated": false, "diff": "",
+    "files": [
+        file("notes.txt", "new", 1, 0),
+        file("README.md", "change", 1, 1),
+        file("src/signal.rs", "new", 9, 0),
+    ]}]})
+}
+
+/// Opens a file of the list and answers the request of its patch.
+fn open(main: &mut Main, path: &str, patch: &str) {
+    let index = main
+        .diff_files()
+        .iter()
+        .position(|file| file.entry.path == path);
+    if let Some(index) = index {
+        main.toggle_file(index);
+        answer(
+            main,
+            "review.getDiffPreview",
+            json!({"sources": [{"kind": "branch-range", "diff": patch}]}),
+        );
+    }
+}
+
+/// The Diff tab with the files of the branch.
+pub fn branch(app: &mut App) {
+    if let Some(main) = app.main_mut() {
+        main.open_surface(Surface::Diff);
+        answer(main, "review.getDiffPreview", listed());
+    }
+}
+
+/// Two of them open.
+pub fn opened(app: &mut App) {
+    branch(app);
+    if let Some(main) = app.main_mut() {
+        open(main, "README.md", README);
+        open(main, "src/signal.rs", PATCH);
+    }
+}
+
+/// Side by side.
+pub fn split(app: &mut App) {
+    opened(app);
+    if let Some(main) = app.main_mut() {
+        main.toggle_split();
+    }
+}
+
+/// The list of scopes, over a thread with two finished turns.
+pub fn scopes(app: &mut App) {
+    opened(app);
+    let now = app.now;
+    let Some(main) = app.main_mut() else { return };
+    let mut view = main.view.clone();
+    let Some(thread) = view.thread.as_mut() else {
+        return;
+    };
+    let turn = |ordinal, ago| Turn {
+        run: format!("r{ordinal}"),
+        ordinal,
+        ready: true,
+        totals: Totals::default(),
+        completed: Some(now - ago),
+    };
+    Arc::make_mut(thread).turns = vec![turn(1, 3_600_000), turn(2, 60_000)].into();
+    main.show_at_once(view);
+    main.open_diff_menu(Menu::Scope);
+}
+
+/// The branch's commits, behind "Commits".
+pub fn commits(app: &mut App) {
+    opened(app);
+    if let Some(main) = app.main_mut() {
+        main.open_diff_menu(Menu::Commits);
+        answer_commits(main);
+    }
+}
+
+pub fn answer_commits(main: &mut Main) {
+    // Five minutes and two hours before the time the scenes are at.
+    let commit = |sha: &str, subject: &str, at: &str| json!({"sha": sha, "subject": subject, "committedAt": at});
+    answer(
+        main,
+        "review.getBranchCommits",
+        json!({"truncated": false, "commits": [
+            commit("4f1c2a9b77d0e1", "Sound the signal at once", "2026-12-21T11:55:00Z"),
+            commit(
+                "9b30e7c1aa52f4",
+                "Keep sounding through a short gap in the fog",
+                "2026-12-21T10:00:00Z",
+            ),
+        ]}),
+    );
+}
+
+/// The other list of the header.
+pub fn more(app: &mut App) {
+    opened(app);
+    if let Some(main) = app.main_mut() {
+        main.open_diff_menu(Menu::More);
+    }
+}
+
+/// With the list of the files beside the diff.
+pub fn tree(app: &mut App) {
+    opened(app);
+    if let Some(main) = app.main_mut() {
+        main.changes.tree = true;
+        main.changes.picked = Some("README.md".to_owned());
+    }
+}
+
+/// Answers both requests of the list of bases: the local branches and the remote ones.
+pub fn answer_refs(main: &mut Main) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let asked: Vec<(u64, bool)> = { actions.iter() }
+        .filter_map(|action| match action {
+            Action::Call { number, call } if call.method == "vcs.listRefs" => {
+                Some((*number, call.payload["refKind"] == "remote"))
+            }
+            _ => None,
+        })
+        .collect();
+    for (number, remote) in asked {
+        let refs = if remote {
+            json!([{"name": "origin/main", "remoteName": "origin"},
+                   {"name": "origin/tide-tables", "remoteName": "origin"}])
+        } else {
+            json!([{"name": "main"}, {"name": "fog-signal"}])
+        };
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(json!({"isRepo": true, "refs": refs})),
+        });
+    }
+}
+
+/// The list of what the branch can be compared with.
+pub fn base(app: &mut App) {
+    opened(app);
+    if let Some(main) = app.main_mut() {
+        main.open_diff_menu(Menu::Base);
+        answer_refs(main);
+    }
+}

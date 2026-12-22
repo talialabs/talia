@@ -1,4 +1,503 @@
 //! Starting threads and what is done with one in the list: the state, and what changes it.
+//!
+//! A new thread is written under the id it will have. Until the server has it, [`Main::thread_row`]
+//! gives the row made up here, so that the message field, its pictures, its draft and its lists
+//! work for it as for every other thread.
+
+pub mod menu;
+mod setup;
+
+use rune::{PointerPress, Tx};
+use serde_json::{Value, json};
+use talia_native_client::connection::State as Connection;
+use talia_native_client::send::Picture;
+use talia_native_client::shell::ThreadRow;
+use talia_native_client::threads::visit::{Due, Visits};
+use talia_native_client::threads::{
+    self as start, Defaults, Launch, Mode, Ref, Refs, Workspace, actions,
+};
+use talia_native_client::time::Millis;
+use talia_native_client::wire::{ModelSelection, Project};
+use talia_native_client::{Action, Call, NOT_REACHED};
+
+use super::Main;
+use crate::thread::SCROLL;
 
 #[derive(Default)]
-pub struct State {}
+pub struct State {
+    drafts: Vec<Draft>,
+    /// The list that is open beside the message field of a new thread.
+    pub menu: Option<Menu>,
+    visits: Visits,
+    /// The window is not the one the user is at.
+    away: bool,
+    setup: Option<setup::Watch>,
+    row_menu: Option<(String, PointerPress)>,
+    rename: Option<menu::Rename>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Menu {
+    Mode,
+    Base,
+}
+
+/// A thread that is being written.
+pub struct Draft {
+    pub row: ThreadRow,
+    /// The model of the thread that was open when this one was begun.
+    carried: Option<ModelSelection>,
+    defaults: Defaults,
+    /// Where it will work and from what, where the user said; else the settings and git say.
+    mode: Option<Mode>,
+    base: Option<String>,
+    /// Of the project's folder; none while the server is asked.
+    pub refs: Option<Refs>,
+    pub stage: Stage,
+    /// The launch that the server has not answered.
+    launching: Option<Launching>,
+    /// A new worktree is made for it, which the server tells about as it goes.
+    prepares: bool,
+}
+
+struct Launching {
+    launch: Launch,
+    pictures: Vec<Picture>,
+    /// Sent again as it is, with its `commandId`: the server starts the thread once.
+    payload: Value,
+    /// It is on its way; else it waits for the connection.
+    asked: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Stage {
+    Writing,
+    /// The server is asked to start it, with this first message.
+    Sending(String),
+    /// The server has it; the list does not show it yet.
+    Started,
+}
+
+impl Draft {
+    #[must_use]
+    pub fn mode(&self) -> Mode {
+        // A folder without git can only work in itself.
+        if self.refs.as_ref().is_some_and(|refs| !refs.is_repo) {
+            return Mode::Checkout;
+        }
+        self.mode.unwrap_or(self.defaults.mode)
+    }
+
+    #[must_use]
+    pub fn is_repo(&self) -> bool {
+        self.refs.as_ref().is_some_and(|refs| refs.is_repo)
+    }
+
+    /// The branch a new worktree starts from, or the one the folder has checked out.
+    #[must_use]
+    pub fn base(&self) -> Option<&Ref> {
+        let refs = self.refs.as_ref()?;
+        match self.mode() {
+            Mode::Checkout => refs.current(),
+            Mode::Worktree => match &self.base {
+                Some(name) => refs.named(name),
+                None => refs.default_base(),
+            },
+        }
+    }
+
+    #[must_use]
+    pub fn branch_words(&self) -> String {
+        start::branch_words(self.mode(), self.base(), self.defaults.from_origin)
+    }
+
+    /// The row again, with what the project and the settings say.
+    fn aim(&mut self, project: &Project, config: &Value, has_threads: bool) {
+        self.defaults = start::defaults(config, &project.id, &project.workspace_root, has_threads);
+        let model = { self.defaults.model.clone() }
+            .or_else(|| self.carried.clone())
+            .or_else(|| self.defaults.first_model.clone())
+            .unwrap_or_default();
+        self.row = start::draft_row(&self.row.id, project, model, &self.defaults.access);
+    }
+}
+
+impl State {
+    fn find(&self, id: &str) -> Option<&Draft> {
+        self.drafts.iter().find(|draft| draft.row.id == id)
+    }
+
+    fn find_mut(&mut self, id: &str) -> Option<&mut Draft> {
+        self.drafts.iter_mut().find(|draft| draft.row.id == id)
+    }
+
+    fn prepares(&self, id: &str) -> bool {
+        self.find(id)
+            .is_some_and(|draft| draft.prepares && draft.stage != Stage::Writing)
+    }
+
+    /// The row of a thread the list does not have.
+    pub(super) fn row(&self, id: &str) -> Option<&ThreadRow> {
+        self.find(id).map(|draft| &draft.row)
+    }
+}
+
+impl Main {
+    /// Whether the window has the user's eyes: nothing counts as seen while it has not.
+    pub fn set_viewing(&mut self, viewing: bool) {
+        self.threads.away = !viewing;
+    }
+
+    /// Tells the server that the open thread has been seen. Returns when to be asked again.
+    pub fn visit(&mut self, now: Millis) -> Option<Millis> {
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        if self.threads.away || !connected {
+            return None;
+        }
+        let row = self.thread_id().and_then(|id| self.view.shell.thread(id));
+        let Some(row) = row.cloned() else {
+            self.threads.visits.leave();
+            return None;
+        };
+        match self.threads.visits.due(&row.id, &row.marks, now) {
+            Due::Nothing => None,
+            Due::At(due) => Some(due),
+            Due::Send { visited_at, opened } => {
+                let command = self.new_id("command");
+                let payload = actions::visit(&command, &row.id, &visited_at, opened);
+                let thread = row.id.clone();
+                self.call(Call::command(payload), move |main, answer| {
+                    if answer.is_err() {
+                        main.threads.visits.lost(&thread);
+                    }
+                });
+                None
+            }
+        }
+    }
+
+    /// The new thread that is open, while the server's list does not have it.
+    #[must_use]
+    pub fn new_draft(&self) -> Option<&Draft> {
+        let id = self.thread_id()?;
+        if self.view.shell.thread(id).is_some() {
+            return None;
+        }
+        let draft = self.threads.find(id)?;
+        (draft.stage != Stage::Started).then_some(draft)
+    }
+
+    /// The thread to stream when `id` is shown: none for one the server has not got.
+    pub(super) fn streamed_thread(&self, id: &str) -> Option<String> {
+        let unsent = self.threads.find(id);
+        let unsent = unsent.is_some_and(|draft| draft.stage != Stage::Started);
+        (!unsent || self.view.shell.thread(id).is_some()).then(|| id.to_owned())
+    }
+
+    /// The drafts the list now has as threads are done with.
+    pub(super) fn forget_started(&mut self) {
+        let shell = &self.view.shell;
+        { &mut self.threads.drafts }
+            .retain(|draft| draft.stage != Stage::Started || shell.thread(&draft.row.id).is_none());
+    }
+
+    /// A new thread in the project of the open one, else of the newest, else the first there is.
+    pub fn new_thread(&mut self) {
+        let shell = &self.view.shell;
+        let project = { self.thread_row().map(|row| row.project_id.clone()) }
+            .or_else(|| shell.threads.first().map(|row| row.project_id.clone()))
+            .filter(|id| shell.projects.iter().any(|project| project.id == *id))
+            .or_else(|| shell.projects.first().map(|project| project.id.clone()));
+        match project {
+            Some(project) => self.new_thread_in(&project),
+            None => self.open_add_project(),
+        }
+    }
+
+    /// Opens the new thread of a project: the one being written, or another.
+    pub fn new_thread_in(&mut self, project: &str) {
+        let Some(project) = self.project(project) else {
+            return;
+        };
+        let written = { self.threads.drafts.iter() }
+            .find(|draft| draft.row.project_id == project.id && draft.stage == Stage::Writing)
+            .map(|draft| draft.row.id.clone());
+        let id = written.unwrap_or_else(|| {
+            let carried = self.thread_row().map(|row| row.selection.clone());
+            let id = self.new_id("thread");
+            let mut draft = Draft {
+                row: start::draft_row(&id, &project, ModelSelection::default(), "full-access"),
+                carried: carried.filter(|selection| !selection.model.is_empty()),
+                defaults: Defaults::default(),
+                mode: None,
+                base: None,
+                refs: None,
+                stage: Stage::Writing,
+                launching: None,
+                prepares: false,
+            };
+            draft.aim(
+                &project,
+                self.server_config().value(),
+                self.has_threads(&project.id),
+            );
+            self.threads.drafts.push(draft);
+            id
+        });
+        self.open_thread(&id);
+        self.ask_refs(&id);
+    }
+
+    /// Another project for the new thread that is open; what was written goes with it.
+    pub fn choose_project(&mut self, project: &str) {
+        let Some(draft) = self.new_draft() else {
+            return;
+        };
+        if draft.stage != Stage::Writing || draft.row.project_id == project {
+            return;
+        }
+        let id = draft.row.id.clone();
+        let taken = { self.threads.drafts.iter() }
+            .any(|draft| draft.row.project_id == project && draft.stage == Stage::Writing);
+        let Some(project) = self.project(project) else {
+            return;
+        };
+        if taken {
+            self.new_thread_in(&project.id);
+            return;
+        }
+        let has_threads = self.has_threads(&project.id);
+        let config = self.settings.config().value();
+        if let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) {
+            (draft.base, draft.mode, draft.refs) = (None, None, None);
+            draft.aim(&project, config, has_threads);
+        }
+        self.threads.menu = None;
+        self.ask_refs(&id);
+    }
+
+    fn project(&self, id: &str) -> Option<Project> {
+        let found = self.view.shell.projects.iter().find(|one| one.id == id)?;
+        Some(Project::clone(found))
+    }
+
+    fn has_threads(&self, project: &str) -> bool {
+        let mut threads = self.view.shell.threads.iter();
+        threads.any(|row| row.project_id == project)
+    }
+
+    /// What the settings say changed: the threads being written start with it.
+    pub(super) fn aim_drafts(&mut self) {
+        let drafts: Vec<(String, String)> = { self.threads.drafts.iter() }
+            .filter(|draft| draft.stage == Stage::Writing)
+            .map(|draft| (draft.row.id.clone(), draft.row.project_id.clone()))
+            .collect();
+        for (id, project) in drafts {
+            let Some(project) = self.project(&project) else {
+                continue;
+            };
+            let has_threads = self.has_threads(&project.id);
+            let config = self.settings.config().value();
+            if let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) {
+                draft.aim(&project, config, has_threads);
+            }
+        }
+    }
+
+    fn ask_refs(&mut self, id: &str) {
+        let Some(draft) = self.threads.find(id) else {
+            return;
+        };
+        let (id, cwd) = (id.to_owned(), draft.row.root.clone());
+        let call = Call::read("vcs.listRefs", json!({"cwd": cwd}));
+        self.call(call, move |main, answer| {
+            let Some(draft) = main.threads.find_mut(&id) else {
+                return;
+            };
+            // Another project can have been chosen since.
+            if draft.row.root != cwd {
+                return;
+            }
+            match answer {
+                Ok(answer) => draft.refs = Some(Refs::read(&answer)),
+                Err(refusal) => main.notice = Some(refusal.text),
+            }
+        });
+    }
+
+    pub fn open_draft_menu(&mut self, menu: Menu) {
+        self.threads.menu = (self.threads.menu != Some(menu)).then_some(menu);
+        self.close_menu();
+    }
+
+    pub fn choose_mode(&mut self, mode: Mode) {
+        if let Some(id) = self.new_draft().map(|draft| draft.row.id.clone())
+            && let Some(draft) = self.threads.find_mut(&id)
+        {
+            draft.mode = Some(mode);
+        }
+        self.threads.menu = None;
+    }
+
+    pub fn choose_base(&mut self, name: &str) {
+        if let Some(id) = self.new_draft().map(|draft| draft.row.id.clone())
+            && let Some(draft) = self.threads.find_mut(&id)
+        {
+            draft.base = Some(name.to_owned());
+        }
+        self.threads.menu = None;
+    }
+
+    /// Starts the new thread with what is in the message field.
+    pub(super) fn launch(&mut self, tx: &mut Tx) {
+        let Some(draft) = self.new_draft().filter(|one| one.stage == Stage::Writing) else {
+            return;
+        };
+        let workspace = match draft.mode() {
+            Mode::Checkout => Some(Workspace::Checkout { branch: None }),
+            Mode::Worktree => draft.base().map(|base| Workspace::Worktree {
+                base: base.name.clone(),
+                from_origin: draft.defaults.from_origin,
+            }),
+        };
+        let (id, project) = (draft.row.id.clone(), draft.row.project_id.clone());
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            self.notice = Some("Not sent. Not connected.".into());
+            return;
+        }
+        let Some(workspace) = workspace else {
+            self.notice = Some("Select a base branch before sending in New worktree mode.".into());
+            return;
+        };
+        let model = self
+            .selection()
+            .filter(|one| !one.model.is_empty())
+            .cloned();
+        let Some((model, access)) = model.zip(self.access()) else {
+            self.notice = Some("Choose a model first.".into());
+            return;
+        };
+        let launch = Launch {
+            thread: id.clone(),
+            message: self.new_id("message"),
+            project,
+            text: self.draft.text.trim().to_owned(),
+            model,
+            access: access.to_owned(),
+            workspace,
+            files: Vec::new(),
+        };
+        let pictures = self.field.take(&id);
+        let launch = Launch {
+            files: self.take_files(&id),
+            ..launch
+        };
+        if let Some(draft) = self.threads.find_mut(&id) {
+            draft.stage = Stage::Sending(launch.text.clone());
+            draft.prepares = matches!(launch.workspace, Workspace::Worktree { .. });
+        }
+        self.watch_setup();
+        // Another `TextEdit` would lose the keyboard's focus.
+        self.draft.replace_text("");
+        self.notice = None;
+        self.threads.menu = None;
+        tx.scroll_to_bottom(SCROLL);
+        if pictures.is_empty() {
+            self.send_launch(launch, pictures, json!([]));
+            return;
+        }
+        let payload = start::persist(&launch.thread, &launch.message, &pictures);
+        let call = Call::change("assets.persistChatAttachments", payload);
+        self.call(call, move |main, answer| match answer {
+            Ok(answer) => main.send_launch(launch, pictures, answer["attachments"].clone()),
+            Err(refusal) => main.launch_failed(&launch, pictures, &refusal.text),
+        });
+    }
+
+    fn send_launch(&mut self, launch: Launch, pictures: Vec<Picture>, attachments: Value) {
+        let title = start::title(&launch.text, pictures.len());
+        let payload = launch.payload(&self.new_id("command"), &title, attachments);
+        let id = launch.thread.clone();
+        if let Some(draft) = self.threads.find_mut(&id) {
+            draft.launching = Some(Launching {
+                launch,
+                pictures,
+                payload,
+                asked: false,
+            });
+        }
+        self.ask_launch(&id);
+    }
+
+    fn ask_launch(&mut self, id: &str) {
+        let Some(launching) = { self.threads.find_mut(id) }.and_then(|one| one.launching.as_mut())
+        else {
+            return;
+        };
+        launching.asked = true;
+        // Not `Call::change`: the same payload may arrive twice, so a broken connection sends it
+        // again.
+        let call = Call::read("orchestration.launchThread", launching.payload.clone());
+        let id = id.to_owned();
+        self.call(call, move |main, answer| match answer {
+            Ok(_) => main.launched(&id),
+            Err(refusal) if refusal.tag == NOT_REACHED => {
+                // The server may have the thread. It is not known before there is a connection.
+                let draft = main.threads.find_mut(&id);
+                if let Some(launching) = draft.and_then(|one| one.launching.as_mut()) {
+                    launching.asked = false;
+                }
+            }
+            Err(refusal) => main.launch_refused(&id, &refusal.text),
+        });
+    }
+
+    /// With a connection again, what was not answered is asked once more, unless the list shows
+    /// that it was done.
+    pub(super) fn launch_again(&mut self) {
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            return;
+        }
+        let waiting: Vec<String> = { self.threads.drafts.iter() }
+            .filter(|draft| draft.launching.as_ref().is_some_and(|one| !one.asked))
+            .map(|draft| draft.row.id.clone())
+            .collect();
+        for id in waiting {
+            if self.view.shell.thread(&id).is_some() {
+                self.launched(&id);
+            } else {
+                self.ask_launch(&id);
+            }
+        }
+    }
+
+    fn launched(&mut self, id: &str) {
+        if let Some(draft) = self.threads.find_mut(id) {
+            draft.stage = Stage::Started;
+            draft.launching = None;
+        }
+        self.field.forget(id);
+        if self.thread_id() == Some(id) {
+            self.act(Action::Open(Some(id.to_owned())));
+        }
+        self.forget_started();
+    }
+
+    fn launch_refused(&mut self, id: &str, reason: &str) {
+        let draft = self.threads.find_mut(id);
+        if let Some(launching) = draft.and_then(|one| one.launching.take()) {
+            self.launch_failed(&launching.launch, launching.pictures, reason);
+        }
+    }
+
+    /// Nothing was started: the message is the field's again.
+    fn launch_failed(&mut self, launch: &Launch, pictures: Vec<Picture>, reason: &str) {
+        if let Some(draft) = self.threads.find_mut(&launch.thread) {
+            draft.stage = Stage::Writing;
+        }
+        self.field.give_back(&launch.thread, pictures);
+        self.give_files_back(&launch.thread, launch.files.clone());
+        self.put_back(&launch.thread, launch.text.clone());
+        self.notice = Some(format!("Not sent. {reason}"));
+    }
+}

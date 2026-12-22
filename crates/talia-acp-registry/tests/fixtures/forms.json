@@ -1,0 +1,1744 @@
+[
+  {
+    "agent": "droid",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "question_1": {
+            "type": "string",
+            "title": "Branch",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              }
+            ]
+          },
+          "question_1_other": {
+            "type": "string"
+          },
+          "question_2": {
+            "type": "string",
+            "title": "Scope",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              }
+            ]
+          },
+          "question_2_other": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_1",
+          "question_2"
+        ]
+      }
+    },
+    "questions": [
+      {
+        "id": "question_1",
+        "header": "Branch",
+        "question": "Which branch?",
+        "options": [
+          {
+            "label": "main",
+            "description": "main",
+            "value": "option_1"
+          },
+          {
+            "label": "dev",
+            "description": "dev",
+            "value": "option_2"
+          }
+        ]
+      },
+      {
+        "id": "question_2",
+        "header": "Scope",
+        "question": "Which branch?",
+        "options": [
+          {
+            "label": "main",
+            "description": "main",
+            "value": "option_1"
+          },
+          {
+            "label": "dev",
+            "description": "dev",
+            "value": "option_2"
+          }
+        ]
+      }
+    ],
+    "answered": [
+      [
+        {
+          "question_1": "option_1",
+          "question_2": "option_2"
+        },
+        {
+          "action": "accept",
+          "content": {
+            "question_1": "option_1",
+            "question_2": "option_2"
+          }
+        }
+      ],
+      [
+        {
+          "question_1": "another one",
+          "question_2": "option_2\n\nAttached file \"a \\\"b\\\".txt\": \"/tmp/a.txt\""
+        },
+        {
+          "action": "accept",
+          "content": {
+            "question_1": "other",
+            "question_1_other": "another one",
+            "question_2": "other",
+            "question_2_other": "dev\n\nAttached file \"a \\\"b\\\".txt\": \"/tmp/a.txt\""
+          }
+        }
+      ],
+      [
+        {
+          "question_1": "typed\n\nAttached file \"a \\\"b\\\".txt\": \"/tmp/a.txt\"",
+          "question_2": "option_1\n\nand more"
+        },
+        {
+          "action": "accept",
+          "content": {
+            "question_1": "other",
+            "question_1_other": "typed\n\nAttached file \"a \\\"b\\\".txt\": \"/tmp/a.txt\"",
+            "question_2": "other",
+            "question_2_other": "option_1\n\nand more"
+          }
+        }
+      ],
+      [
+        {
+          "question_1": "option_1"
+        },
+        {
+          "action": "cancel"
+        }
+      ],
+      [
+        {
+          "question_1": "  ",
+          "question_2": "option_1"
+        },
+        {
+          "action": "cancel"
+        }
+      ],
+      [
+        {
+          "question_1": [
+            "option_1"
+          ],
+          "question_2": "option_1"
+        },
+        {
+          "action": "cancel"
+        }
+      ]
+    ]
+  },
+  {
+    "agent": "droid",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "question_1": {
+            "type": "string",
+            "title": "Branch",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              }
+            ]
+          },
+          "question_1_other": {
+            "type": "string"
+          },
+          "question_2": {
+            "type": "string",
+            "title": "Scope",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              }
+            ]
+          },
+          "question_2_other": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_1"
+        ]
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "droid",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "question_1": {
+            "type": "string",
+            "title": "Branch",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              }
+            ]
+          },
+          "question_1_other": {
+            "type": "string"
+          },
+          "question_2": {
+            "type": "string",
+            "title": "Scope",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              }
+            ]
+          },
+          "question_2_other": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "droid",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "question_1": {
+            "type": "string",
+            "title": "Branch",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              }
+            ]
+          },
+          "question_1_other": {
+            "type": "string"
+          },
+          "question_2": {
+            "type": "string",
+            "title": "Scope",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              }
+            ]
+          }
+        },
+        "required": [
+          "question_1",
+          "question_2"
+        ]
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "droid",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "question_1": {
+            "type": "string",
+            "title": "Branch",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              }
+            ]
+          },
+          "question_1_other": {
+            "type": "string"
+          },
+          "question_2": {
+            "type": "string",
+            "title": "Scope",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              }
+            ]
+          },
+          "question_2_other": {
+            "type": "string"
+          },
+          "more": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_1",
+          "question_2"
+        ]
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "droid",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "question_1": {
+            "type": "string",
+            "title": "Branch",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              },
+              {
+                "const": "custom",
+                "title": "Own"
+              }
+            ]
+          },
+          "question_1_other": {
+            "type": "string"
+          },
+          "question_2": {
+            "type": "string",
+            "title": "Scope",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              }
+            ]
+          },
+          "question_2_other": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_1",
+          "question_2"
+        ]
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "droid",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "question_1": {
+            "type": "string",
+            "title": " Branch",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              }
+            ]
+          },
+          "question_1_other": {
+            "type": "string"
+          },
+          "question_2": {
+            "type": "string",
+            "title": "Scope",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              }
+            ]
+          },
+          "question_2_other": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_1",
+          "question_2"
+        ]
+      }
+    },
+    "questions": [
+      {
+        "id": "question_1",
+        "header": " Branch",
+        "question": "Which branch?",
+        "options": [
+          {
+            "label": "main",
+            "description": "main",
+            "value": "option_1"
+          },
+          {
+            "label": "dev",
+            "description": "dev",
+            "value": "option_2"
+          }
+        ]
+      },
+      {
+        "id": "question_2",
+        "header": "Scope",
+        "question": "Which branch?",
+        "options": [
+          {
+            "label": "main",
+            "description": "main",
+            "value": "option_1"
+          },
+          {
+            "label": "dev",
+            "description": "dev",
+            "value": "option_2"
+          }
+        ]
+      }
+    ],
+    "answered": []
+  },
+  {
+    "agent": "droid",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "question_1": {
+            "type": "string",
+            "title": "Branch",
+            "description": "",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              }
+            ]
+          },
+          "question_1_other": {
+            "type": "string"
+          },
+          "question_2": {
+            "type": "string",
+            "title": "Scope",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              }
+            ]
+          },
+          "question_2_other": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_1",
+          "question_2"
+        ]
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "droid",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "question_1": {
+            "type": "string",
+            "title": "Branch",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              }
+            ]
+          },
+          "question_1_other": {
+            "type": "string"
+          },
+          "question_2": {
+            "type": "string",
+            "title": "Scope",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              }
+            ]
+          },
+          "question_2_other": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_1",
+          "question_2"
+        ]
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "droid",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "question_1": {
+            "type": "string",
+            "title": "  ",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              }
+            ]
+          },
+          "question_1_other": {
+            "type": "string"
+          },
+          "question_2": {
+            "type": "string",
+            "title": "Scope",
+            "description": "Which branch?",
+            "oneOf": [
+              {
+                "const": "option_1",
+                "title": "main"
+              },
+              {
+                "const": "option_2",
+                "title": "dev"
+              },
+              {
+                "const": "other",
+                "title": "Other"
+              }
+            ]
+          },
+          "question_2_other": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "question_1",
+          "question_2"
+        ]
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "droid",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {},
+        "required": []
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "omp",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "q0": {
+            "type": "string",
+            "title": "Which branch?",
+            "description": "  Branch  ",
+            "oneOf": [
+              {
+                "const": "main",
+                "title": "Main",
+                "description": " the default "
+              },
+              {
+                "const": "dev",
+                "title": "Dev"
+              }
+            ]
+          },
+          "q0__other": {
+            "type": "string",
+            "title": "Other (type your own)"
+          },
+          "q1": {
+            "type": "string",
+            "title": "Sure?",
+            "oneOf": [
+              {
+                "const": "yes",
+                "title": "Yes"
+              }
+            ]
+          },
+          "q1__other": {
+            "type": "string",
+            "title": "Other (type your own)"
+          }
+        }
+      }
+    },
+    "questions": [
+      {
+        "id": "q0",
+        "header": "Branch",
+        "question": "Which branch?",
+        "options": [
+          {
+            "label": "Main",
+            "value": "main",
+            "description": "the default"
+          },
+          {
+            "label": "Dev",
+            "value": "dev",
+            "description": "Dev"
+          }
+        ]
+      },
+      {
+        "id": "q1",
+        "header": "Question 2",
+        "question": "Sure?",
+        "options": [
+          {
+            "label": "Yes",
+            "value": "yes",
+            "description": "Yes"
+          }
+        ]
+      }
+    ],
+    "answered": [
+      [
+        {
+          "q0": "dev",
+          "q1": "yes"
+        },
+        {
+          "action": "accept",
+          "content": {
+            "q0": "dev",
+            "q1": "yes"
+          }
+        }
+      ],
+      [
+        {
+          "q0": "a tag"
+        },
+        {
+          "action": "accept",
+          "content": {
+            "q0__other": "a tag"
+          }
+        }
+      ],
+      [
+        {},
+        {
+          "action": "accept",
+          "content": {}
+        }
+      ],
+      [
+        {
+          "q0": ""
+        },
+        {
+          "action": "cancel"
+        }
+      ],
+      [
+        {
+          "q0": [
+            "dev"
+          ]
+        },
+        {
+          "action": "cancel"
+        }
+      ]
+    ]
+  },
+  {
+    "agent": "omp",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "q0": {
+            "type": "string",
+            "title": "Which branch?",
+            "description": "  Branch  ",
+            "oneOf": [
+              {
+                "const": "main",
+                "title": "Main",
+                "description": " the default "
+              },
+              {
+                "const": "dev",
+                "title": "Dev"
+              }
+            ]
+          },
+          "q0__other": {
+            "type": "string",
+            "title": "Other (type your own)"
+          },
+          "q1": {
+            "type": "string",
+            "title": "Sure?",
+            "oneOf": [
+              {
+                "const": "yes",
+                "title": "Yes"
+              }
+            ]
+          }
+        }
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "omp",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "q0": {
+            "type": "string",
+            "title": "Which branch?",
+            "description": "  Branch  ",
+            "oneOf": [
+              {
+                "const": "main",
+                "title": "Main",
+                "description": " the default "
+              },
+              {
+                "const": "dev",
+                "title": "Dev"
+              }
+            ]
+          },
+          "q0__other": {
+            "type": "string",
+            "title": "Other (type your own)"
+          },
+          "q1": {
+            "type": "string",
+            "title": "Sure?",
+            "oneOf": [
+              {
+                "const": "yes",
+                "title": "Yes"
+              }
+            ]
+          },
+          "q1__other": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "omp",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "q0": {
+            "type": "string",
+            "title": "Which branch?",
+            "description": "  Branch  ",
+            "oneOf": [
+              {
+                "const": "main",
+                "title": "Main",
+                "description": " the default "
+              },
+              {
+                "const": "dev",
+                "title": "Dev"
+              }
+            ]
+          },
+          "q0__other": {
+            "type": "string",
+            "title": "Other (type your own)"
+          },
+          "q1": {
+            "type": "string",
+            "title": "Sure?",
+            "oneOf": [
+              {
+                "const": "yes",
+                "title": "Yes"
+              }
+            ]
+          },
+          "q1__other": {
+            "type": "string",
+            "title": "Other (type your own)"
+          },
+          "note": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "omp",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "q0": {
+            "type": "string",
+            "title": "Which branch?",
+            "description": "  Branch  ",
+            "oneOf": [
+              {
+                "const": "main",
+                "title": "Main",
+                "description": " the default "
+              },
+              {
+                "const": "dev",
+                "title": "Dev"
+              }
+            ]
+          },
+          "q0__other": {
+            "type": "string",
+            "title": "Other (type your own)"
+          },
+          "q1": {
+            "type": "string",
+            "title": "Sure?",
+            "oneOf": []
+          },
+          "q1__other": {
+            "type": "string",
+            "title": "Other (type your own)"
+          }
+        }
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "omp",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "q0": {
+            "type": "string",
+            "title": "Which branch?",
+            "description": "  Branch  ",
+            "oneOf": [
+              {
+                "const": "main",
+                "title": "Main",
+                "description": " the default "
+              },
+              {
+                "const": "dev",
+                "title": "Dev"
+              }
+            ]
+          },
+          "q0__other": {
+            "type": "string",
+            "title": "Other (type your own)"
+          },
+          "q1": {
+            "type": "string",
+            "title": "Sure?",
+            "oneOf": [
+              {
+                "const": "yes",
+                "title": "Yes"
+              }
+            ],
+            "description": 7
+          },
+          "q1__other": {
+            "type": "string",
+            "title": "Other (type your own)"
+          }
+        }
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "omp",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "q0": {
+            "type": "string",
+            "title": "Which branch?",
+            "description": "  Branch  ",
+            "oneOf": [
+              {
+                "const": "main",
+                "title": "Main",
+                "description": " the default "
+              },
+              {
+                "const": "dev",
+                "title": "Dev"
+              }
+            ]
+          },
+          "q0__other": {
+            "type": "string",
+            "title": "Other (type your own)"
+          },
+          "q1": {
+            "type": "string",
+            "title": "Sure? ",
+            "oneOf": [
+              {
+                "const": "yes",
+                "title": "Yes"
+              }
+            ]
+          },
+          "q1__other": {
+            "type": "string",
+            "title": "Other (type your own)"
+          }
+        }
+      }
+    },
+    "questions": [
+      {
+        "id": "q0",
+        "header": "Branch",
+        "question": "Which branch?",
+        "options": [
+          {
+            "label": "Main",
+            "value": "main",
+            "description": "the default"
+          },
+          {
+            "label": "Dev",
+            "value": "dev",
+            "description": "Dev"
+          }
+        ]
+      },
+      {
+        "id": "q1",
+        "header": "Question 2",
+        "question": "Sure? ",
+        "options": [
+          {
+            "label": "Yes",
+            "value": "yes",
+            "description": "Yes"
+          }
+        ]
+      }
+    ],
+    "answered": []
+  },
+  {
+    "agent": "omp",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "q0": {
+            "type": "string",
+            "title": "Which branch?",
+            "description": "  Branch  ",
+            "oneOf": [
+              {
+                "const": "main",
+                "title": "Main",
+                "description": " the default "
+              },
+              {
+                "const": "dev",
+                "title": "Dev"
+              }
+            ]
+          },
+          "q0__other": {
+            "type": "string",
+            "title": "Other (type your own)"
+          },
+          "q1": {
+            "type": "string",
+            "title": " ",
+            "oneOf": [
+              {
+                "const": "yes",
+                "title": "Yes"
+              }
+            ]
+          },
+          "q1__other": {
+            "type": "string",
+            "title": "Other (type your own)"
+          }
+        }
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "omp",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "q0": {
+            "type": "string",
+            "title": "Which branch?",
+            "description": "  Branch  ",
+            "oneOf": [
+              {
+                "const": "main",
+                "title": "Main",
+                "description": " the default "
+              },
+              {
+                "const": "dev",
+                "title": "Dev"
+              }
+            ]
+          },
+          "q0__other": {
+            "type": "string",
+            "title": "Other (type your own)"
+          },
+          "q1": {
+            "type": "string",
+            "title": "Sure?",
+            "oneOf": [
+              {
+                "const": " y ",
+                "title": "Y"
+              }
+            ]
+          },
+          "q1__other": {
+            "type": "string",
+            "title": "Other (type your own)"
+          }
+        }
+      }
+    },
+    "questions": [
+      {
+        "id": "q0",
+        "header": "Branch",
+        "question": "Which branch?",
+        "options": [
+          {
+            "label": "Main",
+            "value": "main",
+            "description": "the default"
+          },
+          {
+            "label": "Dev",
+            "value": "dev",
+            "description": "Dev"
+          }
+        ]
+      },
+      {
+        "id": "q1",
+        "header": "Question 2",
+        "question": "Sure?",
+        "options": [
+          {
+            "label": "Y",
+            "value": " y ",
+            "description": "Y"
+          }
+        ]
+      }
+    ],
+    "answered": []
+  },
+  {
+    "agent": "omp",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {}
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "opencode",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "q0": {
+            "type": "string",
+            "title": "Branch",
+            "description": " Which branch? ",
+            "oneOf": [
+              {
+                "const": "main",
+                "title": "Main"
+              },
+              {
+                "const": "",
+                "title": "None",
+                "description": "no branch"
+              }
+            ]
+          },
+          "q0_custom": {
+            "type": "string",
+            "description": "Type your own answer"
+          },
+          "q1": {
+            "type": "string",
+            "title": "Sure?",
+            "oneOf": [
+              {
+                "const": "yes",
+                "title": "Yes"
+              }
+            ]
+          },
+          "q2": {
+            "type": "string",
+            "title": "Why?"
+          }
+        }
+      }
+    },
+    "questions": [
+      {
+        "id": "q0",
+        "header": "Branch",
+        "question": "Which branch?",
+        "options": [
+          {
+            "label": "Main",
+            "description": "Main",
+            "value": "main"
+          },
+          {
+            "label": "None",
+            "description": "no branch",
+            "value": ""
+          }
+        ],
+        "allowCustomAnswer": true
+      },
+      {
+        "id": "q1",
+        "header": "Sure?",
+        "question": "Sure?",
+        "options": [
+          {
+            "label": "Yes",
+            "description": "Yes",
+            "value": "yes"
+          }
+        ],
+        "allowCustomAnswer": false
+      },
+      {
+        "id": "q2",
+        "header": "Why?",
+        "question": "Why?",
+        "options": [],
+        "allowCustomAnswer": true
+      }
+    ],
+    "answered": [
+      [
+        {
+          "q0": "main",
+          "q1": "yes",
+          "q2": "because"
+        },
+        {
+          "action": "accept",
+          "content": {
+            "q0": "main",
+            "q1": "yes",
+            "q2": "because"
+          }
+        }
+      ],
+      [
+        {
+          "q0": "",
+          "q2": "  "
+        },
+        {
+          "action": "cancel"
+        }
+      ],
+      [
+        {
+          "q0": "main\n\nAttached file \"a \\\"b\\\".txt\": \"/tmp/a.txt\"",
+          "q2": "because\n\nAttached file \"a \\\"b\\\".txt\": \"/tmp/a.txt\""
+        },
+        {
+          "action": "accept",
+          "content": {
+            "q0": "main",
+            "q0_custom": "Main\n\nAttached file \"a \\\"b\\\".txt\": \"/tmp/a.txt\"",
+            "q2": "because\n\nAttached file \"a \\\"b\\\".txt\": \"/tmp/a.txt\""
+          }
+        }
+      ],
+      [
+        {
+          "q0": "a tag\n\nAttached file \"a \\\"b\\\".txt\": \"/tmp/a.txt\""
+        },
+        {
+          "action": "accept",
+          "content": {
+            "q0_custom": "a tag\n\nAttached file \"a \\\"b\\\".txt\": \"/tmp/a.txt\""
+          }
+        }
+      ],
+      [
+        {
+          "q1": "no"
+        },
+        {
+          "action": "cancel"
+        }
+      ],
+      [
+        {
+          "q2": [
+            "because"
+          ]
+        },
+        {
+          "action": "cancel"
+        }
+      ],
+      [
+        {},
+        {
+          "action": "accept",
+          "content": {}
+        }
+      ]
+    ]
+  },
+  {
+    "agent": "opencode",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "q0": {
+            "type": "string",
+            "title": "Branch",
+            "description": " Which branch? ",
+            "oneOf": [
+              {
+                "const": "main",
+                "title": "Main"
+              },
+              {
+                "const": "",
+                "title": "None",
+                "description": "no branch"
+              }
+            ]
+          },
+          "q0_custom": {
+            "type": "string",
+            "description": "Other"
+          },
+          "q1": {
+            "type": "string",
+            "title": "Sure?",
+            "oneOf": [
+              {
+                "const": "yes",
+                "title": "Yes"
+              }
+            ]
+          },
+          "q2": {
+            "type": "string",
+            "title": "Why?"
+          }
+        }
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "opencode",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "q0": {
+            "type": "string",
+            "title": "Branch",
+            "description": " Which branch? ",
+            "oneOf": [
+              {
+                "const": "main",
+                "title": "Main"
+              },
+              {
+                "const": "",
+                "title": "None",
+                "description": "no branch"
+              }
+            ]
+          },
+          "q0_custom": {
+            "type": "string",
+            "description": "Type your own answer"
+          },
+          "q1": {
+            "type": "string",
+            "title": "Sure?",
+            "oneOf": [
+              {
+                "const": "yes",
+                "title": "Yes"
+              }
+            ]
+          },
+          "q2": {
+            "type": "string",
+            "title": "Why?"
+          },
+          "q3_custom": {
+            "type": "string",
+            "description": "Type your own answer"
+          }
+        }
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "opencode",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "q0": {
+            "type": "string",
+            "title": "Branch",
+            "description": " Which branch? ",
+            "oneOf": [
+              {
+                "const": "main",
+                "title": "Main"
+              },
+              {
+                "const": "",
+                "title": "None",
+                "description": "no branch"
+              }
+            ]
+          },
+          "q0_custom": {
+            "type": "string",
+            "description": "Type your own answer"
+          },
+          "q1": {
+            "type": "string",
+            "title": "Sure?",
+            "oneOf": [
+              {
+                "const": "yes",
+                "title": "Yes"
+              }
+            ]
+          },
+          "q2": {
+            "type": "string",
+            "title": "Why?"
+          },
+          "more": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "opencode",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "q0": {
+            "type": "string",
+            "title": "Branch",
+            "description": " Which branch? ",
+            "oneOf": [
+              {
+                "const": "main",
+                "title": "Main"
+              },
+              {
+                "const": "",
+                "title": "None",
+                "description": "no branch"
+              }
+            ]
+          },
+          "q0_custom": {
+            "type": "string",
+            "description": "Type your own answer"
+          },
+          "q1": {
+            "type": "string",
+            "title": "Sure?",
+            "oneOf": [
+              {
+                "const": "yes",
+                "title": "Yes"
+              }
+            ]
+          },
+          "q2": {
+            "type": "string",
+            "title": "Why?",
+            "enum": [
+              "a"
+            ]
+          }
+        }
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "opencode",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "q0": {
+            "type": "string",
+            "title": "Branch",
+            "description": " Which branch? ",
+            "oneOf": [
+              {
+                "const": "main",
+                "title": "Main"
+              },
+              {
+                "const": "",
+                "title": "None",
+                "description": "no branch"
+              }
+            ]
+          },
+          "q0_custom": {
+            "type": "string",
+            "description": "Type your own answer"
+          },
+          "q1": {
+            "type": "boolean",
+            "title": "Sure?"
+          },
+          "q2": {
+            "type": "string",
+            "title": "Why?"
+          }
+        }
+      }
+    },
+    "questions": null,
+    "answered": []
+  },
+  {
+    "agent": "opencode",
+    "params": {
+      "mode": "form",
+      "message": "",
+      "requestedSchema": {
+        "properties": {
+          "q0": {
+            "type": "string",
+            "title": "Why?"
+          }
+        }
+      }
+    },
+    "questions": null,
+    "answered": []
+  }
+]

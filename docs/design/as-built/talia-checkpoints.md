@@ -17,10 +17,16 @@ records and the row the client shows. Upstream: `v2/CheckpointService.ts`,
   `command:effect:checkpoint.capture:<run>`. A Stop that came after the agent's
   end becomes the run's end here. Then it tells the parent of a delegated task,
   if `DelegationHooks` exists.
-- `Refreshes` (`refresh.rs`): after a capture, also one with nothing to do, asks
-  `dyn VcsStatusRefresh` (`talia-vcs`) for the folder's git status, and
-  `dyn ProjectFolders` for the repository of a project that had none. In the
-  background, ended by the feature's stop hook.
+- `Refreshes` (`refresh.rs`): what `RunFinalizationService` reads again after a
+  capture, also one with nothing to do. The file index (`FileIndex`) and the git
+  status (`VcsStatusRefresh`) of the run's folder, then the project's repository
+  if none is known (`ProjectFolders::find_repository`) and, if the thread is on
+  the branch checked out there, not the default one, and no newer run works, its
+  pull request. Tracked repositories the run has a checkpoint of get their status
+  read. In the background, ended by the feature's stop hook. Where upstream
+  interrupts a lookup for a newer one, the newer one here waits for it: a dropped
+  git or forge read could leave a half-done cache. Proved against upstream
+  (`tests/upstream/after-run.sh`).
 - `Diffs` (`diff.rs`): `orchestration.getTurnDiff` and
   `orchestration.getFullThreadDiff` (`checkpointing/CheckpointDiffQuery.ts`): the patch
   between two turns, without the files that only a pull or a rebase brought in.
@@ -45,7 +51,18 @@ What an undo cannot lose, stricter than upstream (`restore.rs`, `rollback.rs`,
   already, an earlier undo could not put it back or the server ended; it stays,
   and this attempt saves to `pre-rewind-2` and so on. Upstream puts the old one
   back and deletes it, with everything since. The log names a snapshot that
-  stayed, for finding it by hand. All go when an undo succeeds, as upstream.
+  stayed, for finding it by hand. All go when an undo succeeds, as upstream: they
+  are found by the beginning of their names, which `talia_git::pre_rewind_ref` gives.
+- What the snapshot cannot hold is not lost with a failed undo either. Files of the
+  checkpoint that git ignores by now are saved too. Files that git ignores now, but
+  not once an ignore file is back as it was (`RestoredFiles::exposed`), stay until
+  nothing can fail any more, and then go, as upstream has it. When git cannot read
+  a file, there is no undo: `git clean` would delete it.
+- An undo is done once per request. `pre-rewind-done-<request>` is there from when
+  the files are back until that is recorded, so an effect that runs again after the
+  server stopped leaves what the person did in between.
+- The person is told which submodule failed, or that the files could not be saved,
+  with git's own words (`ExitError::said`, which no log has).
 - When putting back fails too, the undo is not tried again: another try would take
   the half restored folder for the person's work. The person is told the ref that
   has it. Not when nothing changed at all, as with a locked index.
@@ -82,6 +99,12 @@ with the scripted `claude`.
 
 ## Missing
 
+- An ignored folder in the place of a file of the checkpoint (or an ignored file in
+  the place of a folder) is replaced by an undo, and is lost when that undo fails.
+- A server that is killed in the middle of an undo does it again when it starts,
+  with what was done in between; the snapshots of both stay until it succeeds, and
+  then go.
+
 - **Further repositories of a thread** (tracked folders and submodules:
   `repositoryScopes`, `nestedScopePaths`, `captureRepository`). Only the thread's
   own folder is captured and compared; a diff's `repositories` is never there. It needs `dyn ThreadFolders`, which nothing provides yet.
@@ -90,13 +113,17 @@ with the scripted `claude`.
     turn start). The rollback then fails before the agent goes back: no session
     opens in a folder that is gone.
   - Task folders and tracked repositories, with `rollbackUnrestored`.
-- Of what upstream refreshes after a capture (`RunFinalizationService`): the
-  file search's index, the pull request, and the status of tracked
-  repositories.
 - Objects staged before a timeout are not reused by the next capture; `talia-git`
   has no such option. Costs time only.
 - The crate makes its own `GitDriver`, so the limit of concurrent git commands
   holds per crate, not for the server.
+
+## Made ready ahead
+
+`prepare_project_checkpoint` (`CheckpointStore.prepareProjectCheckpoint`): while
+a person types, `server.refreshProviders` asks for it, only for the folder of a
+project that is not deleted (not a thread's worktree, as upstream), one at a
+time, three seconds at most. No capture waits for it.
 
 ## What surprised
 

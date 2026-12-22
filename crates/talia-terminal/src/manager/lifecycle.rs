@@ -54,6 +54,7 @@ struct ShellStart {
     data_dir: Option<std::path::PathBuf>,
     thread_id: String,
     version: String,
+    browser: Option<std::path::PathBuf>,
     cwd: std::path::PathBuf,
     cols: u16,
     rows: u16,
@@ -77,6 +78,7 @@ impl ShellStart {
             home: &self.home,
             thread_id: &self.thread_id,
             server_version: &self.version,
+            browser: self.browser.as_deref(),
         });
         if let Some(data) = &self.data_dir {
             let managed = talia_acp_registry::installed::directories(data);
@@ -296,6 +298,7 @@ impl Inner {
                 data_dir: self.config.data_dir.clone(),
                 thread_id: key.0.clone(),
                 version: self.config.server_version.clone(),
+                browser: self.config.browser.clone(),
                 cwd: session.cwd.clone().into(),
                 cols,
                 rows,

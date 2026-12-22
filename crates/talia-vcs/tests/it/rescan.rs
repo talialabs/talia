@@ -11,11 +11,12 @@ use futures_util::StreamExt as _;
 use futures_util::stream::{self, BoxStream};
 use serde_json::json;
 use talia_app::{Feature, Registry};
+use talia_kernel::testing::FakeReads;
 use talia_kernel::{
-    Cause, MayWrite, ProviderSnapshot, ProviderSnapshots, ScriptShell, ScriptTerminal,
+    Cause, MayWrite, ProviderSnapshot, ProviderSnapshots, Reads, ScriptShell, ScriptTerminal,
     ScriptTerminals, ShellEvent,
 };
-use talia_model::ProviderInstanceId;
+use talia_model::{ProviderInstanceId, ThreadRecords};
 use talia_store::Query as _;
 
 use crate::fixture::Server;
@@ -98,6 +99,11 @@ impl Feature for Read {
     fn register(&self, app: &mut Registry) {
         app.provides::<dyn ProviderSnapshots>(Arc::new(self.clone()));
         app.provides::<dyn ScriptTerminals>(Arc::new(Over));
+        // Who may run a project's commands is read from the thread.
+        if let Ok(thread) = thread_at("project", Some("one"), "/anywhere") {
+            let reads = FakeReads::with(ThreadRecords::of(thread));
+            app.provides::<dyn Reads>(Arc::new(reads));
+        }
     }
 }
 

@@ -82,15 +82,15 @@ fn a_pasted_picture_goes_with_the_next_message() {
 }
 
 #[test]
-fn a_dropped_file_is_attached_if_it_is_a_picture() {
+fn a_dropped_picture_is_attached_and_another_kind_of_picture_is_refused() {
     let folder = tempfile::tempdir().expect("a folder");
     let picture = folder.path().join("lamp.png");
-    let notes = folder.path().join("notes.txt");
+    let scan = folder.path().join("scan.tiff");
     std::fs::write(&picture, &png().bytes).expect("a file");
-    std::fs::write(&notes, "no picture").expect("a file");
+    std::fs::write(&scan, "no agent takes this").expect("a file");
     let mut runtime = scene("tools");
     let main = runtime.state.main_mut().expect("the main screen");
-    main.attach_files(&[picture, notes]);
+    main.attach_files(&[picture, scan]);
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).pictures().len(), 1);
     assert_eq!(main_of(&runtime).pictures()[0].name, "lamp.png");

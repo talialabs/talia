@@ -19,8 +19,10 @@ use talia_auth::{Connection, LinkSessions, SessionCheck, TicketUse};
 use talia_cmd_delegation::CmdDelegation;
 use talia_contracts::OrchestrationProjectShell;
 use talia_fold::Fold;
+use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
-    AgentLaunch, AgentLaunchError, Cause, Dispatcher, EventSink, PolicyResolver, ProviderSnapshot,
+    AgentCaller, AgentLaunch, AgentLaunchError, AgentToolFailure, Cause, Dispatcher, Env,
+    EventSink, LinkedCall, LinkedEnvironment, LinkedEnvironments, PolicyResolver, ProviderSnapshot,
     ProviderSnapshots, ScratchFolders, ServerLaunch, ServerLaunches, WorkflowFilter,
     WorkflowRefusal, WorkflowRuns, WorktreeRestore, Write, cause,
 };
@@ -34,7 +36,8 @@ use talia_store::{Options, StateDir, Store};
 use crate::linked::Links;
 use crate::support::{World, fixture};
 
-struct Projects;
+/// Where the made-up projects are.
+struct Projects(String);
 
 #[async_trait]
 impl ProjectShells for Projects {
@@ -42,7 +45,7 @@ impl ProjectShells for Projects {
         let project = |id: &str| {
             let at = "2026-01-01T00:00:00.000Z";
             serde_json::from_value(json!({
-                "id": id, "title": id, "workspaceRoot": "/work", "repositoryIdentity": null,
+                "id": id, "title": id, "workspaceRoot": self.0, "repositoryIdentity": null,
                 "defaultModelSelection": null, "scripts": [], "createdAt": at, "updatedAt": at,
             }))
             .expect("a project")
@@ -143,7 +146,10 @@ impl ServerLaunches for Launches {
         }
         input["createdBy"] = json!("agent");
         if !input["initialMessage"].is_null() {
-            input["initialMessage"]["senderThreadId"] = json!(launch.sender_thread_id);
+            // A caller outside a thread sends as none.
+            if let Some(sender) = &launch.sender_thread_id {
+                input["initialMessage"]["senderThreadId"] = json!(sender);
+            }
             if let Some(schema) = &launch.output_schema {
                 input["initialMessage"]["outputSchema"] = schema.clone();
             }
@@ -329,6 +335,9 @@ struct Stack {
     dispatcher: Mutex<Option<Need<dyn Dispatcher>>>,
     /// The server also signs MCP servers in.
     signing: bool,
+    project_root: String,
+    /// A linked environment, when the test has one.
+    there: Option<Arc<There>>,
 }
 
 impl Feature for Stack {
@@ -337,7 +346,10 @@ impl Feature for Stack {
     }
     fn register(&self, app: &mut Registry) {
         app.provides::<Store>(Arc::clone(&self.store));
-        app.provides::<dyn ProjectShells>(Arc::new(Projects));
+        app.provides::<dyn ProjectShells>(Arc::new(Projects(self.project_root.clone())));
+        if let Some(there) = &self.there {
+            app.provides::<dyn LinkedEnvironments>(Arc::clone(there) as _);
+        }
         app.provides::<dyn PolicyResolver>(Arc::new(Folders));
         app.provides::<dyn LinkSessions>(self.links.clone());
         app.provides::<dyn ScratchFolders>(Arc::new(Scratch(Arc::clone(&self.launches))));
@@ -433,7 +445,15 @@ impl Stage {
 }
 
 async fn staged(name: &str, settings: Value, signing: bool) -> Stage {
-    let recorded = fixture(name);
+    staged_from(fixture(name), settings, signing, None).await
+}
+
+async fn staged_from(
+    recorded: Value,
+    settings: Value,
+    signing: bool,
+    there: Option<Arc<There>>,
+) -> Stage {
     let directory = tempfile::tempdir().unwrap();
     let environment = recorded["environmentId"].as_str().unwrap();
     fs::write(directory.path().join("environment-id"), environment).unwrap();
@@ -456,6 +476,11 @@ async fn staged(name: &str, settings: Value, signing: bool) -> Stage {
         sink: Mutex::default(),
         dispatcher: Mutex::default(),
         signing,
+        project_root: recorded["projectRoot"]
+            .as_str()
+            .unwrap_or("/work")
+            .to_owned(),
+        there,
     };
     let world = World::stored(directory.path(), &stack);
     world.set(settings);
@@ -651,6 +676,84 @@ async fn groups_and_created_threads_are_upstreams() {
         "projectSettingsOverrides": { "project:one": { "newWorktreesStartFromOrigin": false } },
     });
     replay("wire/thread-groups.json", settings).await;
+}
+
+/// The log then has the receipt of a call but not that a run began. Upstream
+/// sends the prompts again.
+#[tokio::test]
+async fn threads_asked_for_again_when_their_events_are_pruned_run_once() {
+    let settings = json!({ "threadGroupsEnabled": true });
+    let stage = stage("wire/thread-groups.json", settings).await;
+    let (session, _lease) = stage.world.sign_in("t-running").await;
+    let ask = async || {
+        let params = json!({ "name": "create_threads", "arguments": {
+            "threads": [{ "prompt": "Fix the build." }, { "prompt": "Read the notes." }],
+            "clientRequestId": "late",
+        } });
+        let asked = stage.world.ask(&session, "tools/call", params);
+        let answer = stage.passing_time(asked).await;
+        let made = answer["result"]["structuredContent"]["threads"].clone();
+        let made: Vec<Value> = serde_json::from_value(made).unwrap();
+        let run_of = |thread: &Value| (thread["threadId"].clone(), thread["runId"].clone());
+        made.iter().map(run_of).collect::<Vec<_>>()
+    };
+    let count = async |table: &'static str, thread: &'static str, only: &'static str| {
+        let read = stage.stack.store.read(move |conn| {
+            let sql =
+                format!("SELECT count(*) FROM {table} WHERE {thread} LIKE '%:late:%' AND {only}");
+            Ok::<_, talia_store::Error>(conn.query_row(&sql, [], |row| row.get::<_, i64>(0))?)
+        });
+        read.await.unwrap()
+    };
+    let made = ask().await;
+    assert_eq!(made.len(), 2);
+    assert!(made.iter().all(|(_, run)| run.is_string()), "{made:?}");
+
+    let env = Env {
+        clock: Arc::new(stage.world.clock.clone()),
+        uuids: Arc::new(CountingUuids::default()),
+    };
+    let log = talia_log::Log::new((*stage.stack.store).clone(), env);
+    log.prune().await.unwrap();
+    // The agent works on, or its token would run out.
+    for _hour in 0..25 {
+        stage.world.clock.advance(Duration::from_secs(3600)).await;
+        assert!(stage.world.takes(&session).await);
+    }
+    log.prune().await.unwrap();
+    let begun = "event_type = 'run.created'";
+    assert_eq!(count("orchestration_events", "stream_id", begun).await, 0);
+
+    assert_eq!(ask().await, made);
+    assert_eq!(
+        count("orchestration_v2_projection_runs", "thread_id", "1").await,
+        2
+    );
+    assert_eq!(count("orchestration_events", "stream_id", begun).await, 0);
+}
+
+#[tokio::test]
+async fn a_new_thread_passes_over_an_account_that_is_used_up() {
+    // What a client outside a thread starts in the projects `one`, `two` and
+    // `scratch`, while `claudeAgent`, the server's default, has nothing left.
+    let cases = [
+        // The fallback takes it, but not over a project's own default with
+        // room, nor where the project has the fallback's provider off.
+        (
+            "wire/thread-starts.json",
+            ["codex", "claude_work", "claudeAgent"],
+        ),
+        // Nor when the fallback is used up too. A project's default that is
+        // hidden, or on a provider it has off, counts as none.
+        ("wire/thread-starts-shut.json", ["claudeAgent"; 3]),
+    ];
+    for (name, on) in cases {
+        let recorded = fixture(name);
+        let calls = recorded["calls"].as_array().unwrap().iter();
+        let started = calls.map(|call| &call["launched"][0]["modelSelection"]["instanceId"]);
+        assert_eq!(started.collect::<Vec<_>>(), on, "{name}");
+        replay(name, recorded["settings"].clone()).await;
+    }
 }
 
 #[tokio::test]
@@ -880,4 +983,116 @@ fn without_digest(value: Value) -> Value {
         from = digest;
     }
     serde_json::from_str(&text).unwrap()
+}
+
+/// A linked environment that starts one thread and takes what it is asked.
+#[derive(Default)]
+struct There(Mutex<Vec<(String, Value)>>);
+
+#[async_trait]
+impl LinkedEnvironments for There {
+    async fn call(&self, call: LinkedCall) -> Result<Value, AgentToolFailure> {
+        let asked = Value::Object(call.arguments);
+        self.0.lock().unwrap().push((call.tool.clone(), asked));
+        Ok(match call.tool.as_str() {
+            "t3_thread_launch" => json!({
+                "threadId": "thread:there", "link": null, "projectId": "p",
+                "modelSelection": { "instanceId": "codex", "model": "gpt-5.4" },
+                "runId": null, "status": null,
+            }),
+            _ => json!({}),
+        })
+    }
+
+    async fn list(&self) -> Result<Vec<Value>, AgentToolFailure> {
+        Ok(Vec::new())
+    }
+
+    async fn find(&self, _: &str) -> Result<Option<LinkedEnvironment>, AgentToolFailure> {
+        Ok(None)
+    }
+
+    async fn waits_by_run(&self, _: &str) -> Result<bool, AgentToolFailure> {
+        Ok(true)
+    }
+
+    async fn unlink(&self, _: &str) -> Result<Value, AgentToolFailure> {
+        Ok(json!({}))
+    }
+
+    async fn ask_for_link(
+        &self,
+        _: &AgentCaller,
+        _: serde_json::Map<String, Value>,
+    ) -> Result<Value, AgentToolFailure> {
+        Ok(json!({}))
+    }
+}
+
+#[tokio::test]
+async fn a_thread_launched_there_joins_the_callers_group_once() {
+    let there = Arc::new(There::default());
+    let settings = json!({ "threadGroupsEnabled": true });
+    let recorded = fixture("wire/thread-groups.json");
+    let stage = staged_from(recorded, settings, false, Some(Arc::clone(&there))).await;
+    let (session, _lease) = stage.world.sign_in("t-running").await;
+    let arguments = json!({ "environmentId": "env-there", "projectId": "p", "title": "New" });
+    let params = json!({ "name": "t3_thread_launch", "arguments": arguments });
+    // Again, as a retry would: the thread there keeps the group it has since.
+    for _ in 0..2 {
+        let asked =
+            stage
+                .world
+                .ask_as(session.authorization.reveal(), "tools/call", params.clone());
+        let answer = stage.passing_time(asked).await;
+        assert!(answer["error"].is_null(), "{answer}");
+    }
+    let calls = there.0.lock().unwrap().clone();
+    let tools: Vec<&str> = calls.iter().map(|(tool, _)| tool.as_str()).collect();
+    assert_eq!(
+        tools,
+        ["t3_thread_launch", "t3_thread_group", "t3_thread_launch"]
+    );
+    assert_eq!(calls[1].1["threadId"], "thread:there");
+    assert_eq!(calls[1].1["action"], "group");
+    assert!(calls[1].1["group"]["id"].is_string(), "{}", calls[1].1);
+}
+
+/// What a link that names neither workspace nor model is started with, where
+/// the project's `t3.json` asks for a worktree and the default model's account
+/// is used up.
+#[tokio::test]
+async fn a_links_launch_follows_t3_json_and_the_fallback_model() {
+    let project = tempfile::tempdir().unwrap();
+    let file = r#"{ "defaultThreadEnvMode": "worktree" }"#;
+    fs::write(project.path().join("t3.json"), file).unwrap();
+    let mut recorded = fixture("wire/linked-callers.json");
+    recorded["projectRoot"] = json!(project.path());
+    let mut other = recorded["providers"][0].clone();
+    other["instanceId"] = json!("claudeAgent");
+    other["driver"] = json!("claudeAgent");
+    recorded["providers"][0]["usageLimits"] = json!({
+        "checkedAt": "2026-01-01T00:00:00.000Z",
+        "windows": [{ "id": "primary", "kind": "other", "label": "primary", "usedPercent": 100 }],
+    });
+    recorded["providers"].as_array_mut().unwrap().push(other);
+    let settings = json!({
+        "defaultModelSelection": { "instanceId": "codex", "model": "gpt-5.4" },
+        "fallbackModelSelection": { "instanceId": "claudeAgent", "model": "gpt-5.4" },
+    });
+    let stage = staged_from(recorded, settings, false, None).await;
+    let arguments = json!({ "projectId": "project:one", "title": "New" });
+    let params = json!({ "name": "t3_thread_launch", "arguments": arguments });
+    let asked = stage
+        .world
+        .ask_as("Bearer link-full-access", "tools/call", params);
+    let answer = stage.passing_time(asked).await;
+    let launched = stage.stack.launches.0.lock().unwrap().clone();
+    assert_eq!(launched.len(), 1, "{answer}");
+    assert_eq!(
+        launched[0]["modelSelection"]["instanceId"], "claudeAgent",
+        "{}",
+        launched[0]
+    );
+    assert_eq!(launched[0]["workspaceStrategy"]["type"], "worktree");
 }

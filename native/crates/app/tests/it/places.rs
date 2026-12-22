@@ -1,1 +1,539 @@
 //! Terminals, projects, files and the menus of the message field.
+
+use std::time::{Duration, Instant};
+
+use rune::{Env, Key, KeyEvent, Runtime};
+use serde_json::{Value, json};
+use talia_native::app::App;
+use talia_native::{SIZE, host_with};
+use talia_native_client::thread::Kind;
+use talia_native_client::{Action, Event, Refusal, Store};
+use talia_native_testing::{Home, PATIENCE, Server};
+
+use crate::window::{actions, main_of};
+use crate::{scene, settle};
+
+fn type_in(runtime: &mut Runtime<App>, text: &str) {
+    for letter in text.chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    settle(runtime);
+}
+
+fn press(runtime: &mut Runtime<App>, key: Key) {
+    runtime.key(KeyEvent::from(key));
+    settle(runtime);
+}
+
+/// The requests of `method`, oldest first.
+fn asked(runtime: &Runtime<App>, method: &str) -> Vec<(u64, Value)> {
+    let calls = actions(runtime).iter().filter_map(|action| match action {
+        Action::Call { number, call } if call.method == method => {
+            Some((*number, call.payload.clone()))
+        }
+        _ => None,
+    });
+    calls.collect()
+}
+
+/// The server answers the newest search with `paths`; a path that ends in `/` is a folder.
+fn found(runtime: &mut Runtime<App>, paths: &[&str]) {
+    let number = asked(runtime, "projects.searchEntries")
+        .last()
+        .expect("a search")
+        .0;
+    let entries = paths.iter().map(|path| {
+        let kind = if path.ends_with('/') {
+            "directory"
+        } else {
+            "file"
+        };
+        json!({"path": path.trim_end_matches('/'), "kind": kind})
+    });
+    let answer = Ok(json!({"entries": entries.collect::<Vec<_>>()}));
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.heard(Event::Answered { number, answer });
+        }
+    });
+    settle(runtime);
+}
+
+fn writing(runtime: &mut Runtime<App>, text: &str) {
+    runtime.click("message");
+    type_in(runtime, text);
+}
+
+fn draft(runtime: &Runtime<App>) -> &str {
+    &main_of(runtime).draft.text
+}
+
+#[test]
+fn an_at_sign_searches_the_folder_and_return_writes_the_chosen_file() {
+    let mut runtime = scene("tools");
+    writing(&mut runtime, "Look at @sig");
+    let (_, first) = asked(&runtime, "projects.searchEntries")[0].clone();
+    assert_eq!(first["cwd"], "/work/lighthouse");
+    // One search at a time: the words typed meanwhile are asked for when this one is answered.
+    assert_eq!(asked(&runtime, "projects.searchEntries").len(), 1);
+    assert!(runtime.find("suggestions-empty").is_some());
+    found(&mut runtime, &["src/other.rs"]);
+    found(&mut runtime, &["src/signal.rs", "src/signal/"]);
+    let searches = asked(&runtime, "projects.searchEntries");
+    assert_eq!(searches.last().expect("a search").1["query"], "sig");
+    assert!(runtime.find("suggestion:path:src/signal.rs").is_some());
+    press(&mut runtime, Key::Down);
+    press(&mut runtime, Key::Enter);
+    assert_eq!(draft(&runtime), "Look at [signal](src/signal) ");
+    assert!(runtime.find("suggestions").is_none());
+}
+
+#[test]
+fn a_press_on_a_row_writes_it_and_the_field_keeps_the_keyboard() {
+    let mut runtime = scene("tools");
+    writing(&mut runtime, "@sig");
+    found(&mut runtime, &[]);
+    found(&mut runtime, &["src/signal.rs"]);
+    runtime.click("suggestion:path:src/signal.rs");
+    settle(&mut runtime);
+    type_in(&mut runtime, "too");
+    assert_eq!(draft(&runtime), "[signal.rs](src/signal.rs) too");
+}
+
+#[test]
+fn escape_closes_the_list_until_another_one_is_begun() {
+    let mut runtime = scene("tools");
+    writing(&mut runtime, "/");
+    assert!(runtime.find("suggestion:command:review").is_some());
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("suggestions").is_none());
+    type_in(&mut runtime, "rev");
+    assert!(runtime.find("suggestions").is_none());
+    for _ in 0..4 {
+        press(&mut runtime, Key::Backspace);
+    }
+    type_in(&mut runtime, "/");
+    assert!(runtime.find("suggestions").is_some());
+}
+
+#[test]
+fn a_slash_writes_a_command_and_the_next_return_sends_it() {
+    let mut runtime = scene("tools");
+    writing(&mut runtime, "/rev");
+    press(&mut runtime, Key::Enter);
+    assert_eq!(draft(&runtime), "/review ");
+    type_in(&mut runtime, "12");
+    press(&mut runtime, Key::Enter);
+    let sent = actions(&runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Send { message, .. } => Some(message.text.clone()),
+            _ => None,
+        });
+    assert_eq!(sent.as_deref(), Some("/review 12"));
+}
+
+#[test]
+fn slash_model_opens_the_model_list_instead() {
+    let mut runtime = scene("tools");
+    writing(&mut runtime, "/model");
+    press(&mut runtime, Key::Enter);
+    assert_eq!(draft(&runtime), "");
+    assert_eq!(
+        main_of(&runtime).menu(),
+        Some(talia_native::field::Menu::Model)
+    );
+}
+
+#[test]
+fn a_dollar_sign_lists_the_skills_and_the_folder_is_scanned_once() {
+    let mut runtime = scene("tools");
+    writing(&mut runtime, "Use $tide");
+    let scans = asked(&runtime, "server.refreshProviders");
+    assert_eq!(scans.len(), 1);
+    assert_eq!(scans[0].1["cwd"], "/work/lighthouse");
+    press(&mut runtime, Key::Tab);
+    assert_eq!(draft(&runtime), "Use $tide-tables ");
+}
+
+/// Draws as a screen would until `done`. The server needs real time for its part.
+fn until(runtime: &mut Runtime<App>, what: &str, done: impl Fn(&Runtime<App>) -> bool) {
+    let start = Instant::now();
+    while !done(runtime) {
+        assert!(start.elapsed() < PATIENCE, "{what} did not happen");
+        runtime.frame(crate::FRAME);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_real_server_finds_the_file_that_is_named() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        let folder = home.path().join("project/src");
+        std::fs::create_dir_all(&folder).expect("a folder");
+        std::fs::write(folder.join("lamp.rs"), "").expect("a file");
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(crate::FRAME);
+    runtime.click("link");
+    crate::enter(&mut runtime, &link);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    writing(&mut runtime, "@lamp");
+    until(&mut runtime, "a found file", |runtime| {
+        runtime.find("suggestion:path:src/lamp.rs").is_some()
+    });
+    press(&mut runtime, Key::Enter);
+    assert_eq!(draft(&runtime), "[lamp.rs](src/lamp.rs) ");
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// The server answers the newest request of `method`.
+fn answer(runtime: &mut Runtime<App>, method: &str, value: Value) {
+    let number = asked(runtime, method).last().expect("a request").0;
+    reply(runtime, number, Ok(value));
+}
+
+fn reply(runtime: &mut Runtime<App>, number: u64, answer: Result<Value, Refusal>) {
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.heard(Event::Answered { number, answer });
+        }
+    });
+    settle(runtime);
+}
+
+/// The newest file on its way: its number and the path it goes to.
+fn upload(runtime: &Runtime<App>) -> (u64, String) {
+    let sent = actions(runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Upload { number, path, .. } => Some((*number, path.clone())),
+            _ => None,
+        });
+    sent.expect("an upload")
+}
+
+#[test]
+fn a_file_is_sent_to_the_server_first_and_the_message_names_it() {
+    let folder = tempfile::tempdir().expect("a folder");
+    let notes = folder.path().join("notes.txt");
+    std::fs::write(&notes, "the lamp").expect("a file");
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.attach_files(std::slice::from_ref(&notes));
+        }
+    });
+    settle(&mut runtime);
+    let (_, ask) = asked(&runtime, "attachments.createUploadUrl")[0].clone();
+    assert_eq!(ask["name"], "notes.txt");
+    assert_eq!(ask["sizeBytes"], 8);
+    // Nothing goes while the file is under way.
+    runtime.click("message");
+    press(&mut runtime, Key::Enter);
+    assert!(
+        !actions(&runtime)
+            .iter()
+            .any(|action| matches!(action, Action::Send { .. }))
+    );
+    let address = json!({"attachmentId": "a1", "relativeUrl": "/api/attachments/upload/t.s"});
+    answer(&mut runtime, "attachments.createUploadUrl", address);
+    let (number, path) = upload(&runtime);
+    assert_eq!(path, "/api/attachments/upload/t.s");
+    reply(&mut runtime, number, Ok(Value::Null));
+    press(&mut runtime, Key::Enter);
+    let sent = actions(&runtime)
+        .iter()
+        .rev()
+        .find_map(|action| match action {
+            Action::Send { message, .. } => Some(message.clone()),
+            _ => None,
+        });
+    let sent = sent.expect("a message");
+    assert_eq!(sent.files.len(), 1);
+    assert_eq!(sent.files[0].named().expect("stored")["id"], "a1");
+    assert!(main_of(&runtime).files().is_empty());
+}
+
+#[test]
+fn a_file_the_server_refuses_can_be_sent_again_or_taken_away() {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.attach_file("log.csv", b"a,b".to_vec());
+        }
+    });
+    settle(&mut runtime);
+    let number = asked(&runtime, "attachments.createUploadUrl")[0].0;
+    let refusal = Refusal {
+        tag: String::new(),
+        text: "No room.".into(),
+    };
+    reply(&mut runtime, number, Err(refusal));
+    let tag = main_of(&runtime).files()[0].tag;
+    assert!(!main_of(&runtime).files_ready());
+    runtime.click(&format!("retry-file-{tag}"));
+    settle(&mut runtime);
+    assert_eq!(asked(&runtime, "attachments.createUploadUrl").len(), 2);
+    runtime.click(&format!("remove-file-{tag}"));
+    settle(&mut runtime);
+    assert!(main_of(&runtime).files().is_empty());
+}
+
+#[test]
+fn a_real_server_takes_a_file_and_the_message_carries_it() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(crate::FRAME);
+    runtime.click("link");
+    crate::enter(&mut runtime, &link);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+    runtime.update(|app, _| {
+        if let Some(main) = app.main_mut() {
+            main.attach_file("log.csv", b"a,b\n1,2\n".to_vec());
+        }
+    });
+    until(&mut runtime, "the upload", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.files_ready() && !main.files().is_empty())
+    });
+    writing(&mut runtime, "Read it");
+    press(&mut runtime, Key::Enter);
+    // The server's message has the file.
+    until(&mut runtime, "the message with its file", |runtime| {
+        let thread = runtime.state.main().and_then(|main| main.thread());
+        thread.is_some_and(|thread| {
+            thread.items.iter().any(|item| {
+                matches!(&item.kind, Kind::User { attachments, .. }
+                    if attachments.iter().any(|one| one["name"] == "log.csv"))
+            })
+        })
+    });
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+/// The dialog that adds a project, opened on the step that `source` leads to.
+fn adding(source: &str) -> Runtime<App> {
+    let mut runtime = scene("field");
+    runtime.click("add-project");
+    settle(&mut runtime);
+    runtime.click(source);
+    settle(&mut runtime);
+    runtime
+}
+
+/// What the dialog's field holds.
+fn typed(runtime: &Runtime<App>) -> Option<&str> {
+    let adding = main_of(runtime).places.adding.as_ref()?;
+    Some(&adding.input.text)
+}
+
+fn folders(runtime: &mut Runtime<App>, base: &str, names: &[&str]) {
+    let entries = names
+        .iter()
+        .map(|name| json!({"name": name, "fullPath": format!("{base}{name}")}));
+    let entries = entries.collect::<Vec<_>>();
+    answer(
+        runtime,
+        "filesystem.browse",
+        json!({"parentPath": base, "entries": entries}),
+    );
+}
+
+/// Return with the key that means "take what is written", whatever row is marked.
+fn submit(runtime: &mut Runtime<App>) {
+    let mut event = KeyEvent::from(Key::Enter);
+    event.mods.cmd = true;
+    runtime.key(event);
+    settle(runtime);
+}
+
+#[test]
+fn a_folder_is_browsed_and_added_as_a_project() {
+    let mut runtime = adding("source-folder");
+    let listed = asked(&runtime, "filesystem.browse");
+    assert_eq!(
+        listed.last().expect("a list").1,
+        json!({"partialPath": "~/"})
+    );
+    folders(&mut runtime, "~/", &["notes", "work"]);
+    // No row has the keys until one is moved to: Return takes what is written.
+    press(&mut runtime, Key::Down);
+    press(&mut runtime, Key::Down);
+    press(&mut runtime, Key::Enter);
+    assert_eq!(typed(&runtime), Some("~/work/"));
+    // The field kept the keyboard through the folder it went into.
+    type_in(&mut runtime, "lamp");
+    folders(&mut runtime, "~/work/", &["shade"]);
+    press(&mut runtime, Key::Enter);
+    let (_, payload) = asked(&runtime, "projects.mutate").pop().expect("a command");
+    assert_eq!(payload["type"], "project.create");
+    assert_eq!(payload["workspaceRoot"], "~/work/lamp");
+    assert_eq!(payload["title"], "lamp");
+    assert_eq!(payload["createWorkspaceRootIfMissing"], true);
+
+    let refused = Refusal {
+        tag: String::new(),
+        text: "That folder is a file.".to_owned(),
+    };
+    let number = asked(&runtime, "projects.mutate").pop().expect("one").0;
+    reply(&mut runtime, number, Err(refused));
+    assert!(runtime.find("add-error").is_some());
+
+    submit(&mut runtime);
+    answer(&mut runtime, "projects.mutate", json!({"sequence": 2}));
+    assert!(runtime.find("add-input").is_none());
+    assert_eq!(typed(&runtime), None);
+}
+
+#[test]
+fn a_repository_is_cloned_to_a_folder_of_its_name() {
+    let mut runtime = adding("source-url");
+    type_in(&mut runtime, "https://example.com/team/lantern.git");
+    press(&mut runtime, Key::Enter);
+    assert_eq!(typed(&runtime), Some("~/lantern"));
+    folders(&mut runtime, "~/", &[]);
+    press(&mut runtime, Key::Enter);
+    let (_, payload) = asked(&runtime, "projectClone.start")
+        .pop()
+        .expect("a clone");
+    assert_eq!(payload["remoteUrl"], "https://example.com/team/lantern.git");
+    assert_eq!(payload["destinationPath"], "~/lantern");
+    assert_eq!(payload["title"], "lantern");
+}
+
+#[test]
+fn escape_steps_back_out_of_adding_a_project() {
+    let mut runtime = adding("source-url");
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("source-folder").is_some());
+    press(&mut runtime, Key::Down);
+    press(&mut runtime, Key::Enter);
+    assert!(runtime.find("add-input").is_some());
+    press(&mut runtime, Key::Escape);
+    press(&mut runtime, Key::Escape);
+    assert!(runtime.find("add-input").is_none());
+    assert_eq!(typed(&runtime), None);
+}
+
+/// The title of the project of what is open.
+fn open_project(runtime: &Runtime<App>) -> Option<&str> {
+    let main = runtime.state.main()?;
+    main.thread_row().map(|row| row.project.as_str())
+}
+
+#[test]
+fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    // The server's own home folder, which `~/` is.
+    let theirs = home.path().join("home");
+    std::fs::create_dir_all(theirs.join("lantern")).expect("a folder");
+    let repository = home.path().join("beacon");
+    for arguments in [
+        &["init", "--quiet"][..],
+        &[
+            "-c",
+            "user.name=a",
+            "-c",
+            "user.email=a@b",
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "-m",
+            "one",
+        ],
+    ] {
+        std::fs::create_dir_all(&repository).expect("a folder");
+        let done = std::process::Command::new("git")
+            .args(arguments)
+            .current_dir(&repository)
+            .status()
+            .expect("git");
+        assert!(done.success());
+    }
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&theirs);
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(crate::FRAME);
+    runtime.click("link");
+    crate::enter(&mut runtime, &link);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+
+    runtime.click("add-project");
+    settle(&mut runtime);
+    runtime.click("source-folder");
+    until(&mut runtime, "the listing", |runtime| {
+        let adding = main_of(runtime).places.adding.as_ref();
+        adding.is_some_and(|adding| adding.folders().iter().any(|one| one.name == "lantern"))
+    });
+    type_in(&mut runtime, "lant");
+    press(&mut runtime, Key::Down);
+    press(&mut runtime, Key::Enter);
+    assert_eq!(typed(&runtime), Some("~/lantern/"));
+    submit(&mut runtime);
+    until(&mut runtime, "the new project's thread", |runtime| {
+        open_project(runtime) == Some("lantern")
+    });
+
+    runtime.click("add-project");
+    settle(&mut runtime);
+    runtime.click("source-url");
+    settle(&mut runtime);
+    type_in(&mut runtime, repository.to_str().expect("a path"));
+    press(&mut runtime, Key::Enter);
+    type_in(&mut runtime, "-copy");
+    press(&mut runtime, Key::Enter);
+    until(&mut runtime, "the clone's thread", |runtime| {
+        let adding = main_of(runtime).places.adding.as_ref();
+        if let Some(error) = adding.and_then(|adding| adding.error.as_ref()) {
+            panic!("{error}");
+        }
+        open_project(runtime) == Some("beacon-copy")
+    });
+    assert!(theirs.join("beacon-copy/.git").is_dir());
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
