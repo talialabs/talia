@@ -328,7 +328,7 @@ impl Descriptor {
             .get()
             .and_then(|settings| present(&settings.current().environment_name));
         let mut capabilities = Map::new();
-        capabilities.insert("repositoryIdentity".to_owned(), Value::Bool(false));
+        capabilities.insert("repositoryIdentity".to_owned(), Value::Bool(true));
         capabilities.extend(self.capabilities.get().0.clone());
         let descriptor = json!({
             "environmentId": fixed.environment_id,

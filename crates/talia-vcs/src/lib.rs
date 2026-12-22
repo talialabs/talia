@@ -20,4 +20,5 @@ pub use broadcaster::{Broadcaster, Policy};
 pub use error::VcsError;
 pub use feature::VcsFeature;
 pub use leases::{CheckoutLease, Leases};
+pub use provider::recognize_remote;
 pub use workflow::Workflow;

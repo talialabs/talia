@@ -1,6 +1,8 @@
 //! `ProjectService` (`project/ProjectService.ts`): create, update and delete a
 //! project, each committed once per command id.
 
+use std::collections::BTreeMap;
+use std::ffi::OsString;
 use std::sync::Arc;
 
 use talia_app::{Need, ServerOptions, Want};
@@ -17,9 +19,10 @@ use talia_store::{Store, rusqlite};
 use tokio::sync::{Mutex, watch};
 
 use crate::error::{Defect, Operation, ProjectError};
+use crate::identity::Identities;
 use crate::log::{self, NewEvent, NewReceipt, Receipt};
 use crate::plan::{self, Command, PlanError, Planned, Rejection, State};
-use crate::rows::{self, ProjectRow};
+use crate::rows::{self, ProjectRow, RowError};
 use crate::{folders, paths};
 
 /// The folders relative paths and `~` are read against.
@@ -100,6 +103,8 @@ pub struct Projects {
     before_commit: Mutex<()>,
     /// The sequence of the last committed project event.
     pub(crate) committed: watch::Sender<i64>,
+    /// The repository each project folder belongs to.
+    pub(crate) identities: Arc<Identities>,
 }
 
 pub struct Parts {
@@ -108,13 +113,21 @@ pub struct Parts {
     pub options: Need<ServerOptions>,
     /// Where `~` points.
     pub home: String,
+    /// What git and ssh run with.
+    pub processes: BTreeMap<OsString, OsString>,
     pub settings: Want<dyn ProjectSettings>,
     pub dispatcher: Want<dyn Dispatcher>,
+}
+
+/// The server's clock, once the server has one.
+fn now(env: Need<Env>) -> Box<dyn Fn() -> i64 + Send + Sync> {
+    Box::new(move || env.get().clock.now_millis())
 }
 
 impl Projects {
     pub fn new(parts: Parts) -> Arc<Self> {
         Arc::new(Self {
+            identities: Identities::new(now(parts.env.clone()), parts.processes),
             store: parts.store,
             env: parts.env,
             folders: parts.options,
@@ -157,17 +170,53 @@ impl Projects {
         let rows = self.store().read(rows::active).await;
         rows.map_err(ProjectError::unlisted)?
             .iter()
-            .map(|row| row.to_project().map_err(ProjectError::unreadable))
+            .map(|row| self.hydrated(row).map_err(ProjectError::unreadable))
             .collect()
+    }
+
+    /// A row as clients see it, with what is known of its repository
+    /// (`hydrate`).
+    pub(crate) fn hydrated(&self, row: &ProjectRow) -> Result<Project, RowError> {
+        let mut project = row.to_project()?;
+        let known = match row.deleted_at {
+            None => self.identities.available(&row.workspace_root),
+            Some(_) => self.identities.peek(&row.workspace_root),
+        };
+        project.repository_identity = Some(known.identity);
+        Ok(project)
+    }
+
+    /// Puts what is known of its repository on a sidebar project; whether it
+    /// was looked up.
+    pub(crate) fn identify(&self, project: &mut OrchestrationProjectShell) -> bool {
+        let known = self.identities.available(project.workspace_root.as_str());
+        project.repository_identity = Some(known.identity);
+        known.resolved
     }
 
     /// Every project the sidebar lists, oldest first (`listShells`).
     pub async fn shells(&self) -> Result<Vec<OrchestrationProjectShell>, Cause> {
+        Ok(self.resolved_shells().await?.0)
+    }
+
+    /// The same, with the folders whose repository has been looked up.
+    pub(crate) async fn resolved_shells(
+        &self,
+    ) -> Result<(Vec<OrchestrationProjectShell>, Vec<String>), Cause> {
         let rows = self.store().read(rows::active).await;
-        rows.map_err(talia_kernel::cause)?
+        let mut resolved = Vec::new();
+        let shells = rows
+            .map_err(talia_kernel::cause)?
             .iter()
-            .map(|row| row.to_shell().map_err(talia_kernel::cause))
-            .collect()
+            .map(|row| {
+                let mut shell = row.to_shell().map_err(talia_kernel::cause)?;
+                if self.identify(&mut shell) {
+                    resolved.push(row.workspace_root.clone());
+                }
+                Ok(shell)
+            })
+            .collect::<Result<_, Cause>>()?;
+        Ok((shells, resolved))
     }
 
     /// `normalizeWorkspaceRoot` of a path as a client gave it.
@@ -259,7 +308,9 @@ impl Projects {
         let _project = self.project_locks.lock(id.to_owned()).await;
         self.commit(&input.command_id, id, command, Some(change))
             .await?;
-        self.committed_row(id).await
+        let row = self.committed_row(id).await?;
+        self.identities.invalidate(&[&row.workspace_root]);
+        Ok(row)
     }
 
     pub async fn update(
@@ -311,6 +362,7 @@ impl Projects {
         // Against the row under the lock: an update that ran meanwhile may have
         // moved the project's folder or changed what it tracks.
         update.tracked_folders = self.updated_folders(input, &update).await?;
+        let moved = update.workspace_root.is_some() || update.favicon_path.is_some();
         self.commit(
             &input.command_id,
             id,
@@ -318,7 +370,12 @@ impl Projects {
             Some(change),
         )
         .await?;
-        self.committed_row(id).await
+        let row = self.committed_row(id).await?;
+        if moved {
+            self.identities
+                .invalidate(&[&previous, &row.workspace_root]);
+        }
+        Ok(row)
     }
 
     /// The list an update stores, `None` when it leaves the folders alone.
@@ -403,6 +460,7 @@ impl Projects {
         if first {
             self.clear_settings(&input.project_id).await;
         }
+        self.identities.invalidate(&[&existing.workspace_root]);
         self.committed_row(id).await
     }
 

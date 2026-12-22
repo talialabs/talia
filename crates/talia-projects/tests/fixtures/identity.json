@@ -1,0 +1,807 @@
+{
+ "ssh": "#!/bin/sh\nhost=${2#*@}\ncase $host in\n  work) echo \"hostname github.com\" ;;\n  ssh.corp.example) echo \"hostname elsewhere.example\" ;;\n  *) echo \"hostname $host\" ;;\nesac\n",
+ "cases": [
+  {
+   "name": "a plain folder",
+   "setup": [],
+   "below": "",
+   "identity": null
+  },
+  {
+   "name": "no remote",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ]
+   ],
+   "below": "",
+   "identity": null
+  },
+  {
+   "name": "https",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "https://github.com/Acme/Widgets.git"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "github.com/acme/widgets",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://github.com/Acme/Widgets.git"
+    },
+    "rootPath": "{root}",
+    "displayName": "Acme/Widgets",
+    "provider": "github",
+    "owner": "Acme",
+    "name": "Widgets"
+   }
+  },
+  {
+   "name": "scp",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "git@github.com:acme/widgets.git"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "github.com/acme/widgets",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "git@github.com:acme/widgets.git"
+    },
+    "rootPath": "{root}",
+    "displayName": "acme/widgets",
+    "provider": "github",
+    "owner": "acme",
+    "name": "widgets"
+   }
+  },
+  {
+   "name": "a group below a group",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "ssh://git@gitlab.com/group/sub/project.git"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "gitlab.com/group/sub/project",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "ssh://git@gitlab.com/group/sub/project.git"
+    },
+    "rootPath": "{root}",
+    "displayName": "group/sub/project",
+    "provider": "gitlab",
+    "owner": "group",
+    "name": "project"
+   }
+  },
+  {
+   "name": "a fork",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "git@github.com:me/widgets.git"
+    ],
+    [
+     "remote",
+     "add",
+     "upstream",
+     "https://github.com/acme/widgets.git"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "github.com/acme/widgets",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "upstream",
+     "remoteUrl": "https://github.com/acme/widgets.git"
+    },
+    "rootPath": "{root}",
+    "displayName": "acme/widgets",
+    "provider": "github",
+    "owner": "acme",
+    "name": "widgets",
+    "origin": {
+     "canonicalKey": "github.com/me/widgets",
+     "remoteUrl": "git@github.com:me/widgets.git",
+     "displayName": "me/widgets"
+    }
+   }
+  },
+  {
+   "name": "neither name, the first by name",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "zeta",
+     "https://github.com/z/z.git"
+    ],
+    [
+     "remote",
+     "add",
+     "Alpha",
+     "https://github.com/a/a.git"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "github.com/a/a",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "Alpha",
+     "remoteUrl": "https://github.com/a/a.git"
+    },
+    "rootPath": "{root}",
+    "displayName": "a/a",
+    "provider": "github",
+    "owner": "a",
+    "name": "a"
+   }
+  },
+  {
+   "name": "marked as the base",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "https://github.com/me/widgets.git"
+    ],
+    [
+     "remote",
+     "add",
+     "upstream",
+     "https://github.com/acme/widgets.git"
+    ],
+    [
+     "config",
+     "remote.origin.gh-resolved",
+     "base"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "github.com/me/widgets",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://github.com/me/widgets.git"
+    },
+    "rootPath": "{root}",
+    "displayName": "me/widgets",
+    "provider": "github",
+    "owner": "me",
+    "name": "widgets"
+   }
+  },
+  {
+   "name": "marked with a repository",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "https://github.com/me/widgets.git"
+    ],
+    [
+     "remote",
+     "add",
+     "other",
+     "https://github.com/Acme/Widgets.git"
+    ],
+    [
+     "config",
+     "remote.origin.gh-resolved",
+     "acme/widgets"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "github.com/acme/widgets",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "other",
+     "remoteUrl": "https://github.com/Acme/Widgets.git"
+    },
+    "rootPath": "{root}",
+    "displayName": "Acme/Widgets",
+    "provider": "github",
+    "owner": "Acme",
+    "name": "Widgets",
+    "origin": {
+     "canonicalKey": "github.com/me/widgets",
+     "remoteUrl": "https://github.com/me/widgets.git",
+     "displayName": "me/widgets"
+    }
+   }
+  },
+  {
+   "name": "a password in the URL",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "https://user:secret@bitbucket.org/Team/Repo.git?x=1"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "bitbucket.org/team/repo",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://bitbucket.org/Team/Repo.git"
+    },
+    "rootPath": "{root}",
+    "displayName": "Team/Repo",
+    "provider": "bitbucket",
+    "owner": "Team",
+    "name": "Repo"
+   }
+  },
+  {
+   "name": "azure over ssh",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "git@ssh.dev.azure.com:v3/org/proj/repo"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "dev.azure.com/org/proj/_git/repo",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "git@ssh.dev.azure.com:v3/org/proj/repo"
+    },
+    "rootPath": "{root}",
+    "displayName": "org/proj/_git/repo",
+    "provider": "azure-devops",
+    "owner": "org",
+    "name": "repo"
+   }
+  },
+  {
+   "name": "azure over https",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "https://dev.azure.com/org/My%20Project/_git/My%20Repo"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "dev.azure.com/org/my%20project/_git/my%20repo",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://dev.azure.com/org/My%20Project/_git/My%20Repo"
+    },
+    "rootPath": "{root}",
+    "displayName": "org/My%20Project/_git/My%20Repo",
+    "provider": "azure-devops",
+    "owner": "org",
+    "name": "My%20Repo"
+   }
+  },
+  {
+   "name": "gitlab over 443",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "ssh://git@altssh.gitlab.com:443/group/project.git"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "gitlab.com/group/project",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "ssh://git@altssh.gitlab.com:443/group/project.git"
+    },
+    "rootPath": "{root}",
+    "displayName": "group/project",
+    "provider": "gitlab",
+    "owner": "group",
+    "name": "project"
+   }
+  },
+  {
+   "name": "bitbucket over 443",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "git@altssh.bitbucket.org:team/repo.git"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "bitbucket.org/team/repo",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "git@altssh.bitbucket.org:team/repo.git"
+    },
+    "rootPath": "{root}",
+    "displayName": "team/repo",
+    "provider": "bitbucket",
+    "owner": "team",
+    "name": "repo"
+   }
+  },
+  {
+   "name": "tanstack source",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "https://source.tanstack.com/@scope/repo.git"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "source.tanstack.com/scope/repo",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://source.tanstack.com/@scope/repo.git"
+    },
+    "rootPath": "{root}",
+    "displayName": "scope/repo",
+    "provider": "tanstack-source",
+    "owner": "scope",
+    "name": "repo"
+   }
+  },
+  {
+   "name": "codeberg",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "https://codeberg.org/owner/repo"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "codeberg.org/owner/repo",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://codeberg.org/owner/repo"
+    },
+    "rootPath": "{root}",
+    "displayName": "owner/repo",
+    "provider": "forgejo",
+    "owner": "owner",
+    "name": "repo"
+   }
+  },
+  {
+   "name": "gitcafe",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "https://git.cafe/owner/repo.git"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "git.cafe/owner/repo",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://git.cafe/owner/repo.git"
+    },
+    "rootPath": "{root}",
+    "displayName": "owner/repo",
+    "provider": "gitcafe",
+    "owner": "owner",
+    "name": "repo"
+   }
+  },
+  {
+   "name": "an unknown host with a port",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "https://git.example.com:8443/team/app.git"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "git.example.com/team/app",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://git.example.com:8443/team/app.git"
+    },
+    "rootPath": "{root}",
+    "displayName": "team/app",
+    "provider": "unknown",
+    "owner": "team",
+    "name": "app"
+   }
+  },
+  {
+   "name": "an uppercase host and a slash",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "https://GitHub.com/Acme/Widgets/"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "github.com/acme/widgets",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://GitHub.com/Acme/Widgets/"
+    },
+    "rootPath": "{root}",
+    "displayName": "Acme/Widgets",
+    "provider": "github",
+    "owner": "Acme",
+    "name": "Widgets"
+   }
+  },
+  {
+   "name": "a self hosted forge",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "https://gitlab.example.com/team/app"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "gitlab.example.com/team/app",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://gitlab.example.com/team/app"
+    },
+    "rootPath": "{root}",
+    "displayName": "team/app",
+    "provider": "gitlab",
+    "owner": "team",
+    "name": "app"
+   }
+  },
+  {
+   "name": "a local path",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "/somewhere/else.git"
+    ]
+   ],
+   "below": "",
+   "identity": null
+  },
+  {
+   "name": "a file URL",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "file:///somewhere/else.git"
+    ]
+   ],
+   "below": "",
+   "identity": null
+  },
+  {
+   "name": "a shorthand",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "github:acme/widgets"
+    ],
+    [
+     "config",
+     "url.https://github.com/.insteadOf",
+     "github:"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "github.com/acme/widgets",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://github.com/acme/widgets"
+    },
+    "rootPath": "{root}",
+    "displayName": "acme/widgets",
+    "provider": "github",
+    "owner": "acme",
+    "name": "widgets"
+   }
+  },
+  {
+   "name": "rewritten to a mirror",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "https://github.com/acme/widgets.git"
+    ],
+    [
+     "config",
+     "url.https://mirror.example.com/.insteadOf",
+     "https://github.com/"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "github.com/acme/widgets",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://github.com/acme/widgets.git"
+    },
+    "rootPath": "{root}",
+    "displayName": "acme/widgets",
+    "provider": "github",
+    "owner": "acme",
+    "name": "widgets"
+   }
+  },
+  {
+   "name": "a bare repository",
+   "setup": [
+    [
+     "init",
+     "-q",
+     "--bare"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "https://github.com/a/bare.git"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "github.com/a/bare",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://github.com/a/bare.git"
+    },
+    "rootPath": "{root}",
+    "displayName": "a/bare",
+    "provider": "github",
+    "owner": "a",
+    "name": "bare"
+   }
+  },
+  {
+   "name": "an ssh alias",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "git@work:acme/widgets.git"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "github.com/acme/widgets",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "git@work:acme/widgets.git"
+    },
+    "rootPath": "{root}",
+    "displayName": "acme/widgets",
+    "provider": "unknown",
+    "owner": "acme",
+    "name": "widgets"
+   }
+  },
+  {
+   "name": "a dotted host keeps its name",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "git@ssh.corp.example:team/app"
+    ]
+   ],
+   "below": "",
+   "identity": {
+    "canonicalKey": "ssh.corp.example/team/app",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "git@ssh.corp.example:team/app"
+    },
+    "rootPath": "{root}",
+    "displayName": "team/app",
+    "provider": "unknown",
+    "owner": "team",
+    "name": "app"
+   }
+  },
+  {
+   "name": "below the root",
+   "setup": [
+    [
+     "init",
+     "-q"
+    ],
+    [
+     "remote",
+     "add",
+     "origin",
+     "https://github.com/acme/widgets.git"
+    ]
+   ],
+   "below": "sub/folder",
+   "identity": {
+    "canonicalKey": "github.com/acme/widgets",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://github.com/acme/widgets.git"
+    },
+    "rootPath": "{root}",
+    "displayName": "acme/widgets",
+    "provider": "github",
+    "owner": "acme",
+    "name": "widgets"
+   }
+  }
+ ]
+}

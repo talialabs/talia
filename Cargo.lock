@@ -2076,11 +2076,13 @@ dependencies = [
  "talia-prims",
  "talia-shell",
  "talia-store",
+ "talia-vcs",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tracing",
  "unicode-segmentation",
+ "url",
 ]
 
 [[package]]
