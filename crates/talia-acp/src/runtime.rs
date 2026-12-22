@@ -187,6 +187,24 @@ pub fn model_option(options: &[Value]) -> Option<&Value> {
     })
 }
 
+/// What version 2 of the protocol is told: less than version 1, which also
+/// hears of files and terminals (`toV2InitializeRequest`).
+fn v2_capabilities(capabilities: &Value) -> Value {
+    let mut told = serde_json::Map::new();
+    if !capabilities["session"]["promptSuggestions"].is_null() {
+        told.insert("session".to_owned(), json!({"promptSuggestions": {}}));
+    }
+    if capabilities["auth"]["terminal"] == true {
+        told.insert("auth".to_owned(), json!({"terminal": {}}));
+    }
+    for name in ["elicitation", "_meta"] {
+        if let Some(value) = capabilities.get(name) {
+            told.insert(name.to_owned(), value.clone());
+        }
+    }
+    Value::Object(told)
+}
+
 impl Runtime {
     fn settings(&self) -> MutexGuard<'_, Settings> {
         self.settings.lock().unwrap_or_else(PoisonError::into_inner)
@@ -243,11 +261,11 @@ impl Runtime {
             client_capabilities,
             ..
         } = &self.launch;
-        // Both versions' names for the same things, so that either agent reads it.
+        // Both versions' names, so that either agent reads it.
         let params = json!({
             "protocolVersion": 2,
             "info": client_info,
-            "capabilities": client_capabilities,
+            "capabilities": v2_capabilities(client_capabilities),
             "clientCapabilities": client_capabilities,
             "clientInfo": client_info,
         });
