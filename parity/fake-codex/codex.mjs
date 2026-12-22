@@ -759,6 +759,8 @@ class Turn {
     const goalOf = () => readThreads()[this.threadId].goal;
     while (goalOf()?.status !== "active") await Promise.race([delay(5), this.stopped]);
     const steps = goalOf().steps + 1;
+    // The server shows the goal once it has the answer that made it active.
+    if (!this.params.goes) await delay(60);
     const wanted = Number(/PARITY GOAL (\d+)/u.exec(goalOf().objective)?.[1]);
     this.say(`Step ${steps}.`, "final_answer");
     if (steps > 1 && goalOf().objective.includes("PARITY GOAL HOLD")) await this.stopped;

@@ -287,13 +287,7 @@ impl Events {
     /// The part of `emitOrDeferRootTerminal` for a goal that goes on. A turn of
     /// Codex would only say that the delegated task still runs, so then the goal
     /// waits for its end.
-    pub(super) fn hold_goal(
-        &mut self,
-        turn: Turn,
-        record: Value,
-        now: Timestamp,
-        step: &mut Step,
-    ) {
+    pub(super) fn hold_goal(&mut self, turn: Turn, record: Value, now: Timestamp, step: &mut Step) {
         let native = turn.native_thread.clone();
         let hold = Hold {
             turn,

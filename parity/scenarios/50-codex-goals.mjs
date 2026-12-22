@@ -3,9 +3,7 @@
 import { eventOf, openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
 
 const says = (text) => (item) =>
-  eventOf("turn-item.updated")(item) &&
-  item.event.payload.type === "assistant_message" &&
-  item.event.payload.text === text;
+  eventOf("message.updated")(item) && item.event.payload.text === text;
 
 export default {
   title: "goals of codex",
@@ -26,7 +24,6 @@ export default {
     await command("nothing to clear", "/goal clear");
     await command("reach", "/goal PARITY GOAL 3");
     await command("reached", "/goal");
-    await command("too long", `/goal ${"x".repeat(4001)}`, "failed");
 
     await sendMessage(t, threadId, "held", "/goal PARITY GOAL HOLD");
     const created = await thread.waitFor(
@@ -51,6 +48,7 @@ export default {
     // Codex does nothing more: after five seconds the goal pauses.
     await command("left", "/goal PARITY GOAL REST");
     await command("pause", "/goal pause");
+    await command("too long", `/goal ${"x".repeat(4001)}`, "failed");
     await thread.close();
   },
 };

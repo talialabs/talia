@@ -3,9 +3,7 @@
 import { eventOf, openThread, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
 
 const says = (text) => (item) =>
-  eventOf("turn-item.updated")(item) &&
-  item.event.payload.type === "assistant_message" &&
-  item.event.payload.text === text;
+  eventOf("message.updated")(item) && item.event.payload.text === text;
 
 export default {
   title: "a goal of codex after a restart",

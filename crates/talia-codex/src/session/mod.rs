@@ -6,6 +6,7 @@
 //! does what they ask for.
 
 mod again;
+mod failure;
 mod fork;
 mod goals;
 mod requests;
@@ -25,7 +26,7 @@ use async_trait::async_trait;
 use serde_json::{Map, Value, json};
 use talia_codex_client::{Client, Handler, codes};
 use talia_contracts::McpStartupFailureSignIn;
-use talia_kernel::{RecordFilter, cause};
+use talia_kernel::RecordFilter;
 use talia_model::*;
 use talia_prims::clock::timeout;
 use talia_provider::{
@@ -35,6 +36,7 @@ use talia_provider::{
 use tokio::sync::{Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
+use self::failure::cause;
 use self::requests::Waiting;
 use crate::adapter::{Adapter, DRIVER, capabilities, driver, protocol};
 use crate::events::{Action, Events, Step, record};
@@ -44,6 +46,8 @@ use crate::params::{Compaction, Config};
 const SERVER_VERSION: &str = "0.1.17";
 const FIVE_SECONDS: Duration = Duration::from_secs(5);
 const TEN_SECONDS: Duration = Duration::from_secs(10);
+/// `MAX_THREAD_GOAL_OBJECTIVE_CHARS`
+const LONGEST_OBJECTIVE: usize = 4_000;
 const INITIALIZE: Duration = Duration::from_secs(30);
 /// An app-server that needs longer for an answer is given up.
 const DEADLINE: Duration = Duration::from_secs(2 * 60);
@@ -60,6 +64,10 @@ enum Failed {
     /// Found here, or in what Codex answered.
     #[error("{0}")]
     Refused(String),
+    #[error(
+        "The goal objective is {0} characters; Codex supports at most {LONGEST_OBJECTIVE}. Shorten it and send /goal again. The current goal was not changed."
+    )]
+    GoalTooLong(usize),
     #[error("Codex app-server was retired and accepts no new work.")]
     Retired,
     #[error("Codex app-server did not answer {0} within 2 minutes.")]

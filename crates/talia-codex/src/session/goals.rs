@@ -16,11 +16,9 @@ use talia_prims::clock::timeout;
 use talia_provider::{StartTurn, TurnMessage};
 use talia_rules::GoalCommand;
 
-use super::{Failed, Shared, TEN_SECONDS, required_native_id};
+use super::{Failed, LONGEST_OBJECTIVE, Shared, TEN_SECONDS, required_native_id};
 use crate::events::{GoalTurn, Step, describe_goal, read_goal};
 
-/// `MAX_THREAD_GOAL_OBJECTIVE_CHARS`
-const LONGEST_OBJECTIVE: usize = 4_000;
 /// Leaves time to interrupt the turn when Codex never confirms the pause.
 const PAUSE_FOR_STOP: Duration = Duration::from_secs(1);
 const NO_GOAL: &str = "No goal is set.";
@@ -488,9 +486,7 @@ impl Shared {
         if let GoalCommand::Set { objective } = &command {
             let length = objective.chars().count();
             if length > LONGEST_OBJECTIVE {
-                return Err(Failed::Refused(format!(
-                    "The goal objective is {length} characters; Codex supports at most {LONGEST_OBJECTIVE}. Shorten it and send /goal again. The current goal was not changed."
-                )));
+                return Err(Failed::GoalTooLong(length));
             }
         }
         let native = required_native_id(&turn.provider_thread)?.to_owned();

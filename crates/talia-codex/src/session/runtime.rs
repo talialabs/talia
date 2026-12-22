@@ -3,10 +3,10 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use talia_kernel::cause;
 use talia_model::*;
 use talia_provider::*;
 
+use super::failure::cause;
 use super::{Failed, Shared, native_id};
 use crate::adapter::driver;
 
