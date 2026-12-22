@@ -18,9 +18,6 @@ pub const NOT_CONNECTED: &str = "Not connected.";
 
 const DISPATCH: &str = "orchestration.dispatchCommand";
 
-/// What a refusal says when there was no connection to send on.
-const NOT_CONNECTED: &str = "Not connected.";
-
 impl Refusal {
     /// There was no connection: nothing was sent, so nothing was done. [`NOT_REACHED`] alone also
     /// means that it may have been.

@@ -35,6 +35,15 @@ What `native/` does with a thread. The layout of the workspace is in
   `arboard`. On a Mac, Command-V may go to the Edit menu before the field sees
   it: nobody has tried.
 
+## Keys and the menu bar
+
+- With ⌘ or Ctrl a keyboard gives a letter as `Key::Command`, not as text. A
+  shortcut asks `keys::letter` (`app/src/keys.rs`), and its test sends what a
+  keyboard sends (`app/tests/it/keys.rs`).
+- On a Mac, Rune and winit give the app menu, Edit and Window. `app/src/menu.rs`
+  adds Settings, New Thread and View. Its entries let the window take their key
+  first, so a key is handled once. Nobody has seen the menu bar on a Mac.
+
 ## The terminal
 
 A tab of the panel: "+" → Terminal, or Ctrl/⌘ J. `alacritty_terminal`
