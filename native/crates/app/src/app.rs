@@ -449,6 +449,7 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
         tx.wake_at_unix_key(VISIT, due);
     }
     if let Some(main) = app.main_mut() {
+        changed |= main.issues_tick(now);
         changed |= main.tick_git(now);
     }
     changed |= app.next_change().is_some_and(|due| due <= now);
@@ -597,6 +598,7 @@ impl Main {
         self.reveal_thread();
         self.follow_diff();
         self.open_added_project();
+        self.load_linked_issues();
         self.open_fork();
         self.follow_checkout();
     }

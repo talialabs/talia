@@ -105,6 +105,8 @@ pub struct Thread {
     pub latest_run_requested_at: Option<String>,
     pub latest_run_started_at: Option<String>,
     pub latest_run_completed_at: Option<String>,
+    /// The issues it is linked to.
+    pub issues: Vec<crate::issues::Link>,
     pub unsettled_at: Option<String>,
     pub last_visited_at: Option<String>,
     pub created_at: String,

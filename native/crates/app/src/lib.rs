@@ -39,6 +39,8 @@ mod forks_scenes;
 mod forks_view;
 pub mod git_actions;
 pub mod icons;
+pub mod issues_scenes;
+pub mod issues_view;
 pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
