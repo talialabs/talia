@@ -12,6 +12,12 @@ case "$1 $2" in
     cat "$dir/serve.json"
     ;;
   "serve --bg")
+    # A wrapper that starts the real program without `exec`, and that one hangs.
+    if [ -f "$dir/bg.wrapper" ]; then
+      sh -c 'echo $$ >"$1/real.pid"; exec sleep 60' sh "$dir"
+    fi
+    # Holds the call until the test takes the gate away.
+    while [ -f "$dir/bg.gate" ]; do sleep 0.01; done
     if [ -f "$dir/bg.stderr" ]; then
       cat "$dir/bg.stderr" >&2
       exit 1

@@ -5,14 +5,14 @@ use std::fs;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::pin::Pin;
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use serde_json::Value;
 use talia_prims::{Clock, ManualClock};
-use talia_tailscale::Tailscale;
 use talia_tailscale::serve::{Publication, manage};
+use talia_tailscale::{Error, Tailscale};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
@@ -210,4 +210,130 @@ async fn a_port_that_is_left_by_the_other_is_taken() {
     let calls = machine.calls(&ports);
     let last = "serve --https=8443 --set-path=/ off".to_owned();
     assert!(calls.contains(&last), "{calls:?}");
+}
+
+/// A route at `desktop.tail.ts.net:8443` that leads to `port` here.
+fn route_to(port: &str) -> String {
+    format!(
+        r#"{{"Web":{{"desktop.tail.ts.net:8443":{{"Handlers":{{"/":{{"Proxy":"http://127.0.0.1:{port}"}}}}}}}}}}"#
+    )
+}
+
+/// A `tailscale` on `PATH` can be a script that runs the real one: with only
+/// the script killed, that one could publish long after talia is gone.
+#[tokio::test]
+async fn a_call_that_is_out_of_time_takes_what_it_started_along() {
+    let ports = ports();
+    let machine = Machine::new(&serde_json::json!({ "serve": "{}" }), &ports);
+    fs::write(machine.folder.path().join("bg.wrapper"), "").expect("written");
+    let clock = ManualClock::default();
+    let tailscale = Tailscale::with_program(machine.program.clone(), Arc::new(clock.clone()));
+    let publishing =
+        tokio::spawn(async move { tailscale.ensure_serve("127.0.0.1", 1, 8443).await });
+    let real = machine.folder.path().join("real.pid");
+    let started = || fs::read_to_string(&real).is_ok_and(|text| text.ends_with('\n'));
+    until("the real program", started).await;
+    let pid = fs::read_to_string(&real).expect("its id");
+    let pid = rustix::process::Pid::from_raw(pid.trim().parse().expect("a number"));
+    let pid = pid.expect("a process");
+
+    clock.advance(Duration::from_secs(10)).await;
+    let error = publishing.await.expect("ends").expect_err("out of time");
+    assert!(matches!(error, Error::Timeout { .. }), "{error}");
+    until("its end", || {
+        rustix::process::test_kill_process(pid).is_err()
+    })
+    .await;
+}
+
+/// Cut in the middle, the release would look before the repair's route is
+/// there, and it would stay.
+#[tokio::test]
+async fn a_repair_under_way_ends_before_the_release_looks() {
+    let ports = ports();
+    let scenario = serde_json::json!({ "serve": "{}", "after": route_to("{PORT}") });
+    let machine = Machine::new(&scenario, &ports);
+    let clock = ManualClock::default();
+    let repairs = Arc::new(AtomicUsize::new(0));
+    let counting = Counting {
+        clock: clock.clone(),
+        repairs: Arc::clone(&repairs),
+    };
+    let tailscale = Tailscale::with_program(machine.program.clone(), Arc::new(counting));
+    let (published, up) = oneshot::channel();
+    let stop = CancellationToken::new();
+    let publication = machine.publication(&ports);
+    let managed = tokio::spawn({
+        let stop = stop.clone();
+        async move { manage(&tailscale, publication, published, stop).await }
+    });
+    assert!(up.await.expect("told"));
+    until("wait for a repair", || repairs.load(Ordering::SeqCst) == 1).await;
+
+    // The route is gone, and setting it again takes a while.
+    let gate = machine.folder.path().join("bg.gate");
+    fs::write(&gate, "").expect("written");
+    fs::write(machine.folder.path().join("serve.json"), "{}").expect("written");
+    clock.advance(Duration::from_secs(30)).await;
+    let publishes = || {
+        let calls = machine.calls(&ports);
+        calls.iter().filter(|call| call.contains("--bg")).count()
+    };
+    until("repair", || publishes() == 2).await;
+    stop.cancel();
+    for _ in 0..100 {
+        tokio::task::yield_now().await;
+    }
+    fs::remove_file(&gate).expect("removed");
+    managed.await.expect("ends");
+    let calls = machine.calls(&ports);
+    let off = "serve --https=8443 --set-path=/ off".to_owned();
+    assert_eq!(calls.last(), Some(&off), "{calls:?}");
+}
+
+/// What the code under test logs on this thread.
+#[derive(Clone, Default)]
+struct Log(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for Log {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("the log").extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn a_dead_route_that_is_replaced_is_named_in_the_log() {
+    let ports = ports();
+    let scenario = serde_json::json!({ "serve": route_to("{DEAD}"), "after": route_to("{PORT}") });
+    let machine = Machine::new(&scenario, &ports);
+    let log = Log::default();
+    let sink = log.clone();
+    let subscriber = tracing_subscriber::fmt()
+        .with_writer(move || sink.clone())
+        .with_ansi(false)
+        .finish();
+    let _logging = tracing::subscriber::set_default(subscriber);
+    let tailscale =
+        Tailscale::with_program(machine.program.clone(), Arc::new(ManualClock::default()));
+    let (published, up) = oneshot::channel();
+    let stop = CancellationToken::new();
+    let publication = machine.publication(&ports);
+    let managed = tokio::spawn({
+        let stop = stop.clone();
+        async move { manage(&tailscale, publication, published, stop).await }
+    });
+    assert!(up.await.expect("told"));
+    stop.cancel();
+    managed.await.expect("ends");
+    let said = String::from_utf8_lossy(&log.0.lock().expect("the log")).into_owned();
+    let old = format!(
+        "replaced the route to http://127.0.0.1:{}, where nothing answered",
+        ports.dead
+    );
+    assert!(said.contains(&old), "{said}");
 }

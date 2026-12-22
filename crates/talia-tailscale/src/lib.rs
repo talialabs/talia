@@ -133,17 +133,24 @@ impl Tailscale {
         if holders.iter().any(|holder| *holder == parse::Holder::Ours) {
             return Ok(RootHolder::Ours);
         }
+        let mut dead = Vec::new();
         for holder in &holders {
             match holder {
                 parse::Holder::Loopback { host, port } => {
                     if self.listens(host, *port).await {
                         return Ok(RootHolder::Other);
                     }
+                    let host = if host.contains(':') {
+                        format!("[{host}]")
+                    } else {
+                        host.clone()
+                    };
+                    dead.push(format!("{host}:{port}"));
                 }
                 _ => return Ok(RootHolder::Other),
             }
         }
-        Ok(RootHolder::Dead)
+        Ok(RootHolder::Dead(dead.join(", ")))
     }
 
     /// `NetService.hasListenerOnHost`.
@@ -172,12 +179,13 @@ impl Tailscale {
 }
 
 /// Who answers at the root of a Serve port.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum RootHolder {
     Nobody,
     Ours,
     /// Only loopback ports where nothing listens: an unclean end leaves one.
-    Dead,
+    /// Holds what they are.
+    Dead(String),
     /// Another live server or app, whose route is left alone.
     Other,
 }

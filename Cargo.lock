@@ -4460,6 +4460,7 @@ dependencies = [
  "hyper-rustls",
  "hyper-util",
  "regex",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",
@@ -4471,6 +4472,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-subscriber",
  "url",
 ]
 
