@@ -1,7 +1,7 @@
 //! The snapshots of every configured instance and the checks that renew them
 //! (upstream's `ProviderRegistry.ts`).
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError, Weak};
 use std::time::Duration;
@@ -9,6 +9,7 @@ use std::time::Duration;
 use futures_util::StreamExt;
 use futures_util::future::join_all;
 use serde_json::Value;
+use talia_app::LimitSources;
 use talia_contracts::ServerProvidersItem;
 use talia_kernel::{ProviderStatus, SettingsReader};
 use talia_maintenance::{Maintenance, Program, installed_version};
@@ -166,6 +167,8 @@ pub struct Providers {
     me: Weak<Self>,
     /// Asks about newer releases, once set.
     maintenance: OnceLock<Arc<Maintenance>>,
+    /// The usage limit sources of the settings, once set.
+    limit_sources: OnceLock<Arc<dyn LimitSources>>,
     /// Each instance's `updateState`.
     updates: Mutex<HashMap<String, Value>>,
     /// When the manifest of the last check of everything was written.
@@ -192,6 +195,7 @@ impl Providers {
             changes: watch::Sender::new(0),
             me: me.clone(),
             maintenance: OnceLock::new(),
+            limit_sources: OnceLock::new(),
             updates: Mutex::default(),
         })
     }
@@ -200,6 +204,25 @@ impl Providers {
     /// update.
     pub fn look_for_releases(&self, maintenance: Arc<Maintenance>) {
         let _ = self.maintenance.set(maintenance);
+    }
+
+    /// Has `server.refreshProviders` read the usage limit sources too, and the
+    /// usage limits command offered for what they read.
+    pub fn use_limit_sources(&self, sources: Arc<dyn LimitSources>) {
+        let _ = self.limit_sources.set(sources);
+    }
+
+    pub(crate) fn limit_sources(&self) -> Option<&Arc<dyn LimitSources>> {
+        self.limit_sources.get()
+    }
+
+    /// Changes to the drivers the sources read limits of. Without sources
+    /// there are none, and no change.
+    pub(crate) fn source_drivers(&self) -> watch::Receiver<BTreeSet<String>> {
+        self.limit_sources().map_or_else(
+            || watch::Sender::default().subscribe(),
+            |sources| sources.drivers(),
+        )
     }
 
     pub(crate) fn maintenance(&self) -> Option<Arc<Maintenance>> {

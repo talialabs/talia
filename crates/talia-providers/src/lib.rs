@@ -24,7 +24,9 @@ use std::sync::{Arc, OnceLock};
 use async_trait::async_trait;
 use serde_json::Value;
 use talia_acp_registry::fetch::Https;
-use talia_app::{ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, ServerOptions};
+use talia_app::{
+    ConfigParts, EnvironmentCapabilities, Feature, LimitSources, Phase, Registry, ServerOptions,
+};
 use talia_claude::ClaudeModels;
 use talia_contracts::{DateTimeUtc, ProviderInstanceId};
 use talia_kernel::{
@@ -119,6 +121,7 @@ impl Feature for ProvidersFeature {
         let env = app.needs::<Env>();
         let options = app.needs::<ServerOptions>();
         let models = app.wants::<ClaudeModels>();
+        let sources = app.wants::<dyn LimitSources>();
         let reader = app.wants::<dyn SettingsReader>();
         let settings: Settings = {
             let reader = reader.clone();
@@ -148,6 +151,9 @@ impl Feature for ProvidersFeature {
                 });
                 let registry = Arc::new(Https::default());
                 providers.look_for_releases(Arc::new(Maintenance::new(registry, clock)));
+                if let Some(sources) = sources.get() {
+                    providers.use_limit_sources(Arc::clone(sources));
+                }
                 providers
             }))
         });
