@@ -2144,6 +2144,8 @@ async function switchWorkflows(walk) {
 
 async function openWorkflows({ page }) {
   await page.keyboard.press("ControlOrMeta+k");
+  // With a thread open there are more commands than the list draws at once.
+  await page.getByPlaceholder("Search commands, projects, and threads").fill("workflows");
   await page.getByRole("option", { name: "Open workflows" }).click();
 }
 
