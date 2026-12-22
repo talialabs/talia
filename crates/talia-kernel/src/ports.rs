@@ -78,6 +78,9 @@ pub struct DispatchOptions {
     /// Stored behind the command's own events, in the same commit. For whoever
     /// also holds the lock of the thread it is about.
     pub also: Option<Box<EventDraft>>,
+    /// `CanRememberProjectApproval`: the caller may change settings, so an
+    /// answer of theirs may allow a tool for the whole project.
+    pub can_remember_project_approval: bool,
 }
 
 #[derive(Clone, Debug)]

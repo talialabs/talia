@@ -257,6 +257,7 @@ impl Inner {
             services.commands.get(),
         );
         cx.mode_limit = options.mode_limit;
+        cx.can_remember_project_approval = options.can_remember_project_approval;
         cx.cascade = held.cascade.to_vec();
         // `nested` finds the handler, or refuses a command nobody has built.
         match contained(cx.nested(command)).await {

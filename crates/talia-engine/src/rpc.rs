@@ -37,7 +37,13 @@ impl DispatchCommand {
         };
         let done = match self.intake.get() {
             Some(intake) => intake.dispatch(command, &request.session).await,
-            None => self.dispatch(command.into()).await,
+            None => {
+                let options = DispatchOptions {
+                    can_remember_project_approval: request.session.has_scope("settings:write"),
+                    ..DispatchOptions::default()
+                };
+                self.dispatch(command.into(), options).await
+            }
         };
         match done {
             Ok(done) => Ok(json!({ "sequence": done.sequence })),
@@ -52,14 +58,16 @@ impl DispatchCommand {
         }
     }
 
-    async fn dispatch(&self, command: Command) -> Result<Dispatched, DispatchError> {
+    async fn dispatch(
+        &self,
+        command: Command,
+        options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
         if policy::has_pending_upload(&command) {
             let why = "Uploaded files are not available on this server yet";
             return Err(DispatchError::rejected(&command, why));
         }
-        self.engine
-            .dispatch(command, DispatchOptions::default())
-            .await
+        self.engine.dispatch(command, options).await
     }
 }
 
