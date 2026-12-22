@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { connect, createServer } from "node:net";
 import { dirname, join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
@@ -1289,6 +1290,13 @@ async function find(walk) {
   await fresh.context().close();
 }
 
+/**
+ * Until the terminal shows the shell's prompt. The app puts the input of a terminal
+ * on the page before it has loaded what reads it, and drops what is typed until the
+ * shell's output is there: waiting for the input alone loses keys.
+ */
+const prompt = (page) => page.locator("pre.sr-only").filter({ hasText: /\$\s*$/ }).first().waitFor({ state: "attached" });
+
 /** A shell in a thread's drawer: typing, a running command, resizing, a reload, closing. */
 async function terminal(walk) {
   const { page, settle, shoot } = walk;
@@ -1312,9 +1320,7 @@ async function terminal(walk) {
     await shows(answer);
     return Number(answer.exec(await screen.filter({ hasText: answer }).first().textContent())[1]);
   };
-  await input.waitFor();
-  // The shell's prompt.
-  await shows(/\$\s*$/);
+  await prompt(page);
   await shoot("terminal");
   await type("echo talia-$((40+2))");
   await shows("talia-42");
@@ -1365,8 +1371,7 @@ async function diagnostics(walk) {
     await page.keyboard.type(line);
     await page.keyboard.press("Enter");
   };
-  await input.waitFor();
-  await page.locator("pre.sr-only").filter({ hasText: /\$\s*$/ }).first().waitFor({ state: "attached" });
+  await prompt(page);
 
   const port = await new Promise((done) => {
     const probe = createServer().listen(0, "127.0.0.1", () => {
@@ -1428,7 +1433,7 @@ async function diagnostics(walk) {
     // tree does not make the other list do so.
     await waitUntil(async () => (await interrupt.count()) < 2, "the command has left the list", 30_000);
     await page.goto(thread);
-    await input.waitFor();
+    await prompt(page);
   }
   const calls = walk.calls.lines().filter((line) => /signalProcess|stopLocalServer|ResourceTelemetry|DiscoveredLocal/.test(line));
   assert.deepEqual(calls.filter((line) => /^(FAILS|missing)/.test(line)), [], "every one of the calls is answered");
@@ -2242,6 +2247,148 @@ async function linkMachine(walk) {
   await closeSettings(walk);
 }
 
+/** Turns the Labs switch of workflows, which warns at the first visit. */
+async function switchWorkflows(walk) {
+  const { page, settle } = walk;
+  await openSettings(walk, "Labs");
+  const lab = page.getByRole("switch", { name: "Workflows" });
+  const understood = page.getByRole("button", { name: "I understand" });
+  await understood.or(lab).first().waitFor();
+  if (await understood.isVisible()) await understood.click();
+  await lab.click();
+  await settle();
+  await closeSettings(walk);
+}
+
+async function openWorkflows({ page }) {
+  await page.keyboard.press("ControlOrMeta+k");
+  // With a thread open there are more commands than the list draws at once.
+  await page.getByPlaceholder("Search commands, projects, and threads").fill("workflows");
+  await page.getByRole("option", { name: "Open workflows" }).click();
+}
+
+/** Back to a thread, with the sidebar the page of workflows puts away. */
+async function leaveWorkflows({ page, origin, look, settle }) {
+  // A reload on that page keeps the sidebar put away.
+  await page.goto(origin);
+  await composer(page).waitFor();
+  await settle(1_000);
+  // A sidebar put away is still there, off to the side of the window.
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  const box = await settings.boundingBox().catch(() => null);
+  if (box === null || box.x < 0) await LOOKS[look].openThreads(page);
+  await waitUntil(async () => (await settings.boundingBox())?.x >= 0, "the sidebar");
+}
+
+/** The Workflows page: turned on in Labs, a file written there, kept and deleted. */
+async function workflows(walk) {
+  const { page, settle, shoot } = walk;
+  const definitions = () => page.getByRole("button", { name: "Definitions", exact: true }).first().click();
+  const empty = () => page.getByText("No workflows yet. Make the first file here");
+  const listed = () => page.getByRole("button", { name: /^release\.ts/ });
+
+  await switchWorkflows(walk);
+  await openWorkflows(walk);
+  await page.getByText("No workflow runs yet").waitFor();
+  await shoot("workflows");
+  await definitions();
+  await empty().waitFor();
+  await page.getByRole("button", { name: "New file" }).click();
+  await page.getByRole("textbox", { name: "File name" }).fill("release.ts");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  // A new file starts from the app's template, which is saved as it is.
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByText("Saved and running").waitFor();
+  await shoot("workflow-saved");
+
+  await walk.restart();
+  await page.reload();
+  await listed().or(page.getByRole("button", { name: "Delete", exact: true })).first().waitFor();
+  await settle();
+  if (await listed().isVisible()) await listed().click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await empty().waitFor();
+  await shoot("workflow-deleted");
+
+  await leaveWorkflows(walk);
+  await switchWorkflows(walk);
+}
+
+/** Runs on the page: one paused by a step and resumed there, one stopped there. */
+async function workflowRuns(walk) {
+  const { page, origin, sandbox, shoot } = walk;
+  const marker = join(sandbox.dir, "workflow-tried");
+  rmSync(marker, { force: true });
+  const file = join(sandbox.base, "workflows", "ship.ts");
+  mkdirSync(dirname(file), { recursive: true });
+  writeFileSync(
+    file,
+    `import { existsSync, writeFileSync } from "node:fs";
+
+const { workflow, step, title, webhook } = T3;
+
+export default workflow(
+  "ship",
+  { version: 1, payload: T3.WebhookRequest, triggers: [webhook("go")] },
+  Effect.fn(function* (request) {
+    yield* title(\`Ship \${request.body}\`);
+    yield* step("check", { returns: Schema.String }, Effect.succeed("checked"));
+    if (request.body === "slowly") yield* step("wait", { returns: Schema.Void }, Effect.sleep("30 seconds"));
+    yield* step(
+      "publish",
+      { returns: Schema.String },
+      Effect.suspend(() => {
+        if (existsSync(${JSON.stringify(marker)})) return Effect.succeed("published");
+        writeFileSync(${JSON.stringify(marker)}, "");
+        return Effect.fail(new Error("the registry said no"));
+      }),
+    );
+  }),
+);
+`,
+  );
+  await switchWorkflows(walk);
+  // The address of the hook is kept with the runs; nothing on the page shows it.
+  let token;
+  await waitUntil(() => {
+    const database = new DatabaseSync(join(sandbox.base, "userdata", "statev2.sqlite"), { readOnly: true });
+    try {
+      token = database.prepare("select token from workflow_hooks where hook_id = 'wf-ship.go'").get()?.token;
+    } finally {
+      database.close();
+    }
+    return token !== undefined;
+  }, "the workflow's hook");
+  const deliver = async (body) => {
+    const answer = await fetch(`${origin}/api/hooks/wf-ship.go/${token}`, { method: "POST", body });
+    assert.equal(answer.status, 202, "the webhook delivery");
+  };
+  // The page reads the run beside the list; the list's title is the first on it.
+  const read = (title) => page.getByText(title, { exact: true }).first().click();
+
+  await deliver("today");
+  await openWorkflows(walk);
+  await read("Ship today");
+  await page.getByText("Paused at publish").waitFor();
+  await page.getByText("the registry said no").first().waitFor();
+  await shoot("run-paused");
+  await page.getByRole("button", { name: "Resume", exact: true }).click();
+  await page.getByText("Done", { exact: true }).first().waitFor();
+  await shoot("run-done");
+
+  await deliver("slowly");
+  await read("Ship slowly");
+  await page.getByRole("button", { name: "Stop", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await page.getByText("Cancelled", { exact: true }).first().waitFor();
+  await shoot("run-cancelled");
+
+  await leaveWorkflows(walk);
+  await switchWorkflows(walk);
+  rmSync(file);
+}
+
 const IMPORTED = [
   { name: "sign in to the imported home", run: enter },
   { name: "an old long thread", run: oldThread, needs: ["sign in to the imported home"] },
@@ -2463,6 +2610,8 @@ const STEPS = [
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
+  { name: "a workflow file", run: workflows, needs: ["add a project"] },
+  { name: "a workflow run", run: workflowRuns, needs: ["add a project"] },
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
   { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },

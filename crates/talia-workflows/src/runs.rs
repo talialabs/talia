@@ -1,0 +1,411 @@
+//! What a run writes. Upstream: the writing half of
+//! `workflows/WorkflowStore.ts`. The journal that replays a run is talia's own
+//! table: upstream's is Effect's `cluster_*` tables.
+
+use serde_json::Value;
+use talia_store::rusqlite::params;
+use talia_store::{FromRow, Query as _, Result, Store, WriteTx};
+use tokio::sync::broadcast;
+
+use crate::view;
+
+const DETAIL_KEPT: usize = 2_000;
+const STEP_RESULT_KEPT: usize = 8_000;
+const TITLE_KEPT: usize = 200;
+/// The journal's mark of a run that this server began. Only such a run has a
+/// journal to replay; it stays when the run ends.
+pub(crate) const BEGUN: &str = "run/begin";
+
+/// `cutGraphemes`: at most `max` UTF-16 units, ending at a grapheme where one
+/// fits.
+pub(crate) fn cut(text: &str, max: usize) -> String {
+    let prefix = talia_timeline::grapheme_prefix(text, max);
+    if !prefix.is_empty() || max == 0 || text.is_empty() {
+        return prefix;
+    }
+    let mut units: Vec<u16> = text.encode_utf16().take(max).collect();
+    if units
+        .last()
+        .is_some_and(|unit| (0xd800..0xdc00).contains(unit))
+    {
+        units.pop();
+    }
+    String::from_utf16_lossy(&units)
+}
+
+fn result_cut(text: &str) -> String {
+    if text.encode_utf16().count() <= STEP_RESULT_KEPT {
+        return text.to_owned();
+    }
+    format!("{}…", cut(text, STEP_RESULT_KEPT))
+}
+
+/// A new run's row.
+pub(crate) struct Begin {
+    pub(crate) workflow: String,
+    pub(crate) version: f64,
+    pub(crate) engine_tag: String,
+    pub(crate) key: String,
+    pub(crate) input: Value,
+}
+
+/// The pause a resume is meant for, so that it does not resume a later one.
+#[derive(Clone)]
+pub(crate) struct Pause {
+    pub(crate) pauses: i64,
+    pub(crate) updated_at: String,
+}
+
+struct Text(String);
+
+impl FromRow for Text {
+    fn from_row(row: &talia_store::rusqlite::Row<'_>) -> talia_store::rusqlite::Result<Self> {
+        Ok(Self(row.get(0)?))
+    }
+}
+
+/// Every write of one run, in one transaction, told to the lists once it is in.
+pub(crate) struct Writer<'a, 'conn> {
+    tx: &'a mut WriteTx<'conn>,
+    run_id: &'a str,
+    at: &'a str,
+    changed: bool,
+}
+
+impl Writer<'_, '_> {
+    fn run(&mut self, sql: &str, params: impl talia_store::rusqlite::Params) -> Result<usize> {
+        let changed = self.tx.run(sql, params)?;
+        self.changed |= changed > 0;
+        Ok(changed)
+    }
+
+    /// Writes the run's row; a start under a key that has its run changes
+    /// nothing.
+    pub(crate) fn begin(&mut self, run: &Begin) -> Result<bool> {
+        let (run_id, at) = (self.run_id, self.at);
+        let inserted = self.run(
+            "INSERT INTO workflow_runs (run_id, workflow, version, engine_tag, idempotency_key, \
+             title, status, input_json, started_at, updated_at) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'running', ?7, ?8, ?8) ON CONFLICT DO NOTHING",
+            params![
+                run_id,
+                run.workflow,
+                run.version,
+                run.engine_tag,
+                run.key,
+                format!("{} {}", run.workflow, run.key),
+                talia_json::stringify(&run.input),
+                at,
+            ],
+        )? > 0;
+        if inserted {
+            self.journal(BEGUN, &Value::Null)?;
+        }
+        Ok(inserted)
+    }
+
+    pub(crate) fn journal(&mut self, action: &str, value: &Value) -> Result<()> {
+        let run_id = self.run_id;
+        self.tx.run(
+            "INSERT INTO talia_workflow_journal (run_id, action, value_json) VALUES (?1, ?2, ?3) \
+             ON CONFLICT (run_id, action) DO UPDATE SET value_json = excluded.value_json",
+            params![run_id, action, talia_json::stringify(value)],
+        )?;
+        Ok(())
+    }
+
+    /// Stops the run at what `detail` says; `false` when it is paused or over.
+    pub(crate) fn paused(&mut self, detail: &str, held: Option<bool>) -> Result<bool> {
+        let (run_id, at) = (self.run_id, self.at);
+        let paused = self.run(
+            "UPDATE workflow_runs SET status = 'paused', detail = ?1, pauses = pauses + 1, \
+             held = COALESCE(?2, held), updated_at = ?3 \
+             WHERE run_id = ?4 AND ended_at IS NULL AND status != 'paused'",
+            params![cut(detail, DETAIL_KEPT), held.map(i64::from), at, run_id],
+        )? > 0;
+        if paused {
+            // Nothing of a paused run goes on, so the places it holds go to the
+            // next in line.
+            self.run(
+                "UPDATE workflow_pool_places SET state = 'away' \
+                 WHERE run_id = ?1 AND state IN ('held', 'back')",
+                params![run_id],
+            )?;
+        }
+        Ok(paused)
+    }
+
+    /// Takes the pause off; with `pause`, only if it is still that one.
+    pub(crate) fn unpaused(&mut self, pause: Option<&Pause>) -> Result<bool> {
+        let (run_id, at) = (self.run_id, self.at);
+        Ok(self.run(
+            "UPDATE workflow_runs SET status = 'running', detail = NULL, updated_at = ?1 \
+             WHERE run_id = ?2 AND ended_at IS NULL AND status = 'paused' \
+             AND (?3 IS NULL OR (pauses = ?3 AND updated_at = ?4))",
+            params![
+                at,
+                run_id,
+                pause.map(|pause| pause.pauses),
+                pause.map(|pause| pause.updated_at.clone()),
+            ],
+        )? > 0)
+    }
+
+    /// A person resumed it: it waits for no one any more.
+    pub(crate) fn unheld(&mut self) -> Result<()> {
+        let (run_id, at) = (self.run_id, self.at);
+        self.run(
+            "UPDATE workflow_runs SET held = 0, updated_at = ?1 \
+             WHERE run_id = ?2 AND ended_at IS NULL AND status != 'paused'",
+            params![at, run_id],
+        )?;
+        Ok(())
+    }
+
+    /// Records how the run ended; `false` when it had ended some other way.
+    pub(crate) fn ended(
+        &mut self,
+        status: &str,
+        detail: Option<&str>,
+        result: &Value,
+    ) -> Result<bool> {
+        let (run_id, at) = (self.run_id, self.at);
+        let result = talia_json::stringify(result);
+        let ended = self.run(
+            "UPDATE workflow_runs SET status = ?1, detail = ?2, result_json = ?3, pauses = 0, \
+             updated_at = ?4, ended_at = ?4, \
+             input_json = CASE WHEN ?1 = 'skipped' AND parent_run_id IS NULL THEN NULL \
+             ELSE input_json END \
+             WHERE run_id = ?5 AND ended_at IS NULL",
+            params![status, detail, result, at, run_id],
+        )? > 0;
+        self.run(
+            "DELETE FROM workflow_waits WHERE run_id = ?1",
+            params![run_id],
+        )?;
+        if !ended {
+            return Ok(false);
+        }
+        if let Some(preview) = view::preview(&result) {
+            self.run(
+                "INSERT INTO workflow_run_result_previews (run_id, preview_json) VALUES (?1, ?2)",
+                params![run_id, preview],
+            )?;
+        }
+        self.run(
+            "DELETE FROM workflow_pool_places WHERE run_id = ?1",
+            params![run_id],
+        )?;
+        // No replay comes after the end.
+        self.tx.run(
+            "DELETE FROM talia_workflow_journal WHERE run_id = ?1 AND action != ?2",
+            params![run_id, BEGUN],
+        )?;
+        Ok(true)
+    }
+
+    pub(crate) fn title(&mut self, title: &str) -> Result<()> {
+        let run_id = self.run_id;
+        self.run(
+            "UPDATE workflow_runs SET title = ?1 WHERE run_id = ?2",
+            params![cut(title, TITLE_KEPT), run_id],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn tags(&mut self, tags: &Value) -> Result<()> {
+        let run_id = self.run_id;
+        self.run(
+            "UPDATE workflow_runs SET tags_json = ?1 WHERE run_id = ?2",
+            params![talia_json::stringify(tags), run_id],
+        )?;
+        Ok(())
+    }
+
+    /// Says the run is about the web address `url`.
+    pub(crate) fn subject(&mut self, url: &str) -> Result<()> {
+        let (run_id, at) = (self.run_id, self.at);
+        let known: Option<Text> = self.tx.first(
+            "SELECT title FROM workflow_run_references \
+             WHERE run_id = ?1 AND kind = 'url' AND key = ?2",
+            params![run_id, url],
+        )?;
+        let address = serde_json::json!({ "url": url });
+        let subject = serde_json::json!({
+            "kind": "url",
+            "key": url,
+            "address": address,
+            "title": known.map_or_else(String::new, |title| cut(&title.0, TITLE_KEPT)),
+            "url": url,
+        });
+        self.run(
+            "UPDATE workflow_runs SET subject_kind = 'url', subject_key = ?1, subject_url = ?1, \
+             subject_json = ?2 WHERE run_id = ?3",
+            params![url, talia_json::stringify(&subject), run_id],
+        )?;
+        self.run(
+            "INSERT INTO workflow_run_references (run_id, kind, key, address_json, title, url, \
+             state, steps_json, origin, noted_at) \
+             VALUES (?1, 'url', ?2, ?3, '', ?2, NULL, '[]', 'trigger', ?4) \
+             ON CONFLICT DO NOTHING",
+            params![run_id, url, talia_json::stringify(&address), at],
+        )?;
+        Ok(())
+    }
+
+    /// A try of the step `name` begins.
+    pub(crate) fn step_started(&mut self, name: &str, kind: &str) -> Result<()> {
+        let (run_id, at) = (self.run_id, self.at);
+        self.run(
+            "INSERT INTO workflow_steps (run_id, name, kind, status, attempts, started_at) \
+             VALUES (?1, ?2, ?3, 'running', 1, ?4) \
+             ON CONFLICT (run_id, name) DO UPDATE SET status = 'running', attempts = attempts + 1, \
+             detail = NULL, ended_at = NULL, started_at = excluded.started_at",
+            params![run_id, name, kind, at],
+        )?;
+        Ok(())
+    }
+
+    /// The try under way was cut off, not tried and failed.
+    pub(crate) fn step_cut_off(&mut self, name: &str) -> Result<()> {
+        let run_id = self.run_id;
+        self.run(
+            "UPDATE workflow_steps SET attempts = attempts - 1 \
+             WHERE run_id = ?1 AND name = ?2 AND status = 'running' AND attempts > 0",
+            params![run_id, name],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn step_ended(
+        &mut self,
+        name: &str,
+        status: &str,
+        detail: Option<&str>,
+    ) -> Result<()> {
+        let (run_id, at) = (self.run_id, self.at);
+        self.run(
+            "UPDATE workflow_steps SET status = ?1, detail = ?2, ended_at = ?3 \
+             WHERE run_id = ?4 AND name = ?5",
+            params![
+                status,
+                detail.map(|detail| cut(detail, DETAIL_KEPT)),
+                at,
+                run_id,
+                name
+            ],
+        )?;
+        // A step that finished is progress: the next pause is the first in a
+        // row again. A step beside the one that failed is no progress past it.
+        if status == "completed" {
+            self.run(
+                "UPDATE workflow_runs SET pauses = 0 \
+                 WHERE run_id = ?1 AND ended_at IS NULL AND status != 'paused'",
+                params![run_id],
+            )?;
+        }
+        Ok(())
+    }
+
+    /// What the step returned, for a person reading the run.
+    pub(crate) fn step_result(&mut self, name: &str, value: &Value) -> Result<()> {
+        let run_id = self.run_id;
+        let full = talia_json::stringify(value);
+        let kept = if full.encode_utf16().count() <= STEP_RESULT_KEPT {
+            full
+        } else {
+            talia_json::stringify(&Value::String(result_cut(&full)))
+        };
+        self.run(
+            "UPDATE workflow_steps SET result_json = ?1, said = NULL \
+             WHERE run_id = ?2 AND name = ?3",
+            params![kept, run_id, name],
+        )?;
+        Ok(())
+    }
+
+    /// Steps still running when the run is cancelled, but for `except`.
+    pub(crate) fn steps_cancelled(&mut self, except: &str) -> Result<()> {
+        let (run_id, at) = (self.run_id, self.at);
+        self.run(
+            "UPDATE workflow_steps SET status = 'failed', detail = 'cancelled', ended_at = ?1 \
+             WHERE run_id = ?2 AND status = 'running' AND name != ?3 \
+             AND thread_id IS NULL AND kind != 'agent'",
+            params![at, run_id, except],
+        )?;
+        Ok(())
+    }
+}
+
+/// Writes `work` for the run `run_id` at `at`, and tells `changes` of it.
+pub(crate) async fn write<T: Send + 'static>(
+    store: &Store,
+    changes: &broadcast::Sender<String>,
+    run_id: &str,
+    at: String,
+    work: impl FnOnce(&mut Writer<'_, '_>) -> Result<T> + Send + 'static,
+) -> Result<T> {
+    let changes = changes.clone();
+    let run_id = run_id.to_owned();
+    store
+        .write(move |tx| -> Result<T> {
+            let mut writer = Writer {
+                tx,
+                run_id: &run_id,
+                at: &at,
+                changed: false,
+            };
+            let result = work(&mut writer)?;
+            if writer.changed {
+                let run_id = run_id.clone();
+                writer.tx.after_commit(move || {
+                    // No watcher is no one to tell.
+                    let _ = changes.send(run_id);
+                });
+            }
+            Ok(result)
+        })
+        .await
+}
+
+/// Makes the journal's table, which only talia has.
+pub(crate) async fn prepare(store: &Store) -> Result<()> {
+    store
+        .write(|tx| -> Result<()> {
+            tx.execute_batch(
+                "CREATE TABLE IF NOT EXISTS talia_workflow_journal (\
+                 run_id TEXT NOT NULL, action TEXT NOT NULL, value_json TEXT NOT NULL, \
+                 PRIMARY KEY (run_id, action))",
+            )?;
+            Ok(())
+        })
+        .await
+}
+
+/// What `action` of the run returned, when it has happened.
+pub(crate) async fn journaled(store: &Store, run_id: &str, action: &str) -> Result<Option<Value>> {
+    let (run_id, action) = (run_id.to_owned(), action.to_owned());
+    store
+        .read(move |conn| -> Result<_> {
+            let held: Option<Text> = conn.first(
+                "SELECT value_json FROM talia_workflow_journal WHERE run_id = ?1 AND action = ?2",
+                params![run_id, action],
+            )?;
+            Ok(held.and_then(|held| talia_json::parse(&held.0).ok()))
+        })
+        .await
+}
+
+#[cfg(test)]
+mod tests {
+    use super::cut;
+
+    #[test]
+    fn a_cut_splits_no_character() {
+        assert_eq!(cut("abc", 2), "ab");
+        // A character of two UTF-16 units is kept whole or not at all.
+        assert_eq!(cut("a😀", 2), "a");
+        assert_eq!(cut("😀", 1), "");
+        assert_eq!(cut("", 5), "");
+    }
+}
