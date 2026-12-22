@@ -4,9 +4,9 @@
 mod command;
 mod forward;
 mod host;
-pub(crate) mod hosts;
 mod local;
 mod probe;
 
-pub(crate) use host::SshContext;
-pub(crate) use local::assigned_here;
+pub(crate) use host::{OnStatus, SshContext, SshHost};
+pub(crate) use local::{LocalAddresses, assigned_here, is_this_machine};
+pub(crate) use probe::probe;
