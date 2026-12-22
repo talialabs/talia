@@ -261,6 +261,19 @@ impl Identities {
         }
     }
 
+    /// Where no repository is known, asks git again past what is kept, and
+    /// tells only if one is found (`refreshRepositoryIdentity`): a folder
+    /// without a remote comes here after every run.
+    pub(crate) async fn notice(self: &Arc<Self>, root: &str) {
+        if self.read(root).await.is_some() {
+            return;
+        }
+        if self.resolver.resolve(root).await.ok().flatten().is_some() {
+            self.invalidate(&[root]);
+            self.resolve(root).await;
+        }
+    }
+
     /// Forgets what is known about folders that changed.
     pub(crate) fn invalidate(&self, roots: &[&str]) {
         let mut state = self.state();

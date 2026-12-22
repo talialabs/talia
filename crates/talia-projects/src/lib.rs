@@ -88,6 +88,13 @@ impl ProjectFolders for Projects {
             .map_err(talia_kernel::cause)
     }
 
+    async fn notice_repository(&self, project_id: &ProjectId) -> Result<(), Cause> {
+        if let Some(root) = self.workspace_root(project_id).await? {
+            self.identities.notice(&root).await;
+        }
+        Ok(())
+    }
+
     async fn repository_key(&self, folder: &str) -> Option<String> {
         let identity = self.identities.read(folder).await?;
         Some(identity.canonical_key.to_string())

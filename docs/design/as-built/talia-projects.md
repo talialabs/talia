@@ -118,9 +118,9 @@ and the settings overrides; `tests/it/scenario.rs` compares all of them.
   It reads the folder of an imported session again, where upstream takes it
   from the import's record.
 - Favicons are not looked for. Identities are not refined by the forge's API
-  (upstream's `refine`: forks and canonical names), not pushed after a turn
-  that adds a first remote (the next read finds it), and a config file change
-  does not end the 15 minutes a found identity is kept.
+  (upstream's `refine`: forks and canonical names), and a config file change
+  does not end the 15 minutes a found identity is kept. A first remote added by
+  a run is found and told when the run ends (`notice_repository`).
 - Upstream says in a project's favicon address whether its clone is still
   running (`projectCheckout`); there are no favicons here to say it of.
 - `isScratchProject` is not asked yet by the scheduled tasks.

@@ -182,9 +182,13 @@ impl Action {
         match self.steps(&mut reached).await {
             Ok(result) => {
                 let pr = result["pr"].clone();
+                let pushed = result["push"]["status"] == "pushed";
                 self.teller
                     .tell(json!({ "kind": "action_finished", "result": result }));
                 self.link(&pr).await;
+                if pushed {
+                    self.read_pull_requests_again().await;
+                }
                 Ok(())
             }
             Err(Failed {
@@ -203,6 +207,18 @@ impl Action {
                 self.teller.tell(event);
                 Err(failed.error)
             }
+        }
+    }
+
+    /// `refreshPushedPullRequests`: the push can have opened or moved one.
+    async fn read_pull_requests_again(&self) {
+        let Some(creation) = &self.creation else {
+            return;
+        };
+        let (thread, named) = (id(&self.input.thread_id), id(&self.input.project_id));
+        let cwd = self.input.cwd.as_str();
+        if let Some(project) = self.workspaces.project_of(thread, named, cwd).await {
+            creation.pushed(&project).await;
         }
     }
 
