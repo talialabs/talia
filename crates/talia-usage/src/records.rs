@@ -72,7 +72,9 @@ pub(crate) enum Provider {
     Codex,
     Pi,
     Grok,
+    Muse,
     OpenCode,
+    Antigravity,
 }
 
 impl Provider {
@@ -82,7 +84,9 @@ impl Provider {
             Self::Codex => "codex",
             Self::Pi => "pi",
             Self::Grok => "grok",
+            Self::Muse => "muse",
             Self::OpenCode => "opencode",
+            Self::Antigravity => "antigravity",
         }
     }
 
@@ -93,8 +97,10 @@ impl Provider {
             Self::Claude => 0,
             Self::Codex => 1,
             Self::Pi => 2,
+            Self::Muse => 3,
             Self::Grok => 4,
             Self::OpenCode => 5,
+            Self::Antigravity => 6,
         }
     }
 
@@ -102,6 +108,7 @@ impl Provider {
     pub(crate) fn file_name(self) -> Option<&'static str> {
         match self {
             Self::Grok => Some("updates.jsonl"),
+            Self::Muse => Some("session.jsonl"),
             _ => None,
         }
     }
@@ -114,6 +121,7 @@ pub(crate) enum Format {
     /// The session's id, from its first line.
     Pi(Arc<str>),
     Grok,
+    Muse,
 }
 
 impl Format {
@@ -123,8 +131,9 @@ impl Format {
             Provider::Codex => Self::Codex(Box::default()),
             Provider::Pi => Self::Pi("".into()),
             Provider::Grok => Self::Grok,
-            // Its usage is in a database, not in lines.
-            Provider::OpenCode => Self::Claude,
+            Provider::Muse => Self::Muse,
+            // Their usage is in databases, not in lines.
+            Provider::OpenCode | Provider::Antigravity => Self::Claude,
         }
     }
 
@@ -139,6 +148,7 @@ impl Format {
             Self::Codex(_) => crate::codex::MARKERS.iter().any(|marker| holds(marker)),
             Self::Pi(_) => holds("\"usage\"") || holds("\"session\""),
             Self::Grok => holds("\"turn_completed\""),
+            Self::Muse => holds("\"model_completed\"") || holds("\"automated_review_completed\""),
         }
     }
 
@@ -148,6 +158,7 @@ impl Format {
             Self::Codex(state) => state.feed(line, names, records),
             Self::Pi(session) => crate::pi::parse(line, session, names, records),
             Self::Grok => crate::grok::parse(line, names, records),
+            Self::Muse => crate::muse::parse(line, names, records),
         }
     }
 
@@ -155,7 +166,7 @@ impl Format {
     pub(crate) fn malformed(self) -> Vec<i64> {
         match self {
             Self::Codex(state) => state.into_malformed(),
-            Self::Claude | Self::Pi(_) | Self::Grok => Vec::new(),
+            Self::Claude | Self::Pi(_) | Self::Grok | Self::Muse => Vec::new(),
         }
     }
 }
