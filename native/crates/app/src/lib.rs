@@ -30,8 +30,11 @@ mod diff_tree;
 pub mod failed;
 pub mod field;
 mod file_view;
+mod forks_scenes;
+mod forks_view;
 pub mod git_actions;
 pub mod icons;
+pub mod keyboard_view;
 pub mod keys;
 pub mod kit;
 pub mod limits;
@@ -106,6 +109,7 @@ fn host_in(store: Store, clock: fn() -> Millis, downloads: Option<PathBuf>) -> H
         app.downloads = downloads;
         app
     })
+    .on_key_capture(keyboard_view::capture)
     .titlebar(Titlebar::new(44.0));
     // A picture of a real server waits until the server has said what there is.
     #[cfg(feature = "tooling")]

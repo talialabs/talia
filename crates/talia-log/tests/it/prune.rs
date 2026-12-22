@@ -1,0 +1,652 @@
+//! What the log deletes of threads that stay, against upstream's own
+//! maintenance (`tests/upstream/prune.mjs`): the same rows at the same times,
+//! the same rows left. Then each condition that keeps a row by itself.
+
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use serde_json::{Map, Value, json};
+use talia_app::{Phase, assemble};
+use talia_kernel::testing::CountingUuids;
+use talia_kernel::{Env, EventSink, Subscription};
+use talia_log::{Log, LogFeature, Pruned};
+use talia_model::Timestamp;
+use talia_prims::ManualClock;
+use talia_store::rusqlite::params_from_iter;
+use talia_store::{Options, StateDir, Store};
+use tempfile::TempDir;
+use tokio_util::sync::CancellationToken;
+
+use crate::harness::{Harness, commit, id, note, take};
+use crate::purge::{Host, dump, insert, store_with};
+
+const RECORDED: &str = include_str!("../upstream/expected/prune.json");
+const START: i64 = 1_796_860_800_000;
+const HOUR: i64 = 3_600_000;
+const DAY: i64 = 24 * HOUR;
+
+fn env_at(clock: &ManualClock) -> Env {
+    Env {
+        clock: Arc::new(clock.clone()),
+        uuids: Arc::new(CountingUuids::default()),
+    }
+}
+
+fn iso(millis: i64) -> String {
+    Timestamp::from_epoch_millis(millis).unwrap().to_string()
+}
+
+async fn execute(store: &Store, sql: &str, values: Vec<Value>) {
+    let sql = sql.to_owned();
+    let values: Vec<talia_store::rusqlite::types::Value> = { values.into_iter() }
+        .map(|value| match value {
+            Value::String(text) => text.into(),
+            other => other.as_i64().unwrap().into(),
+        })
+        .collect();
+    store
+        .write(move |tx| -> Result<(), talia_store::Error> {
+            tx.execute(&sql, params_from_iter(values))?;
+            Ok(())
+        })
+        .await
+        .unwrap();
+}
+
+/// Where a pass is interrupted: its delete of this event fails.
+async fn break_at(store: &Store, sequence: i64) {
+    let sql = format!(
+        "CREATE TRIGGER broken BEFORE DELETE ON orchestration_events
+        WHEN old.sequence = {sequence} BEGIN SELECT RAISE(ABORT, 'broken'); END"
+    );
+    execute(store, &sql, vec![]).await;
+}
+
+/// Replays the recording. With `interrupted`, each pass that deletes events
+/// first fails at one in the middle of them, as after a crash.
+async fn replay(interrupted: bool) {
+    let recorded: Value = serde_json::from_str(RECORDED).unwrap();
+    let tables = recorded["tables"].as_object().unwrap();
+    let (store, _directory) = store_with(&json!([])).await;
+    let delete = "DELETE FROM orchestration_v2_projection_metadata";
+    execute(&store, delete, vec![]).await;
+    let clock = ManualClock::at(START);
+    let log = Log::new(store.clone(), env_at(&clock));
+    let mut expected: Map<String, Value> = dump(&store, tables).await;
+    let mut broken = 0;
+
+    for (number, step) in recorded["steps"].as_array().unwrap().iter().enumerate() {
+        let at = Timestamp::parse(step["at"].as_str().unwrap()).unwrap();
+        clock.set_millis(at.epoch_millis()).await;
+        insert(&store, &step["insert"]).await;
+        if let Some(sql) = step["sql"].as_array() {
+            let values = sql[1].as_array().unwrap().clone();
+            execute(&store, sql[0].as_str().unwrap(), values).await;
+        }
+        if step["pass"] == true {
+            let answer = &step["answer"];
+            let gone = step["gone"]["orchestration_events"].as_array();
+            if let Some(gone) = gone.filter(|gone| interrupted && gone.len() > 60) {
+                broken += 1;
+                break_at(&store, gone[gone.len() / 2].as_i64().unwrap()).await;
+                log.prune().await.unwrap_err();
+                execute(&store, "DROP TRIGGER broken", vec![]).await;
+            }
+            let before = dump(&store, tables).await;
+            let counted = log.count_prunable().await.unwrap();
+            assert_eq!(dump(&store, tables).await, before, "a count writes nothing");
+            let pruned = log.prune().await.unwrap();
+            // A purge in between makes the old events of a deleted thread go.
+            if step["changed"]["orchestration_v2_legacy_imports"].is_null() {
+                assert_eq!(pruned.events, counted.events, "step {number}");
+                assert_eq!(pruned.receipts, counted.receipts, "step {number}");
+            }
+            assert_eq!(pruned.purged, answer["purgedRowCount"]);
+            if !interrupted {
+                assert_eq!(pruned.events, answer["deletedEventCount"], "step {number}");
+                assert_eq!(pruned.receipts, answer["deletedReceiptCount"]);
+            }
+        }
+        if step["effects"] == true {
+            let deleted = log.prune_settled_effects().await.unwrap();
+            assert_eq!(deleted, step["answer"], "step {number}");
+        }
+        let found = dump(&store, tables).await;
+        if !step["insert"].as_array().unwrap().is_empty() {
+            expected = found;
+            continue;
+        }
+        for (table, gone) in step["gone"].as_object().unwrap() {
+            let gone: BTreeSet<String> = { gone.as_array().unwrap().iter() }
+                .map(Value::to_string)
+                .collect();
+            let rows = expected[table].as_array_mut().unwrap();
+            rows.retain(|row| !gone.contains(&row[0].to_string()));
+        }
+        expected.extend(step["changed"].as_object().unwrap().clone());
+        for table in tables.keys() {
+            assert_eq!(found[table], expected[table], "step {number}: {table}");
+        }
+    }
+    assert_eq!(broken, if interrupted { 3 } else { 0 });
+}
+
+#[tokio::test]
+async fn the_same_rows_stay_as_upstream_leaves() {
+    replay(false).await;
+}
+
+#[tokio::test]
+async fn a_pass_that_was_cut_short_is_finished_by_the_next() {
+    replay(true).await;
+}
+
+/// A database of a few rows, two days after a pass that saw them all.
+struct Old {
+    store: Store,
+    log: Log,
+    _directory: TempDir,
+}
+
+const NOW: i64 = START + 20 * DAY;
+const MARK: &str = "SELECT last_sequence FROM orchestration_v2_projection_metadata
+    WHERE projection_name = 'event-log-prune-mark'";
+const PRUNED_THROUGH: &str = "SELECT last_sequence FROM orchestration_v2_projection_metadata
+    WHERE projection_name = 'event-log-pruned-through'";
+
+fn row(stream: &str, kind: &str, version: i64, event: &str, payload: &str) -> Value {
+    json!(["orchestration_events", {
+        "aggregate_kind": kind, "stream_id": stream, "event_type": event, "payload_json": payload,
+        "application_event_version": version, "occurred_at": iso(START), "actor_kind": "server",
+        "metadata_json": "{}",
+    }])
+}
+
+fn event(kind: &str, payload: &str) -> Value {
+    row("thread:a", "thread", 2, kind, payload)
+}
+
+fn number(name: &str, sequence: i64, at: i64) -> Value {
+    json!(["orchestration_v2_projection_metadata", {
+        "projection_name": name, "schema_version": 2, "last_sequence": sequence,
+        "updated_at": iso(at),
+    }])
+}
+
+impl Old {
+    /// Numbers the events from 1 on. `more` are rows of other tables.
+    async fn new(mut events: Vec<Value>, more: Vec<Value>, mark: Option<(i64, i64)>) -> Self {
+        for (place, event) in events.iter_mut().enumerate() {
+            event[1]["sequence"] = json!(place + 1);
+            event[1]["event_id"] = json!(format!("event:{place}"));
+            event[1]["stream_version"] = json!(place);
+        }
+        let last = i64::try_from(events.len()).unwrap();
+        let (store, directory) = store_with(&json!([])).await;
+        let delete = "DELETE FROM orchestration_v2_projection_metadata";
+        execute(&store, delete, vec![]).await;
+        events.push(number("thread-projections", last, START));
+        let (mark, at) = mark.unwrap_or((last, NOW - 2 * DAY));
+        events.push(number("event-log-prune-mark", mark, at));
+        events.extend(more);
+        insert(&store, &json!(events)).await;
+        Self {
+            log: Log::new(store.clone(), env_at(&ManualClock::at(NOW))),
+            store,
+            _directory: directory,
+        }
+    }
+
+    async fn first(&self, sql: &'static str) -> Vec<Value> {
+        let read = self
+            .store
+            .read(move |conn| -> Result<Vec<Value>, talia_store::Error> {
+                let mut statement = conn.prepare(sql)?;
+                let rows = statement.query_map([], |row| {
+                    Ok(match row.get(0)? {
+                        talia_store::rusqlite::types::Value::Integer(number) => json!(number),
+                        talia_store::rusqlite::types::Value::Text(text) => json!(text),
+                        _ => Value::Null,
+                    })
+                })?;
+                Ok(rows.collect::<Result<_, _>>()?)
+            });
+        read.await.unwrap()
+    }
+
+    async fn number(&self, of: &'static str) -> Vec<Value> {
+        self.first(of).await
+    }
+
+    async fn left(&self) -> Vec<Value> {
+        self.first("SELECT sequence FROM orchestration_events ORDER BY sequence")
+            .await
+    }
+}
+
+/// The events left by a pass, by their places from 1 on.
+async fn left(events: Vec<Value>) -> Vec<Value> {
+    let old = Old::new(events, vec![], None).await;
+    old.log.prune().await.unwrap();
+    old.left().await
+}
+
+/// An event that goes when nothing keeps it.
+fn plain() -> Value {
+    event("message.updated", "{}")
+}
+
+#[tokio::test]
+async fn an_old_event_goes_when_a_later_one_of_its_thread_is_there() {
+    assert_eq!(left(vec![plain(), plain(), plain()]).await, [json!(3)]);
+}
+
+#[tokio::test]
+async fn the_last_event_of_each_thread_and_project_stays() {
+    let other = row("thread:b", "thread", 2, "message.updated", "{}");
+    // A project of the same name is another stream.
+    let project = row("thread:a", "project", 2, "project.created", "{}");
+    let later = row("thread:a", "project", 2, "project.meta-updated", "{}");
+    let events = vec![plain(), plain(), other, project, later];
+    assert_eq!(left(events).await, [json!(2), json!(3), json!(5)]);
+}
+
+#[tokio::test]
+async fn the_creation_of_a_thread_stays() {
+    let events = vec![event("thread.created", "{}"), plain(), plain()];
+    assert_eq!(left(events).await, [json!(1), json!(3)]);
+}
+
+#[tokio::test]
+async fn what_a_run_started_with_stays() {
+    let running = event("run.updated", r#"{"status":"running"}"#);
+    let ended = event("run.updated", r#"{"status":"completed"}"#);
+    let other = event("node.updated", r#"{"status":"running"}"#);
+    let events = vec![running, ended, other, plain()];
+    assert_eq!(left(events).await, [json!(1), json!(4)]);
+}
+
+#[tokio::test]
+async fn events_from_before_version_2_stay_until_their_thread_is_imported() {
+    let first = |stream| row(stream, "thread", 1, "thread.message-appended", "{}");
+    let project = || row("imported", "project", 1, "project.created", "{}");
+    let events = vec![
+        first("imported"),
+        first("imported"),
+        first("pending"),
+        first("pending"),
+        first("unknown"),
+        first("unknown"),
+        project(),
+        project(),
+    ];
+    let import = |thread: &str, at: Value| json!(["orchestration_v2_legacy_imports", { "thread_id": thread, "transcript_imported_at": at, "source_updated_at": "", "shell_imported_at": "" }]);
+    let more = vec![
+        import("imported", json!(iso(START))),
+        import("pending", Value::Null),
+    ];
+    let old = Old::new(events, more, None).await;
+    old.log.prune().await.unwrap();
+    let stay: Vec<Value> = (3..=8).map(Value::from).collect();
+    assert_eq!(old.left().await, stay);
+}
+
+#[tokio::test]
+async fn only_receipts_of_imported_old_threads_go() {
+    let receipt = |id: &str, kind: &str, thread: &str, command: &str| {
+        json!(["orchestration_command_receipts", {
+            "command_id": id, "aggregate_kind": kind, "aggregate_id": thread,
+            "command_type": command, "accepted_at": iso(START), "result_sequence": 1,
+            "status": "accepted",
+        }])
+    };
+    let import = |thread: &str, at: Value| json!(["orchestration_v2_legacy_imports", { "thread_id": thread, "transcript_imported_at": at, "source_updated_at": "", "shell_imported_at": "" }]);
+    let more = vec![
+        import("imported", json!(iso(START))),
+        import("pending", Value::Null),
+        receipt("goes", "thread", "imported", "legacy"),
+        receipt("not imported yet", "thread", "pending", "legacy"),
+        receipt("no import", "thread", "unknown", "legacy"),
+        receipt("of a project", "project", "imported", "legacy"),
+        receipt("of today", "thread", "imported", "message.dispatch"),
+    ];
+    let old = Old::new(vec![plain()], more, None).await;
+    old.log.prune().await.unwrap();
+    let left = old.first("SELECT command_id FROM orchestration_command_receipts ORDER BY rowid");
+    let stay = ["not imported yet", "no import", "of a project", "of today"];
+    assert_eq!(left.await, stay.map(Value::from));
+}
+
+fn holder() -> Value {
+    event("subagent.updated", r#"{"prompt":"p"}"#)
+}
+
+fn borrower(kind: &str, from: i64) -> Value {
+    let payload = json!({ "prompt": "", "promptSequence": from });
+    event(kind, &payload.to_string())
+}
+
+#[tokio::test]
+async fn an_event_whose_prompt_another_shows_stays() {
+    // Shown by the last event of the thread, which is old too.
+    let events = vec![holder(), plain(), borrower("turn-item.updated", 1)];
+    assert_eq!(left(events).await, [json!(1), json!(3)]);
+    // Shown only by one that goes.
+    let events = vec![holder(), borrower("subagent.updated", 1), plain()];
+    assert_eq!(left(events).await, [json!(3)]);
+
+    // Shown by an event from after the mark, with another after it.
+    let events = vec![holder(), plain(), borrower("subagent.updated", 1), plain()];
+    let old = Old::new(events, vec![], Some((2, NOW - 2 * DAY))).await;
+    old.log.prune().await.unwrap();
+    assert_eq!(old.left().await, [json!(1), json!(3), json!(4)]);
+}
+
+/// While it deletes, somebody writes an event with the prompt of one that was
+/// already counted.
+#[tokio::test]
+async fn a_prompt_that_is_borrowed_meanwhile_stays() {
+    let mut events = vec![holder()];
+    events.extend((0..120).map(|_| plain()));
+    let old = Old::new(events, vec![], None).await;
+    let sql = "CREATE TRIGGER meanwhile AFTER DELETE ON orchestration_events
+        WHEN old.sequence = 100 BEGIN
+          INSERT INTO orchestration_events (event_id, aggregate_kind, stream_id, stream_version,
+            event_type, occurred_at, actor_kind, payload_json, metadata_json,
+            application_event_version)
+          VALUES ('meanwhile', 'thread', 'thread:a', 999, 'subagent.updated', '', 'server',
+            '{\"prompt\":\"\",\"promptSequence\":1}', '{}', 2);
+        END";
+    execute(&old.store, sql, vec![]).await;
+    assert_eq!(old.log.count_prunable().await.unwrap().events, 120);
+    // The one that was the last until then stays for the next pass.
+    assert_eq!(old.log.prune().await.unwrap().events, 119);
+    assert_eq!(old.left().await, [json!(1), json!(121), json!(122)]);
+    // A day from now only what this pass found at its start is a day old.
+    assert_eq!(old.number(MARK).await, [json!(121)]);
+}
+
+/// Clients trust the boundary, so it is written before the first event goes.
+#[tokio::test]
+async fn a_pass_that_was_cut_short_has_said_how_far_it_deletes() {
+    let old = Old::new((0..120).map(|_| plain()).collect(), vec![], None).await;
+    break_at(&old.store, 30).await;
+    old.log.prune().await.unwrap_err();
+    // The newest page went, but for the thread's last event.
+    assert_eq!(old.left().await.len(), 120 - 49);
+    assert_eq!(old.number(PRUNED_THROUGH).await, [json!(120)]);
+}
+
+/// What was announced goes, also when the read tables seem to be behind again.
+#[tokio::test]
+async fn a_boundary_that_was_announced_is_kept() {
+    let more = vec![number("event-log-pruned-through", 3, START)];
+    let old = Old::new(vec![plain(), plain(), plain(), plain()], more, None).await;
+    let behind = "UPDATE orchestration_v2_projection_metadata SET last_sequence = 1
+        WHERE projection_name = 'thread-projections'";
+    execute(&old.store, behind, vec![]).await;
+    old.log.prune().await.unwrap();
+    assert_eq!(old.left().await, [json!(4)]);
+    assert_eq!(old.number(PRUNED_THROUGH).await, [json!(3)]);
+}
+
+#[tokio::test]
+async fn events_after_the_mark_or_before_a_day_is_over_stay() {
+    let events = || vec![plain(), plain(), plain(), plain()];
+    for (mark, at, stay) in [
+        // Only what the pass of then saw.
+        (2, NOW - DAY, vec![3, 4]),
+        (4, NOW - DAY + 1, vec![1, 2, 3, 4]),
+        // The clock was set back.
+        (4, NOW + DAY, vec![1, 2, 3, 4]),
+    ] {
+        let old = Old::new(events(), vec![], Some((mark, at))).await;
+        old.log.prune().await.unwrap();
+        let stay: Vec<Value> = stay.into_iter().map(Value::from).collect();
+        assert_eq!(old.left().await, stay, "mark {mark} at {at}");
+    }
+    // The first pass of a database only sets the mark.
+    let old = Old::new(events(), vec![], None).await;
+    let delete = "DELETE FROM orchestration_v2_projection_metadata
+        WHERE projection_name = 'event-log-prune-mark'";
+    execute(&old.store, delete, vec![]).await;
+    assert_eq!(old.log.prune().await.unwrap(), Pruned::default());
+    assert_eq!(old.left().await.len(), 4);
+}
+
+#[tokio::test]
+async fn events_the_read_tables_do_not_have_stay() {
+    let old = Old::new(vec![plain(), plain(), plain(), plain()], vec![], None).await;
+    let behind = "UPDATE orchestration_v2_projection_metadata SET last_sequence = 1
+        WHERE projection_name = 'thread-projections'";
+    execute(&old.store, behind, vec![]).await;
+    old.log.prune().await.unwrap();
+    assert_eq!(old.left().await, [json!(2), json!(3), json!(4)]);
+
+    let old = Old::new(vec![plain(), plain()], vec![], None).await;
+    let unknown = "DELETE FROM orchestration_v2_projection_metadata
+        WHERE projection_name = 'thread-projections'";
+    execute(&old.store, unknown, vec![]).await;
+    old.log.prune().await.unwrap();
+    assert_eq!(old.left().await.len(), 2);
+}
+
+/// Upstream's pass fails at such a row. Here it stays, and so does whatever it
+/// may need.
+#[tokio::test]
+async fn what_cannot_be_read_stays() {
+    let other = |payload| row("thread:b", "thread", 2, "message.updated", payload);
+    let events = vec![
+        event("run.updated", "{oh"),
+        plain(),
+        other("{}"),
+        other("{}"),
+    ];
+    assert_eq!(left(events).await, [json!(1), json!(2), json!(4)]);
+
+    // It may borrow the prompt of any older event of its thread.
+    let unread = || event("subagent.updated", "{oh");
+    let other = || row("thread:b", "thread", 2, "message.updated", "{}");
+    let events = vec![holder(), plain(), unread(), other(), other(), plain()];
+    assert_eq!(left(events).await, [1, 2, 3, 5, 6].map(Value::from));
+
+    // The same with the row after the mark.
+    let events = vec![holder(), plain(), other(), other(), unread(), plain()];
+    let old = Old::new(events, vec![], Some((4, NOW - 2 * DAY))).await;
+    old.log.prune().await.unwrap();
+    assert_eq!(old.left().await, [1, 2, 4, 5, 6].map(Value::from));
+
+    let old = Old::new(vec![plain(), plain()], vec![], None).await;
+    let undated = "UPDATE orchestration_v2_projection_metadata SET updated_at = 'soon'";
+    execute(&old.store, undated, vec![]).await;
+    old.log.prune().await.unwrap();
+    assert_eq!(old.left().await.len(), 2);
+}
+
+#[tokio::test]
+async fn effects_stay_that_are_young_failed_open_or_still_counted() {
+    let effect = |id: &str, kind: &str, status: &str, done: Value, payload: &str| {
+        json!(["orchestration_v2_effect_outbox", {
+            "effect_id": id, "command_id": "c", "thread_id": "thread:a", "effect_type": kind,
+            "payload_json": payload, "status": status, "available_at": "", "created_at": "",
+            "updated_at": "", "completed_at": done,
+        }])
+    };
+    let old = json!(iso(NOW - 7 * DAY - 1));
+    let run = |ordinal: i64, status: &str, payload: &str| {
+        json!(["orchestration_v2_projection_runs", {
+            "run_id": format!("run:{ordinal}"), "thread_id": "thread:a", "ordinal": ordinal,
+            "status": status, "payload_json": payload, "provider": "", "requested_at": "",
+        }])
+    };
+    let cleanup = |id: &str, status: &str, done: &Value| {
+        effect(id, "terminal.cleanup", status, done.clone(), "{}")
+    };
+    let goes_on = |id: &str, source: &str| {
+        let payload = json!({ "sourceRunId": source }).to_string();
+        effect(
+            id,
+            "provider-runtime.continue",
+            "succeeded",
+            old.clone(),
+            &payload,
+        )
+    };
+    let more = vec![
+        cleanup("-done", "succeeded", &old),
+        cleanup("-cancelled", "cancelled", &old),
+        cleanup("a week", "succeeded", &json!(iso(NOW - 7 * DAY))),
+        cleanup("failed", "failed", &old),
+        cleanup("pending", "pending", &old),
+        cleanup("running", "running", &old),
+        cleanup("no date", "succeeded", &Value::Null),
+        cleanup("no readable date", "succeeded", &json!("")),
+        goes_on("goes on", "run:a"),
+        goes_on("-went on", "run:b"),
+        run(1, "running", r#"{"restartContinuationOfRunId":"run:a"}"#),
+        run(2, "completed", r#"{"restartContinuationOfRunId":"run:b"}"#),
+    ];
+    let database = Old::new(vec![plain()], more, None).await;
+    assert_eq!(database.log.prune_settled_effects().await.unwrap(), 3);
+    let ids = "SELECT effect_id FROM orchestration_v2_effect_outbox ORDER BY rowid";
+    let stay = [
+        "a week",
+        "failed",
+        "pending",
+        "running",
+        "no date",
+        "no readable date",
+        "goes on",
+    ];
+    assert_eq!(database.first(ids).await, stay.map(Value::from));
+
+    // Nobody knows which run this one goes on from.
+    let more = vec![goes_on("goes on", "run:a"), run(1, "running", "{oh")];
+    let database = Old::new(vec![plain()], more, None).await;
+    assert_eq!(database.log.prune_settled_effects().await.unwrap(), 0);
+}
+
+/// Who still asks for what is gone: a command that comes twice, a subscriber
+/// that catches up, and the next event of the thread.
+#[tokio::test]
+async fn the_log_goes_on_after_a_pass() {
+    let harness = Harness::with_tables(Arc::new(talia_log::Tables)).await;
+    let events = vec![note("thread:a", 1), note("thread:a", 2)];
+    let first = harness
+        .log
+        .commit_command(commit("command:1", "thread:a", events))
+        .await;
+    let first = first.unwrap();
+    let events = vec![note("thread:a", 3)];
+    let second = harness
+        .log
+        .commit_command(commit("command:2", "thread:a", events))
+        .await;
+    second.unwrap();
+    harness.log.prune().await.unwrap();
+    harness.clock.advance(Duration::from_secs(24 * 3600)).await;
+    assert_eq!(harness.log.prune().await.unwrap().events, 2);
+
+    // It is not carried out again, whatever it says now.
+    let again = commit("command:1", "thread:a", vec![note("thread:a", 9)]);
+    let again = harness.log.commit_command(again).await.unwrap();
+    assert!(!again.committed);
+    assert_eq!(again.receipt, first.receipt);
+    assert!(again.events.is_empty());
+    let receipt = harness.log.receipt(&id("command:1")).await.unwrap();
+    assert_eq!(receipt.unwrap(), first.receipt);
+
+    let next = commit("command:3", "thread:a", vec![note("thread:a", 4)]);
+    let next = harness.log.commit_command(next).await.unwrap();
+    assert_eq!(next.events[0].sequence, 4);
+    let mut stream = harness.log.subscribe(Subscription::default());
+    let caught_up = take(&mut stream, 2).await;
+    let sequences: Vec<i64> = caught_up.iter().map(|event| event.sequence).collect();
+    assert_eq!(sequences, [3, 4]);
+    let versions = "SELECT stream_version FROM orchestration_events ORDER BY sequence";
+    assert_eq!(harness.column(versions).await, ["2", "3"]);
+}
+
+/// A minute after the start, then every six hours, also over a restart.
+#[tokio::test]
+async fn a_pass_runs_every_six_hours_and_effects_every_hour() {
+    let directory = TempDir::new().unwrap();
+    let options = || Options::new(StateDir::new(directory.path()));
+    let clock = ManualClock::at(START);
+    let mark = "SELECT updated_at FROM orchestration_v2_projection_metadata
+        WHERE projection_name = 'legacy-receipts-through'";
+    let start = async |store: &Store| {
+        let host = Host {
+            store: store.clone(),
+            env: env_at(&clock),
+            effects: Mutex::default(),
+        };
+        let app = assemble(&[&LogFeature, &host]).unwrap();
+        let stop = CancellationToken::new();
+        for (phase, _, hook) in &app.start {
+            if *phase == Phase::Background {
+                hook(stop.clone()).await.unwrap();
+            }
+        }
+        while clock.sleepers() < 2 {
+            tokio::task::yield_now().await;
+        }
+        stop
+    };
+    // Whether a pass ran is seen from a number that each one writes again.
+    let ran = async |store: &Store| {
+        while clock.sleepers() < 2 {
+            tokio::task::yield_now().await;
+        }
+        let read = store.read(move |conn| -> Result<bool, talia_store::Error> {
+            Ok(conn.prepare(mark)?.exists([])?)
+        });
+        let ran = read.await.unwrap();
+        let delete = "DELETE FROM orchestration_v2_projection_metadata";
+        execute(store, delete, vec![]).await;
+        ran
+    };
+    let pass = |millis: i64| Duration::from_millis(u64::try_from(millis).unwrap());
+
+    let store = Store::open(options()).await.unwrap();
+    let stop = start(&store).await;
+    clock.advance(pass(59_000)).await;
+    assert!(!ran(&store).await);
+    clock.advance(pass(1_000)).await;
+    assert!(ran(&store).await);
+    clock.advance(pass(6 * HOUR - 1_000)).await;
+    assert!(!ran(&store).await);
+    clock.advance(pass(1_000)).await;
+    assert!(ran(&store).await);
+    stop.cancel();
+    while clock.sleepers() > 0 {
+        tokio::task::yield_now().await;
+    }
+    store.close().await;
+
+    clock.advance(pass(HOUR)).await;
+    let store = Store::open(options()).await.unwrap();
+    let stop = start(&store).await;
+    clock.advance(pass(5 * HOUR - 1_000)).await;
+    assert!(!ran(&store).await);
+    clock.advance(pass(1_000)).await;
+    assert!(ran(&store).await);
+    stop.cancel();
+    while clock.sleepers() > 0 {
+        tokio::task::yield_now().await;
+    }
+    store.close().await;
+
+    // The clock was set back since the last pass.
+    let later = START + 100 * DAY;
+    let state = StateDir::new(directory.path());
+    std::fs::write(state.path().join("compacted-at-v2"), later.to_string()).unwrap();
+    let store = Store::open(options()).await.unwrap();
+    let stop = start(&store).await;
+    clock.advance(pass(6 * HOUR - 1_000)).await;
+    assert!(!ran(&store).await);
+    clock.advance(pass(1_000)).await;
+    assert!(ran(&store).await);
+    stop.cancel();
+}

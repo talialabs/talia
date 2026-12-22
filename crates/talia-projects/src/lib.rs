@@ -73,6 +73,11 @@ impl ProjectFolders for Projects {
             .map(|row| row.workspace_root))
     }
 
+    async fn is_active_root(&self, root: &str) -> Result<bool, Cause> {
+        let row = self.active_by_root(root).await;
+        Ok(row.map_err(talia_kernel::cause)?.is_some())
+    }
+
     async fn is_archived(&self, project_id: &ProjectId) -> Result<bool, Cause> {
         let row = self
             .row(project_id.as_str())

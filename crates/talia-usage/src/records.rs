@@ -203,6 +203,9 @@ pub(crate) struct Record {
     pub calls: u64,
     /// The same for every copy of one message.
     pub key: Option<Box<str>>,
+    /// The turn of a request whose rollout does not say its speed, until the
+    /// history of turns here does.
+    pub unresolved: Option<Arc<str>>,
 }
 
 impl Record {
@@ -339,6 +342,7 @@ pub(crate) fn parse(line: &[u8], names: &mut Names, records: &mut Vec<Record>) {
             false => Speed::Standard,
         },
         calls: 0,
+        unresolved: None,
         key: key.as_deref().map(Into::into),
     };
     let advisors = usage["iterations"].as_array().into_iter().flatten();
