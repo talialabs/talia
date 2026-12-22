@@ -531,6 +531,15 @@ pub trait SessionEventStore: Send + Sync {
     ) -> Result<(), Cause>;
 }
 
+/// Where the live output of a session's commands goes (`CommandOutputHub`).
+/// Nothing of it is stored. `talia-thread-stream`; without it the output is
+/// dropped.
+pub trait CommandOutput: Send + Sync {
+    fn append(&self, thread_id: &ThreadId, item_id: &TurnItemId, chunk: &str, replace: bool);
+    /// The command is over.
+    fn finish(&self, thread_id: &ThreadId, item_id: &TurnItemId);
+}
+
 /// The tokens with which agents reach the server's MCP tools. Optional: without
 /// it no token was ever given out. `talia-mcp`.
 #[async_trait]

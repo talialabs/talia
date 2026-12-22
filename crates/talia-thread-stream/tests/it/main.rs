@@ -5,6 +5,7 @@
 mod http;
 mod projection;
 mod support;
+mod terminal;
 mod turn_item;
 
 use std::sync::Arc;

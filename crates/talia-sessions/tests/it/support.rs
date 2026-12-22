@@ -788,6 +788,7 @@ impl World {
             dispatcher: Need::ready(Arc::clone(&commands) as _),
             settings: Want::absent(),
             session_events: Want::ready(Arc::clone(&session_events) as _),
+            command_output: Want::absent(),
         });
         Self {
             clock,

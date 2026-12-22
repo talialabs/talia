@@ -52,6 +52,7 @@ pub struct SessionDeps {
     pub dispatcher: Need<dyn Dispatcher>,
     pub settings: Want<dyn SettingsReader>,
     pub session_events: Want<dyn SessionEventStore>,
+    pub command_output: Want<dyn CommandOutput>,
 }
 
 /// `busyTurnKey`: provider thread and run ordinal.
