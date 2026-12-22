@@ -268,6 +268,13 @@ internal_commands! {
         fields: Option<Vec<OrchestrationV2SecretRequestField>>,
         secret_status: OrchestrationV2SecretRequestStatus,
     },
+    /// The card that asks the thread's user to sign in to an MCP server,
+    /// `requested` when an agent just added the server for them.
+    McpSignInNoticeRecord(thread_id) = "mcp_sign_in.notice.record" {
+        run_id: RunId,
+        server: String,
+        requested: bool,
+    },
     /// The card of `t3_environment_link` and how it ended. It never holds a
     /// pairing code.
     LinkRequestRecord(thread_id) = "link_request.record" {

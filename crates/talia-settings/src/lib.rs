@@ -46,6 +46,13 @@ pub use secret_store::{SecretError, SecretFiles};
 pub use service::{SettingsError, SettingsService};
 pub use slots::SECRET_REDACTED;
 
+/// Changes the settings from within the server, checked and stored as a
+/// client's `server.updateSettings` is.
+#[async_trait]
+pub trait SettingsWriter: Send + Sync {
+    async fn patch(&self, patch: serde_json::Value) -> Result<(), talia_app::RpcError>;
+}
+
 /// Registers [`SettingsReader`] and [`ProjectSettings`] over
 /// `<state>/settings.json`, `server.getSettings` and `server.updateSettings`;
 /// keeps `<state>/keybindings.json` for `server.upsertKeybinding` and
@@ -72,6 +79,7 @@ impl Feature for Settings {
         });
         app.provides::<dyn SettingsReader>(service.clone());
         app.provides::<dyn ProjectSettings>(service.clone());
+        app.provides::<dyn SettingsWriter>(service.clone());
         let part = service.clone();
         app.slot::<ConfigParts>()
             .0
@@ -179,6 +187,15 @@ impl SettingsReader for Lazy {
 
     fn changes(&self) -> BoxStream<'static, ()> {
         self.get().changes()
+    }
+}
+
+#[async_trait]
+impl SettingsWriter for Lazy {
+    async fn patch(&self, patch: serde_json::Value) -> Result<(), talia_app::RpcError> {
+        let payload = serde_json::json!({ "patch": patch });
+        let change = self.get().update(&payload, SettingsClient::default());
+        change.await.map(drop)
     }
 }
 
