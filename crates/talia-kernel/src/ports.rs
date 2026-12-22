@@ -711,9 +711,19 @@ pub trait WorktreeRestore: Send + Sync {
     /// Checks the thread's branch out again where it was, if that is gone and in
     /// a folder for worktrees. The message of an error is for the user.
     async fn restore(&self, thread: &Thread) -> Result<(), Cause>;
+    /// The same for a caller that has the folder already ([`FolderLeases`]), for
+    /// whom `restore` would wait for ever.
+    async fn restore_held(&self, thread: &Thread, _lease: Arc<FolderLease>) -> Result<(), Cause> {
+        self.restore(thread).await
+    }
+    /// Whether [`Self::set_up`] has something to do.
+    async fn needs_set_up(&self, _thread: &Thread) -> bool {
+        false
+    }
     /// Runs the project's setup script in a restored worktree, again when it
     /// failed before. False when nothing had to be done. The message of an error
-    /// is for the user.
+    /// is for the user. It opens a terminal there, so the caller must not have
+    /// the folder.
     async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
 }
 
@@ -724,14 +734,25 @@ pub trait WorktreeRestore: Send + Sync {
 /// folders. `talia-vcs`.
 #[async_trait]
 pub trait FolderLeases: Send + Sync {
-    /// For an undo that puts files back, from before the agent forgets its turns
-    /// to the last file (`withCheckpointRestoreReservation`). No turn starts in
-    /// the folder, in one above it or in one below it meanwhile.
-    async fn undo(&self, worktree: &str) -> FolderLease;
+    /// For an undo, from before the agent forgets its turns to the last file
+    /// (`withWorkspaceLease`): the folder is not removed or used meanwhile. When
+    /// it `restores_files`, also no turn starts in a folder above or below it
+    /// (`withCheckpointRestoreReservation`).
+    async fn undo(&self, worktree: &str, restores_files: bool) -> FolderLease;
     /// For the start of a turn, until its run is shown as running
-    /// (`withTurnStartReservation`). Without a worktree the thread works in its
-    /// project's folder.
-    async fn start_turn(&self, project_id: &ProjectId, worktree: Option<&str>) -> FolderLease;
+    /// (`withTurnStartReservation`, `withTurnStartLeases`). No branch switch, pull
+    /// or commit meanwhile, no terminal opens and nobody removes the folder.
+    /// Without a worktree the thread works in its project's folder and in those
+    /// the project lists, as they are once this returns. When they cannot be read
+    /// nothing is kept free, so the turn must not start.
+    async fn start_turn(
+        &self,
+        project_id: &ProjectId,
+        worktree: Option<&str>,
+    ) -> Result<FolderLease, Cause>;
+    /// For opening a terminal in the folder, until its shell runs
+    /// (`withTerminalLease`).
+    async fn open_terminal(&self, folder: &str) -> FolderLease;
 }
 
 /// Gives the folder back when dropped.
@@ -1998,6 +2019,19 @@ pub trait AgentServers: Send + Sync {
     /// Whether an agent of one of these threads started a server that listens
     /// on a port of this machine now (`hasAgentServerForThreads`).
     async fn listening(&self, threads: &[ThreadId]) -> bool;
+}
+
+/// Told of an agent command that a person stops from outside its turn
+/// (`AgentCommandStopWatcher` of `preview/PortScanner.ts`), so that its end
+/// asks for no turn. Always `wants`. `talia-codex`, the only agent that names
+/// its commands.
+pub trait CommandStops: Send + Sync {
+    /// The variable the CLI sets on each command it starts, naming that command.
+    fn variable(&self) -> &'static str;
+    /// Before the signal: the CLI can report the exit at once.
+    fn stopping(&self, command: &str);
+    /// The signal never reached it: it still runs, or ended by itself.
+    fn abandoned(&self, command: &str);
 }
 
 /// Runs the settle script of a project (`ProjectSetupScriptRunner.ts`, trigger

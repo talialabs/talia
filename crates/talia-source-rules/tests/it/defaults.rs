@@ -5,6 +5,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+/// Where this list is, as a failure says it.
+const HERE: &str = "crates/talia-source-rules/tests/it/defaults.rs";
+
 /// Defaults the services may keep for now, as `Trait::method`. Remove a line
 /// when the method is built; add one only with the reason.
 const KNOWN: &[&str] = &[
@@ -78,7 +81,9 @@ fn functions(block: &str) -> Vec<(String, bool)> {
 
 #[test]
 fn no_service_keeps_a_default() {
-    let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let crates = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .expect("crates/");
     let mut defaults: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for file in ["ports.rs", "reads.rs", "sink.rs", "outbox.rs"] {
         let text = std::fs::read_to_string(crates.join("talia-kernel/src").join(file))
@@ -94,7 +99,7 @@ fn no_service_keeps_a_default() {
     assert!(defaults["EventSink"].contains(&"reserve_turn_item".to_owned()));
 
     let mut files = Vec::new();
-    for entry in std::fs::read_dir(&crates).expect("the crates").flatten() {
+    for entry in std::fs::read_dir(crates).expect("the crates").flatten() {
         if entry.file_name() != "talia-kernel" {
             sources(&entry.path().join("src"), &mut files);
         }
@@ -112,8 +117,13 @@ fn no_service_keeps_a_default() {
             }
         }
     }
-    files.retain(|file| !only_tests.contains(file));
-    let mut kept = BTreeSet::new();
+    files.retain(|file| {
+        // A test module can be a folder of files.
+        let inside = |module: &PathBuf| file.starts_with(module.with_extension(""));
+        !only_tests.contains(file) && !only_tests.iter().any(inside)
+    });
+    // The default, and the files whose implementation leaves it in place.
+    let mut kept: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut built = BTreeSet::new();
     for file in files {
         let text = std::fs::read_to_string(&file).unwrap_or_default();
@@ -127,14 +137,32 @@ fn no_service_keeps_a_default() {
                     .into_iter()
                     .map(|(name, _)| name)
                     .collect();
-                let missing = open.iter().filter(|method| !own.contains(method));
-                kept.extend(missing.map(|method| format!("{name}::{method}")));
+                let path = file.strip_prefix(crates).unwrap_or(&file);
+                for method in open.iter().filter(|method| !own.contains(method)) {
+                    let at = format!("crates/{}", path.display());
+                    kept.entry(format!("{name}::{method}"))
+                        .or_default()
+                        .push(at);
+                }
             }
         }
     }
     for name in ["EventSink", "Outbox", "Reads", "Sessions", "Dispatcher"] {
         assert!(built.contains(name), "{name} has no implementation");
     }
-    let known: BTreeSet<String> = KNOWN.iter().map(|name| (*name).to_owned()).collect();
-    assert_eq!(kept, known, "left: found, right: known");
+    let mut wrong = Vec::new();
+    for (default, files) in &kept {
+        if !KNOWN.contains(&default.as_str()) {
+            let files = files.join(" and ");
+            wrong.push(format!(
+                "add {default} to its impl in {files}, or list it with the reason in KNOWN in {HERE}"
+            ));
+        }
+    }
+    for known in KNOWN.iter().filter(|known| !kept.contains_key(**known)) {
+        wrong.push(format!(
+            "take {known} out of KNOWN in {HERE}: no implementation leaves it out"
+        ));
+    }
+    assert!(wrong.is_empty(), "\nsource rules: {}", wrong.join("; "));
 }
