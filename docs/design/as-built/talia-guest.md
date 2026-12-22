@@ -51,5 +51,7 @@ Settings > Labs is on.
 
 `talia-server/tests/it/first_turn/guests.rs` goes from the owner's click through
 the tunnel to a closed link, with wrong, reused and foreign credentials between.
-The routes are not compared byte by byte with a running upstream: that needs a
-stand-in for the endpoint of T3 Connect.
+`parity/scenarios/61-guest-link.mjs` compares calls, routes, cookies and streams
+with a running upstream, whose T3 Connect endpoint is seeded and whose
+cloudflared is a stand-in. Not compared there: a further page of the history and
+the render of an HTML page. The walk step "a guest link" does it in browsers.

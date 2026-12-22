@@ -4660,8 +4660,13 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "base64",
+ "http-body-util",
+ "hyper",
+ "hyper-rustls",
+ "hyper-util",
  "regex",
  "rustix",
+ "rustls",
  "serde",
  "serde_json",
  "sha2",

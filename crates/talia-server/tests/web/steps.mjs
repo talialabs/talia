@@ -5742,7 +5742,7 @@ async function guestLink(main) {
   await late.goto(link);
   await late.getByRole("textbox", { name: "Your name", exact: true }).fill("Eve");
   await late.keyboard.press("Enter");
-  await late.getByText("This link has ended or is not valid", { exact: true }).or(late.getByText(/already used/)).first().waitFor();
+  await late.getByText("This guest link was already used.", { exact: true }).waitFor();
   await main.shoot("guest-late", late);
   await page.getByRole("button", { name: "Stop sharing", exact: true }).click();
   await guest.getByText("This link has ended", { exact: true }).waitFor();
