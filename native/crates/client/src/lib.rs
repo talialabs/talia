@@ -17,6 +17,7 @@ pub mod model_names;
 pub mod output;
 pub mod pairing;
 pub mod requests;
+pub mod retry;
 pub mod rpc;
 pub mod send;
 pub mod shell;

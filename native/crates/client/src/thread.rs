@@ -89,7 +89,8 @@ pub struct Item {
 pub enum Kind {
     User {
         text: String,
-        attachments: usize,
+        /// Its pictures and files, as the server stores them.
+        attachments: Vec<Value>,
     },
     /// Markdown.
     Assistant {
@@ -238,7 +239,7 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
     match item.kind.as_str() {
         "user_message" => Some(Kind::User {
             text: text(&mut item.text),
-            attachments: item.attachments.as_ref().map_or(0, Vec::len),
+            attachments: item.attachments.take().unwrap_or_default(),
         }),
         "assistant_message" => Some(Kind::Assistant {
             text: text(&mut item.text),

@@ -142,6 +142,9 @@ mod tests {
         assert_eq!(readable("The service is busy."), "The service is busy.");
         let json = r#"{"error":{"type":"overloaded_error","message":"Overloaded"}}"#;
         assert_eq!(readable(json), "Overloaded");
-        assert_eq!(readable(&format!("API Error: 529 {json}")), "API Error 529: Overloaded");
+        assert_eq!(
+            readable(&format!("API Error: 529 {json}")),
+            "API Error 529: Overloaded"
+        );
     }
 }

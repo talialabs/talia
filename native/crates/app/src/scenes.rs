@@ -252,7 +252,7 @@ fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item> {
 fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
     let kind = Kind::User {
         text: text.into(),
-        attachments: 0,
+        attachments: Vec::new(),
     };
     item(id, run, Status::Done, kind)
 }

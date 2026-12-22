@@ -179,12 +179,7 @@ fn gather(rows: Vec<Row>, thread: &ThreadView, open: &HashSet<String>) -> Vec<Ro
     gathered
 }
 
-fn push_steps(
-    rows: &mut Vec<Row>,
-    steps: &mut Vec<Arc<Item>>,
-    live: bool,
-    open: &HashSet<String>,
-) {
+fn push_steps(rows: &mut Vec<Row>, steps: &mut Vec<Arc<Item>>, live: bool, open: &HashSet<String>) {
     let (Some(first), Some(last)) = (steps.first(), steps.last()) else {
         return;
     };
@@ -349,7 +344,7 @@ mod tests {
     fn user(id: &str, run: &str) -> Arc<Item> {
         let kind = Kind::User {
             text: id.into(),
-            attachments: 0,
+            attachments: Vec::new(),
         };
         item(id, run, kind)
     }
@@ -427,7 +422,15 @@ mod tests {
         );
         assert_eq!(
             shown(&done, &[fold, "group:one"]),
-            ["ask", "Worked for 1.6s", "group:one", "one", "two", "said", "three"]
+            [
+                "ask",
+                "Worked for 1.6s",
+                "group:one",
+                "one",
+                "two",
+                "said",
+                "three"
+            ]
         );
         // While it runs, what it does last stands for the steps before it.
         let mut items = items;
