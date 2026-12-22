@@ -2566,6 +2566,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-rules",
+ "talia-vcs",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
