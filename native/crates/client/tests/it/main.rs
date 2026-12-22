@@ -1,0 +1,258 @@
+//! The client against the real server with a scripted `claude`.
+
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::{Arc, LazyLock};
+
+use talia_native_client::connection::State;
+use talia_native_client::thread::{Item, Kind, Older, RunStatus, ThreadView};
+use talia_native_client::{Action, Client, Event, Store, View};
+use talia_native_testing::{Home, PATIENCE, Server};
+
+const THREAD: &str = "thread-first";
+
+/// Each of these starts a server, and the machine is shared.
+static ONE_AT_A_TIME: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(tokio::sync::Mutex::default);
+
+async fn until(client: &mut Client, what: &str, done: impl Fn(&View) -> bool) -> View {
+    let mut last = None;
+    let waited = tokio::time::timeout(
+        PATIENCE,
+        client.until(|view| {
+            last = Some(view.clone());
+            done(view)
+        }),
+    );
+    match waited.await {
+        Ok(Some(view)) => view,
+        _ => panic!("{what}: {last:#?}"),
+    }
+}
+
+fn thread(view: &View) -> Option<&ThreadView> {
+    view.thread.as_deref().filter(|thread| thread.loaded)
+}
+
+fn said(item: &Item) -> Option<&str> {
+    match &item.kind {
+        Kind::Assistant { text, .. } => Some(text),
+        _ => None,
+    }
+}
+
+/// The last run is over and this was its answer.
+fn answered(view: &View, answer: &str) -> bool {
+    thread(view).is_some_and(|thread| {
+        let over = { thread.runs.last() }.is_some_and(|run| run.status == RunStatus::Completed);
+        over && thread.items.iter().rev().find_map(|item| said(item)) == Some(answer)
+    })
+}
+
+fn send(client: &Client, text: &str) {
+    client.act(Action::Send {
+        thread: THREAD.to_owned(),
+        text: text.to_owned(),
+    });
+}
+
+#[tokio::test]
+async fn a_message_is_answered_and_a_turn_stopped() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let session = server.pair().await;
+    server.create_project(&home, &session).await;
+    server.create_thread(&session, THREAD, "First thread").await;
+
+    // The session outlives the app.
+    let store = Store::in_home(&home.path().join("home"));
+    store.save(&session).expect("it is kept");
+    let session = store.load().expect("it is there");
+
+    let woken = Arc::new(AtomicU32::new(0));
+    let count = Arc::clone(&woken);
+    let mut client = Client::start(session, move || {
+        count.fetch_add(1, Ordering::Relaxed);
+    })
+    .expect("a thread");
+    let view = until(&mut client, "the list", |view| {
+        view.shell.thread(THREAD).is_some()
+    })
+    .await;
+    assert!(matches!(view.connection, State::Connected { .. }));
+    let row = view.shell.thread(THREAD).expect("just seen");
+    assert_eq!((&*row.title, &*row.project), ("First thread", "Lighthouse"));
+    assert_eq!(row.model, "Opus 5.5");
+
+    client.act(Action::Open(Some(THREAD.to_owned())));
+    until(&mut client, "an empty thread", |view| {
+        thread(view).is_some_and(|thread| thread.items.is_empty())
+    })
+    .await;
+
+    send(&client, "use a tool please");
+    let view = until(&mut client, "an answer after a tool", |view| {
+        thread(view).is_some_and(|thread| {
+            let over = { thread.runs.last() }.is_some_and(|run| run.status == RunStatus::Completed);
+            over && thread.items.last().is_some_and(|item| said(item).is_some())
+        })
+    })
+    .await;
+    let items = &thread(&view).expect("just seen").items;
+    assert!(matches!(&items[0].kind, Kind::User { text, .. } if text == "use a tool please"));
+    let tool = items.iter().find_map(|item| match &item.kind {
+        Kind::Tool(tool) => Some(tool),
+        _ => None,
+    });
+    assert!(
+        tool.is_some_and(|tool| !tool.subject.is_empty()),
+        "{items:#?}"
+    );
+
+    send(&client, "wait for me");
+    until(&mut client, "a running turn", |view| {
+        let runs = view
+            .shell
+            .thread(THREAD)
+            .is_some_and(|row| row.state.is_running());
+        let works = thread(view).is_some_and(|thread| {
+            thread
+                .items
+                .last()
+                .is_some_and(|item| matches!(item.kind, Kind::Tool(_)))
+        });
+        runs && works
+    })
+    .await;
+    client.act(Action::Stop {
+        thread: THREAD.to_owned(),
+    });
+    until(&mut client, "a stopped turn", |view| {
+        thread(view)
+            .and_then(|thread| thread.runs.last())
+            .is_some_and(|run| run.status == RunStatus::Interrupted)
+            && !view
+                .shell
+                .thread(THREAD)
+                .is_some_and(|row| row.state.is_running())
+    })
+    .await;
+    assert_eq!(client.event(), None);
+    assert!(woken.load(Ordering::Relaxed) > 4);
+}
+
+#[tokio::test]
+async fn a_restart_of_the_server_is_survived() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let session = server.pair().await;
+    server.create_project(&home, &session).await;
+    server.create_thread(&session, THREAD, "First thread").await;
+    let mut client = Client::start(session, || {}).expect("a thread");
+    client.act(Action::Open(Some(THREAD.to_owned())));
+    until(&mut client, "the thread", |view| thread(view).is_some()).await;
+    send(&client, "before");
+    until(&mut client, "an answer", |view| {
+        answered(view, "You said: before")
+    })
+    .await;
+
+    let port = server.port();
+    server.kill().await;
+    until(&mut client, "a lost connection", |view| {
+        matches!(view.connection, State::Waiting { .. })
+    })
+    .await;
+    send(&client, "too early");
+    // Its text comes back, because nobody took it.
+    let back = async {
+        loop {
+            if let Some(event) = client.event() {
+                return event;
+            }
+            tokio::task::yield_now().await;
+        }
+    };
+    let back = tokio::time::timeout(PATIENCE, back)
+        .await
+        .expect("an event");
+    assert!(
+        matches!(&back, Event::NotSent { text, .. } if text == "too early"),
+        "{back:?}"
+    );
+
+    let _server = Server::start(&home, port).await;
+    client.act(Action::RetryNow);
+    until(&mut client, "a new connection", |view| {
+        matches!(view.connection, State::Connected { .. })
+    })
+    .await;
+    send(&client, "after");
+    let view = until(&mut client, "an answer", |view| {
+        answered(view, "You said: after")
+    })
+    .await;
+    let texts: Vec<&str> = { thread(&view).expect("just seen").items.iter() }
+        .filter_map(|item| said(item))
+        .collect();
+    assert_eq!(texts, ["You said: before", "You said: after"]);
+}
+
+#[tokio::test]
+async fn older_turns_come_page_by_page() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let session = server.pair().await;
+    server.create_project(&home, &session).await;
+    server.create_thread(&session, THREAD, "First thread").await;
+    let mut client = Client::start(session.clone(), || {}).expect("a thread");
+    client.act(Action::Open(Some(THREAD.to_owned())));
+    until(&mut client, "the thread", |view| thread(view).is_some()).await;
+    for turn in 0..13 {
+        send(&client, &format!("turn {turn}"));
+        let answer = format!("You said: turn {turn}");
+        until(&mut client, &answer, |view| answered(view, &answer)).await;
+    }
+    drop(client);
+
+    // A client that comes later gets the end of the thread first.
+    let mut client = Client::start(session, || {}).expect("a thread");
+    client.act(Action::Open(Some(THREAD.to_owned())));
+    let view = until(&mut client, "the end of it", |view| thread(view).is_some()).await;
+    let first = thread(&view).expect("just seen");
+    assert_eq!(first.older, Older::More);
+    assert!(first.items.len() < 26, "{}", first.items.len());
+    client.act(Action::LoadOlder);
+    let view = until(&mut client, "all of it", |view| {
+        thread(view).is_some_and(|thread| thread.older == Older::None)
+    })
+    .await;
+    let texts: Vec<&str> = { thread(&view).expect("just seen").items.iter() }
+        .filter_map(|item| said(item))
+        .collect();
+    let all: Vec<String> = (0..13)
+        .map(|turn| format!("You said: turn {turn}"))
+        .collect();
+    assert_eq!(texts, all);
+}
+
+#[tokio::test]
+async fn a_session_the_server_does_not_know_asks_to_pair_again() {
+    let _turn = ONE_AT_A_TIME.lock().await;
+    let home = Home::new();
+    let server = Server::start(&home, 0).await;
+    let mut session = server.pair().await;
+    session.token = "not one of this server".to_owned();
+    let mut client = Client::start(session, || {}).expect("a thread");
+    until(&mut client, "a refusal", |view| {
+        matches!(
+            view.connection,
+            State::Blocked {
+                pair_again: true,
+                ..
+            }
+        )
+    })
+    .await;
+}
