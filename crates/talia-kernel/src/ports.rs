@@ -369,6 +369,14 @@ pub trait ProviderSnapshots: Send + Sync {
     }
 }
 
+/// The text of the documents among a message's files, made before the agent
+/// is told where they are (`makeAttachmentTextPreparer`). Always `wants`.
+/// `talia-web`; `talia-sessions` asks before a turn starts or is steered.
+#[async_trait]
+pub trait AttachmentTexts: Send + Sync {
+    async fn prepare(&self, attachments: &[ChatAttachment]);
+}
+
 /// Keeps sessions from opening while the credentials they would use are being
 /// changed (`ProviderAdapterRegistry.ts`, `withAccess`). Always `wants`.
 /// `talia-sign-ins`; `talia-sessions` asks before it opens one.

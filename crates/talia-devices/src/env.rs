@@ -47,7 +47,9 @@ pub struct Ran {
 
 #[derive(Clone, Debug)]
 pub struct RunOptions {
-    pub timeout: Duration,
+    /// `None` for what the host gives a command that names no limit: 20 s on
+    /// this machine, 60 s over `ssh`, as upstream has it.
+    pub timeout: Option<Duration>,
     pub stdin: Option<Vec<u8>>,
     pub max_output_bytes: usize,
     /// Ends the program's whole group and waits for it, which dropping the
@@ -58,7 +60,7 @@ pub struct RunOptions {
 impl Default for RunOptions {
     fn default() -> Self {
         Self {
-            timeout: Duration::from_secs(20),
+            timeout: None,
             stdin: None,
             max_output_bytes: 8 * 1024 * 1024,
             cancel: CancellationToken::new(),
@@ -159,7 +161,7 @@ impl HostEnv {
             env,
             cwd: Some(&self.cwd),
             stdin: options.stdin.as_deref(),
-            timeout: Some(options.timeout),
+            timeout: Some(options.timeout.unwrap_or(Duration::from_secs(20))),
             max_output_bytes: options.max_output_bytes,
             output_mode: OutputMode::Error,
             truncated_marker: "",

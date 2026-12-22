@@ -22,6 +22,7 @@ use talia_store::rusqlite::params_from_iter;
 use talia_store::rusqlite::types::Value as Column;
 use talia_store::{Options, StateDir, Store};
 use tempfile::TempDir;
+use tokio::sync::watch;
 
 /// The threads a test knows of.
 #[derive(Default)]
@@ -110,6 +111,10 @@ pub struct Stage {
     pub step: Mutex<Value>,
     /// What was asked for, in the words of upstream's inputs.
     pub asked: Mutex<Vec<Value>>,
+    /// While true, launches wait.
+    pub holding: watch::Sender<bool>,
+    /// How many launches were asked for.
+    pub launched: watch::Sender<usize>,
 }
 
 impl Stage {
@@ -220,6 +225,9 @@ impl ServerLaunches for Stage {
             .lock()
             .expect("asked")
             .push(json!({ "launch": asked }));
+        self.launched.send_modify(|count| *count += 1);
+        let mut holding = self.holding.subscribe();
+        holding.wait_for(|held| !held).await.expect("the stage");
         let reply = self.step.lock().expect("the step")["launch"].clone();
         if reply["hang"] == json!(true) {
             std::future::pending::<()>().await;
@@ -283,24 +291,11 @@ impl Bench {
             reads: Arc::clone(&reads),
             step: Mutex::default(),
             asked: Mutex::default(),
+            holding: watch::Sender::new(false),
+            launched: watch::Sender::new(0),
         });
-        let ports = Ports {
-            store: Need::ready(Arc::new(store.clone())),
-            env: Need::ready(env),
-            reads: Need::ready(Arc::clone(&reads) as Arc<dyn Reads>),
-            sink: Need::ready(Arc::new(sink.clone()) as Arc<dyn EventSink>),
-            dispatcher: Need::ready(Arc::new(NoDispatcher) as Arc<dyn Dispatcher>),
-            intake: Want::ready(Arc::clone(&stage) as Arc<dyn CommandIntake>),
-            launches: Want::ready(Arc::clone(&stage) as Arc<dyn ServerLaunches>),
-            settings: Want::absent(),
-            projects: Want::absent(),
-            outbox: Want::absent(),
-            worktrees: Want::absent(),
-            ceiling: Want::absent(),
-            secrets: Want::absent(),
-            random: Arc::new(SeededRandom::from_number(7)),
-        };
-        let schedules = Schedules::new(ports, Zone::named(zone).expect("a zone"));
+        let zone = Zone::named(zone).expect("a zone");
+        let schedules = service(&store, env, &reads, &sink, &stage, zone);
         Self {
             schedules,
             store,
@@ -310,6 +305,18 @@ impl Bench {
             stage,
             _directory: directory,
         }
+    }
+
+    /// Another service over the same database, clock and world, as after a
+    /// restart. The old one is gone.
+    pub fn restarted(mut self) -> Self {
+        let env = Arc::new(Env {
+            clock: Arc::new(self.clock.clone()),
+            uuids: Arc::new(CountingUuids::default()),
+        });
+        let zone = Zone::named("UTC").expect("a zone");
+        self.schedules = service(&self.store, env, &self.reads, &self.sink, &self.stage, zone);
+        self
     }
 
     pub fn add_thread(&self, thread: Thread) {
@@ -369,6 +376,33 @@ impl Bench {
             .await
             .expect("the rows")
     }
+}
+
+fn service(
+    store: &Store,
+    env: Arc<Env>,
+    reads: &Arc<TestReads>,
+    sink: &FakeSink,
+    stage: &Arc<Stage>,
+    zone: Zone,
+) -> Schedules {
+    let ports = Ports {
+        store: Need::ready(Arc::new(store.clone())),
+        env: Need::ready(env),
+        reads: Need::ready(Arc::clone(reads) as Arc<dyn Reads>),
+        sink: Need::ready(Arc::new(sink.clone()) as Arc<dyn EventSink>),
+        dispatcher: Need::ready(Arc::new(NoDispatcher) as Arc<dyn Dispatcher>),
+        intake: Want::ready(Arc::clone(stage) as Arc<dyn CommandIntake>),
+        launches: Want::ready(Arc::clone(stage) as Arc<dyn ServerLaunches>),
+        settings: Want::absent(),
+        projects: Want::absent(),
+        outbox: Want::absent(),
+        worktrees: Want::absent(),
+        ceiling: Want::absent(),
+        secrets: Want::absent(),
+        random: Arc::new(SeededRandom::from_number(7)),
+    };
+    Schedules::new(ports, zone)
 }
 
 /// The payload as the server hands it to a handler: decoded by upstream's

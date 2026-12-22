@@ -10,7 +10,7 @@ use crate::stop::{Cancel, Flow, Stop};
 use crate::walk::{self, hidden, schema_true};
 use crate::word::{self, ComplexScript, Visibility};
 use crate::xml::scan::{self, Attributes, Handler};
-use crate::xml::tree::{Child, Id, Node, ROOT, Script, Tree, WordFonts};
+use crate::xml::tree::{Child, Held, Id, Node, ROOT, Script, Share, Tree, WordFonts};
 use crate::{Format, office_math};
 
 pub(crate) mod odf;
@@ -130,6 +130,8 @@ pub(crate) struct Context<'a> {
     pub layers: Option<&'a mut HashSet<String>>,
     /// Keep what was read before the node limit.
     pub partial: bool,
+    /// What the other trees of the document hold.
+    pub held: Held,
 }
 
 impl<'a> Context<'a> {
@@ -142,6 +144,7 @@ impl<'a> Context<'a> {
             odf: None,
             layers: None,
             partial: false,
+            held: Held::default(),
         }
     }
 }
@@ -155,8 +158,6 @@ struct Builder<'c, 'a> {
     /// The written tags of `stack[1..]`.
     tags: Vec<(String, Attributes)>,
     nodes: usize,
-    /// Attributes and runs of text stored.
-    stored: usize,
     merge_tables: HashSet<Id>,
     /// Where a form field's check mark or choice sits, until the next text
     /// settles it.
@@ -191,8 +192,7 @@ impl Builder<'_, '_> {
     }
 
     fn hold(&mut self, more: usize) -> Flow {
-        self.stored = self.stored.saturating_add(more);
-        if self.stored > MAX_STORED {
+        if self.tree.share.add(more) > MAX_STORED {
             return Err(Stop::NodeLimit);
         }
         Ok(())
@@ -1087,13 +1087,17 @@ impl Handler for Builder<'_, '_> {
 pub(crate) fn xml(source: &str, context: &mut Context<'_>) -> Flow<Tree> {
     let cancel = context.cancel;
     let partial = context.partial;
+    let share = Share::of(context.held.clone());
     let mut builder = Builder {
         context,
-        tree: Tree::new(cancel.clone()),
+        tree: {
+            let mut tree = Tree::new(cancel.clone());
+            tree.share = share;
+            tree
+        },
         stack: vec![ROOT],
         tags: Vec::new(),
         nodes: 0,
-        stored: 0,
         merge_tables: HashSet::new(),
         form_mark: None,
         form_choice: None,
