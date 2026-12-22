@@ -10,6 +10,7 @@ mod launches;
 mod legacy;
 mod login_path;
 mod memory;
+mod pairing;
 mod server;
 mod sign_in;
 mod start_stop;

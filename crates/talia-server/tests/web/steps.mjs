@@ -28,6 +28,7 @@ import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actio
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
 import { GITLAB, glabRuns, writeGlab } from "../../../talia-issues/tests/upstream/page-gitlab.mjs";
+import { FORGEJO, gtRuns, writeGt } from "../../../talia-issues/tests/upstream/page-forgejo.mjs";
 import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 import { PUBLISH, publishing, writeSignedInGh } from "../../../talia-pull-requests/tests/upstream/page-publish.mjs";
 import { MERGE, mergeRuns, writeMergeGlab } from "../../../talia-pull-requests/tests/upstream/page-merge.mjs";
@@ -509,12 +510,24 @@ async function longThread(walk) {
 }
 
 /**
+ * Brings the list of threads to the front and answers its button for a new one. A
+ * reload can keep the sidebar put away: it is still there, off to the side of the window.
+ */
+async function showThreads({ page, look }) {
+  const button = page.getByRole("navigation", { name: "Threads" }).getByRole("button", { name: "New thread" });
+  await button.waitFor();
+  if ((await button.boundingBox()).x < 0) await LOOKS[look].openThreads(page);
+  await waitUntil(async () => (await button.boundingBox())?.x >= 0, "the sidebar");
+  return button;
+}
+
+/**
  * Opens a new thread of Claude in the walk's own project, whatever is open now and
  * whatever projects and agents the steps before left behind.
  */
 async function newThread(walk, { account = "Claude" } = {}) {
   const { page, sandbox } = walk;
-  await page.getByRole("navigation", { name: "Threads" }).getByRole("button", { name: "New thread" }).click();
+  await (await showThreads(walk)).click();
   // With more projects than one the button asks for one, or takes one by itself.
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   if (!(await page.getByRole("option", { name: /^No project/ }).isVisible())) {
@@ -861,6 +874,30 @@ async function inNewWorktree(walk, text, answer) {
   const made = worktrees(walk).filter((folder) => !before.includes(folder));
   assert.equal(made.length, 1, "one worktree more");
   return made[0];
+}
+
+/** A worktree that could not be made is tried again, and the message goes out then. */
+async function retriedWorktree(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  // git fails a new worktree with what this hook answers.
+  const hook = join(sandbox.project, ".git/hooks/post-checkout");
+  mkdirSync(dirname(hook), { recursive: true });
+  writeFileSync(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  try {
+    await newThread(walk);
+    await LOOKS[walk.look].chooseNewWorktree(page);
+    await send(page, "PARITY AGENT");
+    const retry = page.getByRole("button", { name: "Retry", exact: true }).first();
+    await retry.waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("worktree-failed");
+    rmSync(hook);
+    await retry.click();
+    await said(page, "The agent found one file.").waitFor({ timeout: 30_000 });
+    await settle();
+  } finally {
+    rmSync(hook, { force: true });
+  }
 }
 
 /**
@@ -3347,7 +3384,10 @@ async function fx(walk) {
 
   await send(page, "PARITY SUB please");
   await said(page, "The subagent read two files.").waitFor({ timeout: 30_000 });
-  await page.getByRole("button", { name: /^Worked for/ }).last().click();
+  // A turn is folded once it ends; until then the last fold is the turn before.
+  const folds = page.getByRole("button", { name: /^Worked for/ });
+  await waitUntil(async () => (await folds.count()) === 2, "the turn with the subagent is over");
+  await folds.last().click();
   await said(page, "Two files read.").waitFor();
   await settle();
   await shoot("fx-subagent");
@@ -4009,6 +4049,54 @@ async function gitlabIssues(walk) {
 }
 
 /**
+ * The issues of a project on Forgejo, over `gt`: the list, one issue and a
+ * comment on it.
+ */
+async function forgejoIssues(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const log = join(sandbox.dir, "gt.log");
+  writeGt(sandbox.bin, log);
+  writeNoSsh(sandbox.bin);
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", FORGEJO.remote);
+  try {
+    // The server reads where the repository is from as it starts.
+    await walk.restart();
+    const before = walk.calls.list.length;
+    await page.goto(`${origin}/issues`);
+    await page.getByText(FORGEJO.row, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("forgejo-issues");
+    await page.getByText(FORGEJO.row, { exact: true }).first().click();
+    await page.getByText(FORGEJO.body, { exact: true }).first().waitFor();
+    await page.getByText(FORGEJO.remark, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("forgejo-issue");
+    await LOOKS[walk.look].openIssueComment(page);
+    await page.getByPlaceholder("Leave a comment").fill(FORGEJO.said);
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+    const posted = "POST repos/acme/app/issues/7/comments";
+    await waitUntil(() => gtRuns(log).includes(posted), "the comment reaches Forgejo");
+    await settle();
+    // The page may read again the issue of another host that a step before
+    // left open, which this repository no longer has.
+    const failed = walk.calls.list
+      .slice(before)
+      .filter(({ method, payload }) => method !== "issues.detail" || !["github", "gitlab"].includes(payload.tracker))
+      .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(failed, [], "every call of the page is answered");
+    // As after GitLab: an open issue is left closed, and the page with it.
+    await LOOKS[walk.look].closePanel(page);
+    await page.goto(origin);
+  } finally {
+    git("remote", "remove", "origin");
+    rmSync(join(sandbox.bin, "gt"));
+  }
+}
+
+/**
  * Linear: a key is entered in the settings, the project is bound to a team, its
  * issues list on the issues page, and the key is taken away again.
  */
@@ -4159,6 +4247,8 @@ async function watchedPullRequest(walk) {
     await said(page, HELLO).waitFor();
     await settle();
     await shoot("pull-request-watch-woke");
+    // In the redesign the panel stays beside whatever thread or page comes after.
+    await LOOKS[walk.look].closePanel(page);
   } finally {
     fake.close();
     git("remote", "remove", "origin");
@@ -4511,7 +4601,6 @@ async function openWorkflows({ page, look }) {
 /** Back to a thread, with the sidebar the page of workflows puts away. */
 async function leaveWorkflows(walk) {
   const { page, origin, look, settle } = walk;
-  // A reload on that page keeps the sidebar put away.
   await page.goto(origin);
   await settle(1_000);
   // A page that a step before left in front stays there; a new thread goes before it.
@@ -4520,11 +4609,8 @@ async function leaveWorkflows(walk) {
   await LOOKS[look].closeWorkflows(page);
   await composer(page).waitFor();
   await settle(1_000);
-  // A sidebar put away is still there, off to the side of the window.
-  const settings = page.getByRole("button", { name: "Settings", exact: true });
-  const box = await settings.boundingBox().catch(() => null);
-  if (box === null || box.x < 0) await LOOKS[look].openThreads(page);
-  await waitUntil(async () => (await settings.boundingBox())?.x >= 0, "the sidebar");
+  // The steps after go on with the sidebar, which a reload on that page keeps put away.
+  await showThreads(walk);
 }
 
 /** The Workflows page: turned on in Labs, a file written there, kept and deleted. */
@@ -5701,6 +5787,7 @@ const STEPS = [
   { name: "a setting kept", run: settings, needs: ["add a project"] },
   { name: "undo, with and without files", run: undo, needs: ["add a project"] },
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
+  { name: "a worktree retried", run: retriedWorktree, needs: ["add a project"] },
   { name: "a first start in a folder", run: firstStart },
   { name: "a worktree location of one's own", run: worktreeLocation, needs: ["add a project"] },
   { name: "the machine stays awake while an agent works", run: staysAwake, needs: ["add a project"] },
@@ -5747,6 +5834,7 @@ const STEPS = [
   { name: "a task started by a webhook", run: webhookTask, needs: ["add a project"] },
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
   { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
+  { name: "the issues of Forgejo", run: forgejoIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   { name: "a review guide of a pull request", run: reviewGuide, needs: ["add a project"] },
