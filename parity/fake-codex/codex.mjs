@@ -202,6 +202,9 @@ const apart = () => delay(5);
  * that was quiet for days is settled on its own, at a moment that differs from run to run. */
 const LONG_AGO = Math.floor(Date.now() / 1000) - 3600;
 
+/** How many more turns of a thread the model is overloaded for. */
+const overloads = new Map();
+
 /** Who waits for the server to have read a thread. */
 const reads = new Map();
 
@@ -319,9 +322,10 @@ class Turn {
       notify("thread/status/changed", { threadId, status: { type: "active", activeFlags: [] } });
       notify("turn/started", { threadId, turn: turn.record("inProgress") });
       turn.begins();
-      await does(turn);
+      const error = await does(turn);
       turn.usage();
-      turn.end("completed");
+      if (error) turn.fail(error);
+      else turn.end("completed");
     })().catch((error) => {
       if (!(error instanceof Interrupted)) throw error;
       left.set(threadId, turn.processes);
@@ -337,6 +341,33 @@ class Turn {
     writeThread(id, { id, agent: true, cwd: this.params.cwd ?? process.cwd(), createdAt: LONG_AGO + count });
     writeThread(this.threadId, { ...readThreads()[this.threadId], child: id });
     return id;
+  }
+
+  /** One of older models: `does` is as for {@link child}. */
+  spawns(prompt, does) {
+    const id = this.newChild();
+    const asked = { prompt, model: "", reasoningEffort: "low" };
+    const states = { [id]: { status: "pendingInit", message: null } };
+    this.collab("spawnAgent", asked, { model: "gpt-parity-mini", receiverThreadIds: [id], agentsStates: states })();
+    return this.goesOn(id, prompt, does);
+  }
+
+  /** A turn of a subagent of older models. */
+  goesOn(id, prompt, does) {
+    return this.child(id, async (child) => {
+      child.user([{ type: "text", text: prompt }]);
+      await apart();
+      return does(child);
+    });
+  }
+
+  /** A call about subagents that are there: what it says of each. */
+  async agents(tool, states, until) {
+    const receiverThreadIds = Object.keys(states);
+    const over = this.collab(tool, { receiverThreadIds }, { agentsStates: states });
+    await until;
+    over();
+    await apart();
   }
 
   /** A subagent as newer models start one. */
@@ -386,8 +417,46 @@ class Turn {
     if (input.length > 0) this.user(input, this.params.clientUserMessageId ?? null);
     const text = input.find((it) => it.type === "text")?.text ?? "";
     const does = (word) => text.includes(`PARITY ${word}`);
+    const overloaded = input.length === 0 ? overloads.get(this.threadId) : Number(/PARITY OVERLOAD (\d+)/u.exec(text)?.[1]);
+    overloads.delete(this.threadId);
     if (does("WAIT")) while (!existsSync(`${LOG}.go`)) await delay(20);
-    if (does("RUN")) {
+    if (overloaded > 0) {
+      overloads.set(this.threadId, overloaded - 1);
+      if (input.length > 0) this.say("I begin.", "commentary");
+      await apart();
+      this.fail({ message: "Selected model is at capacity. Please try a different model.", codexErrorInfo: "serverOverloaded", additionalDetails: null });
+      return;
+    }
+    if (overloaded === 0) {
+      this.say("There is room again.", "final_answer");
+    } else if (does("PAIR")) {
+      const one = this.spawns("Look one up.", async (child) => child.say("One.", "final_answer"));
+      await one.done;
+      await apart();
+      const two = this.spawns("Look two up.", async (child) => {
+        await apart();
+        child.say("Two.", "final_answer");
+      });
+      const completed = (message) => ({ status: "completed", message });
+      await this.agents("wait", { [one.threadId]: completed("One."), [two.threadId]: completed("Two.") }, two.done);
+      this.say("One and two.", "final_answer");
+    } else if (does("WRECK")) {
+      const turn = this.spawns("Break.", async () => ({ message: "The subagent broke.", codexErrorInfo: "other", additionalDetails: null }));
+      await this.agents("wait", { [turn.threadId]: { status: "errored", message: "The subagent broke." } }, turn.done);
+      this.say("It broke.", "final_answer");
+    } else if (does("CLOSE")) {
+      const turn = this.spawns("Say yes.", async (child) => child.say("Yes.", "final_answer"));
+      await this.agents("wait", { [turn.threadId]: { status: "completed", message: "Yes." } }, turn.done);
+      await this.agents("closeAgent", { [turn.threadId]: { status: "shutdown", message: null } });
+      this.say("It is closed.", "final_answer");
+    } else if (does("REOPEN")) {
+      const id = readThreads()[this.threadId].child;
+      await this.agents("resumeAgent", { [id]: { status: "pendingInit", message: null } });
+      const turn = this.goesOn(id, "Say no.", async (child) => child.say("No.", "final_answer"));
+      await this.agents("sendInput", { [id]: { status: "running", message: null } });
+      await this.agents("wait", { [id]: { status: "completed", message: "No." } }, turn.done);
+      this.say("It was open again.", "final_answer");
+    } else if (does("RUN")) {
       this.say("I'll print a line.", "commentary");
       const item = this.command("printf parity");
       this.notify("item/commandExecution/outputDelta", { itemId: item.id, delta: "parity" });
@@ -549,8 +618,7 @@ class Turn {
       this.say(`I recall ${said.filter(Boolean).join(" and ") || "nothing"}.`, "final_answer");
     } else if (does("FAIL")) {
       const error = { message: "The scripted model is out of order.", codexErrorInfo: "badRequest", additionalDetails: null };
-      this.notify("error", { error, willRetry: false });
-      this.end("failed", { error });
+      this.fail(error);
       return;
     } else {
       const words = /PARITY (\w[^,.]*)/u.exec(text)?.[1] ?? "nothing";
@@ -653,6 +721,11 @@ class Turn {
     this.notify("thread/tokenUsage/updated", {
       tokenUsage: { total: count, last: count, modelContextWindow: 258_400 },
     });
+  }
+
+  fail(error) {
+    this.notify("error", { error, willRetry: false });
+    this.end("failed", { error });
   }
 
   end(status, more = {}) {
