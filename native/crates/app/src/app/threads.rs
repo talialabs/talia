@@ -9,9 +9,13 @@ use serde_json::{Value, json};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::send::Picture;
 use talia_native_client::shell::ThreadRow;
-use talia_native_client::threads::{self as start, Defaults, Launch, Mode, Ref, Refs, Workspace};
+use talia_native_client::threads::visit::{Due, Visits};
+use talia_native_client::threads::{
+    self as start, Defaults, Launch, Mode, Ref, Refs, Workspace, actions,
+};
+use talia_native_client::time::Millis;
 use talia_native_client::wire::{ModelSelection, Project};
-use talia_native_client::{Action, Call};
+use talia_native_client::{Action, Call, NOT_REACHED};
 
 use super::Main;
 use crate::thread::SCROLL;
@@ -23,6 +27,9 @@ pub struct State {
     config: Value,
     /// The list that is open beside the message field of a new thread.
     pub menu: Option<Menu>,
+    visits: Visits,
+    /// The window is not the one the user is at.
+    away: bool,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -43,6 +50,17 @@ pub struct Draft {
     /// Of the project's folder; none while the server is asked.
     pub refs: Option<Refs>,
     pub stage: Stage,
+    /// The launch that the server has not answered.
+    launching: Option<Launching>,
+}
+
+struct Launching {
+    launch: Launch,
+    pictures: Vec<Picture>,
+    /// Sent again as it is, with its `commandId`: the server starts the thread once.
+    payload: Value,
+    /// It is on its way; else it waits for the connection.
+    asked: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -114,6 +132,39 @@ impl State {
 }
 
 impl Main {
+    /// Whether the window has the user's eyes: nothing counts as seen while it has not.
+    pub fn set_viewing(&mut self, viewing: bool) {
+        self.threads.away = !viewing;
+    }
+
+    /// Tells the server that the open thread has been seen. Returns when to be asked again.
+    pub fn visit(&mut self, now: Millis) -> Option<Millis> {
+        let connected = matches!(self.view.connection, Connection::Connected { .. });
+        if self.threads.away || !connected {
+            return None;
+        }
+        let row = self.thread_id().and_then(|id| self.view.shell.thread(id));
+        let Some(row) = row.cloned() else {
+            self.threads.visits.leave();
+            return None;
+        };
+        match self.threads.visits.due(&row.id, &row.marks, now) {
+            Due::Nothing => None,
+            Due::At(due) => Some(due),
+            Due::Send { visited_at, opened } => {
+                let command = self.new_id("command");
+                let payload = actions::visit(&command, &row.id, &visited_at, opened);
+                let thread = row.id.clone();
+                self.call(Call::command(payload), move |main, answer| {
+                    if answer.is_err() {
+                        main.threads.visits.lost(&thread);
+                    }
+                });
+                None
+            }
+        }
+    }
+
     /// The new thread that is open, while the server's list does not have it.
     #[must_use]
     pub fn new_draft(&self) -> Option<&Draft> {
@@ -173,6 +224,7 @@ impl Main {
                 base: None,
                 refs: None,
                 stage: Stage::Writing,
+                launching: None,
             };
             draft.aim(
                 &project,
@@ -354,16 +406,64 @@ impl Main {
     fn send_launch(&mut self, launch: Launch, pictures: Vec<Picture>, attachments: Value) {
         let title = start::title(&launch.text, pictures.len());
         let payload = launch.payload(&self.new_id("command"), &title, attachments);
-        let call = Call::change("orchestration.launchThread", payload);
+        let id = launch.thread.clone();
+        if let Some(draft) = self.threads.find_mut(&id) {
+            draft.launching = Some(Launching {
+                launch,
+                pictures,
+                payload,
+                asked: false,
+            });
+        }
+        self.ask_launch(&id);
+    }
+
+    fn ask_launch(&mut self, id: &str) {
+        let Some(launching) = { self.threads.find_mut(id) }.and_then(|one| one.launching.as_mut())
+        else {
+            return;
+        };
+        launching.asked = true;
+        // Not `Call::change`: the same payload may arrive twice, so a broken connection sends it
+        // again.
+        let call = Call::read("orchestration.launchThread", launching.payload.clone());
+        let id = id.to_owned();
         self.call(call, move |main, answer| match answer {
-            Ok(_) => main.launched(&launch.thread),
-            Err(refusal) => main.launch_failed(&launch, pictures, &refusal.text),
+            Ok(_) => main.launched(&id),
+            Err(refusal) if refusal.tag == NOT_REACHED => {
+                // The server may have the thread. It is not known before there is a connection.
+                let draft = main.threads.find_mut(&id);
+                if let Some(launching) = draft.and_then(|one| one.launching.as_mut()) {
+                    launching.asked = false;
+                }
+            }
+            Err(refusal) => main.launch_refused(&id, &refusal.text),
         });
+    }
+
+    /// With a connection again, what was not answered is asked once more, unless the list shows
+    /// that it was done.
+    pub(super) fn launch_again(&mut self) {
+        if !matches!(self.view.connection, Connection::Connected { .. }) {
+            return;
+        }
+        let waiting: Vec<String> = { self.threads.drafts.iter() }
+            .filter(|draft| draft.launching.as_ref().is_some_and(|one| !one.asked))
+            .map(|draft| draft.row.id.clone())
+            .collect();
+        for id in waiting {
+            if self.view.shell.thread(&id).is_some() {
+                self.launched(&id);
+            } else {
+                self.ask_launch(&id);
+            }
+        }
     }
 
     fn launched(&mut self, id: &str) {
         if let Some(draft) = self.threads.find_mut(id) {
             draft.stage = Stage::Started;
+            draft.launching = None;
         }
         self.field.forget(id);
         if self.thread_id() == Some(id) {
@@ -372,6 +472,14 @@ impl Main {
         self.forget_started();
     }
 
+    fn launch_refused(&mut self, id: &str, reason: &str) {
+        let draft = self.threads.find_mut(id);
+        if let Some(launching) = draft.and_then(|one| one.launching.take()) {
+            self.launch_failed(&launching.launch, launching.pictures, reason);
+        }
+    }
+
+    /// Nothing was started: the message is the field's again.
     fn launch_failed(&mut self, launch: &Launch, pictures: Vec<Picture>, reason: &str) {
         if let Some(draft) = self.threads.find_mut(&launch.thread) {
             draft.stage = Stage::Writing;

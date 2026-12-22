@@ -16,6 +16,12 @@ use crate::{ask, choose, icons, limits, mentions};
 
 pub const FIELD: &str = "message";
 
+/// Gives the message field the keyboard, as the web app does when a thread is opened
+/// (`useFocusComposerOnThreadOpen`).
+pub fn focus(tx: &mut Tx) {
+    tx.focus_when_shown(FIELD, false);
+}
+
 pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
     let look = app.look(dark);
     let is_there = main.thread_id().is_some();
