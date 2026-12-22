@@ -13,7 +13,7 @@ use talia_cmd_message::CmdMessage;
 use talia_cmd_queue::CmdQueue;
 use talia_engine::EngineFeature;
 use talia_fold::Fold;
-use talia_kernel::{DelegationHooks, DispatchError, Dispatched, Dispatcher, Env, EventSink, Reads};
+use talia_kernel::{DelegationHooks, DispatchError, Dispatched, Dispatcher, Env, EventSink};
 use talia_kernel::{PolicyResolver, Sessions};
 use talia_log::LogFeature;
 use talia_model::*;
@@ -54,7 +54,6 @@ impl UuidSource for Numbered {
 pub struct Services {
     pub dispatcher: Need<dyn Dispatcher>,
     pub delegation: Want<dyn DelegationHooks>,
-    pub reads: Need<dyn Reads>,
     pub sink: Need<dyn EventSink>,
     /// The same handler again, for the events it reacts to.
     pub reactor: Delegation,
@@ -85,7 +84,6 @@ impl Feature for Rest {
         *self.services.lock().unwrap() = Some(Services {
             dispatcher: app.needs(),
             delegation: app.wants(),
-            reads: app.needs(),
             sink: app.needs(),
             reactor: Delegation::new(talia_cmd_delegation::Services {
                 env: app.needs(),
@@ -102,7 +100,6 @@ impl Feature for Rest {
 
 pub struct World {
     pub services: Services,
-    pub clock: ManualClock,
     store: Arc<Store>,
     app: App,
     _home: TempDir,
@@ -137,7 +134,6 @@ impl World {
         let app = app.unwrap_or_else(|problems| panic!("{problems:?}"));
         Self {
             services: rest.services.lock().unwrap().take().unwrap(),
-            clock,
             store,
             app,
             _home: home,
@@ -179,9 +175,8 @@ impl World {
         let query = query.to_owned();
         let rows = self.store.read(move |connection| {
             let mut statement = connection.prepare(&query)?;
-            let names: Vec<String> = { statement.column_names().into_iter() }
-                .map(str::to_owned)
-                .collect();
+            let names = statement.column_names();
+            let names: Vec<String> = names.map(str::to_owned).collect();
             let rows = statement.query_map([], |row| read_row(&names, row))?;
             Ok::<_, talia_store::Error>(rows.collect::<Result<Vec<_>, _>>()?)
         });
