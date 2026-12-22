@@ -81,6 +81,23 @@ const reviewers = {
           { requestedReviewer: null },
         ],
       },
+      suggestedReviewers: [
+        { isAuthor: true, isCommenter: true, reviewer: { login: "toucher", name: "Toucher", avatarUrl: "https://example.test/t.png" } },
+        { isAuthor: false, isCommenter: true, reviewer: { login: "reviewer-one", name: null, avatarUrl: "" } },
+        { isAuthor: false, isCommenter: false, reviewer: { login: "guessed", name: " ", avatarUrl: null } },
+        { isAuthor: true, isCommenter: false, reviewer: { login: "asked", name: null, avatarUrl: null } },
+        { isAuthor: true, isCommenter: false, reviewer: { login: "author-one", name: null, avatarUrl: null } },
+        null,
+      ],
+      requestEvents: {
+        nodes: [
+          { createdAt: "2026-01-03T00:00:00Z", requestedReviewer: { login: "asked" } },
+          { createdAt: "2026-01-02T00:00:00Z", requestedReviewer: { login: "asked" } },
+          { createdAt: "2026-01-04T00:00:00Z", requestedReviewer: { slug: "core" } },
+          { createdAt: "2026-01-05T00:00:00Z", requestedReviewer: null },
+          {},
+        ],
+      },
     },
     assignableUsers: {
       pageInfo: page(),

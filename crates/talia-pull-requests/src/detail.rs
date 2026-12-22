@@ -183,10 +183,14 @@ fn check_status(raw: &Value) -> &'static str {
     }
 }
 
+/// A time GitHub gives, which it leaves at year one for a run that has not had it.
+fn real<'a>(raw: &'a Value, key: &str) -> Option<&'a str> {
+    trimmed(&raw[key]).filter(|at| *at != "0001-01-01T00:00:00Z")
+}
+
 /// When a check last said something, to tell the newer of two apart.
 fn moment(raw: &Value) -> Option<(i64, &str)> {
-    let real = |key: &str| trimmed(&raw[key]).filter(|at| *at != "0001-01-01T00:00:00Z");
-    let at = real("completedAt").or_else(|| real("startedAt"))?;
+    let at = real(raw, "completedAt").or_else(|| real(raw, "startedAt"))?;
     let millis = talia_prims::DateTimeUtc::parse(at).map_or(0, |at| at.millis());
     Some((millis, at))
 }
@@ -257,6 +261,11 @@ fn checks(contexts: &[&Value]) -> Vec<Value> {
             "description": trimmed(&check["description"]),
             "url": url,
         });
+        for key in ["startedAt", "completedAt"] {
+            if let Some(at) = real(check, key) {
+                shown[key] = json!(at);
+            }
+        }
         if let Some(required) = check["isRequired"].as_bool() {
             shown["required"] = json!(required);
         }
