@@ -23,11 +23,14 @@ default = ["tooling"]
 tooling = ["rune/devtools", "rune/tooling"]
 
 [dependencies]
+serde_json.workspace = true
+arboard.workspace = true
+png.workspace = true
 rune.workspace = true
 rune-kit.workspace = true
 talia-native-client = { path = "../client" }
 
 [dev-dependencies]
-serde_json.workspace = true
+tempfile.workspace = true
 talia-native-testing = { path = "../testing" }
 tokio.workspace = true

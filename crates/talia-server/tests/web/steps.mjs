@@ -62,6 +62,8 @@ const LOOKS = {
     expandAbove: (page) => page.locator("[data-expand-button]").first().click(),
     /** The folder, in the editor of the server's machine. */
     openInEditor: (page) => page.getByRole("button", { name: "Open in VS Code" }).first().click(),
+    /** What a settings page shows: the settings are a page of their own. */
+    settingsShown: (page) => page.locator("body"),
     /** An issue's page has the box for a comment at its end. */
     openIssueComment: async () => {},
     /** The terminal is below the conversation, so both are in sight. */
@@ -74,6 +76,8 @@ const LOOKS = {
   redesign: {
     /** The panel does not show the button for a new thread; the shortcut works there. */
     openInEditor: (page) => page.keyboard.press("ControlOrMeta+o"),
+    /** The settings are a dialog over the thread, whose card may still be loading behind it. */
+    settingsShown: (page) => page.locator('[role="dialog"], [role="alertdialog"]'),
     /** The box for a comment on an issue opens from a button that floats over its page. */
     openIssueComment: (page) => page.getByRole("button", { name: "Add a comment" }).click(),
     /** The process id is part of the name's cell. */
@@ -1171,6 +1175,60 @@ async function claudeLogin(walk) {
   await settle();
 }
 
+/**
+ * Codex accounts from the settings: the first signs in with a key that is
+ * refused and one that is taken, in the browser and out again. The browser runs
+ * on the server's machine, so no code for another device is asked for.
+ */
+async function codexLogin(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  addCodex(sandbox);
+  await walk.restart();
+  await page.goto(`${origin}/settings/providers`);
+  await page.getByRole("button", { name: "Select Codex", exact: true }).click();
+  const setup = page.locator('[data-slot="settings-row"]').filter({ has: page.getByText("Account", { exact: true }) });
+  const button = (name) => setup.getByRole("button", { name, exact: true });
+  await page.getByRole("combobox", { name: "Sign-in method" }).click();
+  await page.getByRole("option", { name: "API key" }).click();
+  await button("Change account").click();
+  await page.getByLabel("OpenAI API key").fill("bad-key");
+  await shoot("codex-login-key");
+  await button("Connect").click();
+  await page.getByText("Codex did not accept the API key.").waitFor();
+  await button("Change account").click();
+  await page.getByLabel("OpenAI API key").fill("good-key");
+  await button("Connect").click();
+  await setup.getByText("Signed in.", { exact: true }).waitFor({ timeout: 30_000 });
+
+  await page.getByRole("combobox", { name: "Sign-in method" }).click();
+  await page.getByRole("option", { name: "ChatGPT account" }).click();
+  await button("Change account").click();
+  await button("Open browser").waitFor();
+  await shoot("codex-login-browser");
+  writeFileSync(`${sandbox.codexLog}.login`, "ok");
+  await setup.getByText("Signed in as").waitFor({ timeout: 30_000 });
+  await settle();
+  await button("Toggle account email visibility").click();
+  await setup.getByText("browser@localhost").waitFor();
+  await shoot("codex-login-changed");
+
+  await button("Sign out").click();
+  await page.getByText("This stops running threads that share this sign-in.").waitFor();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await button("Sign in").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("codex-login-signed-out");
+  await button("Sign in").click();
+  await button("Open browser").waitFor();
+  await button("Cancel sign-in").click();
+  await button("Retry sign-in").click();
+  await button("Open browser").waitFor();
+  writeFileSync(`${sandbox.codexLog}.login`, "ok");
+  await setup.getByText("Signed in as").waitFor({ timeout: 30_000 });
+  await page.goto(origin);
+  await settle();
+}
+
 /** A thread on another agent: text and a tool, a question, Stop, and a turn after it. */
 async function antigravity(walk) {
   const { page, settle, shoot } = walk;
@@ -1594,7 +1652,7 @@ const BROKEN =
  * for nothing that is missing without a reason.
  */
 async function everySettingsPage(walk) {
-  const { page, origin, settle, shoot, sandbox } = walk;
+  const { page, origin, settle, shoot, sandbox, detail } = walk;
   const server = (name) => JSON.stringify({ mcpServers: { [name]: { command: name } } });
   writeFileSync(join(sandbox.home, ".claude.json"), server("walk-server"));
   mkdirSync(join(sandbox.dir, "claude-other"), { recursive: true });
@@ -1612,12 +1670,28 @@ async function everySettingsPage(walk) {
 
   const wrong = [];
   const check = async (name) => {
-    const body = await page.locator("body").innerText();
+    const shown = LOOKS[walk.look].settingsShown(page);
+    await shown.first().waitFor();
+    const spinners = shown.locator('[role="status"][aria-label="Loading"], [data-slot="skeleton"]').filter({ visible: true });
+    // The sockets can be quiet while a busy machine is still at an answer, so a
+    // page has a while to stop saying that it loads. What is left then, stays.
+    const loading = async () =>
+      (await spinners.count()) > 0 ||
+      (await shown.allInnerTexts()).join("\n").split("\n").some((line) => LOADING.test(line.trim()));
+    const since = Date.now();
+    while (Date.now() - since < 30_000 && (await loading())) await delay(500);
+    if (Date.now() - since > 500) detail(`${name}: was loading for ${Date.now() - since} ms after it was quiet`);
+    const body = (await shown.allInnerTexts()).join("\n");
     for (const line of body.split("\n").map((line) => line.trim())) {
       if (LOADING.test(line) || BROKEN.test(line)) wrong.push(`${name}: ${line.slice(0, 200)}`);
     }
-    const spinning = await page.locator('[role="status"][aria-label="Loading"], [data-slot="skeleton"]').filter({ visible: true }).count();
-    if (spinning > 0) wrong.push(`${name}: ${spinning} spinners or placeholders`);
+    const spinning = await spinners.count();
+    if (spinning > 0) {
+      wrong.push(`${name}: ${spinning} spinners or placeholders`);
+      // Which ones, and what they are part of.
+      const where = (all) => all.map((one) => one.parentElement.parentElement.outerHTML.slice(0, 600));
+      detail(`${name}: ${(await spinners.evaluateAll(where)).join("\n  ")}`);
+    }
     await shoot(`settings-${name}`);
   };
   const visit = async (name) => {
@@ -2077,7 +2151,9 @@ async function gitlabIssues(walk) {
       .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
       .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
     assert.deepEqual(failed, [], "every call of the page is answered");
-    // Away from the page: after a later restart it would be read again.
+    // The redesigned app keeps an open issue as a tab, and away from the page:
+    // after a later restart it would be read again.
+    await LOOKS[walk.look].closePanel(page);
     await page.goto(origin);
   } finally {
     git("remote", "remove", "origin");
@@ -2398,6 +2474,7 @@ async function workflows(walk) {
   const empty = () => page.getByText("No workflows yet. Make the first file here");
   const listed = () => page.getByRole("button", { name: /^release\.ts/ });
 
+  await leaveWorkflows(walk);
   await switchWorkflows(walk);
   await openWorkflows(walk);
   await page.getByText("No workflow runs yet").waitFor();
@@ -2459,6 +2536,8 @@ export default workflow(
 );
 `,
   );
+  // The step before may have left a page that has no way to the settings.
+  await leaveWorkflows(walk);
   await switchWorkflows(walk);
   // The address of the hook is kept with the runs; nothing on the page shows it.
   let token;
@@ -2809,6 +2888,7 @@ const STEPS = [
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
+  { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: it leaves the app in a project of its own.
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },

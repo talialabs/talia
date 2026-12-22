@@ -2441,6 +2441,7 @@ name = "talia-acp-registry"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "indexmap",
  "regex",
  "serde",
  "serde_json",
@@ -3228,6 +3229,7 @@ dependencies = [
  "sha2",
  "talia-app",
  "talia-auth",
+ "talia-claude",
  "talia-cmd-control",
  "talia-cmd-delegation",
  "talia-cmd-fork",
@@ -3884,6 +3886,8 @@ dependencies = [
  "talia-app",
  "talia-claude",
  "talia-claude-cli",
+ "talia-codex",
+ "talia-codex-client",
  "talia-contracts",
  "talia-kernel",
  "talia-model",

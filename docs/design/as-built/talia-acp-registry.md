@@ -21,6 +21,8 @@ command of their own (`source: "local"`). The protocol and the sessions are
 - `live.rs`: what a running session says of its models, options and commands, laid
   over the entry in the provider list, as upstream's
   `applyAcpRegistryLiveConfiguration` does. A new test session clears it.
+- `text.rs`: titles, branch names and commit messages written by an added agent,
+  in a hidden session that may do nothing and never signs in.
 - `feature.rs`: the driver. A turn with another model is refused by a session that
   cannot switch, as upstream does, where `talia-acp` would start anew. A model the
   agent refuses fails the turn with upstream's words.

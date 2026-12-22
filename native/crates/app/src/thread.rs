@@ -12,7 +12,8 @@ use crate::{composer, sidebar};
 /// The key of the scrolled rows.
 pub const SCROLL: &str = "timeline";
 
-pub fn view(app: &App, main: &Main, dark: bool) -> El {
+/// `details`: the details card is beside it.
+pub fn view(app: &App, main: &Main, dark: bool, details: bool) -> El {
     let look = app.look(dark);
     let tab = main.thread_row().map(|thread| {
         row()
@@ -59,7 +60,7 @@ pub fn view(app: &App, main: &Main, dark: bool) -> El {
                 .fill(look.panel)
                 .clip_rounded(12.0)
                 .child(conversation(app, main, dark))
-                .child(composer::view(app, main, dark)),
+                .child(composer::view(app, main, dark, details)),
         )
 }
 
