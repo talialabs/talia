@@ -1,4 +1,5 @@
-//! What one line of a Claude transcript used (`Drivers/claudeUsage.ts`).
+//! What the lines of a transcript used: here Claude's (`Drivers/claudeUsage.ts`),
+//! the other agents' in `codex` and `pi`.
 
 use std::sync::Arc;
 
@@ -53,10 +54,78 @@ impl Totals {
     }
 }
 
+/// Whose transcripts these are.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Provider {
+    Claude,
+    Codex,
+    Pi,
+}
+
+impl Provider {
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Self::Claude => "claude",
+            Self::Codex => "codex",
+            Self::Pi => "pi",
+        }
+    }
+}
+
+/// Reads one transcript, a line at a time.
+pub(crate) enum Format {
+    Claude,
+    Codex(Box<crate::codex::State>),
+    /// The session's id, from its first line.
+    Pi(Arc<str>),
+}
+
+impl Format {
+    pub(crate) fn of(provider: Provider) -> Self {
+        match provider {
+            Provider::Claude => Self::Claude,
+            Provider::Codex => Self::Codex(Box::default()),
+            Provider::Pi => Self::Pi("".into()),
+        }
+    }
+
+    /// Whether a line can matter at all: most are long and do not.
+    pub(crate) fn may_hold(&self, line: &[u8]) -> bool {
+        let holds = |marker: &str| {
+            let marker = marker.as_bytes();
+            line.windows(marker.len()).any(|part| part == marker)
+        };
+        match self {
+            Self::Claude => holds("\"usage\""),
+            Self::Codex(_) => crate::codex::MARKERS.iter().any(|marker| holds(marker)),
+            Self::Pi(_) => holds("\"usage\"") || holds("\"session\""),
+        }
+    }
+
+    pub(crate) fn feed(&mut self, line: &[u8], names: &mut Names, records: &mut Vec<Record>) {
+        match self {
+            Self::Claude => parse(line, names, records),
+            Self::Codex(state) => state.feed(line, names, records),
+            Self::Pi(session) => crate::pi::parse(line, session, names, records),
+        }
+    }
+
+    /// When the lines that could not be counted were written.
+    pub(crate) fn malformed(self) -> Vec<i64> {
+        match self {
+            Self::Codex(state) => state.into_malformed(),
+            Self::Claude | Self::Pi(_) => Vec::new(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Record {
+    pub provider: Provider,
     pub at: i64,
     pub model: Arc<str>,
+    /// The name the price list knows the model by, where that is another one.
+    pub priced_as: Option<Arc<str>>,
     pub session: Arc<str>,
     pub totals: Totals,
     /// What the CLI itself says it cost.
@@ -140,7 +209,7 @@ fn model(value: &Value) -> Option<&str> {
 pub(crate) struct Names(std::collections::HashSet<Arc<str>>);
 
 impl Names {
-    fn of(&mut self, name: &str) -> Arc<str> {
+    pub(crate) fn of(&mut self, name: &str) -> Arc<str> {
         if let Some(name) = self.0.get(name) {
             return Arc::clone(name);
         }
@@ -148,11 +217,6 @@ impl Names {
         self.0.insert(Arc::clone(&name));
         name
     }
-}
-
-/// Whether a line can hold a record at all: most are long and have none.
-pub(crate) fn may_hold(line: &[u8]) -> bool {
-    line.windows(7).any(|part| part == b"\"usage\"")
 }
 
 /// The records of a line: the message's own, and one for every question an
@@ -178,8 +242,10 @@ pub(crate) fn parse(line: &[u8], names: &mut Names, records: &mut Vec<Record>) {
         )),
     };
     let first = Record {
+        provider: Provider::Claude,
         at: at.millis(),
         model: names.of(own),
+        priced_as: None,
         session: names.of(line.session.as_str().unwrap_or_default()),
         totals: totals(usage),
         cost: line.cost.as_f64(),

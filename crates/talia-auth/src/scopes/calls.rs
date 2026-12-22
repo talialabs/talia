@@ -76,6 +76,17 @@ fn required(method: &str, scope: Scope, payload: &Value) -> Option<Vec<Scope>> {
         "guestShare.create" => Some(vec![Scope::AccessWrite, Scope::OrchestrationRead]),
         "server.updateSettings" => settings_update(payload),
         "assets.createUrl" => asset(payload.get("resource")?).map(|scope| vec![scope]),
+        // Looking at versions changes nothing; installing and trying a host
+        // again do (`requiredScopeForDeviceList`, `ws.ts`).
+        "device.list" => {
+            let inspects =
+                payload.get("inspectOnly") == Some(&Value::Bool(true)) && !has("updateTool");
+            let retries = text("retryHostId").is_some_and(|host| !host.is_empty());
+            and(
+                !inspects && (retries || has("updateTool")),
+                Scope::OrchestrationOperate,
+            )
+        }
         // These send a credential to an address the caller names.
         "device.simlockIdentity" | "device.easAccount" | "server.listTextGeneratorModels" => {
             if names_a_secret(payload) {
@@ -334,6 +345,24 @@ mod tests {
         for case in recorded().cases {
             let got = needed(&case.method, &case.payload);
             assert_eq!(got, case.scopes, "{} {}", case.method, case.payload);
+        }
+    }
+
+    #[test]
+    fn a_device_list_that_installs_or_retries_needs_operate() {
+        let read = Some(vec![Scope::OrchestrationRead]);
+        let both = Some(vec![Scope::OrchestrationRead, Scope::OrchestrationOperate]);
+        for (payload, needs) in [
+            (json!({}), &read),
+            (
+                json!({ "inspectOnly": true, "retryHostId": "local" }),
+                &read,
+            ),
+            (json!({ "retryHostId": "local" }), &both),
+            (json!({ "updateTool": "hub" }), &both),
+            (json!({ "inspectOnly": true, "updateTool": "agent" }), &both),
+        ] {
+            assert_eq!(needed("device.list", &payload), *needs, "{payload}");
         }
     }
 

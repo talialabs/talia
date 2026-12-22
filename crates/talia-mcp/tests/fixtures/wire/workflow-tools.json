@@ -1,0 +1,1852 @@
+{
+  "format": 1,
+  "upstreamCommit": "e6cb4d2b65827c6501f672e31905e6acb7667c6a",
+  "environmentId": "environment-talia-mcp",
+  "client": "client-full-access",
+  "workflows": {
+    "runs": [
+      {
+        "runId": "wf:3",
+        "workflow": "nightly",
+        "version": 1,
+        "title": "Nightly wf:3",
+        "status": "completed",
+        "detail": null,
+        "result": {
+          "ok": true
+        },
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": null,
+        "parentStep": null,
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "endedAt": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "runId": "wf:2",
+        "workflow": "nightly",
+        "version": 1,
+        "title": "Nightly wf:2",
+        "status": "completed",
+        "detail": null,
+        "result": {
+          "ok": true
+        },
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": null,
+        "parentStep": null,
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "endedAt": "2026-01-01T00:00:00.000Z"
+      },
+      {
+        "runId": "wf:1",
+        "workflow": "nightly",
+        "version": 1,
+        "title": "Nightly wf:1",
+        "status": "completed",
+        "detail": null,
+        "result": {
+          "ok": true
+        },
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": null,
+        "parentStep": null,
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "endedAt": "2026-01-01T00:00:00.000Z"
+      }
+    ],
+    "detail": {
+      "run": {
+        "runId": "wf",
+        "workflow": "nightly",
+        "version": 1,
+        "title": "Nightly wf",
+        "status": "completed",
+        "detail": null,
+        "result": {
+          "ok": true
+        },
+        "pauses": 0,
+        "retired": false,
+        "resumesAt": null,
+        "parentRunId": null,
+        "parentStep": null,
+        "startedAt": "2026-01-01T00:00:00.000Z",
+        "updatedAt": "2026-01-01T00:00:00.000Z",
+        "endedAt": "2026-01-01T00:00:00.000Z"
+      },
+      "references": [],
+      "questions": [],
+      "steps": [
+        {
+          "name": "fetch",
+          "kind": "step",
+          "status": "completed",
+          "attempts": 1,
+          "detail": null,
+          "threadId": null,
+          "environmentId": null,
+          "result": 3,
+          "said": null,
+          "startedAt": "2026-01-01T00:00:00.000Z",
+          "endedAt": "2026-01-01T00:00:00.000Z"
+        }
+      ]
+    },
+    "questions": [
+      {
+        "runId": "wf:1",
+        "name": "go",
+        "request": {
+          "title": "Go?",
+          "choices": [
+            "yes"
+          ]
+        },
+        "kind": "release",
+        "askedAt": "2026-01-01T00:00:00.000Z",
+        "thread": null
+      },
+      {
+        "runId": "wf:2",
+        "name": "why",
+        "request": "Why?",
+        "askedAt": "2026-01-01T00:00:00.000Z",
+        "thread": null
+      }
+    ],
+    "hooks": [
+      {
+        "workflow": "nightly",
+        "name": "push",
+        "path": "/api/hooks/wf-nightly.push/x"
+      }
+    ]
+  },
+  "providers": [
+    {
+      "instanceId": "codex",
+      "driver": "codex",
+      "enabled": true,
+      "installed": true,
+      "version": null,
+      "status": "ready",
+      "auth": {
+        "status": "authenticated"
+      },
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "models": [
+        {
+          "slug": "gpt-5.4",
+          "name": "GPT-5.4",
+          "isCustom": false,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "type": "select",
+                "id": "reasoningEffort",
+                "label": "Reasoning",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "Low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "High"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "slashCommands": [],
+      "skills": []
+    },
+    {
+      "instanceId": "opencode",
+      "driver": "opencode",
+      "displayName": "Open Code",
+      "enabled": true,
+      "installed": true,
+      "version": null,
+      "status": "error",
+      "message": "It did not answer.",
+      "auth": {
+        "status": "unauthenticated"
+      },
+      "checkedAt": "2026-01-01T00:00:00.000Z",
+      "supportedRuntimeModes": [
+        "approval-required",
+        "full-access"
+      ],
+      "models": [
+        {
+          "slug": "big-old",
+          "name": "Big Old",
+          "isCustom": false,
+          "isLegacy": true,
+          "capabilities": null
+        },
+        {
+          "slug": "big-0",
+          "name": "big-0",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-1",
+          "name": "big-1",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-2",
+          "name": "big-2",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-3",
+          "name": "big-3",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-4",
+          "name": "big-4",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-5",
+          "name": "big-5",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-6",
+          "name": "big-6",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-7",
+          "name": "big-7",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-8",
+          "name": "big-8",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-9",
+          "name": "big-9",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "big-10",
+          "name": "big-10",
+          "isCustom": false,
+          "capabilities": null
+        },
+        {
+          "slug": "mine",
+          "name": "My Model",
+          "isCustom": true,
+          "capabilities": {
+            "optionDescriptors": [
+              {
+                "type": "boolean",
+                "id": "fast",
+                "label": "Fast",
+                "currentValue": true
+              },
+              {
+                "type": "select",
+                "id": "effort",
+                "label": "Effort",
+                "options": [
+                  {
+                    "id": "low",
+                    "label": "Low"
+                  },
+                  {
+                    "id": "high",
+                    "label": "High",
+                    "isDefault": true
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "slashCommands": [],
+      "skills": []
+    }
+  ],
+  "seed": [],
+  "projects": [
+    "INSERT INTO projection_projects\n      (project_id, title, workspace_root, scripts_json, created_at, updated_at)\n    VALUES ('project:one', 'Project one', '/work', '[]',\n      '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')",
+    "INSERT INTO projection_projects\n      (project_id, title, workspace_root, scripts_json, created_at, updated_at)\n    VALUES ('project:two', 'Project two', '/work', '[]',\n      '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')"
+  ],
+  "calls": [
+    {
+      "tool": "t3_workflow",
+      "label": "every run",
+      "arguments": {
+        "action": "list"
+      },
+      "launched": [
+        [
+          "list",
+          {}
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"runs\":[{\"runId\":\"wf:3\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:3\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},{\"runId\":\"wf:2\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:2\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},{\"runId\":\"wf:1\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:1\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "runs": [
+            {
+              "runId": "wf:3",
+              "workflow": "nightly",
+              "version": 1,
+              "title": "Nightly wf:3",
+              "status": "completed",
+              "detail": null,
+              "result": {
+                "ok": true
+              },
+              "pauses": 0,
+              "retired": false,
+              "resumesAt": null,
+              "parentRunId": null,
+              "parentStep": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "runId": "wf:2",
+              "workflow": "nightly",
+              "version": 1,
+              "title": "Nightly wf:2",
+              "status": "completed",
+              "detail": null,
+              "result": {
+                "ok": true
+              },
+              "pauses": 0,
+              "retired": false,
+              "resumesAt": null,
+              "parentRunId": null,
+              "parentStep": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "runId": "wf:1",
+              "workflow": "nightly",
+              "version": 1,
+              "title": "Nightly wf:1",
+              "status": "completed",
+              "detail": null,
+              "result": {
+                "ok": true
+              },
+              "pauses": 0,
+              "retired": false,
+              "resumesAt": null,
+              "parentRunId": null,
+              "parentStep": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "some runs",
+      "arguments": {
+        "action": "list",
+        "status": "paused",
+        "tag": "a tag ",
+        "subject": "t-running"
+      },
+      "launched": [
+        [
+          "list",
+          {
+            "status": "paused",
+            "tag": "a tag ",
+            "subject": "t-running"
+          }
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"runs\":[{\"runId\":\"wf:3\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:3\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},{\"runId\":\"wf:2\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:2\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},{\"runId\":\"wf:1\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:1\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "runs": [
+            {
+              "runId": "wf:3",
+              "workflow": "nightly",
+              "version": 1,
+              "title": "Nightly wf:3",
+              "status": "completed",
+              "detail": null,
+              "result": {
+                "ok": true
+              },
+              "pauses": 0,
+              "retired": false,
+              "resumesAt": null,
+              "parentRunId": null,
+              "parentStep": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "runId": "wf:2",
+              "workflow": "nightly",
+              "version": 1,
+              "title": "Nightly wf:2",
+              "status": "completed",
+              "detail": null,
+              "result": {
+                "ok": true
+              },
+              "pauses": 0,
+              "retired": false,
+              "resumesAt": null,
+              "parentRunId": null,
+              "parentStep": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "runId": "wf:1",
+              "workflow": "nightly",
+              "version": 1,
+              "title": "Nightly wf:1",
+              "status": "completed",
+              "detail": null,
+              "result": {
+                "ok": true
+              },
+              "pauses": 0,
+              "retired": false,
+              "resumesAt": null,
+              "parentRunId": null,
+              "parentStep": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "a page",
+      "arguments": {
+        "action": "list",
+        "limit": 2
+      },
+      "launched": [
+        [
+          "list",
+          {
+            "limit": 3
+          }
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"runs\":[{\"runId\":\"wf:3\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:3\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},{\"runId\":\"wf:2\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:2\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"}],\"more\":true}"
+          }
+        ],
+        "structuredContent": {
+          "runs": [
+            {
+              "runId": "wf:3",
+              "workflow": "nightly",
+              "version": 1,
+              "title": "Nightly wf:3",
+              "status": "completed",
+              "detail": null,
+              "result": {
+                "ok": true
+              },
+              "pauses": 0,
+              "retired": false,
+              "resumesAt": null,
+              "parentRunId": null,
+              "parentStep": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "runId": "wf:2",
+              "workflow": "nightly",
+              "version": 1,
+              "title": "Nightly wf:2",
+              "status": "completed",
+              "detail": null,
+              "result": {
+                "ok": true
+              },
+              "pauses": 0,
+              "retired": false,
+              "resumesAt": null,
+              "parentRunId": null,
+              "parentStep": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "more": true
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "the last page",
+      "arguments": {
+        "action": "list",
+        "limit": 5
+      },
+      "launched": [
+        [
+          "list",
+          {
+            "limit": 6
+          }
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"runs\":[{\"runId\":\"wf:3\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:3\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},{\"runId\":\"wf:2\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:2\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},{\"runId\":\"wf:1\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:1\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"}],\"more\":false}"
+          }
+        ],
+        "structuredContent": {
+          "runs": [
+            {
+              "runId": "wf:3",
+              "workflow": "nightly",
+              "version": 1,
+              "title": "Nightly wf:3",
+              "status": "completed",
+              "detail": null,
+              "result": {
+                "ok": true
+              },
+              "pauses": 0,
+              "retired": false,
+              "resumesAt": null,
+              "parentRunId": null,
+              "parentStep": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "runId": "wf:2",
+              "workflow": "nightly",
+              "version": 1,
+              "title": "Nightly wf:2",
+              "status": "completed",
+              "detail": null,
+              "result": {
+                "ok": true
+              },
+              "pauses": 0,
+              "retired": false,
+              "resumesAt": null,
+              "parentRunId": null,
+              "parentStep": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "runId": "wf:1",
+              "workflow": "nightly",
+              "version": 1,
+              "title": "Nightly wf:1",
+              "status": "completed",
+              "detail": null,
+              "result": {
+                "ok": true
+              },
+              "pauses": 0,
+              "retired": false,
+              "resumesAt": null,
+              "parentRunId": null,
+              "parentStep": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "more": false
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "after a run",
+      "arguments": {
+        "action": "list",
+        "before": "wf:2"
+      },
+      "launched": [
+        [
+          "list",
+          {
+            "limit": 501,
+            "before": "wf:2"
+          }
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"runs\":[{\"runId\":\"wf:3\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:3\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},{\"runId\":\"wf:2\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:2\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},{\"runId\":\"wf:1\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:1\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"}],\"more\":false}"
+          }
+        ],
+        "structuredContent": {
+          "runs": [
+            {
+              "runId": "wf:3",
+              "workflow": "nightly",
+              "version": 1,
+              "title": "Nightly wf:3",
+              "status": "completed",
+              "detail": null,
+              "result": {
+                "ok": true
+              },
+              "pauses": 0,
+              "retired": false,
+              "resumesAt": null,
+              "parentRunId": null,
+              "parentStep": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "runId": "wf:2",
+              "workflow": "nightly",
+              "version": 1,
+              "title": "Nightly wf:2",
+              "status": "completed",
+              "detail": null,
+              "result": {
+                "ok": true
+              },
+              "pauses": 0,
+              "retired": false,
+              "resumesAt": null,
+              "parentRunId": null,
+              "parentStep": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            },
+            {
+              "runId": "wf:1",
+              "workflow": "nightly",
+              "version": 1,
+              "title": "Nightly wf:1",
+              "status": "completed",
+              "detail": null,
+              "result": {
+                "ok": true
+              },
+              "pauses": 0,
+              "retired": false,
+              "resumesAt": null,
+              "parentRunId": null,
+              "parentStep": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "updatedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "more": false
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "one run",
+      "arguments": {
+        "action": "read",
+        "runId": "wf:1"
+      },
+      "launched": [
+        [
+          "get",
+          "wf:1"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"run\":{\"runId\":\"wf:1\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:1\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},\"steps\":[{\"name\":\"fetch\",\"kind\":\"step\",\"status\":\"completed\",\"attempts\":1,\"detail\":null,\"threadId\":null,\"environmentId\":null,\"result\":3,\"said\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"}],\"questions\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "run": {
+            "runId": "wf:1",
+            "workflow": "nightly",
+            "version": 1,
+            "title": "Nightly wf:1",
+            "status": "completed",
+            "detail": null,
+            "result": {
+              "ok": true
+            },
+            "pauses": 0,
+            "retired": false,
+            "resumesAt": null,
+            "parentRunId": null,
+            "parentStep": null,
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "endedAt": "2026-01-01T00:00:00.000Z"
+          },
+          "steps": [
+            {
+              "name": "fetch",
+              "kind": "step",
+              "status": "completed",
+              "attempts": 1,
+              "detail": null,
+              "threadId": null,
+              "environmentId": null,
+              "result": 3,
+              "said": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "questions": []
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "one run with spaces around its id",
+      "arguments": {
+        "action": "read",
+        "runId": " wf:1 "
+      },
+      "launched": [
+        [
+          "get",
+          "wf:1"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"run\":{\"runId\":\"wf:1\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:1\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},\"steps\":[{\"name\":\"fetch\",\"kind\":\"step\",\"status\":\"completed\",\"attempts\":1,\"detail\":null,\"threadId\":null,\"environmentId\":null,\"result\":3,\"said\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"}],\"questions\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "run": {
+            "runId": "wf:1",
+            "workflow": "nightly",
+            "version": 1,
+            "title": "Nightly wf:1",
+            "status": "completed",
+            "detail": null,
+            "result": {
+              "ok": true
+            },
+            "pauses": 0,
+            "retired": false,
+            "resumesAt": null,
+            "parentRunId": null,
+            "parentStep": null,
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "endedAt": "2026-01-01T00:00:00.000Z"
+          },
+          "steps": [
+            {
+              "name": "fetch",
+              "kind": "step",
+              "status": "completed",
+              "attempts": 1,
+              "detail": null,
+              "threadId": null,
+              "environmentId": null,
+              "result": 3,
+              "said": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "questions": []
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "a run that is not there",
+      "arguments": {
+        "action": "read",
+        "runId": "wf:none"
+      },
+      "launched": [
+        [
+          "get",
+          "wf:none"
+        ]
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Workflow run wf:none was not found.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "which run",
+      "arguments": {
+        "action": "read"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This action needs `runId`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "a blank run",
+      "arguments": {
+        "action": "read",
+        "runId": "  "
+      },
+      "error": {
+        "code": -32602,
+        "message": "Invalid parameters for tool 't3_workflow': Expected a non-blank string\n  at [\"runId\"]"
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "a blank tag",
+      "arguments": {
+        "action": "list",
+        "tag": "  "
+      },
+      "error": {
+        "code": -32602,
+        "message": "Invalid parameters for tool 't3_workflow': Expected a non-blank string\n  at [\"tag\"]"
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "too many",
+      "arguments": {
+        "action": "list",
+        "limit": 501
+      },
+      "error": {
+        "code": -32602,
+        "message": "Invalid parameters for tool 't3_workflow': Expected a value between 1 and 500\n  at [\"limit\"]"
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "questions",
+      "arguments": {
+        "action": "questions"
+      },
+      "launched": [
+        [
+          "questions"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"questions\":[{\"runId\":\"wf:1\",\"name\":\"go\",\"request\":{\"title\":\"Go?\",\"choices\":[\"yes\"]},\"kind\":\"release\",\"askedAt\":\"2026-01-01T00:00:00.000Z\",\"thread\":null},{\"runId\":\"wf:2\",\"name\":\"why\",\"request\":\"Why?\",\"askedAt\":\"2026-01-01T00:00:00.000Z\",\"thread\":null}]}"
+          }
+        ],
+        "structuredContent": {
+          "questions": [
+            {
+              "runId": "wf:1",
+              "name": "go",
+              "request": {
+                "title": "Go?",
+                "choices": [
+                  "yes"
+                ]
+              },
+              "kind": "release",
+              "askedAt": "2026-01-01T00:00:00.000Z",
+              "thread": null
+            },
+            {
+              "runId": "wf:2",
+              "name": "why",
+              "request": "Why?",
+              "askedAt": "2026-01-01T00:00:00.000Z",
+              "thread": null
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "questions of a kind",
+      "arguments": {
+        "action": "questions",
+        "kind": "release"
+      },
+      "launched": [
+        [
+          "questions"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"questions\":[{\"runId\":\"wf:1\",\"name\":\"go\",\"request\":{\"title\":\"Go?\",\"choices\":[\"yes\"]},\"kind\":\"release\",\"askedAt\":\"2026-01-01T00:00:00.000Z\",\"thread\":null}]}"
+          }
+        ],
+        "structuredContent": {
+          "questions": [
+            {
+              "runId": "wf:1",
+              "name": "go",
+              "request": {
+                "title": "Go?",
+                "choices": [
+                  "yes"
+                ]
+              },
+              "kind": "release",
+              "askedAt": "2026-01-01T00:00:00.000Z",
+              "thread": null
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "what is kept",
+      "arguments": {
+        "action": "store"
+      },
+      "launched": [
+        [
+          "stored",
+          ""
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"entries\":[{\"key\":\"a\",\"value\":1}]}"
+          }
+        ],
+        "structuredContent": {
+          "entries": [
+            {
+              "key": "a",
+              "value": 1
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "what is kept under a prefix",
+      "arguments": {
+        "action": "store",
+        "key": "flags/"
+      },
+      "launched": [
+        [
+          "stored",
+          "flags/"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"entries\":[{\"key\":\"flags/a\",\"value\":1}]}"
+          }
+        ],
+        "structuredContent": {
+          "entries": [
+            {
+              "key": "flags/a",
+              "value": 1
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "start",
+      "arguments": {
+        "action": "start",
+        "workflow": "nightly",
+        "idempotencyKey": "one"
+      },
+      "launched": [
+        [
+          "start",
+          "nightly",
+          {},
+          "one"
+        ],
+        [
+          "get",
+          "wf:started"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"run\":{\"runId\":\"wf:started\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:started\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},\"steps\":[{\"name\":\"fetch\",\"kind\":\"step\",\"status\":\"completed\",\"attempts\":1,\"detail\":null,\"threadId\":null,\"environmentId\":null,\"result\":3,\"said\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"}],\"questions\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "run": {
+            "runId": "wf:started",
+            "workflow": "nightly",
+            "version": 1,
+            "title": "Nightly wf:started",
+            "status": "completed",
+            "detail": null,
+            "result": {
+              "ok": true
+            },
+            "pauses": 0,
+            "retired": false,
+            "resumesAt": null,
+            "parentRunId": null,
+            "parentStep": null,
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "endedAt": "2026-01-01T00:00:00.000Z"
+          },
+          "steps": [
+            {
+              "name": "fetch",
+              "kind": "step",
+              "status": "completed",
+              "attempts": 1,
+              "detail": null,
+              "threadId": null,
+              "environmentId": null,
+              "result": 3,
+              "said": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "questions": []
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "hooks",
+      "arguments": {
+        "action": "hooks"
+      },
+      "launched": [
+        [
+          "hooks"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"hooks\":[{\"workflow\":\"nightly\",\"name\":\"push\",\"path\":\"/api/hooks/wf-nightly.push/x\"}]}"
+          }
+        ],
+        "structuredContent": {
+          "hooks": [
+            {
+              "workflow": "nightly",
+              "name": "push",
+              "path": "/api/hooks/wf-nightly.push/x"
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "keep a value",
+      "arguments": {
+        "action": "store_set",
+        "key": "flags/on",
+        "value": true
+      },
+      "launched": [
+        [
+          "store",
+          "flags/on",
+          true
+        ],
+        [
+          "stored",
+          "flags/on"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"entries\":[{\"key\":\"flags/ona\",\"value\":1}]}"
+          }
+        ],
+        "structuredContent": {
+          "entries": [
+            {
+              "key": "flags/ona",
+              "value": 1
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "cancel",
+      "arguments": {
+        "action": "cancel",
+        "runId": "wf:1"
+      },
+      "launched": [
+        [
+          "cancel",
+          "wf:1",
+          null
+        ],
+        [
+          "get",
+          "wf:1"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"run\":{\"runId\":\"wf:1\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:1\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},\"steps\":[{\"name\":\"fetch\",\"kind\":\"step\",\"status\":\"completed\",\"attempts\":1,\"detail\":null,\"threadId\":null,\"environmentId\":null,\"result\":3,\"said\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"}],\"questions\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "run": {
+            "runId": "wf:1",
+            "workflow": "nightly",
+            "version": 1,
+            "title": "Nightly wf:1",
+            "status": "completed",
+            "detail": null,
+            "result": {
+              "ok": true
+            },
+            "pauses": 0,
+            "retired": false,
+            "resumesAt": null,
+            "parentRunId": null,
+            "parentStep": null,
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "endedAt": "2026-01-01T00:00:00.000Z"
+          },
+          "steps": [
+            {
+              "name": "fetch",
+              "kind": "step",
+              "status": "completed",
+              "attempts": 1,
+              "detail": null,
+              "threadId": null,
+              "environmentId": null,
+              "result": 3,
+              "said": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "questions": []
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "start with an input",
+      "arguments": {
+        "action": "start",
+        "workflow": " nightly ",
+        "idempotencyKey": "two",
+        "input": {
+          "at": [
+            1,
+            "two"
+          ]
+        }
+      },
+      "launched": [
+        [
+          "start",
+          "nightly",
+          {
+            "at": [
+              1,
+              "two"
+            ]
+          },
+          "two"
+        ],
+        [
+          "get",
+          "wf:started"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"run\":{\"runId\":\"wf:started\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:started\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},\"steps\":[{\"name\":\"fetch\",\"kind\":\"step\",\"status\":\"completed\",\"attempts\":1,\"detail\":null,\"threadId\":null,\"environmentId\":null,\"result\":3,\"said\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"}],\"questions\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "run": {
+            "runId": "wf:started",
+            "workflow": "nightly",
+            "version": 1,
+            "title": "Nightly wf:started",
+            "status": "completed",
+            "detail": null,
+            "result": {
+              "ok": true
+            },
+            "pauses": 0,
+            "retired": false,
+            "resumesAt": null,
+            "parentRunId": null,
+            "parentStep": null,
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "endedAt": "2026-01-01T00:00:00.000Z"
+          },
+          "steps": [
+            {
+              "name": "fetch",
+              "kind": "step",
+              "status": "completed",
+              "attempts": 1,
+              "detail": null,
+              "threadId": null,
+              "environmentId": null,
+              "result": 3,
+              "said": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "questions": []
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "start nothing",
+      "arguments": {
+        "action": "start",
+        "idempotencyKey": "one"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This action needs `workflow`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "start without a key",
+      "arguments": {
+        "action": "start",
+        "workflow": "nightly"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This action needs `idempotencyKey`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "start what is not there",
+      "arguments": {
+        "action": "start",
+        "workflow": "nobody",
+        "idempotencyKey": "one"
+      },
+      "launched": [
+        [
+          "start",
+          "nobody",
+          {},
+          "one"
+        ]
+      ],
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Nothing is called nobody.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "a signal without a value",
+      "arguments": {
+        "action": "signal",
+        "runId": "wf:1",
+        "wait": "go"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This action needs `value`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "a signal to both",
+      "arguments": {
+        "action": "signal",
+        "value": 1,
+        "runId": "wf:1",
+        "workflow": "nightly"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Address a signal with `runId` and `wait`, or with `workflow` and `channel`, not both.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "a signal to half of one",
+      "arguments": {
+        "action": "signal",
+        "value": 1,
+        "runId": "wf:1"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Address a signal with `runId` and `wait`, or `workflow` and `channel`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "a signal to nobody",
+      "arguments": {
+        "action": "signal",
+        "value": 1
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Address a signal with `runId` and `wait`, or `workflow` and `channel`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "withdraw from which run",
+      "arguments": {
+        "action": "withdraw",
+        "wait": "go"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This action needs `runId`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "withdraw which question",
+      "arguments": {
+        "action": "withdraw",
+        "runId": "wf:1"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This action needs `wait`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "keep a value without a key",
+      "arguments": {
+        "action": "store_set",
+        "value": 1
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This action needs `key`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "keep no value",
+      "arguments": {
+        "action": "store_set",
+        "key": "flags/on"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This action needs `value`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "remove a value",
+      "arguments": {
+        "action": "store_delete",
+        "key": "flags/on"
+      },
+      "launched": [
+        [
+          "store",
+          "flags/on",
+          null
+        ],
+        [
+          "stored",
+          "flags/on"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"entries\":[{\"key\":\"flags/ona\",\"value\":1}]}"
+          }
+        ],
+        "structuredContent": {
+          "entries": [
+            {
+              "key": "flags/ona",
+              "value": 1
+            }
+          ]
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "remove which value",
+      "arguments": {
+        "action": "store_delete"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This action needs `key`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "resume",
+      "arguments": {
+        "action": "resume",
+        "runId": "wf:1"
+      },
+      "launched": [
+        [
+          "resume",
+          "wf:1"
+        ],
+        [
+          "get",
+          "wf:1"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"run\":{\"runId\":\"wf:1\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:1\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},\"steps\":[{\"name\":\"fetch\",\"kind\":\"step\",\"status\":\"completed\",\"attempts\":1,\"detail\":null,\"threadId\":null,\"environmentId\":null,\"result\":3,\"said\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"}],\"questions\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "run": {
+            "runId": "wf:1",
+            "workflow": "nightly",
+            "version": 1,
+            "title": "Nightly wf:1",
+            "status": "completed",
+            "detail": null,
+            "result": {
+              "ok": true
+            },
+            "pauses": 0,
+            "retired": false,
+            "resumesAt": null,
+            "parentRunId": null,
+            "parentStep": null,
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "endedAt": "2026-01-01T00:00:00.000Z"
+          },
+          "steps": [
+            {
+              "name": "fetch",
+              "kind": "step",
+              "status": "completed",
+              "attempts": 1,
+              "detail": null,
+              "threadId": null,
+              "environmentId": null,
+              "result": 3,
+              "said": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "questions": []
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "resume which run",
+      "arguments": {
+        "action": "resume"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This action needs `runId`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "cancel with a reason",
+      "arguments": {
+        "action": "cancel",
+        "runId": "wf:1",
+        "reason": "enough"
+      },
+      "launched": [
+        [
+          "cancel",
+          "wf:1",
+          "enough"
+        ],
+        [
+          "get",
+          "wf:1"
+        ]
+      ],
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"run\":{\"runId\":\"wf:1\",\"workflow\":\"nightly\",\"version\":1,\"title\":\"Nightly wf:1\",\"status\":\"completed\",\"detail\":null,\"result\":{\"ok\":true},\"pauses\":0,\"retired\":false,\"resumesAt\":null,\"parentRunId\":null,\"parentStep\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"updatedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"},\"steps\":[{\"name\":\"fetch\",\"kind\":\"step\",\"status\":\"completed\",\"attempts\":1,\"detail\":null,\"threadId\":null,\"environmentId\":null,\"result\":3,\"said\":null,\"startedAt\":\"2026-01-01T00:00:00.000Z\",\"endedAt\":\"2026-01-01T00:00:00.000Z\"}],\"questions\":[]}"
+          }
+        ],
+        "structuredContent": {
+          "run": {
+            "runId": "wf:1",
+            "workflow": "nightly",
+            "version": 1,
+            "title": "Nightly wf:1",
+            "status": "completed",
+            "detail": null,
+            "result": {
+              "ok": true
+            },
+            "pauses": 0,
+            "retired": false,
+            "resumesAt": null,
+            "parentRunId": null,
+            "parentStep": null,
+            "startedAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+            "endedAt": "2026-01-01T00:00:00.000Z"
+          },
+          "steps": [
+            {
+              "name": "fetch",
+              "kind": "step",
+              "status": "completed",
+              "attempts": 1,
+              "detail": null,
+              "threadId": null,
+              "environmentId": null,
+              "result": 3,
+              "said": null,
+              "startedAt": "2026-01-01T00:00:00.000Z",
+              "endedAt": "2026-01-01T00:00:00.000Z"
+            }
+          ],
+          "questions": []
+        },
+        "isError": false
+      }
+    },
+    {
+      "tool": "t3_workflow",
+      "label": "cancel which run",
+      "arguments": {
+        "action": "cancel"
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"This action needs `runId`.\"}"
+          }
+        ],
+        "isError": true
+      }
+    }
+  ]
+}

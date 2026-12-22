@@ -633,6 +633,11 @@ impl RepositoryCloner for Repositories {
         self.prepare_clone(input).await
     }
 
+    async fn clone_repository(&self, input: &Value) -> Result<Value, Value> {
+        // The inherent one, which `sourceControl.cloneRepository` answers with.
+        Self::clone_repository(self, input).await
+    }
+
     async fn clone_to(
         &self,
         source: &CloneSource,

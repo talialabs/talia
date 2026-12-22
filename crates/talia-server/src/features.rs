@@ -23,6 +23,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_mcp::AgentToolsFeature),
         Box::new(talia_sessions::SessionsFeature),
         Box::new(talia_sign_ins::SignInsFeature),
+        Box::new(talia_install::InstallFeature),
         // Ends what is still open once the features below have stopped.
         Box::new(talia_recovery::RecoveryFeature),
         Box::new(talia_session_effects::SessionEffects),
@@ -62,7 +63,9 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_host::HostFeature::default()),
         Box::new(talia_telemetry::TelemetryFeature::default()),
         Box::new(talia_workflows::WorkflowsFeature),
+        Box::new(talia_devices::DeviceFeature::default()),
         Box::new(talia_preview::PreviewFeature::default()),
+        Box::new(talia_speech::SpeechFeature::default()),
         // Only for methods none of the others has; the log names each one used.
         Box::new(talia_placeholders::PlaceholdersFeature),
     ]
