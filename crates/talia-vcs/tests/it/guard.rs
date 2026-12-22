@@ -3,6 +3,7 @@
 
 use anyhow::Result;
 use serde_json::{Value, json};
+use talia_store::Query as _;
 
 use crate::fixture::{Server, add_thread};
 
@@ -49,6 +50,49 @@ async fn so_does_one_in_a_folder_inside() -> Result<()> {
     let server = server().await?;
     server.thread("Works", "inside", None, "waiting").await?;
     assert_eq!(switched(&server).await, BUSY);
+    Ok(())
+}
+
+/// The project's record does not list it: that is read from the disk later.
+#[tokio::test]
+async fn a_run_in_the_project_keeps_the_branch_of_a_repository_just_cloned_into_it() -> Result<()> {
+    let server = server().await?;
+    server.sh(
+        "ln -s repo alias; cd repo/nested; git commit -q --allow-empty -m one; git branch other",
+    )?;
+    server.thread("Works", "project", None, "running").await?;
+    assert_eq!(switched_in(&server, "repo/nested").await, BUSY);
+    assert_eq!(switched_in(&server, "alias/nested").await, BUSY);
+    Ok(())
+}
+
+/// The thread's worktree is the project's folder, beside the other checkouts.
+#[tokio::test]
+async fn a_run_in_a_task_folder_keeps_the_branch_of_every_checkout_in_it() -> Result<()> {
+    let server = server().await?;
+    server.sh(
+        "for each in tasks/one tasks/two; do mkdir -p $each/app; for part in app/web api; do \
+         git init -q $each/$part; git -C $each/$part commit -q --allow-empty -m one; \
+         git -C $each/$part branch other; done; done",
+    )?;
+    for task in ["one", "two"] {
+        let root = format!("{}/tasks/{task}", server.root);
+        let made = server.store.write(move |tx| {
+            tx.run(
+                "INSERT INTO task_folders (root, real_root, project_id, project_root, anchor,
+                   project_path, project_is_worktree, created_at)
+                 VALUES (?1, ?1, 'project', 'x', 'x', ?1 || '/app', 0, 'x')",
+                [root],
+            )
+        });
+        made.await.map_err(|error: talia_store::Error| error)?;
+    }
+    let worktree = format!("{}/tasks/one/app", server.root);
+    let thread = server.thread("Works", "project", Some(&worktree), "running");
+    thread.await?;
+    assert_eq!(switched_in(&server, "tasks/one/api").await, BUSY);
+    assert_eq!(switched_in(&server, "tasks/one/app/web").await, BUSY);
+    assert_eq!(switched_in(&server, "tasks/two/api").await, "other");
     Ok(())
 }
 
