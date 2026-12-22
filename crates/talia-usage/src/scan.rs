@@ -57,6 +57,13 @@ pub(crate) struct Folder {
     pub note: Option<&'static str>,
 }
 
+/// The name a compressed transcript had before it was compressed.
+fn original(path: &Path) -> Option<PathBuf> {
+    let text = path.as_os_str().as_encoded_bytes();
+    text.ends_with(b".jsonl.zst")
+        .then(|| path.with_extension(""))
+}
+
 pub(crate) fn modified(metadata: &fs::Metadata) -> i64 {
     metadata
         .modified()
@@ -218,11 +225,14 @@ impl Library {
         };
         let mut there = HashSet::new();
         let mut walked = Vec::new();
+        // The transcripts read from an archive, by the name they had before.
+        let mut archived = Vec::new();
         for root in roots.iter().filter(exists) {
             let walk = Walk::of(root, provider.file_name());
             found.unread += walk.failed;
             walked.extend(walk.files);
         }
+        let listed: HashSet<PathBuf> = walked.iter().cloned().collect();
         for path in walked {
             let metadata = match fs::metadata(&path) {
                 Ok(metadata) => metadata,
@@ -244,6 +254,7 @@ impl Library {
                 .filter(|saved| saved.size == size && saved.modified == modified);
             if let Some(saved) = known {
                 found.files.push(Arc::clone(&saved.read));
+                archived.extend(original(&key.1));
                 continue;
             }
             match read(&key.1, provider, &mut self.names) {
@@ -255,10 +266,18 @@ impl Library {
                         modified,
                         read: transcript,
                     };
+                    archived.extend(original(&key.1));
                     self.files.insert(key, saved);
                     self.changed = true;
                 }
                 Err(_) => found.unread += 1,
+            }
+        }
+        // An archive that was read replaces what was saved of the original,
+        // which would else count a second time as a deleted transcript.
+        for path in archived {
+            if !listed.contains(&path) && self.files.remove(&(provider, path)).is_some() {
+                self.changed = true;
             }
         }
         for root in roots {
@@ -331,5 +350,39 @@ impl Library {
         gone.into_iter()
             .map(|(_, saved)| Arc::clone(&saved.read))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A line without the ids that would have copies counted once.
+    const LINE: &str = concat!(
+        r#"{"type":"assistant","timestamp":"2026-12-10T09:00:01.000Z","#,
+        r#""message":{"model":"a-model","usage":{"input_tokens":1,"output_tokens":1}}}"#,
+        "\n",
+    );
+
+    fn records(folder: &Folder) -> usize {
+        folder.files.iter().map(|file| file.records.len()).sum()
+    }
+
+    fn scan(library: &mut Library, root: &Path) -> Folder {
+        library.folder(Provider::Claude, &[root.to_owned()], 0, 0)
+    }
+
+    #[test]
+    fn a_compressed_transcript_replaces_what_was_saved_of_the_original() {
+        let root = tempfile::tempdir().expect("a folder");
+        let plain = root.path().join("a.jsonl");
+        fs::write(&plain, LINE).expect("written");
+        let mut library = Library::default();
+        assert_eq!(records(&scan(&mut library, root.path())), 1);
+        let packed = zstd::encode_all(LINE.as_bytes(), 0).expect("compressed");
+        fs::write(root.path().join("a.jsonl.zst"), packed).expect("written");
+        fs::remove_file(&plain).expect("removed");
+        assert_eq!(records(&scan(&mut library, root.path())), 1);
+        assert_eq!(records(&scan(&mut library, root.path())), 1);
     }
 }
