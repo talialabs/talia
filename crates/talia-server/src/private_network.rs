@@ -11,6 +11,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::serve::Listener;
+use sysinfo::InterfaceOperationalState;
 use talia_prims::Clock;
 use tokio::net::{TcpListener, TcpStream};
 
@@ -39,7 +40,7 @@ pub(crate) fn is_private(address: IpAddr) -> bool {
 }
 
 /// Both ends of a connection (`acceptsPrivateNetworkConnection`).
-fn accepts(local: Option<SocketAddr>, peer: SocketAddr) -> bool {
+pub(crate) fn accepts(local: Option<SocketAddr>, peer: SocketAddr) -> bool {
     local.is_some_and(|local| is_private(local.ip())) && is_private(peer.ip())
 }
 
@@ -63,7 +64,7 @@ impl Closed {
 }
 
 /// Which connections are served, by both of their ends.
-type Rule = fn(Option<SocketAddr>, SocketAddr) -> bool;
+pub(crate) type Rule = fn(Option<SocketAddr>, SocketAddr) -> bool;
 
 /// A listener that hands on only connections within the private network.
 pub(crate) struct PrivateOnly {
@@ -74,12 +75,12 @@ pub(crate) struct PrivateOnly {
 }
 
 impl PrivateOnly {
-    pub(crate) fn new(inner: TcpListener, clock: Arc<dyn Clock>) -> Self {
+    pub(crate) fn new(inner: TcpListener, clock: Arc<dyn Clock>, rule: Rule) -> Self {
         Self {
             inner,
             clock,
             closed: Closed::default(),
-            rule: accepts,
+            rule,
         }
     }
 }
@@ -179,11 +180,22 @@ fn choose(interfaces: &[(String, Ipv4Addr)]) -> Ipv4Addr {
         .unwrap_or(Ipv4Addr::LOCALHOST)
 }
 
+/// Node lists only interfaces that are up and have a link; an unplugged one with
+/// a fixed address is of no use to anybody.
+fn can_pass(state: InterfaceOperationalState) -> bool {
+    use InterfaceOperationalState::{Down, LowerLayerDown, NotPresent};
+    !matches!(state, Down | LowerLayerDown | NotPresent)
+}
+
 /// The address other devices are to use, from the machine's interfaces.
+///
+/// Several addresses of one interface are taken lowest first; Node takes them
+/// in the kernel's order, which `sysinfo` does not keep.
 pub(crate) fn address() -> Ipv4Addr {
     let networks = sysinfo::Networks::new_with_refreshed_list();
     let mut interfaces: Vec<(u32, String, Ipv4Addr)> = networks
         .iter()
+        .filter(|(_, data)| can_pass(data.operational_state()))
         .flat_map(|(name, data)| {
             // The kernel's order, which upstream takes.
             let index = std::fs::read_to_string(format!("/sys/class/net/{name}/ifindex"))
@@ -223,8 +235,8 @@ mod tests {
         }
         let inner = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let at = inner.local_addr().unwrap();
-        let mut listener = PrivateOnly::new(inner, Arc::new(ManualClock::at(0)));
-        listener.rule = all_but_the_first;
+        let clock = Arc::new(ManualClock::at(0));
+        let mut listener = PrivateOnly::new(inner, clock, all_but_the_first);
         let accepting = tokio::spawn(async move { listener.accept().await.1 });
         let mut refused = TcpStream::connect(at).await.unwrap();
         // It is closed without a byte.
@@ -280,6 +292,17 @@ mod tests {
     }
 
     #[test]
+    fn an_interface_without_a_link_is_left_out() {
+        use InterfaceOperationalState as State;
+        for state in [State::Up, State::Unknown, State::Dormant] {
+            assert!(can_pass(state), "{state}");
+        }
+        for state in [State::Down, State::LowerLayerDown, State::NotPresent] {
+            assert!(!can_pass(state), "{state}");
+        }
+    }
+
+    #[test]
     fn closed_connections_are_logged_once_a_minute() {
         let mut closed = Closed::default();
         let at = Duration::from_secs;
@@ -324,5 +347,10 @@ mod tests {
             "10.0.0.2"
         );
         assert_eq!(choose(&[("br0", "10.0.0.1")]), "10.0.0.1");
+        assert_eq!(choose(&[("eth0", "203.0.113.7")]), "127.0.0.1");
+        assert_eq!(
+            choose(&[("eth0", "192.168.1.5"), ("eth0", "10.0.0.1")]),
+            "192.168.1.5"
+        );
     }
 }

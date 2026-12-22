@@ -5,7 +5,6 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
-use axum::serve::ListenerExt as _;
 use talia_app::{App, Feature, Phase, Problems, Registry, ServerOptions, StartHook};
 use talia_auth::{SessionCheck, StartupPairing};
 use talia_kernel::Env;
@@ -21,8 +20,9 @@ use crate::core::Core;
 use crate::front::{self, Stage, StageSender};
 use crate::methods::{self, MethodLog};
 use crate::options::{DEFAULT_PORT, Options, Port, create_folders};
-use crate::private_network::PrivateOnly;
+use crate::private_network::{self, Rule};
 use crate::runtime_state::Published;
+use crate::serving;
 use crate::test_session::TestSession;
 use crate::tracefile::Traces;
 use crate::ws::{self, Socket};
@@ -144,17 +144,13 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
     let mut server = options.server;
     server.port = listener.port;
     let origin = front::origin(server.host.as_deref(), server.port);
-    let service = front::service(stages, Arc::clone(&env.clock))
-        .into_make_service_with_connect_info::<SocketAddr>();
     let private = options.private_network_only;
-    let http = if private {
-        let socket = PrivateOnly::new(listener.socket, Arc::clone(&env.clock));
-        tracing::info!("connections from outside the local network and the tailnet are closed");
-        // `tap_io` only because axum tells the handlers the peer of such a listener.
-        tokio::spawn(async move { axum::serve(socket.tap_io(|_| {}), service).await })
-    } else {
-        tokio::spawn(async move { axum::serve(listener.socket, service).await })
-    };
+    let http = serving::start(
+        listener.socket,
+        private.then_some(private_network::accepts as Rule),
+        front::service(stages, Arc::clone(&env.clock)),
+        Arc::clone(&env.clock),
+    );
     tracing::info!("listening on {origin}");
     if server.static_dir.is_none() {
         tracing::info!(

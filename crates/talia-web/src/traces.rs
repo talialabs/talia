@@ -11,7 +11,7 @@ use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse as _, Response};
 use flate2::bufread::{GzDecoder, ZlibDecoder};
-use serde_json::Value;
+use serde::de::IgnoredAny;
 use talia_auth::SessionCheck;
 use talia_contracts::AuthEnvironmentScope as Scope;
 
@@ -62,8 +62,9 @@ fn unpack(coding: Coding, packed: &[u8]) -> Result<Vec<u8>, StatusCode> {
     Ok(plain)
 }
 
-/// The batch a body holds. An empty body holds `null`.
-async fn batch(codings: &[Coding], body: Body) -> Result<Value, StatusCode> {
+/// The JSON a body holds; an empty body holds none. It is only checked, so that
+/// a batch of many small objects takes no more memory than its bytes.
+async fn batch(codings: &[Coding], body: Body) -> Result<Vec<u8>, StatusCode> {
     // What is over the bound stays unread, and a client that left hears nothing.
     let sent = axum::body::to_bytes(body, SENT)
         .await
@@ -72,15 +73,15 @@ async fn batch(codings: &[Coding], body: Body) -> Result<Value, StatusCode> {
     for coding in codings.iter().rev() {
         text = unpack(*coding, &text)?;
     }
-    if text.is_empty() {
-        return Ok(Value::Null);
+    if !text.is_empty() {
+        talia_json::from_slice::<IgnoredAny>(&text).map_err(|_| StatusCode::BAD_REQUEST)?;
     }
-    talia_json::from_slice(&text).map_err(|_| StatusCode::BAD_REQUEST)
+    Ok(text)
 }
 
 /// Where a batch of spans arrives: OTLP trace data as the app wrote it, which
-/// may be of any shape. talia keeps and forwards none of it yet.
-fn arrived(_batch: &Value) {}
+/// may be any JSON, or nothing. talia keeps and forwards none of it yet.
+fn arrived(_batch: &[u8]) {}
 
 /// Without sign-in on this server nobody may.
 async fn taken(auth: Option<&Arc<dyn SessionCheck>>, parts: &Parts, body: Body) -> Response {

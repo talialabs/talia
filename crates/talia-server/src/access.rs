@@ -18,13 +18,18 @@ use crate::{front, private_network};
 pub enum Reach<'a> {
     /// Whoever reaches the address it listens on.
     Host(Option<&'a str>),
-    /// `--lan`: this machine, its local networks and the tailnet.
-    Lan,
+    /// `--lan`: this machine, its local networks and the tailnet. With the
+    /// address other devices are told; loopback when none was found.
+    Lan(Ipv4Addr),
 }
 
 impl<'a> Reach<'a> {
     pub fn of(host: Option<&'a str>, lan: bool) -> Self {
-        if lan { Self::Lan } else { Self::Host(host) }
+        if lan {
+            Self::Lan(private_network::address())
+        } else {
+            Self::Host(host)
+        }
     }
 }
 
@@ -32,10 +37,7 @@ impl<'a> Reach<'a> {
 fn connection_string(reach: Reach<'_>, port: u16) -> String {
     let host = match reach {
         Reach::Host(host) => host,
-        Reach::Lan => {
-            let address = private_network::address().to_string();
-            return front::origin(Some(&address), port);
-        }
+        Reach::Lan(address) => return front::origin(Some(&address.to_string()), port),
     };
     match host {
         Some(host) if is_wildcard(host) => {
@@ -77,13 +79,18 @@ fn headless_text(reach: Reach<'_>, address: &str, pairing_url: &str) -> Option<S
 fn beyond_this_machine(reach: Reach<'_>) -> Option<String> {
     let host = match reach {
         Reach::Host(host) => host.filter(|_| !is_loopback(host))?,
-        Reach::Lan => {
-            return Some(
+        Reach::Lan(address) => {
+            let risk = if address.is_loopback() {
+                "No address for other devices was found. talia speaks plain HTTP: whoever\n\
+                 reads the token on its way can control this machine.\n"
+            } else {
+                "talia speaks plain HTTP: anyone on the same network can read the token on\n\
+                 its way and control this machine.\n"
+            };
+            return Some(format!(
                 "Warning: talia serves your local networks and tailnet (--lan or T3CODE_LAN);\n\
-                 connections from elsewhere are closed. This address uses plain HTTP. Anyone\n\
-                 on the same network can read the token and control this machine.\n"
-                    .to_owned(),
-            );
+                 connections from elsewhere are closed. {risk}"
+            ));
         }
     };
     let at = if is_wildcard(host) {
@@ -166,8 +173,12 @@ mod tests {
         assert!(text.contains("more than this machine: 10.0.0.2"), "{text}");
         let every = beyond_this_machine(Reach::Host(Some("0.0.0.0"))).unwrap();
         assert!(every.contains("every network"), "{every}");
-        let lan = beyond_this_machine(Reach::of(Some("0.0.0.0"), true)).unwrap();
+        let lan = beyond_this_machine(Reach::Lan(Ipv4Addr::new(192, 168, 1, 5))).unwrap();
         assert!(lan.contains("elsewhere are closed"), "{lan}");
+        assert!(lan.contains("on the same network"), "{lan}");
+        let alone = beyond_this_machine(Reach::Lan(Ipv4Addr::LOCALHOST)).unwrap();
+        assert!(alone.contains("elsewhere are closed"), "{alone}");
+        assert!(alone.contains("No address for other devices"), "{alone}");
         assert_eq!(beyond_this_machine(Reach::Host(Some("::1"))), None);
         let text = headless_text(Reach::Host(None), "http://127.0.0.1:1", url).unwrap();
         assert!(!text.contains("Warning"));

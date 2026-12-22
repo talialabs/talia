@@ -21,6 +21,11 @@ does a method the contract does not have, or has as the other kind.
 - A request's body has 300 s to arrive, else 408 and the connection closes
   (`deadline.rs`, Node's `requestTimeout`). Upstream exempts an upload over
   50 MB on a direct connection; `talia-web` takes none that large.
+- A connection is closed when its first request's head is not whole within 60 s
+  (Node's `headersTimeout`; Node answers 408 first, talia says nothing), and when
+  the next head is not there 100 s after an answer (upstream drops an idle one
+  after 95 s). `serving.rs`, which accepts instead of `axum::serve`: that one
+  closes none.
 - **Methods** (`methods.rs`): for each of the 281 methods, decode the payload
   with `talia-schema` (a misfit is a defect in upstream's words), authorize,
   call. **`RpcRequest::payload` is the decoded value**: a handler need not decode
@@ -31,8 +36,10 @@ does a method the contract does not have, or has as the other kind.
   read, each connection whose near or far end is not loopback or a private range of
   IPv4 (LAN, tailnet, CGNAT; not link-local), logged at most once a minute. The
   address printed for other devices is the first such one of the interfaces that
-  are not virtual, the tailnet's last. A test of the whole only comes from this
-  machine. Upstream's service launcher, which turns it on by itself, is not built.
+  are up and not virtual, the tailnet's last; of several on one interface the
+  lowest, not the kernel's first as upstream. A test of the whole only comes from
+  this machine. Upstream's service launcher, which turns it on by itself, is not
+  built.
   Still to call, once `talia-config` has it (T98):
   `ConfigFeature::new().private_network_only(true)` for `--lan` without a named
   host, so a cloud machine's private network is not offered to other devices.

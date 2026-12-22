@@ -4,8 +4,9 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use axum::http::StatusCode;
 use axum::http::request::Parts;
-use axum::response::Response;
+use axum::response::{IntoResponse as _, Response};
 use serde_json::{Value, json};
 use talia_app::{ClientSession, RpcError};
 use talia_auth::{Connection, SessionCheck, TicketUse};
@@ -82,9 +83,14 @@ impl SessionCheck for NoClients {
     async fn authenticate_for(
         &self,
         parts: &Parts,
-        _: talia_contracts::AuthEnvironmentScope,
+        scope: talia_contracts::AuthEnvironmentScope,
     ) -> Result<ClientSession, Response> {
-        self.authenticate(parts).await
+        let session = self.authenticate(parts).await?;
+        if session.has_scope(scope.as_str()) {
+            Ok(session)
+        } else {
+            Err(StatusCode::FORBIDDEN.into_response())
+        }
     }
 
     async fn authenticate_upgrade(
