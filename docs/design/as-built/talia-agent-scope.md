@@ -28,6 +28,27 @@ or one in another container, or when the new server itself runs inside the slice
 own record, scopes stay off. What may survive a restart (`survives_restart`, terminals; nobody uses it yet) is in
 the slice of all servers, which is never stopped.
 
+## When systemd does not answer
+
+One limit for everything at the server's start (15 s, then scopes are off until the next start), one for what an
+agent waits for before it starts (5 s, then it starts without a scope), one for the looks at a scope that ended
+(5 s). Not covered: the `systemd-run` that becomes the agent. It asks again right after the short scope was made,
+and if systemd hangs just then, the agent does not start, as upstream's. Nothing can take over from it: the agent
+has to keep its process id.
+
+Nothing here has systemd load its units again (`daemon-reload`, `revert`, `enable`), which would switch off what
+systemd-oomd watches for the user; `set-property --runtime` does not. A test holds the list of verbs that are used.
+
+## Known, and as upstream
+
+- A container of an agent that reaches its *own* memory limit counts as the scope's (`OOMPolicy=stop`): the whole
+  agent ends with "Killed: out of memory.".
+- Force stop kills the agent before it ends the turn in the records. If the end of the agent is stored first, the
+  run reads "failed" and not "interrupted" (`ThreadManagementService.ts:1865`, and nothing in
+  `ProviderEventIngestor.ts` waits for the lock either). `first_turn/scopes.rs` forces that order.
+- A server in a container that shares the state folder *and* the user's systemd with one outside: neither can judge
+  the other's process id, so leftovers are never stopped while such a record of the same boot is there.
+
 ## Proof
 
 `tests/upstream/record.sh` runs upstream's own `AgentScope` under Node on `scenarios.json` with scripted
@@ -42,7 +63,9 @@ runs the same scenarios with the same scripts, and only the names may differ. `t
 - Every launch first makes a short scope around `true`, so that an agent starts without a scope when systemd
   has gone away in the meantime. Upstream's agent then fails.
 - Without systemd a program starts exactly as before; upstream still raises its OOM score through a shell.
-- The shell that starts an agent also removes `TALIA_AGENT_SCOPES`: a talia that an agent starts has it off.
+- No agent and no terminal gets `TALIA_AGENT_SCOPES`, in a scope or not: a talia started there has it off.
+- Every scope has a description (`talia-claude`). Without one `systemd-run` puts the whole command line there and
+  systemd writes it to the journal; Claude's has the user's settings in it, with any key in their `env`.
 - The control group that is killed has to end in the scope's name.
 - The memory of the machine not known: scopes are off.
 
@@ -63,7 +86,7 @@ Pattern (`talia-claude/src/session/open.rs`): `Want<AgentScopes>` in the feature
 - ACP: name `acp`, with the thread; `talia-acp-registry` (Kiro uses it too) and `-antigravity` have a `Spawner`
   each, whose `spawn` is synchronous while `wrap` is not, so wrap before `wire::start` in `talia-acp/src/runtime.rs`.
 - Pi: name `pi`, with the thread, stopped when Pi exits, before its pipes close; `talia-pi/src/rpc.rs`.
-- OpenCode: name `opencode`, `shared: true`, no thread; its ledger entry goes only after the scope is stopped.
+- OpenCode: name `opencode`, `shared: true`, no thread; its ledger entry goes once its group is stopped, then the scope.
 - Terminals: name `terminal`, `survives_restart: true`, no thread, no stop. What then ends one is not looked into.
 - Preview browser: name `preview-browser`; `talia-preview/src/chrome/launch.rs` can start the wrapped command.
 - Resource view: `groups()` for `HostResources.ts:1087,1359`, in `talia-telemetry`.
