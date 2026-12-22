@@ -57,6 +57,8 @@ fn is_busy(error: &AcpError) -> bool {
 /// A prompt, and what the session knows once the agent has read it.
 struct Prompt {
     blocks: Vec<Value>,
+    /// The `_meta` it is sent with.
+    meta: Option<Value>,
     told: Told,
 }
 
@@ -229,13 +231,13 @@ impl State {
         &mut self,
         runtime: &Arc<Runtime>,
         turn: &ProviderTurnId,
-        blocks: Vec<Value>,
+        prompt: &Prompt,
     ) -> Option<Posted<impl Future<Output = Result<Value, AcpError>> + Send + use<>>> {
         let running = self.turn.as_mut().filter(|running| &running.id == turn)?;
         running.prompts += 1;
         running.held.unsettle();
         let handled = CancellationToken::new();
-        let (id, answer) = runtime.prompt(blocks);
+        let (id, answer) = runtime.prompt_with(prompt.blocks.clone(), prompt.meta.clone());
         let earlier = running.newest.replace((id, handled.clone()));
         Some(Posted {
             sequence: running.prompts,
@@ -434,7 +436,11 @@ impl Shared {
                 told.runtime = Some(runtime);
             }
         }
-        Ok(Prompt { blocks, told })
+        Ok(Prompt {
+            blocks,
+            meta: None,
+            told,
+        })
     }
 
     fn protocol_of(&self, error: AcpError) -> AdapterError {
@@ -556,6 +562,7 @@ impl Shared {
             let id = names.turn(&native_turn(&native, input.provider_turn_ordinal));
             let boundary = self.adapter.flavor.steer_boundary();
             let mut turn = Turn::new(input.clone(), id.clone(), native.clone(), now, boundary);
+            turn.cancel_check = self.adapter.flavor.cancel_check();
             turn.outgoing = prompt
                 .as_ref()
                 .map(|prompt| Value::Array(prompt.blocks.clone()));
@@ -581,7 +588,7 @@ impl Shared {
                     if !apps_own {
                         state.drop_wake();
                     }
-                    Started::Prompted(state.post(&runtime, &id, prompt.blocks.clone()))
+                    Started::Prompted(state.post(&runtime, &id, prompt))
                 }
                 None => self.replay(state, &native, out, now),
             };
@@ -687,7 +694,8 @@ impl Shared {
                 if !shared.is_current(&turn, sequence) {
                     break;
                 }
-                answer = runtime.prompt(prompt.blocks.clone()).1.await;
+                let again = runtime.prompt_with(prompt.blocks.clone(), prompt.meta.clone());
+                answer = again.1.await;
             }
             // The agent can answer both prompts of a steered turn at once.
             if let Some((earlier, dealt_with)) = earlier
@@ -903,8 +911,12 @@ impl Shared {
         let prompt = self
             .compose(&native, &input.message, &input.app_context, None)
             .await;
-        let prompt = prompt.map_err(failed)?;
+        let mut prompt = prompt.map_err(failed)?;
         let settled = !runtime.is_prompting();
+        // Once the open prompt is answered, the message is a plain prompt.
+        if !settled {
+            prompt.meta = self.adapter.flavor.steer_meta();
+        }
         let takes = |state: &State| {
             if state
                 .turn
@@ -950,9 +962,7 @@ impl Shared {
                     _ => {}
                 }
             });
-            state
-                .post(runtime, id, prompt.blocks.clone())
-                .ok_or_else(inactive)
+            state.post(runtime, id, &prompt).ok_or_else(inactive)
         })?;
         self.follow(runtime, id.clone(), prompt, posted);
         Ok(())
@@ -1016,12 +1026,24 @@ impl Shared {
         // the restart is marked only once the cancel has returned: a turn that
         // ends before that says nothing of it.
         let flavor = &self.adapter.flavor;
-        if !stopped || (flavor.restarts_after_interrupt() && stops) {
+        let closes = stopped && stops && flavor.closes_session_on_stop();
+        if !stopped || closes || (flavor.restarts_after_interrupt() && stops) {
             self.update(|state, out, now| {
                 state.restart = true;
                 state.forget_background(out, now);
                 state.report_phase(None, out, now);
             });
+        }
+        // A closed session takes no prompts: the next turn opens it again in a
+        // new process. The turn has ended as stopped already, so an agent that
+        // does not close it is ended, with what it runs.
+        if closes
+            && let Some(runtime) = &runtime
+            && !runtime.close_session().await
+        {
+            tracing::warn!("an ACP agent did not close its session on Stop; it is stopped");
+            runtime.kill();
+            runtime.gone().await;
         }
         if stopped {
             return Ok(());

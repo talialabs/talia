@@ -109,6 +109,22 @@ impl OpenCodeFactory {
         Ok(instance)
     }
 
+    /// The writer of texts knows a built-in instance only as `null`: that one
+    /// is used as it was last built.
+    pub(crate) fn writing_instance(
+        &self,
+        id: &ProviderInstanceId,
+        config: &Value,
+    ) -> Result<Arc<Instance>, Cause> {
+        if config.is_null() {
+            let built = self.built.lock().unwrap_or_else(PoisonError::into_inner);
+            if let Some((_, instance)) = built.get(id) {
+                return Ok(Arc::clone(instance));
+            }
+        }
+        self.instance(id, config)
+    }
+
     /// Stops the servers a talia that is gone left behind.
     pub async fn reap(&self) {
         self.ledger.reap().await;

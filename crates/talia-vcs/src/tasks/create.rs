@@ -57,7 +57,7 @@ struct Built {
 pub(crate) struct Created {
     pub folder: Folder,
     pub branch: String,
-    /// The repositories where this call made the branch.
+    /// The repositories with a checkout where this call made the branch.
     pub made_in: Vec<String>,
     /// Found repositories that could not get a worktree, and why.
     pub skipped: Vec<(String, String)>,
@@ -286,14 +286,26 @@ impl Services {
         let mut made_in = Vec::new();
         let built = self.build(&creation, &mut folder, &branch, &missing_in, &mut made_in);
         match built.await {
-            Ok(built) => Ok(Created {
-                folder,
-                branch,
-                made_in,
-                skipped: built.skipped,
-                laid_out_by_project: built.laid_out_by_project,
-                repositories_started_from_origin: built.from_origin,
-            }),
+            Ok(built) => {
+                // A later name is checked as free only where there is a
+                // checkout, and a removal deletes the branch wherever this
+                // lists (`launchRepositories`).
+                made_in.retain(|repository| {
+                    (folder.project_is_worktree && *repository == folder.project_root)
+                        || folder
+                            .repositories
+                            .iter()
+                            .any(|it| it.repository_path == *repository)
+                });
+                Ok(Created {
+                    folder,
+                    branch,
+                    made_in,
+                    skipped: built.skipped,
+                    laid_out_by_project: built.laid_out_by_project,
+                    repositories_started_from_origin: built.from_origin,
+                })
+            }
             Err(error) => {
                 // Recorded first: a checkout that cannot be removed stays
                 // known.

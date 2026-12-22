@@ -7,6 +7,7 @@ pub mod config;
 mod disabled;
 mod folders;
 mod host;
+mod maintain;
 mod merge;
 mod registry;
 mod rpc;
@@ -23,13 +24,15 @@ use std::sync::{Arc, OnceLock};
 
 use async_trait::async_trait;
 use serde_json::Value;
+use talia_acp_registry::fetch::Https;
 use talia_app::{ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, ServerOptions};
 use talia_claude::ClaudeModels;
 use talia_contracts::{DateTimeUtc, ProviderInstanceId, SecretReference};
 use talia_kernel::{
-    DriverList, Env, ProviderSnapshot, ProviderSnapshots, RateLimitReports, SecretReader,
+    DriverList, Env, ProviderSnapshot, ProviderSnapshots, RateLimitReports, SecretReader, Sessions,
     SettingsReader,
 };
+use talia_maintenance::Maintenance;
 use talia_provider::{AdapterCatalog, McpSessions};
 use tokio_util::sync::CancellationToken;
 
@@ -146,13 +149,31 @@ impl Feature for ProvidersFeature {
                 }
                 let env = env.clone();
                 let (settings, drivers) = (Arc::clone(&settings), Arc::clone(&drivers));
-                let clock = move || Arc::clone(&env.get().clock);
-                Providers::new(host, settings, drivers, clock, secrets.clone())
+                let clock = Arc::clone(&env.get().clock);
+                let providers = Providers::new(
+                    host,
+                    settings,
+                    drivers,
+                    move || Arc::clone(&env.get().clock),
+                    secrets.clone(),
+                );
+                let registry = Arc::new(Https::default());
+                providers.look_for_releases(Arc::new(Maintenance::new(registry, clock)));
+                providers
             }))
         });
         app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
         app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
         app.unary(REFRESH, Refresh(Arc::clone(&providers)));
+        let sessions = app.wants::<dyn Sessions>();
+        app.unary(
+            maintain::UPDATE,
+            maintain::Update {
+                providers: Arc::clone(&providers),
+                sessions,
+                runner: OnceLock::new(),
+            },
+        );
         let mcp = app.wants::<McpSessions>();
         app.slot::<ConfigParts>()
             .0

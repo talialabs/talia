@@ -125,11 +125,14 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
 
   const call = async (label, tag, payload, options = {}) => {
     const result = await client.call(tag, payload, options);
-    record(label, "rpc", {
-      value: { exit: result.exit ?? null, ...(result.clientError ? { clientError: result.clientError } : {}) },
-      ...answered(tag, result),
-      tag,
-    });
+    // As for a stream: a scenario may record what matters of the answer itself.
+    if (options.recorded !== false) {
+      record(label, "rpc", {
+        value: { exit: result.exit ?? null, ...(result.clientError ? { clientError: result.clientError } : {}) },
+        ...answered(tag, result),
+        tag,
+      });
+    }
     const ok = result.exit?._tag === "Success" && !result.clientError;
     return { ok, value: ok ? result.exit.value : undefined, exit: result.exit };
   };
