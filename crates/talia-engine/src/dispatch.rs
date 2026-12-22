@@ -71,6 +71,9 @@ impl Dispatcher for Engine {
         // On the caller's task, so that a caller's commands keep their order.
         // Until the locks are there, dropping the call drops the command.
         let reads = inner.services.reads.get();
+        if let Some(handler) = inner.services.commands.get().get(command.kind()) {
+            handler.before_locks(reads.as_ref(), &command).await?;
+        }
         let held = inner.locks.acquire(&command, reads.as_ref()).await?;
         // From here the command runs to its end, also when the client that sent
         // it is gone: a commit is always followed by its publishing and by what
