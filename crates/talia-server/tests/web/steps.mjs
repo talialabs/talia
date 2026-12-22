@@ -1135,7 +1135,7 @@ async function openCode(walk) {
   await walk.restart();
   await page.goto(`${origin}/settings/providers`);
   await page.getByRole("button", { name: "Select OpenCode", exact: true }).click();
-  await page.getByText("1 upstream provider connected through OpenCode.").first().waitFor({ timeout: 30_000 });
+  await page.getByText("Authenticated · opencode").first().waitFor({ timeout: 30_000 });
   await settle();
   await shoot("opencode-settings");
   await page.goto(origin);
