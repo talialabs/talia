@@ -2991,6 +2991,7 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "regress",
  "serde_json",
  "talia-app",
  "talia-contracts",
@@ -3001,6 +3002,7 @@ dependencies = [
  "talia-kernel",
  "talia-log",
  "talia-model",
+ "talia-prims",
  "talia-reads",
  "talia-rules",
  "talia-store",
@@ -4163,6 +4165,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "talia-acp",
+ "talia-acp-registry",
  "talia-antigravity",
  "talia-app",
  "talia-auth",
@@ -4171,6 +4174,7 @@ dependencies = [
  "talia-codex",
  "talia-codex-client",
  "talia-contracts",
+ "talia-contracts-rpc",
  "talia-json",
  "talia-kernel",
  "talia-model",
@@ -4182,6 +4186,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "unicode-segmentation",
  "url",
 ]
 
