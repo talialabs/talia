@@ -136,7 +136,6 @@ mod tests {
             loaded: true,
             problem: None,
             queued: Arc::default(),
-            turns: Arc::default(),
         }
     }
 

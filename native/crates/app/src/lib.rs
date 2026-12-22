@@ -21,6 +21,8 @@ pub mod attachments;
 pub mod choose;
 pub mod clipboard;
 pub mod composer;
+mod diff_panel;
+pub mod diff_scenes;
 mod diff_stat;
 pub mod failed;
 pub mod field;

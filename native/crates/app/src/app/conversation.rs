@@ -166,7 +166,7 @@ impl Main {
             .insert(id.clone(), Loaded::Loading);
         self.call(attached::ask(&id), move |main, answer| match answer {
             Ok(value) => match attached::address(&value) {
-                Some(path) => main.fetch(path.to_owned(), move |main, file| {
+                Some(path) => main.get_file(path.to_owned(), move |main, file| {
                     main.keep_picture(id, file.ok());
                 }),
                 None => main.keep_picture(id, None),
