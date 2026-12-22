@@ -10,12 +10,14 @@ use talia_app::Want;
 use talia_contracts::CommandId;
 use talia_contracts_rpc::ProjectMutationProjectCreate;
 use talia_kernel::{
-    CommandHandler, Decide, DispatchError, DispatchOptions, Dispatcher, Reads, RecordFilter,
-    ThreadTasks,
+    CommandHandler, Decide, DispatchError, DispatchOptions, Dispatcher, KeyedLocks, Reads,
+    RecordFilter, ThreadTasks,
 };
 use talia_model::{
     Command, EventBody, EventDraft, InternalCommand, ProjectId, RecordField, Thread, ThreadId,
 };
+
+mod moves;
 
 use crate::error::{Defect, ProjectError};
 use crate::managed::{Managed, Refused};
@@ -70,9 +72,18 @@ async fn real_path(path: &str) -> String {
 pub(crate) struct Workspace {
     pub managed: Arc<Managed>,
     pub ports: Ports,
+    moves: KeyedLocks<ThreadId>,
 }
 
 impl Workspace {
+    pub fn new(managed: Arc<Managed>, ports: Ports) -> Self {
+        Self {
+            managed,
+            ports,
+            moves: KeyedLocks::default(),
+        }
+    }
+
     fn reads(&self, reason: &str) -> Result<Arc<dyn Reads>, Refused> {
         self.ports
             .reads

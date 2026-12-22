@@ -10,6 +10,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{App, Feature, Registry, RpcError, RpcRequest, ServerOptions, Want, assemble};
 use talia_auth::SessionCheck;
+use talia_contracts::OrchestrationV2AppThreadLineageRelationshipToParent as Relationship;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
     Cause, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, FolderUser, KeyedLocks,
@@ -34,24 +35,30 @@ fn recorded() -> Result<Value> {
     ))?)
 }
 
-fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(crate) fn locked<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn list(value: &Value) -> impl Iterator<Item = &Value> {
+pub(crate) fn list(value: &Value) -> impl Iterator<Item = &Value> {
     value.as_array().into_iter().flatten()
 }
 
-fn text(value: &Value) -> &str {
+pub(crate) fn text(value: &Value) -> &str {
     value.as_str().unwrap_or_default()
 }
 
 /// The threads of one case and what was asked of them.
 #[derive(Default)]
-struct World {
-    threads: Mutex<HashMap<ThreadId, ThreadRecords>>,
-    order: Mutex<Vec<ThreadId>>,
-    calls: Mutex<Vec<Value>>,
+pub(crate) struct World {
+    pub threads: Mutex<HashMap<ThreadId, ThreadRecords>>,
+    pub order: Mutex<Vec<ThreadId>>,
+    pub calls: Mutex<Vec<Value>>,
+    /// Threads with a checkpoint capture left in the outbox.
+    pub saving: Mutex<Vec<ThreadId>>,
+    /// What the orchestrator refuses a move with: a sentence, or anything
+    /// else for another failure.
+    pub refuses: Mutex<Option<Value>>,
+    pub tasks_fail: Mutex<bool>,
 }
 
 #[async_trait]
@@ -80,6 +87,10 @@ impl Reads for World {
         Ok(None)
     }
 
+    async fn has_unsettled_capture(&self, thread_id: &ThreadId) -> Result<bool, ReadError> {
+        Ok(locked(&self.saving).contains(thread_id))
+    }
+
     async fn folder_users(&self) -> Result<Vec<FolderUser>, ReadError> {
         let threads = locked(&self.threads);
         Ok(locked(&self.order)
@@ -95,7 +106,8 @@ impl Reads for World {
                     .as_ref()
                     .map(ToString::to_string),
                 parent_thread_id: None,
-                is_subagent: false,
+                is_subagent: records.thread.lineage.relationship_to_parent
+                    == Some(Relationship::Subagent),
                 other_folders: Vec::new(),
             })
             .collect())
@@ -112,6 +124,31 @@ impl Dispatcher for World {
         let Command::Internal(command) = command else {
             panic!("the promotion sends internal commands");
         };
+        if let InternalCommand::ThreadWorkspaceMove { thread_id, .. } = command.as_ref() {
+            let sent = serde_json::to_value(command.as_ref()).expect("JSON");
+            locked(&self.calls).push(json!({ "dispatch": sent }));
+            match locked(&self.refuses).clone() {
+                None => {}
+                Some(Value::String(why)) => {
+                    return Err(DispatchError::Dispatch {
+                        command_id: command.command_id().clone(),
+                        command_type: command.kind(),
+                        cause: Some(talia_kernel::cause(why)),
+                    });
+                }
+                Some(_) => {
+                    return Err(DispatchError::Projection {
+                        thread_id: thread_id.clone(),
+                        cause: None,
+                    });
+                }
+            }
+            return Ok(Dispatched {
+                sequence: 1,
+                events: Vec::new(),
+                replayed: false,
+            });
+        }
         let InternalCommand::ThreadProjectAdoptFolder {
             thread_id,
             project_id,
@@ -141,6 +178,9 @@ impl ThreadTasks for World {
         project_id: &ProjectId,
     ) -> Result<(), Cause> {
         locked(&self.calls).push(json!({ "tasksOf": thread_ids, "projectId": project_id }));
+        if *locked(&self.tasks_fail) {
+            return Err(talia_kernel::cause("no"));
+        }
         Ok(())
     }
 }
@@ -181,18 +221,18 @@ impl Feature for Around {
     }
 }
 
-struct Server {
+pub(crate) struct Server {
     /// Removed with the server.
     _directory: tempfile::TempDir,
     /// The T3 home.
-    base: String,
-    world: Arc<World>,
+    pub base: String,
+    pub world: Arc<World>,
     app: App,
     taken: Taken,
 }
 
 impl Server {
-    async fn new() -> Result<Self> {
+    pub async fn new() -> Result<Self> {
         let directory = tempfile::tempdir()?;
         let top = directory.path().canonicalize()?;
         let (base, home) = (top.join("t3"), top.join("home"));
@@ -241,7 +281,7 @@ impl Server {
     }
 
     /// `{"success": …}` or `{"failure": …}`, as the recorder writes them.
-    async fn call(&self, method: &str, payload: Value) -> Result<Value> {
+    pub async fn call(&self, method: &str, payload: Value) -> Result<Value> {
         match self.app.rpc.call(RpcRequest::local(method, payload)).await {
             Ok(success) => Ok(json!({ "success": success })),
             Err(RpcError::Fail(failure)) => Ok(json!({ "failure": failure })),
@@ -249,11 +289,11 @@ impl Server {
         }
     }
 
-    fn path(&self, recorded: &str) -> String {
+    pub fn path(&self, recorded: &str) -> String {
         recorded.replace("{base}", &self.base)
     }
 
-    fn projects(&self) -> Result<&Arc<Projects>> {
+    pub fn projects(&self) -> Result<&Arc<Projects>> {
         self.taken.projects.get().context("no projects")
     }
 
@@ -261,7 +301,7 @@ impl Server {
         self.taken.scratch.get().context("no scratch folders")
     }
 
-    async fn project(&self, id: &str, root: &str) -> Result<()> {
+    pub async fn project(&self, id: &str, root: &str) -> Result<()> {
         std::fs::create_dir_all(root)?;
         let input = serde_json::from_value(json!({
             "type": "project.create",
