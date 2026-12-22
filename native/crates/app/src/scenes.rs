@@ -26,6 +26,7 @@ use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::diff_scenes;
+use crate::issues_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
 use crate::terminal_scenes;
@@ -62,6 +63,14 @@ pub const ALL: &[(&str, Scene)] = &[
     ("settings-threads-dark", |app| {
         settings_scenes::page(app, true, Page::Threads)
     }),
+    ("issues", |app| issues_scenes::page(app, false)),
+    ("issues-dark", |app| issues_scenes::page(app, true)),
+    ("issue", |app| issues_scenes::open(app, false)),
+    ("issue-dark", |app| issues_scenes::open(app, true)),
+    ("issues-no-tool", |app| issues_scenes::no_tool(app, false)),
+    ("issue-linked", |app| issues_scenes::linked(app, false)),
+    ("issue-beside", |app| issues_scenes::beside(app, false)),
+    ("issue-beside-dark", |app| issues_scenes::beside(app, true)),
     ("limits-low", |app| settings_scenes::limits(app, false, 86)),
     ("limits-low-dark", |app| {
         settings_scenes::limits(app, true, 86)

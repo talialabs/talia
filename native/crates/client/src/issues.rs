@@ -290,6 +290,8 @@ impl Reference {
 pub struct Capabilities {
     pub comment: bool,
     pub search: bool,
+    pub labels: bool,
+    pub assignees: bool,
 }
 
 /// One tracker account that projects are on, and whether it can be read now.
@@ -575,8 +577,7 @@ pub struct Detail {
     pub linked_pull_requests: Vec<LinkedPullRequest>,
 }
 
-const READ_ONLY: &str =
-    "This issue is outside every project's own scope, so it is read-only here.";
+const READ_ONLY: &str = "This issue is outside every project's own scope, so it is read-only here.";
 
 impl Detail {
     /// # Errors
@@ -843,8 +844,14 @@ mod tests {
         }))
         .unwrap();
         let asked = listing.cursors_of("github.com");
-        assert_eq!(asked, Cursors::from([("github.com Acme/App".into(), "a".into())]));
-        assert_eq!(more(&Filter::default(), &asked).payload["cursors"], json!(asked));
+        assert_eq!(
+            asked,
+            Cursors::from([("github.com Acme/App".into(), "a".into())])
+        );
+        assert_eq!(
+            more(&Filter::default(), &asked).payload["cursors"],
+            json!(asked)
+        );
         let page = Listing::read(json!({
             "entries": [entry("2", "2026-12-21T00:00:00Z"), entry("3", "2026-12-18T00:00:00Z")],
         }))
@@ -852,7 +859,9 @@ mod tests {
         listing.add_page(page, &asked);
         assert_eq!(listing.next_cursors.len(), 1);
         let groups = groups(&listing, &Filter::default());
-        let keys: Vec<_> = { groups[0].rows.iter() }.map(|row| row.key.as_str()).collect();
+        let keys: Vec<_> = { groups[0].rows.iter() }
+            .map(|row| row.key.as_str())
+            .collect();
         // The row that was read again is where its newer date puts it.
         assert_eq!(keys, ["2", "1", "3"]);
         assert!(!groups[0].more);
@@ -938,6 +947,9 @@ mod tests {
         );
         assert_eq!(said(&failed), "Issue operation comment failed: Locked.");
         assert_eq!(why(&failed), "Locked.");
-        assert_eq!(said(&refusal("NotReached", "Not connected.")), "Not connected.");
+        assert_eq!(
+            said(&refusal("NotReached", "Not connected.")),
+            "Not connected."
+        );
     }
 }

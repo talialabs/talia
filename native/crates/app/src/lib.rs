@@ -31,6 +31,8 @@ pub mod failed;
 pub mod field;
 mod file_view;
 pub mod icons;
+pub mod issues_scenes;
+pub mod issues_view;
 pub mod keys;
 pub mod kit;
 pub mod limits;

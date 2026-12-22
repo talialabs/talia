@@ -430,6 +430,9 @@ pub fn poll(app: &mut App, _clock: f64, tx: &mut Tx) -> bool {
     {
         tx.wake_at_unix_key(VISIT, due);
     }
+    if let Some(main) = app.main_mut() {
+        changed |= main.issues_tick(now);
+    }
     changed |= app.next_change().is_some_and(|due| due <= now);
     if changed {
         app.now = now;
@@ -567,6 +570,7 @@ impl Main {
         self.refold();
         self.follow_diff();
         self.open_added_project();
+        self.load_linked_issues();
     }
 
     /// The chosen thread, once it is loaded or known to be unreadable.
