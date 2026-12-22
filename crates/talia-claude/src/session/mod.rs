@@ -9,6 +9,7 @@ mod apps;
 mod change;
 mod fork;
 mod history;
+mod offered;
 mod open;
 mod permissions;
 mod rollback;
@@ -113,6 +114,7 @@ struct Shared {
     session_id: ProviderSessionId,
     files: Arc<Files>,
     transcripts: Transcripts,
+    offered: Arc<offered::Offered>,
     state: Mutex<State>,
     /// Serialises what starts, replaces or reconfigures the CLI.
     turns: tokio::sync::Mutex<()>,
@@ -149,10 +151,11 @@ pub(crate) fn open(
         Arc::clone(&adapter.instance),
         &adapter.host.task_list(&input.thread_id),
     ));
+    let offered = Arc::new(offered::Offered::new(adapter.loaded_catalog()));
     let events = ClaudeEvents::new(Config {
         instance_id: adapter.id.clone(),
         session: session.clone(),
-        models: Arc::clone(&adapter.catalog) as _,
+        models: Arc::clone(&offered) as _,
         lookup: Arc::clone(&files) as _,
         random: Arc::clone(&adapter.host.random),
     });
@@ -172,6 +175,7 @@ pub(crate) fn open(
         session,
         session_id: input.provider_session_id.clone(),
         files,
+        offered,
         state: Mutex::new(State {
             events,
             out: Some(out),
@@ -251,6 +255,14 @@ impl Shared {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Where the CLI of `process` runs, and its launch settings.
+    fn settings_of(&self, process: ProcessId) -> (Option<String>, Option<Map<String, Value>>) {
+        let state = self.lock();
+        let live = state.live.as_ref().filter(|live| live.process == process);
+        live.map(|live| (live.cwd.clone(), live.launch_settings.clone()))
+            .unwrap_or_default()
+    }
+
     fn update(self: &Arc<Self>, change: impl FnOnce(&mut State, Timestamp) -> Step) {
         self.try_update(|state, now| Ok::<_, std::convert::Infallible>((change(state, now), ())))
             .unwrap_or_else(|never| match never {});
@@ -309,7 +321,9 @@ impl Shared {
                 });
             }
             Action::ModelSwitched { process, selection } => {
-                let mut running = self.adapter.catalog.compile(&selection);
+                let (cwd, launch) = self.settings_of(process);
+                let catalog = self.models_for(cwd.as_deref(), launch.as_ref());
+                let mut running = catalog.compile(&selection);
                 // The next turn applies the thread's selection, whatever it is.
                 running.query_identity = String::new();
                 self.with_live(process, |live| live.selection = running);

@@ -10,7 +10,7 @@ use talia_contracts::{
 use talia_model::*;
 use talia_rules::{idle_compaction_of, is_compaction_command};
 
-use crate::failure::{self, Class};
+use crate::failure::Class;
 use crate::settle::{Ending, at_rest};
 use crate::starter::{Halt, Start, WORKSPACE_MISSING};
 
@@ -39,7 +39,7 @@ impl Start {
             let title = "Cannot compact without the thread's worktree";
             let mut ending =
                 Ending::message("removed-worktree-compaction", title, text, provider_thread);
-            ending.failure = failure::failure(Class::ValidationError, text, None);
+            ending.failed(Class::ValidationError, text);
             ending.started = true;
             ending.provider_thread = Some(at_rest(provider_thread, self.env().now()));
             return Err(self.settle(ending).await);

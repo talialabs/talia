@@ -6,11 +6,13 @@ use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_acp::error::{AcpError, INVALID_PARAMS};
-use talia_acp::flavor::{Flavor, Start};
+use talia_acp::flavor::{Consent, Flavor, Start};
+use talia_acp::js::Object;
 use talia_acp::runtime::{Runtime, model_option, offers};
 use talia_app::Want;
 use talia_kernel::ProviderSnapshots;
 use talia_model::*;
+use talia_prims::Clock;
 use talia_provider::{OpenSession, RuntimePolicy};
 
 use crate::agents::Shared;
@@ -20,6 +22,7 @@ use crate::live;
 use crate::settings::Instance;
 use crate::snapshot::custom_slugs;
 use crate::status::Cache;
+use crate::url_auth::Page;
 
 pub const DRIVER: &str = "acpRegistry";
 
@@ -40,6 +43,7 @@ pub struct Registry {
     pub snapshots: Want<dyn ProviderSnapshots>,
     /// Where a registry agent comes from.
     pub agents: Arc<Shared>,
+    pub clock: Arc<dyn Clock>,
 }
 
 /// What the user is told when the agent does not take a model
@@ -67,6 +71,15 @@ impl Registry {
 
 #[async_trait]
 impl Flavor for Registry {
+    fn open_url(&self, params: &Object) -> Option<Consent> {
+        let page = Page::of_thread(params)?;
+        let asked = self
+            .agents
+            .url_auth
+            .ask(self.id.as_str(), page, &*self.clock);
+        Some(Box::pin(asked))
+    }
+
     fn driver(&self) -> &'static str {
         DRIVER
     }

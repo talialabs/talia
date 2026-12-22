@@ -48,8 +48,8 @@ use std::sync::Arc;
 
 use talia_app::{Feature, Need, Registry, Want};
 use talia_kernel::{
-    ContextHandoffs, Env, EventSink, OrchestrationRegistry, PolicyResolver, Reads, RunExecutor,
-    Sessions, TurnStarter, WorktreeRestore,
+    ContextHandoffs, Env, EventSink, FolderLeases, OrchestrationRegistry, PolicyResolver, Reads,
+    RunExecutor, Sessions, SignInGate, TurnStarter, WorktreeRestore,
 };
 
 pub use effects::{RestartTurn, StartTurnEffect};
@@ -68,6 +68,10 @@ pub struct Services {
     pub handoffs: Want<dyn ContextHandoffs>,
     /// Without it a thread whose worktree is gone cannot start.
     pub worktrees: Want<dyn WorktreeRestore>,
+    /// Without it nobody else changes folders.
+    pub leases: Want<dyn FolderLeases>,
+    /// Without it nobody signs out by typing `/logout`.
+    pub sign_ins: Want<dyn SignInGate>,
 }
 
 /// Provides [`TurnStarter`] and handles the two effects that start turns.
@@ -88,6 +92,8 @@ impl Feature for TurnStartFeature {
             runs: app.needs::<dyn RunExecutor>(),
             handoffs: app.wants::<dyn ContextHandoffs>(),
             worktrees: app.wants::<dyn WorktreeRestore>(),
+            leases: app.wants::<dyn FolderLeases>(),
+            sign_ins: app.wants::<dyn SignInGate>(),
         };
         let starter = Arc::new(Starter::new(services.clone()));
         app.provides::<dyn TurnStarter>(starter.clone());

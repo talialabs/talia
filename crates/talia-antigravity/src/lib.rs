@@ -2,6 +2,7 @@
 //! on top of `talia-acp`.
 
 pub mod at_work;
+pub mod authorization;
 mod bounds;
 pub mod catalog;
 pub mod edit;
@@ -9,6 +10,7 @@ mod feature;
 pub mod files;
 pub mod flavor;
 pub mod launch;
+pub mod links;
 pub mod managed;
 pub mod normalize;
 pub mod on_path;
