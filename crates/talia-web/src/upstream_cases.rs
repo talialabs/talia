@@ -88,7 +88,7 @@ fn data_url() {
 fn image_dimensions() {
     check("imageDimensions", |encoded| {
         let bytes = STANDARD.decode(text(encoded)).expect("base64 input");
-        images::dimensions(&bytes).map_or(
+        talia_rules::image_dimensions(&bytes).map_or(
             Value::Null,
             |(width, height)| json!({ "width": width, "height": height }),
         )

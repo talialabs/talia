@@ -208,6 +208,7 @@ impl Turn {
     }
 
     async fn take(&mut self, event: AdapterEvent) -> Result<(), Cause> {
+        let event = self.job.with_picture_sizes(event).await;
         let routed = self.routing.route(&event);
         if routed.moved_away
             && let AdapterEvent::SubagentUpdated { subagent, .. } = &event

@@ -203,6 +203,13 @@ pub trait SessionRuntime: Send + Sync {
         false
     }
 
+    /// Stops what a load for a restart keeps at work for `run`, once that run
+    /// ended for good before its turn began. A load for another run stays.
+    async fn end_restart_load(&self, _thread: &ProviderThread, _run: &RunId) {}
+
+    /// Hands the load of `run` to `retry`, the run that tries it again.
+    fn retry_restart_load(&self, _thread: &ProviderThread, _run: &RunId, _retry: &RunId) {}
+
     /// Sends the logs of a thread to those who make the agent, and answers with
     /// what they call it. `None`: this agent has no such thing.
     async fn upload_feedback(

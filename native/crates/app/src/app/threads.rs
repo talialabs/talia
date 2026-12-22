@@ -209,7 +209,13 @@ impl Main {
     /// A new thread in the project of the open one, else of the newest, else the first there is.
     pub fn new_thread(&mut self) {
         let shell = &self.view.shell;
-        let project = { self.thread_row().map(|row| row.project_id.clone()) }
+        // A filter on one project starts the thread there (`resolveScopedNewThreadProjectRef`).
+        let only = match self.scoped_projects()[..] {
+            [one] => Some(one.id.clone()),
+            _ => None,
+        };
+        let project = only
+            .or_else(|| self.thread_row().map(|row| row.project_id.clone()))
             .or_else(|| shell.threads.first().map(|row| row.project_id.clone()))
             .filter(|id| shell.projects.iter().any(|project| project.id == *id))
             .or_else(|| shell.projects.first().map(|project| project.id.clone()));

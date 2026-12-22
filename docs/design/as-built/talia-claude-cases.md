@@ -13,17 +13,17 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 42 | declines steering an installed skill | same (scenario "steer with a skill") |
 | 43 | a leading path is literal text | same ("steer with a path") |
 | 44 | steers: unread before Stop, requeued, moving a command | same ("steer that nobody read before the stop", "…comes again", "steer during a command") |
-| 45 | a foreground command stays while its batch waits | read (`has_later_call_in_batch`) |
+| 45 | a foreground command stays while its batch waits | same ("steer during a command that a later call waits on") |
 | 46 | a steer is pending until Claude starts it | same (fixture steers) |
 | 47 | model id Claude Code reported; alias custom models | read |
 | 48 | a running turn keeps its catalog for a steer | read |
-| 49 | live model, effort, fast beside a background shell | read; the refusal: "a change that would end a command in the background" |
-| 50 | project's repositories change beside background work | read (`differs_only_in_workspace`) |
-| 51 | model change on a steer and before a wake turn | read (`apply_before_wake`) |
-| 52 | restart after a CLI update only when the model changes | read (`started_from`) |
-| 53 | renegotiates auto after a fallback to default | read |
-| 54 | follows a refusal fallback model | same (fixture notices); the process side read |
-| 55 | follows the model the organization allows | read |
+| 49 | live model, effort, fast beside a background shell | same ("another model and effort beside a command in the background", "thinking off beside a command in the background") |
+| 50 | project's repositories change beside background work | same ("the project's repositories change beside a command in the background"); a command that just ended read |
+| 51 | model change on a steer and before a wake turn | same for the wake turn ("the thread has another model when it wakes"); on a steer read |
+| 52 | restart after a CLI update only when the model changes | same ("another model after claude was updated", "the same model after claude was updated") |
+| 53 | renegotiates auto after a fallback to default | same ("auto mode that claude opened otherwise, and another effort and model") |
+| 54 | follows a refusal fallback model | same (fixture notices, "the first model again after claude switched") |
+| 55 | follows the model the organization allows | same (organization_restricts_the_model, `a_refused_model_switch_starts_a_new_cli_on_the_pick`) |
 | 68 | thinking blocks | same (reasoning_streaming) |
 | 69 | text deltas before the snapshot | same (text_streaming) |
 | 70 | withdraws abandoned attempts | same (abandoned_attempts, abandoned_tool) |
@@ -35,20 +35,20 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 76 | retried terminal failures: limit or not | same (limit_then_api_error, limit_then_answer_then_api_error); the other variants read |
 | 77 | cooldowns from 503 and 429 | same (seven gateway_* fixtures); the other variants read |
 | 78 | a resumed process charges its own growth | was different, repaired: `a_later_provider_session_knows_what_the_last_one_was_told` (the ledger and the windows were per session, not per adapter, as were the notices of auto mode and bypass given once) |
-| 79 | prompt suggestions only when the query can resume | read (`same_launch`) |
+| 79 | prompt suggestions only when the query can resume | same (`suggestions_change_only_when_the_query_can_resume`, upstream's own assertions) |
 | 80 | suggestions on user-driven threads | same ("suggestion", "suggestion switched off") |
 | 81–84 | compaction | n/a here: T59 |
 | 85 | TodoWrite, ExitPlanMode, Task plans | same (plans, task_list, proposed_plan) |
-| 86 | stored tasks on the first TaskUpdate after a restart | read |
+| 86 | stored tasks on the first TaskUpdate after a restart | same (`a_task_update_shows_the_stored_list`, upstream's own assertion) |
 | 87 | API retry resolves, budget cancelled | same (api_error_result and the retry scenario) |
-| 88 | retries outlast the budget | same (retries_outlast_the_budget); an interrupt that hangs read |
+| 88 | retries outlast the budget | same (retries_outlast_the_budget; `retries_past_the_budget_end_a_turn_whose_cli_hangs`) |
 | 89 | actively retrying turn lives, fails when silent | same (retries_go_silent) |
 | 90 | `blocking_limit` by rate-limit evidence | same (blocking_limit_allowed, blocking_limit_rejected) |
 | 94 | resume after a stop | same ("resume turn", "resume turn in the same session"); buffered wake read |
-| 95 | resumes the session `/clear` selected | read; adoption: other_session |
+| 95 | resumes the session `/clear` selected | same (`the_session_a_clear_selected_is_the_one_resumed`); adoption: other_session |
 | 96 | roster fallback, sleep timers | same (timers_and_monitors) |
 | 97 | holds only awaited tasks | same (waiting_for_tasks) |
-| 98 | waits and interrupts after an adopted session id | read |
+| 98 | waits and interrupts after an adopted session id | same for the Stop between turns and the resume (`a_stop_between_turns_reaches_an_adopted_session`); waits and wakes read |
 | 99 | partial wake of an exited process is interrupted | same (wake_of_a_dead_process) |
 | 100 | Monitor wake tagged | same (timers_and_monitors); absorbed forms read |
 | 101 | session cron keeps the session | same (`what_claude_scheduled_keeps_the_process`, scheduled_jobs) |
@@ -84,7 +84,7 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 131 | subagent model, not the parent's | same (subagent_effort, tape_claude_nested_subagent_model) |
 | 132 | forked skill in its subagent thread | same (forked_skill) |
 | 133 | forked skill's result from the Skill call | same (forked_skill) |
-| 134 | thinking change that would kill a subagent | read ("…end a command in the background" shows the refusal) |
+| 134 | thinking change that would kill a subagent | same ("thinking off beside a subagent, and after a stop") |
 | 135 | stop a live workflow | same (workflow_stopped, workflow_stop_reported); the request itself read |
 | 136 | workflow members as subagent threads | same (workflow) |
 | 137 | live workflow stopped after the root result | same (workflow_after_root_api_error, …_aborted_streaming; the stop sent to Claude too) |

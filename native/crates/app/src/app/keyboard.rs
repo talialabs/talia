@@ -1,7 +1,7 @@
 //! The keys for threads: next, previous, by number, search: the state, and what changes it.
 
 use talia_native_client::keyboard;
-use talia_native_client::shell::{Section, ThreadRow};
+use talia_native_client::shell::Section;
 
 use super::Main;
 
@@ -30,6 +30,7 @@ impl Main {
         // The view lists the sections one after the other.
         threads
             .iter()
+            .filter(|row| self.in_scope(&row.project_id))
             .filter(|row| match row.section {
                 Section::Active => true,
                 Section::Working => working,
@@ -54,40 +55,30 @@ impl Main {
         to.map(|id| self.open_thread(&id)).is_some()
     }
 
-    /// The words of the search field, as they are looked for. Empty while nothing is looked for.
-    #[must_use]
-    pub fn sought(&self) -> String {
-        self.search.text.trim().to_lowercase()
-    }
-
     /// The thread of the search's results that Return opens.
     #[must_use]
     pub fn found_thread(&self) -> Option<String> {
-        let words = self.sought();
+        let words = self.thread_query();
         if words.is_empty() {
             return None;
         }
-        let results = self.found(&words);
+        let results = self.found();
         match &self.keyboard.highlight {
             Some((of, id)) if *of == words && results.contains(id) => Some(id.clone()),
             _ => results.into_iter().next(),
         }
     }
 
-    fn found(&self, words: &str) -> Vec<String> {
-        self.view
-            .shell
-            .threads
-            .iter()
-            .filter(|row| matches(row, words))
-            .map(|row| row.id.clone())
-            .collect()
+    /// The threads of the search's results, from the top.
+    fn found(&self) -> Vec<String> {
+        let rows = self.search_results().rows.into_iter();
+        rows.map(|row| row.thread.id.clone()).collect()
     }
 
     /// The arrows in the search field: the next result, or the one before, going round. Returns it.
     pub fn move_found(&mut self, back: bool) -> Option<String> {
-        let words = self.sought();
-        let results = self.found(&words);
+        let words = self.thread_query();
+        let results = self.found();
         let at = self.found_thread()?;
         let at = results.iter().position(|id| *id == at)?;
         let step = if back { results.len() - 1 } else { 1 };
@@ -96,24 +87,18 @@ impl Main {
         Some(to)
     }
 
-    /// Return in the search field: the result is opened and the search is over.
+    /// Return in the search field: the result is opened, and the search stays, as in the web app.
     pub fn open_found(&mut self) -> bool {
         let Some(id) = self.found_thread() else {
             return false;
         };
-        self.end_search();
-        self.open_thread(&id);
+        self.open_result(&id);
         true
     }
 
     pub fn end_search(&mut self) {
         self.search.replace_text(String::new());
         self.keyboard.highlight = None;
+        self.search_changed(0);
     }
-}
-
-/// Whether the search's words are in a thread's title or its project's name.
-#[must_use]
-pub fn matches(row: &ThreadRow, words: &str) -> bool {
-    row.title.to_lowercase().contains(words) || row.project.to_lowercase().contains(words)
 }

@@ -28,8 +28,11 @@ talia-contracts = { path = "../talia-contracts" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
+talia-settings = { path = "../talia-settings" }
 talia-store = { path = "../talia-store" }
+talia-themes = { path = "../talia-themes" }
 talia-vcs = { path = "../talia-vcs" }
+talia-web = { path = "../talia-web" }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-tungstenite.workspace = true
