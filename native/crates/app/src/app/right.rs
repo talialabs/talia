@@ -151,7 +151,9 @@ impl Main {
     }
 
     /// The tab that is shown is another one: what it needs from the server is asked for.
-    fn shown_surface(&mut self) {}
+    fn shown_surface(&mut self) {
+        self.follow_diff();
+    }
 
     /// A tab has gone.
     fn closed_surface(&mut self, thread: &str, surface: &Surface) {

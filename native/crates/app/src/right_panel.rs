@@ -6,7 +6,7 @@ use rune::{Cursor, Drag, El, Icon, Key, KeyEvent, Phase, Tx, col, el, icon, row,
 use crate::app::right::{SHARE, Surface};
 use crate::app::{App, Main};
 use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
-use crate::{icons, sidebar, terminal_view};
+use crate::{diff_panel, icons, sidebar, terminal_view};
 
 /// The space between the thread and the panel, which drags, and at the window's edge.
 const GAP: f32 = 8.0;
@@ -88,7 +88,7 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
         launcher(look, main)
     } else {
         match shown {
-            Some(surface) => body(app, main, dark, surface),
+            Some(surface) => body(app, main, dark, surface, wide),
             None => el(),
         }
     };
@@ -117,6 +117,21 @@ pub fn column(app: &App, main: &Main, dark: bool, wide: f32) -> El {
                 .clip_rounded(12.0)
                 .child(content),
         )
+        .children(diff_menu(app, main, dark, listing, shown))
+}
+
+/// The lists of the Diff tab lie over the whole column.
+fn diff_menu(
+    app: &App,
+    main: &Main,
+    dark: bool,
+    listing: bool,
+    shown: Option<&Surface>,
+) -> Vec<El> {
+    if listing || shown != Some(&Surface::Diff) {
+        return Vec::new();
+    }
+    diff_panel::menu(app, main, dark)
 }
 
 fn sign(surface: &Surface) -> &'static Icon {
@@ -187,11 +202,12 @@ fn tab(look: &Look, surface: &Surface, title: String, shown: bool) -> El {
 }
 
 /// What the tab that is shown holds.
-fn body(app: &App, main: &Main, dark: bool, surface: &Surface) -> El {
+fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El {
     let look = app.look(dark);
     match surface {
+        Surface::Diff => diff_panel::view(app, main, dark, wide),
         Surface::Terminal(terminal) => terminal_view::body(app, main, dark, terminal),
-        Surface::Diff | Surface::File(_) | Surface::PullRequest { .. } => col()
+        Surface::File(_) | Surface::PullRequest { .. } => col()
             .grow(1.0)
             .center()
             .child(text(surface.title()).font(SMALL).color(look.muted)),
@@ -273,6 +289,10 @@ fn launcher(look: &Look, main: &Main) -> El {
 /// The web app's `diff.toggle`, `rightPanel.toggle` and `rightPanel.close`.
 pub fn key(app: &mut App, event: &KeyEvent) -> bool {
     let mods = event.mods;
+    if event.key == Key::Escape {
+        let open = app.main_mut().and_then(|main| main.changes.menu.take());
+        return open.is_some();
+    }
     // A keyboard gives a letter with ⌘ or Ctrl as a command.
     let typed = match &event.key {
         Key::Text(typed) => typed.clone(),
