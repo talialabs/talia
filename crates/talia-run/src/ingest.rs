@@ -24,6 +24,7 @@ use talia_provider::{AdapterEvent, SelectionChange, SteerStatus, TerminalStatus}
 
 use crate::bounds::{bound_for_storage, with_step_durations};
 use crate::items::{End, ItemFields, given, is_ended_turn};
+use crate::rewind::{rolled_back, runs_off_native_branch};
 
 pub(crate) struct Ingestor {
     pub sink: Need<dyn EventSink>,
@@ -112,10 +113,6 @@ pub(crate) enum IngestError {
         cause: SinkError,
     },
 }
-
-#[derive(Debug, thiserror::Error)]
-#[error("talia does not handle {0} yet")]
-struct NotBuilt(&'static str);
 
 /// Whether an error is, or was caused by, one whose text contains `text`.
 /// SQLite's errors reach this crate behind interfaces, as text.
@@ -335,13 +332,15 @@ impl Ingestor {
                 retained_native_turn_ids,
                 ..
             } => {
-                if retained_native_turn_ids.is_some() {
-                    return Err(cause(NotBuilt("a conversation rewound by its agent")));
-                }
                 let app_thread = thread.app_thread_id.as_ref().unwrap_or(origin.thread);
-                let thread = decoded(thread).map_err(cause)?;
-                let body = EventBody::ProviderThreadUpdated(Box::new(thread));
-                vec![draft(app_thread, None, None, body)]
+                let stored = decoded(thread).map_err(cause)?;
+                let body = EventBody::ProviderThreadUpdated(Box::new(stored));
+                let mut events = vec![draft(app_thread, None, None, body)];
+                if let Some(retained) = retained_native_turn_ids {
+                    let gone = self.rewound(origin, app_thread, &thread.id, retained, at);
+                    events.extend(gone.await?);
+                }
+                events
             }
             AdapterEvent::TurnUpdated {
                 thread,
@@ -480,6 +479,38 @@ impl Ingestor {
                 events
             }
         })
+    }
+
+    /// The runs the agent's own rewind took out of the conversation.
+    async fn rewound(
+        &self,
+        origin: &Reporter<'_>,
+        thread: &ThreadId,
+        provider_thread: &ProviderThreadId,
+        retained: &[String],
+        at: Timestamp,
+    ) -> Result<Vec<Event>, Cause> {
+        use RecordField::{Attempts, Checkpoints, Nodes, ProviderTurns, Runs};
+        let fields = [Runs, Attempts, ProviderTurns, Nodes, Checkpoints];
+        let records = self.records(thread, &fields, RecordFilter::default());
+        let Some(records) = records.await? else {
+            return Ok(Vec::new());
+        };
+        let retained = retained.iter().map(String::as_str).collect();
+        let reporting = origin.turn.map(|turn| &turn.run);
+        let runs = runs_off_native_branch(
+            &records.runs,
+            &records.attempts,
+            &records.provider_turns,
+            provider_thread,
+            &retained,
+            reporting,
+        );
+        let drafts = rolled_back(&records, &runs, origin.instance, at);
+        Ok(drafts
+            .into_iter()
+            .map(|draft| draft.with_id(self.env.get().event_id()))
+            .collect())
     }
 
     /// Lists of a thread; `None` when it is not stored.

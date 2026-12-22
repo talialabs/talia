@@ -31,13 +31,11 @@ fn folded(items: &[Value]) -> Value {
     state
 }
 
-/// Without what differs for good reasons: revisions count reads, digests and
-/// git's messages contain the temporary paths, and `branchChanges` belongs to the diffs, which are not
-/// built.
+/// Without what differs for good reasons: revisions count reads, and digests
+/// and git's messages contain the temporary paths.
 fn comparable(value: &mut Value) {
     match value {
         Value::Object(fields) => {
-            fields.remove("branchChanges");
             for (name, value) in fields.iter_mut() {
                 if ["refsRevision", "refsDigest", "stderrLength"].contains(&name.as_str())
                     && !value.is_null()
