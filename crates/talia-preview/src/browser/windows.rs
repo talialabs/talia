@@ -1,10 +1,10 @@
-//! The windows pages open. One is no tab until it shows its first page: one
-//! that only downloads a file never is, and the download is its opener's.
-//! Playwright, whose `popup` event upstream takes a window from, holds it back
-//! the same way.
+//! The windows pages open. One is no tab until it shows its first page or
+//! begins to download a file, which is when the `popup` event that upstream
+//! takes a window from fires: Playwright holds it back until one of the two.
+//! A window of a download is an empty tab, and the download is its opener's.
 //!
-//! A window that is no tab is seen by nobody, so each opener has few of them,
-//! and they close with its tab.
+//! A window that does neither is seen by nobody, so each opener has few of
+//! them, and they close with its tab.
 
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
@@ -16,21 +16,14 @@ use crate::chrome::launch::Running;
 /// nothing to show waits until its opener has opened this many others.
 const MOST_UNSEEN: usize = 8;
 
-#[derive(PartialEq, Eq)]
-enum Stage {
-    Waiting,
-    Downloading,
-    /// Kept for who opened it: its tab may still be being made.
-    Tab,
-}
-
 struct Window<B> {
     browser: Weak<B>,
     target: String,
     opener: String,
     /// Chromium's description of its target, with the `openerId`.
     info: Value,
-    stage: Stage,
+    /// Kept for who opened it once it is: its tab may still be being made.
+    is_tab: bool,
 }
 
 /// A window to be closed, in its browser.
@@ -60,38 +53,29 @@ impl<B> Windows<B> {
             target: target.to_owned(),
             opener: opener.to_owned(),
             info: info.clone(),
-            stage: Stage::Waiting,
+            is_tab: false,
         });
         let unseen = windows
             .iter()
-            .filter(|window| window.opener == opener && window.stage != Stage::Tab);
+            .filter(|window| window.opener == opener && !window.is_tab);
         if unseen.count() <= MOST_UNSEEN {
             return None;
         }
         let oldest = windows
             .iter()
-            .position(|window| window.opener == opener && window.stage == Stage::Waiting)?;
+            .position(|window| window.opener == opener && !window.is_tab)?;
         let oldest = windows.remove(oldest);
         Some((oldest.browser, oldest.target))
     }
 
-    fn advance(&self, target: &str, stage: Stage) -> Option<Value> {
+    /// A waiting window is one no longer: what to make its tab from.
+    pub(super) fn shows(&self, target: &str) -> Option<Value> {
         let mut windows = self.lock();
         let window = windows
             .iter_mut()
-            .find(|window| window.target == target && window.stage == Stage::Waiting)?;
-        window.stage = stage;
+            .find(|window| window.target == target && !window.is_tab)?;
+        window.is_tab = true;
         Some(window.info.clone())
-    }
-
-    /// A waiting window has an address: what to make its tab from.
-    pub(super) fn shows(&self, target: &str) -> Option<Value> {
-        self.advance(target, Stage::Tab)
-    }
-
-    /// The first thing a waiting window does is a download.
-    pub(super) fn downloads(&self, target: &str) -> bool {
-        self.advance(target, Stage::Downloading).is_some()
     }
 
     pub(super) fn opener_of(&self, target: &str) -> Option<String> {
@@ -109,7 +93,7 @@ impl<B> Windows<B> {
         let mut windows = self.lock();
         let (closing, kept) = std::mem::take(&mut *windows)
             .into_iter()
-            .partition(|window| window.opener == opener && window.stage != Stage::Tab);
+            .partition(|window| window.opener == opener && !window.is_tab);
         *windows = kept;
         let closing: Vec<Window<B>> = closing;
         closing
@@ -151,31 +135,18 @@ mod tests {
         for n in 0..MOST_UNSEEN {
             assert_eq!(open(&n.to_string(), "a"), None);
         }
-        // One that downloads and one that shows a page are waiting no longer;
-        // only the first still counts.
-        assert!(windows.downloads("0"));
+        // One that is a tab is waiting no longer.
         assert!(windows.shows("1").is_some());
+        assert!(windows.shows("1").is_none());
         assert_eq!(open("8", "a"), None);
         // The oldest that waits makes room, and only one of the same opener.
-        assert_eq!(open("9", "a"), Some("2".to_owned()));
+        assert_eq!(open("9", "a"), Some("0".to_owned()));
         assert_eq!(windows.opener_of("1"), Some("a".to_owned()));
         let closed = targets(windows.unseen_of("a"));
-        assert_eq!(closed, ["0", "3", "4", "5", "6", "7", "8", "9"]);
+        assert_eq!(closed, ["2", "3", "4", "5", "6", "7", "8", "9"]);
         assert_eq!(windows.opener_of("1"), Some("a".to_owned()));
         assert_eq!(targets(windows.unseen_of("b")), ["other"]);
         windows.gone("1");
         assert_eq!(windows.opener_of("1"), None);
-    }
-
-    #[test]
-    fn a_new_window_of_a_page_whose_others_all_download_is_closed() {
-        let windows = Windows::<()>::default();
-        let browser = Arc::new(());
-        for n in 0..MOST_UNSEEN {
-            windows.opened(&browser, &info(&n.to_string(), "a"));
-            assert!(windows.downloads(&n.to_string()));
-        }
-        let closed = windows.opened(&browser, &info("new", "a"));
-        assert_eq!(closed.map(|(_, target)| target), Some("new".to_owned()));
     }
 }

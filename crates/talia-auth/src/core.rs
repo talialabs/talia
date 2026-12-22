@@ -92,6 +92,17 @@ pub(crate) struct Code {
     pub credential: String,
 }
 
+/// What sets a session apart from a browser's.
+#[derive(Default)]
+struct IssueKind {
+    /// Of a linked environment, which keeps it by using it.
+    link: bool,
+    /// The most its agents may do.
+    ceiling: Option<RuntimeMode>,
+    /// Instead of thirty days, in millis.
+    lifetime: Option<i64>,
+}
+
 pub(crate) fn later(time: DateTimeUtc, millis: i64) -> DateTimeUtc {
     DateTimeUtc::from_millis(time.millis() + millis).unwrap_or(time)
 }
@@ -272,7 +283,8 @@ impl Core {
         client: Client,
         replaces: Option<&str>,
     ) -> Result<Issued> {
-        self.issue_as(tx, method, subject, scopes, client, replaces, None)
+        let kind = IssueKind::default();
+        self.issue_as(tx, method, subject, scopes, client, replaces, kind)
     }
 
     /// The session of a link, whose agents go as far as `ceiling`.
@@ -285,7 +297,35 @@ impl Core {
     ) -> Result<Issued> {
         let subject = AGENT_SUBJECT.to_owned();
         let method = Method::BearerAccessToken;
-        self.issue_as(tx, method, subject, scopes, client, None, Some(ceiling))
+        let kind = IssueKind {
+            link: true,
+            ceiling,
+            lifetime: None,
+        };
+        self.issue_as(tx, method, subject, scopes, client, None, kind)
+    }
+
+    /// A session that is neither of a browser nor of a link: an agent's (subject
+    /// [`AGENT_SUBJECT`]) as far as `ceiling`, or one of `lifetime` millis.
+    pub(crate) fn issue_bearer(
+        self: &Arc<Self>,
+        tx: &mut WriteTx<'_>,
+        subject: &str,
+        scopes: Vec<Scope>,
+        client: Client,
+        ceiling: Option<RuntimeMode>,
+        lifetime: Option<i64>,
+    ) -> Result<(String, Issued)> {
+        let method = Method::BearerAccessToken;
+        let kind = IssueKind {
+            link: false,
+            ceiling,
+            lifetime,
+        };
+        let subject = subject.to_owned();
+        let issued = self.issue_as(tx, method, subject, scopes, client, None, kind)?;
+        let id = self.signer.session(&issued.token)?.sid.as_str().to_owned();
+        Ok((id, issued))
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -297,7 +337,7 @@ impl Core {
         scopes: Vec<Scope>,
         client: Client,
         replaces: Option<&str>,
-        link: Option<Option<RuntimeMode>>,
+        kind: IssueKind,
     ) -> Result<Issued> {
         let now = self.now();
         let session = Session {
@@ -307,7 +347,7 @@ impl Core {
             method,
             client,
             issued_at: now,
-            expires_at: later(now, SESSION_TTL),
+            expires_at: later(now, kind.lifetime.unwrap_or(SESSION_TTL)),
             last_connected_at: None,
             revoked_at: None,
         };
@@ -320,8 +360,8 @@ impl Core {
             scopes: session.scopes.clone(),
             method,
             jkt: None,
-            plk: link.map(|_| 1),
-            rtc: link.flatten(),
+            plk: kind.link.then_some(1),
+            rtc: kind.ceiling,
             iat: claim(now),
             exp: claim(session.expires_at),
         })?;

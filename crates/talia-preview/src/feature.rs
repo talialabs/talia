@@ -11,7 +11,8 @@ use axum::routing::{get, post};
 use talia_app::{EnvironmentCapabilities, Feature, Need, Phase, Registry, ServerOptions};
 use talia_auth::SessionCheck;
 use talia_kernel::{
-    EffectError, EffectHandler, Env, OrchestrationRegistry as _, PendingEffect, SettingsReader,
+    EffectError, EffectHandler, Env, OrchestrationRegistry as _, PageRenderer, PendingEffect,
+    SettingsReader,
 };
 use talia_mcp::ToolError;
 use talia_prims::{Clock, UuidSource};
@@ -21,6 +22,7 @@ use tokio_util::sync::CancellationToken;
 use crate::browser::{Config, ServerBrowser};
 use crate::chrome::install::{Archives, Online};
 use crate::open_route;
+use crate::render::Renderer;
 use crate::sessions::Sessions;
 use crate::tools::broker::Broker;
 use crate::{chrome, rpc, stream, tools, tunnel};
@@ -174,6 +176,8 @@ impl Feature for PreviewFeature {
         let services = Shared(Arc::new(LazyLock::new(build)));
         rpc::register(app, &services);
         tools::register(app, &services);
+        let renderer = Arc::new(Renderer::new(services.clone()));
+        app.provides::<dyn PageRenderer>(renderer.clone());
         let watched = services.clone();
         app.http(
             Method::GET,
@@ -241,9 +245,11 @@ impl Feature for PreviewFeature {
         let stopped = services.clone();
         app.on_stop(move || {
             let services = stopped.clone();
+            let renderer = Arc::clone(&renderer);
             async move {
                 let services = services.get();
                 services.stopping.cancel();
+                renderer.ended().await;
                 services.browser.shutdown().await;
                 Ok(())
             }

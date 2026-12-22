@@ -29,9 +29,15 @@ export CARGO_BUILD_JOBS=${CARGO_BUILD_JOBS:-4} MACOSX_DEPLOYMENT_TARGET=13.0
 step build cargo build --release --locked -p talia-native || exit 1
 program=target/release/talia-native
 step package scripts/mac-app "$program" "$out" || exit 1
-# The tests with a server are left out: they need talia's server, which is another build.
+# The tests with a server need its programs, which are another build: TALIA_SERVER_PROGRAMS names
+# their folder. Without them these tests are left out, by a part of their names.
 step tests cargo test --release --locked -p talia-native-client --lib
-step window-tests cargo test --release --locked -p talia-native --test it -- --skip server::
+if [ -x "${TALIA_SERVER_PROGRAMS:-}/talia" ]; then
+  step window-tests cargo test --release --locked -p talia-native --test it -- --test-threads=3
+else
+  echo "left out: the tests with a server"
+  step window-tests cargo test --release --locked -p talia-native --test it -- --skip server:: --skip _real_ --skip day::
+fi
 step pictures sh -c '
   mkdir -p "$2/pictures"
   for scene in $("$1" --list-scenes | awk "{print \$1}"); do

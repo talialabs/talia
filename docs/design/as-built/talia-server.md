@@ -19,8 +19,9 @@ does a method the contract does not have, or has as the other kind.
   `{status:"starting", migration}` or a page; during the phases they wait, as in
   upstream, which keeps commands out until Recover is done.
 - A request's body has 300 s to arrive, else 408 and the connection closes
-  (`deadline.rs`, Node's `requestTimeout`). Upstream exempts an upload over
-  50 MB on a direct connection; `talia-web` takes none that large.
+  (`deadline.rs`, Node's `requestTimeout`). As upstream, an upload over 50 MB
+  taken on a direct connection is exempt: `talia-web` lifts the request's
+  `talia_app::BodyDeadline`.
 - A connection is closed when its first request's head is not whole within 60 s
   (Node's `headersTimeout`; Node answers 408 first, talia says nothing), and when
   the next head is not there 100 s after an answer (upstream drops an idle one
@@ -62,7 +63,11 @@ does a method the contract does not have, or has as the other kind.
   record for each call of a client with how long it took and how it ended
   (`ws.rpc.<method>`, a failure as its tag and message with secrets cut out,
   never the payload), 10 MB and ten older files, 0600. The diagnostics page's own
-  calls are left out, as upstream leaves them.
+  calls are left out, as upstream leaves them. What the server logs while it
+  answers a unary call (info and up) is an event of that record; a warning or
+  error from anywhere else is a record of its own, named after the module. So
+  the page's warnings and errors are filled. The lines that say a call failed are
+  left out, the record says so.
 - **Log file** (`logfile.rs`): `<state-dir>/logs/talia.log`, info and up whatever the
   terminal shows, rotated as upstream's sinks are (`.1` newest), five files of 10 MB,
   0600.
@@ -89,8 +94,7 @@ method is missing and fails when a built one answers wrongly:
 
 `first_turn.rs` goes the main path with a scripted `claude` (the program
 `fake-claude` of this package, `tests/programs/`). It fails on every refusal,
-failed effect and warning that `KNOWN_GAPS` does not name. `defaults.rs` lists
-the port methods whose service still keeps the trait's default. One test uses
+failed effect and warning that `KNOWN_GAPS` does not name. One test uses
 the installed `claude` and runs by hand only; `TALIA_TEST_CLAUDE_CONFIG_DIR`
 names the folder with the login, and nothing else of its owner is loaded.
 
@@ -148,7 +152,8 @@ beside it.
 ## Missing
 
 - `--mode desktop`, `--dev-url`, `--bootstrap-fd`, Tailscale: refused by name, and
-  so are their variables. No subcommands but `start` and `serve`.
+  so are their variables. Of upstream's other subcommands, `thread`, `project` and
+  `browser open` are `talia-cli`'s (`talia-cli.md`).
 - Capabilities stay unannounced until they work in the app. Announced: threadStop,
   threadSettlement, threadSnooze, threadPinning, threadPinReorder,
   threadActiveReorder, threadAutoSettleOptOut, threadVisitedTracking,
@@ -156,7 +161,7 @@ beside it.
   that serves it. The log's last line names the methods nobody answers.
 - An unbuilt stream stays open and silent, so the app waits instead of retrying;
   it is logged as missing.
-- Log lines inside trace records; the check for servers older than the ownership lock.
+- The check for servers older than the ownership lock.
 - Migrations are not interrupted by a signal; a second one ends the process.
 
 ## Proof
