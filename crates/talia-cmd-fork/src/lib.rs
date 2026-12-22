@@ -79,6 +79,16 @@ impl ContextHandoffs for Handoffs {
         history::inherited(reads, thread).await
     }
 
+    async fn fork_items(
+        &self,
+        reads: &Arc<dyn Reads>,
+        source: &ThreadRecords,
+        run: &Run,
+        fork: &ThreadId,
+    ) -> Result<Vec<TurnItem>, ReadError> {
+        start::fork_items(reads, source, run, fork).await
+    }
+
     async fn plan_fork(
         &self,
         reads: &Arc<dyn Reads>,
