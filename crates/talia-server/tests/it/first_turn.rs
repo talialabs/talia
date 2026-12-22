@@ -43,6 +43,10 @@ const LONGEST_WAIT: Duration = Duration::from_secs(15);
 /// How an answer says that nobody has built it.
 const UNBUILT: &[&str] = &["not available on this server yet", "is not built yet"];
 
+/// A sweep of settlement that met a change of its thread is refused, as
+/// upstream's is, and a later one settles it.
+const RACED: &str = "changed before automatic settlement.";
+
 /// What is allowed to go wrong until its owner has built it.
 const KNOWN_GAPS: &[&str] = &[];
 
@@ -154,7 +158,8 @@ impl Stored {
             .filter(|line| !line.contains("this server has a test session"))
             .map(str::to_owned);
         let all = events.chain(effects).chain(refused).chain(log);
-        all.filter(|line| !KNOWN_GAPS.iter().any(|gap| line.contains(gap)))
+        all.filter(|line| !line.contains(RACED))
+            .filter(|line| !KNOWN_GAPS.iter().any(|gap| line.contains(gap)))
             .collect()
     }
 
