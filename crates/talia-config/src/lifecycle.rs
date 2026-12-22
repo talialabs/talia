@@ -7,6 +7,7 @@ use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::{HookError, RpcError, RpcRequest, RpcSink, Streaming};
 use talia_contracts::ServerLifecycleStreamEvent;
+use talia_kernel::LifecycleNotices;
 use tokio::sync::broadcast::{self, error::RecvError};
 
 #[derive(Default)]
@@ -52,6 +53,14 @@ impl Lifecycle {
     fn subscribe(&self) -> (Vec<Value>, broadcast::Receiver<Value>) {
         let state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         (state.latest.clone(), self.live.subscribe())
+    }
+}
+
+impl LifecycleNotices for Lifecycle {
+    fn publish_notice(&self, kind: &str, payload: Value) {
+        if let Err(error) = self.publish(kind, payload) {
+            tracing::warn!(%error, kind, "could not tell the clients");
+        }
     }
 }
 

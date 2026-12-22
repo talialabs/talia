@@ -3207,11 +3207,13 @@ dependencies = [
 name = "talia-import"
 version = "0.0.0"
 dependencies = [
+ "async-trait",
  "rustix",
  "serde",
  "serde_json",
  "talia-app",
  "talia-contracts",
+ "talia-fold",
  "talia-json",
  "talia-kernel",
  "talia-log",
