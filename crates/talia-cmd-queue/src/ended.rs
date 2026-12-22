@@ -2,13 +2,17 @@
 //! `Orchestrator.ts:20033-20146`).
 
 use async_trait::async_trait;
-use talia_contracts::OrchestrationV2Actor as Actor;
-use talia_kernel::{Cause, DispatchError, Reactor, RecordFilter, ThreadGuard, cause};
+use talia_contracts::{
+    OrchestrationV2Actor as Actor, OrchestrationV2TurnItemStatus as TurnItemStatus,
+};
+use talia_kernel::{
+    Cause, DispatchError, EffectRequest, PendingEffect, Reactor, RecordFilter, ThreadGuard, cause,
+};
 use talia_model::*;
-use talia_rules as rules;
+use talia_rules::{self as rules, TurnItemFields};
 
 use crate::Queue;
-use crate::common::{capture_effect, is_held, run_updated, value};
+use crate::common::{capture_effect, is_held, projection, run_updated, value};
 use crate::start::Options;
 
 fn is_over(run: &Run) -> bool {
@@ -78,6 +82,19 @@ impl Queue {
 
     async fn react(&self, run: &Run, after_failed_capture: bool) -> Result<(), DispatchError> {
         let thread_id = &run.thread_id;
+        // Before the parent hears of the failure: a waiting continuation keeps its
+        // task open.
+        if run.status == RunStatus::Failed
+            && rules::continued_run(run).is_some()
+            && let Err(error) = self.retry_continuation(run).await
+        {
+            tracing::warn!(
+                %thread_id,
+                run_id = %run.id,
+                error = &error as &dyn std::error::Error,
+                "failed to start a continuation again"
+            );
+        }
         if let Some(delegation) = self.services().delegation.get()
             && let Err(error) = delegation.run_ended(run).await
         {
@@ -116,6 +133,73 @@ impl Queue {
             ..Default::default()
         };
         self.start(&lock, options).await.map(drop)
+    }
+
+    /// An agent under load can fail to start before it takes the prompt; the restart
+    /// still owes the turn (`retryContinuationStart`, `Orchestrator.ts:3959-3996`).
+    async fn retry_continuation(&self, run: &Run) -> Result<(), DispatchError> {
+        let thread_id = &run.thread_id;
+        let _lock = { self.services().dispatcher.get() }
+            .lock_thread(thread_id)
+            .await;
+        let of_run = |types| RecordFilter {
+            turn_item_types: Some(types),
+            turn_item_run_ids: Some(vec![Some(run.id.clone())]),
+            ..Default::default()
+        };
+        let stops = of_run(vec!["run_interrupt_request"]);
+        let stops = self
+            .read(thread_id, &[RecordField::TurnItems], stops)
+            .await?;
+        let stopped = |item: &TurnItem| item.status() != TurnItemStatus::Cancelled;
+        if stops.turn_items.iter().any(stopped) {
+            return Ok(());
+        }
+        let fields = &[
+            RecordField::Runs,
+            RecordField::ProviderTurns,
+            RecordField::TurnItems,
+        ];
+        let records = self.read(thread_id, fields, of_run(vec!["error"]));
+        let records = records.await?;
+        let Some(run) = records.runs.iter().find(|other| other.id == run.id) else {
+            return Ok(());
+        };
+        let Some(wait) = rules::continuation_start_retry(&records, run) else {
+            return Ok(());
+        };
+        let effect_of = |run_id: &RunId| format!("effect:restart-continuation:{run_id}");
+        // This was no crash: the count of those stays as it is.
+        let mut process_loss_count = None;
+        if let Some(source) = rules::continued_run(run) {
+            let previous = { self.services().reads.get() }
+                .stored_effect(&effect_of(source))
+                .await;
+            let previous = previous.map_err(|error| projection(thread_id, error))?;
+            if let Some(EffectRequest::RuntimeContinue {
+                process_loss_count: count,
+                ..
+            }) = previous.map(|effect| effect.request)
+            {
+                process_loss_count = count;
+            }
+        }
+        let command_id = format!("command:restart-continuation-retry:{}", run.id);
+        let wait = i64::try_from(wait.as_millis()).unwrap_or(i64::MAX);
+        let effect = PendingEffect {
+            id: effect_of(&run.id),
+            command_id: CommandId::new(command_id).expect("the id has a prefix"),
+            thread_id: thread_id.clone(),
+            request: EffectRequest::RuntimeContinue {
+                source_run_id: run.id.clone(),
+                process_loss_count,
+                cause: None,
+            },
+            available_at: Timestamp::from_epoch_millis(
+                self.now().epoch_millis().saturating_add(wait),
+            ),
+        };
+        self.write(thread_id, Vec::new(), vec![effect]).await
     }
 
     /// A hold waits for a person to look at what they queued. Nobody looks at

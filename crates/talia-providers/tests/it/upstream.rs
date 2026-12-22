@@ -94,3 +94,51 @@ async fn the_list_is_upstreams() {
     let unchanged = patient.current();
     assert_eq!(patient.refresh(Some("no_such")).await, unchanged);
 }
+
+/// The answers for a folder, `checkedAt` aside.
+#[tokio::test]
+async fn a_folder_has_upstreams_skills_and_commands() {
+    let recording = machine::read("upstream-config.json");
+    let machine = Machine::new();
+    for (name, text) in recording["folderFiles"].as_object().unwrap() {
+        let path = machine.root.join(name);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, text.as_str().unwrap()).unwrap();
+    }
+    let recorded = recording["settled"][0]["checkedAt"].as_str().unwrap();
+    let at = DateTimeUtc::parse(recorded).unwrap().epoch_millis();
+    let clock = Arc::new(ManualClock::at(at));
+    let providers = machine.providers(&clock, Timeouts::default());
+    providers.refresh(Some("claudeAgent")).await;
+    let without_time = |provider: &Value| {
+        let mut provider = machine::comparable(provider, &machine.root);
+        for folder in provider["workspaceSnapshots"].as_array_mut().unwrap() {
+            folder.as_object_mut().unwrap().shift_remove("checkedAt");
+        }
+        provider
+    };
+    for (folder, answers) in recording["folders"].as_object().unwrap() {
+        for (catalog, theirs) in answers.as_array().unwrap().iter().enumerate() {
+            let ours = crate::refresh::refresh(
+                &providers,
+                json!({
+                    "instanceId": "claudeAgent",
+                    "cwd": machine.root.join(folder),
+                    "workspaceSnapshotsOnDemand": true,
+                    "providerCatalogsOnDemand": catalog == 1,
+                    "machineCatalog": catalog == 1,
+                }),
+            )
+            .await
+            .unwrap();
+            assert_eq!(ours.len(), 1);
+            assert_eq!(theirs.as_array().unwrap().len(), 1);
+            assert_eq!(
+                without_time(&ours[0]),
+                without_time(&theirs[0]),
+                "{folder}, with the catalog's names: {}",
+                catalog == 1
+            );
+        }
+    }
+}

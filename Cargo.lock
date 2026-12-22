@@ -2467,6 +2467,7 @@ dependencies = [
  "talia-prims",
  "talia-provider",
  "talia-reads",
+ "talia-recovery",
  "talia-rules",
  "talia-shell",
  "talia-store",
@@ -2552,6 +2553,7 @@ dependencies = [
  "serde",
  "serde_json",
  "talia-app",
+ "talia-cmd-fork",
  "talia-contracts",
  "talia-engine",
  "talia-kernel",
@@ -2648,6 +2650,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "tokio-util",
+ "tracing",
 ]
 
 [[package]]
@@ -2932,10 +2935,12 @@ dependencies = [
  "talia-auth",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-git",
  "talia-json",
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-rules",
  "talia-shell",
  "talia-store",
  "talia-vcs",
@@ -2945,6 +2950,7 @@ dependencies = [
  "tracing",
  "unicode-segmentation",
  "url",
+ "zstd",
 ]
 
 [[package]]
@@ -2973,6 +2979,7 @@ dependencies = [
  "futures-util",
  "serde",
  "serde_json",
+ "sha2",
  "talia-app",
  "talia-claude",
  "talia-claude-cli",
@@ -3254,6 +3261,7 @@ dependencies = [
  "talia-session-effects",
  "talia-sessions",
  "talia-settings",
+ "talia-settlement",
  "talia-shell",
  "talia-store",
  "talia-terminal",
@@ -3573,6 +3581,7 @@ dependencies = [
  "sha2",
  "talia-app",
  "talia-contracts",
+ "talia-files",
  "talia-json",
  "talia-kernel",
  "talia-model",

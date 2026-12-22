@@ -210,10 +210,14 @@ impl ChangeRequests<'_> {
             return Ok(());
         }
         let upstream = status.upstream_ref.as_deref();
-        let base = self
+        let recorded = self
             .git
-            .change_request_base(self.cwd, branch, upstream, &target.remote_name)
+            .recorded_change_request_base(self.cwd, branch, upstream, Some(&target.remote_name))
             .await?;
+        let base = match recorded {
+            Some(recorded) => recorded.branch,
+            None => self.git.default_change_request_base(self.cwd).await?,
+        };
         if base != target.branch_name {
             return Ok(());
         }

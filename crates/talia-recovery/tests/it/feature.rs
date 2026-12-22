@@ -53,6 +53,19 @@ impl Sessions for Stops {
     }
 }
 
+/// Nothing is carried on here.
+struct Silent;
+
+#[async_trait]
+impl Dispatcher for Silent {
+    async fn dispatch(&self, _: Command, _: DispatchOptions) -> Result<Dispatched, DispatchError> {
+        unreachable!()
+    }
+    async fn lock_thread(&self, _: &ThreadId) -> ThreadGuard {
+        unreachable!()
+    }
+}
+
 struct Fakes(Arc<World>, Arc<Stops>);
 
 impl Feature for Fakes {
@@ -65,6 +78,7 @@ impl Feature for Fakes {
         app.provides::<dyn EventSink>(self.0.clone());
         app.provides::<dyn Outbox>(self.0.clone());
         app.provides::<dyn SettingsReader>(self.0.clone());
+        app.provides::<dyn Dispatcher>(Arc::new(Silent));
         app.provides::<dyn Sessions>(self.1.clone());
     }
 }

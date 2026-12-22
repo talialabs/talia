@@ -119,6 +119,7 @@ async fn decide(answer: &Value, reads: WithEffects) -> Result<Plan, DispatchErro
         Arc::new(ThreadCommands::new(Services {
             settings: Want::absent(),
             adapters: Want::absent(),
+            handoffs: Want::absent(),
             sessions: Want::absent(),
         })),
     );

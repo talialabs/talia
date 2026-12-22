@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use serde_json::json;
 
-use crate::upstream::Play;
+use crate::upstream::{Play, stop_of};
 use crate::world::{Hazard, Hazards};
 
 /// Longer than every wait in the crate together.
@@ -115,6 +115,21 @@ async fn a_run_outlives_its_caller() {
     play.steps().await;
     assert_eq!(play.world.status(), "failed");
     assert_eq!(play.world.ends(), 1);
+}
+
+/// A Stop while the agent is still starting: the caller goes away, and the
+/// agent must not get the prompt when it is ready at last.
+#[tokio::test]
+async fn a_run_that_was_stopped_gives_up_its_start() {
+    let mut play = Play::begin("refused-late", Arc::new(|_, _| None)).await;
+    play.world.pass(1).await;
+    assert_eq!(play.world.held(), 1);
+    play.world.store(&stop_of("stopped-before-the-turn"));
+    play.caller.abort();
+    play.world.pass(1).await;
+    assert_eq!(play.world.held(), 0, "it still waits for the agent");
+    assert_eq!(play.world.ends(), 0, "whoever stopped it has ended it");
+    play.steps().await;
 }
 
 /// A stopping server writes nothing more: the recovery at the next start

@@ -1,0 +1,246 @@
+[
+ {
+  "step": "page",
+  "revision": 0
+ },
+ {
+  "step": "again",
+  "revision": 0
+ },
+ {
+  "step": "page style.css",
+  "status": 200,
+  "headers": {
+   "accept-ranges": "bytes",
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "etag,content-range,content-encoding",
+   "cache-control": "private, no-cache",
+   "content-length": "20",
+   "content-type": "text/css",
+   "etag": "W/\"fp-d92e15bd3da4deb8dabf98b78a77ab1d\"",
+   "vary": "Accept-Encoding",
+   "x-content-type-options": "nosniff"
+  },
+  "body": "body { color: red }\n"
+ },
+ {
+  "step": "loaded",
+  "revision": 0
+ },
+ {
+  "step": "unrelated",
+  "revision": 1
+ },
+ {
+  "step": "edited",
+  "revision": 2
+ },
+ {
+  "step": "page style.css",
+  "status": 200,
+  "headers": {
+   "accept-ranges": "bytes",
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "etag,content-range,content-encoding",
+   "cache-control": "private, no-cache",
+   "content-length": "21",
+   "content-type": "text/css",
+   "etag": "W/\"fp-35f08b458cfddfe93e9fbc4fc9c185d1\"",
+   "vary": "Accept-Encoding",
+   "x-content-type-options": "nosniff"
+  },
+  "body": "body { color: blue }\n"
+ },
+ {
+  "step": "page later.css",
+  "status": 404,
+  "headers": {
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "etag,content-range,content-encoding",
+   "content-length": "9",
+   "content-type": "text/plain",
+   "vary": "Accept-Encoding"
+  },
+  "body": "Not Found"
+ },
+ {
+  "step": "asked",
+  "revision": 2
+ },
+ {
+  "step": "made",
+  "revision": 3
+ },
+ {
+  "step": "rewritten",
+  "revision": 4
+ },
+ {
+  "step": "rewritten",
+  "status": 200,
+  "headers": {
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "etag,content-range,content-encoding",
+   "cache-control": "private, no-cache",
+   "content-length": "662",
+   "content-security-policy": "sandbox allow-scripts allow-forms allow-popups allow-downloads",
+   "content-type": "text/html; charset=utf-8",
+   "etag": "W/\"fp-602995d46c90ba8aff3bea813c311562\"",
+   "vary": "Accept-Encoding",
+   "x-content-type-options": "nosniff"
+  },
+  "body": "602995d46c90ba8aff3bea813c311562a5eb0ed32aa23bb297eabfa7767bbbb9"
+ },
+ {
+  "step": "media",
+  "status": 200,
+  "headers": {
+   "accept-ranges": "bytes",
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "etag,content-range,content-encoding",
+   "cache-control": "private, max-age=3600",
+   "content-length": "15",
+   "content-type": "image/png",
+   "x-content-type-options": "nosniff"
+  },
+  "body": "grown in place\n"
+ },
+ {
+  "step": "media",
+  "status": 404,
+  "headers": {
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "etag,content-range,content-encoding",
+   "content-length": "9",
+   "content-type": "text/plain",
+   "vary": "Accept-Encoding"
+  },
+  "body": "Not Found"
+ },
+ {
+  "step": "grown",
+  "status": 404,
+  "headers": {
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "etag,content-range,content-encoding",
+   "content-length": "9",
+   "content-type": "text/plain",
+   "vary": "Accept-Encoding"
+  },
+  "body": "Not Found"
+ },
+ {
+  "step": "swapped",
+  "status": 404,
+  "headers": {
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "etag,content-range,content-encoding",
+   "content-length": "9",
+   "content-type": "text/plain",
+   "vary": "Accept-Encoding"
+  },
+  "body": "Not Found"
+ },
+ {
+  "step": "gone",
+  "status": 404,
+  "headers": {
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "etag,content-range,content-encoding",
+   "content-length": "9",
+   "content-type": "text/plain",
+   "vary": "Accept-Encoding"
+  },
+  "body": "Not Found"
+ },
+ {
+  "step": "exact",
+  "status": 200,
+  "headers": {
+   "accept-ranges": "bytes",
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "etag,content-range,content-encoding",
+   "cache-control": "private, max-age=3600",
+   "content-length": "15",
+   "content-type": "application/pdf",
+   "x-content-type-options": "nosniff"
+  },
+  "body": "%PDF-1.4 newer\n"
+ },
+ {
+  "step": "exact",
+  "status": 404,
+  "headers": {
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "etag,content-range,content-encoding",
+   "content-length": "9",
+   "content-type": "text/plain",
+   "vary": "Accept-Encoding"
+  },
+  "body": "Not Found"
+ },
+ {
+  "step": "exact",
+  "status": 404,
+  "headers": {
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "etag,content-range,content-encoding",
+   "content-length": "9",
+   "content-type": "text/plain",
+   "vary": "Accept-Encoding"
+  },
+  "body": "Not Found"
+ },
+ {
+  "step": "exact",
+  "status": 404,
+  "headers": {
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "etag,content-range,content-encoding",
+   "content-length": "9",
+   "content-type": "text/plain",
+   "vary": "Accept-Encoding"
+  },
+  "body": "Not Found"
+ },
+ {
+  "step": "font",
+  "status": 404,
+  "headers": {
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "etag,content-range,content-encoding",
+   "content-length": "9",
+   "content-type": "text/plain",
+   "vary": "Accept-Encoding"
+  },
+  "body": "Not Found"
+ },
+ {
+  "step": "sub",
+  "revision": 5
+ },
+ {
+  "step": "sub",
+  "status": 404,
+  "headers": {
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "etag,content-range,content-encoding",
+   "content-length": "9",
+   "content-type": "text/plain",
+   "vary": "Accept-Encoding"
+  },
+  "body": "Not Found"
+ },
+ {
+  "step": "sub x.css",
+  "status": 404,
+  "headers": {
+   "access-control-allow-origin": "*",
+   "access-control-expose-headers": "etag,content-range,content-encoding",
+   "content-length": "9",
+   "content-type": "text/plain",
+   "vary": "Accept-Encoding"
+  },
+  "body": "Not Found"
+ }
+]
