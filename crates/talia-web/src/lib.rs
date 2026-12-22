@@ -32,6 +32,7 @@ use std::collections::HashSet;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use async_trait::async_trait;
 use axum::body::{Body, HttpBody as _};
 use axum::extract::Request;
 use axum::http::{Method, StatusCode, header};
@@ -43,7 +44,8 @@ use talia_app::{
     ServerOptions, Want,
 };
 use talia_documents::DocumentText;
-use talia_kernel::{Env, FileAssets, ProjectFavicons, Reads, SettingsReader};
+use talia_kernel::{AttachmentTexts, Env, FileAssets, ProjectFavicons, Reads, SettingsReader};
+use talia_model::ChatAttachment;
 use talia_prims::{Random, SystemRandom};
 use tokio::sync::OnceCell;
 
@@ -84,6 +86,27 @@ impl WebFeature {
         Self {
             random,
             host: Some(host),
+        }
+    }
+}
+
+/// The text of a message's documents, for the session that is to read them.
+struct Texts(Arc<Web>);
+
+#[async_trait]
+impl AttachmentTexts for Texts {
+    async fn prepare(&self, attachments: &[ChatAttachment]) {
+        let directory = self.0.attachments_dir();
+        for attachment in attachments {
+            if !matches!(attachment, ChatAttachment::ChatFileAttachment(_)) {
+                continue;
+            }
+            let Ok(attachment) = serde_json::to_value(attachment) else {
+                continue;
+            };
+            if let Some(path) = claims::path_of(&directory, &attachment) {
+                self.0.documents().ensure(&path).await;
+            }
         }
     }
 }
@@ -315,6 +338,7 @@ impl Feature for WebFeature {
         method!("assets.persistChatAttachments", persist::run);
 
         app.provides::<dyn talia_kernel::PendingUploads>(Arc::new(pending::Pending(web.clone())));
+        app.provides::<dyn AttachmentTexts>(Arc::new(Texts(web.clone())));
 
         let ready = web;
         app.on_start(Phase::Configure, move |_stop| {
@@ -324,5 +348,26 @@ impl Feature for WebFeature {
                 Ok(web.descriptor.prepare().await?)
             }
         });
+    }
+}
+
+#[cfg(test)]
+mod attachment_text_tests {
+    use super::*;
+
+    #[test]
+    fn a_file_of_a_message_is_found_where_it_was_stored() {
+        let attachment: ChatAttachment = serde_json::from_value(json!({
+            "type": "file",
+            "id": "thread-1",
+            "name": "Report.DOCX",
+            "mimeType": "application/octet-stream",
+            "sizeBytes": 1,
+        }))
+        .expect("a file attachment");
+        assert!(matches!(attachment, ChatAttachment::ChatFileAttachment(_)));
+        let attachment = serde_json::to_value(&attachment).expect("written");
+        let found = claims::path_of(std::path::Path::new("/a"), &attachment);
+        assert_eq!(found, Some("/a/thread-1.docx".into()));
     }
 }
