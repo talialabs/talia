@@ -92,9 +92,13 @@ async fn call_of_one_who(goes: Goes) -> String {
         tokio::task::yield_now().await;
     }
     assert!(!call.is_finished());
+    a.clock.pass(1);
     let ends = async {
         while !call.is_finished() {
-            a.clock.pass(LIMIT);
+            // The silence begins anew with the piece, whenever that is read.
+            if matches!(goes, Goes::WhileItAnswers) {
+                a.clock.pass(LIMIT);
+            }
             tokio::task::yield_now().await;
         }
     };
