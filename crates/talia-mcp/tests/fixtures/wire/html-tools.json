@@ -1,0 +1,771 @@
+{
+  "format": 1,
+  "upstreamCommit": "e6cb4d2b65827c6501f672e31905e6acb7667c6a",
+  "calls": [
+    {
+      "label": "render",
+      "caller": "thread-claude",
+      "tool": "html_render",
+      "arguments": {
+        "html": "<p>x</p>",
+        "title": "  A page ",
+        "height": 300
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"htmlRender\":{\"attachmentId\":\"thread-claude-<uuid>-html\",\"title\":\"A page\",\"height\":300},\"message\":\"Shown to the reader above your reply. Don't mention or describe the page; reply with only what it doesn't already say.\"}"
+          }
+        ],
+        "structuredContent": {
+          "htmlRender": {
+            "attachmentId": "thread-claude-<uuid>-html",
+            "title": "A page",
+            "height": 300
+          },
+          "message": "Shown to the reader above your reply. Don't mention or describe the page; reply with only what it doesn't already say."
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "render: low",
+      "caller": "thread-claude",
+      "tool": "html_render",
+      "arguments": {
+        "html": "<p>x</p>",
+        "title": " ",
+        "height": 1
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"htmlRender\":{\"attachmentId\":\"thread-claude-<uuid>-html\",\"title\":\"HTML\",\"height\":80},\"message\":\"Shown to the reader above your reply. Don't mention or describe the page; reply with only what it doesn't already say.\"}"
+          }
+        ],
+        "structuredContent": {
+          "htmlRender": {
+            "attachmentId": "thread-claude-<uuid>-html",
+            "title": "HTML",
+            "height": 80
+          },
+          "message": "Shown to the reader above your reply. Don't mention or describe the page; reply with only what it doesn't already say."
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "render: high",
+      "caller": "thread-claude",
+      "tool": "html_render",
+      "arguments": {
+        "html": "<p>x</p>",
+        "title": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+        "height": 9000
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"htmlRender\":{\"attachmentId\":\"thread-claude-<uuid>-html\",\"title\":\"tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt\",\"height\":2000},\"message\":\"Shown to the reader above your reply. Don't mention or describe the page; reply with only what it doesn't already say.\"}"
+          }
+        ],
+        "structuredContent": {
+          "htmlRender": {
+            "attachmentId": "thread-claude-<uuid>-html",
+            "title": "tttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttttt",
+            "height": 2000
+          },
+          "message": "Shown to the reader above your reply. Don't mention or describe the page; reply with only what it doesn't already say."
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "render: a path",
+      "caller": "thread-claude",
+      "tool": "html_render",
+      "arguments": {
+        "path": "{dir}/ok.html",
+        "title": "p",
+        "height": 100
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"htmlRender\":{\"attachmentId\":\"thread-claude-<uuid>-html\",\"title\":\"p\",\"height\":100},\"message\":\"Shown to the reader above your reply. Don't mention or describe the page; reply with only what it doesn't already say.\"}"
+          }
+        ],
+        "structuredContent": {
+          "htmlRender": {
+            "attachmentId": "thread-claude-<uuid>-html",
+            "title": "p",
+            "height": 100
+          },
+          "message": "Shown to the reader above your reply. Don't mention or describe the page; reply with only what it doesn't already say."
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "render: neither",
+      "caller": "thread-claude",
+      "tool": "html_render",
+      "arguments": {
+        "title": "p",
+        "height": 100
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Pass exactly one of html or path.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "render: both",
+      "caller": "thread-claude",
+      "tool": "html_render",
+      "arguments": {
+        "path": "{dir}/ok.html",
+        "html": "<p>",
+        "title": "p",
+        "height": 100
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"Pass exactly one of html or path.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "render: supervised html",
+      "caller": "thread-codex",
+      "tool": "html_render",
+      "arguments": {
+        "html": "<p>x</p>",
+        "title": "p",
+        "height": 100
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"htmlRender\":{\"attachmentId\":\"thread-codex-<uuid>-html\",\"title\":\"p\",\"height\":100},\"message\":\"Shown to the reader above your reply. Don't mention or describe the page; reply with only what it doesn't already say.\"}"
+          }
+        ],
+        "structuredContent": {
+          "htmlRender": {
+            "attachmentId": "thread-codex-<uuid>-html",
+            "title": "p",
+            "height": 100
+          },
+          "message": "Shown to the reader above your reply. Don't mention or describe the page; reply with only what it doesn't already say."
+        },
+        "isError": false
+      }
+    },
+    {
+      "label": "render: supervised path",
+      "caller": "thread-codex",
+      "tool": "html_render",
+      "arguments": {
+        "path": "{dir}/ok.html",
+        "title": "p",
+        "height": 100
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"Pass html instead of path: only full-access threads may pass a path.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "render: supervised image",
+      "caller": "thread-codex",
+      "tool": "html_render",
+      "arguments": {
+        "html": "<img src=\"{dir}/dot.png\">",
+        "title": "p",
+        "height": 100
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"capability_denied\",\"message\":\"Embed these images as data: URIs instead of local paths: {dir}/dot.png. Only full-access threads may pass a local image path.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "render: missing image",
+      "caller": "thread-claude",
+      "tool": "html_render",
+      "arguments": {
+        "html": "<img src=\"{dir}/gone.png\">",
+        "title": "p",
+        "height": 100
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"These local images could not be read: {dir}/gone.png. Use absolute paths to existing image files, or remove them.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "render: viewport",
+      "caller": "thread-claude",
+      "tool": "html_render",
+      "arguments": {
+        "html": "<style>a{height:1vh}</style>",
+        "title": "p",
+        "height": 100
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"The page uses a viewport height unit (1vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "render: no file",
+      "caller": "thread-claude",
+      "tool": "html_render",
+      "arguments": {
+        "path": "{dir}/nothing.html",
+        "title": "p",
+        "height": 100
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"invalid_request\",\"message\":\"{dir}/nothing.html does not exist. Write the file first or fix the path, or pass html instead.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "render: idle",
+      "caller": "thread-claude-no-forge",
+      "tool": "html_render",
+      "arguments": {
+        "html": "<p>x</p>",
+        "title": "p",
+        "height": 100
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"parent_not_active\",\"message\":\"The calling provider no longer owns an active thread run.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "render: idle, neither",
+      "caller": "thread-claude-no-forge",
+      "tool": "html_render",
+      "arguments": {
+        "title": "p",
+        "height": 100
+      },
+      "result": {
+        "_meta": {
+          "website.effect/toolError": {
+            "kind": "failure",
+            "tag": "OrchestratorMcpFailure"
+          }
+        },
+        "content": [
+          {
+            "type": "text",
+            "text": "{\"_tag\":\"OrchestratorMcpFailure\",\"code\":\"parent_not_active\",\"message\":\"The calling provider no longer owns an active thread run.\"}"
+          }
+        ],
+        "isError": true
+      }
+    },
+    {
+      "label": "render: outside client",
+      "caller": "outside-client",
+      "tool": "html_render",
+      "arguments": {
+        "html": "<p>x</p>",
+        "title": "p",
+        "height": 100
+      },
+      "error": {
+        "code": -32602,
+        "message": "Tool 'html_render' not found"
+      }
+    },
+    {
+      "label": "preview",
+      "caller": "thread-claude",
+      "tool": "html_preview",
+      "arguments": {
+        "html": "<p>x</p>"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "T3's headless browser is not available on linux-x64: Chrome for Testing has no headless shell for it."
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "_tag": "OrchestratorMcpFailure",
+            "operation": "preview",
+            "failureCount": 1,
+            "message": "T3's headless browser is not available on linux-x64: Chrome for Testing has no headless shell for it."
+          }
+        },
+        "isError": true
+      }
+    },
+    {
+      "label": "preview: wide, light",
+      "caller": "thread-claude",
+      "tool": "html_preview",
+      "arguments": {
+        "html": "<p>x</p>",
+        "width": 9999,
+        "appearance": "light"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "T3's headless browser is not available on linux-x64: Chrome for Testing has no headless shell for it."
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "_tag": "OrchestratorMcpFailure",
+            "operation": "preview",
+            "failureCount": 1,
+            "message": "T3's headless browser is not available on linux-x64: Chrome for Testing has no headless shell for it."
+          }
+        },
+        "isError": true
+      }
+    },
+    {
+      "label": "preview: idle",
+      "caller": "thread-claude-no-forge",
+      "tool": "html_preview",
+      "arguments": {
+        "html": "<p>x</p>"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "T3's headless browser is not available on linux-x64: Chrome for Testing has no headless shell for it."
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "_tag": "OrchestratorMcpFailure",
+            "operation": "preview",
+            "failureCount": 1,
+            "message": "T3's headless browser is not available on linux-x64: Chrome for Testing has no headless shell for it."
+          }
+        },
+        "isError": true
+      }
+    },
+    {
+      "label": "preview: neither",
+      "caller": "thread-claude",
+      "tool": "html_preview",
+      "arguments": {},
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Pass exactly one of html or path."
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "_tag": "OrchestratorMcpFailure",
+            "operation": "preview",
+            "failureCount": 1,
+            "message": "Pass exactly one of html or path."
+          }
+        },
+        "isError": true
+      }
+    },
+    {
+      "label": "preview: supervised path",
+      "caller": "thread-codex",
+      "tool": "html_preview",
+      "arguments": {
+        "path": "{dir}/ok.html"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Pass html instead of path: only full-access threads may pass a path."
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "_tag": "OrchestratorMcpFailure",
+            "operation": "preview",
+            "failureCount": 1,
+            "message": "Pass html instead of path: only full-access threads may pass a path."
+          }
+        },
+        "isError": true
+      }
+    },
+    {
+      "label": "preview: supervised image",
+      "caller": "thread-codex",
+      "tool": "html_preview",
+      "arguments": {
+        "html": "<img src=\"/a.png\">"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Embed these images as data: URIs instead of local paths: /a.png. Only full-access threads may pass a local image path."
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "_tag": "OrchestratorMcpFailure",
+            "operation": "preview",
+            "failureCount": 1,
+            "message": "Embed these images as data: URIs instead of local paths: /a.png. Only full-access threads may pass a local image path."
+          }
+        },
+        "isError": true
+      }
+    },
+    {
+      "label": "preview: missing image",
+      "caller": "thread-claude",
+      "tool": "html_preview",
+      "arguments": {
+        "html": "<img src=\"/a.png\">"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "T3's headless browser is not available on linux-x64: Chrome for Testing has no headless shell for it."
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "_tag": "OrchestratorMcpFailure",
+            "operation": "preview",
+            "failureCount": 1,
+            "message": "T3's headless browser is not available on linux-x64: Chrome for Testing has no headless shell for it."
+          }
+        },
+        "isError": true
+      }
+    },
+    {
+      "label": "preview: viewport",
+      "caller": "thread-claude",
+      "tool": "html_preview",
+      "arguments": {
+        "html": "<style>a{height:1vh}</style>"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "The page uses a viewport height unit (1vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "_tag": "OrchestratorMcpFailure",
+            "operation": "preview",
+            "failureCount": 1,
+            "message": "The page uses a viewport height unit (1vh). The frame grows to fit the page, so a size that follows the viewport makes it grow again and again. Let content set the height, or use fixed pixel heights."
+          }
+        },
+        "isError": true
+      }
+    },
+    {
+      "label": "preview: no file",
+      "caller": "thread-claude",
+      "tool": "html_preview",
+      "arguments": {
+        "path": "{dir}/nothing.html"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "{dir}/nothing.html does not exist. Write the file first or fix the path, or pass html instead."
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "_tag": "OrchestratorMcpFailure",
+            "operation": "preview",
+            "failureCount": 1,
+            "message": "{dir}/nothing.html does not exist. Write the file first or fix the path, or pass html instead."
+          }
+        },
+        "isError": true
+      }
+    },
+    {
+      "label": "preview: outside client",
+      "caller": "outside-client",
+      "tool": "html_preview",
+      "arguments": {
+        "html": "<p>x</p>"
+      },
+      "error": {
+        "code": -32602,
+        "message": "Tool 'html_preview' not found"
+      }
+    },
+    {
+      "label": "preview: a number for a path",
+      "caller": "thread-claude",
+      "tool": "html_preview",
+      "arguments": {
+        "path": 7
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Toolkit.html_preview.handle: Invalid parameters for tool 'html_preview': Expected string | null\n  at [\"path\"]"
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "_tag": "AiError",
+            "operation": "preview",
+            "failureCount": 1,
+            "message": "Toolkit.html_preview.handle: Invalid parameters for tool 'html_preview': Expected string | null\n  at [\"path\"]"
+          }
+        },
+        "isError": true
+      }
+    },
+    {
+      "label": "preview: words for a width",
+      "caller": "thread-claude",
+      "tool": "html_preview",
+      "arguments": {
+        "html": "x",
+        "width": "x"
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Toolkit.html_preview.handle: Invalid parameters for tool 'html_preview': Expected number | null\n  at [\"width\"]"
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "_tag": "AiError",
+            "operation": "preview",
+            "failureCount": 1,
+            "message": "Toolkit.html_preview.handle: Invalid parameters for tool 'html_preview': Expected number | null\n  at [\"width\"]"
+          }
+        },
+        "isError": true
+      }
+    },
+    {
+      "label": "preview: an unknown field",
+      "caller": "thread-claude",
+      "tool": "html_preview",
+      "arguments": {
+        "html": "x",
+        "nobody": 1
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Toolkit.html_preview.handle: Invalid parameters for tool 'html_preview': Unknown argument \"nobody\". Accepted arguments: path, html, width, appearance."
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "_tag": "AiError",
+            "operation": "preview",
+            "failureCount": 1,
+            "message": "Toolkit.html_preview.handle: Invalid parameters for tool 'html_preview': Unknown argument \"nobody\". Accepted arguments: path, html, width, appearance."
+          }
+        },
+        "isError": true
+      }
+    },
+    {
+      "label": "preview: empty html",
+      "caller": "thread-claude",
+      "tool": "html_preview",
+      "arguments": {
+        "html": ""
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Toolkit.html_preview.handle: Invalid parameters for tool 'html_preview': Expected a value with a length of at least 1\n  at [\"html\"]"
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "_tag": "AiError",
+            "operation": "preview",
+            "failureCount": 1,
+            "message": "Toolkit.html_preview.handle: Invalid parameters for tool 'html_preview': Expected a value with a length of at least 1\n  at [\"html\"]"
+          }
+        },
+        "isError": true
+      }
+    },
+    {
+      "label": "preview: nothing but null",
+      "caller": "thread-claude",
+      "tool": "html_preview",
+      "arguments": {
+        "html": null,
+        "path": null
+      },
+      "result": {
+        "content": [
+          {
+            "type": "text",
+            "text": "Pass exactly one of html or path."
+          }
+        ],
+        "structuredContent": {
+          "error": {
+            "_tag": "OrchestratorMcpFailure",
+            "operation": "preview",
+            "failureCount": 1,
+            "message": "Pass exactly one of html or path."
+          }
+        },
+        "isError": true
+      }
+    },
+    {
+      "label": "render: words for a height",
+      "caller": "thread-claude",
+      "tool": "html_render",
+      "arguments": {
+        "html": "x",
+        "title": "p",
+        "height": "x"
+      },
+      "error": {
+        "code": -32602,
+        "message": "Invalid parameters for tool 'html_render': Expected number\n  at [\"height\"]"
+      }
+    },
+    {
+      "label": "render: no title",
+      "caller": "thread-claude",
+      "tool": "html_render",
+      "arguments": {
+        "html": "x",
+        "height": 100
+      },
+      "error": {
+        "code": -32602,
+        "message": "Invalid parameters for tool 'html_render': Missing key\n  at [\"title\"]"
+      }
+    }
+  ]
+}

@@ -121,14 +121,14 @@ impl Feature for Around {
     }
 }
 
-struct Server {
-    world: World,
+pub(crate) struct Server {
+    pub world: World,
     tasks: Option<Arc<Tasks>>,
-    _directory: TempDir,
+    pub directory: TempDir,
 }
 
 impl Server {
-    async fn new(tasks: bool) -> Self {
+    pub async fn new(tasks: bool) -> Self {
         let directory = tempfile::tempdir().unwrap();
         std::fs::write(directory.path().join("environment-id"), "here\n").unwrap();
         let around = Around {
@@ -138,7 +138,7 @@ impl Server {
         Self {
             world: World::with_tools(directory.path(), &around),
             tasks: around.tasks,
-            _directory: directory,
+            directory,
         }
     }
 

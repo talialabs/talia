@@ -2807,6 +2807,8 @@ dependencies = [
  "base64",
  "futures-util",
  "indexmap",
+ "regress",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
