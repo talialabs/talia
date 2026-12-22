@@ -227,9 +227,11 @@ impl SentReplies {
     /// Whether a reply the guest was sent shows the picture at `path`. Reads
     /// markdown, so not for an async worker.
     pub(crate) fn show(&self, share_id: &GuestShareId, path: &str) -> bool {
-        let replies: Vec<_> = { self.shares().get(share_id) }
+        let shares = self.shares();
+        let replies: Vec<_> = { shares.get(share_id) }
             .map(|share| share.replies.values().cloned().collect())
             .unwrap_or_default();
+        drop(shares);
         replies.iter().any(|reply| reply.shows(path))
     }
 }

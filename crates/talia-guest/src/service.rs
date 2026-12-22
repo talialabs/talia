@@ -278,9 +278,11 @@ impl Shares {
                 "SELECT thread_id FROM orchestration_v2_projection_threads \
                  WHERE {SHARE} = ?1 AND {SHARE} IS NOT NULL LIMIT 1"
             );
-            conn.prepare_cached(&sql)?
+            let found = conn
+                .prepare_cached(&sql)?
                 .query_row([share_id], |row| row.get::<_, String>(0))
-                .optional()
+                .optional()?;
+            Ok::<_, talia_store::Error>(found)
         };
         let found = self.store.get().read(read).await.map_err(|error| {
             tracing::error!(%error, "could not look for a guest's thread");
@@ -581,7 +583,8 @@ impl Shares {
                 talia_timeline::html_page_of_tool(name, output)
             });
         let (id, title) = page.ok_or(Refusal::Unavailable)?;
-        let path = guests::path_of_thread(&self.attachments(), tool.thread_id.as_str(), &id);
+        let folder = self.attachments();
+        let path = guests::path_of_thread(&folder, tool.thread_id.as_str(), &id);
         Ok((path.await.ok_or(Refusal::Unavailable)?, title))
     }
 
@@ -691,7 +694,7 @@ impl Shares {
                 .messages
                 .iter()
                 .flat_map(|message| &message.attachments);
-            found = files.flatten().find(is_asked).cloned();
+            found = { files }.find(is_asked).cloned();
         }
         // A fork shows messages that stay in the thread it was forked from.
         if found.is_none() && thread.forked_from.is_some() {

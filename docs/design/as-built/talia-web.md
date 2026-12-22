@@ -34,7 +34,7 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
 - The document of an MCP app (`mcp_app.rs`, `renderIntent: "mcp-app"`): the theme, cookie and document scripts, and the proof for the frame's host. The scripts and served bytes are upstream's (`tests/upstream/mcp-app.mjs`).
 - `claims`: pending uploads become a thread's own, also for `talia-launch`.
 - The intake: uploads on messages, queued edits and question answers (with the
-  paths written into answers), guest messages' files, `/logout` edits without
+  paths written into answers), `/logout` edits without
   `providers:manage`, and the refusal of a turned-off provider.
 - The effect `attachment.cleanup` (`cleanup.rs`): removes the named files and
   the extracted text beside them, only directly inside the attachments folder (a

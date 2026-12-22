@@ -26,8 +26,6 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   `tests/upstream/make-traces.mjs` records upstream's answer for made-up files,
   an unreadable one and none. `talia-server` writes the files. The resource
   monitor and `server.signalProcess` are `talia-telemetry`'s.
-- `guestShare.create` answers as upstream without T3 Connect: `disabled` while
-  the Labs setting is off, else `connect_unavailable`.
 - What talia cannot do, in upstream's form (`unbuilt.rs`,
   `parity/scenarios/39-server-cannot.mjs`): `server.updateServer`, its stream and
   `commitDesktopUpdate` refuse as a server started by hand (talia never replaces
@@ -40,8 +38,6 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
 
 ## Missing
 
-- Guest links, on purpose: they live on the host T3 Connect serves, which talia
-  does not have, so nothing of `apps/server/src/guest` is built.
 - Trace records hold one span for each call and no log lines, so the page's
   warnings and errors stay empty; upstream also traces what happens inside a call.
 - Linux only: elsewhere process diagnostics say so and host resources fail.

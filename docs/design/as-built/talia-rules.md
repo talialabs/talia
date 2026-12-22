@@ -32,7 +32,7 @@ too.
   without regard to case. Upstream also reads each forge's URL forms
   (`source-control-core/shared/threadPullRequests.ts`), also for the one link of
   a thread stored before there was a list.
-- `askedForLinkedMachine` (linked environments), guest share, voice.
+- `askedForLinkedMachine` (linked environments), voice.
 - `nativeSubagentRef`, a field mapping its caller can write.
 
 ## What surprised

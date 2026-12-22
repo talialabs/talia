@@ -10,10 +10,6 @@ license.workspace = true
 [lints]
 workspace = true
 
-[[test]]
-name = "it"
-path = "tests/it/main.rs"
-
 [dependencies]
 async-trait.workspace = true
 axum.workspace = true

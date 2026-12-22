@@ -192,7 +192,8 @@ async fn history(shares: Arc<Shares>, parts: Parts) -> Answer {
         flag(&parts, "compactIds"),
         flag(&parts, "compactItemBodies"),
     );
-    let page = shares.history(&session(&parts), &cursor, ids, bodies);
+    let session = session(&parts);
+    let page = shares.history(&session, &cursor, ids, bodies);
     Ok(json(page.await?))
 }
 

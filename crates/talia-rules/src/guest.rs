@@ -76,9 +76,9 @@ pub fn chat_attachment_id(file: &ChatAttachment) -> &str {
 
 fn size_of(file: &ChatAttachment) -> u64 {
     match file {
-        ChatAttachment::ChatImageAttachment(file) => file.size_bytes.into(),
+        ChatAttachment::ChatImageAttachment(file) => file.size_bytes,
         ChatAttachment::ChatFileAttachment(file) => file.size_bytes,
-        ChatAttachment::ChatUnknownAttachment(file) => file.size_bytes.into(),
+        ChatAttachment::ChatUnknownAttachment(file) => file.size_bytes,
     }
 }
 
