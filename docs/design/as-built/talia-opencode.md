@@ -3,7 +3,7 @@
 OpenCode 1.x as a provider: `provider-opencode/src` (`driver.ts`, `adapter.ts`,
 `OpenCodeServerOwner.ts`, `OpenCodeServerLedger.ts`, `status.ts`) on top of
 `opencode serve`, over HTTP and server-sent events. `OpenCodeFeature` registers
-it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 53.
+it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 58.
 
 ## What exists
 
@@ -14,7 +14,16 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 53.
   searches, web search, MCP and other tool calls, the list of steps, retries,
   failures, token usage, Stop, the same session after a restart of talia.
 - Permission requests and questions, the runtime modes, plan mode, variant and
-  agent of a model, image, text and PDF attachments, steering.
+  agent of a model, image, text and PDF attachments, slash commands, the user's
+  MCP servers, steering.
+- Subagents as threads of their own, nested, asked, stopped and ended with the
+  session (`session/subagents.rs`).
+- Work OpenCode starts by itself (a background task ended) in a run of its own
+  (`session/wake.rs`).
+- Rollback and fork, through a fork of OpenCode's session (`session/history.rs`).
+- Titles, branch names and commit and pull request texts (`text.rs`), in a
+  session that may only read and is removed again.
+- The models of a folder with a configuration of its own.
 
 ## Processes and access
 
@@ -37,14 +46,10 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 53.
 ## Missing
 
 - OpenCode 2 (another protocol): refused with a sentence that says so.
-- Subagents are not shown (no thread or item of their own); what one asks is
-  asked in the thread it works for.
-- Turns OpenCode starts itself when a background task ends: what such a turn
-  asks is refused.
-- Rollback and fork: answered as unsupported.
-- Background compaction (talia's session interface has no place for it).
-- Titles and other text written by OpenCode.
-- OpenCode Go usage limits, models of one folder.
+- Background compaction: talia has no scheduler for it (nothing reads a
+  compaction threshold), so there is nothing to plug into. A fork does not
+  look for the copy such a compaction would have left.
+- OpenCode Go usage limits.
 - A server somebody else runs that stops answering leaves its turn running.
   Upstream watches only the exit of its own (read in the code, not run).
 
@@ -57,3 +62,5 @@ it. The scripted agent is `parity/fake-opencode`; scenarios 50 to 53.
   answers at once, so the fake waits between them.
 - A server ended by a signal has exit code 0 in upstream's sentence.
 - After OpenCode died, upstream's next turn on that thread fails too.
+- A turn OpenCode starts by itself has no prompt: its events are held until a
+  run takes them, and only then read, in the order they came.
