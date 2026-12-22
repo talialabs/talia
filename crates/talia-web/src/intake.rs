@@ -45,13 +45,13 @@ impl Feature for IntakeFeature {
     }
 }
 
-pub(crate) struct Intake {
-    pub engine: Need<dyn Dispatcher>,
-    pub sink: Need<dyn EventSink>,
-    pub reads: Need<dyn Reads>,
-    pub options: Need<ServerOptions>,
-    pub env: Need<Env>,
-    pub settings: Want<dyn SettingsReader>,
+struct Intake {
+    engine: Need<dyn Dispatcher>,
+    sink: Need<dyn EventSink>,
+    reads: Need<dyn Reads>,
+    options: Need<ServerOptions>,
+    env: Need<Env>,
+    settings: Want<dyn SettingsReader>,
 }
 
 #[async_trait]

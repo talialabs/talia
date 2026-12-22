@@ -3,23 +3,22 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 use async_trait::async_trait;
 use serde_json::{Value, json};
-use talia_app::{ClientSession, Need, ServerOptions, Want};
+use talia_app::{ClientSession, Feature, Need, Registry, ServerOptions};
 use talia_contracts::ServerSettings;
 use talia_kernel::testing::{FakeReads, FakeSink};
 use talia_kernel::{
-    CommandIntake as _, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
+    CommandIntake, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
     KeyedLocks, Reads, RejectedCommand, SettingsReader, ThreadGuard,
 };
 use talia_model::{
     Command, Event, EventBody, EventDraft, EventId, StoredEvent, ThreadId, ThreadRecords, Timestamp,
 };
 use talia_prims::{ManualClock, SeededRandom, Uuids};
-
-use crate::intake::Intake;
+use talia_web::IntakeFeature;
 
 const AT: &str = "1970-01-01T00:00:00.000Z";
 const THREAD: &str = "thread:a";
@@ -212,13 +211,74 @@ fn settled(value: &Value, directory: &Path, given: &str) -> Value {
 
 /// The intake over one case's records and files.
 struct Prepared {
-    intake: Intake,
+    intake: Need<dyn CommandIntake>,
     engine: Arc<Engine>,
     directory: PathBuf,
     _home: tempfile::TempDir,
 }
 
-async fn prepare(case: &Value, settings: Want<dyn SettingsReader>) -> Prepared {
+/// Everything the intake asks for.
+struct Ports {
+    engine: Arc<Engine>,
+    sink: FakeSink,
+    reads: FakeReads,
+    state_dir: PathBuf,
+    settings: Option<Arc<ServerSettings>>,
+}
+
+struct Settings(Arc<ServerSettings>);
+
+impl SettingsReader for Settings {
+    fn current(&self) -> Arc<ServerSettings> {
+        self.0.clone()
+    }
+}
+
+impl Feature for Ports {
+    fn name(&self) -> &'static str {
+        "test ports"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        app.provides::<dyn Dispatcher>(self.engine.clone());
+        app.provides::<dyn EventSink>(Arc::new(self.sink.clone()));
+        app.provides::<dyn Reads>(Arc::new(self.reads.clone()));
+        if let Some(settings) = &self.settings {
+            app.provides::<dyn SettingsReader>(Arc::new(Settings(settings.clone())));
+        }
+        app.provides(Arc::new(ServerOptions {
+            host: None,
+            port: 0,
+            base_dir: self.state_dir.clone(),
+            state_dir: self.state_dir.clone(),
+            cwd: self.state_dir.clone(),
+            static_dir: None,
+            no_browser: true,
+            auto_bootstrap_project_from_cwd: false,
+        }));
+        let clock = Arc::new(ManualClock::at(0));
+        let random = Arc::new(SeededRandom::from_text("intake"));
+        app.provides(Arc::new(Env {
+            uuids: Arc::new(Uuids::new(random, clock.clone())),
+            clock,
+        }));
+    }
+}
+
+/// Asks for the intake, as the engine does.
+struct Probe(OnceLock<Need<dyn CommandIntake>>);
+
+impl Feature for Probe {
+    fn name(&self) -> &'static str {
+        "test probe"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let _ = self.0.set(app.needs::<dyn CommandIntake>());
+    }
+}
+
+async fn prepare(case: &Value, settings: Option<Arc<ServerSettings>>) -> Prepared {
     let home = tempfile::tempdir().expect("a temporary folder");
     let state_dir = home.path().to_owned();
     let directory = state_dir.join("attachments");
@@ -244,37 +304,27 @@ async fn prepare(case: &Value, settings: Want<dyn SettingsReader>) -> Prepared {
         dispatched: Mutex::new(Vec::new()),
         locks: KeyedLocks::default(),
     });
-    let clock = Arc::new(ManualClock::at(0));
-    let random = Arc::new(SeededRandom::from_text("intake"));
-    let intake = Intake {
-        engine: Need::ready(engine.clone() as Arc<dyn Dispatcher>),
-        sink: Need::ready(Arc::new(sink) as Arc<dyn EventSink>),
-        reads: Need::ready(Arc::new(FakeReads::with(records(case))) as Arc<dyn Reads>),
-        options: Need::ready(Arc::new(ServerOptions {
-            host: None,
-            port: 0,
-            base_dir: state_dir.clone(),
-            state_dir: state_dir.clone(),
-            cwd: state_dir,
-            static_dir: None,
-            no_browser: true,
-            auto_bootstrap_project_from_cwd: false,
-        })),
-        env: Need::ready(Arc::new(Env {
-            uuids: Arc::new(Uuids::new(random, clock.clone())),
-            clock,
-        })),
+    let ports = Ports {
+        engine: engine.clone(),
+        sink,
+        reads: FakeReads::with(records(case)),
+        state_dir,
         settings,
     };
+    let probe = Probe(OnceLock::new());
+    talia_app::assemble(&[&ports, &IntakeFeature, &probe]).expect("the features fit");
     Prepared {
-        intake,
+        intake: probe.0.into_inner().expect("registered"),
         engine,
         directory,
         _home: home,
     }
 }
 
-async fn dispatch(intake: &Intake, case: &Value) -> Result<Dispatched, DispatchError> {
+async fn dispatch(
+    intake: &Need<dyn CommandIntake>,
+    case: &Value,
+) -> Result<Dispatched, DispatchError> {
     let scopes: BTreeSet<String> = (case["managesProviders"] == true)
         .then(|| "providers:manage".to_owned())
         .into_iter()
@@ -286,6 +336,7 @@ async fn dispatch(intake: &Intake, case: &Value) -> Result<Dispatched, DispatchE
         query: BTreeMap::new(),
     };
     intake
+        .get()
         .dispatch(parsed(case["command"].clone()), &session)
         .await
 }
@@ -296,7 +347,7 @@ async fn run(case: &Value) -> Value {
         engine,
         directory,
         _home,
-    } = prepare(case, Want::absent()).await;
+    } = prepare(case, None).await;
     let error = match dispatch(&intake, case).await {
         Ok(_) => Value::Null,
         Err(error @ DispatchError::Attachment { .. }) => {
@@ -335,10 +386,9 @@ async fn run(case: &Value) -> Value {
 #[tokio::test]
 async fn commands_are_prepared_as_upstream_prepares_them() {
     let cases: Vec<Value> =
-        serde_json::from_str(include_str!("../tests/upstream/intake-cases.json"))
-            .expect("the cases");
+        serde_json::from_str(include_str!("../upstream/intake-cases.json")).expect("the cases");
     let expected: Vec<Value> =
-        serde_json::from_str(include_str!("../tests/upstream/expected/intake.json"))
+        serde_json::from_str(include_str!("../upstream/expected/intake.json"))
             .expect("the recording");
     assert_eq!(cases.len(), expected.len());
     for (case, expected) in cases.iter().zip(&expected) {
@@ -350,12 +400,6 @@ async fn commands_are_prepared_as_upstream_prepares_them() {
 /// the thread service's, which the recorder stands in for.
 #[tokio::test]
 async fn a_turned_off_provider_is_refused_unless_the_command_was_handled() {
-    struct Off(Arc<ServerSettings>);
-    impl SettingsReader for Off {
-        fn current(&self) -> Arc<ServerSettings> {
-            self.0.clone()
-        }
-    }
     let settings: Arc<ServerSettings> = Arc::new(parsed(json!({
         "providerInstances": {"claudeAgent": {"driver": "claudeAgent", "enabled": false}},
     })));
@@ -367,9 +411,8 @@ async fn a_turned_off_provider_is_refused_unless_the_command_was_handled() {
             "text": "Hello", "attachments": [], "dispatchMode": {"type": "start_immediately"},
         },
     });
-    let off = || Want::ready(Arc::new(Off(settings.clone())) as Arc<dyn SettingsReader>);
 
-    let new = prepare(&case, off()).await;
+    let new = prepare(&case, Some(settings.clone())).await;
     let error = dispatch(&new.intake, &case).await.expect_err("refused");
     assert_eq!(
         error.to_string(),
@@ -378,7 +421,7 @@ async fn a_turned_off_provider_is_refused_unless_the_command_was_handled() {
     assert!(new.engine.dispatched.lock().expect("the list").is_empty());
 
     case["receipt"] = json!(true);
-    let again = prepare(&case, off()).await;
+    let again = prepare(&case, Some(settings)).await;
     dispatch(&again.intake, &case).await.expect("replayed");
     assert_eq!(again.engine.dispatched.lock().expect("the list").len(), 1);
 }
