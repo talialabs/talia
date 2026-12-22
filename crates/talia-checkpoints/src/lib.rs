@@ -6,14 +6,19 @@
 //! - [`CaptureEffect`]: the effect `checkpoint.capture`.
 //! - [`Refreshes`]: the git status clients see, read again after a capture.
 //! - [`Diffs`]: what turns changed, for the web app.
+//! - [`RollbackCommands`] and [`RollbackEffect`]: going back to a checkpoint.
 //!
 //! What is left out is in `docs/design/as-built/talia-checkpoints.md`.
 
 mod capture;
 mod diff;
+mod isolation;
 mod records;
 mod refresh;
+mod request;
 mod restore;
+mod rewind;
+mod rollback;
 mod service;
 
 use std::sync::{Arc, LazyLock};
@@ -23,14 +28,18 @@ use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     BaselineInput, Cause, CheckpointScopes, DelegationHooks, Dispatcher, Env, EventSink,
-    OrchestrationRegistry, Reads, RootScopeInput, VcsStatusRefresh,
+    OrchestrationRegistry, PolicyResolver, ProjectFolders, Reads, RootScopeInput, Sessions,
+    ThreadShells, VcsStatusRefresh,
 };
 use talia_model::CheckpointScope;
+use talia_provider::AdapterCatalog;
 
 pub use capture::{CaptureEffect, CaptureError};
 pub use diff::{DiffError, Diffs};
 pub use refresh::Refreshes;
+pub use request::RollbackCommands;
 pub use restore::{RestoreError, RestoreFailure};
+pub use rollback::{RollbackEffect, RollbackError, RollbackServices};
 pub use service::{CheckpointError, Checkpoints, SnapshotError};
 
 /// What the effects call.
@@ -87,8 +96,8 @@ impl CheckpointScopes for SharedCheckpoints {
     }
 }
 
-/// Provides `dyn CheckpointScopes`, handles `checkpoint.capture` and answers the
-/// two diff requests.
+/// Provides `dyn CheckpointScopes`, handles `checkpoint.capture`, answers the
+/// two diff requests and takes threads back to a checkpoint.
 pub struct CheckpointsFeature;
 
 impl Feature for CheckpointsFeature {
@@ -117,6 +126,24 @@ impl Feature for CheckpointsFeature {
         let checkpoints = Arc::new(SharedCheckpoints::new(options, services.env.clone()));
         app.provides::<dyn CheckpointScopes>(checkpoints.clone());
         let diffs = Diffs::new(services.reads.clone(), checkpoints.clone());
+        let rollback = RollbackServices {
+            adapters: app.wants::<dyn AdapterCatalog>(),
+            sessions: app.wants::<dyn Sessions>(),
+            policy: app.wants::<dyn PolicyResolver>(),
+            projects: app.wants::<dyn ProjectFolders>(),
+            shells: app.wants::<dyn ThreadShells>(),
+        };
+        let commands = Arc::new(RollbackCommands::new(rollback.clone()));
+        app.command("checkpoint.rollback", commands.clone());
+        app.command("checkpoint.rollback.fail", commands);
+        app.effect(
+            "provider-thread.rollback",
+            Arc::new(RollbackEffect::new(
+                services.clone(),
+                rollback,
+                checkpoints.clone(),
+            )),
+        );
         app.effect(
             "checkpoint.capture",
             Arc::new(CaptureEffect::new(services, checkpoints)),

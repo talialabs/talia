@@ -36,7 +36,7 @@ use talia_rules::GoalCommand;
 use crate::records::sent_message;
 use crate::refuse::{failed, projection, unbuilt, value};
 use crate::steer::Steer;
-use crate::{Services, ask, guards, queue, start, steer};
+use crate::{Services, ask, goals, guards, queue, start, steer};
 
 /// Queued agent messages older than this keep other agents from steering past
 /// them (`QUEUED_TURN_STEER_WINDOW_MS`).
@@ -719,8 +719,7 @@ impl Send<'_, '_> {
         &self,
         instance: &ProviderInstanceId,
     ) -> Result<Arc<dyn ProviderAdapter>, DispatchError> {
-        let found = ask::adapter(self.services, instance).await;
-        found.map_err(|error| failed(self.cx, self.command, error))
+        ask::dispatch_adapter(self.services, self.cx, self.command, instance).await
     }
 
     pub async fn capabilities(
@@ -731,42 +730,18 @@ impl Send<'_, '_> {
         read.map_err(|error| failed(self.cx, self.command, error))
     }
 
-    /// Whether the instance's provider runs `/goal` itself (`goalDriverFor`).
-    async fn goal_driver(
-        &self,
-        instance: &ProviderInstanceId,
-    ) -> Result<Option<String>, DispatchError> {
-        let adapter = self.dispatch_adapter(instance).await?;
-        let driver = adapter.driver().as_str();
-        let native = match driver {
-            "codex" | "claudeAgent" => true,
-            "opencode" | "antigravity" => {
-                let turns = self.capabilities(&adapter).await?.turns;
-                turns.supports_native_goals == Some(Some(true))
-            }
-            _ => false,
-        };
-        Ok(native.then(|| driver.to_owned()))
-    }
-
-    /// A provider would take a goal control it does not know for a new goal
-    /// (`ensureGoalCommandSupported`).
     async fn goal_is_supported(&self, instance: &ProviderInstanceId) -> Result<(), DispatchError> {
-        let goal = rules::parse_goal_command(&self.message.text, &self.message.attachments);
-        let Some(goal) = goal.filter(|goal| !matches!(goal, GoalCommand::Set { .. })) else {
-            return Ok(());
-        };
-        match self.goal_driver(instance).await?.as_deref() {
-            Some("antigravity") => Err(self.fail(
-                "Antigravity accepts /goal followed by an objective. Interrupt the running turn, then ask Antigravity to stop the current goal.",
-            )),
-            Some("claudeAgent") if matches!(goal, GoalCommand::Pause | GoalCommand::Resume) => {
-                Err(self.fail(
-                    "Claude goals cannot be paused or resumed. Send /goal clear to remove the goal.",
-                ))
-            }
-            _ => Ok(()),
-        }
+        let MessageCommand {
+            text, attachments, ..
+        } = self.message;
+        goals::ensure_supported(
+            self.services,
+            self.cx,
+            self.command,
+            (text, attachments),
+            instance,
+        )
+        .await
     }
 
     pub async fn stop_reached(&self, run_id: &RunId) -> Result<bool, DispatchError> {
@@ -787,11 +762,14 @@ impl Send<'_, '_> {
         let message = self.message;
         let intent = value(&message.delivery_intent).copied();
         let automatic = intent == Some(DeliveryIntent::Auto);
-        let goal = rules::parse_goal_command(&message.text, &message.attachments);
-        let goal = match goal {
-            Some(goal) if self.goal_driver(&selection.instance_id).await?.is_some() => Some(goal),
-            _ => None,
-        };
+        let goal = goals::native(
+            self.services,
+            self.cx,
+            self.command,
+            (&message.text, &message.attachments),
+            &selection.instance_id,
+        )
+        .await?;
         let requested = &message.dispatch_mode;
         // A goal command keeps the run it was sent at; it is queued below.
         let mut mode = if goal.is_some() {
@@ -923,16 +901,8 @@ impl Send<'_, '_> {
         let Some(target) = self.run(run_id) else {
             return Ok(());
         };
-        let instance = &target.provider_instance_id;
-        let adapter = self.dispatch_adapter(instance).await?;
-        let check = rules::CapabilityCheck {
-            command_id: self.command.command_id(),
-            thread_id: &self.message.thread_id,
-            provider_instance_id: instance,
-            capabilities: &self.capabilities(&adapter).await?,
-        };
-        let steers = check.decide_steering_execution(false);
-        steers.map_err(|error| failed(self.cx, self.command, error))?;
+        let (services, instance) = (self.services, &target.provider_instance_id);
+        steer::ensure_steers(services, self.cx, self.command, instance).await?;
         let MessageCommand {
             text, attachments, ..
         } = self.message;
