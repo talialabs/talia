@@ -2,6 +2,7 @@
 //! follows the sessions: a server tab that opens gets a page, one that closes
 //! loses it. A browser runs only while a tab needs it.
 
+mod automation;
 pub mod control;
 pub mod profiles;
 pub mod tab;
@@ -11,7 +12,7 @@ pub mod viewer;
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use serde_json::{Value, json};
@@ -21,9 +22,10 @@ use tokio::sync::{OnceCell, mpsc};
 use self::tab::{Context, Place, Tab};
 use self::viewer::Output;
 use crate::cdp::{self, BROWSER, CdpError};
+use crate::chrome::install::{Archives, Installer, Release, WAIT};
 use crate::chrome::launch::{Launch, LaunchError, Running, launch, sandbox_wanted};
 use crate::chrome::{self, BrowserError};
-use crate::model::{Event, EventBody, Runtime, Snapshot};
+use crate::model::{Adjustment, Clear, Event, EventBody, Runtime, Snapshot};
 use crate::sessions::{Open, Sessions};
 
 /// Where the browser is found and where it keeps what it keeps.
@@ -52,6 +54,41 @@ type Key = (String, String);
 struct Held {
     browser: Arc<Running>,
     tabs: usize,
+}
+
+/// Draws a tab as its session says now, and does what was asked beside.
+async fn apply(sessions: &Sessions, tab: &Arc<Tab>, request: Option<Adjustment>) {
+    let applied = tab
+        .control
+        .system(async {
+            // Read now: a later change may have been applied already.
+            let Some(snapshot) = sessions.get(&tab.thread_id, &tab.tab_id) else {
+                return Ok(());
+            };
+            tab.set_viewport(snapshot.viewport).await?;
+            tab.apply_rendering(snapshot.color_scheme, snapshot.zoom_factor)
+                .await?;
+            let Some(request) = request else {
+                return Ok(());
+            };
+            match request.clear {
+                Some(Clear::Cookies) => {
+                    tab.call("Network.clearBrowserCookies", json!({})).await?;
+                }
+                Some(Clear::Cache) => {
+                    tab.call("Network.clearBrowserCache", json!({})).await?;
+                }
+                None => {}
+            }
+            if request.hard_reload {
+                tab.reload(true).await?;
+            }
+            Ok::<(), CdpError>(())
+        })
+        .await;
+    if let Ok(Err(error)) = applied {
+        tracing::warn!(%error, "server preview could not apply a tab setting");
+    }
 }
 
 /// Which browser a tab lives in.
@@ -85,6 +122,7 @@ type Heard = (Weak<Running>, Option<cdp::Event>);
 
 pub struct ServerBrowser {
     config: Config,
+    installer: Installer,
     sessions: Arc<Sessions>,
     clock: Arc<dyn Clock>,
     uuids: Arc<dyn UuidSource>,
@@ -97,6 +135,7 @@ pub struct ServerBrowser {
     /// No browser starts once the server stops.
     stopped: AtomicBool,
     me: Weak<Self>,
+    tabs_made: AtomicU64,
 }
 
 impl ServerBrowser {
@@ -106,9 +145,17 @@ impl ServerBrowser {
         sessions: Arc<Sessions>,
         clock: Arc<dyn Clock>,
         uuids: Arc<dyn UuidSource>,
+        archives: Arc<dyn Archives>,
     ) -> Arc<Self> {
         // Subscribed now, so that no tab opens before the browser listens.
         let events = sessions.subscribe();
+        let installer = Installer::new(
+            config.base_dir.clone(),
+            chrome::platform().and_then(Release::pinned),
+            archives,
+            Arc::clone(&clock),
+            Arc::clone(&uuids),
+        );
         let (pages, heard) = mpsc::unbounded_channel();
         Arc::new_cyclic(|me| Self {
             me: me.clone(),
@@ -116,6 +163,7 @@ impl ServerBrowser {
             heard: Mutex::new(Some(heard)),
             adopted: Mutex::default(),
             stopped: AtomicBool::new(false),
+            installer,
             config,
             sessions,
             clock,
@@ -123,6 +171,7 @@ impl ServerBrowser {
             browsers: tokio::sync::Mutex::default(),
             tabs: Arc::default(),
             events: Mutex::new(Some(events)),
+            tabs_made: AtomicU64::new(0),
         })
     }
 
@@ -201,37 +250,14 @@ impl ServerBrowser {
                 }
             }
             EventBody::Closed => self.drop_tab(&(event.thread_id, event.tab_id)).await,
-            EventBody::Resized { snapshot, request } => {
+            EventBody::Resized { request, .. } => {
                 let Some(tab) = self.existing(&event.thread_id, &event.tab_id) else {
                     return;
                 };
-                let applied = tab
-                    .control
-                    .system(async {
-                        tab.set_viewport(snapshot.viewport.clone()).await?;
-                        tab.apply_rendering(snapshot.color_scheme, snapshot.zoom_factor)
-                            .await?;
-                        let Some(request) = request else {
-                            return Ok(());
-                        };
-                        match request.clear {
-                            Some(crate::model::Clear::Cookies) => {
-                                tab.call("Network.clearBrowserCookies", json!({})).await?;
-                            }
-                            Some(crate::model::Clear::Cache) => {
-                                tab.call("Network.clearBrowserCache", json!({})).await?;
-                            }
-                            None => {}
-                        }
-                        if request.hard_reload {
-                            tab.reload(true).await?;
-                        }
-                        Ok::<(), CdpError>(())
-                    })
-                    .await;
-                if let Ok(Err(error)) = applied {
-                    tracing::warn!(%error, "server preview could not apply a tab setting");
-                }
+                // Behind whatever the tab is doing, without holding up the
+                // events of other tabs.
+                let sessions = Arc::clone(&self.sessions);
+                tokio::spawn(async move { apply(&sessions, &tab, request).await });
             }
             EventBody::Navigated { .. } | EventBody::Failed { .. } => {}
         }
@@ -268,12 +294,12 @@ impl ServerBrowser {
     pub async fn ensure(&self, snapshot: &Snapshot) -> Result<Arc<Tab>, TabError> {
         let me = self.me.upgrade().ok_or_else(|| failed("stopped"))?;
         let snapshot = snapshot.clone();
-        tokio::spawn(async move { me.make(&snapshot).await })
+        tokio::spawn(async move { me.make_tab(&snapshot).await })
             .await
             .map_err(failed)?
     }
 
-    async fn make(&self, snapshot: &Snapshot) -> Result<Arc<Tab>, TabError> {
+    async fn make_tab(&self, snapshot: &Snapshot) -> Result<Arc<Tab>, TabError> {
         let key = (snapshot.thread_id.clone(), snapshot.tab_id.clone());
         let slot = Arc::clone(self.tabs().entry(key.clone()).or_default());
         let made = slot.tab.get_or_try_init(|| self.create(snapshot)).await;
@@ -352,6 +378,7 @@ impl ServerBrowser {
                 browser: Arc::clone(browser),
                 context,
                 target: None,
+                created: self.tabs_made.fetch_add(1, Ordering::Relaxed),
             },
             snapshot,
             Arc::clone(&self.sessions),
@@ -374,6 +401,11 @@ impl ServerBrowser {
     /// The running browser of a home, started if need be, counted as used by
     /// one more tab.
     async fn hold(&self, home: &Home) -> Result<Arc<Running>, TabError> {
+        if let Some(running) = Self::join(&mut *self.browsers.lock().await, home) {
+            return Ok(running);
+        }
+        // Not under the lock: the first use downloads it.
+        let executable = self.installer.executable(WAIT).await?;
         let mut browsers = self.browsers.lock().await;
         if let Some(running) = Self::join(&mut browsers, home) {
             return Ok(running);
@@ -381,7 +413,6 @@ impl ServerBrowser {
         if self.stopped.load(Ordering::SeqCst) {
             return Err(failed("the server is stopping"));
         }
-        let executable = chrome::executable(&self.config.base_dir)?;
         let user_data_dir = match home {
             Home::Profile(profile) => profiles::directory(&self.config.state_dir, profile),
             Home::Scratch => {
@@ -527,6 +558,7 @@ impl ServerBrowser {
             browser: Arc::clone(&browser),
             context: adopted.context,
             target: Some(adopted.target.clone()),
+            created: self.tabs_made.fetch_add(1, Ordering::Relaxed),
         };
         let made = Tab::create(
             place,

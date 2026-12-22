@@ -21,7 +21,9 @@ use talia_app::{
 use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_kernel::{EffectTable, Env};
 use talia_preview::PreviewFeature;
+use talia_preview::chrome::install::{Archives, Download};
 use talia_prims::{SeededRandom, SystemClock, Uuids};
+use talia_store::{StateDir, Store};
 use tokio::net::TcpStream;
 use tokio_tungstenite::tungstenite::Message;
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
@@ -73,10 +75,21 @@ impl SessionCheck for Tickets {
     }
 }
 
+/// No test reaches the network.
+pub struct Offline;
+
+#[async_trait]
+impl Archives for Offline {
+    async fn get(&self, _url: &str) -> Result<Download, String> {
+        Err("the tests are offline".to_owned())
+    }
+}
+
 /// Stands in for the rest of the server.
 struct Around {
     options: ServerOptions,
     open: Arc<Mutex<Vec<CancellationToken>>>,
+    store: Store,
 }
 
 impl Feature for Around {
@@ -93,6 +106,8 @@ impl Feature for Around {
         }));
         app.provides(Arc::new(self.options.clone()));
         app.provides::<dyn SessionCheck>(Arc::new(Tickets(Arc::clone(&self.open))));
+        // The agents' tools read the threads from it.
+        app.provides(Arc::new(self.store.clone()));
         app.slot::<EffectTable>();
     }
 }
@@ -127,6 +142,29 @@ pub fn installed_browser() -> Option<PathBuf> {
     found.pop().map(|(_, binary)| binary)
 }
 
+/// Puts `browser` where a server of this home looks for one.
+pub fn install(home: &std::path::Path, browser: &std::path::Path) -> anyhow::Result<()> {
+    let platform =
+        talia_preview::chrome::platform().ok_or_else(|| anyhow::anyhow!("no platform"))?;
+    let installed = talia_preview::chrome::install_path(home, platform);
+    std::fs::create_dir_all(installed.parent().unwrap_or(home))?;
+    std::os::unix::fs::symlink(browser, installed)?;
+    Ok(())
+}
+
+/// The environment a test's browser starts with.
+pub fn environment(home: &std::path::Path) -> Vec<(OsString, OsString)> {
+    vec![
+        (OsString::from("HOME"), home.as_os_str().to_owned()),
+        (OsString::from("PATH"), OsString::from("/usr/bin:/bin")),
+        // Test machines forbid the sandbox.
+        (
+            OsString::from("T3CODE_SERVER_BROWSER_SANDBOX"),
+            OsString::from("0"),
+        ),
+    ]
+}
+
 /// A running server of the preview alone.
 pub struct Server {
     pub app: App,
@@ -142,11 +180,7 @@ impl Server {
     pub async fn start(browser: Option<&PathBuf>) -> anyhow::Result<Self> {
         let home = tempfile::tempdir()?;
         if let Some(browser) = browser {
-            let platform =
-                talia_preview::chrome::platform().ok_or_else(|| anyhow::anyhow!("no platform"))?;
-            let installed = talia_preview::chrome::install_path(home.path(), platform);
-            std::fs::create_dir_all(installed.parent().unwrap_or(home.path()))?;
-            std::os::unix::fs::symlink(browser, installed)?;
+            install(home.path(), browser)?;
         }
         let open = Arc::default();
         let around = Around {
@@ -161,17 +195,15 @@ impl Server {
                 auto_bootstrap_project_from_cwd: false,
             },
             open: Arc::clone(&open),
+            store: Store::open(talia_store::Options::new(StateDir::new(
+                home.path().join("userdata"),
+            )))
+            .await?,
         };
-        let environment = vec![
-            (OsString::from("HOME"), home.path().as_os_str().to_owned()),
-            (OsString::from("PATH"), OsString::from("/usr/bin:/bin")),
-            // Test machines forbid the sandbox.
-            (
-                OsString::from("T3CODE_SERVER_BROWSER_SANDBOX"),
-                OsString::from("0"),
-            ),
-        ];
-        let preview = PreviewFeature { environment };
+        let preview = PreviewFeature {
+            environment: environment(home.path()),
+            archives: Arc::new(Offline),
+        };
         let mut app =
             assemble(&[&around, &preview]).map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
         for (_, _, hook) in &app.start {
