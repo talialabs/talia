@@ -101,7 +101,7 @@ fn command(look: &Look, id: &str, tool: &Tool, whole: bool, detail: Option<&Deta
 }
 
 /// The output of a command, following its end while it grows.
-fn printed(look: &Look, detail: Option<&Detail>) -> Option<El> {
+pub(crate) fn printed(look: &Look, detail: Option<&Detail>) -> Option<El> {
     let Some(detail) = detail else {
         return Some(quiet(look, "Loading output…"));
     };
