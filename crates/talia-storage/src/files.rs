@@ -68,7 +68,11 @@ fn visit(
     for entry in std::fs::read_dir(folder)? {
         let entry = entry?;
         // Of a link itself, which is neither a folder nor a file.
-        let found = entry.metadata()?;
+        let found = match entry.metadata() {
+            // The log is rotated meanwhile.
+            Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
+            found => found?,
+        };
         if found.is_dir() && which == Files::RotatedLogs {
             visit(&entry.path(), which, before, goes_on, removed)?;
             continue;

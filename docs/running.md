@@ -155,6 +155,10 @@ in what both work with:
   again, in the same place below `~/.t3/worktrees`.
 - After that yes, talia removes a worktree of its own unless something would be lost: changes that are
   not committed, commits that are on no branch, or a program that still runs there. The branch stays.
+- Settings → Worktrees has rules that remove worktrees by themselves. All are off until you turn one on,
+  also after an import. They only ever touch worktrees below `~/.talia/worktrees`, never one that came
+  with the import or that has something to lose. Settings → Maintenance → "Last run" says of each
+  worktree why it stayed or went.
 - "Create PR" in the git menu asks nothing: it pushes the branch and creates the pull request.
 - Claude's sessions: the first message in an imported thread goes on in a copy of the
   session (`--fork-session`), so both apps can continue the same thread, each its own way.

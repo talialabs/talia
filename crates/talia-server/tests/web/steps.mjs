@@ -710,6 +710,7 @@ async function storageCleanup(walk) {
   const { page, settle, shoot } = walk;
   const isGone = (folder) => () => !existsSync(folder);
   const inUse = await inNewWorktree(walk, "Hello from a worktree in use", HELLO);
+  const itsThread = page.url();
   const left = await inNewWorktree(walk, "Hello from a worktree to be left", HELLO);
   await deleteThread(walk);
   await answerWorktreeToo(walk, "Cancel");
@@ -749,7 +750,17 @@ async function storageCleanup(walk) {
   await page.getByText("Thread was deleted", { exact: true }).scrollIntoViewIfNeeded();
   await settle();
   await shoot("cleanup-removed");
-  await to("Worktrees");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+
+  await page.goto(itsThread);
+  await said(page, HELLO).waitFor();
+  await settle();
+  await deleteThread(walk);
+  const question = page.getByRole("alertdialog").filter({ hasText: WORKTREE_TOO });
+  if (await question.count()) await answerWorktreeToo(walk, "Cancel");
+  await waitUntil(isGone(inUse), "the worktree to go after its thread, without being asked for");
+
+  await openSettings(walk, "Worktrees");
   await rule.click();
   await settle();
   // The page behind it has no thread any more.

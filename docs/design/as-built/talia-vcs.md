@@ -3,7 +3,7 @@
 ## What exists
 
 - `subscribeVcsStatus`, `subscribeVcsBranch`, `vcs.refreshStatus`, `vcs.refreshBranch`; the kernel's `VcsStatusRefresh` for `talia-checkpoints`.
-- `vcs.listRefs`, `switchRef`, `createRef`, `init`, `pull`, `createWorktree`, `removeWorktree`; `workspace.listFolders`.
+- `vcs.listRefs`, `switchRef`, `createRef`, `init`, `pull`, `createWorktree`, `removeWorktree`; `workspace.listFolders`, `workspace.scanFolders` (`scan.rs`; `tests/upstream/scan.sh` records upstream's answers for 14 folders).
 - `orchestration.getWorktreeThreadIds` (`places.rs`): the threads of a worktree, archived ones too, so that the app asks "Delete the worktree too?" with the last one.
 - `launches.rs`: the kernel's `WorktreeLaunches` for `talia-launch`: `checkWorktreeBase`, and one attempt per launch (fetch, fallback base, branch, checkout, submodules, taking it back).
 - `setup.rs`: upstream's `WorktreeSetupTracker` behind `subscribeWorktreeSetup`, `worktreeSetup.cancel` and the kernel's `WorkspaceHolds`. A finished setup is kept for 30 s.
@@ -27,11 +27,16 @@
 
 The thread is deleted all the same, and the worktree stays for the user to look at.
 
+These refusals go out as `EnvironmentAuthorizationError`, not as `GitCommandError`. The app prints "Could not remove <folder>. <message>" and cuts it off after four lines, and the message of a `GitCommandError` starts with the operation and the whole path, so the reason was not to be seen. It is the only other error the method may answer with, and the app only prints it. The refusals upstream has too (a project or a thread uses the folder) are as upstream sends them.
+
+`cleanup.rs` is the kernel's `WorktreeCleanup` for `talia-storage`: it removes one worktree if nothing in it can be lost, and looks at everything twice. What it adds to the list above: it is only for folders really inside `<home>/worktrees`; the branch must be the thread's; no lock, no merge, rebase, cherry-pick or revert in progress; no files marked `assume-unchanged` or `skip-worktree`; no submodule, nested repository or mount in it; no project, task or other thread that uses it. Without `/proc` everything stays. It deletes no branch. `restore.rs`, `vcs.removeWorktree` and the cleanup hold one lock per folder, so that a worktree is not made again while it is being removed.
+
 ## Missing
 
 - A message through `t3_thread_send` to a thread whose worktree cannot be made again is accepted and its run fails; upstream refuses the message. A missing task folder is not made again.
 - Setup scripts are compared with upstream in bash only; the wrapping for the other shells is written from its code and untested. After a script upstream also looks for new provider commands and skills in the worktree (`rescanWorkspace`); talia does not.
-- Task folders (projects of several repositories): a launch into one is refused. `threads.moveWorkspace`, `pr`, `branchChanges`.
+- `workspace.layoutCommands` and `workspace.approveLayoutCommands`: the commands run only while a task folder is laid out.
+- Task folders (projects of several repositories): a launch into one is refused. `threads.moveWorkspace`, `pr`, `branchChanges`. What they need (`TaskFolders.ts`, 2,200 lines): a plan of which repository goes where, one worktree per repository on the same branch with everything taken back when one fails, links for folders without a repository, the `task_folders` table (`TaskFolderStore.ts`), the layout commands with their approvals, restore, rename and removal of all worktrees together, and a run's folders, checkpoints and diffs over several repositories.
 
 ## Surprises
 

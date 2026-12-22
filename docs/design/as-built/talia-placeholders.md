@@ -22,7 +22,8 @@ previews takes it over.
 - `sourceControl.starred`: not starred, as for somebody who is not signed in.
 - `workspace.taskFolder`, `workspace.layoutCommands`: none, as upstream says for a plain
   project. A project whose `t3.json` has a `worktreeLayout` gets the same answer, which
-  is wrong: its commands are neither shown for approval nor run.
+  is wrong: its commands are neither shown for approval nor run. They would run while a task
+  folder is laid out, which talia does not do, so an approval would promise something false.
 - `provider.install.subscribe` and `provider.auth.subscribe`: "nothing running" for
   the three agents the app asks about on its first page, by instance id. Another
   instance gets a silent stream where upstream answers from its settings or fails.
