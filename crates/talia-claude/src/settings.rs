@@ -130,6 +130,37 @@ pub struct Instance {
     pub places: Places,
 }
 
+/// The environment of an agent's CLI: the server's without what belongs to the
+/// server's own run, then what the driver sets, then the instance's variables.
+pub fn agent_env(host: &Env, own: &[(&str, &str)], variables: &[Variable], home: &Path) -> Env {
+    let mut env = host.clone();
+    for name in HOST_SESSION {
+        env.remove(std::ffi::OsStr::new(name));
+    }
+    for (name, value) in own {
+        set(&mut env, name, *value);
+    }
+    strip_app_image(&mut env);
+    for variable in variables {
+        match &variable.value {
+            None => {
+                env.remove(std::ffi::OsStr::new(&variable.name));
+            }
+            Some(value) => {
+                let value = match variable.name.as_str() {
+                    "CODEX_HOME" | "CLAUDE_CONFIG_DIR" | "GROK_HOME" => {
+                        launch::expand_home(value, home)
+                    }
+                    _ => value.clone(),
+                };
+                set(&mut env, &variable.name, value);
+            }
+        }
+    }
+    add_install_path(&mut env, home);
+    env
+}
+
 impl Instance {
     pub fn new(
         mut settings: ClaudeSettings,
@@ -137,29 +168,8 @@ impl Instance {
         host: &Env,
         places: Places,
     ) -> Self {
-        let mut env = host.clone();
-        for name in HOST_SESSION {
-            env.remove(std::ffi::OsStr::new(name));
-        }
-        set(&mut env, "CLAUDE_CODE_ENTRYPOINT", "t3-code");
-        strip_app_image(&mut env);
-        for variable in variables {
-            match &variable.value {
-                None => {
-                    env.remove(std::ffi::OsStr::new(&variable.name));
-                }
-                Some(value) => {
-                    let value = match variable.name.as_str() {
-                        "CODEX_HOME" | "CLAUDE_CONFIG_DIR" | "GROK_HOME" => {
-                            launch::expand_home(value, &places.home)
-                        }
-                        _ => value.clone(),
-                    };
-                    set(&mut env, &variable.name, value);
-                }
-            }
-        }
-        add_install_path(&mut env, &places.home);
+        let own = [("CLAUDE_CODE_ENTRYPOINT", "t3-code")];
+        let mut env = agent_env(host, &own, variables, &places.home);
         if settings.enabled
             && let Some(entrypoint) = settings_entrypoint(&settings, &env, &places)
         {

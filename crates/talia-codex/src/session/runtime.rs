@@ -1,0 +1,192 @@
+//! The session as its callers see it (`ProviderAdapterV2SessionRuntime`).
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use talia_kernel::cause;
+use talia_model::*;
+use talia_provider::*;
+
+use super::{Failed, Shared, native_id};
+use crate::adapter::{driver, protocol};
+
+pub(super) struct CodexSession(Arc<Shared>);
+
+impl CodexSession {
+    pub(super) fn new(shared: Arc<Shared>) -> Self {
+        Self(shared)
+    }
+}
+
+impl Drop for CodexSession {
+    fn drop(&mut self) {
+        self.0.end();
+        let client = self.0.client.clone();
+        if let Ok(runtime) = tokio::runtime::Handle::try_current() {
+            runtime.spawn(async move { client.close().await });
+        }
+    }
+}
+
+fn unwritten(what: &str) -> Arc<AdapterError> {
+    Arc::new(protocol(format!(
+        "{} for Codex threads is not available yet",
+        what
+    )))
+}
+
+#[async_trait]
+impl SessionRuntime for CodexSession {
+    fn instance_id(&self) -> &ProviderInstanceId {
+        &self.0.adapter.id
+    }
+
+    fn driver(&self) -> &ProviderDriverKind {
+        &self.0.adapter.driver
+    }
+
+    fn provider_session(&self) -> &ProviderSession {
+        &self.0.session
+    }
+
+    fn shown_session(&self) -> ProviderSession {
+        self.0.lock().events.startup.session()
+    }
+
+    fn features(&self) -> SessionFeatures {
+        SessionFeatures {
+            resume_turn: true,
+            apply_thread_title: true,
+            reports_steer_acceptance: true,
+            ..SessionFeatures::default()
+        }
+    }
+
+    async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
+        let thread = self.0.new_thread(&input).await;
+        thread.map_err(|error| AdapterError::EnsureThread {
+            driver: driver(),
+            thread: input.thread_id,
+            cause: Some(cause(error)),
+        })
+    }
+
+    async fn resume_thread(&self, input: ResumeThread) -> Result<ProviderThread, AdapterError> {
+        let resumed = self.0.resume(&input).await;
+        resumed.map_err(|error| match error.thread_in_use() {
+            Some(detail) => AdapterError::ThreadInUse {
+                driver: driver(),
+                thread: input.provider_thread.id,
+                detail,
+            },
+            None => AdapterError::ResumeThread {
+                driver: driver(),
+                session: self.0.session_id.clone(),
+                thread: input.provider_thread.id,
+                cause: Some(cause(error)),
+            },
+        })
+    }
+
+    async fn start_turn(&self, input: StartTurn) -> Result<(), AdapterError> {
+        let (thread, run) = (input.thread_id.clone(), input.run_id.clone());
+        let provider_thread = input.provider_thread.id.clone();
+        let started = self.0.start(input).await;
+        started.map_err(|error| AdapterError::TurnStart {
+            driver: driver(),
+            thread,
+            provider_thread,
+            run,
+            refused_before_prompt: false,
+            cause: Some(cause(error)),
+        })
+    }
+
+    async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
+        let steered = self.0.steer(&input).await;
+        steered.map_err(|error: Failed| AdapterError::Steer {
+            driver: driver(),
+            thread: input.provider_thread.id,
+            turn: input.provider_turn_id,
+            cause: Some(cause(error)),
+        })
+    }
+
+    async fn apply_thread_title(
+        &self,
+        thread: &ProviderThread,
+        title: String,
+    ) -> Result<(), AdapterError> {
+        if let Some(native) = native_id(thread) {
+            self.0.retitle(native, &title).await;
+        }
+        Ok(())
+    }
+
+    async fn interrupt_turn(&self, input: InterruptTurn) -> Result<(), AdapterError> {
+        match self.0.interrupt(&input).await {
+            Ok(true) => Ok(()),
+            Ok(false) => Err(AdapterError::InterruptTimeout {
+                driver: driver(),
+                thread: input.provider_thread.id,
+                turn: input.provider_turn_id,
+                timeout_ms: 10_000,
+            }),
+            Err(error) => Err(AdapterError::Interrupt {
+                driver: driver(),
+                thread: input.provider_thread.id,
+                turn: input.provider_turn_id,
+                cause: Some(cause(error)),
+            }),
+        }
+    }
+
+    async fn respond_to_request(&self, input: RequestResponse) -> Result<(), AdapterError> {
+        self.0.respond(input)
+    }
+
+    async fn read_thread_snapshot(
+        &self,
+        thread: &ProviderThread,
+    ) -> Result<ThreadSnapshot, AdapterError> {
+        Err(AdapterError::ReadThreadSnapshot {
+            driver: driver(),
+            thread: thread.id.clone(),
+            cause: Some(unwritten("Reading")),
+        })
+    }
+
+    async fn rollback_thread(&self, input: RollbackThread) -> Result<ThreadSnapshot, AdapterError> {
+        Err(AdapterError::RollbackThread {
+            driver: driver(),
+            thread: input.provider_thread.id,
+            checkpoint: None,
+            cause: Some(unwritten("Undo")),
+        })
+    }
+
+    async fn fork_thread(&self, input: ForkThread) -> Result<ProviderThread, AdapterError> {
+        Err(AdapterError::ForkThread {
+            driver: driver(),
+            thread: input.source.id,
+            cause: Some(unwritten("Forking")),
+        })
+    }
+
+    async fn has_background_work(&self, thread: Option<&ProviderThread>) -> bool {
+        let state = self.0.lock();
+        match thread {
+            None => state.events.is_busy(None),
+            Some(thread) => state.events.has_background_work(&thread.id),
+        }
+    }
+
+    async fn close(&self) {
+        self.0.end();
+        self.0.client.close().await;
+    }
+
+    async fn force_close(&self) {
+        self.close().await;
+    }
+}
