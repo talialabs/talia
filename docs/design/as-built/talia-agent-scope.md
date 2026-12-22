@@ -1,0 +1,59 @@
+# talia-agent-scope
+
+Agents on Linux in scopes of the user's systemd (`process/agentScope.ts`, `packages/shared/src/AgentScope.ts`):
+all agents together have a limit on their memory, an agent that runs out of it says so, and nothing it started
+outlives it. **Off** unless the server has `TALIA_AGENT_SCOPES=1`, and never tried on a real systemd: every test
+uses two scripts (`src/scripted.sh`) in a folder that is the whole `PATH`.
+
+## What exists
+
+- `AgentScopes` is what other crates call. `wrap(Launch)` gives the command to start, `stop_after(unit, gone)`
+  ends what the agent left, `oom_killed(thread)`, `kill(thread)`, `clear(thread)`, `groups()`. While it is off
+  (`AgentScopes::default()`) all of them answer at once; no program is looked for, no record written.
+- `AgentScopeFeature` is first in the list of features: started before anything recovers threads, ended after
+  all agents.
+- `end.rs` holds everything that stops, kills or resets. `Ender::end` is the one place that asks `systemctl` for
+  it, `Ender::kill_group` the one that writes `cgroup.kill`; both refuse every name but
+  `talia-<agent>-<8 hex>.scope` and `app-talia-agents-<12 hex>.slice` (`names::may_end`, `tests/it/names.rs`).
+- Used by `talia-claude`, `talia-codex` (one process for many threads: `shared`), `talia-run` ("Killed: out of
+  memory."), `talia-sessions` (`clear` before a thread gets another agent) and `talia-cmd-control` (force stop).
+
+## Leftovers of an earlier server
+
+An agent outlives a server that was killed. The next one stops the slice of its own state directory, and only
+if every server that ever had the directory is seen to be gone. Each leaves a record in
+`<state>/agent-scopes/` (process, its start time, boot, process namespace) that it does not remove itself, so a
+server that is slow to end still counts. Nothing is stopped when a record cannot be read, names a living process
+or one in another container, or when the new server itself runs inside the slice. If this server cannot leave its
+own record, scopes stay off. What may survive a restart (`survives_restart`, terminals; nobody uses it yet) is in
+the slice of all servers, which is never stopped.
+
+## Proof
+
+`tests/upstream/record.sh` runs upstream's own `AgentScope` under Node on `scenarios.json` with scripted
+`systemd-run` and `systemctl`; `tests/expected/scopes.json` holds its answers and every call it made. The Rust
+runs the same scenarios with the same scripts, and only the names may differ. `tests/it/leftovers.rs` and
+`off.rs` test what is talia's own. In `talia-server`, `first_turn/scopes.rs` runs the whole server.
+
+## Different from upstream on purpose
+
+- Names: `app-talia.slice`, `app-talia-agents.slice`, `talia-….scope`. With T3 Code on the same machine each has
+  a limit of its own (all memory but 4 GB, or three quarters), so both together are not limited to that.
+- Every launch first makes a short scope around `true`, so that an agent starts without a scope when systemd
+  has gone away in the meantime. Upstream's agent then fails.
+- Without systemd a program starts exactly as before; upstream still raises its OOM score through a shell.
+- The shell that starts an agent also removes `TALIA_AGENT_SCOPES`: a talia that an agent starts has it off.
+- The control group that is killed has to end in the scope's name.
+- The memory of the machine not known: scopes are off.
+
+## Missing
+
+- Agents that upstream wraps and talia starts as before: ACP and what is built on it, Pi, OpenCode.
+- Terminals, the browser of the preview (`ServerBrowser.ts`), the raised OOM score of `git`, and the memory of
+  agents in the resource view (`HostResources.ts`; `groups()` is ready for it).
+- A `claude` that is a script of JavaScript, which `node` or `bun` runs, is not wrapped.
+- Keeping a session while a server that its agent started still listens.
+
+## To try on a real systemd
+
+`docs/design/agent-scopes-trial.md` has the steps.
