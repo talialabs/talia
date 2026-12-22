@@ -15,6 +15,7 @@ use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{Env, SettingsReader};
 use talia_prims::ManualClock;
+use talia_store::{Options, StateDir, Store};
 use talia_usage::{Machine, PriceSource, UsageFeature};
 
 /// 2026-12-22T00:00:00.000Z
@@ -52,6 +53,7 @@ struct Around {
     clock: ManualClock,
     root: PathBuf,
     settings: Arc<Settings>,
+    store: Option<Store>,
 }
 
 impl Feature for Around {
@@ -75,6 +77,9 @@ impl Feature for Around {
             auto_bootstrap_project_from_cwd: false,
         }));
         app.provides::<dyn SettingsReader>(Arc::clone(&self.settings) as _);
+        if let Some(store) = &self.store {
+            app.provides::<Store>(Arc::new(store.clone()));
+        }
     }
 }
 
@@ -93,6 +98,7 @@ fn start(
     clock: &ManualClock,
     settings: &Arc<Settings>,
     list: &Arc<List>,
+    store: Option<Store>,
 ) -> Result<App> {
     let machine = Machine {
         home: root.join("home"),
@@ -103,6 +109,7 @@ fn start(
         clock: clock.clone(),
         root: root.to_owned(),
         settings: Arc::clone(settings),
+        store,
     };
     let usage = UsageFeature::new(machine, Arc::clone(list) as _);
     assemble(&[&around, &usage]).map_err(|error| anyhow!("{error}"))
@@ -150,7 +157,7 @@ impl Server {
         )?))));
         let clock = ManualClock::at(NOW);
         let list = Arc::new(List::default());
-        let app = start(&root, &clock, &settings, &list)?;
+        let app = start(&root, &clock, &settings, &list, None)?;
         Ok(Self {
             _folder: folder,
             root,
@@ -167,7 +174,7 @@ impl Server {
         for (_, hook) in &self.app.stop {
             hook().await.map_err(|error| anyhow!("{error:?}"))?;
         }
-        self.app = start(&self.root, &self.clock, &self.settings, &self.list)?;
+        self.app = start(&self.root, &self.clock, &self.settings, &self.list, None)?;
         Ok(())
     }
 
@@ -592,5 +599,97 @@ async fn what_upstream_saved_is_read() -> Result<()> {
         )?;
     }
     step(&server, "after deleting").await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_speed_a_rollout_does_not_say_is_the_turns_here() -> Result<()> {
+    let mut server = Server::new()?;
+    server.save_prices()?;
+    let speeds = server.recorded["speeds"].clone();
+    for (name, text) in speeds["files"].as_object().context("none")? {
+        write(&server.root.join(name), text.as_str().context("no text")?)?;
+    }
+    let mut settings = server.recorded["settings"].clone();
+    settings["providerInstances"] = speeds["accounts"].clone();
+    server.set(settings)?;
+    let state = StateDir::new(server.root.join("base/userdata"));
+    let store = Store::open(Options::new(state.clone())).await?;
+    let database = rusqlite::Connection::open(state.database())?;
+    for statement in speeds["statements"].as_array().context("none")? {
+        database.execute(statement.as_str().context("no statement")?, [])?;
+    }
+    drop(database);
+    let (root, clock) = (server.root.clone(), server.clock.clone());
+    server.app = start(&root, &clock, &server.settings, &server.list, Some(store))?;
+    let ask = async |server: &Server| {
+        let answer = server.call("server.getUsageSummary", speeds["input"].clone());
+        answer.await.map_err(|error| anyhow!("{error:?}"))
+    };
+    let mut answer = ask(&server).await?;
+    let told = cost(&answer);
+    settle(&mut answer)?;
+    same(&answer, &speeds["exit"]["value"], "speeds")?;
+
+    // What was found out is saved: it needs no history again, and stays when
+    // the rollout grows.
+    server.restart().await?;
+    assert!((cost(&ask(&server).await?) - told).abs() < 1e-9);
+    for name in speeds["files"].as_object().context("none")?.keys() {
+        let file = server.root.join(name);
+        let text = std::fs::read_to_string(&file)?;
+        write(&file, format!("{text}\n"))?;
+    }
+    assert!((cost(&ask(&server).await?) - told).abs() < 1e-9);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_page_that_may_have_an_old_answer_gets_the_last_one() -> Result<()> {
+    let server = Server::new()?;
+    server.save_prices()?;
+    let mut settings = server.recorded["settings"].clone();
+    // An answer is only kept when no account still waits to be allowed.
+    settings["providerInstances"] = json!({
+        "claudeAgent": server.recorded["accounts"]["claudeAgent"],
+        "codex": { "driver": "codex", "usageAccess": "denied" },
+    });
+    server.set(settings.clone())?;
+    let mut input = server.recorded["answers"]["three days"]["input"].clone();
+    input["maxStaleMs"] = json!(60_000);
+    let ask = async |input: &Value| {
+        let answer = server.call("server.getUsageSummary", input.clone()).await;
+        answer.map_err(|error| anyhow!("{error:?}"))
+    };
+    // A folder that is missing is never a full answer.
+    let first = ask(&input).await?;
+    let told = cost(&first);
+    let line = json!({
+        "type": "assistant", "timestamp": "2026-12-11T12:00:00.000Z", "sessionId": "late",
+        "requestId": "r-late",
+        "message": { "id": "m-late", "model": "claude-haiku-4-5-20251001",
+            "usage": { "input_tokens": 1_000_000, "output_tokens": 1 } },
+    });
+    write(
+        &server.root.join("home/.claude/projects/a/late.jsonl"),
+        format!("{line}\n"),
+    )?;
+
+    server.clock.advance(Duration::from_secs(60)).await;
+    let again = ask(&input).await?;
+    assert_eq!(again["readAt"], first["readAt"]);
+    assert!((cost(&again) - told).abs() < 1e-9);
+    // Not for a page that asks for what is there now, or after other settings.
+    let mut now = input.clone();
+    now["maxStaleMs"] = json!(0);
+    assert!(cost(&ask(&now).await?) > told);
+
+    server.clock.advance(Duration::from_millis(1)).await;
+    let later = ask(&input).await?;
+    assert_ne!(later["readAt"], first["readAt"]);
+    let mut other = settings;
+    other["usageModelAliases"] = json!({ "claude-haiku-4-5-20251001": "nothing" });
+    server.set(other)?;
+    assert_ne!(cost(&ask(&input).await?), cost(&later));
     Ok(())
 }
