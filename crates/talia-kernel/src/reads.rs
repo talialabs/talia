@@ -94,6 +94,13 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("app_owned_task_thread"))
     }
 
+    /// The tasks in linked environments that have to be followed after a
+    /// start: without a result, or with a stop there that is still owed. Each
+    /// with its parent thread (`getOpenRemoteDelegatedTasks`).
+    async fn open_remote_tasks(&self) -> Result<Vec<(ThreadId, NodeId)>, ReadError> {
+        Err(ReadError::NotBuilt("open_remote_tasks"))
+    }
+
     /// Whether a record of this provider thread is stored for any thread, also
     /// a deleted one. `thread_id` is the reader, named in errors.
     async fn has_provider_thread(
@@ -354,6 +361,9 @@ pub struct RecordFilter {
     pub subagent_run_ids: Option<Vec<RunId>>,
     pub subagent_statuses: Option<Vec<&'static str>>,
     pub subagent_child_thread_ids: Option<Vec<ThreadId>>,
+    /// Of the tasks that this answer of a thread in a linked environment ended,
+    /// the one that tells the parent.
+    pub subagent_remote_result: Option<RemoteResult>,
     pub node_ids: Option<Vec<NodeId>>,
     pub node_run_id: Option<RunId>,
     pub turn_item_request_ids: Option<Vec<RuntimeRequestId>>,
@@ -364,6 +374,14 @@ pub struct RecordFilter {
     pub omit_settled_subagents: SettledSubagents,
     pub omit_settled_subagent_records: bool,
     pub recent_command_runs: Option<RecentRuns>,
+}
+
+/// A run of a thread in a linked environment (`subagentRemoteResult`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct RemoteResult {
+    pub environment_id: String,
+    pub thread_id: ThreadId,
+    pub run_id: RunId,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

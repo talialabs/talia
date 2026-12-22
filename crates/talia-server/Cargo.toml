@@ -61,9 +61,11 @@ talia-launch = { path = "../talia-launch" }
 talia-log = { path = "../talia-log" }
 talia-mcp = { path = "../talia-mcp" }
 talia-memory = { path = "../talia-memory" }
+talia-peers = { path = "../talia-peers" }
 talia-placeholders = { path = "../talia-placeholders" }
 talia-prims = { path = "../talia-prims" }
 talia-projects = { path = "../talia-projects" }
+talia-issues = { path = "../talia-issues" }
 talia-pull-requests = { path = "../talia-pull-requests" }
 talia-providers = { path = "../talia-providers" }
 talia-reads = { path = "../talia-reads" }
@@ -80,6 +82,7 @@ talia-storage = { path = "../talia-storage" }
 talia-settings = { path = "../talia-settings" }
 talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
+talia-telemetry = { path = "../talia-telemetry" }
 talia-terminal = { path = "../talia-terminal" }
 talia-thread-stream = { path = "../talia-thread-stream" }
 talia-turn-start = { path = "../talia-turn-start" }

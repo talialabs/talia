@@ -37,7 +37,6 @@ impl Group {
         arguments: &Map<String, Value>,
     ) -> Result<ToolOutput, ToolError> {
         let services = &self.services;
-        services.only_here(arguments).await?;
         let named = id_argument(arguments, "threadId");
         let calling = services.writing_caller(caller, named).await?;
         if !caller.thread_groups {

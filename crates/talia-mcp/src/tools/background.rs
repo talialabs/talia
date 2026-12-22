@@ -34,7 +34,7 @@ fn refused(message: &str) -> ToolError {
 
 impl BackgroundWait {
     async fn mark(&self, call: &ToolCall) -> Result<Value, ToolError> {
-        let thread = &call.caller.grant.thread_id;
+        let thread = &call.caller.agent()?.thread_id;
         let task_ids: Vec<String> = { call.arguments.get("taskIds") }
             .and_then(Value::as_array)
             .into_iter()

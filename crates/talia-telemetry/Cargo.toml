@@ -1,0 +1,42 @@
+[package]
+name = "talia-telemetry"
+version = "0.0.0"
+description = "What the server knows about its machine while it runs: client activity, local servers, processes and their resources"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+http-body-util.workspace = true
+hyper = { workspace = true }
+hyper-rustls.workspace = true
+hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
+regex.workspace = true
+rustix = { workspace = true, features = ["param"] }
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sysinfo.workspace = true
+talia-app = { path = "../talia-app" }
+talia-claude = { path = "../talia-claude" }
+talia-contracts = { path = "../talia-contracts" }
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-prims = { path = "../talia-prims" }
+talia-settings = { path = "../talia-settings" }
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+tempfile.workspace = true
+zstd.workspace = true
+
+[lints]
+workspace = true

@@ -155,3 +155,42 @@ async fn the_start_adds_nothing_unless_asked() -> Result<()> {
     assert!(listed.is_empty());
     Ok(())
 }
+
+/// Another environment finds its own project here by the repository, so a page
+/// waits for the repositories that are not known yet.
+#[tokio::test]
+async fn a_page_names_the_repositories() -> Result<()> {
+    let server = Server::new("a", false).await?;
+    let root = &server.root;
+    let folder = format!("{root}/b");
+    for arguments in [
+        &["init", "--quiet"][..],
+        &["remote", "add", "origin", "git@github.com:owner/thing.git"],
+    ] {
+        let git = tokio::process::Command::new("git")
+            .args(["-C", &folder])
+            .args(arguments)
+            .status();
+        assert!(git.await?.success());
+    }
+    server.clock.set_millis(1_000).await;
+    called(&server, create("c1", "plain", format!("{root}/a"))).await?;
+    server.clock.set_millis(2_000).await;
+    called(&server, create("c2", "cloned", folder.clone())).await?;
+
+    let page = async |cursor| {
+        let page = server.folders.page(cursor, 1).await;
+        let (projects, next) = page.map_err(|error| anyhow!("{error}"))?;
+        let [project] = &projects[..] else {
+            return Err(anyhow!("a page of one has {}", projects.len()));
+        };
+        let identity = project.repository_identity.clone().flatten();
+        let key = identity.map(|identity| identity.canonical_key.to_string());
+        Ok((project.id.to_string(), key, next))
+    };
+    assert_eq!(page(0).await?, ("plain".to_owned(), None, Some(1)));
+    let key = Some("github.com/owner/thing".to_owned());
+    assert_eq!(page(1).await?, ("cloned".to_owned(), key.clone(), None));
+    assert_eq!(server.folders.repository_key(&folder).await, key);
+    Ok(())
+}
