@@ -199,5 +199,35 @@ export function cloud({ json, binary, upload, OPTIONS, SYNTHESIS }) {
   // The last piece is asked for while the first plays.
   audio("a long text's audio", "", { [OR_TTS]: mpeg });
   timings("a long text's timings");
+
+  // Signing in to OpenRouter. `<state>` is the last started sign-in's.
+  const SIGN_IN = "/api/voice/cloud/openrouter/sign-in";
+  const CALLBACK = "/api/voice/cloud/openrouter/callback";
+  const EXCHANGE = "/openrouter.ai/api/v1/auth/keys";
+  const start = (name, callbackUrl) => post(name, SIGN_IN, json({ callbackUrl }));
+  const status = (name) => post(name, `${SIGN_IN}/status`, json({ state: "<state>" }));
+  const finish = (name, fake) => post(name, `${SIGN_IN}/code`, json({ state: "<state>", code: "  the-code  " }), fake);
+  const callback = (name, query, fake) =>
+    cloudSteps.push({ name, method: "GET", path: `${CALLBACK}${query}`, anonymous: true, ...(fake ? { fake } : {}) });
+  post("key of openrouter removed", "/api/voice/cloud/openrouter/key", json({ key: null }));
+  start("sign in with a callback", `https://talia.example.test${CALLBACK}`);
+  status("sign in pending");
+  callback("sign in callback without a code", "?state=<state>");
+  finish("sign in by a code", { [EXCHANGE]: { body: { key: "sk-or-signed-in" } } });
+  status("sign in done");
+  get("keys after signing in", "/api/voice/cloud/keys");
+  finish("sign in by a used state");
+  status("sign in still done");
+  start("sign in without a callback", null);
+  callback("sign in refused at the callback", "?state=<state>&code=c", { [EXCHANGE]: { status: 403, body: {} } });
+  status("sign in was refused");
+  start("sign in when openrouter fails", `http://localhost:5173${CALLBACK}`);
+  finish("sign in not reached", { [EXCHANGE]: { status: 500, body: {} } });
+  status("sign in was not reached");
+  start("sign in to the callback", `https://talia.example.test${CALLBACK}`);
+  callback("signed in at the callback", "?state=<state>&code=c", { [EXCHANGE]: { body: { key: "sk-or-signed-in" } } });
+  start("sign in with a callback elsewhere", `http://talia.example.test${CALLBACK}`);
+  start("sign in with a password in the callback", `https://a:b@talia.example.test${CALLBACK}`);
+  post("sign in by an empty code", `${SIGN_IN}/code`, json({ state: "<state>", code: "   " }));
   return { cloudSteps };
 }

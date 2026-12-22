@@ -208,6 +208,36 @@ async fn download(speech: Arc<Speech>, call: Call) -> Answered {
     }))
 }
 
+/// The words of formulas, for clients that cannot say them themselves (the web
+/// app can). There is no rule engine here, so each is read as its TeX, which
+/// is what upstream answers when its engine fails.
+async fn math(speech: Arc<Speech>, call: Call) -> Answered {
+    #[derive(Deserialize)]
+    struct Formula {
+        tex: String,
+        #[expect(dead_code, reason = "only a rule engine says one differently")]
+        display: bool,
+    }
+    #[derive(Deserialize)]
+    struct Request {
+        formulas: Vec<Formula>,
+        language: String,
+    }
+    let session = speech.session(&call.parts).await?;
+    let request = call.json::<Request>().await?;
+    let formulas = &request.formulas;
+    if formulas.len() > 1000
+        || formulas
+            .iter()
+            .any(|formula| js::utf16_len(&formula.tex) > 32_000)
+        || !(2..=16).contains(&js::utf16_len(&request.language))
+    {
+        return Err(Refusal::Undecodable);
+    }
+    require(&session, Scope::OrchestrationOperate)?;
+    ok(&json!({ "words": vec![(); formulas.len()] }))
+}
+
 /// Nothing downloads, so there is nothing to stop.
 async fn cancel(speech: Arc<Speech>, call: Call) -> Answered {
     named(&speech, call).await?;
@@ -241,6 +271,7 @@ pub(super) fn register(app: &mut Registry, speech: &Arc<Speech>) {
         "/api/voice/synthesis/{provider}/stream",
         route(speech, post, stream),
     );
+    write("/api/voice/synthesis/math", route(speech, post, math));
     write("/api/voice/synthesis/timings", route(speech, post, timings));
     write(
         "/api/voice/synthesis/local/prepare",
