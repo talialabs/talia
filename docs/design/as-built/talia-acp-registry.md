@@ -101,8 +101,6 @@ of one agent.
 - The temporary folders of launches are not swept at the server's start, so a
   server that was killed leaves them.
 - Sign-in in a terminal.
-- The stdio bridge to the MCP server (`acp-mcp-bridge`): an agent that takes no
-  MCP over HTTP gets no talia tools.
 - Reading the options of every model, not only of the current one.
 - What upstream does for single agents (Devin, Droid, OMP, OpenCode, Copilot,
   Kimi, Claude's subagents), and compaction by an advertised command.
