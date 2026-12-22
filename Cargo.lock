@@ -1477,13 +1477,16 @@ dependencies = [
  "serde",
  "serde_json",
  "talia-app",
+ "talia-cmd-message",
  "talia-contracts",
+ "talia-fold",
  "talia-kernel",
  "talia-model",
  "talia-prims",
  "talia-provider",
  "talia-rules",
  "tokio",
+ "tracing",
 ]
 
 [[package]]
