@@ -403,7 +403,11 @@ pub async fn site() -> anyhow::Result<String> {
         <button style='position:fixed;left:0;top:0;width:200px;height:100px' \
           onclick=\"window.open('/second')\">pop</button>\
         <button style='position:fixed;left:0;top:120px;width:200px;height:40px' \
-          onclick=\"window.open('/closer')\">pop and close</button>";
+          onclick=\"window.open('/closer')\">pop and close</button>\
+        <button style='position:fixed;left:0;top:170px;width:200px;height:40px' \
+          onclick=\"window.open('/second', '_blank', 'noopener')\">no opener</button>\
+        <a style='position:fixed;left:0;top:220px;width:200px;height:40px;display:block' \
+          href='/second' target='_blank' rel='noreferrer'>link</a>";
     const CLOSER: &str = "<!doctype html><title>closer</title>\
         <script>setTimeout(() => window.close(), 500)</script>";
     let router = Router::new()
