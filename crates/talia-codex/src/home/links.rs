@@ -51,9 +51,16 @@ pub(super) struct Place {
     pub is_link: bool,
 }
 
-/// Every place that is passed on the way to `path`. The last is where the file
-/// is, or would be made.
-pub(super) fn way(path: &Path) -> Result<Vec<Place>, HomeError> {
+pub(super) struct Way {
+    /// Everything that is passed, in order.
+    pub places: Vec<Place>,
+    /// Where the file is, or would be made. No place of its own when a link
+    /// ends in `..`.
+    pub end: PathBuf,
+}
+
+/// Follows `path` through every link.
+pub(super) fn way(path: &Path) -> Result<Way, HomeError> {
     let mut rest: VecDeque<OsString> = VecDeque::new();
     let mut at = PathBuf::from("/");
     let mut places = Vec::new();
@@ -101,11 +108,5 @@ pub(super) fn way(path: &Path) -> Result<Vec<Place>, HomeError> {
             _ => {}
         }
     }
-    Ok(places)
-}
-
-/// Where the file at `path` is, or would be made.
-pub(super) fn end(path: &Path) -> Result<PathBuf, HomeError> {
-    let last = way(path)?.pop();
-    Ok(last.map_or_else(|| PathBuf::from("/"), |place| place.path))
+    Ok(Way { places, end: at })
 }

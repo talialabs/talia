@@ -165,6 +165,11 @@ fn nothing_shared_may_lead_through_the_accounts_home() {
             "disk/db": "", "own/state_5.sqlite": link("$ROOT/disk/db"),
             "shared/state_5.sqlite": link("$ROOT/own/state_5.sqlite"),
         }),
+        // One folder down.
+        json!({
+            "disk/skills/a/SKILL.md": "", "own/skills": link("$ROOT/disk/skills"),
+            "shared/skills/a": link("$ROOT/own/skills/a"),
+        }),
         // The whole shared home.
         json!({ "disk/shared": null, "own/cache": link("$ROOT/disk"), "shared": link("$ROOT/own/cache/shared") }),
     ] {
@@ -174,6 +179,10 @@ fn nothing_shared_may_lead_through_the_accounts_home() {
     for files in [
         json!({ "shared/accounts/work": null, "own": link("$ROOT/shared/accounts/work") }),
         json!({ "own/main/docs/a": "", "own/main/a": link("docs/a"), "shared": link("$ROOT/own/main") }),
+        json!({
+            "disk/a": "", "disk/b": "", "own/skills": link("$ROOT/disk"),
+            "shared/skills/a": link("$ROOT/disk/a"),
+        }),
         json!({ "own/auth.json": "", "shared/auth.json": link("$ROOT/own/auth.json") }),
         json!({ "shared/self": link("self") }),
     ] {
@@ -199,18 +208,40 @@ fn locks_of_the_account_stay_and_are_told() {
         "own/mcp-oauth-locks/one.lock": "",
         "own/.sqlite-maintenance.lock": "",
     }));
-    let locks = ["mcp-oauth-locks", ".sqlite-maintenance.lock"];
-    let locks = locks.map(|name| two.path("own").join(name));
+    let mcp = two.path("own/mcp-oauth-locks");
     for _again in 0..2 {
-        let mut told = two.layout.prepare().unwrap();
-        told.sort_by_key(|path| !path.ends_with("mcp-oauth-locks"));
-        assert_eq!(told, locks);
-        assert!(two.path("own/mcp-oauth-locks/one.lock").is_file());
+        assert_eq!(two.layout.prepare().unwrap(), std::slice::from_ref(&mcp));
+        assert!(mcp.join("one.lock").is_file());
     }
-    std::fs::remove_dir_all(&locks[0]).unwrap();
-    std::fs::remove_file(&locks[1]).unwrap();
+    std::fs::remove_dir_all(&mcp).unwrap();
+    // Codex's own databases are shared, and this lock is beside them.
     assert!(two.layout.prepare().unwrap().is_empty());
-    assert!(locks.iter().all(|path| path.is_symlink()));
+    assert!(mcp.is_symlink());
+    let lock = two.path("own/.sqlite-maintenance.lock");
+    assert!(lock.symlink_metadata().unwrap().is_file());
+}
+
+/// The account's home is named by a link that ends in no name.
+#[test]
+fn a_home_is_found_through_a_link_to_a_folder_above() {
+    let link = |to: &str| json!({ "link": to });
+    for (name, to, real) in [
+        ("work/sub/acct", "..", "work"),
+        ("work/acct", ".", "work"),
+        ("acct", "work/sub/..", "work"),
+    ] {
+        let mut files = json!({
+            "disk/rules/a": "",
+            "work/sub": null,
+            "shared/rules": link("$ROOT/work/rules"),
+        });
+        files[name] = link(to);
+        files[format!("{real}/rules")] = link("$ROOT/disk/rules");
+        let mut two = Two::new(&files);
+        let path = |name: &str| two.path(name).display().to_string();
+        two.layout = Layout::new(&path("shared"), &path(name), two.root.path());
+        two.is_refused("leads into the home of this account");
+    }
 }
 
 /// Where a link of the user led is nowhere else once it is turned.

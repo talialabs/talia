@@ -19,7 +19,7 @@ use talia_prims::js;
 
 mod links;
 
-use links::{Entry, end, entry, unlink, way};
+use links::{Entry, entry, unlink, way};
 
 /// `KNOWN_SHARED_DIRECTORIES`
 const SHARED_FOLDERS: [&str; 11] = [
@@ -39,7 +39,7 @@ const SHARED_FOLDERS: [&str; 11] = [
 const LOCAL: [&str; 4] = ["log", "memories", "tmp", ".DS_Store"];
 /// Codex may have made its own before the links were there. Upstream removes
 /// them, unless a thread is being written. Here they stay, as a Codex may be
-/// holding one, and the account's status says so.
+/// holding one, and the account's status names the first.
 const LOCKS: [&str; 2] = ["mcp-oauth-locks", MAINTENANCE_LOCK];
 const MAINTENANCE_LOCK: &str = ".sqlite-maintenance.lock";
 /// With two of these, two accounts could write one thread at once.
@@ -204,8 +204,8 @@ impl Layout {
         can_be_folder(own)?;
         // One home under two names: upstream compares only the names.
         let homes = Homes {
-            shared: end(&self.shared)?,
-            own: end(own)?,
+            shared: way(&self.shared)?.end,
+            own: way(own)?.end,
         };
         let real = |path: &Path| std::fs::canonicalize(path).ok();
         if homes.shared == homes.own || real(own).is_some_and(|own| real(&self.shared) == Some(own))
@@ -214,14 +214,19 @@ impl Layout {
         }
 
         // No link that is made or taken out may be on the way to something shared.
-        let crossed = |entry: PathBuf, through: PathBuf| HomeError::Crossed { entry, through };
-        let on_the_way = way(&self.shared)?.into_iter();
-        if let Some(place) = on_the_way
-            .filter(|place| place.is_link)
-            .find(|place| homes.is_accounts(&place.path))
-        {
-            return Err(crossed(self.shared.clone(), place.path));
-        }
+        let not_through = |path: &Path, only_links: bool| {
+            let found = way(path)?
+                .places
+                .into_iter()
+                .find(|place| (place.is_link || !only_links) && homes.is_accounts(&place.path));
+            found.map_or(Ok(()), |place| {
+                Err(HomeError::Crossed {
+                    entry: path.to_owned(),
+                    through: place.path,
+                })
+            })
+        };
+        not_through(&self.shared, true)?;
         let present = names(&self.shared)?;
         let others: BTreeSet<&OsStr> = present
             .iter()
@@ -241,22 +246,24 @@ impl Layout {
             .map(OsStr::to_owned)
             .collect();
         for name in shared.iter().chain(&present) {
-            let is_shared = shared.contains(name);
-            let path = self.shared.join(name);
-            let found = way(&homes.shared.join(name))?
-                .into_iter()
-                .filter(|place| is_shared || place.is_link)
-                .find(|place| homes.is_accounts(&place.path));
-            if let Some(place) = found {
-                return Err(crossed(path, place.path));
-            }
+            not_through(&homes.shared.join(name), !shared.contains(name))?;
         }
 
         for name in SHARED_FOLDERS {
             can_be_folder(&self.shared.join(name))?;
         }
+        let mut turns_one = false;
         for name in &shared {
-            self.look(own, name)?;
+            turns_one |= matches!(self.look(own, name)?, Found::Other(_));
+        }
+        // Then a link one folder down may need the one that is turned. Deeper
+        // ones are not looked for.
+        for folder in shared.iter().map(|name| homes.shared.join(name)) {
+            if turns_one && folder.is_dir() {
+                for name in names(&folder)? {
+                    not_through(&folder.join(name), true)?;
+                }
+            }
         }
         // Codex would write the login of this account into another file.
         let login = own.join("auth.json");
@@ -301,6 +308,11 @@ impl Layout {
         loop {
             match self.look(own, name)? {
                 Found::Right => return Ok(None),
+                // Codex takes this one beside the databases, which are shared.
+                Found::Lock(path) if name == MAINTENANCE_LOCK => {
+                    tracing::info!(path = %path.display(), "a Codex account keeps a lock of its own");
+                    return Ok(None);
+                }
                 Found::Lock(path) => return Ok(Some(path)),
                 Found::Other(existing) => unlink(&link, &existing)?,
                 Found::Nothing => {}

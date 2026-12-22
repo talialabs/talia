@@ -27,8 +27,9 @@ Everything is shared by links; `auth.json`, `auth.lock`, the caches of models,
 shared ones). `Layout::prepare` is the only code that writes in a Codex home. It
 runs before the first check and before the first session of an instance, off the
 async threads, and after a failure again at the next try. It looks for everything
-that can be in the way first, so a home that is refused is as it was. All it
-writes:
+that can be in the way first, so a home that is refused is as it was. One
+exception: when the shared home is missing and named inside the account's own, such
+as `own/sessions`, its folders are made before the refusal. All it writes:
 
 - the two homes and eleven folders of the shared one, when they are missing;
 - in the account's home a link for each of these folders and for each other
@@ -45,18 +46,19 @@ It differs from upstream where upstream removes something real or could:
 
 - When something shared leads into the account's home (the two homes were set the
   wrong way round once), the links back would lose what the user had linked.
-  Refused; upstream makes a loop of links.
+  Refused; upstream makes a loop of links. When a link of the account is to be
+  replaced, links one folder down in the shared home are followed too, not deeper
+  ones: such a link could become a loop, though no file is lost.
 - Upstream writes until it meets what is in the way; talia writes nothing then.
 - Codex may have made locks in the account's home before the links were there.
   Upstream deletes and links them (`thread-writer-locks` only when it holds no
   lock). talia never deletes them. With `thread-writer-locks` of its own the
   account is refused, as two accounts could write one thread. With
-  `mcp-oauth-locks` or `.sqlite-maintenance.lock` it runs, its status is a warning
-  that names them and says what to do, and every check looks again.
-  Codex keeps the last one beside the databases, not in `CODEX_HOME`, so with
-  `CODEX_SQLITE_HOME` set it is the shared one anyway and the warning is only
-  about a `codex` that runs in that home without the variable. The web app does
-  not offer the models of an account with a warning unless it is signed in.
+  `mcp-oauth-locks` it runs, its status is a warning that names them and says what
+  to do, and every check looks again. The web app does not offer the models of an
+  account with a warning unless it is signed in. A `.sqlite-maintenance.lock` is
+  only logged: Codex takes that lock beside the databases, not in `CODEX_HOME`,
+  and those are shared.
 - Two names of one folder are refused; upstream compares only the names.
 - A home of a disabled instance is not touched.
 
