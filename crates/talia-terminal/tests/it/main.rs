@@ -1,3 +1,4 @@
+mod history;
 mod manager;
 mod metadata;
 mod output;

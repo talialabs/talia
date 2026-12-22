@@ -3062,11 +3062,13 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "base64",
  "futures-util",
  "portable-pty",
  "rustix",
  "serde",
  "serde_json",
+ "sha2",
  "talia-app",
  "talia-contracts",
  "talia-contracts-rpc",

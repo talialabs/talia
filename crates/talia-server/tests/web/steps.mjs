@@ -429,6 +429,62 @@ async function queue(walk) {
   assert.equal(await page.getByRole("region", { name: /queued message/ }).count(), 0, "the queue is empty");
 }
 
+/** A shell in a thread's drawer: typing, a running command, resizing, a reload, closing. */
+async function terminal(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "A thread for a terminal");
+  await said(page, HELLO).waitFor();
+  await page.getByRole("button", { name: "Toggle terminal drawer" }).click();
+  const input = page.getByRole("textbox", { name: "Terminal input" });
+  // The canvas draws the screen; this element holds its text.
+  const screen = page.locator("pre.sr-only");
+  const shows = (text) => screen.filter({ hasText: text }).first().waitFor({ state: "attached" });
+  const type = async (line) => {
+    // The canvas over the input takes the clicks of a mouse.
+    await input.focus();
+    await page.keyboard.type(line);
+    await page.keyboard.press("Enter");
+  };
+  const columns = async (mark) => {
+    const answer = new RegExp(`${mark}=\\d+ (\\d+)`);
+    await type(`echo ${mark}=$(stty size)`);
+    await shows(answer);
+    return Number(answer.exec(await screen.filter({ hasText: answer }).first().textContent())[1]);
+  };
+  await input.waitFor();
+  // The shell's prompt.
+  await shows(/\$\s*$/);
+  await shoot("terminal");
+  await type("echo talia-$((40+2))");
+  await shows("talia-42");
+  const wide = await columns("wide");
+
+  const busy = page.getByLabel(/terminal process(es)? running/).first();
+  await type("sleep 30");
+  await busy.waitFor();
+  await shoot("terminal-busy");
+  await input.focus();
+  await page.keyboard.press("Control+c");
+  await busy.waitFor({ state: "hidden" });
+
+  const size = page.viewportSize();
+  await page.setViewportSize({ width: 1000, height: size.height });
+  await settle(1_000);
+  const narrow = await columns("narrow");
+  assert.ok(narrow < wide, `the shell sees the new width: ${wide} then ${narrow}`);
+  await page.setViewportSize(size);
+
+  await page.reload();
+  await shows("talia-42");
+  await settle();
+  await shoot("terminal-after-reload");
+  await page.getByRole("button", { name: /^Close Terminal/i }).first().click();
+  await input.waitFor({ state: "detached" });
+  const calls = walk.calls.lines().filter((line) => /terminal/i.test(line) && /^(FAILS|missing)/.test(line));
+  assert.deepEqual(calls, [], "every terminal call is answered");
+}
+
 /**
  * `needs`: the steps before it that it cannot work without. `real`: whether the
  * real agent takes it too, or only that one.
@@ -448,6 +504,7 @@ const STEPS = [
   { name: "a message into a running turn", run: steer, needs: ["add a project"] },
   { name: "a queued message", run: queue, needs: ["add a project"] },
   { name: "a setting kept", run: settings, needs: ["add a project"] },
+  { name: "a terminal", run: terminal, needs: ["add a project"] },
 ];
 
 /** The steps to take: all, or those whose name has one of the words and what they need. */
