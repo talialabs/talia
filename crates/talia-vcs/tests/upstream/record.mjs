@@ -1,0 +1,111 @@
+// Plays cases/<name>.json against upstream's server and writes what a web app
+// would have received to expected/<name>.json. See record.sh.
+//
+// A case is `setup`, shell lines run in $ROOT before the server starts, and
+// `steps`:
+//   {"sh": line}                          something done in a terminal
+//   {"call": method, "payload": {}}       the exit, as on the wire
+//   {"open": name, "method", "payload"}   a subscription, kept open
+//   {"settle": name}                      its state once it is quiet
+//   {"close": name}
+// `$ROOT` stands for the case's folder everywhere. `settings` is written into
+// the server's settings before it starts.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+import { openClient } from "../../../../parity/lib/run/client.mjs";
+import { createRoot, createSandbox, removeRoot } from "../../../../parity/lib/run/sandbox.mjs";
+import { freePort, startServer } from "../../../../parity/lib/run/server.mjs";
+
+const here = import.meta.dirname;
+const command = "node {upstream}/apps/server/src/bin.ts serve --port {port} --host 127.0.0.1 --base-dir {base_dir} {project}";
+const QUIET_MS = 1_500;
+
+const replaced = (value, from, to) => JSON.parse(JSON.stringify(value).replaceAll(from, to));
+
+/** What a client holds after `items`, as its reducer applies them. */
+function folded(items) {
+  let state;
+  for (const item of items) {
+    if (item._tag === "localUpdated") state = { ...state, local: item.local };
+    else if (item._tag === "remoteUpdated") state = { ...state, remote: item.remote };
+    else if (item._tag === "snapshot") state = { local: item.local, remote: item.remote };
+    else state = item;
+  }
+  return state;
+}
+
+async function signIn(server) {
+  const descriptor = await (await fetch(`${server.origin}/.well-known/t3/environment`)).json();
+  const answer = await fetch(`${server.origin}/api/auth/browser-session`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ credential: server.token }),
+  });
+  const cookie = answer.headers.getSetCookie()[0].split("; ")[0];
+  return { origin: server.origin, cookie, descriptor };
+}
+
+async function record(name) {
+  const text = readFileSync(join(here, "cases", `${name}.json`), "utf8");
+  const top = createRoot();
+  const sandbox = createSandbox(top, "server");
+  const root = join(sandbox.dir, "case");
+  mkdirSync(root);
+  const { settings, setup, steps } = JSON.parse(text.replaceAll("$ROOT", root));
+  const sh = (line) =>
+    execFileSync("/bin/bash", ["-euc", line], { cwd: root, env: sandbox.env, stdio: ["ignore", "ignore", "pipe"] });
+  let server;
+  let client;
+  try {
+    if (settings) {
+      const file = join(sandbox.base, "userdata", "settings.json");
+      writeFileSync(file, JSON.stringify({ ...JSON.parse(readFileSync(file, "utf8")), ...settings }));
+    }
+    setup.forEach(sh);
+    server = await startServer({ command, upstream: process.env.TALIA_UPSTREAM, sandbox, port: await freePort() });
+    client = await openClient(await signIn(server));
+    const open = new Map();
+    const answers = [];
+    for (const step of steps) {
+      if (step.sh) {
+        sh(step.sh);
+        answers.push(null);
+      } else if (step.call) {
+        const { exit, clientError } = await client.call(step.call, step.payload);
+        if (clientError) throw new Error(`${step.call}: ${clientError}`);
+        answers.push(exit);
+      } else if (step.open) {
+        open.set(step.open, await client.subscribe(step.method, step.payload));
+        answers.push(null);
+      } else if (step.settle) {
+        const stream = open.get(step.settle);
+        let seen = -1;
+        while (stream.items.length !== seen) {
+          seen = stream.items.length;
+          await stream.waitFor((items) => items.length !== seen, QUIET_MS);
+        }
+        answers.push({ first: stream.items[0], state: folded(stream.items) });
+      } else if (step.close) {
+        await open.get(step.close).close({ quietMs: 0 });
+        answers.push(null);
+      }
+    }
+    const recorded = replaced(replaced(answers, root, "$ROOT"), sandbox.base, "$BASE");
+    const file = join(here, "expected", `${name}.json`);
+    writeFileSync(file, `${JSON.stringify(recorded, null, 1)}\n`);
+    console.log(`${name}: ${answers.length} steps`);
+  } finally {
+    await client?.close();
+    await server?.stop();
+    removeRoot(top);
+  }
+}
+
+const only = process.argv[2] ?? "";
+for (const file of readdirSync(join(here, "cases")).sort()) {
+  const name = file.replace(/\.json$/, "");
+  if (name.includes(only)) await record(name);
+}
+process.exit(0);

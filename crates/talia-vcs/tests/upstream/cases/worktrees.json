@@ -1,0 +1,127 @@
+{
+ "setup": [
+  "git init -q --bare remote.git",
+  "git clone -q remote.git repo; cd repo; echo 1 > a; git add -A; git commit -qm one; git push -q origin main; git remote set-head origin main",
+  "git clone -q remote.git other; cd other; echo 2 > b; git add -A; git commit -qm two",
+  "cd repo; git branch old"
+ ],
+ "steps": [
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "main",
+    "newRefName": "talia/topic",
+    "path": null
+   }
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "old",
+    "path": "$ROOT/old"
+   }
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "old",
+    "path": "$ROOT/old2"
+   }
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "main",
+    "newRefName": "old",
+    "path": "$ROOT/old3"
+   }
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "nope",
+    "newRefName": "z",
+    "path": "$ROOT/z"
+   }
+  },
+  {
+   "call": "vcs.createWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "refName": "origin/main",
+    "newRefName": "from-remote",
+    "baseRefName": "main",
+    "path": "$ROOT/r"
+   }
+  },
+  {
+   "open": "old",
+   "method": "subscribeVcsStatus",
+   "payload": {
+    "cwd": "$ROOT/old"
+   }
+  },
+  {
+   "settle": "old"
+  },
+  {
+   "call": "vcs.listRefs",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  },
+  {
+   "sh": "echo dirty > old/a"
+  },
+  {
+   "call": "vcs.removeWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "path": "$ROOT/old"
+   }
+  },
+  {
+   "call": "vcs.removeWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "path": "$ROOT/old",
+    "force": true
+   }
+  },
+  {
+   "settle": "old"
+  },
+  {
+   "call": "vcs.removeWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "path": "$ROOT/r"
+   }
+  },
+  {
+   "call": "vcs.removeWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "path": "$ROOT/r"
+   }
+  },
+  {
+   "call": "vcs.removeWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "path": "$ROOT/repo"
+   }
+  },
+  {
+   "call": "vcs.listRefs",
+   "payload": {
+    "cwd": "$ROOT/repo"
+   }
+  }
+ ]
+}

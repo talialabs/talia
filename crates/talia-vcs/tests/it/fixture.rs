@@ -1,0 +1,206 @@
+//! A server with this crate's feature over a temporary folder, with the
+//! environment that `upstream/record.sh` gives upstream's server.
+
+use std::collections::HashMap;
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::process::Command;
+use std::sync::Arc;
+use std::time::Duration;
+
+use anyhow::{Result, ensure};
+use async_trait::async_trait;
+use serde_json::{Value, json};
+use talia_app::{
+    App, Feature, Registry, RpcError, RpcRequest, RpcSink, ServerOptions, SinkClosed, assemble,
+};
+use talia_contracts::ServerSettings;
+use talia_kernel::testing::CountingUuids;
+use talia_kernel::{Env, SettingsReader};
+use talia_prims::{Clock, Sleep, SystemClock};
+use talia_store::{Options, StateDir, Store};
+use talia_vcs::VcsFeature;
+use tokio::sync::watch;
+use tokio_util::sync::CancellationToken;
+
+/// Pauses between tries end at once, and long waits (the next poll, a limit on
+/// a command) never do.
+struct Impatient(SystemClock);
+
+impl Clock for Impatient {
+    fn now_millis(&self) -> i64 {
+        self.0.now_millis()
+    }
+
+    fn monotonic(&self) -> Duration {
+        self.0.monotonic()
+    }
+
+    fn sleep(&self, duration: Duration) -> Sleep {
+        if duration > Duration::from_secs(1) {
+            return Box::pin(std::future::pending());
+        }
+        Box::pin(tokio::task::yield_now())
+    }
+}
+
+struct Settings(Arc<ServerSettings>);
+
+impl SettingsReader for Settings {
+    fn current(&self) -> Arc<ServerSettings> {
+        Arc::clone(&self.0)
+    }
+}
+
+struct Around {
+    store: Store,
+    options: ServerOptions,
+    settings: Arc<ServerSettings>,
+}
+
+impl Feature for Around {
+    fn name(&self) -> &'static str {
+        "around"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        app.provides::<Store>(Arc::new(self.store.clone()));
+        app.provides::<ServerOptions>(Arc::new(self.options.clone()));
+        app.provides::<Env>(Arc::new(Env {
+            clock: Arc::new(Impatient(SystemClock::new())),
+            uuids: Arc::new(CountingUuids::default()),
+        }));
+        app.provides::<dyn SettingsReader>(Arc::new(Settings(Arc::clone(&self.settings))));
+    }
+}
+
+pub struct Server {
+    /// Removed with the server.
+    _directory: tempfile::TempDir,
+    /// The folder that stands for `$ROOT`.
+    pub root: String,
+    /// For `$BASE`.
+    pub base: String,
+    pub store: Store,
+    pub app: Arc<App>,
+    environment: HashMap<OsString, OsString>,
+}
+
+impl Server {
+    pub async fn new(settings: Value) -> Result<Self> {
+        let directory = tempfile::tempdir()?;
+        let top = directory.path().canonicalize()?;
+        let [root, base, home, state] = ["case", "base", "home", "state"].map(|name| top.join(name));
+        for folder in [&root, &base, &home, &state] {
+            std::fs::create_dir(folder)?;
+        }
+        let config = home.join(".gitconfig");
+        std::fs::write(
+            &config,
+            "[user]\n\tname = Parity\n\temail = parity@localhost\n[init]\n\tdefaultBranch = main\n",
+        )?;
+        const DATE: &str = "2026-01-01T00:00:00Z";
+        let mut environment: HashMap<OsString, OsString> = [
+            ("GIT_CONFIG_NOSYSTEM", "1"),
+            ("GIT_AUTHOR_DATE", DATE),
+            ("GIT_COMMITTER_DATE", DATE),
+            ("LANG", "C.UTF-8"),
+            ("TZ", "UTC"),
+        ]
+        .map(|(name, value)| (name.into(), value.into()))
+        .into();
+        environment.insert("HOME".into(), home.clone().into());
+        environment.insert("GIT_CONFIG_GLOBAL".into(), config.into());
+        if let Some(path) = std::env::var_os("PATH") {
+            environment.insert("PATH".into(), path);
+        }
+        let store = Store::open(Options::new(StateDir::new(&state))).await?;
+        let around = Around {
+            store: store.clone(),
+            options: ServerOptions {
+                host: None,
+                port: 0,
+                base_dir: base.clone(),
+                state_dir: state,
+                cwd: root.clone(),
+                static_dir: None,
+                no_browser: true,
+                auto_bootstrap_project_from_cwd: false,
+            },
+            settings: Arc::new(serde_json::from_value(settings)?),
+        };
+        let app = assemble(&[&around, &VcsFeature::new(environment.clone())])?;
+        let text = |path: PathBuf| path.to_string_lossy().into_owned();
+        Ok(Self {
+            _directory: directory,
+            root: text(root),
+            base: text(base),
+            store,
+            app: Arc::new(app),
+            environment,
+        })
+    }
+
+    /// Something done in a terminal.
+    pub fn sh(&self, line: &str) -> Result<()> {
+        let output = Command::new("/bin/bash")
+            .args(["-euc", line])
+            .current_dir(&self.root)
+            .env_clear()
+            .envs(&self.environment)
+            .output()?;
+        let said = String::from_utf8_lossy(&output.stderr);
+        ensure!(output.status.success(), "{line}: {said}");
+        Ok(())
+    }
+
+    /// The exit of a call as it goes over the wire.
+    pub async fn call(&self, method: &str, payload: Value) -> Value {
+        match self.app.rpc.call(RpcRequest::local(method, payload)).await {
+            Ok(value) => json!({ "_tag": "Success", "value": value }),
+            Err(RpcError::Fail(error)) => {
+                json!({ "_tag": "Failure", "cause": [{ "_tag": "Fail", "error": error }] })
+            }
+            Err(error) => json!({ "_tag": "Failure", "cause": format!("{error:?}") }),
+        }
+    }
+
+    pub fn subscribe(&self, method: &str, payload: Value) -> Subscription {
+        let (items, seen) = watch::channel(Vec::new());
+        let request = RpcRequest::local(method, payload);
+        let left = request.cancelled.clone();
+        let app = Arc::clone(&self.app);
+        tokio::spawn(async move {
+            let mut sink = Items(items);
+            let ended = app.rpc.stream(request, &mut sink).await;
+            if let Err(error) = ended {
+                sink.0.send_modify(|items| {
+                    items.push(json!({ "_tag": "Failure", "cause": format!("{error:?}") }));
+                });
+            }
+        });
+        Subscription { seen, left }
+    }
+}
+
+struct Items(watch::Sender<Vec<Value>>);
+
+#[async_trait]
+impl RpcSink for Items {
+    async fn send(&mut self, mut items: Vec<Value>) -> Result<(), SinkClosed> {
+        self.0.send_modify(|all| all.append(&mut items));
+        Ok(())
+    }
+}
+
+/// Ends with the test's handle.
+pub struct Subscription {
+    pub seen: watch::Receiver<Vec<Value>>,
+    left: CancellationToken,
+}
+
+impl Drop for Subscription {
+    fn drop(&mut self) {
+        self.left.cancel();
+    }
+}

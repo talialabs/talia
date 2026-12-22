@@ -1,0 +1,253 @@
+//! The git commands as the server's features use them: each first finds the
+//! repository, and says in upstream's words when there is none
+//! (`GitWorkflowService.ts`, and the status reads of `GitManager.ts`).
+
+use std::path::Path;
+
+use talia_contracts_rpc::{
+    VcsListRefsInput, VcsListRefsResult, VcsPullResult, VcsStatusLocalResult,
+    VcsStatusLocalResultWorkingTree, VcsStatusRemoteResult,
+};
+use talia_git::{
+    GitDriver, LocalStatusOptions, RemoteStatusDetails, RemoteStatusOptions, Repository,
+    StatusPoll,
+};
+
+use crate::error::{Result, VcsError};
+use crate::provider::recognize_remote;
+
+/// How far the branch is from its upstream.
+pub(crate) struct Divergence {
+    pub ref_name: String,
+    pub ahead_count: u64,
+    pub behind_count: u64,
+}
+
+fn no_repository_status() -> VcsStatusLocalResult {
+    VcsStatusLocalResult {
+        is_repo: false,
+        source_control_provider: None,
+        has_primary_remote: false,
+        is_default_ref: false,
+        ref_name: None,
+        head_sha: None,
+        has_working_tree_changes: false,
+        working_tree: VcsStatusLocalResultWorkingTree {
+            root_path: None,
+            files: Vec::new(),
+            files_omitted: None,
+            file_count: None,
+            files_digest: None,
+            insertions: 0,
+            deletions: 0,
+        },
+        branch_changes: None,
+    }
+}
+
+#[derive(Clone)]
+pub struct Workflow {
+    pub git: GitDriver,
+}
+
+impl Workflow {
+    pub fn new(git: GitDriver) -> Self {
+        Self { git }
+    }
+
+    pub(crate) async fn is_repository(&self, operation: &str, cwd: &str) -> Result<bool> {
+        match self.git.detect_repository(Path::new(cwd)).await {
+            Ok(found) => Ok(found.is_some()),
+            Err(error) => Err(VcsError::status_detection(operation, cwd, &error)),
+        }
+    }
+
+    /// The repository of `cwd`, for a command that cannot do without.
+    pub async fn repository(&self, operation: &str, cwd: &str) -> Result<Repository> {
+        match self.git.detect_repository(Path::new(cwd)).await {
+            Ok(Some(repository)) => Ok(repository),
+            Ok(None) => Err(VcsError::no_repository(operation, cwd, None)),
+            Err(error) => Err(VcsError::no_repository(operation, cwd, Some(&error))),
+        }
+    }
+
+    /// The top of the repository of `cwd` (`repositoryRoot`).
+    pub(crate) async fn root(&self, cwd: &str) -> Option<String> {
+        let found = self.git.detect_repository(Path::new(cwd)).await.ok()??;
+        Some(found.root_path.to_string_lossy().into_owned())
+    }
+
+    pub(crate) async fn local_status(
+        &self,
+        cwd: &str,
+        include_branch_changes: bool,
+    ) -> Result<VcsStatusLocalResult> {
+        if !self
+            .is_repository("GitWorkflowService.localStatus", cwd)
+            .await?
+        {
+            return Ok(no_repository_status());
+        }
+        let options = LocalStatusOptions {
+            include_divergence: false,
+            include_branch_changes,
+            ..LocalStatusOptions::default()
+        };
+        let folder = Path::new(cwd);
+        let details = self.git.status_details_local(folder, options).await?;
+        let provider = if details.has_origin_remote {
+            let branch = details.branch.as_deref();
+            let url = self.git.hosting_remote_url(folder, branch).await?;
+            url.as_deref().and_then(recognize_remote)
+        } else {
+            None
+        };
+        Ok(VcsStatusLocalResult {
+            is_repo: details.is_repo,
+            source_control_provider: provider.map(Some),
+            has_primary_remote: details.has_origin_remote,
+            is_default_ref: details.is_default_branch,
+            ref_name: details.branch.map(Into::into),
+            head_sha: details
+                .head_sha
+                .and_then(|sha| sha.try_into().ok())
+                .map(Some),
+            has_working_tree_changes: details.has_working_tree_changes,
+            working_tree: details.working_tree,
+            branch_changes: details.branch_changes.map(Some),
+        })
+    }
+
+    pub(crate) async fn current_branch(&self, cwd: &str) -> Result<Option<String>> {
+        self.git
+            .current_branch(Path::new(cwd))
+            .await
+            .map_err(|error| {
+                VcsError::status_detection("GitWorkflowService.currentBranch", cwd, &error)
+            })
+    }
+
+    /// Pull requests are not looked up: `pr` is always null.
+    pub(crate) async fn remote_status(
+        &self,
+        cwd: &str,
+        refresh_upstream: bool,
+        known: Option<RemoteStatusDetails>,
+    ) -> Result<Option<VcsStatusRemoteResult>> {
+        if !self
+            .is_repository("GitWorkflowService.remoteStatus", cwd)
+            .await?
+        {
+            return Ok(None);
+        }
+        let details = match known {
+            Some(details) => details,
+            None => {
+                let options = RemoteStatusOptions {
+                    refresh_upstream,
+                    ..RemoteStatusOptions::default()
+                };
+                self.git
+                    .status_details_remote(Path::new(cwd), options)
+                    .await?
+            }
+        };
+        Ok(details.is_repo.then(|| VcsStatusRemoteResult {
+            has_upstream: details.has_upstream,
+            ahead_count: details.ahead_count,
+            behind_count: details.behind_count,
+            ahead_of_default_count: Some(Some(details.ahead_of_default_count)),
+            pr: None,
+            refs_revision: None,
+        }))
+    }
+
+    pub(crate) async fn upstream_divergence(&self, cwd: &str) -> Result<Option<Divergence>> {
+        let options = RemoteStatusOptions {
+            refresh_upstream: false,
+            ..RemoteStatusOptions::default()
+        };
+        let details = self
+            .git
+            .status_details_remote(Path::new(cwd), options)
+            .await?;
+        Ok(details
+            .branch
+            .filter(|_| details.has_upstream)
+            .map(|ref_name| Divergence {
+                ref_name,
+                ahead_count: details.ahead_count,
+                behind_count: details.behind_count,
+            }))
+    }
+
+    pub(crate) async fn status_poll(
+        &self,
+        cwd: &str,
+        refresh_upstream: bool,
+    ) -> Result<Option<StatusPoll>> {
+        Ok(self
+            .git
+            .status_poll(Path::new(cwd), refresh_upstream)
+            .await?)
+    }
+
+    pub async fn list_refs(&self, input: &VcsListRefsInput) -> Result<VcsListRefsResult> {
+        const OPERATION: &str = "GitWorkflowService.listRefs";
+        let cwd = input.cwd.as_str();
+        let found = self.git.detect_repository(Path::new(cwd)).await;
+        if found
+            .map_err(|error| VcsError::command_detection(OPERATION, cwd, &error))?
+            .is_some()
+        {
+            return Ok(self.git.list_refs(input).await?);
+        }
+        Ok(VcsListRefsResult {
+            is_at_repository_root: None,
+            refs: Vec::new(),
+            is_repo: false,
+            has_primary_remote: false,
+            next_cursor: None,
+            total_count: 0,
+        })
+    }
+
+    /// Fast-forwards `expected` if it is still checked out, the default branch,
+    /// clean and behind (`autoPullDefaultBranch`). `None` when it is not. The
+    /// caller holds the checkout.
+    pub(crate) async fn auto_pull(
+        &self,
+        cwd: &str,
+        expected: &str,
+    ) -> Result<AutoPull> {
+        let options = LocalStatusOptions {
+            include_numstat: false,
+            ..LocalStatusOptions::default()
+        };
+        let local = self
+            .git
+            .status_details_local(Path::new(cwd), options)
+            .await?;
+        if !local.is_repo
+            || local.branch.as_deref() != Some(expected)
+            || !local.has_upstream
+            || local.ahead_count > 0
+            || local.behind_count == 0
+        {
+            return Ok(AutoPull::CheckoutChanged);
+        }
+        if !local.is_default_branch || local.has_working_tree_changes {
+            return Ok(AutoPull::Refused);
+        }
+        let pulled = self.git.pull_current_branch(Path::new(cwd)).await?;
+        Ok(AutoPull::Pulled(pulled))
+    }
+}
+
+pub(crate) enum AutoPull {
+    /// The status that asked for it is out of date.
+    CheckoutChanged,
+    /// Not the default branch, or there are changes.
+    Refused,
+    Pulled(VcsPullResult),
+}
