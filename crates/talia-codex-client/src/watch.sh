@@ -14,8 +14,9 @@ group=$1 mark=$2
 # Sets `state` and `in_group` of a process; fails if it is gone or a zombie.
 look() {
   stat=
-  { read -r stat <"/proc/$1/stat"; } 2>/dev/null
-  # After the name, which can hold anything: state, parent, group.
+  # The name can hold anything, a line break too: only the last line counts, and in it
+  # what follows the name: state, parent, group.
+  { while read -r line; do stat=$line; done <"/proc/$1/stat"; } 2>/dev/null
   set -- ${stat##*) }
   state=${1:-Z} in_group=${3:-0}
   [ "$state" != Z ] && [ "$state" != X ]

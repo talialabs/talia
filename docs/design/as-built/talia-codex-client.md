@@ -16,7 +16,9 @@ turns, storage or events, and payloads stay JSON.
   such leftovers at the next start, through systemd. The shell remembers no
   process ids: it is in the app-server's group, whose number is therefore given
   to nobody else while it runs, and outside of the group only the exact mark in
-  the environment counts. The mark is a new UUID per app-server.
+  the environment counts. The mark is a new UUID per app-server. A dev server that
+  Codex left running with `nohup … &` has the mark too: it ends with a crash of
+  talia, as it does when the app-server is closed.
 - `Client`: requests, notifications, and answers to what the app-server asks. The
   reader waits for the handler of each notification, so an answer is never seen
   before the notifications that came ahead of it. A line that is no message is

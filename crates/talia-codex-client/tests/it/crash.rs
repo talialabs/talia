@@ -12,11 +12,16 @@ use talia_codex_client::{Command, PROCESS_MARKER, spawn};
 const SERVER: &str = "TALIA_TEST_CODEX_SERVER";
 
 /// Hangs: neither the end of its stdin nor a signal but SIGKILL ends it. One
-/// command leads a session, as Codex starts them; one is in Codex's own group and
-/// hides its environment, as Codex itself does.
+/// command leads a session, as Codex starts them. Two are in Codex's own group and
+/// hide their environment, as Codex itself does; the name of one has a line break
+/// and looks like the end of another process's name.
 const HANGS: &str = r#"trap '' HUP INT TERM
 setsid sh -c 'echo $$ >away; exec sleep 60' &
 env -i PATH="$PATH" sh -c 'echo $$ >hidden; exec sleep 60' &
+odd='a) S 1
+b) S 1'
+ln -s /bin/sh "$odd"
+env -i PATH="$PATH" "./$odd" -c 'echo $$ >odd; while :; do sleep 60; done' &
 echo $$ >codex
 while :; do sleep 60; done
 "#;
@@ -152,10 +157,10 @@ impl Drop for Other {
 #[test]
 fn a_killed_server_leaves_no_codex_and_no_command() {
     let mut server = Server::start(HANGS);
-    let all = ["codex", "away", "hidden"].map(|name| server.pid(name));
+    let all = ["codex", "away", "hidden", "odd"].map(|name| server.pid(name));
     assert!(all.into_iter().all(is_running));
     server.crash();
-    assert_eq!(all.map(is_running), [false; 3]);
+    assert_eq!(all.map(is_running), [false; 4]);
 }
 
 /// A number that was one of ours and is another program's by now, as when the
@@ -193,16 +198,16 @@ fn nobody_watches_an_app_server_that_has_ended() {
 fn another_talia_keeps_its_own() {
     let mut first = Server::start(HANGS);
     let mut second = Server::start(HANGS);
-    let names = ["codex", "away", "hidden"];
+    let names = ["codex", "away", "hidden", "odd"];
     let theirs = names.map(|name| first.pid(name));
     let others = names.map(|name| second.pid(name));
     until("the second watcher", || second.is_watched());
     first.crash();
-    assert_eq!(theirs.map(is_running), [false; 3]);
-    assert_eq!(others.map(is_running), [true; 3]);
+    assert_eq!(theirs.map(is_running), [false; 4]);
+    assert_eq!(others.map(is_running), [true; 4]);
     assert!(second.is_watched());
     second.crash();
-    assert_eq!(others.map(is_running), [false; 3]);
+    assert_eq!(others.map(is_running), [false; 4]);
 }
 
 #[test]
