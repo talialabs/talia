@@ -31,7 +31,8 @@ pub fn env() -> Env {
 impl Home {
     /// Without a database.
     pub fn bare() -> Self {
-        let dir = tempfile::tempdir().unwrap();
+        // By its own name: macOS reaches the temporary folder through a link.
+        let dir = tempfile::tempdir_in(std::env::temp_dir().canonicalize().unwrap()).unwrap();
         std::fs::create_dir_all(dir.path().join("from/userdata")).unwrap();
         Self {
             dir,

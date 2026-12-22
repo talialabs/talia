@@ -92,7 +92,7 @@ numbers are from before commands were left out of a history page (below).
   | At most | 394, 370 | 162, 169 |
 
   One pool held 104 at rest and mimalloc 230; fewer tokio threads alone (four)
-  287. The setting exists in glibc only: what talia holds on macOS is not measured.
+  287. The setting exists in glibc only; macOS needs none (`macos.md`).
 - A page of older history took the server 110 to 170 ms with the database
   cached: all items, runs and attempts of the thread were read and decoded for
   each. It is now chosen from the rows' columns (`talia-timeline.md`). One page
