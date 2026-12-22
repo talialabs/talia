@@ -264,3 +264,29 @@ async fn a_checkout_that_a_switch_holds_is_pulled_after_it() -> Result<()> {
     switch.await?.ok().context("the switch")?;
     Ok(())
 }
+
+/// A followed folder is read once, and fetched again only while a client that
+/// shows it is there to see (`shouldRunScopeWork`).
+#[tokio::test]
+async fn a_followed_folder_is_fetched_again_only_while_someone_looks() -> Result<()> {
+    let switches = Switches::default();
+    let extra = json!({ "defaultAutoPull": false });
+    let (server, mut ticks) = Server::ticking(settings(extra), EVERY, &[&switches]).await?;
+    behind(&server)?;
+    server.project("p", "repo", &json!([])).await?;
+    server.start().await?;
+    let cwd = format!("{}/repo", server.root);
+    let _shown = server.subscribe("subscribeVcsStatus", json!({ "cwd": cwd }));
+    // The pull worker and the poll of `repo`.
+    ticks.asleep(2).await;
+    let fetched = || server.output("git -C repo log -1 --format=%s origin/main");
+    assert_eq!(fetched()?.trim(), "two");
+
+    push(&server, "three")?;
+    ticks.tick().await;
+    assert_eq!(fetched()?.trim(), "two");
+    switches.status.store(true, Ordering::SeqCst);
+    ticks.tick().await;
+    assert_eq!(fetched()?.trim(), "three");
+    Ok(())
+}
