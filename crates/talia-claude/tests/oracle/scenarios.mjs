@@ -1717,4 +1717,24 @@ export const scenarios = [
       ],
     ],
   },
+  // Folders alone do not end a command in the background.
+  {
+    ...base,
+    name: "the project's repositories change beside a command in the background",
+    steps: [
+      {
+        turn: {
+          text: "Hello",
+          policy: {
+            workspace: {
+              folders: [{ name: "api", path: "/repos/api", isGitRepository: true }],
+              extraRoots: [],
+            },
+          },
+        },
+      },
+      again(),
+    ],
+    play: [[inBackground("Started."), answer(11, "Hi again.")]],
+  },
 ];

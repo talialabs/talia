@@ -588,8 +588,16 @@ impl Session {
                 attachments: options
                     .get("attachments")
                     .map_or(Vec::new(), |it| read(it.clone())),
-                created_by: if wakes { "agent" } else { "user" }.into(),
-                creation_source: if wakes { "provider" } else { "web" }.into(),
+                created_by: match options["createdBy"].as_str() {
+                    Some(who) => who.into(),
+                    None if wakes => "agent".into(),
+                    None => "user".into(),
+                },
+                creation_source: match options["creationSource"].as_str() {
+                    Some(source) => source.into(),
+                    None if wakes => "provider".into(),
+                    None => "web".into(),
+                },
                 scheduled_task_id: None,
                 sender_thread_id: None,
                 carried_steers: Vec::new(),
