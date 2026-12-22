@@ -63,6 +63,9 @@ pub struct Limits {
     pub windows: Vec<Window>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub zero_spend_cap: Option<bool>,
+    /// Tells the account or key the limits are of from another one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub credential_fingerprint: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub reset_credits: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -110,6 +113,7 @@ fn unavailable(checked_at: &str, reason: Reason) -> Limits {
         checked_at: checked_at.to_owned(),
         windows: Vec::new(),
         zero_spend_cap: None,
+        credential_fingerprint: None,
         reset_credits: None,
         unavailable: Some(Unavailable {
             reason,
@@ -301,6 +305,7 @@ pub fn response_limits(response: &Value, checked_at: &str) -> (Limits, Option<St
         checked_at: checked_at.to_owned(),
         windows: sorted(windows),
         reset_credits: None,
+        credential_fingerprint: None,
         zero_spend_cap: (extra["is_enabled"] == true
             && extra["monthly_limit"].as_f64() == Some(0.0))
         .then_some(true),
@@ -409,6 +414,7 @@ impl Published {
             checked_at: checked_at.to_owned(),
             windows: sorted(merged),
             zero_spend_cap,
+            credential_fingerprint: None,
             reset_credits,
             unavailable,
             external_usage: None,

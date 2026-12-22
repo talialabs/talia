@@ -328,6 +328,7 @@ fn question(config: &Value) -> TextQuestion {
         "options": [{ "id": "serviceTier", "value": "priority" }],
     });
     TextQuestion {
+        project: None,
         instance: config.clone(),
         selection: from(selection),
         cwd: "/".to_owned(),

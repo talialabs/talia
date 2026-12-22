@@ -213,6 +213,7 @@ async fn claude_is_run_as_upstream_runs_it() {
             let request = TitleRequest {
                 instance,
                 selection,
+                project: None,
                 cwd,
                 message: "Fix the login button".to_owned(),
                 project_title: run["projectTitle"].as_str().map(str::to_owned),

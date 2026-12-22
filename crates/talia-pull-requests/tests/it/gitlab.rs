@@ -285,6 +285,7 @@ fn replay(home: &Path, cases: &[Value]) -> anyhow::Result<()> {
     let script = format!(
         r#"#!/bin/sh
 here=$(dirname "$0")
+echo "$*" >> "$here/glab-calls"
 case "$*" in
   "api graphql"*)
     body=$(cat)
@@ -325,6 +326,79 @@ fn comparable(method: &str, mut answer: Value) -> Value {
         _ => {}
     }
     answer
+}
+
+/// A merge request on gitlab.com with no checkout there needs a project; with
+/// one, another repository of that host is read through it.
+#[tokio::test]
+async fn a_merge_request_of_a_repository_without_a_checkout() -> anyhow::Result<()> {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../upstream/expected/gitlab.json"))?;
+    let asked = cases.iter().find(|case| case["method"] == "detail");
+    let mut input = asked.unwrap()["input"].clone();
+    input["repository"] = json!("elsewhere/group/tool");
+    input["host"] = json!("gitlab.com");
+    for (provider, host) in [("github", "github.com"), ("gitlab", "gitlab.com")] {
+        let fake = Fake::start().await?;
+        let home = fake.dir.path().to_owned();
+        replay(&home, &cases)?;
+        let project = serde_json::from_value(json!({
+            "id": "app",
+            "title": "app",
+            "workspaceRoot": home,
+            "repositoryIdentity": {
+                "canonicalKey": format!("{host}/acme/app"),
+                "locator": {
+                    "source": "git-remote",
+                    "remoteName": "origin",
+                    "remoteUrl": format!("git@{host}:acme/app.git"),
+                },
+                "provider": provider,
+                "owner": "acme",
+                "name": "app",
+                "displayName": "acme/app",
+            },
+            "defaultModelSelection": null,
+            "scripts": [],
+            "createdAt": "2026-01-01T00:00:00.000Z",
+            "updatedAt": "2026-01-01T00:00:00.000Z",
+        }))?;
+        let shells: Arc<dyn ProjectShells> = Arc::new(Projects(vec![project]));
+        let env = HashMap::from([
+            (
+                "PATH".to_owned(),
+                format!("{}:/usr/bin:/bin", home.display()),
+            ),
+            ("HOME".to_owned(), home.to_string_lossy().into_owned()),
+        ]);
+        let listing = Listing::new(
+            fake.github(),
+            driver(&env),
+            Want::ready(shells),
+            Arc::new(SystemClock::new()),
+        )
+        .with_gitlab(env);
+        input["projectId"] = json!("app");
+        let said = listing.detail(&input).await;
+        let asked = std::fs::read_to_string(home.join("glab-calls")).unwrap_or_default();
+        if provider == "gitlab" {
+            assert!(
+                asked.contains("elsewhere%2Fgroup%2Ftool"),
+                "{said:?}\n{asked}"
+            );
+        } else {
+            let refused = said.expect_err("no project is on that host");
+            assert_eq!(
+                refused,
+                json!({
+                    "_tag": "PullRequestUnavailableError",
+                    "reason": "repository-without-project",
+                    "host": "gitlab.com",
+                })
+            );
+            assert_eq!(asked, "");
+        }
+    }
+    Ok(())
 }
 
 #[tokio::test]
