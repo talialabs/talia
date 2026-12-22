@@ -379,7 +379,17 @@ pub(crate) fn save(state_dir: &Path, library: &mut Library) {
             .map_err(io::Error::other)
             .and_then(|text| replace(&state_dir.join(TRANSCRIPTS), &text));
         match saved {
-            Ok(()) => library.changed = false,
+            Ok(()) => {
+                library.changed = false;
+                // What upstream had saved since its last full write: left
+                // there, it would keep on disk what is forgotten here.
+                let changes = state_dir.join(format!("{TRANSCRIPTS}.changes"));
+                if let Err(error) = std::fs::remove_file(changes)
+                    && error.kind() != io::ErrorKind::NotFound
+                {
+                    tracing::warn!(%error, "upstream's saved changes are not removed");
+                }
+            }
             Err(error) => tracing::warn!(%error, "the read transcripts are not saved"),
         }
     }
