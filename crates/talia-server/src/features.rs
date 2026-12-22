@@ -14,6 +14,8 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_claude::ClaudeFeature),
         Box::new(talia_providers::ProvidersFeature),
         Box::new(talia_sessions::SessionsFeature),
+        // Ends what is still open once the features below have stopped.
+        Box::new(talia_recovery::RecoveryFeature),
         Box::new(talia_session_effects::SessionEffects),
         Box::new(talia_checkpoints::CheckpointsFeature),
         Box::new(talia_run::RunFeature),

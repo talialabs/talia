@@ -155,6 +155,12 @@ impl Server {
             .code()
     }
 
+    /// Without a chance to put anything in order.
+    pub async fn kill(mut self) {
+        self.signal(rustix::process::Signal::KILL);
+        assert_eq!(self.exit_code().await, None);
+    }
+
     pub async fn stop(mut self) {
         self.signal(rustix::process::Signal::TERM);
         assert_eq!(self.exit_code().await, Some(0), "{}", self.log.text());
