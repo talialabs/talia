@@ -7,7 +7,7 @@ Dictation and reading aloud (`apps/server/src/speech`): the `voice` HTTP routes 
 - The state of dictation, the model catalog (`catalog.json`, upstream's file) and the local reading
   models, answered as upstream answers them where nothing is installed.
 - The settings routes (acceleration, unload timeout, select, remove) and the cloud keys, which are
-  written through `talia_settings::SettingsPatcher` into the secret files.
+  written through `talia_kernel::SettingsWriter` into the secret files.
 - `/ws/voice`: every start is refused as upstream refuses one that failed.
 - Dictation through OpenAI, xAI, OpenRouter or ElevenLabs with the user's key (`cloud/`), with the
   user's spellings and without filler words (`text.rs`), and their catalogs for reading aloud.
