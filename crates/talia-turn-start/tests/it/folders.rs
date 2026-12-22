@@ -112,9 +112,15 @@ async fn a_start_waits_for_who_changes_the_folder() {
     let (world, folder) = (world(), Arc::new(Folder::default()));
     let switch = folder.gate.lock().await;
     let mut started = std::pin::pin!(start(&world, &folder));
-    for _ in 0..50 {
-        assert!(futures_util::poll!(started.as_mut()).is_pending());
-        tokio::task::yield_now().await;
+    let others_ran = async {
+        for _ in 0..50 {
+            tokio::task::yield_now().await;
+        }
+    };
+    tokio::select! {
+        biased;
+        () = started.as_mut() => panic!("it did not wait"),
+        () = others_ran => {}
     }
     assert_eq!(world.called(), [""; 0]);
     assert_eq!(world.writes().len(), 0);
@@ -192,11 +198,15 @@ async fn a_start_that_fails_or_has_nothing_to_do_gives_the_folder_back() {
 async fn a_start_that_nobody_waits_for_any_more_gives_the_folder_back() {
     let (world, folder) = (world(), Arc::new(Folder::default()));
     let seen = watched(&world, &folder);
-    {
-        let mut started = std::pin::pin!(start(&world, &folder));
+    let leased = async {
         while !folder.is_leased() {
-            assert!(futures_util::poll!(started.as_mut()).is_pending());
+            tokio::task::yield_now().await;
         }
+    };
+    tokio::select! {
+        biased;
+        () = start(&world, &folder) => panic!("it is not halfway"),
+        () = leased => {}
     }
     while folder.is_leased() {
         tokio::task::yield_now().await;
