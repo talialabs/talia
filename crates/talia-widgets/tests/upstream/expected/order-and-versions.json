@@ -1,0 +1,156 @@
+{
+ "answers": [
+  {
+   "ok": {
+    "id": "home-widget:01010101-0101-4101-8101-010101010101",
+    "title": "one",
+    "elements": [
+     {
+      "type": "text",
+      "text": "a"
+     }
+    ],
+    "createdAt": "2026-01-02T03:04:05.006Z",
+    "updatedAt": "2026-01-02T03:04:05.006Z"
+   }
+  },
+  {
+   "ok": {
+    "id": "home-widget:02020202-0202-4202-8202-020202020202",
+    "title": "two",
+    "elements": [
+     {
+      "type": "text",
+      "text": "b",
+      "tone": "danger"
+     }
+    ],
+    "createdAt": "2026-01-02T03:04:05.006Z",
+    "updatedAt": "2026-01-02T03:04:05.006Z"
+   }
+  },
+  {
+   "ok": {
+    "id": "home-widget:01010101-0101-4101-8101-010101010101",
+    "title": "one again",
+    "elements": [
+     {
+      "type": "text",
+      "text": "a"
+     }
+    ],
+    "createdAt": "2026-01-02T03:04:05.006Z",
+    "updatedAt": "2026-01-02T03:04:05.007Z"
+   }
+  },
+  {
+   "ok": {
+    "id": "home-widget:01010101-0101-4101-8101-010101010101",
+    "title": "one once more",
+    "elements": [
+     {
+      "type": "text",
+      "text": "a"
+     }
+    ],
+    "createdAt": "2026-01-02T03:04:05.006Z",
+    "updatedAt": "2026-01-02T03:04:05.008Z"
+   }
+  },
+  {
+   "ok": {
+    "widgets": [
+     {
+      "id": "home-widget:01010101-0101-4101-8101-010101010101",
+      "title": "one once more",
+      "elements": [
+       {
+        "type": "text",
+        "text": "a"
+       }
+      ],
+      "createdAt": "2026-01-02T03:04:05.006Z",
+      "updatedAt": "2026-01-02T03:04:05.008Z"
+     },
+     {
+      "id": "home-widget:02020202-0202-4202-8202-020202020202",
+      "title": "two",
+      "elements": [
+       {
+        "type": "text",
+        "text": "b",
+        "tone": "danger"
+       }
+      ],
+      "createdAt": "2026-01-02T03:04:05.006Z",
+      "updatedAt": "2026-01-02T03:04:05.006Z"
+     }
+    ]
+   }
+  },
+  {
+   "ok": {
+    "id": "home-widget:02020202-0202-4202-8202-020202020202",
+    "title": "two again",
+    "elements": [
+     {
+      "type": "text",
+      "text": "b"
+     }
+    ],
+    "threadId": "thread-2",
+    "createdAt": "2026-01-02T03:04:05.006Z",
+    "updatedAt": "2026-01-02T03:04:05.011Z"
+   }
+  },
+  {
+   "ok": {
+    "widgets": [
+     {
+      "id": "home-widget:02020202-0202-4202-8202-020202020202",
+      "title": "two again",
+      "elements": [
+       {
+        "type": "text",
+        "text": "b"
+       }
+      ],
+      "threadId": "thread-2",
+      "createdAt": "2026-01-02T03:04:05.006Z",
+      "updatedAt": "2026-01-02T03:04:05.011Z"
+     },
+     {
+      "id": "home-widget:01010101-0101-4101-8101-010101010101",
+      "title": "one once more",
+      "elements": [
+       {
+        "type": "text",
+        "text": "a"
+       }
+      ],
+      "createdAt": "2026-01-02T03:04:05.006Z",
+      "updatedAt": "2026-01-02T03:04:05.008Z"
+     }
+    ]
+   }
+  }
+ ],
+ "rows": [
+  {
+   "widget_id": "home-widget:01010101-0101-4101-8101-010101010101",
+   "title": "one once more",
+   "elements_json": "[{\"type\":\"text\",\"text\":\"a\"}]",
+   "thread_id": null,
+   "created_at": "2026-01-02T03:04:05.006Z",
+   "updated_at": "2026-01-02T03:04:05.008Z"
+  },
+  {
+   "widget_id": "home-widget:02020202-0202-4202-8202-020202020202",
+   "title": "two again",
+   "elements_json": "[{\"type\":\"text\",\"text\":\"b\"}]",
+   "thread_id": "thread-2",
+   "created_at": "2026-01-02T03:04:05.006Z",
+   "updated_at": "2026-01-02T03:04:05.011Z"
+  }
+ ]
+}
