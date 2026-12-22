@@ -104,7 +104,7 @@ fn pair_send_read_and_stop() {
 }
 
 /// The thread's row for the only command, once it is there.
-fn command_of(runtime: &Runtime<App>) -> Option<String> {
+pub(crate) fn command_of(runtime: &Runtime<App>) -> Option<String> {
     let thread = runtime.state.main()?.thread()?;
     let mut items = thread.items.iter();
     let command = items
