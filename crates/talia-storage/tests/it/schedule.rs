@@ -111,6 +111,32 @@ async fn after_a_thread_was_deleted_and_its_session_ended() -> Result<()> {
     server.stop().await
 }
 
+/// What held the worktree ended without an event.
+#[tokio::test]
+async fn and_soon_again_when_its_worktree_had_to_wait() -> Result<()> {
+    let server = Server::new(rules(json!({ "worktreeOnDelete": true }))).await?;
+    server.thread("gone", 0, json!({})).await?;
+    let mut reports = server.reports();
+    server.start().await?;
+    reports.nth(2).await?;
+    server.terminals.run("gone", 0);
+    server.delete("gone").await?;
+    let deleted = event("thread.deleted", "gone", deleted_thread(&server, "gone"))?;
+    happens(&server, &deleted).await?;
+    let first = reports.nth(3).await?;
+    assert_eq!(first["entries"][0]["reason"], "Open terminal");
+
+    server.terminals.end();
+    server.time.seconds.notify_one();
+    let second = reports.nth(4).await?;
+    assert_eq!(second["entries"][0]["reason"], "Thread was deleted");
+    assert!(!server.is_there("gone"));
+    // Then it is every hour again.
+    server.time.hour.notify_one();
+    assert_eq!(reports.nth(5).await?["trigger"], "automatic");
+    server.stop().await
+}
+
 /// Of a session in some recording of upstream's.
 const CAPABILITIES: &str = include_str!("capabilities.json");
 

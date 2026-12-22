@@ -34,12 +34,15 @@ use tokio_util::sync::CancellationToken;
 
 pub const DAY: i64 = 86_400_000;
 const HOUR: Duration = Duration::from_secs(3600);
+const SECONDS: Duration = Duration::from_secs(2);
 
-/// Can be put ahead. An hour passes when told to, other long waits never end.
+/// Can be put ahead. An hour and a few seconds pass when told to, other long
+/// waits never end.
 pub struct Time {
     real: SystemClock,
     ahead: AtomicI64,
     pub hour: Notify,
+    pub seconds: Notify,
 }
 
 struct Ticks(Arc<Time>);
@@ -57,6 +60,7 @@ impl Clock for Ticks {
         let time = Arc::clone(&self.0);
         match duration {
             HOUR => Box::pin(async move { time.hour.notified().await }),
+            SECONDS => Box::pin(async move { time.seconds.notified().await }),
             long if long > Duration::from_secs(1) => Box::pin(std::future::pending()),
             _ => Box::pin(tokio::task::yield_now()),
         }
@@ -288,6 +292,7 @@ impl Server {
             real: SystemClock::new(),
             ahead: AtomicI64::new(0),
             hour: Notify::new(),
+            seconds: Notify::new(),
         });
         let around = Around {
             store: store.clone(),

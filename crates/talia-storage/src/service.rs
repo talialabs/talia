@@ -27,6 +27,15 @@ use crate::sweep::{Ports, sweep};
 
 const INTERVAL: Duration = Duration::from_secs(60 * 60);
 
+/// A thread is deleted before its agent has ended and what goes with it is
+/// cleaned up, and no event tells when both are over. So if its worktree still
+/// waits, the next looks come soon.
+const SOON: [Duration; 3] = [
+    Duration::from_secs(2),
+    Duration::from_secs(10),
+    Duration::from_secs(60),
+];
+
 pub(crate) struct Services {
     pub store: Need<Store>,
     pub env: Need<Env>,
@@ -114,14 +123,16 @@ impl StorageCleanup {
         self.0.tasks.spawn(async move {
             let clock = Arc::clone(&service.0.services.env.get().clock);
             let stopping = service.0.stopping.clone();
+            let mut soon = [].iter();
             while !stopping.is_cancelled() {
                 if let Err(error) = service.sweep(Trigger::Automatic).await {
                     tracing::warn!(%error, "storage cleanup failed");
                 }
+                let next = soon.next().filter(|_| service.waits_for_deleted());
                 tokio::select! {
                     () = stopping.cancelled() => return,
-                    () = clock.sleep(INTERVAL) => {}
-                    () = service.0.wanted.notified() => {}
+                    () = clock.sleep(*next.unwrap_or(&INTERVAL)) => {}
+                    () = service.0.wanted.notified() => soon = SOON.iter(),
                 }
             }
         });
@@ -136,6 +147,13 @@ impl StorageCleanup {
                 }
             }
         });
+    }
+
+    /// Whether the end of something could let a deleted thread's worktree go.
+    fn waits_for_deleted(&self) -> bool {
+        let settings = self.0.services.settings.get().current();
+        self.0.waits.load(Ordering::Acquire)
+            && rules::any(&settings, |rules| rules.worktree_on_delete)
     }
 
     pub async fn stop(&self) {
@@ -199,10 +217,7 @@ impl Reactor for StorageCleanup {
         if matches!(event.event.body, EventBody::ThreadDeleted(_)) {
             self.0.waits.store(true, Ordering::Release);
         }
-        let settings = self.0.services.settings.get().current();
-        if self.0.waits.load(Ordering::Acquire)
-            && rules::any(&settings, |rules| rules.worktree_on_delete)
-        {
+        if self.waits_for_deleted() {
             self.0.wanted.notify_one();
         }
         Ok(())

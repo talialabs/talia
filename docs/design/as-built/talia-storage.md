@@ -9,7 +9,7 @@ user's rules. It deletes only this server's own things, and all rules are off un
   `server.runStorageCleanup`, with the capabilities that let the app show the rules (Settings → Worktrees) and "Delete
   now" and "Last run" (Settings → Maintenance).
 - `service.rs`: a sweep at the start, every hour, when a rule changes, when a thread was deleted, when the session ends
-  that a deleted thread's worktree waited for, and when asked. One at a time; a stop waits for the worktree it is at.
+  that a deleted thread's worktree waited for, 2, 10 and 60 seconds later if it still waits, and when asked. One at a time; a stop waits for the worktree it is at.
 - `rules.rs`, `threads.rs`: the rules of the project, else the server's; when a thread is idle; its last activity;
   which thread a worktree belongs to.
 - `worktrees.rs`: which worktrees are due, and the report's reasons in upstream's words. The removal is `cleanup.rs` of
@@ -55,5 +55,6 @@ no recording of upstream's sweep: every other rule is compared with its code by 
 ## Surprises
 
 - The rules are in Settings → Worktrees, "Delete now" in Settings → Maintenance; there is no page called Storage.
-- The rule for deleted threads waits while the deletion's own effects run. If they outlast the last session's end,
-  the worktree goes at the next hourly sweep, as upstream.
+- A thread counts as deleted before its agent has ended and the deletion's effects have run, and no event says when that
+  is over. A sweep on the event alone came too early every time; hence the looks 2, 10 and 60 seconds later, which
+  upstream does not need.
