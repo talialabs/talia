@@ -1,5 +1,6 @@
 //! A guest link from the owner's click to its end: the page reaches talia
 //! through the tunnel, without a session, and the owner answers what it sends.
+#![allow(clippy::unwrap_used)]
 
 use std::time::Duration;
 
