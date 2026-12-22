@@ -43,8 +43,8 @@ impl GitDriver {
                 let _ = cleanup.reset_index(cwd, &scope).await;
             }
             let mut done = RestoredFiles {
-                failed: Vec::new(),
                 exposed: result?,
+                ..RestoredFiles::default()
             };
             // The root is restored, so a failing submodule must not hide that.
             let submodules = match &restore.submodules {
@@ -76,8 +76,10 @@ impl GitDriver {
                     ..Restore::default()
                 };
                 match self.restore_submodule(&own).await {
-                    Ok(inner) => {
-                        let inner = inner.unwrap_or_default();
+                    Ok(None) => {}
+                    Ok(Some(inner)) => {
+                        done.submodules.push(own.cwd.clone());
+                        done.submodules.extend(inner.submodules);
                         done.failed.extend(inner.failed);
                         done.exposed.extend(inner.exposed);
                     }

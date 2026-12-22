@@ -131,6 +131,11 @@ fn worktree_container(container: &Path) {
 /// cookie of who signed in.
 async fn server(home: &Home) -> (Server, String) {
     use_fake_claude(home);
+    started(home).await
+}
+
+/// [`server`] with the settings as they are.
+async fn started(home: &Home) -> (Server, String) {
     let (server, token) = start(home, "0").await;
     let paired = http(
         &server,
@@ -179,6 +184,9 @@ fn normalize(home: &Home, text: &str) -> String {
         ),
         (r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z", "<time>"),
         (r"trace [0-9a-f]{32}", "trace <id>"),
+        (r#""(hostId|volumeId|revision)":"[^"]*""#, r#""$1":"<$1>""#),
+        (r#""scanDurationMs":\d+"#, r#""scanDurationMs":0"#),
+        (r"\d+(\.\d+)? (KiB|MiB|GiB)", "<size>"),
         (r"127\.0\.0\.1:\d+", "<address>"),
     ];
     let mut text = text.replace(&home.path().display().to_string(), "<TOP>");
@@ -187,6 +195,59 @@ fn normalize(home: &Home, text: &str) -> String {
         text = pattern.replace_all(&text, name).into_owned();
     }
     text
+}
+
+/// One answer of Claude's in a transcript, a price list saved just now and the
+/// leave to read both, as `record.mjs` makes them.
+fn made_up_usage(home: &Home) {
+    let folder = home.path().join("home/.claude/projects/-work");
+    std::fs::create_dir_all(&folder).expect("a folder");
+    let answer = |id: u8, input: u32, output: u32, read: u32, written: u32| {
+        json!({
+            "type": "assistant",
+            "timestamp": "2026-02-02T10:00:00.000Z",
+            "requestId": format!("request-{id}"),
+            "sessionId": "session",
+            "cwd": "/work",
+            "message": {
+                "id": format!("message-{id}"),
+                "model": "claude-haiku-4-5",
+                "usage": {
+                    "input_tokens": input,
+                    "output_tokens": output,
+                    "cache_read_input_tokens": read,
+                    "cache_creation_input_tokens": written,
+                },
+            },
+        })
+    };
+    let lines = format!(
+        "{}\n{}\n",
+        answer(1, 100, 50, 1000, 10),
+        answer(2, 7, 3, 333, 0)
+    );
+    std::fs::write(folder.join("session.jsonl"), lines).expect("a transcript");
+    let fetched = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("a time")
+        .as_millis();
+    let prices = json!({
+        "fetchedAtMs": u64::try_from(fetched).expect("a time"),
+        "document": { "claude-haiku-4-5": {
+            "litellm_provider": "anthropic",
+            "input_cost_per_token": 1e-6,
+            "output_cost_per_token": 5e-6,
+            "cache_read_input_token_cost": 1e-7,
+            "cache_creation_input_token_cost": 1.25e-6,
+        } },
+    });
+    let rates = home.state_dir().join("usage-model-rates.json");
+    std::fs::write(rates, prices.to_string()).expect("a price list");
+    let settings = home.state_dir().join("settings.json");
+    let text = std::fs::read_to_string(&settings).expect("settings");
+    let mut kept: Value = serde_json::from_str(&text).expect("JSON");
+    kept["providerInstances"]["claudeAgent"]["usageAccess"] = json!("allowed");
+    std::fs::write(settings, kept.to_string()).expect("settings");
 }
 
 fn json_file(name: &str) -> Vec<Value> {
@@ -338,6 +399,17 @@ async fn project_commands_without_a_server_print_what_upstreams_print() {
     folders(&home);
     let expected = "project-offline.expected.json";
     compare(&home, None, "project.json", expected).await;
+}
+
+#[tokio::test]
+async fn usage_commands_print_what_upstreams_print() {
+    let home = Home::new();
+    folders(&home);
+    use_fake_claude(&home);
+    made_up_usage(&home);
+    let server = started(&home).await;
+    compare(&home, Some(&server), "usage.json", "usage.expected.json").await;
+    server.0.stop().await;
 }
 
 #[tokio::test]
