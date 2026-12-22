@@ -88,6 +88,12 @@ fn is_file_type(mime: &str) -> bool {
     !trimmed.is_empty() && js::utf16_len(trimmed) <= 100
 }
 
+/// `ProviderOptionSelection`.
+fn is_choice(choice: &Value) -> bool {
+    let text = |value: &Value| value.as_str().is_some_and(|it| !js::trim(it).is_empty());
+    text(&choice["id"]) && (text(&choice["value"]) || choice["value"].is_boolean())
+}
+
 /// The lengths a decoder of `create_threads` allows, which its advertised
 /// schema leaves out (`OrchestratorMcpPrompt`, `OrchestratorMcpTitle`).
 fn long_texts(arguments: &Map<String, Value>, problems: &mut Vec<String>) {
@@ -283,6 +289,13 @@ impl Check<'_> {
         at: &str,
         kind: &str,
     ) -> Value {
+        // A model's options are a list of choices, or the object older clients
+        // wrote; the advertised schema shows only the object.
+        if kind.ends_with(r#"["modelSelection"]["options"]"#)
+            && value.as_array().is_some_and(|list| list.iter().all(is_choice))
+        {
+            return value;
+        }
         if !is_of_kind(schema, &value) {
             let or_null = if nullable { " | null" } else { "" };
             self.expected(&format!("{}{or_null}", names(schema)), at);

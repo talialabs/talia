@@ -86,3 +86,24 @@ fn a_file_upload_names_any_type() {
     );
     assert!(upload("image").is_err());
 }
+
+/// A thread with a chosen effort sends its options as the app keeps them.
+#[test]
+fn a_models_options_are_a_list_of_choices() {
+    let import = DEFINITIONS
+        .iter()
+        .find(|it| it.name == "t3_thread_import")
+        .unwrap();
+    let send = |options: serde_json::Value| {
+        let arguments = serde_json::json!({
+            "source": { "environmentId": "here", "threadId": "thread-1", "handoffId": "h" },
+            "title": "Moved", "messages": [],
+            "modelSelection": { "instanceId": "claudeAgent", "model": "m", "options": options },
+        });
+        import.check(arguments.as_object().cloned().unwrap())
+    };
+    let choices = serde_json::json!([{ "id": "effort", "value": "medium" }, { "id": "fast", "value": true }]);
+    let accepted = send(choices.clone()).unwrap();
+    assert_eq!(accepted["modelSelection"]["options"], choices);
+    assert!(send(serde_json::json!([{ "id": "effort" }])).is_err());
+}
