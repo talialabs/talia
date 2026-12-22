@@ -1,0 +1,8132 @@
+{
+ "projects": [
+  {
+   "id": "p1",
+   "repositoryIdentity": {
+    "canonicalKey": "forgejo.example.test/acme/app",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://forgejo.example.test/acme/app.git"
+    },
+    "provider": "forgejo",
+    "owner": "acme",
+    "name": "app",
+    "displayName": "acme/app"
+   }
+  },
+  {
+   "id": "p2",
+   "repositoryIdentity": {
+    "canonicalKey": "forgejo.example.test/solo/tool",
+    "locator": {
+     "source": "git-remote",
+     "remoteName": "origin",
+     "remoteUrl": "https://forgejo.example.test/solo/tool.git"
+    },
+    "provider": "forgejo",
+    "owner": "solo",
+    "name": "tool",
+    "displayName": "solo/tool"
+   }
+  }
+ ],
+ "steps": [
+  {
+   "method": "list",
+   "input": {
+    "state": "open"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "projectCount": 2,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app",
+       "key": "8",
+       "displayKey": "#8",
+       "title": "Issue 8",
+       "url": "https://forgejo.example.test/acme/app/issues/8",
+       "author": null,
+       "state": {
+        "category": "closed",
+        "name": "Closed"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-08T10:00:00.000Z",
+       "closedAt": "2026-03-08T11:00:00.000Z",
+       "assignees": [],
+       "labels": [],
+       "commentCount": 0,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app",
+       "key": "7",
+       "displayKey": "#7",
+       "title": "Issue 7",
+       "url": "https://forgejo.example.test/acme/app/issues/7",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-07T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bob",
+         "name": null,
+         "avatarUrl": null
+        },
+        {
+         "login": "octo",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "d73a4a"
+        },
+        {
+         "name": "docs",
+         "color": "0075ca"
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app",
+       "key": "6",
+       "displayKey": "#6",
+       "title": "Issue 6",
+       "url": "https://forgejo.example.test/acme/app/issues/6",
+       "author": {
+        "login": "octo",
+        "name": null,
+        "avatarUrl": null
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-06T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bob",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "d73a4a"
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "solo/tool",
+       "key": "2",
+       "displayKey": "#2",
+       "title": "Issue 2",
+       "url": "https://forgejo.example.test/solo/tool/issues/2",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-03T00:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bob",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "d73a4a"
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p2",
+       "projectTitle": "Project p2"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app"
+      },
+      {
+       "projectId": "p2",
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "solo/tool"
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues?type=issues&state=open&sort=recentupdate&limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "number": 7,
+        "title": "Issue 7",
+        "body": "Body 7.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-07T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         },
+         {
+          "login": "octo",
+          "full_name": "",
+          "avatar_url": ""
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         },
+         {
+          "id": 2,
+          "name": "docs",
+          "color": "0075ca",
+          "description": "Words"
+         }
+        ],
+        "comments": 2
+       },
+       {
+        "number": 5,
+        "title": "Issue 5",
+        "body": "Body 5.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/5",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-05T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         }
+        ],
+        "comments": 2,
+        "pull_request": {
+         "merged": false
+        }
+       },
+       {
+        "number": 8,
+        "title": "Issue 8",
+        "body": null,
+        "html_url": "https://forgejo.example.test/acme/app/issues/8",
+        "user": null,
+        "state": "closed",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-08T10:00:00Z",
+        "closed_at": "2026-03-08T12:00:00+01:00",
+        "assignees": null,
+        "labels": null
+       },
+       {
+        "number": 6,
+        "title": "Issue 6",
+        "body": "Body 6.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/6",
+        "user": {
+         "login": "octo",
+         "full_name": "",
+         "avatar_url": ""
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-06T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         }
+        ],
+        "comments": 2,
+        "is_locked": true
+       }
+      ],
+      "more": false
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/solo/tool/issues?type=issues&state=open&sort=recentupdate&limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "number": 2,
+        "title": "Issue 2",
+        "body": "Body 2.",
+        "html_url": "https://forgejo.example.test/solo/tool/issues/2",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-03T00:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         }
+        ],
+        "comments": 2
+       }
+      ],
+      "more": false
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "closed",
+    "involvement": "assigned",
+    "assignee": "bob",
+    "query": " fix it ",
+    "labels": [
+     "bug",
+     "docs"
+    ],
+    "sort": "created"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {
+      "forgejo.example.test": "octo"
+     },
+     "trackers": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app",
+       "key": "7",
+       "displayKey": "#7",
+       "title": "Issue 7",
+       "url": "https://forgejo.example.test/acme/app/issues/7",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-07T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bob",
+         "name": null,
+         "avatarUrl": null
+        },
+        {
+         "login": "octo",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "d73a4a"
+        },
+        {
+         "name": "docs",
+         "color": "0075ca"
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app"
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "user",
+     "reply": {
+      "body": {
+       "login": "octo",
+       "full_name": "",
+       "avatar_url": ""
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues?type=issues&state=closed&sort=latest&labels=bug%2Cdocs&q=fix+it&assigned_by=bob&limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "number": 7,
+        "title": "Issue 7",
+        "body": "Body 7.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-07T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         },
+         {
+          "login": "octo",
+          "full_name": "",
+          "avatar_url": ""
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         },
+         {
+          "id": 2,
+          "name": "docs",
+          "color": "0075ca",
+          "description": "Words"
+         }
+        ],
+        "comments": 2
+       },
+       {
+        "number": 5,
+        "title": "Issue 5",
+        "body": "Body 5.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/5",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-05T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         }
+        ],
+        "comments": 2,
+        "pull_request": {
+         "merged": false
+        }
+       },
+       {
+        "number": 8,
+        "title": "Issue 8",
+        "body": null,
+        "html_url": "https://forgejo.example.test/acme/app/issues/8",
+        "user": null,
+        "state": "closed",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-08T10:00:00Z",
+        "closed_at": "2026-03-08T12:00:00+01:00",
+        "assignees": null,
+        "labels": null
+       },
+       {
+        "number": 6,
+        "title": "Issue 6",
+        "body": "Body 6.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/6",
+        "user": {
+         "login": "octo",
+         "full_name": "",
+         "avatar_url": ""
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-06T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         }
+        ],
+        "comments": 2,
+        "is_locked": true
+       }
+      ],
+      "more": false
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "all",
+    "involvement": "assigned"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {
+      "forgejo.example.test": "octo"
+     },
+     "trackers": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app",
+       "key": "8",
+       "displayKey": "#8",
+       "title": "Issue 8",
+       "url": "https://forgejo.example.test/acme/app/issues/8",
+       "author": null,
+       "state": {
+        "category": "closed",
+        "name": "Closed"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-08T10:00:00.000Z",
+       "closedAt": "2026-03-08T11:00:00.000Z",
+       "assignees": [],
+       "labels": [],
+       "commentCount": 0,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app",
+       "key": "7",
+       "displayKey": "#7",
+       "title": "Issue 7",
+       "url": "https://forgejo.example.test/acme/app/issues/7",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-07T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bob",
+         "name": null,
+         "avatarUrl": null
+        },
+        {
+         "login": "octo",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "d73a4a"
+        },
+        {
+         "name": "docs",
+         "color": "0075ca"
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app",
+       "key": "6",
+       "displayKey": "#6",
+       "title": "Issue 6",
+       "url": "https://forgejo.example.test/acme/app/issues/6",
+       "author": {
+        "login": "octo",
+        "name": null,
+        "avatarUrl": null
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-06T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bob",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "d73a4a"
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app"
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "user",
+     "reply": {
+      "body": {
+       "login": "octo",
+       "full_name": "",
+       "avatar_url": ""
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues?type=issues&state=all&sort=recentupdate&assigned_by=octo&limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "number": 7,
+        "title": "Issue 7",
+        "body": "Body 7.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-07T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         },
+         {
+          "login": "octo",
+          "full_name": "",
+          "avatar_url": ""
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         },
+         {
+          "id": 2,
+          "name": "docs",
+          "color": "0075ca",
+          "description": "Words"
+         }
+        ],
+        "comments": 2
+       },
+       {
+        "number": 5,
+        "title": "Issue 5",
+        "body": "Body 5.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/5",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-05T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         }
+        ],
+        "comments": 2,
+        "pull_request": {
+         "merged": false
+        }
+       },
+       {
+        "number": 8,
+        "title": "Issue 8",
+        "body": null,
+        "html_url": "https://forgejo.example.test/acme/app/issues/8",
+        "user": null,
+        "state": "closed",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-08T10:00:00Z",
+        "closed_at": "2026-03-08T12:00:00+01:00",
+        "assignees": null,
+        "labels": null
+       },
+       {
+        "number": 6,
+        "title": "Issue 6",
+        "body": "Body 6.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/6",
+        "user": {
+         "login": "octo",
+         "full_name": "",
+         "avatar_url": ""
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-06T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         }
+        ],
+        "comments": 2,
+        "is_locked": true
+       }
+      ],
+      "more": false
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "involvement": "authored",
+    "limit": 100
+   },
+   "answer": {
+    "ok": {
+     "viewers": {
+      "forgejo.example.test": "octo"
+     },
+     "trackers": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app",
+       "key": "8",
+       "displayKey": "#8",
+       "title": "Issue 8",
+       "url": "https://forgejo.example.test/acme/app/issues/8",
+       "author": null,
+       "state": {
+        "category": "closed",
+        "name": "Closed"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-08T10:00:00.000Z",
+       "closedAt": "2026-03-08T11:00:00.000Z",
+       "assignees": [],
+       "labels": [],
+       "commentCount": 0,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app",
+       "key": "7",
+       "displayKey": "#7",
+       "title": "Issue 7",
+       "url": "https://forgejo.example.test/acme/app/issues/7",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-07T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bob",
+         "name": null,
+         "avatarUrl": null
+        },
+        {
+         "login": "octo",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "d73a4a"
+        },
+        {
+         "name": "docs",
+         "color": "0075ca"
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app",
+       "key": "6",
+       "displayKey": "#6",
+       "title": "Issue 6",
+       "url": "https://forgejo.example.test/acme/app/issues/6",
+       "author": {
+        "login": "octo",
+        "name": null,
+        "avatarUrl": null
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-06T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bob",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "d73a4a"
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app"
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "user",
+     "reply": {
+      "body": {
+       "login": "octo",
+       "full_name": "",
+       "avatar_url": ""
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues?type=issues&state=open&sort=recentupdate&created_by=octo&limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "number": 7,
+        "title": "Issue 7",
+        "body": "Body 7.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-07T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         },
+         {
+          "login": "octo",
+          "full_name": "",
+          "avatar_url": ""
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         },
+         {
+          "id": 2,
+          "name": "docs",
+          "color": "0075ca",
+          "description": "Words"
+         }
+        ],
+        "comments": 2
+       },
+       {
+        "number": 5,
+        "title": "Issue 5",
+        "body": "Body 5.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/5",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-05T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         }
+        ],
+        "comments": 2,
+        "pull_request": {
+         "merged": false
+        }
+       },
+       {
+        "number": 8,
+        "title": "Issue 8",
+        "body": null,
+        "html_url": "https://forgejo.example.test/acme/app/issues/8",
+        "user": null,
+        "state": "closed",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-08T10:00:00Z",
+        "closed_at": "2026-03-08T12:00:00+01:00",
+        "assignees": null,
+        "labels": null
+       },
+       {
+        "number": 6,
+        "title": "Issue 6",
+        "body": "Body 6.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/6",
+        "user": {
+         "login": "octo",
+         "full_name": "",
+         "avatar_url": ""
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-06T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         }
+        ],
+        "comments": 2,
+        "is_locked": true
+       }
+      ],
+      "more": false
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "involvement": "mentioned",
+    "query": "a&b c"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {
+      "forgejo.example.test": "octo"
+     },
+     "trackers": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app",
+       "key": "8",
+       "displayKey": "#8",
+       "title": "Issue 8",
+       "url": "https://forgejo.example.test/acme/app/issues/8",
+       "author": null,
+       "state": {
+        "category": "closed",
+        "name": "Closed"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-08T10:00:00.000Z",
+       "closedAt": "2026-03-08T11:00:00.000Z",
+       "assignees": [],
+       "labels": [],
+       "commentCount": 0,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app",
+       "key": "7",
+       "displayKey": "#7",
+       "title": "Issue 7",
+       "url": "https://forgejo.example.test/acme/app/issues/7",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-07T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bob",
+         "name": null,
+         "avatarUrl": null
+        },
+        {
+         "login": "octo",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "d73a4a"
+        },
+        {
+         "name": "docs",
+         "color": "0075ca"
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app",
+       "key": "6",
+       "displayKey": "#6",
+       "title": "Issue 6",
+       "url": "https://forgejo.example.test/acme/app/issues/6",
+       "author": {
+        "login": "octo",
+        "name": null,
+        "avatarUrl": null
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-06T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bob",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "d73a4a"
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app"
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "user",
+     "reply": {
+      "body": {
+       "login": "octo",
+       "full_name": "",
+       "avatar_url": ""
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues?type=issues&state=open&sort=recentupdate&q=a%26b+c&mentioned_by=octo&limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "number": 7,
+        "title": "Issue 7",
+        "body": "Body 7.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-07T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         },
+         {
+          "login": "octo",
+          "full_name": "",
+          "avatar_url": ""
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         },
+         {
+          "id": 2,
+          "name": "docs",
+          "color": "0075ca",
+          "description": "Words"
+         }
+        ],
+        "comments": 2
+       },
+       {
+        "number": 5,
+        "title": "Issue 5",
+        "body": "Body 5.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/5",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-05T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         }
+        ],
+        "comments": 2,
+        "pull_request": {
+         "merged": false
+        }
+       },
+       {
+        "number": 8,
+        "title": "Issue 8",
+        "body": null,
+        "html_url": "https://forgejo.example.test/acme/app/issues/8",
+        "user": null,
+        "state": "closed",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-08T10:00:00Z",
+        "closed_at": "2026-03-08T12:00:00+01:00",
+        "assignees": null,
+        "labels": null
+       },
+       {
+        "number": 6,
+        "title": "Issue 6",
+        "body": "Body 6.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/6",
+        "user": {
+         "login": "octo",
+         "full_name": "",
+         "avatar_url": ""
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-06T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         }
+        ],
+        "comments": 2,
+        "is_locked": true
+       }
+      ],
+      "more": false
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "limit": 2
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app",
+       "key": "8",
+       "displayKey": "#8",
+       "title": "Issue 8",
+       "url": "https://forgejo.example.test/acme/app/issues/8",
+       "author": null,
+       "state": {
+        "category": "closed",
+        "name": "Closed"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-08T10:00:00.000Z",
+       "closedAt": "2026-03-08T11:00:00.000Z",
+       "assignees": [],
+       "labels": [],
+       "commentCount": 0,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      },
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app",
+       "key": "7",
+       "displayKey": "#7",
+       "title": "Issue 7",
+       "url": "https://forgejo.example.test/acme/app/issues/7",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-07T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bob",
+         "name": null,
+         "avatarUrl": null
+        },
+        {
+         "login": "octo",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "d73a4a"
+        },
+        {
+         "name": "docs",
+         "color": "0075ca"
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {
+      "forgejo.example.test acme/app": "1:0:7,8"
+     },
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app"
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues?type=issues&state=open&sort=recentupdate&limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "number": 7,
+        "title": "Issue 7",
+        "body": "Body 7.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-07T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         },
+         {
+          "login": "octo",
+          "full_name": "",
+          "avatar_url": ""
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         },
+         {
+          "id": 2,
+          "name": "docs",
+          "color": "0075ca",
+          "description": "Words"
+         }
+        ],
+        "comments": 2
+       },
+       {
+        "number": 5,
+        "title": "Issue 5",
+        "body": "Body 5.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/5",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-05T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         }
+        ],
+        "comments": 2,
+        "pull_request": {
+         "merged": false
+        }
+       },
+       {
+        "number": 8,
+        "title": "Issue 8",
+        "body": null,
+        "html_url": "https://forgejo.example.test/acme/app/issues/8",
+        "user": null,
+        "state": "closed",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-08T10:00:00Z",
+        "closed_at": "2026-03-08T12:00:00+01:00",
+        "assignees": null,
+        "labels": null
+       },
+       {
+        "number": 6,
+        "title": "Issue 6",
+        "body": "Body 6.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/6",
+        "user": {
+         "login": "octo",
+         "full_name": "",
+         "avatar_url": ""
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-06T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         }
+        ],
+        "comments": 2,
+        "is_locked": true
+       }
+      ],
+      "more": false
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "limit": 2,
+    "cursors": {
+     "forgejo.example.test acme/app": "1:0:7,8"
+    }
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app",
+       "key": "6",
+       "displayKey": "#6",
+       "title": "Issue 6",
+       "url": "https://forgejo.example.test/acme/app/issues/6",
+       "author": {
+        "login": "octo",
+        "name": null,
+        "avatarUrl": null
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-06T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bob",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "d73a4a"
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app"
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues?type=issues&state=open&sort=recentupdate&limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "number": 7,
+        "title": "Issue 7",
+        "body": "Body 7.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-07T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         },
+         {
+          "login": "octo",
+          "full_name": "",
+          "avatar_url": ""
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         },
+         {
+          "id": 2,
+          "name": "docs",
+          "color": "0075ca",
+          "description": "Words"
+         }
+        ],
+        "comments": 2
+       },
+       {
+        "number": 5,
+        "title": "Issue 5",
+        "body": "Body 5.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/5",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-05T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         }
+        ],
+        "comments": 2,
+        "pull_request": {
+         "merged": false
+        }
+       },
+       {
+        "number": 8,
+        "title": "Issue 8",
+        "body": null,
+        "html_url": "https://forgejo.example.test/acme/app/issues/8",
+        "user": null,
+        "state": "closed",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-08T10:00:00Z",
+        "closed_at": "2026-03-08T12:00:00+01:00",
+        "assignees": null,
+        "labels": null
+       },
+       {
+        "number": 6,
+        "title": "Issue 6",
+        "body": "Body 6.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/6",
+        "user": {
+         "login": "octo",
+         "full_name": "",
+         "avatar_url": ""
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-06T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         }
+        ],
+        "comments": 2,
+        "is_locked": true
+       }
+      ],
+      "more": false
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "query": "paged"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app",
+       "key": "7",
+       "displayKey": "#7",
+       "title": "Issue 7",
+       "url": "https://forgejo.example.test/acme/app/issues/7",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "state": {
+        "category": "open",
+        "name": "Open"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-07T10:00:00.000Z",
+       "closedAt": null,
+       "assignees": [
+        {
+         "login": "bob",
+         "name": null,
+         "avatarUrl": null
+        },
+        {
+         "login": "octo",
+         "name": null,
+         "avatarUrl": null
+        }
+       ],
+       "labels": [
+        {
+         "name": "bug",
+         "color": "d73a4a"
+        },
+        {
+         "name": "docs",
+         "color": "0075ca"
+        }
+       ],
+       "commentCount": 2,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {
+      "forgejo.example.test acme/app": "2:1"
+     },
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app"
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues?type=issues&state=open&sort=recentupdate&q=paged&limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "number": 7,
+        "title": "Issue 7",
+        "body": "Body 7.",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "state": "open",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-07T10:00:00Z",
+        "closed_at": null,
+        "assignees": [
+         {
+          "login": "bob"
+         },
+         {
+          "login": "octo",
+          "full_name": "",
+          "avatar_url": ""
+         }
+        ],
+        "labels": [
+         {
+          "id": 1,
+          "name": "bug",
+          "color": "d73a4a",
+          "description": ""
+         },
+         {
+          "id": 2,
+          "name": "docs",
+          "color": "0075ca",
+          "description": "Words"
+         }
+        ],
+        "comments": 2
+       }
+      ],
+      "more": true
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "query": "paged",
+    "cursors": {
+     "forgejo.example.test acme/app": "2:1"
+    }
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app",
+       "key": "8",
+       "displayKey": "#8",
+       "title": "Issue 8",
+       "url": "https://forgejo.example.test/acme/app/issues/8",
+       "author": null,
+       "state": {
+        "category": "closed",
+        "name": "Closed"
+       },
+       "createdAt": "2026-02-28T23:00:00.000Z",
+       "updatedAt": "2026-03-08T10:00:00.000Z",
+       "closedAt": "2026-03-08T11:00:00.000Z",
+       "assignees": [],
+       "labels": [],
+       "commentCount": 0,
+       "projectId": "p1",
+       "projectTitle": "Project p1"
+      }
+     ],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app"
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues?type=issues&state=open&sort=recentupdate&q=paged&limit=50&page=2",
+     "reply": {
+      "body": [
+       {
+        "number": 8,
+        "title": "Issue 8",
+        "body": null,
+        "html_url": "https://forgejo.example.test/acme/app/issues/8",
+        "user": null,
+        "state": "closed",
+        "created_at": "2026-03-01T01:00:00+02:00",
+        "updated_at": "2026-03-08T10:00:00Z",
+        "closed_at": "2026-03-08T12:00:00+01:00",
+        "assignees": null,
+        "labels": null
+       }
+      ],
+      "more": false
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open",
+    "cursors": {
+     "forgejo.example.test acme/app": "02"
+    }
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "p1",
+       "projectTitle": "Project p1",
+       "message": "The cursor was not one Forgejo handed out."
+      }
+     ],
+     "nextCursors": {
+      "forgejo.example.test acme/app": "02"
+     },
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app"
+      }
+     ]
+    }
+   },
+   "asked": []
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app"
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues?type=issues&state=open&sort=recentupdate&limit=50&page=1",
+     "reply": {
+      "status": 404
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app",
+     "reply": {
+      "body": {
+       "full_name": "acme/app",
+       "permissions": {
+        "push": true,
+        "admin": false
+       },
+       "has_issues": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [],
+     "errors": [],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app"
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues?type=issues&state=open&sort=recentupdate&limit=50&page=1",
+     "reply": {
+      "status": 404
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app",
+     "reply": {
+      "body": {
+       "full_name": "acme/app",
+       "permissions": {
+        "push": true,
+        "admin": false
+       },
+       "external_tracker": {
+        "external_tracker_url": "https://example.test"
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "p1",
+       "projectTitle": "Project p1",
+       "message": "Forgejo repository or pull request was not found."
+      }
+     ],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app"
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues?type=issues&state=open&sort=recentupdate&limit=50&page=1",
+     "reply": {
+      "status": 404
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app",
+     "reply": {
+      "body": {
+       "full_name": "acme/app",
+       "permissions": {
+        "push": true,
+        "admin": false
+       }
+      }
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": false,
+       "detail": "Install Forgejo CLI (`fj` 0.6 or later) or Gitea CLI (`gt` 2.0 or later) and retry."
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "p1",
+       "projectTitle": "Project p1",
+       "message": "Install Forgejo CLI (`fj` 0.6 or later) or Gitea CLI (`gt` 2.0 or later) and retry."
+      }
+     ],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app"
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues?type=issues&state=open&sort=recentupdate&limit=50&page=1",
+     "reply": {
+      "fail": "missing"
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": false,
+       "detail": "Forgejo denied access. Check this server's `gt auth status` credentials and permissions."
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "p1",
+       "projectTitle": "Project p1",
+       "message": "Forgejo denied access. Check this server's `gt auth status` credentials and permissions."
+      }
+     ],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app"
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues?type=issues&state=open&sort=recentupdate&limit=50&page=1",
+     "reply": {
+      "fail": "signedOut",
+      "status": 401
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "p1",
+       "projectTitle": "Project p1",
+       "message": "Forgejo API rate limit exceeded."
+      }
+     ],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app"
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues?type=issues&state=open&sort=recentupdate&limit=50&page=1",
+     "reply": {
+      "fail": "limited",
+      "status": 429
+     }
+    }
+   ]
+  },
+  {
+   "method": "list",
+   "input": {
+    "projectId": "p1",
+    "state": "open"
+   },
+   "answer": {
+    "ok": {
+     "viewers": {},
+     "trackers": [
+      {
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "projectCount": 1,
+       "capabilities": {
+        "create": true,
+        "edit": true,
+        "comment": true,
+        "labels": true,
+        "assignees": true,
+        "reactions": true,
+        "templates": true,
+        "linkedPullRequests": true,
+        "events": true,
+        "search": true
+       },
+       "configured": true,
+       "detail": null
+      }
+     ],
+     "entries": [],
+     "errors": [
+      {
+       "projectId": "p1",
+       "projectTitle": "Project p1",
+       "message": "Forgejo API request failed (HTTP 503): {\"message\":\"down\"}"
+      }
+     ],
+     "nextCursors": {},
+     "scopes": [
+      {
+       "projectId": "p1",
+       "tracker": "forgejo",
+       "host": "forgejo.example.test",
+       "scope": "acme/app"
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues?type=issues&state=open&sort=recentupdate&limit=50&page=1",
+     "reply": {
+      "fail": "down",
+      "status": 503,
+      "body": {
+       "message": "down"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "7"
+   },
+   "answer": {
+    "ok": {
+     "tracker": "forgejo",
+     "host": "forgejo.example.test",
+     "scope": "acme/app",
+     "key": "7",
+     "displayKey": "#7",
+     "title": "Issue 7",
+     "url": "https://forgejo.example.test/acme/app/issues/7",
+     "author": {
+      "login": "ada",
+      "name": "Ada Lee",
+      "avatarUrl": "https://example.test/ada.png"
+     },
+     "state": {
+      "category": "open",
+      "name": "Open"
+     },
+     "createdAt": "2026-02-28T23:00:00.000Z",
+     "updatedAt": "2026-03-07T10:00:00.000Z",
+     "closedAt": null,
+     "assignees": [
+      {
+       "login": "bob",
+       "name": null,
+       "avatarUrl": null
+      },
+      {
+       "login": "octo",
+       "name": null,
+       "avatarUrl": null
+      }
+     ],
+     "labels": [
+      {
+       "name": "bug",
+       "color": "d73a4a"
+      },
+      {
+       "name": "docs",
+       "color": "0075ca"
+      }
+     ],
+     "commentCount": 2,
+     "projectId": "p1",
+     "projectTitle": "Project p1",
+     "writable": true,
+     "capabilities": {
+      "create": true,
+      "edit": true,
+      "comment": true,
+      "labels": true,
+      "assignees": true,
+      "reactions": true,
+      "templates": true,
+      "linkedPullRequests": true,
+      "events": true,
+      "search": true
+     },
+     "viewerPermissions": {
+      "setState": true,
+      "comment": true,
+      "edit": true,
+      "labels": true,
+      "assignees": true
+     },
+     "states": [
+      {
+       "category": "open",
+       "name": "Open"
+      },
+      {
+       "category": "closed",
+       "name": "Closed"
+      }
+     ],
+     "viewer": "octo",
+     "body": "Body 7.",
+     "reactions": [
+      {
+       "content": "thumbs-up",
+       "count": 1,
+       "actors": [],
+       "viewerHasReacted": false
+      },
+      {
+       "content": "confused",
+       "count": 1,
+       "actors": [
+        "bob"
+       ],
+       "viewerHasReacted": false
+      },
+      {
+       "content": "heart",
+       "count": 2,
+       "actors": [
+        "ada"
+       ],
+       "viewerHasReacted": true
+      }
+     ],
+     "comments": [
+      {
+       "id": "11",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "First.",
+       "createdAt": "2026-03-02T10:00:11.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-11",
+       "reactions": [
+        {
+         "content": "laugh",
+         "count": 1,
+         "actors": [
+          "ada"
+         ],
+         "viewerHasReacted": false
+        }
+       ]
+      },
+      {
+       "id": "12",
+       "author": null,
+       "body": "Second.",
+       "createdAt": "2026-03-02T10:00:12.000Z",
+       "url": null,
+       "reactions": []
+      }
+     ],
+     "commentsCursor": null,
+     "events": [
+      {
+       "id": "1",
+       "kind": "labeled",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "bug"
+      },
+      {
+       "id": "2",
+       "kind": "unlabeled",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "docs"
+      },
+      {
+       "id": "3",
+       "kind": "closed",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": null
+      },
+      {
+       "id": "4",
+       "kind": "reopened",
+       "actor": null,
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": null
+      },
+      {
+       "id": "5",
+       "kind": "assigned",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "bob"
+      },
+      {
+       "id": "6",
+       "kind": "unassigned",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "bob"
+      },
+      {
+       "id": "7",
+       "kind": "renamed",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "New title"
+      },
+      {
+       "id": "9",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "#21"
+      },
+      {
+       "id": "10",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "#21"
+      },
+      {
+       "id": "11",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "#50"
+      },
+      {
+       "id": "12",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "#22"
+      },
+      {
+       "id": "13",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "#23"
+      },
+      {
+       "id": "14",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "#3"
+      },
+      {
+       "id": "15",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": null
+      }
+     ],
+     "linkedPullRequests": [
+      {
+       "repository": "acme/app",
+       "number": 21,
+       "title": "WIP: Change 21",
+       "url": "https://forgejo.example.test/acme/app/pulls/21",
+       "state": "open",
+       "isDraft": true,
+       "closesIssue": false
+      },
+      {
+       "repository": "acme/api",
+       "number": 50,
+       "title": "Change 50",
+       "url": "https://forgejo.example.test/acme/app/pulls/50",
+       "state": "merged",
+       "isDraft": true,
+       "closesIssue": false
+      },
+      {
+       "repository": "acme/app",
+       "number": 22,
+       "title": "Change 22",
+       "url": "https://forgejo.example.test/acme/app/pulls/22",
+       "state": "closed",
+       "isDraft": false,
+       "closesIssue": false
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/7",
+     "reply": {
+      "body": {
+       "number": 7,
+       "title": "Issue 7",
+       "body": "Body 7.",
+       "html_url": "https://forgejo.example.test/acme/app/issues/7",
+       "user": {
+        "login": "ada",
+        "full_name": "Ada Lee",
+        "avatar_url": "https://example.test/ada.png"
+       },
+       "state": "open",
+       "created_at": "2026-03-01T01:00:00+02:00",
+       "updated_at": "2026-03-07T10:00:00Z",
+       "closed_at": null,
+       "assignees": [
+        {
+         "login": "bob"
+        },
+        {
+         "login": "octo",
+         "full_name": "",
+         "avatar_url": ""
+        }
+       ],
+       "labels": [
+        {
+         "id": 1,
+         "name": "bug",
+         "color": "d73a4a",
+         "description": ""
+        },
+        {
+         "id": 2,
+         "name": "docs",
+         "color": "0075ca",
+         "description": "Words"
+        }
+       ],
+       "comments": 2
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app",
+     "reply": {
+      "body": {
+       "full_name": "acme/app",
+       "permissions": {
+        "push": true,
+        "admin": false
+       }
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "user",
+     "reply": {
+      "body": {
+       "login": "octo",
+       "full_name": "",
+       "avatar_url": ""
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/7/reactions",
+     "reply": {
+      "body": [
+       {
+        "content": "heart",
+        "user": {
+         "login": "octo",
+         "full_name": "",
+         "avatar_url": ""
+        }
+       },
+       {
+        "content": "heart",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        }
+       },
+       {
+        "content": "+1",
+        "user": null
+       },
+       {
+        "content": "confused",
+        "user": {
+         "login": "bob"
+        }
+       },
+       {
+        "content": "nothing",
+        "user": {
+         "login": "bob"
+        }
+       }
+      ],
+      "more": false
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/7/timeline?limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "id": 1,
+        "type": "label",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "body": "1",
+        "label": {
+         "id": 1,
+         "name": "bug",
+         "color": "d73a4a",
+         "description": ""
+        }
+       },
+       {
+        "id": 2,
+        "type": "label",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "body": "",
+        "label": {
+         "id": 2,
+         "name": "docs",
+         "color": "0075ca",
+         "description": "Words"
+        }
+       },
+       {
+        "id": 3,
+        "type": "close",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z"
+       },
+       {
+        "id": 4,
+        "type": "reopen",
+        "user": null,
+        "created_at": "2026-03-02T00:00:00Z"
+       },
+       null,
+       {
+        "id": 5,
+        "type": "assignees",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "assignee": {
+         "login": "bob"
+        }
+       },
+       {
+        "id": 6,
+        "type": "assignees",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "assignee": {
+         "login": "bob"
+        },
+        "removed_assignee": true
+       },
+       {
+        "id": 7,
+        "type": "change_title",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "new_title": "New title"
+       },
+       {
+        "id": 8,
+        "type": "comment",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "body": "not an event"
+       },
+       {
+        "id": 9,
+        "type": "pull_ref",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "ref_issue": {
+         "number": 21,
+         "html_url": "https://forgejo.example.test/x/pulls/21",
+         "repository": {
+          "full_name": "acme/app"
+         },
+         "pull_request": {
+          "merged": false
+         }
+        }
+       },
+       {
+        "id": 10,
+        "type": "pull_ref",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "ref_issue": {
+         "number": 21,
+         "html_url": "https://forgejo.example.test/x/pulls/21",
+         "repository": {
+          "full_name": "acme/app"
+         },
+         "pull_request": {
+          "merged": false
+         }
+        }
+       },
+       {
+        "id": 11,
+        "type": "pull_ref",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "ref_issue": {
+         "number": 50,
+         "html_url": "https://forgejo.example.test/x/pulls/50",
+         "repository": {
+          "full_name": "acme/api"
+         },
+         "pull_request": {
+          "merged": true
+         }
+        }
+       },
+       {
+        "id": 12,
+        "type": "pull_ref",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "ref_issue": {
+         "number": 22,
+         "html_url": "https://forgejo.example.test/x/pulls/22",
+         "repository": null,
+         "pull_request": {
+          "merged": false
+         }
+        }
+       },
+       {
+        "id": 13,
+        "type": "pull_ref",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "ref_issue": {
+         "number": 23,
+         "html_url": "https://forgejo.example.test/x/pulls/23",
+         "repository": {
+          "full_name": "acme/gone"
+         },
+         "pull_request": {
+          "merged": false
+         }
+        }
+       },
+       {
+        "id": 14,
+        "type": "issue_ref",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "ref_issue": {
+         "number": 3,
+         "html_url": "https://forgejo.example.test/x/pulls/3",
+         "repository": {
+          "full_name": "acme/app"
+         }
+        }
+       },
+       {
+        "id": 15,
+        "type": "commit_ref",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z"
+       }
+      ],
+      "total": 16
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/7/timeline?limit=50&page=2",
+     "reply": {
+      "body": [],
+      "more": false
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/7/comments",
+     "reply": {
+      "body": [
+       {
+        "id": 11,
+        "body": "First.",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:00:11.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-11"
+       },
+       {
+        "id": 12,
+        "body": "Second.",
+        "user": null,
+        "created_at": "2026-03-02T10:00:12.000Z",
+        "html_url": ""
+       }
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/11/reactions",
+     "reply": {
+      "body": [
+       {
+        "content": "laugh",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        }
+       }
+      ],
+      "more": false
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/12/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/pulls/21",
+     "reply": {
+      "body": {
+       "number": 21,
+       "title": "WIP: Change 21",
+       "html_url": "https://forgejo.example.test/acme/app/pulls/21",
+       "state": "open",
+       "merged": false
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/api/pulls/50",
+     "reply": {
+      "body": {
+       "number": 50,
+       "title": "Change 50",
+       "html_url": "https://forgejo.example.test/acme/app/pulls/50",
+       "state": "closed",
+       "merged": true,
+       "draft": true
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/pulls/22",
+     "reply": {
+      "body": {
+       "number": 22,
+       "title": "Change 22",
+       "html_url": "https://forgejo.example.test/acme/app/pulls/22",
+       "state": "closed",
+       "merged": false,
+       "draft": false
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/gone/pulls/23",
+     "reply": {
+      "status": 404
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "6"
+   },
+   "answer": {
+    "ok": {
+     "tracker": "forgejo",
+     "host": "forgejo.example.test",
+     "scope": "acme/app",
+     "key": "6",
+     "displayKey": "#6",
+     "title": "Issue 6",
+     "url": "https://forgejo.example.test/acme/app/issues/6",
+     "author": {
+      "login": "octo",
+      "name": null,
+      "avatarUrl": null
+     },
+     "state": {
+      "category": "open",
+      "name": "Open"
+     },
+     "createdAt": "2026-02-28T23:00:00.000Z",
+     "updatedAt": "2026-03-06T10:00:00.000Z",
+     "closedAt": null,
+     "assignees": [
+      {
+       "login": "bob",
+       "name": null,
+       "avatarUrl": null
+      }
+     ],
+     "labels": [
+      {
+       "name": "bug",
+       "color": "d73a4a"
+      }
+     ],
+     "commentCount": 2,
+     "projectId": "p1",
+     "projectTitle": "Project p1",
+     "writable": true,
+     "capabilities": {
+      "create": true,
+      "edit": true,
+      "comment": true,
+      "labels": true,
+      "assignees": true,
+      "reactions": true,
+      "templates": true,
+      "linkedPullRequests": true,
+      "events": true,
+      "search": true
+     },
+     "viewerPermissions": {
+      "setState": true,
+      "comment": true,
+      "edit": true,
+      "labels": true,
+      "assignees": true
+     },
+     "states": [
+      {
+       "category": "open",
+       "name": "Open"
+      },
+      {
+       "category": "closed",
+       "name": "Closed"
+      }
+     ],
+     "viewer": "octo",
+     "body": "Body 6.",
+     "reactions": [],
+     "comments": [],
+     "commentsCursor": null,
+     "events": [],
+     "linkedPullRequests": []
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/6",
+     "reply": {
+      "body": {
+       "number": 6,
+       "title": "Issue 6",
+       "body": "Body 6.",
+       "html_url": "https://forgejo.example.test/acme/app/issues/6",
+       "user": {
+        "login": "octo",
+        "full_name": "",
+        "avatar_url": ""
+       },
+       "state": "open",
+       "created_at": "2026-03-01T01:00:00+02:00",
+       "updated_at": "2026-03-06T10:00:00Z",
+       "closed_at": null,
+       "assignees": [
+        {
+         "login": "bob"
+        }
+       ],
+       "labels": [
+        {
+         "id": 1,
+         "name": "bug",
+         "color": "d73a4a",
+         "description": ""
+        }
+       ],
+       "comments": 2,
+       "is_locked": true
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app",
+     "reply": {
+      "body": {
+       "full_name": "acme/app",
+       "permissions": {
+        "push": true,
+        "admin": false
+       }
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "user",
+     "reply": {
+      "body": {
+       "login": "octo",
+       "full_name": "",
+       "avatar_url": ""
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/6/reactions",
+     "reply": {
+      "body": [],
+      "more": false
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/6/timeline?limit=50&page=1",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/6/comments",
+     "reply": {
+      "body": null
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "6"
+   },
+   "answer": {
+    "ok": {
+     "tracker": "forgejo",
+     "host": "forgejo.example.test",
+     "scope": "acme/app",
+     "key": "6",
+     "displayKey": "#6",
+     "title": "Issue 6",
+     "url": "https://forgejo.example.test/acme/app/issues/6",
+     "author": {
+      "login": "octo",
+      "name": null,
+      "avatarUrl": null
+     },
+     "state": {
+      "category": "open",
+      "name": "Open"
+     },
+     "createdAt": "2026-02-28T23:00:00.000Z",
+     "updatedAt": "2026-03-06T10:00:00.000Z",
+     "closedAt": null,
+     "assignees": [
+      {
+       "login": "bob",
+       "name": null,
+       "avatarUrl": null
+      }
+     ],
+     "labels": [
+      {
+       "name": "bug",
+       "color": "d73a4a"
+      }
+     ],
+     "commentCount": 2,
+     "projectId": "p1",
+     "projectTitle": "Project p1",
+     "writable": true,
+     "capabilities": {
+      "create": true,
+      "edit": true,
+      "comment": true,
+      "labels": true,
+      "assignees": true,
+      "reactions": true,
+      "templates": true,
+      "linkedPullRequests": true,
+      "events": true,
+      "search": true
+     },
+     "viewerPermissions": {
+      "setState": false,
+      "comment": false,
+      "edit": false,
+      "labels": false,
+      "assignees": false
+     },
+     "states": [
+      {
+       "category": "open",
+       "name": "Open"
+      },
+      {
+       "category": "closed",
+       "name": "Closed"
+      }
+     ],
+     "viewer": "octo",
+     "body": "Body 6.",
+     "reactions": [],
+     "comments": [],
+     "commentsCursor": null,
+     "events": [],
+     "linkedPullRequests": []
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/6",
+     "reply": {
+      "body": {
+       "number": 6,
+       "title": "Issue 6",
+       "body": "Body 6.",
+       "html_url": "https://forgejo.example.test/acme/app/issues/6",
+       "user": {
+        "login": "octo",
+        "full_name": "",
+        "avatar_url": ""
+       },
+       "state": "open",
+       "created_at": "2026-03-01T01:00:00+02:00",
+       "updated_at": "2026-03-06T10:00:00Z",
+       "closed_at": null,
+       "assignees": [
+        {
+         "login": "bob"
+        }
+       ],
+       "labels": [
+        {
+         "id": 1,
+         "name": "bug",
+         "color": "d73a4a",
+         "description": ""
+        }
+       ],
+       "comments": 2,
+       "is_locked": true
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app",
+     "reply": {
+      "body": {
+       "full_name": "acme/app",
+       "permissions": {
+        "push": true,
+        "admin": false
+       },
+       "archived": true
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "user",
+     "reply": {
+      "body": {
+       "login": "octo",
+       "full_name": "",
+       "avatar_url": ""
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/6/reactions",
+     "reply": {
+      "body": [],
+      "more": false
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/6/timeline?limit=50&page=1",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/6/comments",
+     "reply": {
+      "body": null
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "7"
+   },
+   "answer": {
+    "ok": {
+     "tracker": "forgejo",
+     "host": "forgejo.example.test",
+     "scope": "acme/app",
+     "key": "7",
+     "displayKey": "#7",
+     "title": "Issue 7",
+     "url": "https://forgejo.example.test/acme/app/issues/7",
+     "author": {
+      "login": "ada",
+      "name": "Ada Lee",
+      "avatarUrl": "https://example.test/ada.png"
+     },
+     "state": {
+      "category": "open",
+      "name": "Open"
+     },
+     "createdAt": "2026-02-28T23:00:00.000Z",
+     "updatedAt": "2026-03-07T10:00:00.000Z",
+     "closedAt": null,
+     "assignees": [
+      {
+       "login": "bob",
+       "name": null,
+       "avatarUrl": null
+      },
+      {
+       "login": "octo",
+       "name": null,
+       "avatarUrl": null
+      }
+     ],
+     "labels": [
+      {
+       "name": "bug",
+       "color": "d73a4a"
+      },
+      {
+       "name": "docs",
+       "color": "0075ca"
+      }
+     ],
+     "commentCount": 2,
+     "projectId": "p1",
+     "projectTitle": "Project p1",
+     "writable": true,
+     "capabilities": {
+      "create": true,
+      "edit": true,
+      "comment": true,
+      "labels": true,
+      "assignees": true,
+      "reactions": true,
+      "templates": true,
+      "linkedPullRequests": true,
+      "events": true,
+      "search": true
+     },
+     "viewerPermissions": {
+      "setState": true,
+      "comment": true,
+      "edit": true,
+      "labels": true,
+      "assignees": true
+     },
+     "states": [
+      {
+       "category": "open",
+       "name": "Open"
+      },
+      {
+       "category": "closed",
+       "name": "Closed"
+      }
+     ],
+     "viewer": "octo",
+     "body": "Body 7.",
+     "reactions": [
+      {
+       "content": "thumbs-up",
+       "count": 1,
+       "actors": [],
+       "viewerHasReacted": false
+      },
+      {
+       "content": "confused",
+       "count": 1,
+       "actors": [
+        "bob"
+       ],
+       "viewerHasReacted": false
+      },
+      {
+       "content": "heart",
+       "count": 2,
+       "actors": [
+        "ada"
+       ],
+       "viewerHasReacted": true
+      }
+     ],
+     "comments": [
+      {
+       "id": "103",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 3",
+       "createdAt": "2026-03-02T10:01:43.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-103",
+       "reactions": []
+      },
+      {
+       "id": "104",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 4",
+       "createdAt": "2026-03-02T10:01:44.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-104",
+       "reactions": []
+      },
+      {
+       "id": "105",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 5",
+       "createdAt": "2026-03-02T10:01:45.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-105",
+       "reactions": []
+      },
+      {
+       "id": "106",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 6",
+       "createdAt": "2026-03-02T10:01:46.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-106",
+       "reactions": []
+      },
+      {
+       "id": "107",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 7",
+       "createdAt": "2026-03-02T10:01:47.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-107",
+       "reactions": []
+      },
+      {
+       "id": "108",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 8",
+       "createdAt": "2026-03-02T10:01:48.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-108",
+       "reactions": []
+      },
+      {
+       "id": "109",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 9",
+       "createdAt": "2026-03-02T10:01:49.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-109",
+       "reactions": []
+      },
+      {
+       "id": "110",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 10",
+       "createdAt": "2026-03-02T10:01:50.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-110",
+       "reactions": []
+      },
+      {
+       "id": "111",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 11",
+       "createdAt": "2026-03-02T10:01:51.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-111",
+       "reactions": []
+      },
+      {
+       "id": "112",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 12",
+       "createdAt": "2026-03-02T10:01:52.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-112",
+       "reactions": []
+      },
+      {
+       "id": "113",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 13",
+       "createdAt": "2026-03-02T10:01:53.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-113",
+       "reactions": []
+      },
+      {
+       "id": "114",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 14",
+       "createdAt": "2026-03-02T10:01:54.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-114",
+       "reactions": []
+      },
+      {
+       "id": "115",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 15",
+       "createdAt": "2026-03-02T10:01:55.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-115",
+       "reactions": []
+      },
+      {
+       "id": "116",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 16",
+       "createdAt": "2026-03-02T10:01:56.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-116",
+       "reactions": []
+      },
+      {
+       "id": "117",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 17",
+       "createdAt": "2026-03-02T10:01:57.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-117",
+       "reactions": []
+      },
+      {
+       "id": "118",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 18",
+       "createdAt": "2026-03-02T10:01:58.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-118",
+       "reactions": []
+      },
+      {
+       "id": "119",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 19",
+       "createdAt": "2026-03-02T10:01:59.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-119",
+       "reactions": []
+      },
+      {
+       "id": "120",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 20",
+       "createdAt": "2026-03-02T10:02:00.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-120",
+       "reactions": []
+      },
+      {
+       "id": "121",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 21",
+       "createdAt": "2026-03-02T10:02:01.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-121",
+       "reactions": []
+      },
+      {
+       "id": "122",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 22",
+       "createdAt": "2026-03-02T10:02:02.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-122",
+       "reactions": []
+      },
+      {
+       "id": "123",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 23",
+       "createdAt": "2026-03-02T10:02:03.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-123",
+       "reactions": []
+      },
+      {
+       "id": "124",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 24",
+       "createdAt": "2026-03-02T10:02:04.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-124",
+       "reactions": []
+      },
+      {
+       "id": "125",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 25",
+       "createdAt": "2026-03-02T10:02:05.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-125",
+       "reactions": []
+      },
+      {
+       "id": "126",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 26",
+       "createdAt": "2026-03-02T10:02:06.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-126",
+       "reactions": []
+      },
+      {
+       "id": "127",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 27",
+       "createdAt": "2026-03-02T10:02:07.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-127",
+       "reactions": []
+      },
+      {
+       "id": "128",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 28",
+       "createdAt": "2026-03-02T10:02:08.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-128",
+       "reactions": []
+      },
+      {
+       "id": "129",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 29",
+       "createdAt": "2026-03-02T10:02:09.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-129",
+       "reactions": []
+      },
+      {
+       "id": "130",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 30",
+       "createdAt": "2026-03-02T10:02:10.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-130",
+       "reactions": []
+      },
+      {
+       "id": "131",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 31",
+       "createdAt": "2026-03-02T10:02:11.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-131",
+       "reactions": []
+      },
+      {
+       "id": "132",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 32",
+       "createdAt": "2026-03-02T10:02:12.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-132",
+       "reactions": []
+      },
+      {
+       "id": "133",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 33",
+       "createdAt": "2026-03-02T10:02:13.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-133",
+       "reactions": []
+      },
+      {
+       "id": "134",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 34",
+       "createdAt": "2026-03-02T10:02:14.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-134",
+       "reactions": []
+      },
+      {
+       "id": "135",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 35",
+       "createdAt": "2026-03-02T10:02:15.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-135",
+       "reactions": []
+      },
+      {
+       "id": "136",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 36",
+       "createdAt": "2026-03-02T10:02:16.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-136",
+       "reactions": []
+      },
+      {
+       "id": "137",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 37",
+       "createdAt": "2026-03-02T10:02:17.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-137",
+       "reactions": []
+      },
+      {
+       "id": "138",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 38",
+       "createdAt": "2026-03-02T10:02:18.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-138",
+       "reactions": []
+      },
+      {
+       "id": "139",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 39",
+       "createdAt": "2026-03-02T10:02:19.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-139",
+       "reactions": []
+      },
+      {
+       "id": "140",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 40",
+       "createdAt": "2026-03-02T10:02:20.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-140",
+       "reactions": []
+      },
+      {
+       "id": "141",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 41",
+       "createdAt": "2026-03-02T10:02:21.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-141",
+       "reactions": []
+      },
+      {
+       "id": "142",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 42",
+       "createdAt": "2026-03-02T10:02:22.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-142",
+       "reactions": []
+      },
+      {
+       "id": "143",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 43",
+       "createdAt": "2026-03-02T10:02:23.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-143",
+       "reactions": []
+      },
+      {
+       "id": "144",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 44",
+       "createdAt": "2026-03-02T10:02:24.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-144",
+       "reactions": []
+      },
+      {
+       "id": "145",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 45",
+       "createdAt": "2026-03-02T10:02:25.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-145",
+       "reactions": []
+      },
+      {
+       "id": "146",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 46",
+       "createdAt": "2026-03-02T10:02:26.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-146",
+       "reactions": []
+      },
+      {
+       "id": "147",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 47",
+       "createdAt": "2026-03-02T10:02:27.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-147",
+       "reactions": []
+      },
+      {
+       "id": "148",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 48",
+       "createdAt": "2026-03-02T10:02:28.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-148",
+       "reactions": []
+      },
+      {
+       "id": "149",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 49",
+       "createdAt": "2026-03-02T10:02:29.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-149",
+       "reactions": []
+      },
+      {
+       "id": "150",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 50",
+       "createdAt": "2026-03-02T10:02:30.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-150",
+       "reactions": []
+      },
+      {
+       "id": "151",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 51",
+       "createdAt": "2026-03-02T10:02:31.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-151",
+       "reactions": []
+      },
+      {
+       "id": "152",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 52",
+       "createdAt": "2026-03-02T10:02:32.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-152",
+       "reactions": []
+      }
+     ],
+     "commentsCursor": "1772445703000.103",
+     "events": [
+      {
+       "id": "1",
+       "kind": "labeled",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "bug"
+      },
+      {
+       "id": "2",
+       "kind": "unlabeled",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "docs"
+      },
+      {
+       "id": "3",
+       "kind": "closed",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": null
+      },
+      {
+       "id": "4",
+       "kind": "reopened",
+       "actor": null,
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": null
+      },
+      {
+       "id": "5",
+       "kind": "assigned",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "bob"
+      },
+      {
+       "id": "6",
+       "kind": "unassigned",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "bob"
+      },
+      {
+       "id": "7",
+       "kind": "renamed",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "New title"
+      },
+      {
+       "id": "9",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "#21"
+      },
+      {
+       "id": "10",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "#21"
+      },
+      {
+       "id": "11",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "#50"
+      },
+      {
+       "id": "12",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "#22"
+      },
+      {
+       "id": "13",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "#23"
+      },
+      {
+       "id": "14",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": "#3"
+      },
+      {
+       "id": "15",
+       "kind": "referenced",
+       "actor": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "createdAt": "2026-03-02T00:00:00.000Z",
+       "detail": null
+      }
+     ],
+     "linkedPullRequests": [
+      {
+       "repository": "acme/app",
+       "number": 21,
+       "title": "WIP: Change 21",
+       "url": "https://forgejo.example.test/acme/app/pulls/21",
+       "state": "open",
+       "isDraft": true,
+       "closesIssue": false
+      },
+      {
+       "repository": "acme/api",
+       "number": 50,
+       "title": "Change 50",
+       "url": "https://forgejo.example.test/acme/app/pulls/50",
+       "state": "merged",
+       "isDraft": true,
+       "closesIssue": false
+      },
+      {
+       "repository": "acme/app",
+       "number": 22,
+       "title": "Change 22",
+       "url": "https://forgejo.example.test/acme/app/pulls/22",
+       "state": "closed",
+       "isDraft": false,
+       "closesIssue": false
+      }
+     ]
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/7",
+     "reply": {
+      "body": {
+       "number": 7,
+       "title": "Issue 7",
+       "body": "Body 7.",
+       "html_url": "https://forgejo.example.test/acme/app/issues/7",
+       "user": {
+        "login": "ada",
+        "full_name": "Ada Lee",
+        "avatar_url": "https://example.test/ada.png"
+       },
+       "state": "open",
+       "created_at": "2026-03-01T01:00:00+02:00",
+       "updated_at": "2026-03-07T10:00:00Z",
+       "closed_at": null,
+       "assignees": [
+        {
+         "login": "bob"
+        },
+        {
+         "login": "octo",
+         "full_name": "",
+         "avatar_url": ""
+        }
+       ],
+       "labels": [
+        {
+         "id": 1,
+         "name": "bug",
+         "color": "d73a4a",
+         "description": ""
+        },
+        {
+         "id": 2,
+         "name": "docs",
+         "color": "0075ca",
+         "description": "Words"
+        }
+       ],
+       "comments": 2
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app",
+     "reply": {
+      "body": {
+       "full_name": "acme/app",
+       "permissions": {
+        "push": true,
+        "admin": false
+       }
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "user",
+     "reply": {
+      "body": {
+       "login": "octo",
+       "full_name": "",
+       "avatar_url": ""
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/7/reactions",
+     "reply": {
+      "body": [
+       {
+        "content": "heart",
+        "user": {
+         "login": "octo",
+         "full_name": "",
+         "avatar_url": ""
+        }
+       },
+       {
+        "content": "heart",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        }
+       },
+       {
+        "content": "+1",
+        "user": null
+       },
+       {
+        "content": "confused",
+        "user": {
+         "login": "bob"
+        }
+       },
+       {
+        "content": "nothing",
+        "user": {
+         "login": "bob"
+        }
+       }
+      ],
+      "more": false
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/7/timeline?limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "id": 1,
+        "type": "label",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "body": "1",
+        "label": {
+         "id": 1,
+         "name": "bug",
+         "color": "d73a4a",
+         "description": ""
+        }
+       },
+       {
+        "id": 2,
+        "type": "label",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "body": "",
+        "label": {
+         "id": 2,
+         "name": "docs",
+         "color": "0075ca",
+         "description": "Words"
+        }
+       },
+       {
+        "id": 3,
+        "type": "close",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z"
+       },
+       {
+        "id": 4,
+        "type": "reopen",
+        "user": null,
+        "created_at": "2026-03-02T00:00:00Z"
+       },
+       null,
+       {
+        "id": 5,
+        "type": "assignees",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "assignee": {
+         "login": "bob"
+        }
+       },
+       {
+        "id": 6,
+        "type": "assignees",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "assignee": {
+         "login": "bob"
+        },
+        "removed_assignee": true
+       },
+       {
+        "id": 7,
+        "type": "change_title",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "new_title": "New title"
+       },
+       {
+        "id": 8,
+        "type": "comment",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "body": "not an event"
+       },
+       {
+        "id": 9,
+        "type": "pull_ref",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "ref_issue": {
+         "number": 21,
+         "html_url": "https://forgejo.example.test/x/pulls/21",
+         "repository": {
+          "full_name": "acme/app"
+         },
+         "pull_request": {
+          "merged": false
+         }
+        }
+       },
+       {
+        "id": 10,
+        "type": "pull_ref",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "ref_issue": {
+         "number": 21,
+         "html_url": "https://forgejo.example.test/x/pulls/21",
+         "repository": {
+          "full_name": "acme/app"
+         },
+         "pull_request": {
+          "merged": false
+         }
+        }
+       },
+       {
+        "id": 11,
+        "type": "pull_ref",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "ref_issue": {
+         "number": 50,
+         "html_url": "https://forgejo.example.test/x/pulls/50",
+         "repository": {
+          "full_name": "acme/api"
+         },
+         "pull_request": {
+          "merged": true
+         }
+        }
+       },
+       {
+        "id": 12,
+        "type": "pull_ref",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "ref_issue": {
+         "number": 22,
+         "html_url": "https://forgejo.example.test/x/pulls/22",
+         "repository": null,
+         "pull_request": {
+          "merged": false
+         }
+        }
+       },
+       {
+        "id": 13,
+        "type": "pull_ref",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "ref_issue": {
+         "number": 23,
+         "html_url": "https://forgejo.example.test/x/pulls/23",
+         "repository": {
+          "full_name": "acme/gone"
+         },
+         "pull_request": {
+          "merged": false
+         }
+        }
+       },
+       {
+        "id": 14,
+        "type": "issue_ref",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z",
+        "ref_issue": {
+         "number": 3,
+         "html_url": "https://forgejo.example.test/x/pulls/3",
+         "repository": {
+          "full_name": "acme/app"
+         }
+        }
+       },
+       {
+        "id": 15,
+        "type": "commit_ref",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T00:00:00Z"
+       }
+      ],
+      "total": 16
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/7/timeline?limit=50&page=2",
+     "reply": {
+      "body": [],
+      "more": false
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/7/comments",
+     "reply": {
+      "body": [
+       {
+        "id": 100,
+        "body": "Note 0",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:40.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-100"
+       },
+       {
+        "id": 101,
+        "body": "Note 1",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:41.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-101"
+       },
+       {
+        "id": 102,
+        "body": "Note 2",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:42.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-102"
+       },
+       {
+        "id": 103,
+        "body": "Note 3",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:43.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-103"
+       },
+       {
+        "id": 104,
+        "body": "Note 4",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:44.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-104"
+       },
+       {
+        "id": 105,
+        "body": "Note 5",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:45.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-105"
+       },
+       {
+        "id": 106,
+        "body": "Note 6",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:46.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-106"
+       },
+       {
+        "id": 107,
+        "body": "Note 7",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:47.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-107"
+       },
+       {
+        "id": 108,
+        "body": "Note 8",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:48.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-108"
+       },
+       {
+        "id": 109,
+        "body": "Note 9",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:49.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-109"
+       },
+       {
+        "id": 110,
+        "body": "Note 10",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:50.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-110"
+       },
+       {
+        "id": 111,
+        "body": "Note 11",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:51.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-111"
+       },
+       {
+        "id": 112,
+        "body": "Note 12",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:52.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-112"
+       },
+       {
+        "id": 113,
+        "body": "Note 13",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:53.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-113"
+       },
+       {
+        "id": 114,
+        "body": "Note 14",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:54.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-114"
+       },
+       {
+        "id": 115,
+        "body": "Note 15",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:55.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-115"
+       },
+       {
+        "id": 116,
+        "body": "Note 16",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:56.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-116"
+       },
+       {
+        "id": 117,
+        "body": "Note 17",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:57.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-117"
+       },
+       {
+        "id": 118,
+        "body": "Note 18",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:58.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-118"
+       },
+       {
+        "id": 119,
+        "body": "Note 19",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:59.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-119"
+       },
+       {
+        "id": 120,
+        "body": "Note 20",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:00.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-120"
+       },
+       {
+        "id": 121,
+        "body": "Note 21",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:01.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-121"
+       },
+       {
+        "id": 122,
+        "body": "Note 22",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:02.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-122"
+       },
+       {
+        "id": 123,
+        "body": "Note 23",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:03.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-123"
+       },
+       {
+        "id": 124,
+        "body": "Note 24",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:04.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-124"
+       },
+       {
+        "id": 125,
+        "body": "Note 25",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:05.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-125"
+       },
+       {
+        "id": 126,
+        "body": "Note 26",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:06.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-126"
+       },
+       {
+        "id": 127,
+        "body": "Note 27",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:07.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-127"
+       },
+       {
+        "id": 128,
+        "body": "Note 28",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:08.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-128"
+       },
+       {
+        "id": 129,
+        "body": "Note 29",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:09.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-129"
+       },
+       {
+        "id": 130,
+        "body": "Note 30",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:10.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-130"
+       },
+       {
+        "id": 131,
+        "body": "Note 31",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:11.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-131"
+       },
+       {
+        "id": 132,
+        "body": "Note 32",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:12.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-132"
+       },
+       {
+        "id": 133,
+        "body": "Note 33",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:13.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-133"
+       },
+       {
+        "id": 134,
+        "body": "Note 34",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:14.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-134"
+       },
+       {
+        "id": 135,
+        "body": "Note 35",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:15.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-135"
+       },
+       {
+        "id": 136,
+        "body": "Note 36",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:16.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-136"
+       },
+       {
+        "id": 137,
+        "body": "Note 37",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:17.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-137"
+       },
+       {
+        "id": 138,
+        "body": "Note 38",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:18.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-138"
+       },
+       {
+        "id": 139,
+        "body": "Note 39",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:19.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-139"
+       },
+       {
+        "id": 140,
+        "body": "Note 40",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:20.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-140"
+       },
+       {
+        "id": 141,
+        "body": "Note 41",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:21.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-141"
+       },
+       {
+        "id": 142,
+        "body": "Note 42",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:22.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-142"
+       },
+       {
+        "id": 143,
+        "body": "Note 43",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:23.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-143"
+       },
+       {
+        "id": 144,
+        "body": "Note 44",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:24.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-144"
+       },
+       {
+        "id": 145,
+        "body": "Note 45",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:25.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-145"
+       },
+       {
+        "id": 146,
+        "body": "Note 46",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:26.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-146"
+       },
+       {
+        "id": 147,
+        "body": "Note 47",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:27.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-147"
+       },
+       {
+        "id": 148,
+        "body": "Note 48",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:28.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-148"
+       },
+       {
+        "id": 149,
+        "body": "Note 49",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:29.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-149"
+       },
+       {
+        "id": 150,
+        "body": "Note 50",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:30.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-150"
+       },
+       {
+        "id": 151,
+        "body": "Note 51",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:31.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-151"
+       },
+       {
+        "id": 152,
+        "body": "Note 52",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:32.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-152"
+       }
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/103/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/104/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/105/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/106/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/107/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/108/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/109/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/110/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/111/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/112/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/113/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/114/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/115/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/116/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/117/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/118/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/119/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/120/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/121/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/122/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/123/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/124/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/125/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/126/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/127/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/128/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/129/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/130/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/131/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/132/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/133/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/134/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/135/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/136/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/137/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/138/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/139/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/140/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/141/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/142/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/143/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/144/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/145/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/146/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/147/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/148/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/149/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/150/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/151/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/152/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/pulls/21",
+     "reply": {
+      "body": {
+       "number": 21,
+       "title": "WIP: Change 21",
+       "html_url": "https://forgejo.example.test/acme/app/pulls/21",
+       "state": "open",
+       "merged": false
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/api/pulls/50",
+     "reply": {
+      "body": {
+       "number": 50,
+       "title": "Change 50",
+       "html_url": "https://forgejo.example.test/acme/app/pulls/50",
+       "state": "closed",
+       "merged": true,
+       "draft": true
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/pulls/22",
+     "reply": {
+      "body": {
+       "number": 22,
+       "title": "Change 22",
+       "html_url": "https://forgejo.example.test/acme/app/pulls/22",
+       "state": "closed",
+       "merged": false,
+       "draft": false
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/gone/pulls/23",
+     "reply": {
+      "status": 404
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "5"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "detail",
+     "detail": "Forgejo could not find the requested issue.",
+     "reason": "not-found"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/5",
+     "reply": {
+      "body": {
+       "number": 5,
+       "title": "Issue 5",
+       "body": "Body 5.",
+       "html_url": "https://forgejo.example.test/acme/app/issues/5",
+       "user": {
+        "login": "ada",
+        "full_name": "Ada Lee",
+        "avatar_url": "https://example.test/ada.png"
+       },
+       "state": "open",
+       "created_at": "2026-03-01T01:00:00+02:00",
+       "updated_at": "2026-03-05T10:00:00Z",
+       "closed_at": null,
+       "assignees": [
+        {
+         "login": "bob"
+        }
+       ],
+       "labels": [
+        {
+         "id": 1,
+         "name": "bug",
+         "color": "d73a4a",
+         "description": ""
+        }
+       ],
+       "comments": 2,
+       "pull_request": {
+        "merged": false
+       }
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app",
+     "reply": {
+      "body": {
+       "full_name": "acme/app",
+       "permissions": {
+        "push": true,
+        "admin": false
+       }
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "user",
+     "reply": {
+      "body": {
+       "login": "octo",
+       "full_name": "",
+       "avatar_url": ""
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/5/reactions",
+     "reply": {
+      "status": 404
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "404"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "detail",
+     "detail": "Forgejo repository or pull request was not found.",
+     "reason": "not-found"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/404",
+     "reply": {
+      "status": 404
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app",
+     "reply": {
+      "body": {
+       "full_name": "acme/app",
+       "permissions": {
+        "push": true,
+        "admin": false
+       }
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "user",
+     "reply": {
+      "body": {
+       "login": "octo",
+       "full_name": "",
+       "avatar_url": ""
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/404/reactions",
+     "reply": {
+      "status": 404
+     }
+    }
+   ]
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "abc"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "detail",
+     "detail": "Forgejo could not find the requested issue.",
+     "reason": "not-found"
+    }
+   },
+   "asked": []
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "07"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "detail",
+     "detail": "Forgejo could not find the requested issue.",
+     "reason": "not-found"
+    }
+   },
+   "asked": []
+  },
+  {
+   "method": "detail",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "7"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "detail",
+     "detail": "Forgejo API request failed (HTTP 503): {\"message\":\"down\"}"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/7",
+     "reply": {
+      "fail": "down",
+      "status": 503,
+      "body": {
+       "message": "down"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app",
+     "reply": {
+      "fail": "down",
+      "status": 503,
+      "body": {
+       "message": "down"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "user",
+     "reply": {
+      "fail": "down",
+      "status": 503,
+      "body": {
+       "message": "down"
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/7/reactions",
+     "reply": {
+      "fail": "down",
+      "status": 503,
+      "body": {
+       "message": "down"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "method": "comments",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "7",
+    "cursor": "1772445703000.103"
+   },
+   "answer": {
+    "ok": {
+     "comments": [
+      {
+       "id": "100",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 0",
+       "createdAt": "2026-03-02T10:01:40.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-100",
+       "reactions": []
+      },
+      {
+       "id": "101",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 1",
+       "createdAt": "2026-03-02T10:01:41.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-101",
+       "reactions": []
+      },
+      {
+       "id": "102",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "Note 2",
+       "createdAt": "2026-03-02T10:01:42.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-102",
+       "reactions": []
+      }
+     ],
+     "nextCursor": null
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "user",
+     "reply": {
+      "body": {
+       "login": "octo",
+       "full_name": "",
+       "avatar_url": ""
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/7/comments",
+     "reply": {
+      "body": [
+       {
+        "id": 100,
+        "body": "Note 0",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:40.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-100"
+       },
+       {
+        "id": 101,
+        "body": "Note 1",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:41.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-101"
+       },
+       {
+        "id": 102,
+        "body": "Note 2",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:42.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-102"
+       },
+       {
+        "id": 103,
+        "body": "Note 3",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:43.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-103"
+       },
+       {
+        "id": 104,
+        "body": "Note 4",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:44.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-104"
+       },
+       {
+        "id": 105,
+        "body": "Note 5",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:45.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-105"
+       },
+       {
+        "id": 106,
+        "body": "Note 6",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:46.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-106"
+       },
+       {
+        "id": 107,
+        "body": "Note 7",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:47.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-107"
+       },
+       {
+        "id": 108,
+        "body": "Note 8",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:48.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-108"
+       },
+       {
+        "id": 109,
+        "body": "Note 9",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:49.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-109"
+       },
+       {
+        "id": 110,
+        "body": "Note 10",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:50.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-110"
+       },
+       {
+        "id": 111,
+        "body": "Note 11",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:51.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-111"
+       },
+       {
+        "id": 112,
+        "body": "Note 12",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:52.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-112"
+       },
+       {
+        "id": 113,
+        "body": "Note 13",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:53.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-113"
+       },
+       {
+        "id": 114,
+        "body": "Note 14",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:54.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-114"
+       },
+       {
+        "id": 115,
+        "body": "Note 15",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:55.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-115"
+       },
+       {
+        "id": 116,
+        "body": "Note 16",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:56.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-116"
+       },
+       {
+        "id": 117,
+        "body": "Note 17",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:57.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-117"
+       },
+       {
+        "id": 118,
+        "body": "Note 18",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:58.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-118"
+       },
+       {
+        "id": 119,
+        "body": "Note 19",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:01:59.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-119"
+       },
+       {
+        "id": 120,
+        "body": "Note 20",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:00.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-120"
+       },
+       {
+        "id": 121,
+        "body": "Note 21",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:01.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-121"
+       },
+       {
+        "id": 122,
+        "body": "Note 22",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:02.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-122"
+       },
+       {
+        "id": 123,
+        "body": "Note 23",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:03.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-123"
+       },
+       {
+        "id": 124,
+        "body": "Note 24",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:04.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-124"
+       },
+       {
+        "id": 125,
+        "body": "Note 25",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:05.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-125"
+       },
+       {
+        "id": 126,
+        "body": "Note 26",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:06.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-126"
+       },
+       {
+        "id": 127,
+        "body": "Note 27",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:07.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-127"
+       },
+       {
+        "id": 128,
+        "body": "Note 28",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:08.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-128"
+       },
+       {
+        "id": 129,
+        "body": "Note 29",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:09.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-129"
+       },
+       {
+        "id": 130,
+        "body": "Note 30",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:10.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-130"
+       },
+       {
+        "id": 131,
+        "body": "Note 31",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:11.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-131"
+       },
+       {
+        "id": 132,
+        "body": "Note 32",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:12.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-132"
+       },
+       {
+        "id": 133,
+        "body": "Note 33",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:13.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-133"
+       },
+       {
+        "id": 134,
+        "body": "Note 34",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:14.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-134"
+       },
+       {
+        "id": 135,
+        "body": "Note 35",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:15.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-135"
+       },
+       {
+        "id": 136,
+        "body": "Note 36",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:16.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-136"
+       },
+       {
+        "id": 137,
+        "body": "Note 37",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:17.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-137"
+       },
+       {
+        "id": 138,
+        "body": "Note 38",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:18.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-138"
+       },
+       {
+        "id": 139,
+        "body": "Note 39",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:19.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-139"
+       },
+       {
+        "id": 140,
+        "body": "Note 40",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:20.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-140"
+       },
+       {
+        "id": 141,
+        "body": "Note 41",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:21.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-141"
+       },
+       {
+        "id": 142,
+        "body": "Note 42",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:22.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-142"
+       },
+       {
+        "id": 143,
+        "body": "Note 43",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:23.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-143"
+       },
+       {
+        "id": 144,
+        "body": "Note 44",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:24.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-144"
+       },
+       {
+        "id": 145,
+        "body": "Note 45",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:25.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-145"
+       },
+       {
+        "id": 146,
+        "body": "Note 46",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:26.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-146"
+       },
+       {
+        "id": 147,
+        "body": "Note 47",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:27.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-147"
+       },
+       {
+        "id": 148,
+        "body": "Note 48",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:28.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-148"
+       },
+       {
+        "id": 149,
+        "body": "Note 49",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:29.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-149"
+       },
+       {
+        "id": 150,
+        "body": "Note 50",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:30.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-150"
+       },
+       {
+        "id": 151,
+        "body": "Note 51",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:31.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-151"
+       },
+       {
+        "id": 152,
+        "body": "Note 52",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:02:32.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-152"
+       }
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/100/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/101/reactions",
+     "reply": {
+      "body": null
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/102/reactions",
+     "reply": {
+      "body": null
+     }
+    }
+   ]
+  },
+  {
+   "method": "comments",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "7",
+    "cursor": "1772445612000.999"
+   },
+   "answer": {
+    "ok": {
+     "comments": [
+      {
+       "id": "11",
+       "author": {
+        "login": "ada",
+        "name": "Ada Lee",
+        "avatarUrl": "https://example.test/ada.png"
+       },
+       "body": "First.",
+       "createdAt": "2026-03-02T10:00:11.000Z",
+       "url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-11",
+       "reactions": [
+        {
+         "content": "laugh",
+         "count": 1,
+         "actors": [
+          "ada"
+         ],
+         "viewerHasReacted": false
+        }
+       ]
+      },
+      {
+       "id": "12",
+       "author": null,
+       "body": "Second.",
+       "createdAt": "2026-03-02T10:00:12.000Z",
+       "url": null,
+       "reactions": []
+      }
+     ],
+     "nextCursor": null
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "user",
+     "reply": {
+      "body": {
+       "login": "octo",
+       "full_name": "",
+       "avatar_url": ""
+      }
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/7/comments",
+     "reply": {
+      "body": [
+       {
+        "id": 11,
+        "body": "First.",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        },
+        "created_at": "2026-03-02T10:00:11.000Z",
+        "html_url": "https://forgejo.example.test/acme/app/issues/7#issuecomment-11"
+       },
+       {
+        "id": 12,
+        "body": "Second.",
+        "user": null,
+        "created_at": "2026-03-02T10:00:12.000Z",
+        "html_url": ""
+       }
+      ]
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/11/reactions",
+     "reply": {
+      "body": [
+       {
+        "content": "laugh",
+        "user": {
+         "login": "ada",
+         "full_name": "Ada Lee",
+         "avatar_url": "https://example.test/ada.png"
+        }
+       }
+      ],
+      "more": false
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issues/comments/12/reactions",
+     "reply": {
+      "body": null
+     }
+    }
+   ]
+  },
+  {
+   "method": "comments",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "7",
+    "cursor": "x"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "comments",
+     "detail": "The cursor was not one Forgejo handed out."
+    }
+   },
+   "asked": []
+  },
+  {
+   "method": "templates",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app"
+   },
+   "answer": {
+    "ok": {
+     "templates": [
+      {
+       "key": ".forgejo/ISSUE_TEMPLATE/bug.md",
+       "name": "Bug report",
+       "about": "Something broke",
+       "title": "[Bug] ",
+       "body": "Steps:",
+       "labels": [
+        "bug"
+       ],
+       "assignees": []
+      },
+      {
+       "key": ".forgejo/ISSUE_TEMPLATE/idea.MD",
+       "name": ".forgejo/ISSUE_TEMPLATE/idea.MD",
+       "about": "",
+       "title": "",
+       "body": "",
+       "labels": [],
+       "assignees": []
+      }
+     ],
+     "blankIssuesEnabled": false
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issue_templates",
+     "reply": {
+      "body": [
+       {
+        "file_name": ".forgejo/ISSUE_TEMPLATE/bug.md",
+        "name": " Bug report ",
+        "about": "Something broke",
+        "title": "[Bug] ",
+        "content": "Steps:",
+        "labels": [
+         "bug"
+        ],
+        "assignees": null
+       },
+       {
+        "file_name": ".forgejo/ISSUE_TEMPLATE/idea.MD",
+        "name": "  ",
+        "content": null
+       },
+       {
+        "file_name": ".forgejo/ISSUE_TEMPLATE/form.yaml",
+        "name": "Form"
+       }
+      ],
+      "more": false
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issue_config",
+     "reply": {
+      "body": {
+       "blank_issues_enabled": false
+      }
+     }
+    }
+   ]
+  },
+  {
+   "method": "templates",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app"
+   },
+   "answer": {
+    "ok": {
+     "templates": [
+      {
+       "key": ".forgejo/ISSUE_TEMPLATE/bug.md",
+       "name": "Bug report",
+       "about": "Something broke",
+       "title": "[Bug] ",
+       "body": "Steps:",
+       "labels": [
+        "bug"
+       ],
+       "assignees": []
+      },
+      {
+       "key": ".forgejo/ISSUE_TEMPLATE/idea.MD",
+       "name": ".forgejo/ISSUE_TEMPLATE/idea.MD",
+       "about": "",
+       "title": "",
+       "body": "",
+       "labels": [],
+       "assignees": []
+      }
+     ],
+     "blankIssuesEnabled": true
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issue_templates",
+     "reply": {
+      "body": [
+       {
+        "file_name": ".forgejo/ISSUE_TEMPLATE/bug.md",
+        "name": " Bug report ",
+        "about": "Something broke",
+        "title": "[Bug] ",
+        "content": "Steps:",
+        "labels": [
+         "bug"
+        ],
+        "assignees": null
+       },
+       {
+        "file_name": ".forgejo/ISSUE_TEMPLATE/idea.MD",
+        "name": "  ",
+        "content": null
+       },
+       {
+        "file_name": ".forgejo/ISSUE_TEMPLATE/form.yaml",
+        "name": "Form"
+       }
+      ],
+      "more": false
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issue_config",
+     "reply": {
+      "status": 404
+     }
+    }
+   ]
+  },
+  {
+   "method": "templates",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app"
+   },
+   "answer": {
+    "ok": {
+     "templates": [
+      {
+       "key": ".forgejo/ISSUE_TEMPLATE/bug.md",
+       "name": "Bug report",
+       "about": "Something broke",
+       "title": "[Bug] ",
+       "body": "Steps:",
+       "labels": [
+        "bug"
+       ],
+       "assignees": []
+      },
+      {
+       "key": ".forgejo/ISSUE_TEMPLATE/idea.MD",
+       "name": ".forgejo/ISSUE_TEMPLATE/idea.MD",
+       "about": "",
+       "title": "",
+       "body": "",
+       "labels": [],
+       "assignees": []
+      }
+     ],
+     "blankIssuesEnabled": true
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issue_templates",
+     "reply": {
+      "body": [
+       {
+        "file_name": ".forgejo/ISSUE_TEMPLATE/bug.md",
+        "name": " Bug report ",
+        "about": "Something broke",
+        "title": "[Bug] ",
+        "content": "Steps:",
+        "labels": [
+         "bug"
+        ],
+        "assignees": null
+       },
+       {
+        "file_name": ".forgejo/ISSUE_TEMPLATE/idea.MD",
+        "name": "  ",
+        "content": null
+       },
+       {
+        "file_name": ".forgejo/ISSUE_TEMPLATE/form.yaml",
+        "name": "Form"
+       }
+      ],
+      "more": false
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/issue_config",
+     "reply": {
+      "body": "no"
+     }
+    }
+   ]
+  },
+  {
+   "method": "candidates",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app"
+   },
+   "answer": {
+    "ok": {
+     "labels": [
+      {
+       "name": "bug",
+       "color": "d73a4a",
+       "description": ""
+      },
+      {
+       "name": "docs",
+       "color": "0075ca",
+       "description": "Words"
+      },
+      {
+       "name": "team/alpha",
+       "color": "ededed",
+       "description": "Whose it is"
+      }
+     ],
+     "assignees": [
+      {
+       "login": "ada",
+       "name": "Ada Lee",
+       "avatarUrl": "https://example.test/ada.png",
+       "id": "ada"
+      },
+      {
+       "login": "octo",
+       "name": null,
+       "avatarUrl": null,
+       "id": "octo"
+      }
+     ],
+     "truncated": false
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/labels?limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "id": 1,
+        "name": "bug",
+        "color": "d73a4a",
+        "description": ""
+       },
+       {
+        "id": 2,
+        "name": "docs",
+        "color": "0075ca",
+        "description": "Words"
+       }
+      ],
+      "more": false
+     }
+    },
+    {
+     "method": "GET",
+     "path": "orgs/acme/labels?limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "id": 9,
+        "name": "team/alpha",
+        "color": "ededed",
+        "description": "Whose it is"
+       },
+       {
+        "id": 10,
+        "name": "docs",
+        "color": "000000"
+       }
+      ],
+      "more": false
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/acme/app/assignees",
+     "reply": {
+      "body": [
+       {
+        "login": "ada",
+        "full_name": "Ada Lee",
+        "avatar_url": "https://example.test/ada.png"
+       },
+       {
+        "login": "octo",
+        "full_name": "",
+        "avatar_url": ""
+       },
+       {
+        "login": ""
+       }
+      ],
+      "more": false
+     }
+    }
+   ]
+  },
+  {
+   "method": "candidates",
+   "input": {
+    "projectId": "p2",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "solo/tool"
+   },
+   "answer": {
+    "ok": {
+     "labels": [
+      {
+       "name": "bug",
+       "color": "d73a4a",
+       "description": ""
+      }
+     ],
+     "assignees": [
+      {
+       "login": "ada",
+       "name": "Ada Lee",
+       "avatarUrl": "https://example.test/ada.png",
+       "id": "ada"
+      },
+      {
+       "login": "octo",
+       "name": null,
+       "avatarUrl": null,
+       "id": "octo"
+      }
+     ],
+     "truncated": false
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/solo/tool/labels?limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "id": 1,
+        "name": "bug",
+        "color": "d73a4a",
+        "description": ""
+       }
+      ],
+      "more": false
+     }
+    },
+    {
+     "method": "GET",
+     "path": "orgs/solo/labels?limit=50&page=1",
+     "reply": {
+      "status": 404
+     }
+    },
+    {
+     "method": "GET",
+     "path": "repos/solo/tool/assignees",
+     "reply": {
+      "body": [
+       {
+        "login": "ada",
+        "full_name": "Ada Lee",
+        "avatar_url": "https://example.test/ada.png"
+       },
+       {
+        "login": "octo",
+        "full_name": "",
+        "avatar_url": ""
+       },
+       {
+        "login": ""
+       }
+      ],
+      "more": false
+     }
+    }
+   ]
+  },
+  {
+   "method": "create",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "title": "New",
+    "body": "Words",
+    "labels": [
+     "docs",
+     "team/alpha",
+     "bug"
+    ],
+    "assignees": [
+     "ada"
+    ]
+   },
+   "answer": {
+    "ok": {
+     "key": "31",
+     "displayKey": "#31",
+     "url": "https://forgejo.example.test/acme/app/issues/31"
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/labels?limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "id": 1,
+        "name": "bug",
+        "color": "d73a4a",
+        "description": ""
+       },
+       {
+        "id": 2,
+        "name": "docs",
+        "color": "0075ca",
+        "description": "Words"
+       }
+      ],
+      "more": false
+     }
+    },
+    {
+     "method": "GET",
+     "path": "orgs/acme/labels?limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "id": 9,
+        "name": "team/alpha",
+        "color": "ededed",
+        "description": "Whose it is"
+       },
+       {
+        "id": 10,
+        "name": "docs",
+        "color": "000000"
+       }
+      ],
+      "more": false
+     }
+    },
+    {
+     "method": "POST",
+     "path": "repos/acme/app/issues",
+     "body": {
+      "title": "New",
+      "body": "Words",
+      "labels": [
+       1,
+       2,
+       9
+      ],
+      "assignees": [
+       "ada"
+      ]
+     },
+     "reply": {
+      "status": 201,
+      "body": {
+       "number": 31,
+       "title": "Issue 31",
+       "body": "Body 31.",
+       "html_url": "https://forgejo.example.test/acme/app/issues/31",
+       "user": {
+        "login": "ada",
+        "full_name": "Ada Lee",
+        "avatar_url": "https://example.test/ada.png"
+       },
+       "state": "open",
+       "created_at": "2026-03-01T01:00:00+02:00",
+       "updated_at": "2026-03-04T10:00:00Z",
+       "closed_at": null,
+       "assignees": [
+        {
+         "login": "bob"
+        }
+       ],
+       "labels": [
+        {
+         "id": 1,
+         "name": "bug",
+         "color": "d73a4a",
+         "description": ""
+        }
+       ],
+       "comments": 2
+      }
+     }
+    }
+   ]
+  },
+  {
+   "method": "create",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "title": "New",
+    "body": "",
+    "labels": [
+     "nothing"
+    ],
+    "assignees": []
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "create",
+     "detail": "Forgejo found no label by one of the names given."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/labels?limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "id": 1,
+        "name": "bug",
+        "color": "d73a4a",
+        "description": ""
+       },
+       {
+        "id": 2,
+        "name": "docs",
+        "color": "0075ca",
+        "description": "Words"
+       }
+      ],
+      "more": false
+     }
+    },
+    {
+     "method": "GET",
+     "path": "orgs/acme/labels?limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "id": 9,
+        "name": "team/alpha",
+        "color": "ededed",
+        "description": "Whose it is"
+       },
+       {
+        "id": 10,
+        "name": "docs",
+        "color": "000000"
+       }
+      ],
+      "more": false
+     }
+    }
+   ]
+  },
+  {
+   "method": "comment",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "7",
+    "body": "Said"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "repos/acme/app/issues/7/comments",
+     "body": {
+      "body": "Said"
+     },
+     "reply": {
+      "status": 201,
+      "body": null
+     }
+    }
+   ]
+  },
+  {
+   "method": "comment",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "x",
+    "body": "Said"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "comment",
+     "detail": "Forgejo could not find the requested issue.",
+     "reason": "not-found"
+    }
+   },
+   "asked": []
+  },
+  {
+   "method": "update",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "7",
+    "title": "Renamed",
+    "labels": [
+     "bug"
+    ],
+    "assignees": [
+     "ada"
+    ]
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/labels?limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "id": 1,
+        "name": "bug",
+        "color": "d73a4a",
+        "description": ""
+       },
+       {
+        "id": 2,
+        "name": "docs",
+        "color": "0075ca",
+        "description": "Words"
+       }
+      ],
+      "more": false
+     }
+    },
+    {
+     "method": "PATCH",
+     "path": "repos/acme/app/issues/7",
+     "body": {
+      "title": "Renamed",
+      "assignees": [
+       "ada"
+      ]
+     },
+     "reply": {
+      "status": 201,
+      "body": null
+     }
+    },
+    {
+     "method": "PUT",
+     "path": "repos/acme/app/issues/7/labels",
+     "body": {
+      "labels": [
+       1
+      ]
+     },
+     "reply": {
+      "status": 201,
+      "body": null
+     }
+    }
+   ]
+  },
+  {
+   "method": "update",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "7",
+    "body": ""
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PATCH",
+     "path": "repos/acme/app/issues/7",
+     "body": {
+      "body": ""
+     },
+     "reply": {
+      "status": 201,
+      "body": null
+     }
+    }
+   ]
+  },
+  {
+   "method": "update",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "7",
+    "labels": []
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PUT",
+     "path": "repos/acme/app/issues/7/labels",
+     "body": {
+      "labels": []
+     },
+     "reply": {
+      "status": 201,
+      "body": null
+     }
+    }
+   ]
+  },
+  {
+   "method": "update",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "7",
+    "title": "Not written",
+    "labels": [
+     "nothing"
+    ]
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "update",
+     "detail": "Forgejo found no label by one of the names given."
+    }
+   },
+   "asked": [
+    {
+     "method": "GET",
+     "path": "repos/acme/app/labels?limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "id": 1,
+        "name": "bug",
+        "color": "d73a4a",
+        "description": ""
+       },
+       {
+        "id": 2,
+        "name": "docs",
+        "color": "0075ca",
+        "description": "Words"
+       }
+      ],
+      "more": false
+     }
+    },
+    {
+     "method": "GET",
+     "path": "orgs/acme/labels?limit=50&page=1",
+     "reply": {
+      "body": [
+       {
+        "id": 9,
+        "name": "team/alpha",
+        "color": "ededed",
+        "description": "Whose it is"
+       },
+       {
+        "id": 10,
+        "name": "docs",
+        "color": "000000"
+       }
+      ],
+      "more": false
+     }
+    }
+   ]
+  },
+  {
+   "method": "setState",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "7",
+    "state": "Closed"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PATCH",
+     "path": "repos/acme/app/issues/7",
+     "body": {
+      "state": "closed"
+     },
+     "reply": {
+      "status": 201,
+      "body": null
+     }
+    }
+   ]
+  },
+  {
+   "method": "setState",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "7",
+    "state": "Open"
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "PATCH",
+     "path": "repos/acme/app/issues/7",
+     "body": {
+      "state": "open"
+     },
+     "reply": {
+      "status": 201,
+      "body": null
+     }
+    }
+   ]
+  },
+  {
+   "method": "setState",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "7",
+    "state": "Reopened"
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "setState",
+     "detail": "A Forgejo issue has no \"Reopened\" state."
+    }
+   },
+   "asked": []
+  },
+  {
+   "method": "react",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "7",
+    "content": "hooray",
+    "reacted": true
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "repos/acme/app/issues/7/reactions",
+     "body": {
+      "content": "hooray"
+     },
+     "reply": {
+      "status": 201,
+      "body": null
+     }
+    }
+   ]
+  },
+  {
+   "method": "react",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "7",
+    "content": "thumbs-up",
+    "reacted": false
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "DELETE",
+     "path": "repos/acme/app/issues/7/reactions",
+     "body": {
+      "content": "+1"
+     },
+     "reply": {
+      "status": 204,
+      "body": null
+     }
+    }
+   ]
+  },
+  {
+   "method": "react",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "7",
+    "subjectId": "11",
+    "content": "heart",
+    "reacted": true
+   },
+   "answer": {
+    "ok": null
+   },
+   "asked": [
+    {
+     "method": "POST",
+     "path": "repos/acme/app/issues/comments/11/reactions",
+     "body": {
+      "content": "heart"
+     },
+     "reply": {
+      "status": 201,
+      "body": null
+     }
+    }
+   ]
+  },
+  {
+   "method": "react",
+   "input": {
+    "projectId": "p1",
+    "tracker": "forgejo",
+    "host": "forgejo.example.test",
+    "scope": "acme/app",
+    "key": "7",
+    "subjectId": "gid://11",
+    "content": "laugh",
+    "reacted": true
+   },
+   "answer": {
+    "error": {
+     "_tag": "IssueOperationError",
+     "operation": "react",
+     "detail": "The comment id names no Forgejo comment."
+    }
+   },
+   "asked": []
+  }
+ ]
+}
