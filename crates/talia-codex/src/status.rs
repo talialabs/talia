@@ -148,9 +148,20 @@ impl Status {
         if let Some(reason) = self.instance.refused() {
             return Found::without_account(false, "error", reason.to_owned());
         }
-        if let Err(error) = self.instance.prepare().await {
-            return Found::without_account(false, "error", error.to_string());
+        let locks = match self.instance.prepare().await {
+            Ok(locks) => locks,
+            Err(error) => return Found::without_account(false, "error", error.to_string()),
+        };
+        let mut found = self.ask_codex().await;
+        if !locks.is_empty() && found.status != "error" {
+            found.status = "warning";
+            let message = found.message.into_iter().chain([own_locks(&locks)]);
+            found.message = Some(message.collect::<Vec<_>>().join(" "));
         }
+        found
+    }
+
+    async fn ask_codex(&self) -> Found {
         let settings = &self.instance.settings;
         // The catalog is the machine's, so no project's settings may join in.
         let cwd = std::env::current_dir().unwrap_or_else(|_| PathBuf::from("/"));
@@ -261,6 +272,15 @@ impl Status {
             talia_json::stringify(&home)
         )
     }
+}
+
+/// Upstream would have removed them.
+fn own_locks(locks: &[PathBuf]) -> String {
+    let locks = locks.iter().map(|path| format!("'{}'", path.display()));
+    format!(
+        "This Codex account does not share these locks with the other accounts: {}. Quit the Codex programs that use this account, then remove them. They are replaced by links.",
+        locks.collect::<Vec<_>>().join(", ")
+    )
 }
 
 /// `accountProbeStatus`.

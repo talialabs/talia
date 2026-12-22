@@ -42,3 +42,4 @@ workspace = true
 [dev-dependencies]
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 tempfile.workspace = true
+tracing-subscriber.workspace = true

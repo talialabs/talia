@@ -79,8 +79,8 @@ pub struct Instance {
     pub settings: CodexSettings,
     pub env: Env,
     pub home: Layout,
-    /// The home is set up.
-    prepared: Arc<tokio::sync::OnceCell<()>>,
+    /// The home is set up, with nothing left to say about it.
+    prepared: Arc<tokio::sync::Mutex<bool>>,
 }
 
 impl Instance {
@@ -123,15 +123,20 @@ impl Instance {
         )
     }
 
-    /// Sets the home up before an app-server is started in it, once. After a
-    /// failure the next call tries again.
-    pub async fn prepare(&self) -> Result<(), HomeError> {
-        let prepare = || async {
-            let home = self.home.clone();
-            let prepared = tokio::task::spawn_blocking(move || home.prepare()).await;
-            prepared.unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))
-        };
-        self.prepared.get_or_try_init(prepare).await.map(|_| ())
+    /// Sets the home up before an app-server is started in it. Once is enough,
+    /// unless it fails or finds locks that the account does not share: these
+    /// are the answer, and the next call looks again.
+    pub async fn prepare(&self) -> Result<Vec<PathBuf>, HomeError> {
+        let mut prepared = self.prepared.lock().await;
+        if *prepared {
+            return Ok(Vec::new());
+        }
+        let home = self.home.clone();
+        let locks = tokio::task::spawn_blocking(move || home.prepare()).await;
+        let locks =
+            locks.unwrap_or_else(|panic| std::panic::resume_unwind(panic.into_panic()))?;
+        *prepared = locks.is_empty();
+        Ok(locks)
     }
 
     /// Instances with one shared home can go on with each other's threads.
