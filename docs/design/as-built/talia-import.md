@@ -11,6 +11,7 @@ goes on that the other server still does. For users: `docs/running.md`.
 | `park.rs` | stops all work in the copy |
 | `shared.rs` | `imported.json` and `ImportedWork`: what both servers still use |
 | `report.rs` | what the command prints |
+| `legacy/` | threads in T3 Code's old format, converted by the server (not by the command) |
 
 ## Works
 
@@ -57,8 +58,32 @@ through `talia_kernel::ImportedWork`:
 
 Whoever builds automatic worktree cleanup, moving worktrees or settle scripts has to ask it too.
 
+## Old threads
+
+T3 Code converts the threads of its old format itself, in the background, and a database can be copied before it
+is done: a thread then shows its latest two messages, or is not listed at all. `legacy::LegacyImporter` is
+upstream's `LegacyV1ThreadImporter`, and `ImportFeature` runs it in every server:
+
+- at `Phase::Recover`, a shell (record and latest messages) for every thread without one;
+- at `Phase::Background`, the transcripts, one thread after the other, 50 messages to a write;
+- at once through `talia_kernel::LegacyTranscripts`: before every command but the read state (`talia-engine`),
+  when a client opens the thread (`talia-thread-stream`, `talia-peers`) and when its messages or items are read
+  (`talia-reads`).
+
+The old tables are only read. A conversion that stops goes on where it was. Clients are told through the
+lifecycle event `legacyThreadMigration`, their "Migrating threads" toast.
+
+A thread whose old row does not read (a blank project id, bytes for a title, broken JSON of a pull request) is
+left out with a warning and tried again at the next start; an error of the database still stops the start.
+Upstream stops the start for both. Such a thread counts in the toast again at every start.
+
+One difference more: upstream writes a shell and the note that its transcript is missing in one transaction. Here the
+note comes first, so a stop in between leaves a thread without a shell, which the next start does.
+
 ## Proof
 
+- Old threads: `upstream/legacy.mjs` records what upstream's importer makes of the rows of `legacy-seed.mjs`,
+  `tests/it/legacy.rs` compares talia's row for row. `talia-server`, `tests/it/legacy.rs`: import, open, write.
 - Rows and schema after an upgrade from 164, 168 and 172 are upstream's: `talia-store`, `tests/it/parity.rs`.
 - `upstream/prove <talia>`: upstream's server makes a calm and a busy home with the scripted `claude`. The
   import leaves the source as it was, the thread list and the threads answer as upstream's do on the same home,

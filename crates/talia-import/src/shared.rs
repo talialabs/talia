@@ -45,7 +45,10 @@ impl Shared {
                 Ok(rows.collect::<Result<_, _>>()?)
             })
         };
-        let threads = texts("SELECT thread_id FROM orchestration_v2_projection_threads");
+        let threads = texts(
+            "SELECT thread_id FROM orchestration_v2_projection_threads
+             UNION SELECT thread_id FROM projection_threads",
+        );
         // An attempt names the session it ran in, also one the thread has left.
         let native_sessions = texts(
             "SELECT json_extract(payload_json, '$.nativeThreadRef.nativeId')
@@ -63,6 +66,8 @@ impl Shared {
              FROM orchestration_v2_projection_threads
              WHERE json_valid(payload_json)
                AND json_type(payload_json, '$.worktreePath') = 'text'
+             UNION SELECT trim(worktree_path) FROM projection_threads
+             WHERE trim(worktree_path) <> ''
              UNION SELECT root FROM task_folders
              UNION SELECT real_root FROM task_folders
              UNION SELECT workspace_root FROM projection_projects",
@@ -192,5 +197,6 @@ impl Feature for ImportFeature {
             options,
             known: OnceLock::new(),
         }));
+        crate::legacy::register(app);
     }
 }

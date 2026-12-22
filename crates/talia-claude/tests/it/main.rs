@@ -13,6 +13,7 @@ mod routes;
 mod scope;
 mod selections;
 mod session;
+mod sign_in;
 mod skills;
 mod tail;
 mod turns;

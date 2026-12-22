@@ -8,6 +8,7 @@ use talia_agent_scope::AgentScopes;
 use talia_app::{Need, Want};
 use talia_contracts::{
     OrchestrationV2ExecutionNodeKind as NodeKind, OrchestrationV2NotificationSource as Source,
+    OrchestrationV2ProviderFailureClass as FailureClass,
     OrchestrationV2RuntimeRequestKind as RequestKind,
     OrchestrationV2RuntimeRequestKindVariant1 as OtherRequestKind,
     OrchestrationV2RuntimeRequestResponseCapability as ResponseCapability,
@@ -16,8 +17,8 @@ use talia_contracts::{
     ProviderOptionSelection, ProviderOptionSelectionValue as OptionValue, lit,
 };
 use talia_kernel::{
-    Cause, Dispatcher, Env, EventSink, Guard, ReadError, Reads, RecordFilter, SessionEventStore,
-    SinkError, Write, cause,
+    Cause, Dispatcher, Env, EventSink, Guard, ProviderSnapshots, ReadError, Reads, RecordFilter,
+    SessionEventStore, SinkError, Write, cause,
 };
 use talia_model::*;
 use talia_provider::failure::{FailurePlace, failure_item};
@@ -34,6 +35,7 @@ pub(crate) struct Ingestor {
     pub env: Need<Env>,
     /// Without it nobody knows why an agent was killed.
     pub scopes: Want<AgentScopes>,
+    pub snapshots: Want<dyn ProviderSnapshots>,
 }
 
 /// Whose turn the events belong to.
@@ -171,6 +173,24 @@ fn decoded(thread: &ProviderThread) -> Result<ProviderThread, serde_json::Error>
     serde_json::from_value(talia_contracts::stored::to_value(thread)?)
 }
 
+/// Whether the event ends a turn, or a native subagent's work, on a usage limit.
+fn ran_out(event: &AdapterEvent) -> bool {
+    match event {
+        AdapterEvent::TurnTerminal {
+            status: TerminalStatus::Failed(failed),
+            ..
+        } => failed.failure.class == FailureClass::UsageLimit,
+        // A native subagent's last failure comes without a turn of its own to end.
+        AdapterEvent::TurnItemUpdated {
+            item,
+            retry_model: Some(_),
+            ..
+        } => matches!(&**item, TurnItem::Error(item)
+            if item.failure.class == FailureClass::UsageLimit && item.status == ItemStatus::Failed),
+        _ => false,
+    }
+}
+
 pub(crate) fn end_of(status: &TerminalStatus) -> End {
     match status {
         TerminalStatus::Completed { .. } => End::Completed,
@@ -184,6 +204,24 @@ impl Ingestor {
     /// Stores what the event means and returns it. Empty when it meant nothing
     /// new, or when `condition` did not hold.
     pub async fn ingest(
+        &self,
+        origin: &Reporter<'_>,
+        event: &AdapterEvent,
+        condition: While,
+    ) -> Result<Vec<Arc<StoredEvent>>, IngestError> {
+        let stored = self.publish(origin, event, condition).await?;
+        if !stored.is_empty()
+            && ran_out(event)
+            && let Some(snapshots) = self.snapshots.get()
+        {
+            // At once: until the next check the list would show what it had.
+            let (snapshots, instance) = (Arc::clone(snapshots), origin.instance.clone());
+            tokio::spawn(async move { snapshots.refresh_usage(&instance).await });
+        }
+        Ok(stored)
+    }
+
+    async fn publish(
         &self,
         origin: &Reporter<'_>,
         event: &AdapterEvent,

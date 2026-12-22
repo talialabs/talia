@@ -14,7 +14,7 @@ use talia_app::ClientSession;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_contracts::{
     OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild,
-    OrchestrationV2ThreadHistoryOrigin, Project,
+    OrchestrationV2ThreadHistoryOrigin, Project, RepositoryIdentity,
 };
 use talia_model::*;
 use talia_provider::{
@@ -27,6 +27,7 @@ use tokio_util::sync::CancellationToken;
 use crate::decide::Decide;
 use crate::effect::EffectError;
 use crate::error::{Cause, DispatchError, cause};
+use crate::launches::{Credentials, InstanceUsage};
 use crate::lock::ThreadGuard;
 
 /// Applies events to records in memory by the same rules as the stored
@@ -126,6 +127,21 @@ pub fn native_history_pending(
     has_run: bool,
 ) -> bool {
     origin != Some(OrchestrationV2ThreadHistoryOrigin::V1Import) && !has_run
+}
+
+/// What `subscribeServerLifecycle` tells every client about the server
+/// (`ServerLifecycleEvents`). The latest of each type stays. `talia-config`.
+pub trait LifecycleNotices: Send + Sync {
+    fn publish_notice(&self, kind: &str, payload: Value);
+}
+
+/// A thread that was stored in T3 Code's old format gets its transcript before
+/// something reads or changes it (`ensureLegacyTranscript`,
+/// `ThreadManagementService.ts:758-796`). Most threads have nothing left.
+/// `talia-import`.
+#[async_trait]
+pub trait LegacyTranscripts: Send + Sync {
+    async fn ensure_transcript(&self, thread_id: &ThreadId) -> Result<(), Cause>;
 }
 
 /// Holds back clients' commands until startup has repaired what the last
@@ -264,6 +280,20 @@ pub trait ProjectFolders: Send + Sync {
     async fn repository_key(&self, _folder: &str) -> Option<String> {
         None
     }
+    /// A run may have added a project's first remote (`git remote add`,
+    /// `gh repo create`): looks again for a project that had none, and tells the
+    /// clients if there is one now (`refreshMissingRepositoryIdentity`).
+    async fn find_repository(&self, _project_id: &ProjectId) {}
+}
+
+/// What the logins of the forges' tools say of a remote that its URL does not
+/// (`refineRepositoryIdentity`, `server.ts:487-507`). `talia-pull-requests`.
+#[async_trait]
+pub trait ForgeLogins: Send + Sync {
+    /// The identity with the forge a login confirms for its host, and with the
+    /// address of its web pages where that is not the remote's host. As it came
+    /// where no login says anything.
+    async fn refine(&self, identity: RepositoryIdentity) -> RepositoryIdentity;
 }
 
 /// The thread's mode is above what the organisation allows
@@ -370,6 +400,8 @@ pub trait ProviderSnapshots: Send + Sync {
     async fn account_changed(&self, instance: &ProviderInstanceId) {
         self.refresh(instance).await;
     }
+    /// Reads the usage limits of one instance again (`refreshUsage`).
+    async fn refresh_usage(&self, _instance: &ProviderInstanceId) {}
     /// Publishes what an instance has to add to its entry by now
     /// ([`ProviderStatus::restate`]), also while it is being checked.
     fn restate(&self, _instance: &ProviderInstanceId) {}
@@ -381,6 +413,26 @@ pub trait ProviderSnapshots: Send + Sync {
         _cwd: &str,
     ) -> Vec<ProviderSnapshot> {
         self.current()
+    }
+    /// [`ProviderSnapshots::refresh_folder`] that asks again, after dropping
+    /// what the other instances know of the folder (`fresh`).
+    async fn rescan_folder(
+        &self,
+        instance: &ProviderInstanceId,
+        cwd: &str,
+    ) -> Vec<ProviderSnapshot> {
+        self.refresh_folder(instance, cwd).await
+    }
+    /// The same list with what the limits are known from.
+    fn usage(&self) -> Vec<InstanceUsage> {
+        self.current()
+            .into_iter()
+            .map(InstanceUsage::whole)
+            .collect()
+    }
+    /// Tells each time the list may have changed. The default never does.
+    fn changes(&self) -> BoxStream<'static, ()> {
+        Box::pin(futures_util::stream::pending())
     }
 }
 
@@ -410,6 +462,11 @@ pub trait SignInGate: Send + Sync {
         _sent_by_person: bool,
     ) -> BoxFuture<'a, Result<bool, String>> {
         Box::pin(async { Ok(false) })
+    }
+
+    /// `credentialBinding`: `None` for an instance that has no sign-in here.
+    fn credentials(&self, _instance: &ProviderInstanceId) -> Option<Credentials> {
+        None
     }
 }
 
@@ -508,6 +565,18 @@ pub trait ThreadTasks: Send + Sync {
         thread_ids: &[ThreadId],
         project_id: &ProjectId,
     ) -> Result<(), Cause>;
+
+    /// When the task fires again in this thread, in milliseconds since the
+    /// epoch, if it is enabled, continues there and has a next time
+    /// (`IdleCompactionService.nextScheduledRunMs`). Waits out a run of the
+    /// task that is in progress (`findSettled`).
+    async fn next_run_in(
+        &self,
+        _task_id: &str,
+        _thread_id: &ThreadId,
+    ) -> Result<Option<i64>, Cause> {
+        Ok(None)
+    }
 }
 
 /// A thread an agent's search found (`ThreadSearchHit`).
@@ -701,6 +770,8 @@ pub enum WorktreePlace {
     OffLimits(String),
     /// Its real path, the same for every name of the folder.
     Ours(PathBuf),
+    /// The same for the folder of a thread without a project, which no git knows.
+    Scratch(PathBuf),
 }
 
 /// Asked again right before the removal; an answer is why the worktree stays.
@@ -711,7 +782,8 @@ pub struct UnneededWorktree {
     pub path: String,
     /// The project's folder, whose repository the worktree belongs to.
     pub project_root: String,
-    /// The branch the threads are on. The worktree stays on any other.
+    /// The branch the threads are on. The worktree stays on any other. Empty for
+    /// [`WorktreePlace::Scratch`].
     pub branch: String,
     /// The threads that may have this worktree. It stays if another one does.
     pub threads: Vec<ThreadId>,
@@ -719,6 +791,8 @@ pub struct UnneededWorktree {
     pub keep_ignored_files: bool,
     /// `None` when it is due whatever its commits are.
     pub only_if: Option<ShippedRule>,
+    /// Everything is looked at and nothing removed.
+    pub dry_run: bool,
     pub kept_since: KeptSince,
 }
 
@@ -742,6 +816,10 @@ pub enum WorktreeRemoval {
     Removed {
         bytes: Option<u64>,
         /// Which of `only_if` held.
+        shipped: Option<String>,
+    },
+    /// What a dry run says of one that would be removed.
+    WouldRemove {
         shipped: Option<String>,
     },
 }
@@ -944,6 +1022,19 @@ pub trait DelegationHooks: Send + Sync {
         cx: &mut Decide<'_>,
         command: &Command,
     ) -> Result<(), DispatchError>;
+    /// Part of the decision that deletes the queued wake for `run`'s tasks,
+    /// which carried `carried`: an answer one of them shares with another task of
+    /// a linked environment moves on to that one. Returns the tasks of `run`
+    /// that wait for an answer now.
+    async fn wake_deleted(
+        &self,
+        _cx: &mut Decide<'_>,
+        _run: &RunId,
+        _tasks: &[Subagent],
+        _carried: &[NodeId],
+    ) -> Result<Vec<NodeId>, DispatchError> {
+        Ok(Vec::new())
+    }
     /// Part of the decision that sends `message` to `cx.lock()`'s thread, after
     /// its events. When it gives a delegated child new work after its result, the
     /// parent gets a task for it (`recordSubagentFollowup`,
@@ -1778,6 +1869,53 @@ pub trait TextGenerator: Send + Sync {
     /// The object the model answered with; whether it fits the schema is for
     /// the asker to check. The error is upstream's `TextGenerationError.detail`.
     async fn ask(&self, question: &TextQuestion) -> Result<serde_json::Value, String>;
+    /// As [`Self::ask`], by a model that may read the files and the history of
+    /// `question.cwd` and is given longer (`investigate`). `project` is the
+    /// folder the user's own relative paths resolve in. Only for drivers that
+    /// can be held to reading; the default is for those that cannot.
+    async fn investigate(
+        &self,
+        _question: &TextQuestion,
+        _project: &std::path::Path,
+    ) -> Result<serde_json::Value, String> {
+        Err("This agent cannot investigate a checkout read-only. Choose another review guide model, or source control writer model when none is set.".to_owned())
+    }
+}
+
+/// One review guide to be written from a checkout of the change.
+#[derive(Debug, Clone)]
+pub struct GuideQuestion {
+    pub project_id: String,
+    /// What [`ReviewGuideModel::chosen`] named.
+    pub selection: ModelSelection,
+    /// A checkout of the change.
+    pub cwd: PathBuf,
+    /// The project's folder.
+    pub project_cwd: PathBuf,
+    pub prompt: String,
+    /// The JSON schema of the answer.
+    pub schema: &'static str,
+}
+
+/// What the model answered with; whether it fits the schema is for the asker
+/// to check.
+#[derive(Debug, Clone)]
+pub struct GuideAnswer {
+    pub value: serde_json::Value,
+    /// Who answered, as an error about the answer names it: `Claude`, `Codex`.
+    pub by: &'static str,
+}
+
+/// The models that write review guides of pull requests (`generateReviewGuide`
+/// of `TextGeneration.ts`). `talia-launch`.
+#[async_trait]
+pub trait ReviewGuideModel: Send + Sync {
+    /// The model the settings name for the guides of this project
+    /// (`resolveReviewGuideModelSelection`).
+    async fn chosen(&self, project_id: &str) -> Result<ModelSelection, String>;
+    /// Asks that model, or the one standing in for it. The error is upstream's
+    /// `TextGenerationError.detail`. Dropping the future stops the model.
+    async fn write(&self, question: GuideQuestion) -> Result<GuideAnswer, String>;
 }
 
 /// Text generators set up in settings: model APIs that write texts and run no
@@ -1823,6 +1961,16 @@ pub struct RunningShell {
     pub thread_id: ThreadId,
     pub terminal_id: String,
     pub pid: u32,
+}
+
+/// The local servers that agents started (`PortDiscovery` of
+/// `preview/PortScanner.ts`). Always `wants`: without it no thread has one.
+/// `talia-telemetry`.
+#[async_trait]
+pub trait AgentServers: Send + Sync {
+    /// Whether an agent of one of these threads started a server that listens
+    /// on a port of this machine now (`hasAgentServerForThreads`).
+    async fn listening(&self, threads: &[ThreadId]) -> bool;
 }
 
 /// Runs the settle script of a project (`ProjectSetupScriptRunner.ts`, trigger
@@ -2244,6 +2392,17 @@ pub trait ServerLaunches: Send + Sync {
     /// run's history keeps. Once called, the launch ends even if the future
     /// is dropped.
     async fn launch_for_server(&self, launch: ServerLaunch) -> Result<ThreadId, String>;
+
+    /// A thread the server makes on its own, as the first start in a folder
+    /// does: from the system, with no scheduled task behind it, and with a
+    /// title that the first message may replace.
+    async fn launch_for_system(
+        &self,
+        input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    ) -> Result<ThreadId, String> {
+        let _ = input;
+        Err("This server launches no threads of its own.".to_owned())
+    }
 
     /// The launch of `t3_thread_launch` (`ThreadMessageIntake.launchThread`
     /// with `createdBy: agent`). Answers the encoded

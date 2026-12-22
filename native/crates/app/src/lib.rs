@@ -13,6 +13,7 @@ use rune::{App as Host, AppSpec, Cx, El, Titlebar, row};
 use talia_native_client::Store;
 use talia_native_client::time::Millis;
 
+pub mod actions;
 pub mod app;
 pub mod approval;
 pub mod ask;
@@ -22,6 +23,7 @@ pub mod composer;
 pub mod field;
 pub mod icons;
 pub mod keys;
+pub mod kit;
 pub mod look;
 pub mod pairing;
 pub mod panel;

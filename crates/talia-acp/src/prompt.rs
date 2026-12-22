@@ -24,6 +24,7 @@ struct Texts {
     device: String,
     orchestration: String,
     proxy: String,
+    fallback: String,
     linking: String,
     feedback: std::collections::BTreeMap<String, String>,
 }
@@ -91,6 +92,7 @@ impl Instructions {
             if self.proxy {
                 parts.push(texts.proxy.clone());
             }
+            parts.push(texts.fallback.clone());
         }
         let parts = parts.join("\n\n");
         format!(

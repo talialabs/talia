@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use talia_agent_scope::AgentScopes;
 use talia_claude_cli::{Env, Ids, ProcessSpawner, RandomIds, Spawner};
-use talia_kernel::{ImportedWork, RateLimitReports, SettingsReader};
+use talia_kernel::{ImportedWork, RateLimitReports, Reads, SettingsReader};
 use talia_model::ThreadId;
 use talia_prims::Random;
 use talia_provider::{Continuations, McpSessions};
@@ -42,6 +42,9 @@ pub struct Host {
     pub settings: Option<Arc<dyn SettingsReader>>,
     /// Where the CLIs run with a limit on their memory, if that is turned on.
     pub scopes: AgentScopes,
+    /// What the server stores, to see whether work of its own will wake a
+    /// thread.
+    pub reads: Option<Arc<dyn Reads>>,
     /// The models on offer, shared with whoever checks the CLIs.
     pub models: Arc<ClaudeModels>,
 }
@@ -69,6 +72,7 @@ impl Host {
             rate_limits: None,
             settings: None,
             scopes: AgentScopes::default(),
+            reads: None,
             models: Arc::new(ClaudeModels::bundled()),
             spawners: Arc::new(|marker| {
                 Arc::new(ProcessSpawner {

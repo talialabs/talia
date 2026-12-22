@@ -6,6 +6,7 @@ use axum::response::Response;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use talia_app::{ClientSession, RpcError};
+use talia_contracts::AuthEnvironmentScope as Scope;
 use tokio_util::sync::CancellationToken;
 
 /// The route a socket ticket is minted for and shown to (`AuthWebSocketTicketUse`).
@@ -34,6 +35,15 @@ pub enum TicketUse {
 pub trait SessionCheck: Send + Sync {
     /// A protected HTTP route. Reads the cookie or the `Authorization` header.
     async fn authenticate(&self, parts: &Parts) -> Result<ClientSession, Response>;
+
+    /// [`authenticate`](Self::authenticate), then the scope the route needs
+    /// (`authenticateRawRouteWithScope`). The refusal for a missing scope says
+    /// which.
+    async fn authenticate_for(
+        &self,
+        parts: &Parts,
+        scope: Scope,
+    ) -> Result<ClientSession, Response>;
 
     /// `/ws` and the media routes: a `wsTicket` in the query, and without one
     /// the same as [`authenticate`](Self::authenticate). Check

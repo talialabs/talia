@@ -2,11 +2,13 @@
 //! `workflows/WorkflowStore.ts`. The journal that replays a run is talia's own
 //! table: upstream's is Effect's `cluster_*` tables.
 
-use serde_json::Value;
+use serde_json::{Value, json};
+use talia_prims::DateTimeUtc;
 use talia_store::rusqlite::params;
 use talia_store::{FromRow, Query as _, Result, Store, WriteTx};
 use tokio::sync::broadcast;
 
+use crate::signals::{self, Address, Sender, Signal, Touched};
 use crate::view;
 
 const DETAIL_KEPT: usize = 2_000;
@@ -47,6 +49,20 @@ pub(crate) struct Begin {
     pub(crate) engine_tag: String,
     pub(crate) key: String,
     pub(crate) input: Value,
+    /// The run that invoked it and the wait it sits in.
+    pub(crate) parent: Option<(String, String)>,
+}
+
+/// A wait as it is opened.
+pub(crate) struct Open {
+    pub(crate) name: String,
+    pub(crate) token: String,
+    /// The channel it can also be signalled on.
+    pub(crate) key: Option<String>,
+    pub(crate) schema_json: String,
+    /// What an inbox shows a person; only a question has one.
+    pub(crate) request_json: Option<String>,
+    pub(crate) deadline: Option<String>,
 }
 
 /// The pause a resume is meant for, so that it does not resume a later one.
@@ -70,6 +86,8 @@ pub(crate) struct Writer<'a, 'conn> {
     run_id: &'a str,
     at: &'a str,
     changed: bool,
+    /// Other runs this one's writes woke.
+    touched: Touched,
 }
 
 impl Writer<'_, '_> {
@@ -85,8 +103,9 @@ impl Writer<'_, '_> {
         let (run_id, at) = (self.run_id, self.at);
         let inserted = self.run(
             "INSERT INTO workflow_runs (run_id, workflow, version, engine_tag, idempotency_key, \
-             title, status, input_json, started_at, updated_at) \
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'running', ?7, ?8, ?8) ON CONFLICT DO NOTHING",
+             title, status, input_json, started_at, updated_at, parent_run_id, parent_wait) \
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, 'running', ?7, ?8, ?8, ?9, ?10) \
+             ON CONFLICT DO NOTHING",
             params![
                 run_id,
                 run.workflow,
@@ -96,6 +115,8 @@ impl Writer<'_, '_> {
                 format!("{} {}", run.workflow, run.key),
                 talia_json::stringify(&run.input),
                 at,
+                run.parent.as_ref().map(|parent| &parent.0),
+                run.parent.as_ref().map(|parent| &parent.1),
             ],
         )? > 0;
         if inserted {
@@ -162,6 +183,45 @@ impl Writer<'_, '_> {
         Ok(())
     }
 
+    /// Delivers to the open wait `name` what was sent before it opened.
+    pub(crate) fn deliver_early(&mut self, name: &str) -> Result<()> {
+        let at = DateTimeUtc::parse(self.at).unwrap_or_default();
+        signals::deliver_early(self.tx, at, self.run_id, name)
+    }
+
+    /// Tells the run that invoked this one, if one did, how it ended.
+    fn tell_parent(&mut self, status: &str, detail: Option<&str>, result: &Value) -> Result<()> {
+        let run_id = self.run_id;
+        let parent: Option<Parent> = self.tx.first(
+            "SELECT parent_run_id, parent_wait FROM workflow_runs \
+             WHERE run_id = ?1 AND parent_run_id IS NOT NULL AND parent_wait IS NOT NULL",
+            params![run_id],
+        )?;
+        let Some(Parent(parent, wait)) = parent else {
+            return Ok(());
+        };
+        let mut value = json!({ "outcome": status, "value": result });
+        if let Some(detail) = detail {
+            value["reason"] = detail.into();
+        }
+        let signal = Signal {
+            address: Address::Run {
+                run_id: parent,
+                wait,
+            },
+            value,
+            id: format!("{run_id}/ended"),
+            ttl_ms: None,
+            forever: false,
+            sender: Sender::default(),
+            question: None,
+        };
+        let at = DateTimeUtc::parse(self.at).unwrap_or_default();
+        // A parent whose wait does not take it goes on waiting, as upstream's.
+        let _ = signals::send(self.tx, at, &signal, &mut self.touched)?;
+        Ok(())
+    }
+
     /// Records how the run ended; `false` when it had ended some other way.
     pub(crate) fn ended(
         &mut self,
@@ -170,6 +230,7 @@ impl Writer<'_, '_> {
         result: &Value,
     ) -> Result<bool> {
         let (run_id, at) = (self.run_id, self.at);
+        let value = result;
         let result = talia_json::stringify(result);
         let ended = self.run(
             "UPDATE workflow_runs SET status = ?1, detail = ?2, result_json = ?3, pauses = 0, \
@@ -186,6 +247,7 @@ impl Writer<'_, '_> {
         if !ended {
             return Ok(false);
         }
+        self.tell_parent(status, detail, value)?;
         if let Some(preview) = view::preview(&result) {
             self.run(
                 "INSERT INTO workflow_run_result_previews (run_id, preview_json) VALUES (?1, ?2)",
@@ -324,6 +386,113 @@ impl Writer<'_, '_> {
         Ok(())
     }
 
+    /// Whether the run has not ended.
+    pub(crate) fn unfinished(&mut self) -> Result<bool> {
+        let run_id = self.run_id;
+        let open: Option<Text> = self.tx.first(
+            "SELECT run_id FROM workflow_runs WHERE run_id = ?1 AND ended_at IS NULL",
+            params![run_id],
+        )?;
+        Ok(open.is_some())
+    }
+
+    /// Says what the run waits for, unless it is paused or over.
+    pub(crate) fn status(&mut self, status: &str, detail: &str) -> Result<()> {
+        let (run_id, at) = (self.run_id, self.at);
+        self.run(
+            "UPDATE workflow_runs SET status = ?1, detail = ?2, updated_at = ?3 \
+             WHERE run_id = ?4 AND ended_at IS NULL AND status != 'paused'",
+            params![status, detail, at, run_id],
+        )?;
+        Ok(())
+    }
+
+    /// The run is `waiting` on the first of its waits that is still open, or
+    /// `running` when it has none.
+    pub(crate) fn resumed(&mut self) -> Result<()> {
+        let (run_id, at) = (self.run_id, self.at);
+        self.run(
+            "WITH out AS (
+               SELECT CASE
+                   WHEN kind IN ('agent', 'sleep') THEN kind || ' ' || name
+                   WHEN kind = 'queue' THEN 'queue ' || COALESCE(detail, name)
+                   ELSE name
+                 END AS detail
+               FROM workflow_steps
+               WHERE run_id = ?1 AND status = 'running'
+                 AND kind IN ('wait', 'ask', 'agent', 'sleep', 'queue')
+               ORDER BY started_at, rowid LIMIT 1
+             )
+             UPDATE workflow_runs
+             SET status = CASE WHEN EXISTS (SELECT 1 FROM out) THEN 'waiting' ELSE 'running' END,
+                 detail = (SELECT detail FROM out), updated_at = ?2
+             WHERE run_id = ?1 AND ended_at IS NULL AND status != 'paused'",
+            params![run_id, at],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn step_detail(&mut self, name: &str, detail: &str) -> Result<()> {
+        let run_id = self.run_id;
+        self.run(
+            "UPDATE workflow_steps SET detail = ?1 WHERE run_id = ?2 AND name = ?3",
+            params![cut(detail, DETAIL_KEPT), run_id, name],
+        )?;
+        Ok(())
+    }
+
+    /// Opens a wait; `false` when it is open already or the run is over.
+    pub(crate) fn wait_opened(&mut self, wait: &Open) -> Result<bool> {
+        let (run_id, at) = (self.run_id, self.at);
+        Ok(self.run(
+            "INSERT INTO workflow_waits (run_id, name, workflow, token, key, schema_json, \
+             request_json, deadline, opened_at) \
+             SELECT run_id, ?2, workflow, ?3, ?4, ?5, ?6, ?7, ?8 FROM workflow_runs \
+             WHERE run_id = ?1 AND ended_at IS NULL \
+             ON CONFLICT (run_id, name) DO NOTHING",
+            params![
+                run_id,
+                wait.name,
+                wait.token,
+                wait.key,
+                wait.schema_json,
+                wait.request_json,
+                wait.deadline,
+                at
+            ],
+        )? > 0)
+    }
+
+    /// Ends the wait with `woke`; `false` when something else did already.
+    pub(crate) fn wait_claimed(&mut self, name: &str, woke: &Value) -> Result<bool> {
+        let (run_id, at) = (self.run_id, self.at);
+        Ok(self.run(
+            "UPDATE workflow_waits SET signalled_at = ?1, woke_json = ?2 \
+             WHERE run_id = ?3 AND name = ?4 AND signalled_at IS NULL",
+            params![at, talia_json::stringify(woke), run_id, name],
+        )? > 0)
+    }
+
+    /// What woke it could not be read: the wait is open again under `token`.
+    pub(crate) fn wait_reopened(&mut self, name: &str, token: &str) -> Result<()> {
+        let run_id = self.run_id;
+        self.run(
+            "UPDATE workflow_waits SET token = ?1, signalled_at = NULL, woke_json = NULL \
+             WHERE run_id = ?2 AND name = ?3",
+            params![token, run_id, name],
+        )?;
+        Ok(())
+    }
+
+    pub(crate) fn wait_closed(&mut self, name: &str) -> Result<()> {
+        let run_id = self.run_id;
+        self.run(
+            "DELETE FROM workflow_waits WHERE run_id = ?1 AND name = ?2",
+            params![run_id, name],
+        )?;
+        Ok(())
+    }
+
     /// Steps still running when the run is cancelled, but for `except`.
     pub(crate) fn steps_cancelled(&mut self, except: &str) -> Result<()> {
         let (run_id, at) = (self.run_id, self.at);
@@ -354,18 +523,37 @@ pub(crate) async fn write<T: Send + 'static>(
                 run_id: &run_id,
                 at: &at,
                 changed: false,
+                touched: Touched::default(),
             };
             let result = work(&mut writer)?;
+            let mut told = std::mem::take(&mut writer.touched).0;
             if writer.changed {
-                let run_id = run_id.clone();
-                writer.tx.after_commit(move || {
-                    // No watcher is no one to tell.
-                    let _ = changes.send(run_id);
-                });
+                told.push(run_id.clone());
             }
+            tell(writer.tx, changes, told);
             Ok(result)
         })
         .await
+}
+
+/// Tells `changes` of `runs` once the transaction is in.
+pub(crate) fn tell(tx: &mut WriteTx<'_>, changes: broadcast::Sender<String>, runs: Vec<String>) {
+    if !runs.is_empty() {
+        tx.after_commit(move || {
+            for run_id in runs {
+                // No watcher is no one to tell.
+                let _ = changes.send(run_id);
+            }
+        });
+    }
+}
+
+struct Parent(String, String);
+
+impl FromRow for Parent {
+    fn from_row(row: &talia_store::rusqlite::Row<'_>) -> talia_store::rusqlite::Result<Self> {
+        Ok(Self(row.get(0)?, row.get(1)?))
+    }
 }
 
 /// Makes the journal's table, which only talia has.

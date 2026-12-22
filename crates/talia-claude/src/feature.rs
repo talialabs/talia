@@ -44,6 +44,7 @@ impl Feature for ClaudeFeature {
             rate_limits: app.wants::<dyn RateLimitReports>(),
             settings: app.wants::<dyn SettingsReader>(),
             scopes: app.wants::<AgentScopes>(),
+            reads: app.wants::<dyn Reads>(),
             factory: OnceLock::new(),
         };
         app.slot::<DriverList>().0.push(Arc::new(driver));
@@ -92,6 +93,7 @@ struct Driver {
     rate_limits: Want<dyn RateLimitReports>,
     settings: Want<dyn SettingsReader>,
     scopes: Want<AgentScopes>,
+    reads: Want<dyn Reads>,
     factory: OnceLock<ClaudeFactory>,
 }
 
@@ -119,6 +121,7 @@ impl Driver {
                     .get()
                     .map(|it| (**it).clone())
                     .unwrap_or_default(),
+                reads: self.reads.get().cloned(),
                 models: Arc::clone(&self.models),
                 ..host
             })

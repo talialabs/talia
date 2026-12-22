@@ -5,6 +5,7 @@
 
 #[path = "../../../talia-pull-requests/tests/it/fake.rs"]
 mod fake;
+mod forgejo;
 mod gitlab;
 mod linked;
 mod links;

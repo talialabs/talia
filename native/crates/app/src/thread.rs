@@ -103,16 +103,24 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
                 let Some(entry) = main.rows.get(index) else {
                     return el();
                 };
+                let next = main.rows.get(index + 1).map(|next| &next.row);
+                let tight = next.is_some_and(|next| match next {
+                    Row::Item(item) => rows::is_step(item),
+                    Row::Group { .. } | Row::Live { .. } => true,
+                    _ => false,
+                });
                 let shown = Shown {
                     look: app.look(dark),
                     open: main.open.contains(entry.row.key()),
                     now: app.now,
                     aside: &entry.aside,
+                    root: main.thread_row().map(|row| &*row.root),
+                    tight,
                 };
                 // The row of a running turn counts seconds.
                 let now = matches!(entry.row, Row::Working { paused: None, .. })
                     .then_some(app.now / 1_000);
-                memo(entry.row.key(), (entry.version, dark, now), || {
+                memo(entry.row.key(), (entry.version, dark, now, tight), || {
                     rows::view(&entry.row, &shown)
                 })
             },
@@ -142,6 +150,8 @@ fn estimate(row: &Row) -> f32 {
         f32::from(u16::try_from(lines).unwrap_or(u16::MAX))
     };
     match row {
+        Row::Member(_) => 28.0,
+        Row::Group { .. } => 32.0,
         Row::Item(item) => match &item.kind {
             Kind::User { text, .. } => lines(text, 75) * 22.0 + 68.0,
             Kind::Assistant { text, .. } | Kind::Plan { text, .. } => lines(text, 95) * 26.0 + 12.0,
