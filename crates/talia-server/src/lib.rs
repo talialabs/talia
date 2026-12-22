@@ -19,6 +19,7 @@ mod serving;
 pub mod shell;
 mod test_session;
 mod tracefile;
+mod tunnel;
 pub mod version;
 mod watch;
 mod ws;

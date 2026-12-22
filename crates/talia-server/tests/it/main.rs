@@ -13,4 +13,5 @@ mod server;
 mod sign_in;
 mod start_stop;
 mod token;
+mod tunnel;
 mod updates;

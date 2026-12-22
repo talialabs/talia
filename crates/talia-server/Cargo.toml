@@ -104,6 +104,7 @@ talia-telemetry = { path = "../talia-telemetry" }
 talia-terminal = { path = "../talia-terminal" }
 talia-thread-stream = { path = "../talia-thread-stream" }
 talia-triage = { path = "../talia-triage" }
+talia-tunnel = { path = "../talia-tunnel" }
 talia-turn-start = { path = "../talia-turn-start" }
 talia-usage = { path = "../talia-usage" }
 talia-vcs = { path = "../talia-vcs" }

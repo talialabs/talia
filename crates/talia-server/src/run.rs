@@ -5,7 +5,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
-use talia_app::{App, Feature, Phase, Problems, Registry, ServerOptions, StartHook};
+use talia_app::{App, Feature, Phase, Problems, PublicHost, Registry, ServerOptions, StartHook};
 use talia_auth::{SessionCheck, StartupPairing};
 use talia_kernel::Env;
 use talia_prims::{Clock, SystemClock, SystemRandom, Uuids, timeout};
@@ -74,6 +74,7 @@ struct Assembled {
     sessions: Arc<dyn SessionCheck>,
     /// None with a test session.
     pairing: Option<Arc<dyn StartupPairing>>,
+    public: Arc<dyn PublicHost>,
 }
 
 /// Connects `features`. Fails with everything that is wrong at once.
@@ -92,6 +93,7 @@ fn assemble(features: &[Box<dyn Feature>], test_session: bool) -> Result<Assembl
     registry.add(&Transport);
     let sessions = registry.needs::<dyn SessionCheck>();
     let pairing = (!test_session).then(|| registry.needs::<dyn StartupPairing>());
+    let public = registry.needs::<dyn PublicHost>();
     let app = registry.finish()?;
     let misfits = app.rpc.misfits();
     if !misfits.is_empty() {
@@ -101,6 +103,7 @@ fn assemble(features: &[Box<dyn Feature>], test_session: bool) -> Result<Assembl
         app,
         sessions: Arc::clone(sessions.get()),
         pairing: pairing.map(|pairing| Arc::clone(pairing.get())),
+        public: Arc::clone(public.get()),
     })
 }
 
@@ -305,6 +308,7 @@ impl Running {
             mut app,
             sessions,
             pairing,
+            public,
         } = assemble(&features, is_test)?;
         let start = std::mem::take(&mut app.start);
         let rpc = std::mem::take(&mut app.rpc);
@@ -317,12 +321,12 @@ impl Running {
                 methods::router(rpc, Arc::clone(&sessions), Arc::clone(&self.log), traces)
                     .map_err(Error::Methods)?,
             ),
-            sessions,
+            sessions: Arc::clone(&sessions),
             env: self.env.clone(),
             stopping: self.sockets_stop.clone(),
             open: self.sockets.clone(),
         };
-        let routes = front::routes(&mut app, ws::route(socket));
+        let routes = front::routes(&mut app, ws::route(socket), &sessions, Arc::clone(&public));
         self.stage.send_replace(Stage::Starting);
 
         let clock = Arc::clone(&self.env.clock);
@@ -352,7 +356,7 @@ impl Running {
             }
             tracing::info!("ready on {origin}");
             if let Some(pairing) = pairing {
-                self.show_the_way_in(&*pairing, origin).await?;
+                self.show_the_way_in(&*pairing, origin, &*public).await?;
             }
             self.start(late).await?;
             std::future::pending::<Result<(), Error>>().await
@@ -373,12 +377,17 @@ impl Running {
         &self,
         pairing: &dyn StartupPairing,
         origin: &str,
+        public: &dyn PublicHost,
     ) -> Result<(), Error> {
         let reach = access::Reach::of(self.server.host.as_deref(), self.private_network_only);
         let shown = if self.headless {
             access::print_details(pairing, reach, self.server.port).await
         } else {
             access::open(pairing, reach, origin, !self.server.no_browser).await
+        };
+        let shown = match (shown, public.configured()) {
+            (Ok(()), Some(host)) => access::print_public(pairing, &host).await,
+            (shown, _) => shown,
         };
         shown.map_err(|source| Error::Start {
             feature: "auth",
@@ -416,7 +425,13 @@ impl Running {
 
 #[cfg(test)]
 mod tests {
+    use axum::body::Body;
+    use axum::extract::Request;
+    use axum::handler::Handler as _;
+    use axum::http::StatusCode;
+
     use super::*;
+    use crate::tunnel;
 
     #[test]
     fn a_start_without_a_needed_feature_names_it() {
@@ -430,12 +445,10 @@ mod tests {
         );
     }
 
-    #[tokio::test]
-    async fn the_features_fit_together() {
-        let home = tempfile::tempdir().unwrap();
+    /// The server's own features, with a test session, before they start.
+    async fn every_feature(home: &tempfile::TempDir) -> (Assembled, Store) {
         let state = StateDir::new(home.path().join("userdata"));
         let store = Store::open(talia_store::Options::new(state)).await.unwrap();
-        let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
         let core = Core {
             options: Arc::new(ServerOptions {
                 host: None,
@@ -448,17 +461,69 @@ mod tests {
                 auto_bootstrap_project_from_cwd: false,
             }),
             store: store.clone(),
-            env: Env {
-                uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), Arc::clone(&clock))),
-                clock,
-            },
+            env: system_env(),
         };
         let mut features = features();
         TestSession("secret".to_owned()).replace_sign_in(&mut features);
         features.push(Box::new(core));
-        if let Err(error) = assemble(&features, true) {
-            panic!("{error}");
+        match assemble(&features, true) {
+            Ok(assembled) => (assembled, store),
+            Err(error) => panic!("{error}"),
         }
+    }
+
+    #[tokio::test]
+    async fn the_features_fit_together() {
+        let home = tempfile::tempdir().unwrap();
+        let (_, store) = every_feature(&home).await;
+        store.close().await;
+    }
+
+    struct Example;
+
+    impl PublicHost for Example {
+        fn configured(&self) -> Option<String> {
+            Some("talia.example.org".to_owned())
+        }
+        fn serving(&self) -> Option<String> {
+            None
+        }
+    }
+
+    #[tokio::test]
+    async fn every_route_is_closed_to_the_internet_unless_it_is_listed() {
+        let home = tempfile::tempdir().unwrap();
+        let (assembled, store) = every_feature(&home).await;
+        let Assembled {
+            mut app, sessions, ..
+        } = assembled;
+        let known: Vec<_> = app
+            .http
+            .iter()
+            .map(|route| (route.method.clone(), route.path.clone()))
+            .collect();
+        for open in tunnel::OPEN {
+            assert!(known.iter().any(|(_, path)| path == open), "{open}");
+        }
+        let socket = axum::routing::get(|| async {});
+        let routes = front::routes(&mut app, socket, &sessions, Arc::new(Example));
+        let mut closed = 0;
+        for (method, path) in known {
+            if tunnel::OPEN.contains(&path.as_str()) {
+                continue;
+            }
+            let request = Request::builder()
+                .method(method)
+                .uri(path.replace(['{', '}', '*'], ""))
+                .header("host", "talia.example.org")
+                .body(Body::empty())
+                .unwrap();
+            // Before the handler: none of them has been started.
+            let answer = routes.clone().call(request, ()).await;
+            assert_eq!(answer.status(), StatusCode::UNAUTHORIZED, "{path}");
+            closed += 1;
+        }
+        assert!(closed > 20, "{closed}");
         store.close().await;
     }
 }

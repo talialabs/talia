@@ -11,12 +11,13 @@ use axum::http::{HeaderValue, StatusCode, Version, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, any_service};
 use serde::Serialize;
-use talia_app::App;
+use talia_app::{App, PublicHost};
+use talia_auth::SessionCheck;
 use talia_prims::Clock;
 use talia_store::MigrationProgress;
 use tokio::sync::watch;
 
-use crate::deadline;
+use crate::{deadline, tunnel};
 
 #[derive(Clone)]
 pub enum Stage {
@@ -158,10 +159,16 @@ fn page(migration: Option<Migration>) -> String {
 }
 
 /// The features' routes and the socket.
-pub fn routes(app: &mut App, socket: MethodRouter) -> MethodRouter {
+pub fn routes(
+    app: &mut App,
+    socket: MethodRouter,
+    sessions: &Arc<dyn SessionCheck>,
+    public: Arc<dyn PublicHost>,
+) -> MethodRouter {
     let mut router = Router::new().route("/ws", socket);
     for route in std::mem::take(&mut app.http) {
-        router = router.route(&route.path, route.handler);
+        let path = route.path.clone();
+        router = router.route(&path, tunnel::guarded(route, sessions));
     }
     // Upstream's router knows no 405. Its CORS answers `OPTIONS` before that.
     // The fallback, the web feature's, has CORS and compression itself.
@@ -171,7 +178,7 @@ pub fn routes(app: &mut App, socket: MethodRouter) -> MethodRouter {
     if let Some(fallback) = app.fallback.take() {
         router = router.fallback_service(fallback);
     }
-    any_service(router)
+    any_service(tunnel::told_apart(router, public))
 }
 
 /// The address a client on this machine uses, for a listener on `host`.
