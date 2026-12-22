@@ -1,6 +1,8 @@
 # talia-settlement
 
-What the server does by itself once threads go quiet (`orchestration-v2/ThreadSettlementService.ts`).
+What the server does by itself for the user: settling threads that went quiet
+(`orchestration-v2/ThreadSettlementService.ts`) and going on once a usage limit resets
+(`usageLimitRecovery.ts`, `UsageLimitRecoveryWorker.ts`).
 
 | File | |
 |---|---|
@@ -10,6 +12,8 @@ What the server does by itself once threads go quiet (`orchestration-v2/ThreadSe
 | `service.rs`, `foreground.rs` | when sweeps run; a delegated task that resumes brings its thread back |
 | `command.rs` | `thread.auto-settle` |
 | `scripts.rs` | the project's settle script once a thread with a worktree settles |
+| `limits.rs`, `sql/limit_*` | threads a usage limit stopped (upstream's statements) and what to do about one |
+| `limit_worker.rs` | every five seconds: record that a thread waits, send the continuation once it is due |
 
 ## Works
 
@@ -20,6 +24,11 @@ What the server does by itself once threads go quiet (`orchestration-v2/ThreadSe
   typed after a restart. `talia-vcs` types it (`SettleScripts`). Never in a folder the server that was imported
   from uses (`ImportedWork::has_folder`).
 - A new message unsettles a thread: `talia-cmd-message`.
+- After a usage limit: the user's choice per thread (the web app sends it) or the settings
+  `autoResumeLimitedThreads` and `snoozeLimitedThreads`; "Continue where you left off." once the reset has
+  passed, also after a restart; a continuation the limit refuses again is tried after 2, 5 and 15 minutes.
+  `talia-cmd-message` checks that the continuation is still wanted. `thread.auto-settle` leaves a delegated
+  thread that waits. A thread of an imported home that the other server still has is not touched.
 
 ## Proof
 
@@ -27,12 +36,16 @@ What the server does by itself once threads go quiet (`orchestration-v2/ThreadSe
 - `upstream/prove-first-minute <talia>`: 400 old threads in a home made by upstream's server, auto-settle after
   3 days, then `talia import`: both settle the same 71, with the same times. `talia-import/upstream/prove-settle`
   does the same for a small home after ten days.
+- `tests/upstream/make-limit-fixtures.mjs`: upstream's candidate and wake queries and `limitRecoveryCommand`
+  over made-up threads. `talia-cmd-message/tests/upstream/limited.mjs`: the continuation and every reason to
+  drop it, through upstream's orchestrator. `talia-server` `first_turn/resumes.rs`: a scripted `claude` hits the
+  limit and the server goes on, with and without a restart in between.
 - `upstream/prove-settle-script <talia>`: both servers run a project's script at the same steps.
 
 ## Missing
 
-- `thread.auto-settle` does not look for a delegated thread that stopped at a usage limit, and nothing resumes
-  a run when a limit ends (`UsageLimitRecoveryWorker.ts`, `usageLimitRecovery.ts`).
+- The recovery worker has no proof of its own against upstream's worker: its queries, decisions and commands
+  have. Not tried: a Stop that arrives between reading and arming, and the retry under a new command id.
 - Settle scripts do not keep their worktree from automatic cleanup: there is none yet.
 - Threads of links (another machine's) do not exist, so nothing about them is checked beyond the fence
   `talia-vcs` applies to scripts.
@@ -47,4 +60,5 @@ What the server does by itself once threads go quiet (`orchestration-v2/ThreadSe
 
 - `talia-kernel`: `TerminalActivity::close_on_settle`, `SettleScripts`; `talia-terminal` and `talia-vcs`
   implement them.
-- `talia-server`: the feature, two tests.
+- `talia-cmd-message`: `message.dispatch` with `usageLimitContinuationOfRunId` (`limit.rs`).
+- `talia-server`: the feature, four tests, and `hit the limit` in the scripted `claude`.
