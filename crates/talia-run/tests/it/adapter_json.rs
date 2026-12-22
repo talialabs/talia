@@ -3,7 +3,8 @@
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use talia_provider::{
-    AdapterEvent, Disposition, SelectionChange, SteerStatus, TerminalStatus, TurnFailure,
+    AdapterEvent, Disposition, ModelCooldown, SelectionChange, SteerStatus, TerminalStatus,
+    TurnFailure,
 };
 
 fn read<T: DeserializeOwned>(json: &Value) -> T {
@@ -108,7 +109,13 @@ fn terminal(json: &Value) -> AdapterEvent {
                 item_ordinal: read(&json["failureItemOrdinal"]),
                 item_id: optional(json, "failureItemId"),
                 rate_limited: optional(json, "rateLimited"),
-                model_cooldown: None,
+                model_cooldown: optional(json, "modelCooldown").map(|cooldown: Value| {
+                    ModelCooldown {
+                        reset_at: optional(&cooldown, "resetAt"),
+                        window_id: optional(&cooldown, "windowId"),
+                        account_reset_at: cooldown.get("accountResetAt").map(read),
+                    }
+                }),
                 retry: optional(json, "retry"),
                 retry_started_at: optional(json, "retryStartedAt"),
                 child_turns_continue: flag(json, "childTurnsContinue"),

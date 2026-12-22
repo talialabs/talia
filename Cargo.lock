@@ -3401,6 +3401,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-launch-slots"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "indexmap",
+ "regex",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-rules",
+ "talia-store",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "talia-log"
 version = "0.0.0"
 dependencies = [
@@ -3827,6 +3851,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-rules",
+ "talia-schema",
  "talia-settlement",
  "talia-shell",
  "talia-store",
@@ -4041,11 +4066,13 @@ dependencies = [
  "flate2",
  "futures-util",
  "hyper",
+ "hyper-util",
  "regex",
  "rustix",
  "serde",
  "serde_json",
  "subtle",
+ "sysinfo",
  "talia-acp-bridge",
  "talia-acp-registry",
  "talia-antigravity",
@@ -4081,6 +4108,7 @@ dependencies = [
  "talia-kernel",
  "talia-kiro",
  "talia-launch",
+ "talia-launch-slots",
  "talia-log",
  "talia-mcp",
  "talia-memory",
@@ -4346,11 +4374,16 @@ version = "0.0.0"
 dependencies = [
  "anyhow",
  "async-trait",
+ "base64",
+ "flate2",
  "futures-util",
+ "serde",
  "serde_json",
  "talia-app",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-git",
+ "talia-json",
  "talia-kernel",
  "talia-model",
  "talia-prims",
@@ -4361,6 +4394,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
