@@ -119,6 +119,7 @@ impl Service {
                     host.clone(),
                     definitions.clone(),
                     self.changes.clone(),
+                    self.ports.settings.get().cloned(),
                 );
                 definitions.reload().await;
                 let watching = tokio::spawn(watcher::watch(definitions.clone(), env.clone()));
