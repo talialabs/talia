@@ -131,6 +131,7 @@ pub struct Server {
     pub root: String,
     /// For `$BASE`.
     pub base: String,
+    pub home: PathBuf,
     pub store: Store,
     pub restores: Arc<dyn WorktreeRestore>,
     pub cleanup: Arc<dyn WorktreeCleanup>,
@@ -192,6 +193,7 @@ impl Server {
             _directory: directory,
             root: text(root),
             base: text(base),
+            home,
             store,
             restores: restores.context("nothing restores worktrees")?,
             cleanup: cleanup.context("nothing cleans worktrees up")?,

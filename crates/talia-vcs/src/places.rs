@@ -9,7 +9,7 @@ use talia_app::RpcError;
 use talia_contracts::{OrchestrationV2GetWorktreeThreadIdsInput, ProjectTrackedFolder, lit};
 use talia_contracts_rpc::{
     WorkspaceFolder, WorkspaceFolderState, WorkspaceFoldersError, WorkspaceFoldersErrorOperation,
-    WorkspaceListFoldersInput, WorkspaceListFoldersResult,
+    WorkspaceListFoldersInput, WorkspaceListFoldersResult, WorkspaceScanFoldersInput,
 };
 use talia_kernel::ImportedWork;
 use talia_store::Store;
@@ -20,6 +20,7 @@ use crate::error::VcsError;
 use crate::feature::Services;
 use crate::records;
 use crate::rpc::encode;
+use crate::scan::scan;
 
 /// Whether `folder` is one of `roots` or inside one.
 fn is_within(folder: &str, roots: &[String]) -> bool {
@@ -111,6 +112,47 @@ impl Services {
             }))
         })?;
         Ok(json!({ "threadIds": threads }))
+    }
+
+    /// The repositories in a folder and what its `.code-workspace` file lists,
+    /// which the settings of a project offer for tracking.
+    pub(crate) async fn scan_folders(
+        &self,
+        input: WorkspaceScanFoldersInput,
+    ) -> Result<Value, RpcError> {
+        let folder = input.workspace_root.as_str();
+        let folder = match folder.strip_prefix('~') {
+            Some("") => self.home.clone(),
+            Some(rest) if rest.starts_with(['/', '\\']) => self.home.join(&rest[1..]),
+            _ => std::path::absolute(folder).unwrap_or_else(|_| folder.into()),
+        };
+        let root = talia_git::resolve_path(&folder, "");
+        let scanned = tokio::task::spawn_blocking({
+            let root = root.clone();
+            move || scan(&root)
+        });
+        let Ok(Ok(found)) = scanned.await else {
+            let error = encode(WorkspaceFoldersError {
+                tag: lit::WorkspaceFoldersError,
+                operation: WorkspaceFoldersErrorOperation::Scan,
+                detail: format!("Could not read {}.", root.display()),
+            })?;
+            return Err(RpcError::Fail(error));
+        };
+        let folders = found.folders.iter().map(|folder| {
+            json!({
+                "path": folder.path.to_string_lossy(),
+                "name": folder.name,
+                "isGitRepository": folder.is_repository,
+                "source": if folder.is_listed { "code-workspace" } else { "child" },
+            })
+        });
+        Ok(json!({
+            "workspaceRoot": found.root.to_string_lossy(),
+            "isGitRepository": found.is_repository,
+            "codeWorkspaceFile": found.workspace_file.map(|file| file.to_string_lossy().into_owned()),
+            "folders": folders.collect::<Vec<_>>(),
+        }))
     }
 
     /// The project's tracked folders with what is there now. Repositories

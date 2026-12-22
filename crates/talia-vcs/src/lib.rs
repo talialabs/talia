@@ -19,6 +19,7 @@ mod provider;
 mod records;
 mod restore;
 mod rpc;
+mod scan;
 mod scripts;
 mod settings;
 mod settle;
