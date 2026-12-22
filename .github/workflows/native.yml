@@ -4,7 +4,7 @@ name: Native app
 
 on:
   push:
-    branches: [main, rewrite, "ci/**"]
+    branches: [main, "ci/**"]
     paths: ["native/**", ".github/workflows/native.yml"]
   pull_request:
     paths: ["native/**", ".github/workflows/native.yml"]
