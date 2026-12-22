@@ -306,8 +306,9 @@ impl Write {
             let raw = match (&inputs.raw, device) {
                 (Raw::Reads, _) | (_, None) => None,
                 (Raw::Watching(watching), _) => Some(watching.clone()),
-                (Raw::Unknown, Some(device)) => (overlong || !inputs.watched)
-                    .then(|| self.watch_raw(inputs, device)),
+                (Raw::Unknown, Some(device)) => {
+                    (overlong || !inputs.watched).then(|| self.watch_raw(inputs, device))
+                }
             };
             let Some(raw) = raw.filter(|_| overlong) else {
                 return Ok(Some(None));
@@ -464,9 +465,9 @@ impl Terminals {
             let now = inner.env.clock.monotonic();
             let mut state = inner.state();
             let inputs = state.inputs.get_mut(&write.key);
-            let paste = inputs.and_then(|inputs| inputs.paste.as_mut()).filter(|p| {
-                Some(p.owner.as_str()) == viewer && p.bracketed == bracketed
-            });
+            let paste = inputs
+                .and_then(|inputs| inputs.paste.as_mut())
+                .filter(|p| Some(p.owner.as_str()) == viewer && p.bracketed == bracketed);
             let Some(paste) = paste else {
                 if phase == WritePhase::Abort {
                     return Ok(true);
@@ -520,7 +521,8 @@ impl Terminals {
                 let inputs = state.inputs.get(&write.key);
                 match inputs.and_then(|inputs| inputs.paste.as_ref()) {
                     Some(paste) => {
-                        if phase == Some(WritePhase::Start) && Some(paste.owner.as_str()) == viewer {
+                        if phase == Some(WritePhase::Start) && Some(paste.owner.as_str()) == viewer
+                        {
                             return Err(write.failed("Split terminal write already active"));
                         }
                         Some(paste.finished.clone())

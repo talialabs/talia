@@ -14,6 +14,7 @@ mod rpc;
 pub mod sanitize;
 pub mod sequence;
 pub mod shell;
+pub mod subprocess;
 
 /// `apps/server/package.json` at the pinned upstream: `TERM_PROGRAM_VERSION`.
 const SERVER_VERSION: &str = "0.1.17";
@@ -22,6 +23,6 @@ pub use error::TerminalError;
 pub use feature::TerminalFeature;
 pub use label::label;
 pub use manager::{
-    AttachRequest, Authorize, CloseRequest, Config, Cursor, Key, ObserveRequest, OpenRequest,
-    OutputStream, SplitWrite, Terminals, WritePhase, WriteRequest,
+    AttachRequest, Authorize, CloseRequest, Config, Cursor, Key, MetadataStream, ObserveRequest,
+    OpenRequest, OutputStream, SplitWrite, Terminals, WritePhase, WriteRequest,
 };

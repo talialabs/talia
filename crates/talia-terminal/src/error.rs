@@ -81,12 +81,10 @@ impl From<TerminalError> for RpcError {
                 tag: lit::TerminalCwdNotFoundError,
                 cwd,
             }),
-            TerminalError::CwdNotDirectory { cwd } => {
-                encoded(wire::TerminalCwdNotDirectoryError {
-                    tag: lit::TerminalCwdNotDirectoryError,
-                    cwd,
-                })
-            }
+            TerminalError::CwdNotDirectory { cwd } => encoded(wire::TerminalCwdNotDirectoryError {
+                tag: lit::TerminalCwdNotDirectoryError,
+                cwd,
+            }),
             TerminalError::CwdStat { cwd, cause } => encoded(wire::TerminalCwdStatError {
                 tag: lit::TerminalCwdStatError,
                 cwd,

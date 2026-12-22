@@ -56,8 +56,8 @@ impl Pending {
 /// without reading the held text again.
 fn append_to_string(pending: &mut Pending, data: &str) -> bool {
     let held = pending.text.as_bytes();
-    let string = held.first() == Some(&ESC)
-        && matches!(held.get(1), Some(b']' | b'P' | b'^' | b'_'));
+    let string =
+        held.first() == Some(&ESC) && matches!(held.get(1), Some(b']' | b'P' | b'^' | b'_'));
     let units = utf16_len(data);
     if !string || pending.units + units > MAX_HELD_SEQUENCE {
         return false;
@@ -255,9 +255,8 @@ fn lone_short_rgb(content: &str) -> bool {
         return false;
     };
     let parts: Vec<&str> = colour.split('/').collect();
-    let hex = |part: &&str| {
-        (1..=4).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_hexdigit())
-    };
+    let hex =
+        |part: &&str| (1..=4).contains(&part.len()) && part.bytes().all(|b| b.is_ascii_hexdigit());
     digits && parts.len() == 3 && parts.iter().all(hex) && !parts.iter().all(|p| p.len() == 4)
 }
 
@@ -325,7 +324,11 @@ impl Scan<'_> {
 
 /// Takes the next chunk of output and gives what history keeps of it.
 /// `omitted` collects the whole sequences left out, such as queries.
-pub fn sanitize(pending: &mut Pending, data: &str, mut omitted: Option<&mut Vec<String>>) -> String {
+pub fn sanitize(
+    pending: &mut Pending,
+    data: &str,
+    mut omitted: Option<&mut Vec<String>>,
+) -> String {
     if pending.is_empty() && passes_whole(data) {
         return data.to_owned();
     }
@@ -397,10 +400,8 @@ pub fn sanitize(pending: &mut Pending, data: &str, mut omitted: Option<&mut Vec<
                         if let Some(omitted) = omitted.as_deref_mut().filter(|_| !oversized) {
                             // History keeps the executed controls, so the copy
                             // must not run them again.
-                            let query: String = input[at..end]
-                                .chars()
-                                .filter(|c| *c > '\u{f}')
-                                .collect();
+                            let query: String =
+                                input[at..end].chars().filter(|c| *c > '\u{f}').collect();
                             omitted.push(format!("{prefix}{query}"));
                         }
                         scan.replace(at, end, &executed_controls(&input[content..cursor]));
@@ -611,8 +612,7 @@ pub fn snapshot_history(
     // A long CSI compacts into a faithful replay; only strings and oversized
     // prefixes are left out.
     if !supports_sequence_state
-        || (!oversized
-            && (pending.units <= MAX_SNAPSHOT_SEQUENCE || held.starts_with("\u{1b}[")))
+        || (!oversized && (pending.units <= MAX_SNAPSHOT_SEQUENCE || held.starts_with("\u{1b}[")))
     {
         return (format!("{history}{}", unfinished_replay(pending)), None);
     }

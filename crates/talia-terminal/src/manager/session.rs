@@ -139,6 +139,7 @@ pub struct Session {
     pub rows: u16,
     pub running_subprocess: bool,
     pub running_command: Option<String>,
+    pub(super) quiet: Option<super::poll::Quiet>,
     pub runtime_env: BTreeMap<String, String>,
     pub unset_env: BTreeSet<String>,
     pub stop_on_settle: bool,
@@ -152,7 +153,15 @@ impl Session {
 
     pub fn label(&self) -> String {
         let command = self.running_command.as_deref();
-        label(&self.terminal_id, command.filter(|_| self.running_subprocess))
+        label(
+            &self.terminal_id,
+            command.filter(|_| self.running_subprocess),
+        )
+    }
+
+    /// Moves with everything the terminal does, printing and input included.
+    pub fn mark(&self) -> u64 {
+        self.sequence + self.input_count
     }
 
     fn wire_pid(&self) -> Option<u64> {
@@ -186,11 +195,8 @@ impl Session {
     }
 
     pub fn snapshot(&self, supports_sequence_state: bool) -> TerminalSessionSnapshot {
-        let (history, state) = snapshot_history(
-            self.history.value(),
-            &self.pending,
-            supports_sequence_state,
-        );
+        let (history, state) =
+            snapshot_history(self.history.value(), &self.pending, supports_sequence_state);
         let mut snapshot = self.snapshot_of(history);
         snapshot.history_sequence_state = state.map(|state| Some(state.into()));
         snapshot

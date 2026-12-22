@@ -214,7 +214,11 @@ pub fn environment(input: EnvironmentInput<'_>) -> Environment {
     };
     // launchd starts services with no locale, and shells in the C locale
     // mismeasure prompts that are not ASCII.
-    if MACOS && ["LC_ALL", "LC_CTYPE", "LANG"].iter().all(|n| unset(&env, n)) {
+    if MACOS
+        && ["LC_ALL", "LC_CTYPE", "LANG"]
+            .iter()
+            .all(|n| unset(&env, n))
+    {
         env.insert("LC_CTYPE".into(), "en_US.UTF-8".into());
     }
     if unset(&env, "COLORTERM") && !input.runtime.contains_key("COLORTERM") {

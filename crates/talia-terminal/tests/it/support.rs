@@ -136,6 +136,7 @@ pub fn config(home: &Path) -> Config {
     env.insert("SHELL".into(), "/bin/sh".into());
     let mut config = Config::new(home.join("logs"), env);
     config.kill_grace = Duration::from_millis(200);
+    config.subprocess_poll = Duration::from_millis(20);
     config
 }
 

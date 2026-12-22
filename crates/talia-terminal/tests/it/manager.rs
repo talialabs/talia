@@ -52,13 +52,18 @@ async fn a_new_terminal_starts_a_shell_and_keeps_its_output() -> anyhow::Result<
     assert_eq!(snapshot["cwd"], server.cwd());
     assert_eq!(snapshot["worktreePath"], Value::Null);
     assert_eq!(snapshot["label"], "Terminal 1");
-    assert_eq!((&snapshot["cols"], &snapshot["rows"]), (&json!(120), &json!(30)));
+    assert_eq!(
+        (&snapshot["cols"], &snapshot["rows"]),
+        (&json!(120), &json!(30))
+    );
     assert_eq!(snapshot["sequence"], 1);
     assert_eq!(snapshot["supportsConditionalWrites"], true);
     let shell = pid(&snapshot["pid"])?;
 
     let mut follow = Follow::new(server.terminals.attach(attach(&server, "t1"), "v1").await?);
-    server.type_line("t1", "stty size; echo in-$((1+1))\n").await?;
+    server
+        .type_line("t1", "stty size; echo in-$((1+1))\n")
+        .await?;
     follow.expect("in-2").await?;
     follow.expect("30 120").await?;
 
@@ -129,11 +134,17 @@ async fn viewers_share_the_smallest_size() -> anyhow::Result<()> {
     first.expect("20 80").await?;
 
     // Resizing is the viewer's own size; who is no viewer cannot override.
-    server.terminals.resize("t1", "term-1", (90, 50), Some("v2")).await?;
+    server
+        .terminals
+        .resize("t1", "term-1", (90, 50), Some("v2"))
+        .await?;
     first
         .until(|e| e["type"] == "activity" && e["cols"] == 90 && e["rows"] == 20)
         .await?;
-    server.terminals.resize("t1", "term-1", (10, 10), None).await?;
+    server
+        .terminals
+        .resize("t1", "term-1", (10, 10), None)
+        .await?;
     drop(second);
     first
         .until(|e| e["type"] == "activity" && e["cols"] == 100)
@@ -151,14 +162,22 @@ async fn an_attach_without_a_terminal_needs_a_folder() -> anyhow::Result<()> {
     let error = server.terminals.attach(request, "v1").await.err();
     assert_eq!(
         error.map(wire),
-        Some(json!({"_tag": "TerminalSessionLookupError", "threadId": "t1", "terminalId": "term-1"}))
+        Some(
+            json!({"_tag": "TerminalSessionLookupError", "threadId": "t1", "terminalId": "term-1"})
+        )
     );
     let observe = ObserveRequest {
         thread_id: "t1".into(),
         terminal_id: "term-1".into(),
         ..ObserveRequest::default()
     };
-    assert!(server.terminals.observe(observe.clone(), "v1").await.is_err());
+    assert!(
+        server
+            .terminals
+            .observe(observe.clone(), "v1")
+            .await
+            .is_err()
+    );
 
     let mut follow = Follow::new(server.terminals.attach(attach(&server, "t1"), "v1").await?);
     let first = follow.until(is("snapshot")).await?;
@@ -197,7 +216,10 @@ async fn an_exited_terminal_keeps_its_output_until_opened_again() -> anyhow::Res
     let snapshot = follow.until(is("snapshot")).await?;
     if snapshot["snapshot"]["status"] != "exited" {
         let exit = follow.until(is("exited")).await?;
-        assert_eq!((&exit["exitCode"], &exit["exitSignal"]), (&json!(3), &json!(0)));
+        assert_eq!(
+            (&exit["exitCode"], &exit["exitSignal"]),
+            (&json!(3), &json!(0))
+        );
     }
     // Input for a shell that exited goes nowhere.
     server.type_line("t1", "x\n").await?;
@@ -210,7 +232,12 @@ async fn an_exited_terminal_keeps_its_output_until_opened_again() -> anyhow::Res
 
     let reopened = serde_json::to_value(server.terminals.open(request).await?)?;
     assert_eq!(reopened["status"], "running");
-    assert!(!reopened["history"].as_str().unwrap_or("bye").contains("bye"));
+    assert!(
+        !reopened["history"]
+            .as_str()
+            .unwrap_or("bye")
+            .contains("bye")
+    );
     finish(&server, &[]).await
 }
 
@@ -226,7 +253,9 @@ async fn another_environment_restarts_the_shell() -> anyhow::Result<()> {
     assert_ne!(second["pid"], first["pid"]);
     assert_eq!(second["history"], "");
     let mut follow = Follow::new(server.terminals.attach(attach(&server, "t1"), "v1").await?);
-    server.type_line("t1", "echo $GREETING-$T3CODE_THREAD_ID\n").await?;
+    server
+        .type_line("t1", "echo $GREETING-$T3CODE_THREAD_ID\n")
+        .await?;
     follow.expect("moin-t1").await?;
     finish(&server, &[pid(&first["pid"])?, pid(&second["pid"])?]).await
 }
@@ -254,7 +283,8 @@ async fn clearing_empties_the_scrollback() -> anyhow::Result<()> {
 }
 
 #[tokio::test]
-async fn closing_ends_the_shell_and_a_resuming_client_does_not_bring_it_back() -> anyhow::Result<()> {
+async fn closing_ends_the_shell_and_a_resuming_client_does_not_bring_it_back() -> anyhow::Result<()>
+{
     let server = server()?;
     let first = server.terminals.open(server.open("t1", "term-1")).await?;
     let second = server.terminals.open(server.open("t1", "term-2")).await?;
@@ -309,7 +339,8 @@ async fn split_pastes_keep_other_input_out() -> anyhow::Result<()> {
     };
     let terminals = server.terminals.clone();
     let paste = |data: &str, phase| terminals.write(write(data, Some(phase)), Some("v1"), None);
-    let cause = |result: Result<bool, TerminalError>| result.err().map(|e| wire(e)["cause"].clone());
+    let cause =
+        |result: Result<bool, TerminalError>| result.err().map(|e| wire(e)["cause"].clone());
     assert_eq!(
         cause(paste("x", WritePhase::Continue).await),
         Some(json!("Split terminal write is no longer active"))
@@ -335,9 +366,16 @@ async fn split_pastes_keep_other_input_out() -> anyhow::Result<()> {
     paste("", WritePhase::Abort).await?;
     follow.expect("Z").await?;
     follow.expect("e").await?;
-    let typed: String = follow.text.split_once("ready").map_or("", |(_, rest)| rest).into();
+    let typed: String = follow
+        .text
+        .split_once("ready")
+        .map_or("", |(_, rest)| rest)
+        .into();
     let typed: String = typed.split_whitespace().collect();
-    assert!(typed.starts_with("033[200~abcd033[201~Z033[200~ef"), "{typed}");
+    assert!(
+        typed.starts_with("033[200~abcd033[201~Z033[200~ef"),
+        "{typed}"
+    );
     finish(&server, &[]).await
 }
 
@@ -378,11 +416,24 @@ async fn expected_process_and_unknown_terminals_are_checked() -> anyhow::Result<
     let opened = server.terminals.open(server.open("t1", "term-1")).await?;
     let shell = pid(&serde_json::to_value(opened)?["pid"])?;
     assert_eq!(
-        tag(server.terminals.write(write(Some(shell + 1)), None, None).await),
+        tag(server
+            .terminals
+            .write(write(Some(shell + 1)), None, None)
+            .await),
         Some(json!("TerminalProcessChangedError"))
     );
-    assert!(server.terminals.write(write(Some(shell)), None, None).await?);
+    assert!(
+        server
+            .terminals
+            .write(write(Some(shell)), None, None)
+            .await?
+    );
     let refuse: talia_terminal::Authorize = Arc::new(|| Box::pin(async { false }));
-    assert!(!server.terminals.write(write(None), None, Some(refuse)).await?);
+    assert!(
+        !server
+            .terminals
+            .write(write(None), None, Some(refuse))
+            .await?
+    );
     finish(&server, &[shell]).await
 }

@@ -10,7 +10,9 @@ fn number(terminal_id: &str) -> Option<&str> {
         .into_iter()
         .find(|prefix| lower.starts_with(prefix))?;
     let rest = &terminal_id[prefix.len()..];
-    let digits = rest.find(|c: char| !c.is_ascii_digit()).unwrap_or(rest.len());
+    let digits = rest
+        .find(|c: char| !c.is_ascii_digit())
+        .unwrap_or(rest.len());
     let (digits, suffix) = rest.split_at(digits);
     let uuid = suffix.strip_prefix('-').is_some_and(|uuid| {
         uuid.split('-').map(str::len).eq([8, 4, 4, 4, 12])

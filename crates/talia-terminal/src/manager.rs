@@ -7,6 +7,8 @@
 
 mod attach;
 mod lifecycle;
+mod metadata;
+mod poll;
 mod session;
 mod store;
 mod write;
@@ -19,12 +21,14 @@ use std::time::Duration;
 use talia_contracts_rpc::{TerminalAttachStreamEvent, TerminalSessionStatus};
 use talia_kernel::{Env, KeyedLocks};
 use talia_prims::DateTimeUtc;
+use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
 use crate::shell::Environment;
 
 pub use attach::{AttachRequest, ObserveRequest, OutputStream};
 pub use lifecycle::{CloseRequest, OpenRequest};
+pub use metadata::MetadataStream;
 pub use session::{Cursor, Key};
 pub use write::{Authorize, SplitWrite, WritePhase, WriteRequest};
 
@@ -46,6 +50,8 @@ pub struct Config {
     pub history_byte_limit: usize,
     /// How long a process has after a polite signal.
     pub kill_grace: Duration,
+    /// How often the shells are looked at for running commands.
+    pub subprocess_poll: Duration,
 }
 
 impl Config {
@@ -61,6 +67,7 @@ impl Config {
             history_line_limit: 5000,
             history_byte_limit: 8 * 1024 * 1024,
             kill_grace: Duration::from_secs(1),
+            subprocess_poll: Duration::from_secs(1),
         }
     }
 }
@@ -99,6 +106,10 @@ struct State {
     closed: HashSet<Key>,
     viewers: HashMap<Key, BTreeMap<String, Viewer>>,
     listeners: BTreeMap<u64, Listener>,
+    /// Readers of the metadata feed.
+    watchers: BTreeMap<u64, metadata::Watcher>,
+    /// A task is looking at what the shells run.
+    polling: bool,
     /// Input held back or being written in parts, by session.
     inputs: HashMap<Key, write::Inputs>,
     /// The server is shutting down: nothing new runs.
@@ -107,10 +118,6 @@ struct State {
 }
 
 impl State {
-    fn metadata_changed(&mut self, _key: &Key) {}
-
-    fn metadata_removed(&mut self, _key: &Key) {}
-
     fn next_id(&mut self) -> u64 {
         self.ids += 1;
         self.ids
@@ -148,6 +155,8 @@ struct Inner {
     locks: KeyedLocks<String>,
     /// Processes being ended and other work that must finish on shutdown.
     tasks: TaskTracker,
+    /// Ends the waiting of tasks that would otherwise run on.
+    stop: CancellationToken,
 }
 
 /// Every terminal of the server. Cheap to clone.
@@ -202,6 +211,7 @@ impl Terminals {
             state: Mutex::default(),
             locks: KeyedLocks::default(),
             tasks: TaskTracker::new(),
+            stop: CancellationToken::new(),
         }))
     }
 }

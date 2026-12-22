@@ -6,8 +6,8 @@ use std::sync::Arc;
 
 use talia_contracts::{NonBlankString, lit};
 use talia_contracts_rpc as wire;
-use talia_contracts_rpc::{TerminalAttachStreamEvent as Event, TerminalSessionStatus as Status};
 use talia_contracts_rpc::TerminalSessionSnapshot;
+use talia_contracts_rpc::{TerminalAttachStreamEvent as Event, TerminalSessionStatus as Status};
 
 use super::session::{CLIENT_BUFFER_BYTES, Deltas, Key, Session};
 use super::{DEFAULT_COLS, DEFAULT_ROWS, Inner, State, Terminals, detached, write};
@@ -183,6 +183,7 @@ impl Inner {
                     rows,
                     running_subprocess: false,
                     running_command: None,
+                    quiet: None,
                     runtime_env: request.env,
                     unset_env: request.unset_env,
                     stop_on_settle: request.stop_on_settle.unwrap_or(false),
@@ -259,6 +260,7 @@ impl Inner {
             session.exit_signal = None;
             session.running_subprocess = false;
             session.running_command = None;
+            session.quiet = None;
             session.updated_at = now;
             ShellStart {
                 base: self.config.base_env.clone(),
@@ -312,6 +314,7 @@ impl Inner {
                 );
                 state.metadata_changed(key);
                 tracing::debug!(sequence, "terminal started");
+                self.poll(&mut state);
                 // Under the lock: output waits until `started` went out.
                 let inner = Arc::downgrade(self);
                 let key_of_events = key.clone();
@@ -334,7 +337,12 @@ impl Inner {
             }
             Err(message) => message,
         };
-        tracing::error!(thread = key.0, terminal = key.1, failure, "failed to start terminal");
+        tracing::error!(
+            thread = key.0,
+            terminal = key.1,
+            failure,
+            "failed to start terminal"
+        );
         let Some(session) = state.sessions.get_mut(key) else {
             return;
         };
@@ -456,7 +464,10 @@ impl Inner {
             return;
         };
         inactive.sort();
-        let evicted: Vec<Key> = inactive[..extra].iter().map(|(_, k)| (*k).clone()).collect();
+        let evicted: Vec<Key> = inactive[..extra]
+            .iter()
+            .map(|(_, k)| (*k).clone())
+            .collect();
         for key in evicted {
             self.retire(state, &key);
         }
@@ -577,8 +588,12 @@ impl Terminals {
         let processes: Vec<Arc<PtyProcess>> = {
             let mut state = self.0.state();
             state.stopping = true;
+            self.0.stop.cancel();
             state.listeners.clear();
-            state.inputs.drain().for_each(|(_, i)| write::release(Some(i)));
+            state
+                .inputs
+                .drain()
+                .for_each(|(_, i)| write::release(Some(i)));
             let sessions = state.sessions.values_mut();
             sessions.filter_map(|s| s.process.take()).collect()
         };

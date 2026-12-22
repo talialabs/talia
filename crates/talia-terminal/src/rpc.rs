@@ -229,6 +229,25 @@ impl Streaming for Observe {
     }
 }
 
+struct Metadata(Shared);
+
+#[async_trait]
+impl Streaming for Metadata {
+    async fn run(&self, request: RpcRequest, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
+        let follow = async {
+            let mut events = self.0.get().terminals.watch_metadata();
+            loop {
+                let event = events.next().await;
+                sink.send(vec![encode(event)?]).await?;
+            }
+        };
+        tokio::select! {
+            done = follow => done,
+            () = request.cancelled.cancelled() => Ok(()),
+        }
+    }
+}
+
 macro_rules! unary {
     ($app:expr, $services:expr, $method:literal, $handler:ident) => {{
         let services = $services.clone();
@@ -247,6 +266,7 @@ pub(crate) fn register(app: &mut Registry, services: &Shared) {
     });
     app.stream("terminal.attach", Attach(services.clone()));
     app.stream("terminal.observe", Observe(services.clone()));
+    app.stream("subscribeTerminalMetadata", Metadata(services.clone()));
     unary!(app, services, "terminal.write", write);
     unary!(app, services, "terminal.resize", resize);
     unary!(app, services, "terminal.clear", clear);

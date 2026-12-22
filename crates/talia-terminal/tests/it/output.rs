@@ -2,9 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use talia_contracts::lit;
-use talia_contracts_rpc::{
-    TerminalAttachStreamEvent as Event, TerminalAttachStreamEventOutput,
-};
+use talia_contracts_rpc::{TerminalAttachStreamEvent as Event, TerminalAttachStreamEventOutput};
 use talia_prims::ManualClock;
 use talia_terminal::output::{OutputQueue, Pulled};
 
@@ -21,7 +19,10 @@ fn output(data: &str, sequence: u64) -> Event {
 #[tokio::test]
 async fn a_reader_that_falls_behind_loses_its_queue_and_hears_of_it() {
     let queue = OutputQueue::new(Arc::new(ManualClock::default()), 1024);
-    assert!(queue.push(output(&"a".repeat(2000), 1)), "one event always fits");
+    assert!(
+        queue.push(output(&"a".repeat(2000), 1)),
+        "one event always fits"
+    );
     assert!(queue.push(output("b", 2)));
     assert!(!queue.push(output(&"c".repeat(2000), 3)));
     assert!(!queue.push(output("d", 4)));
@@ -43,5 +44,8 @@ async fn output_close_together_becomes_one_event() {
     queue.push(output("c", 3));
     assert!(!pulled.is_finished());
     clock.advance(Duration::from_millis(1)).await;
-    assert_eq!(pulled.await.ok(), Some(Pulled::Batch(vec![output("bc", 3)])));
+    assert_eq!(
+        pulled.await.ok(),
+        Some(Pulled::Batch(vec![output("bc", 3)]))
+    );
 }
