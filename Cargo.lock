@@ -2663,6 +2663,7 @@ name = "talia-cli"
 version = "0.0.0"
 dependencies = [
  "axum",
+ "futures-util",
  "http-body-util",
  "hyper",
  "hyper-util",
@@ -2681,6 +2682,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-tungstenite",
  "tower-service",
  "unicode-segmentation",
  "url",

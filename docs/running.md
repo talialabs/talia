@@ -190,6 +190,7 @@ in what both work with:
   while it does not. `talia browser open <url>` in a thread's terminal opens the page in the
   thread's browser, else in the machine's. `talia trace summary` says where the server's time goes.
   `talia mcp url` prints the address an outside agent on this machine connects to.
+  `talia usage limits`, `tokens` and `cost` print JSON.
 
 ## What agents get
 

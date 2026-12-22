@@ -14,6 +14,8 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   migrated takes effect once that is done.
 - `trace summary`: from the server's trace files, with or without a server.
 - `mcp url`: the running server's `/mcp`. No T3 Connect, so no advice to turn it on.
+- `usage limits, tokens, cost`: the server's `/ws` (`rpc.rs`). The adding up is compared with
+  upstream's functions (`tests/oracle/usage.mjs`).
 - `browser open`: `/api/preview/open` of the server, else this machine's `xdg-open` or `open`.
   The opener gets a process group of its own, not a session of its own (that takes `setsid`, and
   so `unsafe` or a helper): a browser it starts survives Ctrl+C and a closed terminal, but not
