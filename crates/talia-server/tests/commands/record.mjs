@@ -1,0 +1,156 @@
+// Records what upstream's own commands print, against a running talia and, for
+// `project`, also on a data folder that no server runs on, into the
+// files the tests `it::commands` compare talia's own commands with. Run from the repository after building:
+//
+//   . scripts/upstream-env.sh
+//   node crates/talia-server/tests/commands/record.mjs target/debug/talia target/debug/fake-claude
+import { spawn, spawnSync } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const [talia, fakeClaude] = process.argv.slice(2).map((file) => path.resolve(file));
+const upstream = process.env.TALIA_UPSTREAM;
+if (!talia || !fakeClaude || !upstream) throw new Error("usage: see the top of this file");
+
+// Records one list of commands. With `serve`, a talia serves the data they are
+// run on; without, upstream's command works on the data itself.
+async function record(steps, into, serve) {
+  const top = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "talia-commands-")));
+  const home = path.join(top, "home");
+  const base = path.join(top, "base");
+  const project = path.join(top, "project");
+  folders(project);
+  for (const dir of [home, path.join(base, "userdata")]) fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(
+    path.join(base, "userdata", "settings.json"),
+    JSON.stringify({
+      providerInstances: {
+        claudeAgent: { driver: "claudeAgent", enabled: true, config: { binaryPath: fakeClaude } },
+      },
+      textGenerationModelSelection: { instanceId: "claudeAgent", model: "claude-haiku-4-5" },
+    }),
+  );
+
+  // Nothing of this shell: it may belong to an agent of a live server.
+  const env = {
+    HOME: home,
+    PATH: `${path.join(here, "..", "no-agents")}:${process.env.PATH}`,
+    TALIA_MODEL_MANIFEST_URL: "",
+  };
+
+  const normalize = (text) =>
+    text
+      .replaceAll(top, "<TOP>")
+      .replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/g, "<uuid>")
+      .replace(/\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/g, "<time>")
+      // Only the address of the run differs.
+      .replace(/127\.0\.0\.1:\d+/g, "<address>");
+
+  const server = serve ? await start(env, base, project) : undefined;
+  try {
+    const saved = {};
+    const results = [];
+    for (const step of steps) {
+      const args = step.args.map((arg) => (arg.startsWith("$") ? saved[arg.slice(1)] : arg));
+      const ran = spawnSync(
+        process.execPath,
+        [path.join(upstream, "apps/server/src/bin.ts"), ...args, "--base-dir", base],
+        { env, cwd: project, input: step.stdin ?? "", encoding: "utf8", timeout: 60_000 },
+      );
+      for (const [name, from] of Object.entries(step.save ?? {})) {
+        saved[name] =
+          from === "stderr-thread"
+            ? ran.stderr.match(/^Thread (\S+)/m)?.[1]
+            : JSON.parse(ran.stdout)[from];
+        if (!saved[name]) {
+          throw new Error(`${args.join(" ")}: no ${from}\n${ran.stdout}${ran.stderr}`);
+        }
+      }
+      results.push({
+        args: step.args,
+        code: ran.status,
+        stdout: normalize(ran.stdout),
+        // talia does not call itself by upstream's name.
+        stderr: normalize(ran.stderr).replaceAll("T3 Code", "talia").replaceAll("t3 ", "talia "),
+      });
+      process.stderr.write(`${ran.status} ${args.join(" ")}\n`);
+    }
+    fs.writeFileSync(path.join(here, into), `${JSON.stringify(results, null, 1)}\n`);
+  } finally {
+    await server?.();
+    fs.rmSync(top, { recursive: true, force: true });
+  }
+}
+
+// What the commands are run on.
+function folders(project) {
+  for (const dir of ["src", "one/a", "two", "repos/inner"]) {
+    fs.mkdirSync(path.join(project, dir), { recursive: true });
+  }
+  fs.writeFileSync(path.join(project, "file.txt"), "");
+  fs.symlinkSync("one", path.join(project, "link"));
+  const made = spawnSync("git", ["init", "-q", path.join(project, "repos/inner")]);
+  if (made.status !== 0) throw new Error("git init failed");
+}
+
+// Starts a talia with one project at `project`; returns how to stop it.
+async function start(env, base, project) {
+  const server = spawn(talia, ["serve", "--port=0", "--base-dir", base, project], {
+    env,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  let printed = "";
+  let log = "";
+  server.stdout.on("data", (chunk) => (printed += chunk));
+  server.stderr.on("data", (chunk) => (log += chunk));
+  const stop = async () => {
+    server.kill("SIGTERM");
+    await new Promise((resolve) => server.on("exit", resolve));
+  };
+  const until = async (pick) => {
+    for (let i = 0; i < 600; i++) {
+      const found = pick();
+      if (found) return found;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    await stop();
+    throw new Error(`the server did not get ready:\n${log}`);
+  };
+  const origin = await until(() => log.match(/ready on (\S+)/)?.[1]);
+  const token = await until(() => printed.match(/^Token: (\S+)/m)?.[1]);
+  const post = async (route, body, cookie) => {
+    const response = await fetch(origin + route, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
+      body: JSON.stringify(body),
+    });
+    if (!response.ok) throw new Error(`${route}: ${response.status} ${await response.text()}`);
+    return response;
+  };
+  const paired = await post("/api/auth/browser-session", { credential: token });
+  const cookie = paired.headers.get("set-cookie").split(";")[0];
+  await post(
+    "/api/projects/mutate",
+    {
+      type: "project.create",
+      commandId: "command-commands",
+      projectId: "project-commands",
+      title: "Commands",
+      workspaceRoot: project,
+      defaultModelSelection: { instanceId: "claudeAgent", model: "claude-haiku-4-5" },
+    },
+    cookie,
+  );
+  return stop;
+}
+
+const read = (name) => JSON.parse(fs.readFileSync(path.join(here, name), "utf8"));
+const only = process.argv[4];
+if (!only || only === "thread") await record(read("scenario.json"), "expected.json", true);
+if (!only || only === "project") {
+  await record(read("project.json"), "project.expected.json", true);
+  await record(read("project.json"), "project-offline.expected.json", false);
+}

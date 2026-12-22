@@ -185,6 +185,8 @@ in what both work with:
 - `talia methods` lists which of the web app's calls are built, answered by a placeholder or
   missing (`--missing`, `--placeholder`).
 - `talia --help` lists the other options.
+- From a terminal or a script, while talia runs: `talia thread list|start|send|show|configure`
+  (`talia thread start . "fix the test" --wait`).
 
 ## What agents get
 
