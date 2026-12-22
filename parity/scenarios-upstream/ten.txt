@@ -1,0 +1,11 @@
+# Ten scenarios of different kinds, for a first look and for checking the harness itself.
+replay-turn-streams                                # a turn typed into the composer
+appearance-contrast-strengthens-pressed-toggle     # settings and a seeded thread
+semicolon-csv-keeps-names-in-one-column            # a file preview
+composer-paste-to-code-block                       # the composer
+terminal-closed-elsewhere-leaves-drawer            # terminals
+add-project-tab-reaches-submit                     # the command palette, no thread
+branch-picker-drops-deleted-branch                 # git
+restored-settings-directory-stays-live             # settings files
+pull-requests-keep-failed-continuation             # pull requests and a second machine
+issues-shows-failed-refresh                        # issues

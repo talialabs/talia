@@ -32,7 +32,7 @@ const streams = {
 };
 // The answer depends on the agent asked about.
 const agents = ["claudeAgent", "codex", "antigravity"];
-const agentStreams = ["provider.install.subscribe", "provider.auth.subscribe"];
+const agentStreams = ["provider.install.subscribe"];
 // A second account of an agent, which the settings page asks about as well.
 const SECOND = { claude_work: { driver: "claudeAgent", displayName: "Work" } };
 

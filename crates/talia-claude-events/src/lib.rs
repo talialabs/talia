@@ -35,6 +35,7 @@ mod tools;
 mod turn;
 mod usage;
 mod wakes;
+mod wakeups;
 mod workflow;
 
 pub use api::{

@@ -1,0 +1,101 @@
+//! Signing in to the agents' accounts from the web app: `provider.auth.*`.
+//!
+//! - [`flow`]: one instance's sign-in as a state machine, for every driver.
+//! - [`claude`], [`codex`]: how each agent does it.
+//! - [`service`]: which instance a call is about, and the sessions and other
+//!   instances a change concerns.
+
+pub mod claude;
+pub mod codex;
+pub mod flow;
+pub mod service;
+
+use std::sync::{Arc, OnceLock};
+
+use futures_util::StreamExt;
+use futures_util::future::BoxFuture;
+use talia_app::{Feature, Phase, Registry, RpcRequest, ServerOptions};
+use talia_kernel::{
+    Cause, Env, ProviderSnapshots, Reads, Sessions, SettingsReader, SignInGate, SignInPass,
+};
+use talia_model::ProviderInstanceId;
+
+use service::{CALLS, Needs, SignIns, Source, Subscribe, answer};
+
+/// Something to do after the account may have changed.
+pub type OnChanged = Arc<dyn Fn() -> BoxFuture<'static, ()> + Send + Sync>;
+
+/// Answers `provider.auth.*` and provides [`SignInGate`].
+pub struct SignInsFeature;
+
+struct Gate(Source);
+
+impl SignInGate for Gate {
+    fn admit(&self, instance: &ProviderInstanceId) -> Result<SignInPass, Cause> {
+        (self.0.0)().admit(instance)
+    }
+}
+
+impl Feature for SignInsFeature {
+    fn name(&self) -> &'static str {
+        "sign-ins"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let settings = app.wants::<dyn SettingsReader>();
+        let needs = Needs {
+            env: app.needs::<Env>(),
+            options: app.needs::<ServerOptions>(),
+            reads: app.needs::<dyn Reads>(),
+            sessions: app.needs::<dyn Sessions>(),
+            settings: settings.clone(),
+            snapshots: app.wants::<dyn ProviderSnapshots>(),
+        };
+        let built = OnceLock::new();
+        let source = Source(Arc::new(move || {
+            Arc::clone(built.get_or_init(|| SignIns::new(needs.deps())))
+        }));
+        app.provides::<dyn SignInGate>(Arc::new(Gate(source.clone())));
+        for name in CALLS {
+            let source = source.clone();
+            app.unary(
+                &format!("provider.auth.{name}"),
+                move |request: RpcRequest| answer(source.clone(), name, request),
+            );
+        }
+        app.stream(
+            "provider.auth.subscribe",
+            Subscribe {
+                source: source.clone(),
+                settings: settings.clone(),
+            },
+        );
+        let follows = source.clone();
+        app.on_start(Phase::Background, move |stop| {
+            let changes = settings.get().map(|settings| settings.changes());
+            let source = follows.clone();
+            async move {
+                let Some(mut changes) = changes else {
+                    return Ok(());
+                };
+                tokio::spawn(async move {
+                    loop {
+                        tokio::select! {
+                            Some(()) = changes.next() => (source.0)().follow_settings(),
+                            () = stop.cancelled() => return,
+                            else => return,
+                        }
+                    }
+                });
+                Ok(())
+            }
+        });
+        app.on_stop(move || {
+            let sign_ins = (source.0)();
+            async move {
+                sign_ins.close().await;
+                Ok(())
+            }
+        });
+    }
+}

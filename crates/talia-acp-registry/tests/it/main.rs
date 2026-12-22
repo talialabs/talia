@@ -4,3 +4,4 @@
 
 mod configuration;
 mod status;
+mod text;

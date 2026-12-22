@@ -155,6 +155,32 @@ const probe = (path, use) =>
     ),
   );
 
+/** Who `/mcp` takes a request to be from. */
+const probeMcp = HttpRouter.add(
+  "GET",
+  "/probe/mcp",
+  Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest;
+    const auth = yield* EnvironmentAuth.EnvironmentAuth;
+    return yield* auth.authenticateMcpClient(request).pipe(
+      Effect.map((client) =>
+        HttpServerResponse.jsonUnsafe({
+          sessionId: client.sessionId,
+          label: client.label,
+          access: client.access,
+          linked: client.peerLink,
+          ...(client.linkExpiresAt === undefined
+            ? {}
+            : { linkExpiresAt: DateTime.formatIso(client.linkExpiresAt) }),
+        }),
+      ),
+      Effect.catchIf(EnvironmentAuth.isServerAuthCredentialError, () =>
+        Effect.succeed(HttpServerResponse.empty({ status: 401 })),
+      ),
+    );
+  }),
+);
+
 const start = async (config) => {
   const { state, clock, random } = deterministic();
   const base = NodeFS.realpathSync(NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "auth-")));
@@ -188,6 +214,7 @@ const start = async (config) => {
     ),
     probe("/probe/rpc", "rpc"),
     probe("/probe/media", "media"),
+    probeMcp,
   );
   const nodeServer = NodeHttp.createServer();
   const layerAll = HttpRouter.serve(layerRoutes, {

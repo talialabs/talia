@@ -643,6 +643,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "filetime"
+version = "0.2.30"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1255e7a9f1902190d4c10a75f2f7f495d3d3ce13e9ba26e6c48683a0f4dbed7"
+dependencies = [
+ "cfg-if",
+ "libc",
+]
+
+[[package]]
 name = "find-msvc-tools"
 version = "0.1.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2431,6 +2441,7 @@ name = "talia-acp-registry"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "indexmap",
  "regex",
  "serde",
  "serde_json",
@@ -2850,6 +2861,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-editors"
+version = "0.0.0"
+dependencies = [
+ "anyhow",
+ "futures-util",
+ "regex",
+ "rustix",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-contracts-rpc",
+ "talia-kernel",
+ "talia-prims",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "talia-engine"
 version = "0.0.0"
 dependencies = [
@@ -2972,6 +3001,35 @@ dependencies = [
  "tracing",
  "unicode-segmentation",
  "url",
+]
+
+[[package]]
+name = "talia-handoff"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "ignore",
+ "libc",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-contracts",
+ "talia-contracts-rpc",
+ "talia-git",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-rules",
+ "talia-store",
+ "tar",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]
@@ -3171,6 +3229,7 @@ dependencies = [
  "sha2",
  "talia-app",
  "talia-auth",
+ "talia-claude",
  "talia-cmd-control",
  "talia-cmd-delegation",
  "talia-cmd-fork",
@@ -3310,6 +3369,7 @@ dependencies = [
  "axum",
  "futures-util",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
  "talia-app",
@@ -3630,10 +3690,12 @@ dependencies = [
  "talia-config",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-editors",
  "talia-engine",
  "talia-files",
  "talia-fold",
  "talia-git-actions",
+ "talia-handoff",
  "talia-host",
  "talia-import",
  "talia-issues",
@@ -3661,6 +3723,7 @@ dependencies = [
  "talia-settings",
  "talia-settlement",
  "talia-shell",
+ "talia-sign-ins",
  "talia-storage",
  "talia-store",
  "talia-telemetry",
@@ -3807,6 +3870,34 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+ "url",
+]
+
+[[package]]
+name = "talia-sign-ins"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "notify",
+ "regex",
+ "serde",
+ "serde_json",
+ "talia-app",
+ "talia-claude",
+ "talia-claude-cli",
+ "talia-codex",
+ "talia-codex-client",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-providers",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
  "url",
 ]
 
@@ -4111,6 +4202,16 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tracing",
+]
+
+[[package]]
+name = "tar"
+version = "0.4.47"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "371538b942cd836601a670383ddda29bd103594ebfeec5b0aa66e3de8365287c"
+dependencies = [
+ "filetime",
+ "libc",
 ]
 
 [[package]]

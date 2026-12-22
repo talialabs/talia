@@ -1,0 +1,138 @@
+name: Scenarios
+
+# Upstream's end-to-end scenarios with talia as the server (parity/scenarios-upstream). Long, and
+# GitHub's machines are shared, so it never runs by itself: by hand, or by pushing to a branch
+# ci-scenarios/<anything>.
+on:
+  workflow_dispatch:
+    inputs:
+      record:
+        description: Run upstream's server again instead of taking what it did before
+        type: boolean
+        default: false
+  push:
+    branches: ["ci-scenarios/**"]
+
+# One run at a time, whatever the branch: a new one cancels the older.
+concurrency:
+  group: scenarios
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+# At most six jobs at once: the organisation has twenty for everything.
+jobs:
+  # talia and upstream's web app, once for every shard.
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: test
+          save-if: false
+      - uses: ./.github/actions/upstream
+        with:
+          browser: "false"
+      - run: cargo build --locked -p talia-server
+      - run: |
+          mkdir out
+          cp target/debug/talia out/
+          cp -R "$TALIA_WEB_DIR" out/web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build
+          path: out
+          # The web build's stamp is a hidden file.
+          include-hidden-files: true
+          retention-days: 3
+
+  run:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 6
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: build
+          path: out
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.local/share/pnpm/store
+          key: scenarios-${{ runner.os }}-${{ hashFiles('scripts/upstream-pin.sh') }}
+      # The whole of upstream's dependencies: the runner of its scenarios is among what
+      # .github/actions/upstream leaves out. The machine is thrown away, so the harness goes on
+      # the checkout itself.
+      - name: Set up upstream and the harness
+        run: |
+          chmod +x out/talia
+          . scripts/upstream-pin.sh
+          mkdir -p ~/.cache/talia/web && cp -R out/web ~/.cache/talia/web/"${UPSTREAM_COMMIT:0:7}"
+          scripts/setup-upstream.sh
+          TALIA_SCN_COPY="$TALIA_UPSTREAM" parity/scenarios-upstream/setup
+          echo "TALIA_SCN_COPY=$TALIA_UPSTREAM" >> "$GITHUB_ENV"
+      # What upstream's server did and drew is the same for a pin and a harness, so it is kept, and
+      # only talia is played. A cache cannot be written twice: each run that adds to it saves it
+      # under its own number and reads the newest. A branch sees its own caches and main's.
+      - id: reference
+        run: echo "key=scenarios-upstream-${{ hashFiles('scripts/upstream-pin.sh', 'parity/scenarios-upstream/harness/**', 'parity/scenarios-upstream/harness.patch') }}-${{ matrix.shard }}of6" >> "$GITHUB_OUTPUT"
+      - if: inputs.record != true
+        uses: actions/cache/restore@v4
+        with:
+          path: reference
+          key: ${{ steps.reference.outputs.key }}-${{ github.run_id }}
+          restore-keys: ${{ steps.reference.outputs.key }}-
+      - name: Run shard ${{ matrix.shard }} of 6
+        run: |
+          parity/scenarios-upstream/run --talia "$PWD/out/talia" --reference "$PWD/reference" \
+            --shard ${{ matrix.shard }}/6 --out "$PWD/results"
+        timeout-minutes: 150
+      # Also after a failure: what upstream did is as good when talia failed, and part of it is
+      # better than none.
+      - if: always() && hashFiles('results/recorded') != ''
+        uses: actions/cache/save@v4
+        with:
+          path: reference
+          key: ${{ steps.reference.outputs.key }}-${{ github.run_id }}
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.shard }}
+          # Pictures only where they differ, and of failures.
+          path: |
+            results/*.tsv
+            results/diff
+            results/failures
+            results/logs
+          retention-days: 14
+
+  report:
+    needs: run
+    if: always() && needs.run.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: results-*
+          path: results
+      - run: node parity/scenarios-upstream/summary.mjs results/results-*/ | tee summary.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: summary
+          path: summary.md
+          retention-days: 14

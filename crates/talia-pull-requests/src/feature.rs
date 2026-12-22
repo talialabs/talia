@@ -43,7 +43,7 @@ use talia_kernel::{
     BranchHead, BranchLookup as Lookup, BranchPullRequest, BranchPullRequests, Cause,
     CheckoutPullRequest, CloneProgress, CloneSource, CloneUrls, Env, EventFilter, EventSink,
     ForgeFailure, NamedPullRequest, OpenPullRequest, OrchestrationRegistry, ProjectFolders,
-    PublishedHead, PullRequestCheckout, PullRequestCreation, PullRequestMerge,
+    PublishedHead, PullRequestActions, PullRequestCheckout, PullRequestCreation, PullRequestMerge,
     PullRequestReference, PullRequestSummary, Reactor, Reads, RepositoryCloner, SettingsReader,
     SettlementPullRequests, SignInStore, cause,
 };
@@ -511,6 +511,49 @@ impl PullRequestCheckout for Shared {
     fn is_ssh(&self, url: &str) -> bool {
         self.0.branches.is_ssh(url)
     }
+}
+
+#[async_trait]
+impl PullRequestActions for Shared {
+    async fn pull_requests(&self, method: &str, input: Value) -> Result<Value, Value> {
+        let listing = &self.0.listing;
+        match method {
+            "list" => listing.list(&input).await,
+            "detail" => listing.detail(&input).await,
+            "activity" => listing.activity(&input).await,
+            "diff" => listing.diff(&input).await,
+            "stack" => listing.stack(&input).await,
+            "artifacts" => listing.artifacts(&input).await,
+            "threadComments" => listing.thread_comments(&input).await,
+            "reviewerCandidates" => listing.choices(method, &input).await,
+            "summary" => {
+                let reference: PullRequestRef = serde_json::from_value(input)
+                    .map_err(|error| operation_failed(method, &error.to_string()))?;
+                let read = self.0.summaries.summary(&reference, true).await;
+                read.map_err(|failure| failure.wire())
+            }
+            "runAction"
+            | "comment"
+            | "submitReview"
+            | "update"
+            | "replyToThread"
+            | "setThreadResolution"
+            | "setLabels"
+            | "requestReviewers" => match self.act(method, input).await {
+                Ok(done) => Ok(done),
+                Err(RpcError::Fail(error)) => Err(error),
+                Err(RpcError::Die(error)) => Err(operation_failed(method, &error)),
+                Err(error @ RpcError::Interrupted) => {
+                    Err(operation_failed(method, &format!("{error:?}")))
+                }
+            },
+            _ => Err(operation_failed(method, "Not built.")),
+        }
+    }
+}
+
+fn operation_failed(operation: &str, detail: &str) -> Value {
+    json!({ "_tag": "PullRequestOperationError", "operation": operation, "detail": detail })
 }
 
 /// `github_app_client_id` of the `T3CODE_FEATURE_FLAGS` list.
@@ -1056,6 +1099,7 @@ impl Feature for PullRequestsFeature {
         app.provides::<dyn SettlementPullRequests>(Arc::new(services.clone()));
         app.provides::<dyn PullRequestCreation>(Arc::new(services.clone()));
         app.provides::<dyn PullRequestCheckout>(Arc::new(services.clone()));
+        app.provides::<dyn PullRequestActions>(Arc::new(services.clone()));
         app.provides::<dyn RepositoryCloner>(Arc::new(services.clone()));
         register_methods(app, &services);
         // The list, a pull request, its conversation and diff, and acting on

@@ -8,8 +8,8 @@ use std::sync::{Arc, OnceLock};
 use serde_json::Value;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_kernel::{
-    Cause, Dispatcher, DriverFactory, DriverList, Env, ImportedWork, RateLimitReports, Reads,
-    Sessions, SettingsReader,
+    Cause, ClaudeWorkflows, Dispatcher, DriverFactory, DriverList, Env, ImportedWork,
+    RateLimitReports, Reads, Sessions, SettingsReader,
 };
 use talia_model::ProviderInstanceId;
 use talia_prims::SystemRandom;
@@ -50,6 +50,7 @@ impl Feature for ClaudeFeature {
             dispatcher: app.needs::<dyn Dispatcher>(),
             sessions: app.wants::<dyn Sessions>(),
         };
+        app.provides::<dyn ClaudeWorkflows>(Arc::new(stop.clone()));
         app.unary("orchestration.stopWorkflow", move |request| {
             stop.clone().answer(request)
         });

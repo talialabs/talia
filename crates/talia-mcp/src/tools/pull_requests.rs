@@ -30,7 +30,7 @@ use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
 const PAGE: usize = 50;
 /// What a delegated child is asked to end with, so that its parent learns of
 /// the pull request.
-const CHILD_REPORT: &str =
+pub(super) const CHILD_REPORT: &str =
     "End your reply with: PR <full URL>, head <SHA>, checks and reviews <state>.";
 
 #[derive(Clone, Copy)]
@@ -69,7 +69,7 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
 }
 
 /// The agent's own words for a failure that the shared rules write as JSON.
-fn plain(error: ToolError) -> ToolError {
+pub(super) fn plain(error: ToolError) -> ToolError {
     match error {
         ToolError::Failure { tag, text } if tag == "OrchestratorMcpFailure" => {
             let written = serde_json::from_str::<Value>(&text).ok();
@@ -83,7 +83,7 @@ fn plain(error: ToolError) -> ToolError {
     }
 }
 
-fn failure(tag: &str, message: &str) -> ToolError {
+pub(super) fn failure(tag: &str, message: &str) -> ToolError {
     ToolError::Failure {
         tag: tag.to_owned(),
         text: message.to_owned(),
@@ -91,7 +91,7 @@ fn failure(tag: &str, message: &str) -> ToolError {
 }
 
 #[derive(Debug)]
-enum TargetError {
+pub(super) enum TargetError {
     UrlInvalid,
     Incomplete,
     HostRequired,
@@ -176,13 +176,13 @@ fn forge_of_public_host(host: &str) -> Option<Forge> {
 }
 
 /// What the project's remote says of where its pull requests are.
-struct Remote<'a> {
-    identity: &'a RepositoryIdentity,
+pub(super) struct Remote<'a> {
+    pub identity: &'a RepositoryIdentity,
     forge: Option<Forge>,
-    host: Option<String>,
+    pub host: Option<String>,
 }
 
-fn remote(project: Option<&OrchestrationProjectShell>) -> Option<Remote<'_>> {
+pub(super) fn remote(project: Option<&OrchestrationProjectShell>) -> Option<Remote<'_>> {
     let identity = project?.repository_identity.as_ref()?.as_ref()?;
     let forge = identity.provider.as_ref().and_then(|kind| {
         let kind: &SourceControlProviderKind = kind;
@@ -252,13 +252,13 @@ fn written_url(forge: Forge, origin: &str, repository: &str, number: u64) -> Opt
     fits(forge, repository).then(|| format!("{origin}/{repository}/{route}/{number}"))
 }
 
-struct Target {
-    key: PullRequestKey,
-    url: String,
+pub(super) struct Target {
+    pub key: PullRequestKey,
+    pub url: String,
 }
 
 /// `resolveTarget`: which pull request the arguments name.
-fn resolve(
+pub(super) fn resolve(
     input: &Map<String, Value>,
     project: Option<&OrchestrationProjectShell>,
 ) -> Result<Target, TargetError> {
