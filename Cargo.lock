@@ -1607,6 +1607,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-files"
+version = "0.0.0"
+dependencies = [
+ "base64",
+ "rustix",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-prims",
+ "tempfile",
+ "tokio",
+]
+
+[[package]]
 name = "talia-fold"
 version = "0.0.0"
 dependencies = [
@@ -1974,6 +1991,7 @@ dependencies = [
  "talia-contracts",
  "talia-contracts-rpc",
  "talia-engine",
+ "talia-files",
  "talia-fold",
  "talia-json",
  "talia-kernel",

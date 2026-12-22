@@ -1,0 +1,894 @@
+[
+ {
+  "name": "a folder",
+  "payload": {
+   "partialPath": "<root>/project/",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>/project",
+    "entries": [
+     {
+      "name": "_under",
+      "fullPath": "<root>/project/_under"
+     },
+     {
+      "name": ".Beta-hidden",
+      "fullPath": "<root>/project/.Beta-hidden"
+     },
+     {
+      "name": ".hidden",
+      "fullPath": "<root>/project/.hidden"
+     },
+     {
+      "name": "9",
+      "fullPath": "<root>/project/9"
+     },
+     {
+      "name": "10",
+      "fullPath": "<root>/project/10"
+     },
+     {
+      "name": "alpha",
+      "fullPath": "<root>/project/alpha"
+     },
+     {
+      "name": "Beta",
+      "fullPath": "<root>/project/Beta"
+     },
+     {
+      "name": "beta2",
+      "fullPath": "<root>/project/beta2"
+     },
+     {
+      "name": "beta10",
+      "fullPath": "<root>/project/beta10"
+     },
+     {
+      "name": "éclair",
+      "fullPath": "<root>/project/éclair"
+     },
+     {
+      "name": "link-to-dir",
+      "fullPath": "<root>/project/link-to-dir"
+     },
+     {
+      "name": "noaccess",
+      "fullPath": "<root>/project/noaccess"
+     },
+     {
+      "name": "ß-sharp",
+      "fullPath": "<root>/project/ß-sharp"
+     },
+     {
+      "name": "ssh",
+      "fullPath": "<root>/project/ssh"
+     },
+     {
+      "name": "Zeta",
+      "fullPath": "<root>/project/Zeta"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "a folder without a separator",
+  "payload": {
+   "partialPath": "<root>/project",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>",
+    "entries": [
+     {
+      "name": "project",
+      "fullPath": "<root>/project"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "the start of a name",
+  "payload": {
+   "partialPath": "<root>/project/b",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>/project",
+    "entries": [
+     {
+      "name": "Beta",
+      "fullPath": "<root>/project/Beta"
+     },
+     {
+      "name": "beta2",
+      "fullPath": "<root>/project/beta2"
+     },
+     {
+      "name": "beta10",
+      "fullPath": "<root>/project/beta10"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "the start of a name in other capitals",
+  "payload": {
+   "partialPath": "<root>/project/AL",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>/project",
+    "entries": [
+     {
+      "name": "alpha",
+      "fullPath": "<root>/project/alpha"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "a dot",
+  "payload": {
+   "partialPath": "<root>/project/.",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>",
+    "entries": [
+     {
+      "name": "project",
+      "fullPath": "<root>/project"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "the start of a hidden name",
+  "payload": {
+   "partialPath": "<root>/project/.b",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>/project",
+    "entries": [
+     {
+      "name": ".Beta-hidden",
+      "fullPath": "<root>/project/.Beta-hidden"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "no such start",
+  "payload": {
+   "partialPath": "<root>/project/nothing",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>/project",
+    "entries": []
+   }
+  }
+ },
+ {
+  "name": "the home folder",
+  "payload": {
+   "partialPath": "~",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>/home",
+    "entries": [
+     {
+      "name": ".cache",
+      "fullPath": "<root>/home/.cache"
+     },
+     {
+      "name": ".config",
+      "fullPath": "<root>/home/.config"
+     },
+     {
+      "name": "code",
+      "fullPath": "<root>/home/code"
+     },
+     {
+      "name": "Documents",
+      "fullPath": "<root>/home/Documents"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "the home folder with a separator",
+  "payload": {
+   "partialPath": "~/",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>/home",
+    "entries": [
+     {
+      "name": ".cache",
+      "fullPath": "<root>/home/.cache"
+     },
+     {
+      "name": ".config",
+      "fullPath": "<root>/home/.config"
+     },
+     {
+      "name": "code",
+      "fullPath": "<root>/home/code"
+     },
+     {
+      "name": "Documents",
+      "fullPath": "<root>/home/Documents"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "in the home folder",
+  "payload": {
+   "partialPath": "~/Doc",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>/home",
+    "entries": [
+     {
+      "name": "Documents",
+      "fullPath": "<root>/home/Documents"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "the current folder",
+  "payload": {
+   "partialPath": "./",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>/project",
+    "entries": [
+     {
+      "name": "_under",
+      "fullPath": "<root>/project/_under"
+     },
+     {
+      "name": ".Beta-hidden",
+      "fullPath": "<root>/project/.Beta-hidden"
+     },
+     {
+      "name": ".hidden",
+      "fullPath": "<root>/project/.hidden"
+     },
+     {
+      "name": "9",
+      "fullPath": "<root>/project/9"
+     },
+     {
+      "name": "10",
+      "fullPath": "<root>/project/10"
+     },
+     {
+      "name": "alpha",
+      "fullPath": "<root>/project/alpha"
+     },
+     {
+      "name": "Beta",
+      "fullPath": "<root>/project/Beta"
+     },
+     {
+      "name": "beta2",
+      "fullPath": "<root>/project/beta2"
+     },
+     {
+      "name": "beta10",
+      "fullPath": "<root>/project/beta10"
+     },
+     {
+      "name": "éclair",
+      "fullPath": "<root>/project/éclair"
+     },
+     {
+      "name": "link-to-dir",
+      "fullPath": "<root>/project/link-to-dir"
+     },
+     {
+      "name": "noaccess",
+      "fullPath": "<root>/project/noaccess"
+     },
+     {
+      "name": "ß-sharp",
+      "fullPath": "<root>/project/ß-sharp"
+     },
+     {
+      "name": "ssh",
+      "fullPath": "<root>/project/ssh"
+     },
+     {
+      "name": "Zeta",
+      "fullPath": "<root>/project/Zeta"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "the current folder without a separator",
+  "payload": {
+   "partialPath": ".",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>",
+    "entries": [
+     {
+      "name": "project",
+      "fullPath": "<root>/project"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "the folder above",
+  "payload": {
+   "partialPath": "../project/",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>/project",
+    "entries": [
+     {
+      "name": "_under",
+      "fullPath": "<root>/project/_under"
+     },
+     {
+      "name": ".Beta-hidden",
+      "fullPath": "<root>/project/.Beta-hidden"
+     },
+     {
+      "name": ".hidden",
+      "fullPath": "<root>/project/.hidden"
+     },
+     {
+      "name": "9",
+      "fullPath": "<root>/project/9"
+     },
+     {
+      "name": "10",
+      "fullPath": "<root>/project/10"
+     },
+     {
+      "name": "alpha",
+      "fullPath": "<root>/project/alpha"
+     },
+     {
+      "name": "Beta",
+      "fullPath": "<root>/project/Beta"
+     },
+     {
+      "name": "beta2",
+      "fullPath": "<root>/project/beta2"
+     },
+     {
+      "name": "beta10",
+      "fullPath": "<root>/project/beta10"
+     },
+     {
+      "name": "éclair",
+      "fullPath": "<root>/project/éclair"
+     },
+     {
+      "name": "link-to-dir",
+      "fullPath": "<root>/project/link-to-dir"
+     },
+     {
+      "name": "noaccess",
+      "fullPath": "<root>/project/noaccess"
+     },
+     {
+      "name": "ß-sharp",
+      "fullPath": "<root>/project/ß-sharp"
+     },
+     {
+      "name": "ssh",
+      "fullPath": "<root>/project/ssh"
+     },
+     {
+      "name": "Zeta",
+      "fullPath": "<root>/project/Zeta"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "a relative start",
+  "payload": {
+   "partialPath": "./al",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>/project",
+    "entries": [
+     {
+      "name": "alpha",
+      "fullPath": "<root>/project/alpha"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "a relative path below",
+  "payload": {
+   "partialPath": "./alpha/",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>/project/alpha",
+    "entries": [
+     {
+      "name": "inner",
+      "fullPath": "<root>/project/alpha/inner"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "relative without a project",
+  "payload": {
+   "partialPath": "./"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "FilesystemBrowseError",
+      "partialPath": "./",
+      "failure": "current_project_required",
+      "message": "Failed to browse filesystem path './'.",
+      "cause": {
+       "name": "WorkspaceEntriesCurrentProjectRequiredError",
+       "message": "A current project is required to browse relative workspace path './'."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "the current folder without a project",
+  "payload": {
+   "partialPath": "."
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "FilesystemBrowseError",
+      "partialPath": ".",
+      "failure": "current_project_required",
+      "message": "Failed to browse filesystem path '.'.",
+      "cause": {
+       "name": "WorkspaceEntriesCurrentProjectRequiredError",
+       "message": "A current project is required to browse relative workspace path '.'."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "relative to the home folder",
+  "payload": {
+   "partialPath": "./",
+   "cwd": "~"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>/home",
+    "entries": [
+     {
+      "name": ".cache",
+      "fullPath": "<root>/home/.cache"
+     },
+     {
+      "name": ".config",
+      "fullPath": "<root>/home/.config"
+     },
+     {
+      "name": "code",
+      "fullPath": "<root>/home/code"
+     },
+     {
+      "name": "Documents",
+      "fullPath": "<root>/home/Documents"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "a bare relative path",
+  "payload": {
+   "partialPath": "alpha/",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>/project/alpha",
+    "entries": [
+     {
+      "name": "inner",
+      "fullPath": "<root>/project/alpha/inner"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "a windows path",
+  "payload": {
+   "partialPath": "C:\\Users",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "FilesystemBrowseError",
+      "partialPath": "C:\\Users",
+      "cwd": "<root>/project",
+      "failure": "windows_path_unsupported",
+      "platform": "linux",
+      "message": "Failed to browse filesystem path 'C:\\Users' from '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceEntriesWindowsPathUnsupportedError",
+       "message": "Windows-style workspace path 'C:\\Users' is not supported on 'linux' from '<root>/project'."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a network path",
+  "payload": {
+   "partialPath": "\\\\server\\share",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "FilesystemBrowseError",
+      "partialPath": "\\\\server\\share",
+      "cwd": "<root>/project",
+      "failure": "windows_path_unsupported",
+      "platform": "linux",
+      "message": "Failed to browse filesystem path '\\\\server\\share' from '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceEntriesWindowsPathUnsupportedError",
+       "message": "Windows-style workspace path '\\\\server\\share' is not supported on 'linux' from '<root>/project'."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a windows path without a project",
+  "payload": {
+   "partialPath": "d:"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "FilesystemBrowseError",
+      "partialPath": "d:",
+      "failure": "windows_path_unsupported",
+      "platform": "linux",
+      "message": "Failed to browse filesystem path 'd:'.",
+      "cause": {
+       "name": "WorkspaceEntriesWindowsPathUnsupportedError",
+       "message": "Windows-style workspace path 'd:' is not supported on 'linux'."
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a backslash",
+  "payload": {
+   "partialPath": "<root>/project\\",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "FilesystemBrowseError",
+      "partialPath": "<root>/project\\",
+      "cwd": "<root>/project",
+      "failure": "read_directory_failed",
+      "parentPath": "<root>/project\\",
+      "pathMissing": true,
+      "message": "Failed to browse filesystem path '<root>/project\\' from '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceEntriesReadDirectoryError",
+       "message": "Failed to read workspace directory '<root>/project\\' while browsing '<root>/project\\' from '<root>/project'.",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, scandir '<root>/project\\'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a missing folder",
+  "payload": {
+   "partialPath": "<root>/nope/",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "FilesystemBrowseError",
+      "partialPath": "<root>/nope/",
+      "cwd": "<root>/project",
+      "failure": "read_directory_failed",
+      "parentPath": "<root>/nope",
+      "pathMissing": true,
+      "message": "Failed to browse filesystem path '<root>/nope/' from '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceEntriesReadDirectoryError",
+       "message": "Failed to read workspace directory '<root>/nope' while browsing '<root>/nope/' from '<root>/project'.",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, scandir '<root>/nope'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a missing folder without a project",
+  "payload": {
+   "partialPath": "<root>/nope/x"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "FilesystemBrowseError",
+      "partialPath": "<root>/nope/x",
+      "failure": "read_directory_failed",
+      "parentPath": "<root>/nope",
+      "pathMissing": true,
+      "message": "Failed to browse filesystem path '<root>/nope/x'.",
+      "cause": {
+       "name": "WorkspaceEntriesReadDirectoryError",
+       "message": "Failed to read workspace directory '<root>/nope' while browsing '<root>/nope/x'.",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, scandir '<root>/nope'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "inside a file",
+  "payload": {
+   "partialPath": "<root>/project/file.txt/",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "FilesystemBrowseError",
+      "partialPath": "<root>/project/file.txt/",
+      "cwd": "<root>/project",
+      "failure": "read_directory_failed",
+      "parentPath": "<root>/project/file.txt",
+      "message": "Failed to browse filesystem path '<root>/project/file.txt/' from '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceEntriesReadDirectoryError",
+       "message": "Failed to read workspace directory '<root>/project/file.txt' while browsing '<root>/project/file.txt/' from '<root>/project'.",
+       "cause": {
+        "name": "Error",
+        "message": "ENOTDIR: not a directory, scandir '<root>/project/file.txt'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a folder that cannot be read",
+  "payload": {
+   "partialPath": "<root>/project/noaccess/",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>/project/noaccess",
+    "entries": []
+   }
+  }
+ },
+ {
+  "name": "below a folder that cannot be read",
+  "payload": {
+   "partialPath": "<root>/project/noaccess/below/",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>/project/noaccess/below",
+    "entries": []
+   }
+  }
+ },
+ {
+  "name": "a linked folder",
+  "payload": {
+   "partialPath": "<root>/project/link-to-dir/",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "parentPath": "<root>/project/link-to-dir",
+    "entries": [
+     {
+      "name": "inner",
+      "fullPath": "<root>/project/link-to-dir/inner"
+     }
+    ]
+   }
+  }
+ },
+ {
+  "name": "a link loop",
+  "payload": {
+   "partialPath": "<root>/project/loop-a/",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "FilesystemBrowseError",
+      "partialPath": "<root>/project/loop-a/",
+      "cwd": "<root>/project",
+      "failure": "read_directory_failed",
+      "parentPath": "<root>/project/loop-a",
+      "message": "Failed to browse filesystem path '<root>/project/loop-a/' from '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceEntriesReadDirectoryError",
+       "message": "Failed to read workspace directory '<root>/project/loop-a' while browsing '<root>/project/loop-a/' from '<root>/project'.",
+       "cause": {
+        "name": "Error",
+        "message": "ELOOP: too many symbolic links encountered, scandir '<root>/project/loop-a'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a relative missing folder",
+  "payload": {
+   "partialPath": "./nope/",
+   "cwd": "<root>/project"
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "FilesystemBrowseError",
+      "partialPath": "./nope/",
+      "cwd": "<root>/project",
+      "failure": "read_directory_failed",
+      "parentPath": "<root>/project/nope",
+      "pathMissing": true,
+      "message": "Failed to browse filesystem path './nope/' from '<root>/project'.",
+      "cause": {
+       "name": "WorkspaceEntriesReadDirectoryError",
+       "message": "Failed to read workspace directory '<root>/project/nope' while browsing './nope/' from '<root>/project'.",
+       "cause": {
+        "name": "Error",
+        "message": "ENOENT: no such file or directory, scandir '<root>/project/nope'"
+       }
+      }
+     }
+    }
+   ]
+  }
+ }
+]
