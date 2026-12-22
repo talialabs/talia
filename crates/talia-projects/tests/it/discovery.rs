@@ -1,5 +1,6 @@
 //! Looking into project folders for repositories: one at a time.
 
+use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -41,7 +42,15 @@ impl Drop for Held {
     /// A look that still waits would keep the test from ending.
     fn drop(&mut self) {
         let pipe = self.pipe.clone();
-        std::thread::spawn(move || while std::fs::write(&pipe, "{}").is_ok() {});
+        // Never creates the file, so that it ends once the folder is gone.
+        std::thread::spawn(move || {
+            while std::fs::OpenOptions::new()
+                .write(true)
+                .open(&pipe)
+                .and_then(|mut file| file.write_all(b"{}"))
+                .is_ok()
+            {}
+        });
     }
 }
 
