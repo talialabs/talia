@@ -1,0 +1,21 @@
+//! What the driver takes from the server it runs in.
+
+use std::path::PathBuf;
+
+use talia_provider::{Continuations, McpSessions};
+
+use crate::process::Env;
+
+#[derive(Clone)]
+pub struct Host {
+    pub env: talia_kernel::Env,
+    pub process_env: Env,
+    pub home: PathBuf,
+    /// The server's own folder, which the instance's catalog is read for.
+    pub cwd: PathBuf,
+    /// Where the ledger of started servers is kept.
+    pub state_dir: PathBuf,
+    pub attachments_dir: PathBuf,
+    pub mcp: std::sync::Arc<McpSessions>,
+    pub continuations: std::sync::Arc<Continuations>,
+}

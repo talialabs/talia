@@ -67,6 +67,9 @@ pub struct Limits {
     pub reset_credits: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub unavailable: Option<Unavailable>,
+    /// The person has not let talia read the account's usage.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub needs_usage_access: Option<bool>,
 }
 
 /// A whole number is written without a fraction, as JavaScript writes it.
@@ -109,6 +112,7 @@ fn unavailable(checked_at: &str, reason: Reason) -> Limits {
             reason,
             message: None,
         }),
+        needs_usage_access: None,
     }
 }
 
@@ -297,6 +301,7 @@ pub fn response_limits(response: &Value, checked_at: &str) -> (Limits, Option<St
             && extra["monthly_limit"].as_f64() == Some(0.0))
         .then_some(true),
         unavailable: None,
+        needs_usage_access: None,
     };
     (limits, overage_included)
 }
@@ -401,6 +406,7 @@ impl Published {
             zero_spend_cap,
             reset_credits,
             unavailable,
+            needs_usage_access: None,
         });
         self.reports += 1;
         true
@@ -430,7 +436,10 @@ impl Published {
             return self.replace(None);
         };
         // Both are `toISOString` times, so the text sorts as the time does.
-        if probed.unavailable.is_some() || published.checked_at <= probed.checked_at {
+        if probed.unavailable.is_some()
+            || probed.needs_usage_access.is_some()
+            || published.checked_at <= probed.checked_at
+        {
             return self.replace(Some(probed));
         }
         let checked_at = published.checked_at.clone();
