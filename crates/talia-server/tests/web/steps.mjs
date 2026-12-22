@@ -60,9 +60,9 @@ const LOOKS = {
     openBranches: (page) => page.getByRole("combobox", { name: /^Branch: / }).first().click(),
     /** Shows the lines of a file above its first hunk. */
     expandAbove: (page) => page.locator("[data-expand-button]").first().click(),
-    /** The terminal is below the conversation, so both are in sight. */
     /** An issue's page has the box for a comment at its end. */
     openIssueComment: async () => {},
+    /** The terminal is below the conversation, so both are in sight. */
     conversationTab: async () => {},
     showConversation: async () => {},
     showTerminal: async () => {},
