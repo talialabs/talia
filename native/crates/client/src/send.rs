@@ -160,7 +160,7 @@ impl Sending {
     }
 }
 
-fn upload(picture: &Picture) -> Value {
+pub(crate) fn upload(picture: &Picture) -> Value {
     let data = STANDARD.encode(&picture.bytes);
     json!({
         "type": "image",

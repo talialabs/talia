@@ -133,6 +133,7 @@ impl ThreadRow {
             model: "Opus 5.5".to_owned(),
             provider: "claudeAgent".to_owned(),
             access: Access::Full,
+            plan_mode: false,
             selection: ModelSelection {
                 instance_id: "claudeAgent".to_owned(),
                 model: "claude-opus-5-5".to_owned(),

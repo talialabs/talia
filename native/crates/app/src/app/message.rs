@@ -34,6 +34,10 @@ impl Main {
         if text.is_empty() && self.pictures().is_empty() {
             return;
         }
+        if self.new_draft().is_some() {
+            self.launch(tx);
+            return;
+        }
         // Another `TextEdit` would lose the keyboard's focus.
         self.draft.replace_text("");
         self.notice = None;

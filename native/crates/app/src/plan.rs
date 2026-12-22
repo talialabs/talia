@@ -41,7 +41,7 @@ pub fn card(item: &Item, words: &str, streaming: bool, shown: &Shown) -> El {
                 main.open_plan_menu(&id);
             }
         })
-        .child(icon(&icons::ELLIPSIS, 16.0).color(look.text));
+        .child(icon(&icons::DOTS, 16.0).color(look.text));
     let head = row()
         .gap(8.0)
         .items_center()
