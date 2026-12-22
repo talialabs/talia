@@ -132,7 +132,6 @@ impl FromRow for ReferenceRow {
 #[derive(Debug)]
 pub(crate) struct WaitRow {
     pub(crate) token: String,
-    pub(crate) schema_json: String,
     pub(crate) request_json: Option<String>,
     pub(crate) deadline: Option<String>,
     /// What it was woken with, once something did.
@@ -143,7 +142,6 @@ impl FromRow for WaitRow {
     fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             token: row.get("token")?,
-            schema_json: row.get("schema_json")?,
             request_json: row.get("request_json")?,
             deadline: row.get("deadline")?,
             woke_json: row.get("woke_json")?,
@@ -153,7 +151,7 @@ impl FromRow for WaitRow {
 
 pub(crate) fn wait(conn: &Connection, run_id: &str, name: &str) -> Result<Option<WaitRow>> {
     conn.first(
-        "SELECT token, schema_json, request_json, deadline, woke_json FROM workflow_waits \
+        "SELECT token, request_json, deadline, woke_json FROM workflow_waits \
          WHERE run_id = ?1 AND name = ?2",
         [run_id, name],
     )
@@ -168,6 +166,135 @@ pub(crate) fn past_deadline(conn: &Connection, at: &str) -> Result<Vec<(String, 
         [at],
     )?;
     Ok(found.into_iter().map(|pair| (pair.0, pair.1)).collect())
+}
+
+struct One(String);
+
+impl FromRow for One {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self(row.get(0)?))
+    }
+}
+
+/// The runs `run_id` invoked that have not ended.
+pub(crate) fn unfinished_children(conn: &Connection, run_id: &str) -> Result<Vec<String>> {
+    let found: Vec<One> = conn.all(
+        "SELECT run_id FROM workflow_runs WHERE parent_run_id = ?1 AND ended_at IS NULL",
+        [run_id],
+    )?;
+    Ok(found.into_iter().map(|one| one.0).collect())
+}
+
+/// Runs that were not ended while the run that invoked them was cancelled.
+pub(crate) fn orphans(conn: &Connection) -> Result<Vec<String>> {
+    // CROSS JOIN starts from the few unfinished runs.
+    let found: Vec<One> = conn.all(
+        "SELECT c.run_id FROM workflow_runs c
+         CROSS JOIN workflow_runs p ON p.run_id = c.parent_run_id
+         WHERE c.ended_at IS NULL AND p.status = 'cancelled'",
+        [],
+    )?;
+    Ok(found.into_iter().map(|one| one.0).collect())
+}
+
+/// What a step's `runs` asks for.
+pub(crate) struct StepFilter {
+    pub(crate) workflow: Option<String>,
+    pub(crate) status: Option<String>,
+    pub(crate) key_prefix: Option<String>,
+    /// The kind of a question the run has open.
+    pub(crate) kind: Option<String>,
+    pub(crate) tag: Option<String>,
+    /// A subject's web address or key.
+    pub(crate) subject: Option<String>,
+    pub(crate) before: Option<String>,
+    pub(crate) limit: u64,
+}
+
+struct Keyed(RunRow, String);
+
+impl FromRow for Keyed {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self(RunRow::from_row(row)?, row.get("idempotency_key")?))
+    }
+}
+
+/// The runs `filter` asks for, newest first, each with its key. Skipped runs
+/// are among them (`runsWhere`).
+pub(crate) fn matching(conn: &Connection, filter: &StepFilter) -> Result<Vec<(RunRow, String)>> {
+    // The smallest text above every key that starts with the prefix.
+    let above = filter.key_prefix.as_deref().and_then(prefix_end);
+    let conditions = [
+        ("r.workflow = ?", filter.workflow.as_deref()),
+        ("r.status = ?", filter.status.as_deref()),
+        ("r.idempotency_key >= ?", filter.key_prefix.as_deref()),
+        ("r.idempotency_key < ?", above.as_deref()),
+        (
+            "EXISTS (SELECT 1 FROM json_each(r.tags_json) WHERE json_each.value = ?)",
+            filter.tag.as_deref(),
+        ),
+        (
+            "(subject_url = ? OR subject_key = ? OR run_id IN (
+                SELECT run_id FROM workflow_run_references
+                WHERE kind IN ('issue', 'pullRequest') AND (url = ? OR key = ?)))",
+            filter.subject.as_deref(),
+        ),
+        (
+            "EXISTS (SELECT 1 FROM workflow_waits w WHERE w.run_id = r.run_id
+                AND w.signalled_at IS NULL AND w.request_json IS NOT NULL
+                AND json_extract(w.request_json, '$.kind') = ?)",
+            filter.kind.as_deref(),
+        ),
+        (
+            "(r.started_at, r.rowid) < (
+                SELECT b.started_at, b.rowid FROM workflow_runs b WHERE b.run_id = ?)",
+            filter.before.as_deref(),
+        ),
+    ];
+    let mut wanted = vec!["1".to_owned()];
+    let mut given: Vec<&str> = Vec::new();
+    for (condition, value) in conditions {
+        if let Some(value) = value {
+            given.push(value);
+            wanted.push(condition.replace('?', &format!("?{}", given.len())));
+        }
+    }
+    let found: Vec<Keyed> = conn.all(
+        &format!(
+            "SELECT {COLUMNS}, NULL AS result_json, idempotency_key FROM workflow_runs r
+             WHERE {} ORDER BY started_at DESC, rowid DESC LIMIT {}",
+            wanted.join(" AND "),
+            filter.limit
+        ),
+        params_from_iter(given),
+    )?;
+    Ok(found.into_iter().map(|found| (found.0, found.1)).collect())
+}
+
+/// `prefixUpperBound`: none when every text that could follow starts with it.
+fn prefix_end(prefix: &str) -> Option<String> {
+    let mut characters: Vec<char> = prefix.chars().collect();
+    while let Some(last) = characters.pop() {
+        // The surrogates hold no character.
+        let next = match u32::from(last) {
+            0xd7ff => Some('\u{e000}'),
+            code => char::from_u32(code + 1),
+        };
+        if let Some(next) = next {
+            characters.push(next);
+            return Some(characters.into_iter().collect());
+        }
+    }
+    None
+}
+
+/// What is kept under `key`.
+pub(crate) fn kept(conn: &Connection, key: &str) -> Result<Option<String>> {
+    let held: Option<One> = conn.first(
+        "SELECT value_json FROM workflow_store WHERE key = ?1",
+        [key],
+    )?;
+    Ok(held.map(|held| held.0))
 }
 
 /// An open question: a wait with a request and no signal yet.
