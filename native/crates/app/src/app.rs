@@ -526,7 +526,9 @@ impl Main {
 
     fn aside(&self, row: &Row) -> Aside {
         let mut aside = Aside::default();
-        let Row::Item(item) = row else { return aside };
+        let (Row::Item(item) | Row::Member(item)) = row else {
+            return aside;
+        };
         let detail = |item: &str| self.view.details.get(item).cloned();
         match &item.kind {
             Kind::Tool(_) if self.open.contains(&item.id) => {
@@ -1028,7 +1030,8 @@ impl Main {
         }
         let is_tool = |entry: &Entry| {
             entry.row.key() == key
-                && matches!(&entry.row, Row::Item(item) if matches!(item.kind, Kind::Tool(_)))
+                && matches!(&entry.row, Row::Item(item) | Row::Member(item)
+                    if matches!(item.kind, Kind::Tool(_)))
         };
         if self.rows.iter().any(is_tool) {
             let item = key.to_owned();
@@ -1055,9 +1058,9 @@ impl Main {
 /// Without comparing texts: an item that did not change is the same `Arc`.
 fn same(old: &Row, new: &Row) -> bool {
     match (old, new) {
-        (Row::Item(old), Row::Item(new)) | (Row::Answer(old), Row::Answer(new)) => {
-            Arc::ptr_eq(old, new)
-        }
+        (Row::Item(old), Row::Item(new))
+        | (Row::Answer(old), Row::Answer(new))
+        | (Row::Member(old), Row::Member(new)) => Arc::ptr_eq(old, new),
         (old, new) => old == new,
     }
 }
