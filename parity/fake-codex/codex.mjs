@@ -5,6 +5,8 @@
 //   PARITY ITEMS    reasoning, a file change, a web search, a list of steps, an MCP call
 //   PARITY PLAN     a proposed plan
 //   PARITY HOLD     a comment, a command that goes on, then nothing until it is interrupted
+//   PARITY LEAVE    a command that goes on after the turn, until the scenario
+//                   creates `$PARITY_CODEX_LOG.go`
 //   PARITY STEER    waits for a steer and answers with it
 //   PARITY ASK      asks whether a command may run, and says what the answer was
 //   PARITY QUESTION asks the user a question, and says what the answer was
@@ -46,7 +48,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 
-const VERSION = "0.177.0";
+const VERSION = process.env.FAKE_CODEX_VERSION ?? "0.177.0";
 const args = process.argv.slice(2);
 if (args.includes("--version")) {
   console.log(`codex-cli ${VERSION}`);
@@ -401,6 +403,15 @@ class Turn {
       this.started({ type: "plan", id, text: "" });
       this.notify("item/plan/delta", { itemId: id, delta: plan });
       this.completed({ type: "plan", id, text: plan });
+    } else if (does("LEAVE")) {
+      this.say("I'll leave a build running.", "commentary");
+      const item = this.command("make all");
+      left.set(this.threadId, this.processes);
+      this.say("The build goes on in the background.", "final_answer");
+      (async () => {
+        while (!existsSync(`${LOG}.go`)) await delay(20);
+        this.ran(item, "built");
+      })();
     } else if (does("HOLD")) {
       this.say("Holding until interrupted.", "commentary");
       this.command("sleep 600");

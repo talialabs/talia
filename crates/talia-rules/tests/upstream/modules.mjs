@@ -98,3 +98,4 @@ export const model = await upstream("packages/shared/src/model.ts");
 export const subagents = await upstream("packages/provider-core/src/server/subagentProjection.ts");
 export const notifications = await upstream("packages/provider-core/src/server/notification.ts");
 export const links = await upstream("packages/shared/src/threadLinks.ts");
+export const usageLimits = await upstream("packages/shared/src/usageLimits.ts");

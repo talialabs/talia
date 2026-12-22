@@ -16,7 +16,7 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | `create_threads` | works once `DelegatedTasks` is provided (it decides what a new thread runs with) |
 | `t3_thread_group` | works; listed while Labs → Thread groups is on |
 | `t3_queue` | works, here and in linked environments |
-| `t3_thread_configure` | reads, and changes the model and its options; refuses a change of provider |
+| `t3_thread_configure` | reads, and changes the provider, the model and its options (`provider.switch` for another provider) |
 | `t3_thread_search`, `t3_thread_update`, `t3_thread_interrupt` | work, here and in linked environments |
 | `t3_project_list` | works, here and in linked environments; a default model of a switched-off provider is not dropped |
 | `t3_project_read`, `_create`, `_update`, `_delete`, `_clone` | work, here and in linked environments (`talia-projects` answers them as `ProjectActions`, `talia-pull-requests` clones) |
@@ -87,7 +87,6 @@ A send that will start a turn first brings the thread's missing worktree back (`
 Not built, and said so or left out:
 
 - A wait does not follow a restart's continuation.
-- `t3_thread_configure` refuses a `modelSelection` of another provider instance: upstream switches the thread to it, and talia's tool does not do that yet.
 - `t3_thread_interrupt` with `stop` leaves the delegated tasks to `thread.stop` itself; upstream stops them beside it, so that a retry repeats only the stops that failed.
 - A repeated send whose steering target is gone is refused: upstream reads the command's receipt first.
 - `t3_thread_organize` settling the calling thread waits in this process: a restart forgets it, and the settle is not guarded against a run that starts between its last look and the command (upstream's `settleThreadIfUnchanged`).
@@ -98,9 +97,8 @@ Refused because it is not built, in these words:
 
 | Asked | Answer (`invalid_request`) |
 | --- | --- |
-| `t3_thread_launch` with `scratch` or `reviewPullRequest` (and `notifyOnCompletion` on a server without delegation) | `<argument> is not built on this server yet. No thread was created. Call again without <argument>.` and then what to do instead: `t3_thread_wait`/`_read`; your own project with a worktree; the pull request's URL in the message |
+| `t3_thread_launch` with `reviewPullRequest` (and `notifyOnCompletion` on a server without delegation, `scratch` without projects) | `<argument> is not built on this server yet. No thread was created. Call again without <argument>.` and then what to do instead: `t3_thread_wait`/`_read`; your own project with a worktree; the pull request's URL in the message |
 | `t3_thread_wait` with `untilDelegatedWorkSettled`, on a server without delegation | `untilDelegatedWorkSettled is not built on this server yet. Call again without untilDelegatedWorkSettled.` |
-| `t3_thread_configure` with another provider instance | `Switching a thread's provider is not built on this server yet. Nothing was changed. To use another provider, start a new thread on it with t3_thread_launch.` |
 
 A result under a schema: `t3_thread_send` and `t3_thread_launch` refuse a schema that cannot be used and send it with the message, `tools/threads/submit.rs` picks the run a result goes to and checks it (`talia-run-output`), and `talia-cmd-message` stores it (`run.output.submit`). `it::threads` compares 23 calls with upstream's answers (`wire/output-*.json`). Upstream's retry of a submission from its command receipt is left out: every call is a command of its own.
 
@@ -239,7 +237,7 @@ talia-server's `first_turn/agent_tools.rs`.
 
 ## Handover: porting the missing agent tools (`feat/agent-tools-2`)
 
-The task, in this order: ~~`t3_workflow_stop`~~; ~~`outputSchema` + `t3_submit_output`~~; ~~`t3_workflow`~~; `t3_thread_configure` to another provider instance and `t3_thread_launch` with `scratch`; ~~`t3_attachment_prepare_upload`/`_discard` and `t3_thread_send_attachments`~~; ~~`t3_theme_read`/`_set`~~; `t3_widget_set`/`_list`/`_delete` with `homeWidgets.applyEdits`/`.delete`/`.subscribe`; `t3_thread_import`, ~~`t3_thread_force_stop`~~, ~~`t3_feedback`~~. Others have pull requests, issues, CI, projects, MCP servers, environments and handoff, preview and devices.
+The task, in this order: ~~`t3_workflow_stop`~~; ~~`outputSchema` + `t3_submit_output`~~; ~~`t3_workflow`~~; ~~`t3_thread_configure` to another provider instance and `t3_thread_launch` with `scratch`~~; ~~`t3_attachment_prepare_upload`/`_discard` and `t3_thread_send_attachments`~~; ~~`t3_theme_read`/`_set`~~; `t3_widget_set`/`_list`/`_delete` with `homeWidgets.applyEdits`/`.delete`/`.subscribe`; `t3_thread_import`, ~~`t3_thread_force_stop`~~, ~~`t3_feedback`~~. Others have pull requests, issues, CI, projects, MCP servers, environments and handoff, preview and devices.
 
 ### How a tool is added
 

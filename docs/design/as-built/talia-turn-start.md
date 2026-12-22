@@ -70,7 +70,9 @@ person's message does this, not an agent's or a schedule's.
 - History always goes into the prompt; `inject_history` (Codex) is not used.
 - `T3CODE_CONTEXT_HANDOFF_TOKEN_CAP` is not read; the cap is upstream's default.
 - Prepared compactions are not used.
-- There are no checkout leases and no launch slots for delegated tasks.
+- A start waits for an undo of files in its folder (`FolderLeases`), but not yet
+  for a branch switch, a pull or a commit there.
+- There are no launch slots for delegated tasks.
 - After a change of model the window of the new model is known for Claude only (`getModelContextWindow`);
   OpenCode, pi and ACP agents report it with their first usage.
 - Codex only: message references, receipts for steers carried into a restart,

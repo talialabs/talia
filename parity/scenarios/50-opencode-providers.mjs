@@ -1,6 +1,7 @@
 // What the provider list says about OpenCode: installed or not, its version,
 // its models and skills, a server somebody else runs, and the words of each
 // thing that can be wrong.
+import { rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
 /** The entry without what changes from run to run. */
@@ -38,6 +39,10 @@ export default {
 
     await look("installed");
     await look("in the project", { cwd: t.project });
+    const configured = join(t.project, "opencode.jsonc");
+    writeFileSync(configured, "{}");
+    await look("a project with models of its own", { cwd: t.project, workspaceSnapshotsOnDemand: true });
+    rmSync(configured);
     await change("with models of its own", {
       customModels: ["local/mine", { slug: "anthropic/claude-parity", name: "My Claude" }],
     });

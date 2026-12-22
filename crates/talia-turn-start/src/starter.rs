@@ -16,9 +16,9 @@ use talia_contracts::{
     OrchestrationV2UserMessageInputIntent as Intent, ThreadTokenUsageSnapshot,
 };
 use talia_kernel::{
-    BaselineInput, Cause, ContextHandoffs, EffectError, Env, EventSink, PolicyAboveCeiling,
-    ReadError, Reads, RecordFilter, RootRun, RunControls, SessionError, SinkError, StartingRun,
-    TurnStartContext, TurnStarter, Write, cause,
+    BaselineInput, Cause, ContextHandoffs, EffectError, Env, EventSink, FolderLease,
+    PolicyAboveCeiling, ReadError, Reads, RecordFilter, RootRun, RunControls, SessionError,
+    SinkError, StartingRun, TurnStartContext, TurnStarter, Write, cause,
 };
 use talia_model::*;
 use talia_provider::*;
@@ -49,6 +49,8 @@ pub(crate) enum Halt {
     Again,
     /// The worktree was made and set up again, which can have taken long.
     SetUp,
+    /// The thread got another folder while this waited for the one it had.
+    Moved,
     Failed(Cause),
 }
 
@@ -123,6 +125,7 @@ impl Starter {
         will_retry: bool,
         captured: &OnceLock<StartingRun>,
     ) -> Result<(), Halt> {
+        let leased = self.lease(thread_id).await?;
         let context = self
             .services
             .reads
@@ -143,6 +146,10 @@ impl Starter {
                 message: None,
             });
         }
+        let (lease, folder) = leased.unzip();
+        if folder.is_some_and(|folder| folder != folder_of(&context.records.thread)) {
+            return Err(Halt::Moved);
+        }
         let start = Start::new(self.services.clone(), context, run_id, will_retry)
             .ok_or_else(|| StartError::Incomplete(run_id.clone()))?;
         let start = Arc::new(start);
@@ -152,11 +159,34 @@ impl Starter {
         // must not reach the agent any more.
         let gone = CancellationToken::new();
         let _waits = gone.clone().drop_guard();
-        match tokio::spawn(start.hand_over(ready, gone)).await {
+        match tokio::spawn(start.hand_over(ready, gone, lease)).await {
             Ok(result) => result,
             Err(error) => Err(Halt::Failed(cause(error))),
         }
     }
+
+    /// Waits until nobody changes the thread's folder, and keeps it so until the
+    /// run is shown as running. What the start reads, it reads after this.
+    async fn lease(&self, thread_id: &ThreadId) -> Result<Option<(FolderLease, Folder)>, Halt> {
+        let Some(leases) = self.services.leases.get() else {
+            return Ok(None);
+        };
+        let thread = self.services.reads.get().find_thread(thread_id).await?;
+        let Some(thread) = thread.filter(|thread| thread.deleted_at.is_none()) else {
+            return Ok(None);
+        };
+        let worktree = thread.worktree_path.as_ref().map(|path| path.as_str());
+        let lease = leases.start_turn(&thread.project_id, worktree).await;
+        Ok(Some((lease, folder_of(&thread))))
+    }
+}
+
+/// What says where a thread works: its worktree, or its project's folder.
+type Folder = (ProjectId, Option<String>);
+
+fn folder_of(thread: &Thread) -> Folder {
+    let worktree = thread.worktree_path.as_ref();
+    (thread.project_id.clone(), worktree.map(ToString::to_string))
 }
 
 #[async_trait]
@@ -173,12 +203,15 @@ impl TurnStarter for Starter {
         let started = loop {
             match self.run(thread_id, run_id, will_retry, &captured).await {
                 Err(Halt::SetUp) => again = 0,
+                Err(Halt::Moved) => {}
                 Err(Halt::Again) if again < 2 => again += 1,
                 started => break started,
             }
         };
         let error = match started {
-            Ok(()) | Err(Halt::Settled | Halt::Again | Halt::SetUp) => return Ok(()),
+            Ok(()) | Err(Halt::Settled | Halt::Again | Halt::SetUp | Halt::Moved) => {
+                return Ok(());
+            }
             Err(Halt::Failed(error)) => error,
         };
         match captured.into_inner() {
@@ -228,7 +261,7 @@ impl TurnStarter for Starter {
         let services = &self.services;
         let (env, sink) = (services.env.get(), services.sink.get());
         match settle(env, &**sink, &state, &records.turn_items, ending).await {
-            Ok(()) | Err(Halt::Settled | Halt::Again | Halt::SetUp) => Ok(()),
+            Ok(()) | Err(Halt::Settled | Halt::Again | Halt::SetUp | Halt::Moved) => Ok(()),
             Err(Halt::Failed(error)) => Err(failed(run_id, error, true)),
         }
     }
@@ -677,6 +710,7 @@ impl Start {
         self: Arc<Self>,
         ready: Ready,
         gone: CancellationToken,
+        lease: Option<FolderLease>,
     ) -> BoxFuture<'static, Result<(), Halt>> {
         async move {
             let Ready {
@@ -797,6 +831,8 @@ impl Start {
             };
             let run_id = run.id.clone();
             let command = format!("command:effect:provider-turn.start:{run_id}");
+            // From here on others see that the thread works in the folder.
+            drop(lease);
             let started = self.services.runs.get().start_root_run(RootRun {
                 command_id: CommandId::new(command).map_err(|error| Halt::Failed(cause(error)))?,
                 app_thread: self.thread().clone(),

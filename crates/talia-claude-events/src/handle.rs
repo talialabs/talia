@@ -1339,6 +1339,7 @@ impl ClaudeEvents {
                 label: self.subagents.title(task).map(str::to_owned),
                 outcome: report_outcome(&message.raw),
                 thread: self.subagents.thread_of(task),
+                exit_code: None,
             };
             self.work(&native).wakes.report(task, report);
         }
