@@ -113,4 +113,18 @@ async fn a_pool_of_one_lets_one_run_in_at_a_time_through_a_restart_and_a_pause()
     world.reaches(&second, "completed").await;
     world.reaches(&first, "completed").await;
     assert_eq!(world.log(), "iiww");
+    // Two runs asked for one place each: the passes after a restart and a
+    // resume asked for none anew, as upstream does not.
+    let asked = world
+        .store
+        .read(|conn| -> talia_store::Result<i64> {
+            Ok(conn.query_row(
+                "SELECT seq FROM sqlite_sequence WHERE name = 'workflow_pool_places'",
+                [],
+                |row| row.get(0),
+            )?)
+        })
+        .await
+        .unwrap();
+    assert_eq!(asked, 2);
 }
