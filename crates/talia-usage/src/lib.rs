@@ -20,7 +20,9 @@ mod summary;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use base64::Engine as _;
 use indexmap::IndexMap;
@@ -41,7 +43,7 @@ use talia_contracts_rpc::{
     UsageSource, UsageSourceFingerprint, UsageSourceStatus, UsageSummaryInput,
 };
 use talia_kernel::{Env, SettingsReader};
-use talia_prims::{DateTimeUtc, Zone, js};
+use talia_prims::{Clock, DateTimeUtc, Zone, js};
 use tokio::sync::OnceCell;
 
 pub use prices::PriceSource;
@@ -172,6 +174,7 @@ pub struct Usage {
     prices: OnceCell<Arc<Prices>>,
     host_id: OnceCell<TrimmedNonEmptyString>,
     library: Arc<Mutex<Library>>,
+    saver: Arc<Saver>,
     muse_homes: Arc<muse::Homes>,
 }
 
@@ -293,6 +296,66 @@ fn volume(folder: &Path) -> String {
     )
 }
 
+/// How long after an answer what was read is saved, so that the answers made
+/// meanwhile share one write (upstream's `PERSIST_DEBOUNCE_MS`).
+const SAVE_DELAY: Duration = Duration::from_secs(2);
+
+/// The saves of what was read: one a while after an answer, and one as the
+/// server stops.
+#[derive(Default)]
+struct Saver {
+    library: Arc<Mutex<Library>>,
+    /// Held while writing: two writes of one file would cross.
+    writing: Mutex<()>,
+    /// Whether a save is waiting for its time.
+    pending: AtomicBool,
+}
+
+impl Saver {
+    async fn save(self: Arc<Self>, state_dir: PathBuf) {
+        // What changes from here on needs a save of its own.
+        self.pending.store(false, Ordering::SeqCst);
+        let saved = tokio::task::spawn_blocking(move || {
+            store::save(&state_dir, &self.writing, &self.library);
+        });
+        if let Err(error) = saved.await {
+            tracing::warn!(%error, "what was read is not saved");
+        }
+    }
+
+    fn save_later(self: &Arc<Self>, clock: &dyn Clock, state_dir: PathBuf) {
+        if !self.pending.swap(true, Ordering::SeqCst) {
+            let wait = clock.sleep(SAVE_DELAY);
+            let saver = Arc::clone(self);
+            tokio::spawn(async move {
+                wait.await;
+                saver.save(state_dir).await;
+            });
+        }
+    }
+}
+
+/// How long the settings say to keep usage history, as they are now.
+fn retention(settings: &Want<dyn SettingsReader>) -> Option<Kept> {
+    let settings = settings.get()?.current();
+    Some(settings.usage_history_retention_days.clone())
+}
+
+/// Forgets what was written before `cutoff`, unless the user has changed how
+/// long to keep it since the request `asked`. Compared with the library held,
+/// as another request may have held it for a whole scan.
+fn forget_unless_changed(
+    library: &Mutex<Library>,
+    cutoff: i64,
+    asked: Option<&Kept>,
+    now: impl FnOnce() -> Option<Kept>,
+) {
+    let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
+    if now().as_ref() == asked {
+        library.forget(cutoff);
+    }
+}
+
 /// Everything a reading needs, off the runtime.
 struct Reading {
     window: Window,
@@ -302,6 +365,8 @@ struct Reading {
     host_id: TrimmedNonEmptyString,
     /// Saved usage of deleted transcripts written to before it is not kept.
     cutoff: i64,
+    /// How long history was to be kept when the request came.
+    kept: Option<Kept>,
     /// Where what was read is saved.
     state_dir: PathBuf,
 }
@@ -406,7 +471,9 @@ impl Reading {
             })
     }
 
-    fn read(&self, library: &mut Library, provisional: bool) -> Vec<Read> {
+    /// `keep_since` is what may be forgotten now; it is `0` once the user has
+    /// changed how long to keep it.
+    fn read(&self, library: &mut Library, provisional: bool, keep_since: i64) -> Vec<Read> {
         if !library.loaded {
             store::load(&self.state_dir, library);
             library.loaded = true;
@@ -426,7 +493,7 @@ impl Reading {
         let mut found = match remembered_conversations {
             Some(found) => found,
             None if conversations.is_empty() => Vec::new(),
-            None => library.conversations(&conversations, self.since, self.cutoff),
+            None => library.conversations(&conversations, self.since, keep_since),
         }
         .into_iter();
         sources
@@ -443,7 +510,9 @@ impl Reading {
                     }
                     provider => {
                         let read = library.folder(provider, &source.roots, self.since, self.cutoff);
-                        if source.transcripts() {
+                        // Only a whole reading answers for the window.
+                        let whole = read.unread == 0 && !read.primary_missing;
+                        if source.transcripts() && whole {
                             let key = source.coverage_key();
                             let covered = library.covered.get(&key);
                             if covered.is_none_or(|covered| *covered > self.since) {
@@ -645,6 +714,7 @@ fn revision(input: &UsageSummaryInput, buckets: &[Value]) -> Result<String, RpcE
 
 impl Usage {
     fn new(app: &mut Registry, machine: Machine, source: Arc<dyn PriceSource>) -> Arc<Self> {
+        let saver: Arc<Saver> = Arc::default();
         Arc::new(Self {
             env: app.needs(),
             options: app.needs(),
@@ -653,7 +723,8 @@ impl Usage {
             source,
             prices: OnceCell::new(),
             host_id: OnceCell::new(),
-            library: Arc::default(),
+            library: Arc::clone(&saver.library),
+            saver,
             muse_homes: Arc::default(),
         })
     }
@@ -1003,9 +1074,12 @@ impl Usage {
         let wanted = !reading.folders.is_empty();
         let read = {
             let (reading, library) = (Arc::clone(reading), Arc::clone(&self.library));
+            let settings = self.settings.clone();
             tokio::task::spawn_blocking(move || {
                 let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
-                reading.read(&mut library, provisional)
+                let unchanged = retention(&settings) == reading.kept;
+                let keep_since = if unchanged { reading.cutoff } else { 0 };
+                reading.read(&mut library, provisional, keep_since)
             })
         };
         let listed = async {
@@ -1082,6 +1156,7 @@ impl Usage {
         let reading = Arc::new(Reading {
             window,
             cutoff,
+            kept,
             since: start - SLACK,
             rules,
             host_id: self.host_id().await?,
@@ -1107,23 +1182,17 @@ impl Usage {
             ..
         } = answer;
 
-        // Unless the user changed how long to keep it meanwhile.
-        let still = self
-            .settings
-            .get()
-            .map(|settings| settings.current().usage_history_retention_days.clone());
         let library = Arc::clone(&self.library);
-        let forget = (still == kept).then_some(cutoff);
-        let state_dir = reading.state_dir.clone();
+        let settings = self.settings.clone();
+        let asked = Arc::clone(&reading);
         tokio::task::spawn_blocking(move || {
-            let mut library = library.lock().unwrap_or_else(PoisonError::into_inner);
-            if let Some(cutoff) = forget {
-                library.forget(cutoff);
-            }
-            store::save(&state_dir, &mut library);
+            let kept = asked.kept.as_ref();
+            forget_unless_changed(&library, asked.cutoff, kept, || retention(&settings));
         })
         .await
         .map_err(die)?;
+        let clock = self.env.get().clock.as_ref();
+        self.saver.save_later(clock, reading.state_dir.clone());
 
         let revision = revision(&input, &buckets)?;
         let same = input.if_revision.as_ref().and_then(Option::as_ref);
@@ -1195,6 +1264,16 @@ impl Feature for UsageFeature {
             return;
         };
         let usage = Usage::new(app, machine, source);
+        // What was read a moment before the server stops is saved too.
+        let stopping = Arc::clone(&usage);
+        app.on_stop(move || {
+            let saver = Arc::clone(&stopping.saver);
+            let state_dir = stopping.options.get().state_dir.clone();
+            async move {
+                saver.save(state_dir).await;
+                Ok(())
+            }
+        });
         let service = Arc::clone(&usage);
         app.unary("server.getUsageSummary", move |request| {
             let usage = Arc::clone(&service);
@@ -1204,5 +1283,40 @@ impl Feature for UsageFeature {
             let usage = Arc::clone(&usage);
             async move { usage.refresh().await }
         });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scan::{Saved, Transcript};
+
+    /// Another request can hold the library for a whole cold scan, so a
+    /// setting read before it was to be had is too old to delete by.
+    #[test]
+    fn the_retention_is_compared_with_the_library_held() {
+        let library = Mutex::new(Library::default());
+        let file = (Provider::Claude, PathBuf::from("/a.jsonl"));
+        let held = Saved {
+            size: 1,
+            modified: 1,
+            read: Arc::new(Transcript {
+                records: Vec::new(),
+                malformed: Vec::new(),
+            }),
+        };
+        library
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .files
+            .insert(file.clone(), held);
+        let kept = Kept::Integer(92);
+        let now = || {
+            assert!(library.try_lock().is_err(), "compared too early");
+            Some(Kept::Unlimited(lit::Unlimited))
+        };
+        forget_unless_changed(&library, 10, Some(&kept), now);
+        let library = library.lock().unwrap_or_else(PoisonError::into_inner);
+        assert!(library.files.contains_key(&file));
     }
 }

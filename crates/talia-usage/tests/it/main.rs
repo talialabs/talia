@@ -163,7 +163,10 @@ impl Server {
     }
 
     /// The server anew on what the last one left.
-    fn restart(&mut self) -> Result<()> {
+    async fn restart(&mut self) -> Result<()> {
+        for (_, hook) in &self.app.stop {
+            hook().await.map_err(|error| anyhow!("{error:?}"))?;
+        }
         self.app = start(&self.root, &self.clock, &self.settings, &self.list)?;
         Ok(())
     }
@@ -392,6 +395,57 @@ async fn a_transcript_that_grew_is_read_again() -> Result<()> {
     Ok(())
 }
 
+#[tokio::test]
+async fn what_was_read_is_saved_a_while_after_the_answer() -> Result<()> {
+    let server = Server::new()?;
+    server.save_prices()?;
+    let saved = server.root.join("base/userdata/usage-scan-cache-v21.json");
+    server.days().await?;
+    assert!(!saved.exists());
+    server.clock.advance(Duration::from_secs(2)).await;
+    let written = async {
+        while !saved.exists() {
+            tokio::task::yield_now().await;
+        }
+    };
+    Ok(tokio::time::timeout(Duration::from_secs(30), written).await?)
+}
+
+/// A reading that could not read everything does not answer later, without
+/// reading again, for the window it was asked about.
+#[tokio::test]
+async fn a_window_that_was_not_read_whole_is_read_again() -> Result<()> {
+    for damaged in [false, true] {
+        let server = Server::new()?;
+        server.save_prices()?;
+        // One account, with all of its folders there: a folder that is missing
+        // is never read whole either.
+        let mut settings = server.recorded["settings"].clone();
+        settings["providerInstances"] =
+            json!({ "claudeAgent": server.recorded["accounts"]["claudeAgent"] });
+        server.set(settings)?;
+        if damaged {
+            write(
+                &server.root.join("home/.claude/projects/a/bad.jsonl.zst"),
+                "no archive",
+            )?;
+        }
+        let mut input = server.recorded["answers"]["three days"]["input"].clone();
+        input["awaitRefresh"] = true.into();
+        let ask = |input| server.call("server.getUsageSummary", input);
+        ask(input.clone())
+            .await
+            .map_err(|error| anyhow!("{error:?}"))?;
+        input["awaitRefresh"] = false.into();
+        input["provisional"] = true.into();
+        let answer = ask(input).await.map_err(|error| anyhow!("{error:?}"))?;
+        let sources = answer["sources"].as_array().context("no sources")?;
+        let from_memory = sources.iter().any(|source| source["refreshing"] == true);
+        assert_eq!(from_memory, !damaged, "{answer}");
+    }
+    Ok(())
+}
+
 /// Upstream leaves the `CODEX_HOME` of the environment out for an account whose
 /// login the server keeps.
 #[tokio::test]
@@ -510,16 +564,16 @@ async fn what_is_kept_over_a_restart_is_upstreams() -> Result<()> {
     delete(&server)?;
     // It is not asked again where its sessions are.
     std::fs::remove_file(server.root.join("home/bin/muse"))?;
-    server.restart()?;
+    server.restart().await?;
     let after = step(&server, "after deleting").await?;
     assert_eq!(volumes(&after), volumes(&before));
 
-    server.restart()?;
+    server.restart().await?;
     step(&server, "for the moment").await?;
 
-    server.restart()?;
+    server.restart().await?;
     step(&server, "with a retention").await?;
-    server.restart()?;
+    server.restart().await?;
     step(&server, "without it again").await?;
     Ok(())
 }

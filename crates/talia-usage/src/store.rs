@@ -4,9 +4,9 @@
 //! is read whole here.
 
 use std::collections::{BTreeMap, HashMap};
-use std::io::{self, Write as _};
+use std::io;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 
 use indexmap::IndexMap;
 use serde::ser::{SerializeSeq as _, Serializer};
@@ -271,15 +271,20 @@ fn parsed(text: &[u8]) -> Option<Read> {
     (read.version == VERSION).then_some(read)
 }
 
-fn take(read: Read, library: &mut Library) {
+/// Takes what a saved file holds. False when a damaged entry was left out.
+fn take(read: Read, library: &mut Library) -> bool {
     let names = |list: &[String], names: &mut Names| -> Vec<Arc<str>> {
         list.iter().map(|name| names.of(name)).collect()
     };
     let models = names(&read.models, &mut library.names);
     let sessions = names(&read.sessions, &mut library.names);
+    let mut whole = true;
     for (path, value) in read.files {
-        if let Some((provider, saved)) = entry(&value, &models, &sessions) {
-            library.files.insert((provider, PathBuf::from(path)), saved);
+        match entry(&value, &models, &sessions) {
+            Some((provider, saved)) => {
+                library.files.insert((provider, PathBuf::from(path)), saved);
+            }
+            None => whole = false,
         }
     }
     for (key, value) in read.sources {
@@ -295,62 +300,169 @@ fn take(read: Read, library: &mut Library) {
     library
         .covered
         .extend(covered.filter_map(|(key, since)| Some((key.clone(), instant(since)?))));
+    whole
+}
+
+/// A saved file that cannot be read whole is kept under another name, as the
+/// next save writes over it. One of which nothing was taken is moved there.
+fn set_aside(file: &Path, taken: bool) {
+    let mut name = file.as_os_str().to_owned();
+    name.push(".unreadable");
+    let done = match taken {
+        true => std::fs::copy(file, &name).map(drop),
+        false => std::fs::rename(file, &name),
+    };
+    match done {
+        Ok(()) => tracing::warn!(file = ?name, "a saved usage file is damaged, and kept"),
+        Err(error) => tracing::warn!(%error, file = ?name, "a damaged saved file is not kept"),
+    }
+}
+
+/// `None` when there is no file, `Some(None)` when it cannot be read.
+fn saved(file: &Path) -> Option<Option<Vec<u8>>> {
+    match std::fs::read(file) {
+        Ok(text) => Some(Some(text)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(_) => Some(None),
+    }
+}
+
+/// Takes a saved file of transcripts with `take_it`, and sets it aside when
+/// not all of it could be. `false` then.
+fn load_file(file: &Path, take_it: impl FnOnce(&[u8]) -> Option<bool>) -> bool {
+    let Some(text) = saved(file) else {
+        return true;
+    };
+    let taken = text.and_then(|text| take_it(&text));
+    if taken != Some(true) {
+        set_aside(file, taken.is_some());
+    }
+    taken == Some(true)
 }
 
 /// Reads what an earlier run saved. Blocks.
 pub(crate) fn load(state_dir: &Path, library: &mut Library) {
-    let file = |name: &str| parsed(&std::fs::read(state_dir.join(name)).ok()?);
-    if let Some(read) = file(TRANSCRIPTS) {
-        let base = read.base.clone();
-        take(read, library);
-        // What upstream saved since: talia writes all of it at once.
-        let changes = file(&format!("{TRANSCRIPTS}.changes"));
-        if let Some(changes) = changes.filter(|changes| base.is_some() && changes.base == base) {
-            take(changes, library);
-        }
+    let mut base = None;
+    let mut whole = load_file(&state_dir.join(TRANSCRIPTS), |text| {
+        let read = parsed(text)?;
+        base.clone_from(&read.base);
+        Some(take(read, library))
+    });
+    // What upstream saved since: talia writes all of it at once.
+    if let Some(base) = base {
+        let changes = state_dir.join(format!("{TRANSCRIPTS}.changes"));
+        whole &= load_file(&changes, |text| {
+            let read = parsed(text)?;
+            // Of another full write: stale, not damaged.
+            Some(read.base.as_ref() != Some(&base) || take(read, library))
+        });
     }
-    if let Ok(text) = std::fs::read(state_dir.join(CONVERSATIONS)) {
-        library.conversations.decode(&text, &mut library.names);
+    // Which windows were read holds only with all that was read of them.
+    if !whole || library.files.is_empty() {
+        library.covered.clear();
     }
+    load_file(&state_dir.join(CONVERSATIONS), |text| {
+        library.conversations.decode(text, &mut library.names)
+    });
 }
 
-/// Replaces `file`, which only its owner may read, in one step.
+/// Replaces `file` in one step. A new one only its owner may read, and a
+/// link stays a link.
 pub(crate) fn replace(file: &Path, text: &str) -> io::Result<()> {
-    use std::os::unix::fs::OpenOptionsExt as _;
-    let half = file.with_extension("json.new");
-    let mut new = std::fs::File::options()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&half)?;
-    new.write_all(text.as_bytes())?;
-    // Without it, a crash soon after the rename can leave the file empty.
-    new.sync_all()?;
-    drop(new);
-    std::fs::rename(&half, file)
+    talia_settings::write_atomically(file, text.as_bytes())
 }
 
-/// Saves what changed. What cannot be saved now is tried again. Blocks.
-pub(crate) fn save(state_dir: &Path, library: &mut Library) {
-    if library.changed {
-        let saved = transcripts(library)
-            .map_err(io::Error::other)
-            .and_then(|text| replace(&state_dir.join(TRANSCRIPTS), &text));
-        match saved {
-            Ok(()) => library.changed = false,
-            Err(error) => tracing::warn!(%error, "the read transcripts are not saved"),
+/// Saves what changed, writing without the library held, so that no reading
+/// waits for the disk. `writing` keeps two saves from crossing. What cannot be
+/// saved now is tried again with the next. Blocks.
+pub(crate) fn save(state_dir: &Path, writing: &Mutex<()>, library: &Mutex<Library>) {
+    let lock = || library.lock().unwrap_or_else(PoisonError::into_inner);
+    let _one = writing.lock().unwrap_or_else(PoisonError::into_inner);
+    let (read, conversations) = {
+        let mut library = lock();
+        let read = std::mem::take(&mut library.changed).then(|| transcripts(&library));
+        let changed = std::mem::take(&mut library.conversations.changed);
+        let conversations = changed.then(|| library.conversations.encode());
+        (read, conversations)
+    };
+    let write = |name: &str, text: serde_json::Result<String>| {
+        let text = text.map_err(io::Error::other)?;
+        replace(&state_dir.join(name), &text)
+    };
+    if let Some(text) = read {
+        match write(TRANSCRIPTS, text) {
+            Ok(()) => {
+                // What upstream had saved since its last full write: left
+                // there, it would keep on disk what is forgotten here.
+                let changes = state_dir.join(format!("{TRANSCRIPTS}.changes"));
+                if let Err(error) = std::fs::remove_file(changes)
+                    && error.kind() != io::ErrorKind::NotFound
+                {
+                    tracing::warn!(%error, "upstream's saved changes are not removed");
+                }
+            }
+            Err(error) => {
+                tracing::warn!(%error, "the read transcripts are not saved");
+                lock().changed = true;
+            }
         }
     }
-    if library.conversations.changed {
-        let saved = library
-            .conversations
-            .encode()
-            .map_err(io::Error::other)
-            .and_then(|text| replace(&state_dir.join(CONVERSATIONS), &text));
-        match saved {
-            Ok(()) => library.conversations.changed = false,
-            Err(error) => tracing::warn!(%error, "the read conversations are not saved"),
+    if let Some(text) = conversations
+        && let Err(error) = write(CONVERSATIONS, text)
+    {
+        tracing::warn!(%error, "the read conversations are not saved");
+        lock().conversations.changed = true;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ROW: &str = r#"{"version":21,"models":["m"],"sessions":["s"],
+        "coveredSince":{"claude /p":1},"files":{
+        "/p/good.jsonl":{"s":1,"m":1,"p":"claude","r":[],"t":[]},
+        "/p/bad.jsonl":{"s":1,"m":1,"p":"claude","r":[[1]],"t":[]}}}"#;
+
+    #[test]
+    fn a_damaged_file_is_set_aside_before_it_is_written_over() {
+        for (text, files, moved) in [("not a cache", 0, true), (ROW, 1, false)] {
+            let folder = tempfile::tempdir().expect("a folder");
+            let file = folder.path().join(TRANSCRIPTS);
+            std::fs::write(&file, text).expect("written");
+            let mut library = Library::default();
+            load(folder.path(), &mut library);
+            assert_eq!(library.files.len(), files);
+            assert!(library.covered.is_empty());
+            let aside = folder.path().join(format!("{TRANSCRIPTS}.unreadable"));
+            assert_eq!(std::fs::read_to_string(aside).ok().as_deref(), Some(text));
+            assert_eq!(file.exists(), !moved);
         }
+    }
+
+    #[test]
+    fn a_save_that_fails_is_tried_again_and_the_files_are_the_owners() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let folder = tempfile::tempdir().expect("a folder");
+        let file = folder.path().join(TRANSCRIPTS);
+        let changes = folder.path().join(format!("{TRANSCRIPTS}.changes"));
+        std::fs::write(&changes, "from upstream").expect("written");
+        // A folder where the file belongs: the file cannot be put there.
+        std::fs::create_dir(&file).expect("made");
+        let (writing, library) = (Mutex::new(()), Mutex::new(Library::default()));
+        library.lock().expect("held").changed = true;
+        save(folder.path(), &writing, &library);
+        assert!(library.lock().expect("held").changed);
+        assert!(changes.exists());
+
+        std::fs::remove_dir(&file).expect("removed");
+        save(folder.path(), &writing, &library);
+        assert!(!library.lock().expect("held").changed);
+        assert!(!changes.exists());
+        let mode = std::fs::metadata(&file)
+            .expect("saved")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o600);
     }
 }
