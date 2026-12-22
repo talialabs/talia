@@ -49,6 +49,16 @@ pub trait Dispatcher: Send + Sync {
         Err(DispatchError::failed(&command, cause(why)))
     }
 
+    /// [`dispatch_held`](Self::dispatch_held) with options.
+    async fn dispatch_held_with(
+        &self,
+        lock: &ThreadGuard,
+        command: Command,
+        _options: DispatchOptions,
+    ) -> Result<Dispatched, DispatchError> {
+        self.dispatch_held(lock, command).await
+    }
+
     /// The lock every decision about a thread holds. For work that must not
     /// overlap a decision and is not a command itself.
     async fn lock_thread(&self, thread_id: &ThreadId) -> ThreadGuard;
@@ -60,6 +70,9 @@ pub struct DispatchOptions {
     /// (`DispatchModeLimit.ts`): an agent may not act on a thread that may do
     /// more than itself.
     pub mode_limit: Option<(RuntimeMode, ProviderInteractionMode)>,
+    /// Stored behind the command's own events, in the same commit. For whoever
+    /// also holds the lock of the thread it is about.
+    pub also: Option<Box<EventDraft>>,
 }
 
 #[derive(Clone, Debug)]

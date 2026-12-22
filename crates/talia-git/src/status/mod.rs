@@ -3,7 +3,7 @@
 
 mod fetch;
 mod index;
-mod parse;
+pub(crate) mod parse;
 mod poll;
 pub mod refresh;
 mod remote;

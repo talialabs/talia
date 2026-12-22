@@ -6,6 +6,10 @@
 #   crates/talia-server/tests/web/walk --real-claude    the installed `claude` instead (see below)
 #   crates/talia-server/tests/web/walk --upstream       upstream's own server, to compare with
 #
+#   --web <directory>  another build of the web app, such as the redesigned one
+#   --look <name>      where that app has its controls: upstream (default) or redesign
+#   --dark             the dark theme
+#   --size <w>x<h>     the window; default 1360x860
 #   --only <word>      only the steps whose name has the word, and what they need
 #   --binary <file>    a talia that is built already
 #   --out <directory>  where pictures and logs go; default target/walk/<which>
@@ -23,7 +27,14 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 root=$(cd "$here/../../../.." && pwd)
 . "$root/scripts/upstream-env.sh"
-TALIA_WEB_APP=$("$root/scripts/build-upstream-web.sh")
+web=
+previous=
+for argument in "$@"; do
+  case "$argument" in --web=*) web=${argument#--web=} ;; esac
+  if [ "$previous" = --web ]; then web=$argument; fi
+  previous=$argument
+done
+TALIA_WEB_APP=${web:-$("$root/scripts/build-upstream-web.sh")}
 export TALIA_WEB_APP
 build=yes
 for argument in "$@"; do

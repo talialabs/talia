@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use talia_app::{Feature, Need, Phase, Registry, Want};
 use talia_kernel::{
     CommandHandler, Decide, DelegationHooks, DispatchError, Dispatcher, Env, EventSink,
-    OrchestrationRegistry, Reads, Sessions, SettingsReader,
+    OrchestrationRegistry, ProviderSnapshots, Reads, Sessions, SettingsReader, ThreadShells,
 };
 use talia_model::{ClientCommand, Command};
 use talia_provider::AdapterCatalog;
@@ -22,8 +22,12 @@ mod release;
 mod request;
 mod result;
 mod settle;
+mod stop;
 mod support;
+mod tools;
 mod wake;
+
+pub use tools::{Failure, TOOLS, ToolCaller};
 
 /// What delegated tasks ask other crates for.
 #[derive(Clone)]
@@ -38,6 +42,9 @@ pub struct Services {
     pub sessions: Want<dyn Sessions>,
     /// Without it every agent is enabled.
     pub settings: Want<dyn SettingsReader>,
+    /// Without these two the agents' tools answer nothing.
+    pub shells: Want<dyn ThreadShells>,
+    pub providers: Want<dyn ProviderSnapshots>,
 }
 
 struct Shared {
@@ -133,10 +140,13 @@ impl Feature for CmdDelegation {
             adapters: app.wants::<dyn AdapterCatalog>(),
             sessions: app.wants::<dyn Sessions>(),
             settings: app.wants::<dyn SettingsReader>(),
+            shells: app.wants::<dyn ThreadShells>(),
+            providers: app.wants::<dyn ProviderSnapshots>(),
         });
         for command in COMMANDS {
             app.command(command, Arc::new(delegation.clone()));
         }
+        app.effect("delegated-tasks.stop", Arc::new(delegation.clone()));
         app.reactor(Arc::new(delegation.clone()));
         app.provides::<dyn DelegationHooks>(Arc::new(delegation.clone()));
         app.on_start(Phase::StartWorkers, move |stop| {

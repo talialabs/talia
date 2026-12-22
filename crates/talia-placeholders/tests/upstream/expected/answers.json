@@ -741,16 +741,6 @@
     []
    ]
   },
-  "subscribeTerminalMetadata": {
-   "payload": {},
-   "items": [
-    {
-     "type": "snapshot",
-     "terminals": [],
-     "managerId": "<uuid-3>"
-    }
-   ]
-  },
   "scheduledTasks.subscribe": {
    "payload": {},
    "items": [
