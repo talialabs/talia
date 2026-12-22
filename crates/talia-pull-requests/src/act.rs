@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 use crate::detail::{Pull, allowed_actions, can_write};
 use crate::github::{Context, GitHubError, GraphQlRequest, Method, RestRequest};
 use crate::list::{Listing, Repository};
+use crate::merge_message::without_agent_credits;
 use crate::summary::ReadFailure;
 
 /// Every other document an action sends, one a line.
@@ -19,6 +20,17 @@ fn document(name: &str) -> &'static str {
             .is_some_and(|rest| rest.starts_with('('))
     });
     found.unwrap_or_default()
+}
+
+/// Whether `expected` names `head`: the full SHA, or a hex prefix of at least
+/// 7 characters.
+fn is_head_sha(head: &str, expected: &str) -> bool {
+    let wanted = expected.to_ascii_lowercase();
+    if wanted.len() >= 7 && wanted.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        head.to_ascii_lowercase().starts_with(&wanted)
+    } else {
+        head == expected
+    }
 }
 
 /// Why an action did not happen.
@@ -281,7 +293,7 @@ impl Listing {
         let found = self.current(target).await?;
         let head = found["pullRequest"]["headRefOid"].as_str();
         match head {
-            Some(head) if head.eq_ignore_ascii_case(expected) => Ok(Some(head.to_owned())),
+            Some(head) if is_head_sha(head, expected) => Ok(Some(head.to_owned())),
             _ => Err(Refused::say(
                 target.operation,
                 format!(
@@ -420,12 +432,15 @@ impl Listing {
             "delete-branch" => self.delete_branch(target).await,
             "approve-workflows" => self.approve_workflows(target).await,
             _ => {
+                // Set by the server from its settings (`Shared::act`).
+                let drop_credits = input["removeAgentCreditsOnMerge"] == true;
                 self.merge(
                     target,
                     action,
                     input["mergeMethod"].as_str(),
                     update,
                     expected,
+                    drop_credits,
                 )
                 .await
             }
@@ -439,6 +454,7 @@ impl Listing {
         wanted: Option<&str>,
         update: Option<&str>,
         expected: Option<String>,
+        drop_credits: bool,
     ) -> Result<(), Refused> {
         let rules = matches!(action, "merge" | "enable-auto-merge");
         let extra = json!({
@@ -533,11 +549,31 @@ impl Listing {
             };
             return Err(Refused::say("runAction", detail));
         };
+        // The message without agents' credits, and the head it was written of.
+        let mut body = None;
+        let mut written_of = None;
+        if !queued && drop_credits && method != "rebase" {
+            let extra = json!({ "method": method.to_uppercase() });
+            let found = self.about(target, "PullRequestMergeMessage", extra).await?;
+            let message = &found["pullRequest"];
+            // A merge queue chooses its own message and ignores this one.
+            if message["isMergeQueueEnabled"] != true {
+                let text = message["viewerMergeBodyText"].as_str().unwrap_or_default();
+                let cleaned = without_agent_credits(text);
+                if cleaned != text {
+                    body = Some(cleaned);
+                    written_of = message["headRefOid"].as_str().map(str::to_owned);
+                }
+            }
+        }
         let mut merge = Map::new();
         merge.insert("pullRequestId".to_owned(), id);
         merge.insert("mergeMethod".to_owned(), json!(method.to_uppercase()));
-        if let Some(head) = expected {
+        if let Some(head) = expected.or(written_of) {
             merge.insert("expectedHeadOid".to_owned(), json!(head));
+        }
+        if let Some(body) = body {
+            merge.insert("commitBody".to_owned(), json!(body));
         }
         let auto = queued || (action == "enable-auto-merge" && !ready);
         let name = if auto {
