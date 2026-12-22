@@ -83,7 +83,8 @@ tracing-subscriber = "0.3.23"
 # Thread titles of subagents are cut at grapheme boundaries, as upstream's
 # `Intl.Segmenter` cuts them.
 unicode-normalization = "0.1.26"
-unicode-segmentation = "1.13.3"
+# 1.14.0 counts some graphemes differently from upstream's Node (talia-projects, `counts_as_upstream_does`).
+unicode-segmentation = "=1.13.3"
 url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v4"] }
 # The YAML front matter of Claude skills, which upstream reads with `yaml`.
