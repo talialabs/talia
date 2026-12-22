@@ -211,8 +211,9 @@ impl Monitor {
         }
     }
 
-    /// Reads the machine once. Reads files: not for an async worker.
-    fn sample_now(&self) {
+    /// Reads the machine once. Gives nothing when it could not be read.
+    /// Reads files: not for an async worker.
+    fn sample_now(&self) -> Option<ResourceTelemetrySnapshot> {
         let clock = &self.env.get().clock;
         let mut core = lock(&self.core);
         let started = clock.monotonic();
@@ -224,7 +225,7 @@ impl Monitor {
                 state.status = Status::Degraded;
                 state.last_error = TrimmedNonEmptyString::new(error).ok();
                 self.publish_health(&mut state);
-                return;
+                return None;
             }
         };
         let now = clock.now_millis();
@@ -259,20 +260,28 @@ impl Monitor {
         let snapshot = state.snapshot(now, &deltas, core.counters);
         state.latest = Some(snapshot.clone());
         if state.subscribers > 0 {
-            let _ = self.changes.send(snapshot);
+            let _ = self.changes.send(snapshot.clone());
         }
+        Some(snapshot)
     }
 
-    async fn sample(self: &Arc<Self>) {
+    /// The processes as they are now, or nothing if they cannot be read.
+    pub(crate) async fn refresh(self: &Arc<Self>) -> Option<ResourceTelemetrySnapshot> {
         let monitor = Arc::clone(self);
-        if let Err(error) = tokio::task::spawn_blocking(move || monitor.sample_now()).await {
-            tracing::warn!(%error, "a reading of the processes failed");
-        }
+        tokio::task::spawn_blocking(move || monitor.sample_now())
+            .await
+            .inspect_err(|error| tracing::warn!(%error, "a reading of the processes failed"))
+            .ok()
+            .flatten()
+    }
+
+    pub(crate) fn server_pid(&self) -> u32 {
+        self.server_pid
     }
 
     async fn read_live(self: Arc<Self>, stop: CancellationToken) {
         while !stop.is_cancelled() {
-            self.sample().await;
+            self.refresh().await;
             tokio::select! {
                 () = stop.cancelled() => return,
                 () = self.env.get().clock.sleep(SAMPLE_INTERVAL) => {}
@@ -326,9 +335,8 @@ impl Monitor {
         let input: ResourceTelemetryHistoryInput =
             serde_json::from_value(request.payload).map_err(die)?;
         let since = input.since_timestamp.flatten();
-        let (now, built, interval, health) = self
-            .build(input.window_ms, input.bucket_ms, since)
-            .await?;
+        let (now, built, interval, health) =
+            self.build(input.window_ms, input.bucket_ms, since).await?;
         encoded(telemetry_history(now, built, interval, health))
     }
 
@@ -337,9 +345,8 @@ impl Monitor {
         let input: ServerProcessResourceHistoryInput =
             serde_json::from_value(request.payload).map_err(die)?;
         let since = input.since_timestamp.flatten();
-        let (now, built, interval, health) = self
-            .build(input.window_ms, input.bucket_ms, since)
-            .await?;
+        let (now, built, interval, health) =
+            self.build(input.window_ms, input.bucket_ms, since).await?;
         encoded(process_history(now, built, interval, health))
     }
 
@@ -363,7 +370,7 @@ impl Monitor {
         };
         if accepted {
             let monitor = Arc::clone(self);
-            tokio::spawn(async move { monitor.sample().await });
+            tokio::spawn(async move { monitor.refresh().await });
         }
         encoded(ResourceTelemetryRetryResult { accepted, snapshot })
     }

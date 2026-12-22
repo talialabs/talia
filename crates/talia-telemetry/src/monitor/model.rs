@@ -123,7 +123,13 @@ fn delta(
         }
         _ => raw.cpu_percent,
     };
-    let finite = |value: f64| if value.is_finite() { value.max(0.0) } else { 0.0 };
+    let finite = |value: f64| {
+        if value.is_finite() {
+            value.max(0.0)
+        } else {
+            0.0
+        }
+    };
     let per_second = |bytes: u64| match elapsed > 0 {
         true => finite(bytes as f64 * 1_000.0 / elapsed as f64),
         false => 0.0,

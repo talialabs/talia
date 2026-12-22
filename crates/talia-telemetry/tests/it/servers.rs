@@ -101,12 +101,13 @@ fn machine(server_pid: u32, signal: SignalGroup) -> Machine {
         server_pid,
         linux: true,
         listeners: true,
-        signal,
+        signal_group: signal,
+        signal_process: Machine::current().signal_process,
     }
 }
 
 fn real() -> SignalGroup {
-    Machine::current().signal
+    Machine::current().signal_group
 }
 
 type Asked = Arc<Mutex<Vec<(u32, GroupSignal)>>>;

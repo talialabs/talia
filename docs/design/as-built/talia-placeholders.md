@@ -29,20 +29,15 @@ previews takes it over.
 | `projectClone.start` | no task | Refuses, truly: clone with git, then add the folder. |
 | `provider.auth.subscribe` | T48 (sign-ins) | True for every account: none can be signed in from here. |
 | `provider.install.subscribe` | T48 (sign-ins) | True for every account: nothing is being installed. |
-| `server.getProcessResourceHistory` | no task | Says that no history is recorded. |
-| `server.getResourceTelemetryHistory` | no task | Empty, under a monitor that says it is not built. |
 | `server.getTraceDiagnostics` | no task | Says that no trace files are written. |
 | `server.reclaimDatabaseSpace` | no task | Refuses with the reason. |
-| `server.retryResourceTelemetry` | no task | True: not accepted. |
 | `server.searchAcpRegistry` | no task | Says that the registry is not built. |
-| `server.signalProcess` | no task | Refuses and names `kill`. |
 | `sourceControl.starred` | nobody | Untrue on purpose: "starred", so the app does not ask for a star upstream wants. |
 | `subscribeProjectClones` | no task | True: nothing is cloning. |
-| `subscribeResourceTelemetry` | no task | True: the monitor is unavailable and says why. |
 | `workspace.layoutCommands` | no task | Not for a `t3.json` with a `worktreeLayout`: its commands are neither shown for approval nor run. |
 | `workspace.taskFolder` | no task | The same project gets no task folder. A plain project's worktrees are right. |
 
-The diagnostics, reclaim and signal answers are registered by `talia-host`, the
+The trace diagnostics and reclaim answers are registered by `talia-host`, the
 rest here. This crate also still registers `orchestration.subscribeShell`,
 `getArchivedShellSnapshot`, `getOlderSettledThreads`, `getThreadTitles`,
 `subscribeAuthAccess`, `server.getSettings` and `server.refreshProviders`;

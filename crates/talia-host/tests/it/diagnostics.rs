@@ -89,13 +89,6 @@ async fn the_answers_upstream_gives_from_its_machine_have_its_form() {
         Err(RpcError::Fail(error)) => fits::<contract::DatabaseReclaimError>(&error),
         other => panic!("{other:?}"),
     }
-
-    let method = "server.signalProcess";
-    let payload = json!({"pid": 1, "startTimeMs": 0, "signal": "SIGINT"});
-    let ours = answer(&app, method, payload).await;
-    fits::<contract::ServerSignalProcessResult>(&ours);
-    assert_eq!(keys(&ours), keys(&recorded(method)));
-    assert_eq!(ours["signaled"], false);
 }
 
 #[tokio::test]

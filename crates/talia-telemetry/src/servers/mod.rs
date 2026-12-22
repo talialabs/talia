@@ -21,6 +21,7 @@ use tokio::sync::mpsc;
 
 use crate::activity::Policy;
 use crate::procfs::Procfs;
+use crate::signal::SignalProcess;
 use listeners::Caches;
 pub use stop::{GroupSignal, SignalGroup, StopRefusal};
 use web::{Prober, Snapshot};
@@ -43,7 +44,9 @@ pub struct Machine {
     /// configured addresses.
     pub listeners: bool,
     /// Signals a process group.
-    pub signal: SignalGroup,
+    pub signal_group: SignalGroup,
+    /// Signals one process.
+    pub signal_process: SignalProcess,
 }
 
 impl Machine {
@@ -53,7 +56,8 @@ impl Machine {
             server_pid: std::process::id(),
             linux: cfg!(target_os = "linux"),
             listeners: std::env::var_os("T3CODE_PORT_DISCOVERY").is_none_or(|set| set != "0"),
-            signal: stop::signal_group(),
+            signal_group: stop::signal_group(),
+            signal_process: crate::signal::signal_process(),
         }
     }
 }

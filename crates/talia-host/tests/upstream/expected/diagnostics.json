@@ -64,15 +64,6 @@
    }
   ]
  },
- "server.signalProcess": {
-  "pid": 1,
-  "signal": "SIGINT",
-  "signaled": false,
-  "message": {
-   "_tag": "Some",
-   "value": "Could not refresh process 1; refusing to signal a stale identity."
-  }
- },
  "server.getDatabaseStorage": {
   "databaseBytes": 0,
   "reclaimableBytes": 0,

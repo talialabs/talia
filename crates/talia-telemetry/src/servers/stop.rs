@@ -163,7 +163,7 @@ impl LocalServers {
         let group = stoppable_process_group(&table, pid, self.machine.server_pid)
             .ok_or(StopRefusal::SharedGroup)?;
         // False when the whole group already exited.
-        let signal = |signal| match (self.machine.signal)(group, signal) {
+        let signal = |signal| match (self.machine.signal_group)(group, signal) {
             Ok(()) => Ok(true),
             Err(error) if error.raw_os_error() == Some(rustix::io::Errno::SRCH.raw_os_error()) => {
                 Ok(false)

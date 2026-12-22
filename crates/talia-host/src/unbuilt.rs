@@ -1,6 +1,6 @@
 //! What the diagnostics page asks and talia cannot tell: upstream's answers
 //! for a server that has no trace files, with the reason in upstream's own
-//! error fields, and two things it cannot do yet.
+//! error fields, and one thing it cannot do yet.
 
 use serde_json::{Value, json};
 use talia_app::{Answer, Need, Placeholder, Registry, RpcError, ServerOptions};
@@ -60,30 +60,14 @@ pub(crate) fn register(app: &mut Registry) {
     let options = app.needs::<ServerOptions>();
     let now = |env: &Need<Env>| json!(env.get().now());
 
-    let mut answer = |method: &str, make: Box<dyn Fn(&Value) -> Value + Send + Sync>| {
-        let answer = Answer::new(move |payload| Ok(make(payload)));
-        app.placeholder(method, Placeholder::AnswerWith(answer));
-    };
     let state = options.clone();
-    answer(
+    let traces = Answer::new(move |_| {
+        let state = StateDir::new(&state.get().state_dir);
+        Ok(traces(&state, now(&env)))
+    });
+    app.placeholder(
         "server.getTraceDiagnostics",
-        Box::new(move |_| traces(&StateDir::new(&state.get().state_dir), now(&env))),
-    );
-    answer(
-        "server.signalProcess",
-        Box::new(|payload| {
-            let pid = &payload["pid"];
-            let message = format!(
-                "Stopping a process from here is not built yet. Run `kill {pid}` on the server's \
-                 machine."
-            );
-            json!({
-                "pid": pid,
-                "signal": payload["signal"],
-                "signaled": false,
-                "message": some(message),
-            })
-        }),
+        Placeholder::AnswerWith(traces),
     );
 
     let reclaim = Answer::new(move |_| {

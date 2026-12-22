@@ -81,9 +81,8 @@ fn both_histories_are_upstreams() {
                     &samples,
                 )
             };
-            let health = || {
-                serde_json::from_value(read["history"]["health"].clone()).expect("a health")
-            };
+            let health =
+                || serde_json::from_value(read["history"]["health"].clone()).expect("a health");
             let built = build();
             incremental += u32::from(built.incremental);
             same(

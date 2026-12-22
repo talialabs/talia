@@ -5,6 +5,7 @@ mod calls;
 mod monitor;
 #[cfg(target_os = "linux")]
 mod servers;
+mod signal;
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;

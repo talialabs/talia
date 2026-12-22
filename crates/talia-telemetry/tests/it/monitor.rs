@@ -10,17 +10,17 @@ use talia_telemetry::{Machine, Procfs};
 
 use super::{Server, Subscription};
 
-const SERVER: u32 = 100;
-const CHILD: u32 = 101;
+pub(super) const SERVER: u32 = 100;
+pub(super) const CHILD: u32 = 101;
 const WATCH: &str = "subscribeResourceTelemetry";
 
 /// A `/proc` with a server, its child and a stranger.
-struct Proc {
+pub(super) struct Proc {
     folder: tempfile::TempDir,
 }
 
 impl Proc {
-    fn new() -> Result<Self> {
+    pub(super) fn new() -> Result<Self> {
         let proc = Self {
             folder: tempfile::tempdir()?,
         };
@@ -32,7 +32,7 @@ impl Proc {
         Ok(proc)
     }
 
-    fn boot(&self) -> Result<()> {
+    pub(super) fn boot(&self) -> Result<()> {
         // 2026-01-02T03:00:00Z
         let text = "cpu 1 2 3\nbtime 1767322800\n";
         Ok(std::fs::write(self.folder.path().join("stat"), text)?)
@@ -65,7 +65,7 @@ impl Proc {
         })
     }
 
-    fn path(&self) -> &Path {
+    pub(super) fn path(&self) -> &Path {
         self.folder.path()
     }
 }
@@ -103,7 +103,10 @@ async fn the_server_and_its_child_are_read_while_somebody_subscribes() -> Result
     assert_eq!(pids(&empty), [0; 0]);
     assert_eq!(empty["sampleIntervalMs"], 0);
     assert_eq!(empty["health"]["native"]["status"], "healthy");
-    assert_eq!(empty["health"]["native"]["lastSampleAt"], json!({ "_tag": "None" }));
+    assert_eq!(
+        empty["health"]["native"]["lastSampleAt"],
+        json!({ "_tag": "None" })
+    );
 
     let first = stream.next().await?;
     fits::<contract::ResourceTelemetrySnapshot>(&first);
@@ -167,7 +170,9 @@ async fn retry_reads_again_after_a_reading_failed_and_not_before() -> Result<()>
     let mut stream = Subscription::new(&server, WATCH, json!({}));
     stream.next().await?;
     stream.next().await?;
-    let healthy = server.call("server.retryResourceTelemetry", json!({})).await?;
+    let healthy = server
+        .call("server.retryResourceTelemetry", json!({}))
+        .await?;
     fits::<contract::ResourceTelemetryRetryResult>(&healthy);
     assert_eq!(healthy["accepted"], false);
 
@@ -187,7 +192,9 @@ async fn retry_reads_again_after_a_reading_failed_and_not_before() -> Result<()>
     );
 
     proc.boot()?;
-    let again = server.call("server.retryResourceTelemetry", json!({})).await?;
+    let again = server
+        .call("server.retryResourceTelemetry", json!({}))
+        .await?;
     assert_eq!(again["accepted"], true);
     // The health first, then the reading the retry asked for.
     let cleared = stream.next().await?;

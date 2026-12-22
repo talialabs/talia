@@ -10,6 +10,7 @@ mod limits;
 mod monitor;
 mod procfs;
 mod servers;
+mod signal;
 
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -19,11 +20,12 @@ use talia_contracts_rpc::ClientActivityReportInput;
 use talia_kernel::{Env, SettingsReader};
 
 use activity::{Leases, Policy};
-use monitor::{Monitor, ProcSampler, Sampler, SystemSampler};
 pub use limits::ClaudePlaces;
+use monitor::{Monitor, ProcSampler, Sampler, SystemSampler};
 pub use procfs::Procfs;
 pub use servers::{GroupSignal, Machine, SignalGroup};
 use servers::{LocalServers, Subscribe};
+pub use signal::SignalProcess;
 
 fn die(error: impl std::fmt::Display) -> RpcError {
     RpcError::Die(error.to_string())
@@ -88,6 +90,14 @@ fn register_monitor(app: &mut Registry, monitor: &Arc<Monitor>) {
     });
 }
 
+fn register_signal(app: &mut Registry, monitor: &Arc<Monitor>, send: SignalProcess) {
+    let monitor = Arc::clone(monitor);
+    app.unary("server.signalProcess", move |request| {
+        let (monitor, send) = (Arc::clone(&monitor), Arc::clone(&send));
+        async move { signal::call(&monitor, &send, request).await }
+    });
+}
+
 /// The machine the server runs on, as this feature looks at it.
 pub struct TelemetryFeature {
     parts: Mutex<Option<(Machine, ClaudePlaces)>>,
@@ -137,6 +147,7 @@ impl Feature for TelemetryFeature {
         };
         let monitor = Monitor::new(env.clone(), machine.server_pid, sampler);
         register_monitor(app, &monitor);
+        register_signal(app, &monitor, Arc::clone(&machine.signal_process));
         let servers = LocalServers::new(env.clone(), app.wants(), policy, machine);
 
         app.unary("server.reportClientActivity", move |request: RpcRequest| {

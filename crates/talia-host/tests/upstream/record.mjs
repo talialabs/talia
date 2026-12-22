@@ -34,7 +34,6 @@ await withUpstream(async ({ connect, scrub }) => {
     "server.getProcessDiagnostics": {},
     "server.getTraceDiagnostics": {},
     "server.getHostResources": {},
-    "server.signalProcess": { pid: 1, startTimeMs: 0, signal: "SIGINT" },
   };
   for (const [tag, payload] of Object.entries(calls)) {
     answers[tag] = (await client.call(tag, payload)).value;
