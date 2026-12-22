@@ -139,6 +139,7 @@ pub(crate) fn read(package: &mut Package<'_>, out: &mut Writer) -> Flow {
             .collect()
     });
     for (index, slide) in (1_i64..).zip(slides) {
+        package.cancel.check()?;
         out.push(Part::Text(format!("\n\n## Slide {index}\n").into()))?;
         let id = relationship_id(&tree, slide, &[slide_list, presentation]);
         let Some(target) = Relationship::target_of(&relations, id) else {
