@@ -1,7 +1,7 @@
 //! A thread that is being written: the projects it can be in, the message field, and where it will
 //! work. The web app's `DraftHeroHeadline` above its composer.
 
-use rune::{El, ScrollSpec, col, el, icon, row, text};
+use rune::{El, ScrollSpec, Tx, col, el, icon, row, text};
 use talia_native_client::threads::Mode;
 
 use crate::app::threads::{Draft, Menu, Stage};
@@ -139,9 +139,10 @@ fn projects(look: &Look, main: &Main, draft: &Draft) -> El {
                         .truncate(),
                 ),
             )
-            .on_press(move |app: &mut App| {
+            .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.choose_project(&id);
+                    composer::focus(tx);
                 }
             })
     });
@@ -253,9 +254,11 @@ fn item(
                 .grow(1.0),
         )
         .children(on.then(|| icon(&icons::CHECK, 14.0).color(look.text)))
-        .on_press(move |app: &mut App| {
+        .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Some(main) = app.main_mut() {
                 choose(main);
+                // As the web app does after its lists (`onComposerFocusRequest`).
+                composer::focus(tx);
             }
         })
 }

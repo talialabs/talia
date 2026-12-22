@@ -61,8 +61,9 @@ impl Main {
             self.decide(&request, Decision::Decline);
         }
         let row = self.view.shell.thread(&thread).cloned();
-        let (model, access) = self.field.changes(row.as_deref());
+        let (model, access) = self.take_changes(row.as_deref());
         let message = Outgoing {
+            leave_plan: row.as_ref().is_some_and(|row| row.plan_mode),
             text,
             queue,
             pictures: self.field.take(&thread),

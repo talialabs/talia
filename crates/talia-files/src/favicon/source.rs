@@ -91,7 +91,7 @@ const C1: [(u32, char); 27] = [
 
 /// An attribute's value with its references read. JSX, unlike HTML, wants the
 /// `;` after every name.
-fn decode_attribute(value: &str, html: bool) -> String {
+pub(crate) fn decode_attribute(value: &str, html: bool) -> String {
     REFERENCE
         .replace_all(value, |found: &Captures<'_>| {
             if let Some(name) = found.get(1) {
