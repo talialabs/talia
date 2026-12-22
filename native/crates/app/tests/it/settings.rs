@@ -291,3 +291,38 @@ fn the_model_list_and_a_new_thread_follow_the_configuration() {
         .expect("a launch");
     assert_eq!(launch["workspaceStrategy"], json!({"type": "root"}));
 }
+
+/// As when the server has just started: it looks at its providers after the app is connected.
+#[test]
+fn a_new_thread_gets_its_model_when_the_providers_are_known() {
+    let mut runtime = scene("tools");
+    let full = talia_native::settings_scenes::config(46);
+    let mut early = full.clone();
+    early["providers"] = json!([]);
+    early["settings"]["defaultModelSelection"] = Value::Null;
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.set_config(&early);
+        // No other thread's model is taken over.
+        let shell = std::sync::Arc::make_mut(&mut main.view.shell);
+        for row in &mut shell.threads {
+            std::sync::Arc::make_mut(row).selection.model.clear();
+        }
+    });
+    runtime.click("new-thread");
+    settle(&mut runtime);
+    let model = |runtime: &Runtime<App>| {
+        let selection = main_of(runtime).selection().cloned();
+        selection.map(|one| one.model).unwrap_or_default()
+    };
+    assert_eq!(model(&runtime), "");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.configured(&json!({
+            "type": "providerStatuses",
+            "payload": {"providers": full["providers"]},
+        }));
+    });
+    settle(&mut runtime);
+    assert!(!model(&runtime).is_empty());
+}
