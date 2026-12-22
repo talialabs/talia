@@ -61,6 +61,9 @@ const LOOKS = {
       await page.getByRole("button", { name: "Toggle right panel" }).click();
       await page.getByRole("group", { name: "Open a surface" }).getByRole("button", { name: /^Device/ }).click();
     },
+    deviceSetup: (page) => page.getByRole("dialog", { name: "Set up devices" }),
+    closeDeviceSetup: (page) =>
+      page.getByRole("dialog", { name: "Set up devices" }).getByRole("button", { name: "Cancel" }).click(),
     /** The panel beside the conversation lists the agents of this thread. */
     openLineage: (page) => page.getByRole("button", { name: /Previous agents/ }).click(),
     /** What an agent's thread shows of whose it is. */
@@ -205,6 +208,9 @@ const LOOKS = {
       await page.getByRole("button", { name: "New tab" }).last().click();
       await page.getByRole("listitem").getByRole("button", { name: /^Device/ }).click();
     },
+    /** The setup is what the new tab shows, not a dialog; closing the tab leaves it. */
+    deviceSetup: (page) => page.getByRole("region", { name: "Workspace panel" }),
+    closeDeviceSetup: (page) => LOOKS.redesign.closePanel(page),
     /** A side chat is a tab too; the button beside the tabs would delete it. */
     closeSideChat: (page) => LOOKS.redesign.closePanel(page),
     /** In the menu; no notice says that it worked, git does. */
@@ -1975,7 +1981,7 @@ async function smallWindow(walk) {
 async function webhookTask(walk) {
   const { page, origin, settle, shoot } = walk;
   // By name: the settings are a dialog themselves.
-  const dialog = page.getByRole("dialog", { name: /^(New task|Edit task|Deliveries)/ });
+  const dialog = page.getByRole("dialog", { name: /^((New|Edit) (scheduled )?task|Deliveries)/ });
   const address = () => page.getByRole("textbox", { name: "Webhook URL" });
   const actions = async (item) => {
     await page.getByRole("button", { name: "Actions for Walk hook" }).click();
@@ -4101,7 +4107,7 @@ async function devices(walk) {
   await send(page, "A thread for the device panel");
   await said(page, HELLO).waitFor();
   await LOOKS[walk.look].openDevices(page);
-  const setup = page.getByRole("dialog", { name: "Set up devices" });
+  const setup = LOOKS[walk.look].deviceSetup(page);
   const hub = setup.getByRole("switch", { name: "Enable device hub" });
   await hub.click();
   await setup.getByText("iOS Simulators need macOS with Xcode.").waitFor();
@@ -4112,7 +4118,7 @@ async function devices(walk) {
   // Off again: the later steps and the settings pages expect it so.
   await hub.click();
   await setup.getByText("iOS Simulators need macOS with Xcode.").waitFor({ state: "hidden" });
-  await setup.getByRole("button", { name: "Cancel" }).click();
+  await LOOKS[walk.look].closeDeviceSetup(page);
   await setup.waitFor({ state: "hidden" });
   const calls = walk.calls.lines().filter((line) => /device/i.test(line) && /^(FAILS|missing)/.test(line));
   assert.deepEqual(calls, [], "every device call is answered");
@@ -4171,12 +4177,12 @@ async function phone(walk) {
   await send(page, "A thread for a phone");
   await said(page, HELLO).waitFor();
   await LOOKS[walk.look].openDevices(page);
-  const setup = page.getByRole("dialog", { name: "Set up devices" });
+  const setup = LOOKS[walk.look].deviceSetup(page);
   await setup.getByRole("switch", { name: "Enable device hub" }).click();
   await setup.getByRole("button", { name: "Continue" }).click();
   await setup.getByRole("button", { name: "Continue" }).click();
   await setup.getByRole("button", { name: "Done" }).click();
-  await setup.waitFor({ state: "hidden" });
+  await setup.getByRole("button", { name: "Done" }).waitFor({ state: "hidden" });
   await page.getByRole("button", { name: "Start Tablet" }).waitFor();
   await page.getByRole("button", { name: "Open Pixel_9" }).click();
   const sockets = join(dirname(entry), "sockets.log");

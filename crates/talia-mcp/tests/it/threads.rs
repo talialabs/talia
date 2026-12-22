@@ -719,6 +719,12 @@ fn said(answer: &Value) -> Value {
 }
 
 #[tokio::test]
+async fn force_stop_answers_as_upstreams_does() {
+    replay("wire/force-stop.json", json!({})).await;
+    replay("wire/force-stop-agent.json", json!({})).await;
+}
+
+#[tokio::test]
 async fn the_theme_tools_answer_as_upstreams_do() {
     replay("wire/theme-tools.json", json!({})).await;
 }

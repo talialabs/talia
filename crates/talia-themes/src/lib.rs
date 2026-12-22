@@ -304,6 +304,21 @@ impl ConfigPart for ThemesConfig {
     }
 }
 
+/// Tells of each change in the folder. Reading it is not a change of it, and
+/// what was told of it would be read again for ever.
+fn watch(
+    folder: &Path,
+    mut told: impl FnMut(notify::Result<notify::Event>) + Send + 'static,
+) -> notify::Result<notify::RecommendedWatcher> {
+    let mut watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
+        if !matches!(&event, Ok(event) if matches!(event.kind, EventKind::Access(_))) {
+            told(event);
+        }
+    })?;
+    watcher.watch(folder, RecursiveMode::NonRecursive)?;
+    Ok(watcher)
+}
+
 /// Reads the folder again when something in it changes.
 async fn watch_folder(themes: Arc<Themes>, stop: tokio_util::sync::CancellationToken) {
     let folder = themes.folder();
@@ -312,16 +327,9 @@ async fn watch_folder(themes: Arc<Themes>, stop: tokio_util::sync::CancellationT
     }
     themes.refresh().await;
     let (sender, mut changed) = mpsc::channel(1);
-    let watcher = notify::recommended_watcher(move |event: notify::Result<notify::Event>| {
-        // Reading the folder is not a change of it, and would be read again for ever.
-        if !matches!(&event, Ok(event) if matches!(event.kind, EventKind::Access(_))) {
-            // One that waits already is enough.
-            let _ = sender.try_send(());
-        }
-    });
-    let watched = watcher.and_then(|mut watcher| {
-        watcher.watch(&folder, RecursiveMode::NonRecursive)?;
-        Ok(watcher)
+    let watched = watch(&folder, move |_| {
+        // One that waits already is enough.
+        let _ = sender.try_send(());
     });
     let Ok(_watcher) = watched else {
         tracing::warn!("the themes folder is not watched");
@@ -373,5 +381,26 @@ impl Feature for ThemesFeature {
                 Ok(())
             }
         });
+    }
+}
+
+#[cfg(all(test, target_os = "linux"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn reading_the_folder_is_not_a_change_of_it() {
+        let folder = tempfile::tempdir().unwrap();
+        std::fs::write(folder.path().join("old.json"), "{}").unwrap();
+        let (sender, told) = std::sync::mpsc::channel();
+        let watcher = watch(folder.path(), move |event| {
+            let _ = sender.send(event);
+        });
+        let _watcher = watcher.unwrap();
+        files::published(folder.path());
+        std::fs::write(folder.path().join("new.json"), "{}").unwrap();
+        // Told in the order it happened, so the first news is of the new file.
+        let first = told.recv_timeout(Duration::from_secs(30)).unwrap().unwrap();
+        assert!(first.paths[0].ends_with("new.json"), "{first:?}");
     }
 }

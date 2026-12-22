@@ -234,6 +234,14 @@ const compacts = (name, turn, play, more) => ({
 });
 
 const sonnet = { model: "claude-sonnet-4-6" };
+const fellBack = {
+  type: "system",
+  subtype: "model_refusal_fallback",
+  original_model: "claude-sonnet-4-6",
+  fallback_model: "claude-opus-4-6",
+  content: "Switched to another model.",
+  uuid: "00000000-0000-4000-8000-000000000501",
+};
 const fullAccess = { runtimeMode: "full-access", interactionMode: "default" };
 const base = {
   title: "A thread",
@@ -1577,5 +1585,12 @@ export const scenarios = [
     installed: true,
     steps: [hello, { update: true }, again()],
     play: twice,
+  },
+  // Claude refused and went on with another model; the user picks the first again.
+  {
+    ...base,
+    name: "the first model again after claude switched",
+    steps: [hello, again({ selection: sonnet })],
+    play: [[[init, fellBack, say(10, "Hi."), result(10, "Hi.")], answer(11, "Hi again.")]],
   },
 ];
