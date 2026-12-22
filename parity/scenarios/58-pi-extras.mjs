@@ -1,10 +1,13 @@
 // What a thread of Pi has beside its turns: a title Pi writes itself, this
-// server's tools in the extension Pi is given, and a command of an extension,
-// which no model answers.
+// server's tools in the extension Pi is given, a command of an extension,
+// which no model answers, and work Pi starts by itself, which gets a run of its
+// own, while the call it ends belongs to the run that began it.
+import { writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import { openThread, sendMessage, turnEnds } from "./shared/flows.mjs";
 
 export default {
-  title: "a title, tools and a command of pi",
+  title: "a title, tools, a command of pi and work it starts by itself",
   priority: 3,
   agent: "pi",
   model: { instanceId: "pi", model: "anthropic/claude-parity" },
@@ -32,6 +35,13 @@ export default {
 
     await sendMessage(t, threadId, "command", "/fix-tests");
     await turnEnds(thread, "completed", 3);
+    await t.settle();
+
+    await sendMessage(t, threadId, "wake", "PARITY WAKE");
+    await turnEnds(thread, "completed", 4);
+    await t.settle();
+    writeFileSync(join(dirname(t.project), "pi.wake"), "");
+    await turnEnds(thread, "completed", 5);
     await t.settle();
     await thread.close();
   },

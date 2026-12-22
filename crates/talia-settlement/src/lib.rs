@@ -52,7 +52,6 @@ impl Feature for SettlementFeature {
             imported: app.wants(),
         });
         register_recovery(app);
-        register_idle_compaction(app);
         let limits = Some(Waiting {
             store: app.needs::<talia_store::Store>(),
             settings: app.needs::<dyn SettingsReader>(),
@@ -102,33 +101,6 @@ fn register_recovery(app: &mut Registry) {
         let recovery = recovery.clone();
         async move {
             recovery.stop().await;
-            Ok(())
-        }
-    });
-}
-
-/// Compacting idle threads before their prompt cache expires.
-fn register_idle_compaction(app: &mut Registry) {
-    let idle = IdleCompaction::new(IdleServices {
-        env: app.needs::<Env>(),
-        reads: app.needs::<dyn Reads>(),
-        dispatcher: app.needs::<dyn Dispatcher>(),
-        settings: app.needs::<dyn SettingsReader>(),
-        tasks: app.wants(),
-    });
-    app.reactor(Arc::new(idle.clone()));
-    let started = idle.clone();
-    app.on_start(Phase::Background, move |_stopping| {
-        let idle = started.clone();
-        async move {
-            idle.start();
-            Ok(())
-        }
-    });
-    app.on_stop(move || {
-        let idle = idle.clone();
-        async move {
-            idle.stop().await;
             Ok(())
         }
     });
