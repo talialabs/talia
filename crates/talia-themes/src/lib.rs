@@ -6,9 +6,10 @@
 mod files;
 pub mod rules;
 
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use async_trait::async_trait;
 use futures_util::stream::{self, BoxStream, StreamExt as _};
@@ -319,7 +320,18 @@ fn watch(
     Ok(watcher)
 }
 
-/// Reads the folder again when something in it changes.
+/// Which folder stands at `folder`, and where the link there leads. A watch
+/// stays with the folder it was made on.
+type Standing = Option<(u64, u64, Option<SystemTime>, Option<PathBuf>)>;
+
+fn standing(folder: &Path) -> Standing {
+    let info = std::fs::metadata(folder).ok()?;
+    let link = std::fs::read_link(folder).ok();
+    Some((info.dev(), info.ino(), info.created().ok(), link))
+}
+
+/// Reads the folder again when something in it changes, or another one is put in
+/// its place.
 async fn watch_folder(themes: Arc<Themes>, stop: tokio_util::sync::CancellationToken) {
     let folder = themes.folder();
     if let Err(error) = std::fs::create_dir_all(&folder) {
@@ -327,26 +339,40 @@ async fn watch_folder(themes: Arc<Themes>, stop: tokio_util::sync::CancellationT
     }
     themes.refresh().await;
     let (sender, mut changed) = mpsc::channel(1);
-    let watched = watch(&folder, move |_| {
-        // One that waits already is enough.
-        let _ = sender.try_send(());
-    });
-    let Ok(_watcher) = watched else {
-        tracing::warn!("the themes folder is not watched");
-        return;
+    let arm = || {
+        let sender = sender.clone();
+        let watched = watch(&folder, move |_| {
+            // One that waits already is enough.
+            let _ = sender.try_send(());
+        });
+        if watched.is_err() {
+            tracing::warn!("the themes folder is not watched");
+        }
+        watched.ok()
     };
+    // Looked at first, so that a folder put there meanwhile is seen as new.
+    let mut seen = standing(&folder);
+    let mut watcher = arm();
+    // Nothing tells of the folder itself, or of what a link leads to.
+    let mut look = tokio::time::interval(Duration::from_secs(1));
     loop {
         tokio::select! {
             () = stop.cancelled() => return,
-            told = changed.recv() => {
-                if told.is_none() {
-                    return;
+            _ = changed.recv() => {
+                // A save is several changes.
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                let _ = changed.try_recv();
+            }
+            _ = look.tick() => {
+                let now = standing(&folder);
+                if now == seen {
+                    continue;
                 }
+                seen = now;
+                drop(watcher.take());
+                watcher = seen.is_some().then(&arm).flatten();
             }
         }
-        // A save is several changes.
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        let _ = changed.try_recv();
         themes.refresh().await;
     }
 }

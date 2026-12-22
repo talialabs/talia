@@ -64,6 +64,14 @@ Less than upstream:
   never reports one.
 - The covering element is checked for in the main frame only.
 
+## Recordings
+
+`preview_recording_start` and `_stop` record as upstream does: the tab's screencast is painted into
+a page of its own, in a context of its own, whose `MediaRecorder` encodes it, with upstream's
+script (`data/recording_encoder.js`), so the agent's cursor and clicks are in the video. The video
+becomes the thread's attachment. Unlike upstream it always comes out of the encoder's page in
+pieces over the protocol, also when large, and a crashed encoder is noticed only at the stop.
+
 ## The download
 
 The browser is checked against upstream's size and SHA-256 before anything is unpacked. Beyond
@@ -74,7 +82,6 @@ still for 60 s. After an install, other versions go, but for the newest of them.
 
 Not built:
 
-- Recordings (`preview_recording_start`, `_stop`).
 - Downloads and uploads by the person, with their two HTTP routes; an address that is a download
   ends as `Idle`, where upstream says `LoadFailed` (-3, `ERR_ABORTED`).
 - HTTP sign-in, `<select>` menus, copying to the person's clipboard, PDF pages.

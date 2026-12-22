@@ -4396,6 +4396,11 @@ async function preview(walk) {
     await waitUntil(() => clicks() > before, "the agent's click reaches the page", 30_000);
     await send(page, `PARITY CALL preview_wait_for {"text":"never there","timeoutMs":100}`);
     await said(page, "timed out after 100ms").waitFor();
+    // It records the tab, and the video becomes a file of the thread.
+    await send(page, `PARITY CALL preview_recording_start {}`);
+    await said(page, '"recording":true').waitFor();
+    await send(page, `PARITY CALL preview_recording_stop {}`);
+    await said(page, '"mimeType":"video/').waitFor();
     await LOOKS[walk.look].closePanel(page);
   } finally {
     site.closeAllConnections();
