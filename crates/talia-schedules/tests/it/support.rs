@@ -10,11 +10,13 @@ use serde_json::{Map, Value, json};
 use talia_app::{ClientSession, Need, Want};
 use talia_kernel::testing::{CountingUuids, FakeSink};
 use talia_kernel::{
-    CommandIntake, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
-    ReadError, Reads, RecordFilter, ServerLaunch, ServerLaunches, ThreadGuard,
+    Cause, CommandIntake, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
+    ReadError, Reads, RecordFilter, ScratchFolders, ServerLaunch, ServerLaunches, ThreadGuard,
+    WantedWorktree, WorkspaceHold, WorktreeAttempt, WorktreeLaunches, WorktreeRefusal,
 };
 use talia_model::{
-    ClientCommand, Command, RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId,
+    ClientCommand, Command, ProjectId, RecordField, Thread, ThreadId, ThreadRecords, TurnItem,
+    TurnItemId,
 };
 use talia_prims::{DateTimeUtc, ManualClock, SeededRandom, Zone};
 use talia_schedules::{Ports, Schedules};
@@ -242,6 +244,83 @@ impl ServerLaunches for Stage {
     }
 }
 
+/// The project of the threads that have none.
+pub const SCRATCH: &str = "project-scratch";
+
+#[async_trait]
+impl ScratchFolders for Stage {
+    async fn is_scratch_project(&self, project_id: &ProjectId) -> bool {
+        project_id.as_str() == SCRATCH
+    }
+
+    async fn ensure_scratch(&self) -> Result<ProjectId, Cause> {
+        panic!("no task makes the project")
+    }
+
+    async fn folder_for_thread(
+        &self,
+        _project_id: &ProjectId,
+        _thread_id: &ThreadId,
+        _text: &str,
+    ) -> Result<Option<String>, Cause> {
+        panic!("the launch makes the folder")
+    }
+}
+
+/// Projects whose folder is no repository are named `project-plain…`; only
+/// `project-plain-with-repositories` gets a task folder.
+struct PlainFolders;
+
+#[async_trait]
+impl WorktreeLaunches for PlainFolders {
+    async fn is_plain_folder(&self, project_id: &ProjectId) -> bool {
+        project_id.as_str().starts_with("project-plain")
+    }
+
+    async fn has_task_folder(&self, project_id: &ProjectId) -> bool {
+        project_id.as_str().ends_with("with-repositories")
+    }
+
+    async fn check(&self, _: &ProjectId, _: &WantedWorktree) -> Result<(), WorktreeRefusal> {
+        panic!("the launch checks it")
+    }
+
+    async fn base_of_child(
+        &self,
+        _: &ProjectId,
+        _: Option<&str>,
+        _: Option<&str>,
+    ) -> Result<String, WorktreeRefusal> {
+        panic!("no task is delegated")
+    }
+
+    fn hold(&self, _: &ThreadId) -> WorkspaceHold {
+        panic!("the launch holds it")
+    }
+
+    fn fail(&self, _: &ThreadId, _: &str) {
+        panic!("the launch fails it")
+    }
+
+    fn begin(&self, _: &ThreadId, _: &ProjectId, _: WantedWorktree) -> Arc<dyn WorktreeAttempt> {
+        panic!("the launch makes it")
+    }
+
+    async fn run_setup_script(
+        &self,
+        _: &ThreadId,
+        _: &ProjectId,
+        _: &str,
+        _: Option<ThreadId>,
+    ) -> Result<(), Cause> {
+        panic!("the launch runs it")
+    }
+
+    async fn rename_branch(&self, _: &str, _: &str, _: &str) -> Result<String, Cause> {
+        panic!("the launch names it")
+    }
+}
+
 /// The intake takes every command.
 struct NoDispatcher;
 
@@ -397,7 +476,8 @@ fn service(
         settings: Want::absent(),
         projects: Want::absent(),
         outbox: Want::absent(),
-        worktrees: Want::absent(),
+        worktrees: Want::ready(Arc::new(PlainFolders) as Arc<dyn WorktreeLaunches>),
+        scratch: Want::ready(Arc::clone(stage) as Arc<dyn ScratchFolders>),
         ceiling: Want::absent(),
         secrets: Want::absent(),
         random: Arc::new(SeededRandom::from_number(7)),
