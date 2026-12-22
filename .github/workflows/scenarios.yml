@@ -1,0 +1,117 @@
+name: Scenarios
+
+# Upstream's end-to-end scenarios with talia as the server (parity/scenarios-upstream). Long, so
+# by hand and on main only.
+on:
+  workflow_dispatch:
+    inputs:
+      reference:
+        description: Run upstream's server too and compare the pictures
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+
+concurrency:
+  group: scenarios-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  # talia and upstream's web app, once.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo build --release --locked -p talia-server
+        env:
+          CARGO_PROFILE_RELEASE_LTO: "off"
+          CARGO_PROFILE_RELEASE_CODEGEN_UNITS: "16"
+          CARGO_PROFILE_RELEASE_DEBUG: "0"
+      - id: web
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/talia/web
+          key: web-${{ runner.os }}-${{ hashFiles('scripts/upstream-pin.sh') }}
+      - if: steps.web.outputs.cache-hit != 'true'
+        run: scripts/setup-upstream.sh && scripts/build-upstream-web.sh
+      - run: |
+          mkdir out
+          cp target/release/talia out/
+          cp -r ~/.cache/talia/web out/web
+      - uses: actions/upload-artifact@v4
+        with:
+          name: build
+          path: out
+          retention-days: 3
+
+  # At most 20 jobs run at once for the whole organisation: leave room for the others.
+  run:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix:
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: build
+          path: out
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/ms-playwright
+            ~/.local/share/pnpm/store
+          key: scenarios-${{ runner.os }}-${{ hashFiles('scripts/upstream-pin.sh') }}
+      - name: Set up upstream and the harness
+        run: |
+          chmod +x out/talia
+          mkdir -p ~/.cache/talia && cp -r out/web ~/.cache/talia/web
+          scripts/setup-upstream.sh
+          . scripts/upstream-env.sh
+          # The runner is thrown away, so the harness goes on the checkout itself.
+          echo "TALIA_SCN_COPY=$TALIA_UPSTREAM" >> "$GITHUB_ENV"
+          TALIA_SCN_COPY="$TALIA_UPSTREAM" parity/scenarios-upstream/setup
+          cd "$TALIA_UPSTREAM"
+          playwright="$(ls -d node_modules/.pnpm/playwright-core@*/node_modules/playwright-core | head -1)"
+          sudo "$(command -v node)" "$playwright/cli.js" install-deps chromium-headless-shell
+      - name: Run shard ${{ matrix.shard }} of 8
+        run: |
+          servers=upstream,talia
+          if [ "${{ inputs.reference }}" = "false" ]; then servers=talia; fi
+          parity/scenarios-upstream/run --server "$servers" --talia "$PWD/out/talia" \
+            --shard ${{ matrix.shard }}/8 --out "$PWD/results"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: results-${{ matrix.shard }}
+          # Pictures only where they differ, and of failures.
+          path: |
+            results/*.tsv
+            results/diff
+            results/failures
+            results/logs
+          retention-days: 14
+
+  report:
+    needs: run
+    if: always() && needs.run.result != 'skipped'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: results-*
+          path: results
+      - run: node parity/scenarios-upstream/summary.mjs results/results-*/ >> "$GITHUB_STEP_SUMMARY"
