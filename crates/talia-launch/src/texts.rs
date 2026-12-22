@@ -11,7 +11,7 @@ use talia_kernel::{
     DriverList, Env, ModelQuestion, SettingsReader, SourceControlModel, TextGenerator, TextQuestion,
 };
 
-use crate::title::{TitleError, Writers, writer};
+use crate::title::{Health, TitleError, Writers, writer};
 
 /// Asks the model of the settings.
 struct Texts {
@@ -19,6 +19,7 @@ struct Texts {
     options: Need<ServerOptions>,
     env: Need<Env>,
     drivers: Need<DriverList>,
+    health: Health,
     writers: OnceLock<Writers>,
 }
 
@@ -35,7 +36,8 @@ impl Texts {
         let project = question.project_id.as_deref().unwrap_or_default();
         let own = "sourceControlWriterModelSelection";
         let writers = self.writers.get_or_init(|| {
-            Writers::of_this_server(self.options.get(), self.env.get(), self.drivers.get())
+            let (options, env) = (self.options.get(), self.env.get());
+            Writers::of_this_server(options, env, self.drivers.get(), &self.health)
         });
         let writes = |driver: &str| writers.writes(driver);
         let writer = writer::choose(&settings, &all, project, Some(own), &writes)?;
@@ -65,6 +67,7 @@ pub(crate) fn register(app: &mut Registry) {
         options: app.needs(),
         env: app.needs(),
         drivers: app.needs(),
+        health: crate::title::Health::of(app),
         writers: OnceLock::new(),
     };
     app.provides::<dyn SourceControlModel>(std::sync::Arc::new(texts));
