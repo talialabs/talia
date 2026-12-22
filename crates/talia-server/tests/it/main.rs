@@ -5,6 +5,7 @@ mod defaults;
 mod first_turn;
 mod install;
 mod launches;
+mod legacy;
 mod memory;
 mod server;
 mod sign_in;

@@ -14,9 +14,11 @@ use axum::response::{IntoResponse as _, Response};
 use axum::routing::get;
 use futures_util::stream;
 use serde_json::{Value, json};
-use talia_app::{Need, Registry, RpcRequest, RpcSink, SinkClosed, Streaming as _, Unary as _};
+use talia_app::{
+    Need, Registry, RpcRequest, RpcSink, SinkClosed, Streaming as _, Unary as _, Want,
+};
 use talia_auth::{LinkSessions, LinkedCaller};
-use talia_kernel::{Env, EventSink};
+use talia_kernel::{Env, EventSink, LegacyTranscripts};
 use talia_model::ThreadId;
 use talia_store::Store;
 use talia_thread_stream::{GetTurnItem, ThreadStream};
@@ -39,6 +41,7 @@ pub(crate) struct Serve {
     store: Need<Store>,
     sink: Need<dyn EventSink>,
     item: Need<GetTurnItem>,
+    transcripts: Want<dyn LegacyTranscripts>,
 }
 
 struct Admitted {
@@ -103,6 +106,7 @@ impl Serve {
             store: app.needs(),
             sink: app.needs(),
             item: app.needs(),
+            transcripts: app.wants(),
         }
     }
 
@@ -163,6 +167,7 @@ impl Serve {
         let subscription = ThreadStream {
             store: self.store.clone(),
             sink: self.sink.clone(),
+            transcripts: self.transcripts.clone(),
         };
         // A failed read ends the answer; the other side says so and asks again.
         tokio::spawn(async move {
