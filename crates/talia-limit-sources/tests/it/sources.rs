@@ -10,14 +10,12 @@ use axum::http::{HeaderMap, Method, StatusCode, Uri, header};
 use axum::response::{IntoResponse, Response};
 use futures_util::StreamExt as _;
 use serde_json::{Map, Value, json};
-use talia_app::{
-    ConfigPart, ConfigParts, Feature, LimitSources, Registry, RpcError, RpcRequest, Want, assemble,
-};
+use talia_app::{ConfigPart, RpcError, RpcRequest, assemble};
 use talia_limit_sources::LimitSourcesFeature;
 use talia_prims::{Clock, DateTimeUtc, ManualClock};
 use tokio_util::sync::CancellationToken;
 
-use crate::{Around, NOW, Settings};
+use crate::{Around, NOW, Probe, Settings};
 
 const HOUR: i64 = 60 * 60 * 1000;
 
@@ -82,26 +80,6 @@ impl Played {
             response.headers_mut().insert(header::LOCATION, location);
         }
         response
-    }
-}
-
-/// What the other features get of the sources.
-struct Probe(Arc<Mutex<Option<Seen>>>);
-
-struct Seen {
-    parts: ConfigParts,
-    sources: Want<dyn LimitSources>,
-}
-
-impl Feature for Probe {
-    fn name(&self) -> &'static str {
-        "probe"
-    }
-
-    fn register(&self, app: &mut Registry) {
-        let parts = app.slot::<ConfigParts>().clone();
-        let sources = app.wants::<dyn LimitSources>();
-        *lock(&self.0) = Some(Seen { parts, sources });
     }
 }
 

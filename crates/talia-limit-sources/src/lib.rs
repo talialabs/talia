@@ -53,8 +53,11 @@ struct Sources {
     drivers: watch::Sender<BTreeSet<String>>,
     /// Held while reading, so that a slow read of old settings cannot bring
     /// back what a newer one removed.
-    turn: tokio::sync::Mutex<()>,
+    turn: Arc<tokio::sync::Mutex<()>>,
 }
+
+/// The right to read, or to redeem, which one has at a time.
+type Turn = tokio::sync::OwnedMutexGuard<()>;
 
 /// The sources as the other features have them.
 struct Shared(Arc<Sources>);
@@ -76,7 +79,7 @@ impl Feature for LimitSourcesFeature {
             http: fetch::Http::default(),
             latest: watch::Sender::default(),
             drivers: watch::Sender::default(),
-            turn: tokio::sync::Mutex::default(),
+            turn: Arc::default(),
         });
         let shared = Arc::new(Shared(Arc::clone(&sources)));
         app.provides::<dyn LimitSources>(Arc::clone(&shared) as _);
@@ -228,6 +231,12 @@ fn fail(detail: &str) -> RpcError {
 }
 
 impl Sources {
+    /// Waits for those before. A caller that leaves while it waits here has
+    /// asked for nothing.
+    async fn turn(&self) -> Turn {
+        Arc::clone(&self.turn).lock_owned().await
+    }
+
     fn hub<'a>(&'a self, url: &'a str, key: &'a str) -> hub::Hub<'a> {
         hub::Hub {
             http: &self.http,
@@ -322,8 +331,7 @@ impl Sources {
 
     /// Reads every source that is on. `automatic` is a read the timer asked
     /// for, which leaves a hub read a short while ago as it is.
-    async fn refresh(&self, automatic: bool) {
-        let _turn = self.turn.lock().await;
+    async fn refresh(&self, automatic: bool, _turn: Turn) {
         let settings = self.settings.get().current();
         let previous = Arc::clone(&self.latest.borrow());
         let now = self.env.get().clock.now_millis();
@@ -363,7 +371,7 @@ impl Sources {
         let mut every = interval(&reader.current());
         let wait = |every: Duration| clock.sleep(if every.is_zero() { IDLE_WAIT } else { every });
         let looks = async {
-            self.refresh(false).await;
+            self.refresh(false, self.turn().await).await;
             let mut due = wait(every);
             loop {
                 tokio::select! {
@@ -376,14 +384,14 @@ impl Sources {
                         let now = watched(&settings);
                         if now != known {
                             known = now;
-                            self.refresh(false).await;
+                            self.refresh(false, self.turn().await).await;
                         }
                     }
                     () = &mut due => {
                         // Upstream asks its background policy; here somebody
                         // has to be watching.
                         if !every.is_zero() && self.latest.receiver_count() > 0 {
-                            self.refresh(true).await;
+                            self.refresh(true, self.turn().await).await;
                         }
                         due = wait(every);
                     }
@@ -394,9 +402,15 @@ impl Sources {
     }
 
     /// Redeems a banked reset of a hub's account, then reads the hub again.
-    async fn consume(&self, id: &str, account: &str, credit: &str) -> Result<Value, RpcError> {
-        // A read under way must not overwrite what the redemption changed.
-        let _turn = self.turn.lock().await;
+    /// Has the turn, so that a read under way does not overwrite what the
+    /// redemption changes.
+    async fn consume(
+        &self,
+        id: &str,
+        account: &str,
+        credit: &str,
+        _turn: Turn,
+    ) -> Result<Value, RpcError> {
         let settings = self.settings.get().current();
         let config = settings
             .usage_limit_sources
@@ -429,9 +443,10 @@ impl Sources {
 #[async_trait]
 impl LimitSources for Shared {
     async fn refresh(&self) {
+        let turn = self.0.turn().await;
         let sources = Arc::clone(&self.0);
         // On its own: a caller that leaves does not stop a read halfway.
-        let _ = tokio::spawn(async move { sources.refresh(false).await }).await;
+        let _ = tokio::spawn(async move { sources.refresh(false, turn).await }).await;
     }
 
     fn drivers(&self) -> watch::Receiver<BTreeSet<String>> {
@@ -446,9 +461,10 @@ impl LimitSources for Shared {
                 .ok_or_else(|| RpcError::Die(format!("Expected a non empty {key}.")))
         };
         let (id, account, credit) = (text("sourceId")?, text("accountId")?, text("creditId")?);
+        let turn = self.0.turn().await;
         let sources = Arc::clone(&self.0);
         // On its own: it costs credit, and the sources have to hear of it.
-        let done = tokio::spawn(async move { sources.consume(&id, &account, &credit).await });
+        let done = tokio::spawn(async move { sources.consume(&id, &account, &credit, turn).await });
         done.await
             .map_err(|_| RpcError::Die("The reset ended unexpectedly.".to_owned()))?
     }
