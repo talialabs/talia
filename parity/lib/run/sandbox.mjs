@@ -27,6 +27,13 @@ export function removeRoot(root) {
   rmSync(root, { recursive: true, force: true, maxRetries: 3 });
 }
 
+/** Puts the scripted `codex` on the PATH of a sandbox. */
+export function addCodex({ bin }) {
+  const path = join(bin, "codex");
+  writeFileSync(path, `#!/bin/sh\nexec '${process.execPath}' '${join(PARITY, "fake-codex", "codex.mjs")}' "$@"\n`);
+  chmodSync(path, 0o755);
+}
+
 /**
  * A fresh sandbox at `<root>/<side>`; sides of one root have paths of equal
  * length. `codex` puts a scripted one beside the `claude`.
@@ -53,11 +60,7 @@ export function createSandbox(root, side, { codex = false } = {}) {
   const claude = join(paths.bin, "claude");
   writeFileSync(claude, `#!/bin/sh\nexec '${process.execPath}' '${join(PARITY, "fake-claude", "claude.mjs")}' "$@"\n`);
   chmodSync(claude, 0o755);
-  if (codex) {
-    const path = join(paths.bin, "codex");
-    writeFileSync(path, `#!/bin/sh\nexec '${process.execPath}' '${join(PARITY, "fake-codex", "codex.mjs")}' "$@"\n`);
-    chmodSync(path, 0o755);
-  }
+  if (codex) addCodex(paths);
 
   const gitconfig = join(paths.home, ".gitconfig");
   writeFileSync(
