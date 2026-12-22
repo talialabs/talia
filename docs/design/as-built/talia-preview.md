@@ -68,8 +68,6 @@ Less than upstream:
 
 - A frame of another site (out of process) is left empty in a snapshot and cannot be acted in.
 - An `aria-ref` must be the whole locator; upstream's refs cannot be chained either.
-- `upload` needs the file input's locator: no file picker is intercepted, so `preview_status`
-  never reports one.
 - The covering element is checked for in the main frame only.
 
 ## Recordings
@@ -93,6 +91,14 @@ lists them for the agent, the viewer who holds the tab is offered each as it is 
 A window that only downloads a file never becomes a tab: every window waits for an address before
 it does (`browser/windows.rs`), which is when upstream's `popup` event fires.
 
+## Files a page asks for
+
+The browser's own picker is never shown (`browser/chooser.rs`). The viewer who holds the tab is
+offered each one and answers it at `POST /api/preview-stream/upload` (`stream/files.rs`,
+`preview:operate`, 20 files, 100 MB in all); an agent's `upload` without a locator answers it with
+files of the server. As upstream, the person's files go into the page as bytes, never onto the
+server's disk, and 50 MB or more is refused (409): Playwright takes no more.
+
 ## The browser's download
 
 The browser is checked against upstream's size and SHA-256 before anything is unpacked. Beyond
@@ -103,10 +109,11 @@ still for 60 s. After an install, other versions go, but for the newest of them.
 
 Not built:
 
-- Uploads by the person, with their HTTP route.
 - HTTP sign-in, PDF pages.
-- Copying from a frame of another site that Chromium runs in a process of its own: copy and cut
-  reach the person's clipboard from the other frames (upstream gives each such frame a session).
+- A file picker of a frame of another site that Chromium runs in a process of its own: a click
+  on it does nothing.
+- Copying from such a frame: copy and cut reach the person's clipboard from the other frames
+  (upstream gives each such frame a session).
 
 Less than upstream:
 

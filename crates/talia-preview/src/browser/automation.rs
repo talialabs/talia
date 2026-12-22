@@ -313,7 +313,10 @@ impl ServerBrowser {
         put("viewportSetting", json!(tab.setting()));
         let (width, height) = tab.layout_size();
         put("viewport", json!({ "width": width, "height": height }));
-        put("fileChooser", Value::Null);
+        let chooser = tab
+            .chooser()
+            .map(|open| json!({ "multiple": open.multiple, "accept": open.accept }));
+        put("fileChooser", chooser.into());
         let downloads: Vec<Value> = tab
             .kept
             .list()

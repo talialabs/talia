@@ -15,4 +15,5 @@ mod reported;
 mod sessions;
 mod stream;
 mod support;
+mod uploads;
 mod window;

@@ -272,6 +272,7 @@ impl Viewer {
         }
         tab.broadcast_control();
         viewer.push(Output::Message(tab.viewport_message()));
+        tab.push_chooser();
 
         let frames = Arc::clone(&viewer);
         let page = Arc::clone(tab);
@@ -653,6 +654,7 @@ impl Viewer {
                     std::task::Poll::Ready(taken) => taken?,
                     std::task::Poll::Pending => taking.await?,
                 }
+                tab.push_chooser();
             }
             "releaseControl" => {
                 if tab.control.release(&self.id).await {

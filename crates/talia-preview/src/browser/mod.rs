@@ -4,6 +4,7 @@
 
 mod act;
 mod automation;
+mod chooser;
 mod clipboard;
 pub mod control;
 mod downloads;
@@ -31,6 +32,7 @@ use serde_json::{Value, json};
 use talia_prims::{Clock, DateTimeUtc, UuidSource, timeout};
 use tokio::sync::{OnceCell, mpsc};
 
+pub(crate) use self::chooser::Sent;
 use self::downloads::Downloads;
 use self::tab::{CLOSE_GRACE, CRASHED, Context, Place, Tab};
 use self::viewer::Output;

@@ -1,21 +1,30 @@
-//! The file a tab downloaded, fetched by the person (`serveDownload` of
+//! The files that pass between a tab and the person: what it downloaded, and
+//! what they give its file picker (`serveDownload` and `receiveUpload` of
 //! `preview/ServerBrowserStream.ts`).
 //!
-//! This gives access to a file, so all of it is here: a session that may read
-//! gets only what a tab holds in memory, found by its id. No path comes from
-//! the request.
+//! These give access to files, so all of it is here. A session that may read
+//! gets only what a tab holds in memory, found by its id: no path comes from
+//! the request. A session that may operate answers only the picker offered to
+//! the viewer who holds the tab, by the id of that offer, and what it sends
+//! never reaches the server's disk.
 
 use axum::body::{Body, Bytes};
-use axum::extract::Request;
+use axum::extract::multipart::MultipartError;
+use axum::extract::{DefaultBodyLimit, FromRequest as _, Multipart, Request};
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use talia_auth::TicketUse;
 use tokio::io::AsyncReadExt as _;
 
 use super::{may_not_read, not_found, query};
+use crate::browser::Sent;
 use crate::feature::Services;
+use crate::open_route::may_not_operate;
 
 const CHUNK: usize = 64 * 1024;
+/// Upstream's limits for one upload.
+const MOST_FILES: usize = 20;
+const MOST_UPLOADED: usize = 100 * 1024 * 1024;
 
 /// The file, a piece at a time.
 fn pieces(file: tokio::fs::File) -> Body {
@@ -72,4 +81,73 @@ pub(crate) async fn download(services: &Services, request: Request) -> Response 
         pieces(file),
     )
         .into_response()
+}
+
+/// The files of a `multipart/form-data` body, within upstream's limits.
+async fn files(request: Request) -> Result<Vec<Sent>, Response> {
+    let refused = |status: StatusCode| status.into_response();
+    let mut form = Multipart::from_request(request, &())
+        .await
+        .map_err(|_| refused(StatusCode::BAD_REQUEST))?;
+    let (mut files, mut parts, mut bytes) = (Vec::new(), 0, 0);
+    let unreadable = |error: MultipartError| refused(error.status());
+    while let Some(mut field) = form.next_field().await.map_err(unreadable)? {
+        parts += 1;
+        if parts > MOST_FILES {
+            return Err(refused(StatusCode::PAYLOAD_TOO_LARGE));
+        }
+        let name = field.file_name().map(str::to_owned);
+        let mime_type = field.content_type().unwrap_or_default().to_owned();
+        let mut content = Vec::new();
+        while let Some(chunk) = field.chunk().await.map_err(unreadable)? {
+            bytes += chunk.len();
+            if bytes > MOST_UPLOADED {
+                return Err(refused(StatusCode::PAYLOAD_TOO_LARGE));
+            }
+            content.extend_from_slice(&chunk);
+        }
+        // A field that is no file says nothing to the page.
+        if let Some(name) = name {
+            files.push(Sent {
+                name,
+                mime_type,
+                bytes: content,
+            });
+        }
+    }
+    Ok(files)
+}
+
+pub(crate) async fn upload(services: &Services, mut request: Request) -> Response {
+    // The sizes are counted as the parts are read.
+    DefaultBodyLimit::disable().apply(&mut request);
+    let (parts, body) = request.into_parts();
+    let session = match services
+        .auth
+        .authenticate_upgrade(&parts, TicketUse::Media)
+        .await
+    {
+        Ok(session) => session,
+        Err(refusal) => return refusal,
+    };
+    if !session.has_scope("preview:operate") {
+        return may_not_operate(&services.uuids.v4().replace('-', ""));
+    }
+    let query = query(&parts);
+    let value = |name: &str| query.get(name).map_or("", String::as_str);
+    let files = match files(Request::from_parts(parts.clone(), body)).await {
+        Ok(files) => files,
+        Err(refusal) => return refusal,
+    };
+    let tab = services.browser.existing(value("threadId"), value("tabId"));
+    let answered = match tab {
+        Some(tab) => tab.answer_chooser(value("chooser"), files).await,
+        None => false,
+    };
+    if answered {
+        StatusCode::NO_CONTENT.into_response()
+    } else {
+        let gone = "The page's file picker is no longer open.";
+        (StatusCode::CONFLICT, gone).into_response()
+    }
 }

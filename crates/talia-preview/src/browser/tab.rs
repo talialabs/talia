@@ -12,6 +12,7 @@ use tokio::sync::{Notify, OnceCell, mpsc, oneshot, watch};
 use tokio_util::sync::CancellationToken;
 
 use super::act::Actions;
+use super::chooser::Choosers;
 use super::clipboard::Copying;
 use super::control::Control;
 use super::downloads::{Kept, Saved};
@@ -168,6 +169,7 @@ pub struct Tab {
     pub(crate) copying: Copying,
     /// What the page downloaded.
     pub(crate) kept: Kept,
+    pub(super) choosers: Choosers,
     /// Cancelled when the tab closes.
     pub(crate) gone: CancellationToken,
     pub(crate) created: u64,
@@ -333,6 +335,7 @@ impl Tab {
             recording: Mutex::default(),
             copying: Copying::default(),
             kept: Kept::default(),
+            choosers: Choosers::default(),
             gone: CancellationToken::new(),
             created: place.created,
             used_at: AtomicI64::new(now),
@@ -400,6 +403,10 @@ impl Tab {
         self.call("Page.setLifecycleEventsEnabled", json!({ "enabled": true }))
             .await?;
         self.record_copies().await?;
+        // Its own picker would be on the server's screen.
+        let intercept = json!({ "enabled": true });
+        self.call("Page.setInterceptFileChooserDialog", intercept)
+            .await?;
         let tree = self.call("Page.getFrameTree", json!({})).await?;
         let frame = &tree["frameTree"]["frame"];
         {
@@ -972,6 +979,7 @@ impl Tab {
                     return;
                 }
                 self.navigating.send_replace(false);
+                self.close_chooser(None);
                 // The handle of an offered select died with its document.
                 for viewer in self.viewers() {
                     viewer.withdraw_select_menu(self);
@@ -989,6 +997,7 @@ impl Tab {
                 }
             }
             "Page.frameDetached" => self.document_changed(&params["frameId"]),
+            "Page.fileChooserOpened" => self.chooser_opened(params),
             "Input.dragIntercepted" => self.lock().drag = Some(params["data"].clone()),
             "Page.frameRequestedNavigation" => {
                 if params["disposition"] == "currentTab" && self.is_main(&params["frameId"]) {
@@ -1120,7 +1129,9 @@ impl Tab {
     /// A frame has another document, or none: what was read of it is over.
     fn document_changed(&self, frame: &Value) {
         self.refs().end();
-        self.frames().forget(frame.as_str().unwrap_or_default());
+        let frame = frame.as_str().unwrap_or_default();
+        self.close_chooser(Some(frame));
+        self.frames().forget(frame);
     }
 
     pub(crate) fn frames(&self) -> MutexGuard<'_, Frames> {
