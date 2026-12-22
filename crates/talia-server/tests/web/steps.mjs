@@ -778,11 +778,12 @@ async function storageCleanup(walk) {
 
   rmSync(join(changed, "parity.txt"));
   await deleteNow.click();
-  await page.getByText("Thread was deleted", { exact: true }).waitFor();
-  assert.ok(!existsSync(changed), "without the file the folder goes");
-  assert.ok(existsSync(join(inUse, "README.md")), "the one in use stays");
-  await page.getByText("Thread was deleted", { exact: true }).scrollIntoViewIfNeeded();
+  await waitUntil(isGone(changed), "the folder to go without the file");
   await settle();
+  assert.ok(existsSync(join(inUse, "README.md")), "the one in use stays");
+  // The rule also runs by itself. If it did just before or after the click, the last run removed nothing.
+  const why = page.getByText("Thread was deleted", { exact: true });
+  if (await why.count()) await why.scrollIntoViewIfNeeded();
   await shoot("cleanup-removed");
   await page.getByRole("button", { name: "Close", exact: true }).click();
 
