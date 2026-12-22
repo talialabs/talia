@@ -107,7 +107,7 @@ look() {
   if [ "$2" = Dark ]; then defaults write -g AppleInterfaceStyle Dark
   else defaults delete -g AppleInterfaceStyle 2>/dev/null; fi
   : > "$log"
-  if ! open -n "$app" --env "HOME=$home" --env "TALIA_TRIAL=$3" --env TALIA_MEASURE=1 --stdout "$dir/$name.out" --stderr "$log"; then
+  if ! open -n "$app" --env "HOME=$home" --env "TALIA_APP_TRIAL=$3" --env TALIA_MEASURE=1 --stdout "$dir/$name.out" --stderr "$log"; then
     error "$name: the app could not be opened"
     return
   fi
