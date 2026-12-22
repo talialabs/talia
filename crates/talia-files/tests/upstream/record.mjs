@@ -1,7 +1,8 @@
 // Asks upstream's server about folders made from trees/ and writes what it
 // answers into expected/. tests/it asks talia the same and compares.
 import { createHash } from "node:crypto";
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 
 import { withUpstream } from "../../../talia-web/tests/upstream/upstream.mjs";
 import { setTimeout as delay } from "node:timers/promises";
@@ -14,6 +15,7 @@ import { metadataCases } from "./cases/metadata.mjs";
 import { readCases } from "./cases/read.mjs";
 import { recentCases } from "./cases/recent.mjs";
 import { searchCases, walkerCases } from "./cases/search.mjs";
+import { writeCases, writeSettings, writeSetup } from "./cases/write.mjs";
 import { makeTree, readTree, unlockTree } from "./tree.mjs";
 
 const SECTIONS = [
@@ -49,6 +51,17 @@ const SECTIONS = [
     cases: contentsCases,
     patched: true,
   },
+  {
+    name: "write",
+    tree: "write",
+    method: "projects.writeFile",
+    cases: writeCases,
+    setup: writeSetup,
+    settings: writeSettings,
+    // What a save left in the file.
+    after: (payload, value) =>
+      readFileSync(join(payload.cwd, value.relativePath)).toString("base64"),
+  },
 ];
 
 /** Long file contents and listings are kept as their length and hash. */
@@ -74,26 +87,32 @@ const patched = process.env.TALIA_NEVER_READY === "1";
 for (const section of SECTIONS) {
   if (wanted.length && !wanted.includes(section.name)) continue;
   if (Boolean(section.patched) !== patched) continue;
+  const options = section.settings ? { settings: section.settings } : undefined;
   await withUpstream(async ({ connect, sandbox, scrub }) => {
     const tree = readTree(section.tree);
     makeTree(sandbox.root, tree);
     const client = await connect();
     const answers = [];
+    const here = (payload) => JSON.parse(JSON.stringify(payload).replaceAll("<root>", sandbox.root));
+    for (const [method, payload] of section.setup ?? []) {
+      const exit = await client.call(method, here(payload));
+      if (exit._tag !== "Success") throw new Error(`${method}: ${JSON.stringify(exit)}`);
+    }
     if (section.settle) {
       // One request per folder where each has its own index to build.
       const first = section.warm
         ? [...new Map(section.cases.map(([, payload]) => [payload.cwd, payload])).values()]
         : [section.cases[0][1]];
-      for (const payload of first) {
-        const text = JSON.stringify(payload).replaceAll("<root>", sandbox.root);
-        await client.call(section.method, JSON.parse(text));
-      }
+      for (const payload of first) await client.call(section.method, here(payload));
       await delay(section.settle);
     }
     for (const [name, payload] of section.cases) {
-      const text = JSON.stringify(payload).replaceAll("<root>", sandbox.root);
-      const exit = await client.call(section.method, JSON.parse(text));
-      answers.push({ name, payload, exit: scrub(short(exit)) });
+      const exit = await client.call(section.method, here(payload));
+      const answer = { name, payload, exit: scrub(short(exit)) };
+      if (section.after && exit._tag === "Success") {
+        answer.after = section.after(here(payload), exit.value);
+      }
+      answers.push(answer);
     }
     // The content searches are large: one answer a line.
     const text = section.method.endsWith("searchContents")
@@ -102,5 +121,5 @@ for (const section of SECTIONS) {
     writeFileSync(new URL(`expected/${section.name}.json`, import.meta.url), `${text}\n`);
     console.log(`${section.name}: ${answers.length} answers`);
     unlockTree(sandbox.root, tree);
-  });
+  }, options);
 }

@@ -9,6 +9,7 @@
 //   recent  a small repository where it does: changed, new and recently
 //           committed files.
 //   grep    what the content search reads.
+//   write   what a save writes into and is kept out of.
 import { writeFileSync } from "node:fs";
 
 const OLD = 1_600_000_000;
@@ -291,3 +292,36 @@ const grep = () => {
 
 grep();
 write("grep");
+
+// What `projects.writeFile` writes into and is kept out of.
+const writing = () => {
+  const root = "write/registered";
+  file(`${root}/README.md`);
+  bytes(`${root}/bom.txt`, "77u/bWFya2VkCg==");
+  file(`${root}/dir/kept.txt`);
+  file("write/outside/target.txt");
+  file("write/tracked/kept.txt");
+  file("write/stray/kept.txt");
+  link(`${root}/link-inside`, "dir");
+  link(`${root}/link-outside`, "../outside");
+  link(`${root}/file-outside`, "../outside/target.txt");
+  link(`${root}/dangling`, "nowhere");
+  link(`${root}/config-link`, ".git/config");
+  link("write/link-to-registered", "registered");
+  file(`${root}/mirror/HEAD`);
+  dir(`${root}/mirror/objects`);
+  dir(`${root}/mirror/refs`);
+  file("base/worktrees/repo/feat/kept.txt");
+  file("home/wt/x/kept.txt");
+  file("home/old-wt/y/kept.txt");
+  git(root, "init", "-q", "-b", "main");
+  git(root, "add", "README.md");
+  git(root, "commit", "-qm", "all");
+  git(root, "worktree", "add", "-q", "-b", "feat", "../threadwt");
+  entries.push({ path: `${root}/locked.txt`, text: "locked\n", mode: 0o444 });
+  file(`${root}/closed/kept.txt`);
+  entries.push({ path: `${root}/closed`, dir: true, mode: 0o555 });
+};
+
+writing();
+write("write");

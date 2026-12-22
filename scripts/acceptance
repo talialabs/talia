@@ -9,6 +9,7 @@
 #   --scripted-only   without the real agent, which costs a little
 #   --out             pictures and logs; default target/acceptance
 #
+# Everything temporary is in one folder of this run, which is removed at the end.
 # The server gets a temporary HOME, temporary data, a free port and none of this
 # shell's environment, so it can run beside a talia that is in use. The real agent needs
 # TALIA_REAL_CLAUDE_CONFIG_DIR, the configuration folder of the login to use; the
@@ -40,6 +41,11 @@ if [ -n "$real" ] && [ -z "${TALIA_REAL_CLAUDE_CONFIG_DIR:-}" ]; then
   echo "the real agent needs TALIA_REAL_CLAUDE_CONFIG_DIR; --scripted-only goes without it" >&2
   exit 2
 fi
+
+# Not directly in /tmp, where others tidy up too.
+TMPDIR=$(mktemp -d "${TMPDIR:-/tmp}/talia-acceptance-XXXXXX")
+export TMPDIR
+trap 'rm -rf "${TMPDIR:?}"' EXIT
 
 echo "$folder"
 cat "$folder/VERSION"
