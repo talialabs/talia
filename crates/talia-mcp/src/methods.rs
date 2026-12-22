@@ -2,6 +2,7 @@
 //! (`mcpProtocol/v2025_06_18.ts`, `v2026_07_28.ts`).
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use serde::Serialize;
 use serde_json::{Map, Value, json};
@@ -9,6 +10,7 @@ use serde_json::{Map, Value, json};
 use crate::arguments;
 use crate::caller::Caller;
 use crate::catalogue::{DEFINITIONS, Definition};
+use crate::exposure::{Loaded, Mode, TOOL_CALL, TOOL_SEARCH};
 use crate::rpc::{INVALID_PARAMS, METHOD_NOT_FOUND, RESOURCE_NOT_FOUND, RpcFailure};
 use crate::tool::{ToolCall, ToolError, ToolOutput, Tools};
 
@@ -74,7 +76,17 @@ pub struct Methods<'a> {
     pub protocol: Protocol,
     pub tools: &'a Tools,
     pub caller: &'a Arc<Caller>,
+    pub loaded: &'a Loaded,
+    /// Set when a search listed more tools to the caller.
+    pub list_changed: AtomicBool,
     pub server_version: &'a str,
+}
+
+/// Why a call of a tool has no result.
+enum Refused {
+    /// No such tool, or none this caller is shown.
+    Unknown(String),
+    InvalidArguments(String),
 }
 
 /// A result, as JSON.
@@ -151,12 +163,20 @@ impl From<ToolOutput> for CallResult {
 }
 
 impl Methods<'_> {
-    /// The tools this caller is shown, in the order they are listed.
-    fn listed(&self) -> impl Iterator<Item = &'static Definition> {
+    /// The tools this caller can call.
+    fn callable(&self) -> impl Iterator<Item = &'static Definition> {
         DEFINITIONS.iter().filter(|definition| {
-            self.tools.0.contains_key(definition.name.as_str())
-                && self.caller.sees(definition.listed_to)
+            let name = definition.name.as_str();
+            let built = name == TOOL_SEARCH || name == TOOL_CALL;
+            (built || self.tools.0.contains_key(name)) && self.caller.sees(definition.listed_to)
         })
+    }
+
+    fn is_listed(&self, tool: &str) -> bool {
+        let Caller {
+            grant, exposure, ..
+        } = self.caller.as_ref();
+        self.loaded.is_listed(&grant.credential_id, *exposure, tool)
     }
 
     pub async fn answer(&self, method: &str, params: &Value) -> Answer {
@@ -165,7 +185,8 @@ impl Methods<'_> {
             "server/discover" if self.protocol == Protocol::Stateless => Ok(self.discover()),
             "tools/list" => {
                 no_cursor(params)?;
-                let tools = self.listed().map(|definition| match self.protocol {
+                let listed = self.callable().filter(|tool| self.is_listed(&tool.name));
+                let tools = listed.map(|definition| match self.protocol {
                     Protocol::Sessions => definition.json_2025.as_str(),
                     Protocol::Stateless => definition.json.as_str(),
                 });
@@ -283,38 +304,17 @@ impl Methods<'_> {
             Value::Object(arguments) => arguments.clone(),
             _ => return Err(RpcFailure::invalid_params()),
         };
-        let definition = self.listed().find(|definition| definition.name == name);
-        let Some((definition, tool)) =
-            definition.and_then(|definition| Some((definition, self.tools.0.get(name)?)))
-        else {
-            let message = format!("Tool '{name}' not found");
-            return Err(RpcFailure::new(INVALID_PARAMS, message));
-        };
-        let result = match arguments::check(&definition.input_schema, arguments) {
-            Ok(arguments) => {
-                let caller = Arc::clone(self.caller);
-                tool.call(ToolCall { caller, arguments }).await
+        let mut result = match self.run(name, arguments).await {
+            Ok(result) => result,
+            Err(Refused::Unknown(message)) => {
+                return Err(RpcFailure::new(INVALID_PARAMS, message));
             }
-            Err(problem) => Err(ToolError::InvalidArguments(format!(
-                "Invalid parameters for tool '{name}': {problem}"
-            ))),
-        };
-        let mut result = match result {
-            Ok(output) => CallResult::from(output),
-            Err(ToolError::Failure { tag, text }) => {
-                CallResult::error(text, json!({ "kind": "failure", "tag": tag }))
-            }
-            Err(ToolError::InvalidArguments(message)) => match self.protocol {
+            Err(Refused::InvalidArguments(message)) => match self.protocol {
                 Protocol::Sessions => return Err(RpcFailure::new(INVALID_PARAMS, message)),
                 Protocol::Stateless => {
                     CallResult::error(message, json!({ "kind": "invalidInput" }))
                 }
             },
-            Err(ToolError::Internal(error)) => {
-                tracing::error!(tool = name, error, "an MCP tool failed");
-                let about = json!({ "kind": "internal" });
-                CallResult::error(INTERNAL_TOOL_ERROR.to_owned(), about)
-            }
         };
         if self.protocol == Protocol::Stateless {
             let mut meta = Map::new();
@@ -327,5 +327,96 @@ impl Methods<'_> {
             result.result_type = Some("complete");
         }
         Ok(talia_json::to_string(&result).unwrap_or_default())
+    }
+
+    async fn run(&self, name: &str, arguments: Map<String, Value>) -> Result<CallResult, Refused> {
+        if name == TOOL_CALL && self.callable().any(|definition| definition.name == name) {
+            return Box::pin(self.call_by_name(arguments)).await;
+        }
+        let Some(definition) = self.callable().find(|definition| definition.name == name) else {
+            return Err(Refused::Unknown(format!("Tool '{name}' not found")));
+        };
+        let arguments =
+            arguments::check(&definition.input_schema, arguments).map_err(|problem| {
+                Refused::InvalidArguments(format!(
+                    "Invalid parameters for tool '{name}': {problem}"
+                ))
+            })?;
+        let result = match self.tools.0.get(name) {
+            Some(tool) => {
+                let caller = Arc::clone(self.caller);
+                tool.call(ToolCall { caller, arguments }).await
+            }
+            None => Ok(self.search(&arguments)),
+        };
+        match result {
+            Ok(output) => Ok(output.into()),
+            Err(ToolError::Failure { tag, text }) => Ok(CallResult::error(
+                text,
+                json!({ "kind": "failure", "tag": tag }),
+            )),
+            Err(ToolError::InvalidArguments(message)) => Err(Refused::InvalidArguments(message)),
+            Err(ToolError::Internal(error)) => {
+                tracing::error!(tool = name, error, "an MCP tool failed");
+                let about = json!({ "kind": "internal" });
+                Ok(CallResult::error(INTERNAL_TOOL_ERROR.to_owned(), about))
+            }
+        }
+    }
+
+    /// `tool_search`.
+    fn search(&self, arguments: &Map<String, Value>) -> ToolOutput {
+        let query = arguments.get("query").and_then(Value::as_str);
+        let mode = self.caller.exposure.mode;
+        let found = self.loaded.search(
+            &self.caller.grant.credential_id,
+            mode,
+            query.unwrap_or_default(),
+            self.callable(),
+        );
+        if !found.is_empty() && mode != Some(Mode::Proxy) {
+            self.list_changed.store(true, Ordering::Relaxed);
+        }
+        json!({ "tools": found }).into()
+    }
+
+    /// `tool_call`: any other tool, by name, for agents whose list of tools
+    /// cannot change while they work.
+    async fn call_by_name(&self, mut arguments: Map<String, Value>) -> Result<CallResult, Refused> {
+        let invalid = |message: &str| Err(Refused::InvalidArguments(message.to_owned()));
+        let name = arguments.get("name").and_then(Value::as_str);
+        let name = talia_prims::js::trim(name.unwrap_or_default()).to_owned();
+        if name.is_empty() {
+            return invalid("name is required.");
+        }
+        if name == TOOL_CALL || name == TOOL_SEARCH {
+            return invalid(&format!("Cannot invoke '{name}' via tool_call."));
+        }
+        let mut arguments = match arguments.shift_remove("arguments") {
+            None => Map::new(),
+            Some(Value::Object(arguments)) => arguments,
+            Some(_) => return invalid("arguments must be a JSON object."),
+        };
+        let definition = self.callable().find(|definition| definition.name == name);
+        let schema = definition.map(|definition| &definition.input_schema);
+        // Antigravity wants one on every call, and models copy it in here.
+        let summary = "toolSummary";
+        if schema.is_none_or(|schema| schema["properties"].get(summary).is_none()) {
+            arguments.shift_remove(summary);
+        }
+        match (self.run(&name, arguments).await, schema) {
+            (Err(Refused::InvalidArguments(message)), Some(schema)) => {
+                let schema = talia_json::stringify(schema);
+                let text = format!("{message}\nExpected inputSchema: {schema}");
+                Ok(CallResult {
+                    meta: None,
+                    result_type: None,
+                    content: vec![json!({ "type": "text", "text": text })],
+                    structured: None,
+                    is_error: true,
+                })
+            }
+            (result, _) => result,
+        }
     }
 }

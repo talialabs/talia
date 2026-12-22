@@ -10,6 +10,7 @@ mod arguments;
 mod caller;
 mod catalogue;
 mod credentials;
+mod exposure;
 mod feature;
 mod http;
 mod methods;

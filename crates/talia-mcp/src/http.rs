@@ -3,6 +3,7 @@
 //! checks is upstream's, since only the first that fails is answered.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use axum::body::Body;
@@ -15,10 +16,12 @@ use futures_util::{StreamExt as _, stream};
 use serde_json::{Map, Value, json};
 use talia_app::{Need, Want};
 use talia_kernel::{Env, SettingsReader};
+use tokio::sync::broadcast::{self, error::RecvError};
 use tokio_util::sync::CancellationToken;
 
 use crate::caller::Caller;
 use crate::credentials::Credentials;
+use crate::exposure::{Exposure, Loaded};
 use crate::methods::{self, Methods, Protocol, VERSIONS};
 use crate::rpc::{self, HEADER_MISMATCH, INVALID_PARAMS, RpcFailure};
 use crate::sessions::Sessions;
@@ -31,6 +34,8 @@ const VERSION_HEADER: &str = "mcp-protocol-version";
 const VERSION_META: &str = "io.modelcontextprotocol/protocolVersion";
 const CAPABILITIES_META: &str = "io.modelcontextprotocol/clientCapabilities";
 const CANCELLED: &str = "notifications/cancelled";
+const LIST_CHANGED: &str =
+    r#"{"jsonrpc":"2.0","method":"notifications/tools/list_changed","params":{}}"#;
 
 pub struct Endpoint {
     pub env: Need<Env>,
@@ -38,6 +43,9 @@ pub struct Endpoint {
     pub tools: Need<Tools>,
     pub credentials: Arc<Credentials>,
     pub sessions: Arc<Sessions>,
+    pub loaded: Loaded,
+    /// Tells the open subscriptions that somebody's list of tools changed.
+    pub list_changed: broadcast::Sender<()>,
     pub server_version: &'static str,
     /// Ends the open streams.
     pub stop: CancellationToken,
@@ -304,6 +312,7 @@ impl Endpoint {
                 .as_ref()
                 .is_some_and(|settings| settings.agent_feedback.mode.as_str() != "off"),
             origin: origin(headers),
+            exposure: Exposure::read(headers),
         }))
     }
 
@@ -467,8 +476,20 @@ impl Endpoint {
             protocol,
             tools: self.tools.get(),
             caller,
+            loaded: &self.loaded,
+            list_changed: AtomicBool::new(false),
             server_version: self.server_version,
         }
+    }
+
+    /// `true` when the answer has to say first that the caller's tools changed.
+    fn announce(&self, methods: &Methods<'_>) -> bool {
+        let changed = methods.list_changed.load(Ordering::Relaxed);
+        if changed {
+            // An error means that nobody listens.
+            let _listening = self.list_changed.send(());
+        }
+        changed
     }
 
     async fn in_session(&self, session: &str, message: Message, caller: &Arc<Caller>) -> Response {
@@ -490,6 +511,9 @@ impl Endpoint {
         let response = match (message.id, answer) {
             (None, _) => rpc::json(StatusCode::ACCEPTED, String::new()),
             (Some(_), None) => rpc::events(&[]),
+            (Some(id), Some(Ok(result))) if self.announce(&methods) => {
+                rpc::events(&[LIST_CHANGED.to_owned(), rpc::success(&id, &result)])
+            }
             (Some(id), Some(Ok(result))) => rpc::json(StatusCode::OK, rpc::success(&id, &result)),
             (Some(id), Some(Err(error))) => rpc::json(StatusCode::OK, rpc::failure(&id, &error)),
         };
@@ -518,7 +542,9 @@ impl Endpoint {
             return Ok(self.listen(&id, &message.params));
         }
         let methods = self.methods(Protocol::Stateless, caller);
-        Ok(match methods.answer(method, &message.params).await {
+        let answer = methods.answer(method, &message.params).await;
+        self.announce(&methods);
+        Ok(match answer {
             Ok(result) => rpc::json(StatusCode::OK, rpc::success(&id, &result)),
             Err(error) => {
                 let status = match error.code {
@@ -530,9 +556,8 @@ impl Endpoint {
         })
     }
 
-    /// `subscriptions/listen`: a stream that stays open. The tools a caller has
-    /// only change while it searches for them, which 2026-07-28 clients cannot
-    /// do yet, so after the first event it only shows that it lives.
+    /// `subscriptions/listen`: a stream that stays open and says when somebody's
+    /// list of tools changed.
     fn listen(&self, id: &Value, params: &Value) -> Response {
         let wanted = &params["notifications"];
         let flag = |name: &str| match wanted.get(name) {
@@ -570,7 +595,24 @@ impl Endpoint {
             clock.sleep(KEEPALIVE).await;
             Some((": keepalive\n\n".to_owned(), clock))
         });
-        let events = stream::once(async { first }).chain(silence);
+        let changed = json!({
+            "jsonrpc": "2.0",
+            "method": "notifications/tools/list_changed",
+            "params": { "_meta": { "io.modelcontextprotocol/subscriptionId": id } },
+        });
+        let changed = rpc::event(&talia_json::stringify(&changed));
+        let listening = tools.then(|| self.list_changed.subscribe());
+        let changes = stream::unfold(listening, move |listening| {
+            let changed = changed.clone();
+            async move {
+                let mut listening = listening?;
+                match listening.recv().await {
+                    Err(RecvError::Closed) => None,
+                    Ok(()) | Err(RecvError::Lagged(_)) => Some((changed, Some(listening))),
+                }
+            }
+        });
+        let events = stream::once(async { first }).chain(stream::select(silence, changes));
         let events = events.take_until(self.stop.clone().cancelled_owned());
         let body = Body::from_stream(events.map(Ok::<_, std::convert::Infallible>));
         rpc::with_type(StatusCode::OK, rpc::EVENT_STREAM, body)

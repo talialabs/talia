@@ -6,6 +6,7 @@ use std::sync::Arc;
 use talia_provider::McpCapability;
 
 use crate::catalogue::ListedTo;
+use crate::exposure::Exposure;
 use crate::registry::Grant;
 
 /// The caller of one request (`McpInvocationScope`).
@@ -19,6 +20,8 @@ pub struct Caller {
     pub agent_feedback: bool,
     /// The origin the request reached, for links the caller has to fetch.
     pub origin: Option<String>,
+    /// Which tools its client wants listed.
+    pub(crate) exposure: Exposure,
 }
 
 impl Caller {

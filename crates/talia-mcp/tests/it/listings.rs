@@ -56,6 +56,22 @@ async fn every_caller_sees_what_upstream_lists() {
 }
 
 #[tokio::test]
+async fn agents_that_load_tools_are_listed_a_few() {
+    let world = World::new();
+    let recorded = fixture("listings.json");
+    for (name, value) in [
+        ("t3-tool-exposure", "deferred"),
+        ("t3-tool-exposure", "deferred-proxy"),
+        ("t3-direct-tools", "1"),
+    ] {
+        let tools = listed(&world, "thread-codex", &[(name, value)]).await;
+        let names: Vec<&Value> = tools.iter().map(|tool| &tool["name"]).collect();
+        let caller = format!("thread-codex + {name}: {value}");
+        assert_eq!(json!(names), recorded["listings"][&caller], "{caller}");
+    }
+}
+
+#[tokio::test]
 async fn settings_show_and_hide_tools() {
     let world = World::new();
     let has = async |name: &str| {

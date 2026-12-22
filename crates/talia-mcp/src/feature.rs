@@ -9,9 +9,11 @@ use talia_app::{Feature, Registry, ServerOptions};
 use talia_kernel::{Env, McpCredentials, ProjectFolders, Reads, SettingsReader};
 use talia_prims::{Random, SystemRandom};
 use talia_provider::{AdapterCatalog, McpSessions};
+use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 
 use crate::credentials::{Credentials, Deps};
+use crate::exposure::Loaded;
 use crate::http::Endpoint;
 use crate::tool::Tools;
 
@@ -69,6 +71,8 @@ impl Feature for McpFeature {
             tools: app.needs::<Tools>(),
             credentials,
             sessions: Arc::default(),
+            loaded: Loaded::default(),
+            list_changed: broadcast::Sender::new(16),
             server_version: SERVER_VERSION,
             stop: stop.clone(),
         });

@@ -265,3 +265,8 @@ async fn an_open_stream_shows_life_and_ends_with_the_server() {
     replay.world.stop().await;
     assert!(stream.next().await.is_none());
 }
+
+#[tokio::test]
+async fn tools_loaded_as_they_are_needed() {
+    replay("deferred-tools", &[]).await;
+}
