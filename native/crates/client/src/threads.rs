@@ -3,6 +3,7 @@
 //! `projectSettings.ts`, as far as this app has their choices.
 
 pub mod actions;
+pub mod delete;
 pub mod setup;
 
 use serde_json::{Map, Value, json};
