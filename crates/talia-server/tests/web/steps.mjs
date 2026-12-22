@@ -1303,6 +1303,19 @@ async function openCode(walk) {
   await said(page, "Parity says good morning.").waitFor({ timeout: 30_000 });
   await settle();
   await shoot("opencode-after-restart");
+
+  // A subagent's session is given the thread's rules.
+  await send(page, "PARITY TASK for a helper");
+  await said(page, "The helper is done.").waitFor({ timeout: 30_000 });
+  const rules = readFileSync(join(sandbox.dir, "opencode.log"), "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .filter((entry) => entry.method === "PATCH")
+    .map((entry) => entry.body.permission)
+    .filter((list) => list?.some((rule) => rule.permission === "t3code/child-rules"));
+  const bash = (list) => list.findLast((rule) => rule.permission === "bash" || rule.permission === "*").action;
+  assert.deepEqual(rules.map(bash), ["allow"], "what the helper may run");
 }
 
 /** A second Claude account beside the default one: the same program, another config folder. */
