@@ -1888,6 +1888,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-mcp"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64",
+ "futures-util",
+ "indexmap",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-app",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "thiserror",
+ "tokio",
+ "tokio-util",
+ "tracing",
+]
+
+[[package]]
 name = "talia-model"
 version = "0.0.0"
 dependencies = [
@@ -2150,6 +2175,7 @@ dependencies = [
  "talia-kernel",
  "talia-launch",
  "talia-log",
+ "talia-mcp",
  "talia-placeholders",
  "talia-prims",
  "talia-projects",

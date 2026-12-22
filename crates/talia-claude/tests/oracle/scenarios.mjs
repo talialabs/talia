@@ -100,6 +100,43 @@ const again = (options) => ({ turn: { text: "Again", ...options } });
 const twice = [[answer(10, "Hi."), answer(11, "Hi again.")]];
 const restarted = [[answer(10, "Hi.")], [answer(11, "Hi again.")]];
 
+/** What the server's own MCP endpoint expects of the thread's agent. */
+const mcp = (n, capabilities = ["preview", "background-wait"]) => ({
+  providerSessionId: `credential-${n}`,
+  endpoint: "http://127.0.0.1:4000/mcp",
+  authorizationHeader: `Bearer token-${n}`,
+  capabilities,
+});
+const open = { sensitive: false };
+const userTools = {
+  servers: [
+    {
+      name: "files",
+      transport: {
+        type: "stdio",
+        command: "files-mcp",
+        args: ["--root", "/work"],
+        env: [
+          { name: "LEVEL", value: "debug", ...open },
+          { name: "GONE", value: "", sensitive: true, valueRedacted: true },
+        ],
+      },
+    },
+    {
+      name: "tickets",
+      transport: {
+        type: "http",
+        url: "https://tickets.example/mcp",
+        headers: [{ name: "X-Team", value: "one", ...open }],
+        oauth: { clientId: "client-1", clientSecret: { value: "hush", sensitive: true } },
+      },
+    },
+  ],
+  disabledSkills: ["deploy"],
+  disabledAgentMcpServers: ["b"],
+  fingerprint: "1",
+};
+
 /** A row of a saved conversation. */
 const row = (n, type, content, more = {}) => ({
   type,
@@ -669,6 +706,40 @@ export const scenarios = [
   {
     ...asks("closed while a person is asked", wants("Bash", bash), []),
     steps: [{ turn: { text: "Hello", leave: pending } }],
+  },
+  { ...base, name: "mcp", mcp: mcp(1) },
+  {
+    ...base,
+    name: "mcp with devices, the user's servers and switches",
+    settings: {
+      launchArgs: `--settings '{"skillOverrides":{"deploy":"on","old":"off"},"deniedMcpServers":[{"serverName":"a"}]}'`,
+    },
+    mcp: { ...mcp(1, ["preview", "device"]), tools: userTools },
+  },
+  { ...base, name: "mcp without a browser", mcp: mcp(1, ["background-wait"]) },
+  {
+    ...base,
+    name: "mcp in a read-only sandbox",
+    mcp: mcp(1),
+    policy: {
+      ...fullAccess,
+      approvalPolicy: "never",
+      sandboxPolicy: { type: "readOnly", access: { type: "fullAccess" } },
+    },
+  },
+  {
+    ...base,
+    name: "mcp with the same credential",
+    mcp: mcp(1),
+    steps: [hello, { mcp: mcp(1) }, again()],
+    play: twice,
+  },
+  {
+    ...base,
+    name: "mcp with a new credential",
+    mcp: mcp(1),
+    steps: [hello, { mcp: mcp(2) }, again()],
+    play: restarted,
   },
   answered("approval accepted", wants("Bash", bash, { title: "Claude wants to run rm" }), {
     decision: "accept",

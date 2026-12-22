@@ -1,0 +1,69 @@
+//! Arguments that do not fit, refused in upstream's words. The recorder made
+//! them up from the advertised schemas and asked upstream.
+
+use std::collections::BTreeMap;
+
+use serde_json::{Map, Value};
+use talia_mcp::DEFINITIONS;
+
+use crate::support::fixture;
+
+/// How many cases of a tool are answered in other words, or not refused here.
+/// Agents are shown one merged object where upstream decodes a tagged union,
+/// and no format of an id or a colour; the tool has to check those, and what
+/// several arguments mean together.
+const KNOWN: [(&str, usize); 27] = [
+    ("create_threads", 5),
+    ("delegate_task", 6),
+    ("device_screenshot", 2),
+    ("html_preview", 7),
+    ("preview_navigate", 27),
+    ("preview_open", 4),
+    ("preview_snapshot", 3),
+    ("preview_wait_for", 8),
+    ("request_secret", 12),
+    ("schedule_task", 119),
+    ("t3_attachment_prepare_upload", 18),
+    ("t3_environment_preferences_update", 6),
+    ("t3_feedback", 3),
+    ("t3_mcp_server_update", 21),
+    ("t3_project_clone", 1),
+    ("t3_project_create", 4),
+    ("t3_project_update", 27),
+    ("t3_theme_read", 2),
+    ("t3_theme_set", 13),
+    ("t3_thread_configure", 4),
+    ("t3_thread_launch", 55),
+    ("t3_thread_list", 1),
+    ("t3_thread_search", 16),
+    ("t3_thread_send_attachments", 49),
+    ("t3_thread_transfer", 7),
+    ("t3_thread_update", 7),
+    ("t3_worktree_list", 3),
+];
+
+#[test]
+fn arguments_are_refused_as_upstream_does() {
+    let cases: Vec<(String, Map<String, Value>, Option<String>)> =
+        serde_json::from_value(fixture("arguments.json")).unwrap();
+    let mut misses: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (tool, arguments, expected) in cases {
+        let definition = DEFINITIONS.iter().find(|it| it.name == tool).unwrap();
+        let shown = talia_json::stringify(&Value::Object(arguments.clone()));
+        let answer = definition.check(arguments).err();
+        if answer != expected {
+            let miss = format!("{shown}\n   upstream {expected:?}\n   talia    {answer:?}");
+            misses.entry(tool).or_default().push(miss);
+        }
+    }
+    for (tool, misses) in &misses {
+        println!("{tool}: {}", misses.len());
+        for miss in misses {
+            println!("  {}", miss.chars().take(700).collect::<String>());
+        }
+    }
+    let counts: Vec<(&str, usize)> = (misses.iter())
+        .map(|(tool, misses)| (tool.as_str(), misses.len()))
+        .collect();
+    assert_eq!(counts, KNOWN);
+}
