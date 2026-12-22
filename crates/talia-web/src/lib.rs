@@ -1,16 +1,19 @@
 //! The HTTP side of the server, apart from the socket and sign-in: the web
 //! app's files, the environment descriptor, attachment uploads and the signed
-//! asset URLs they are read back through.
+//! asset URLs they are read back through. Uploads become a thread's own here
+//! too ([`claims`], [`IntakeFeature`]).
 //!
 //! Everything is served from the router's fallback, which follows upstream's
 //! route table itself, so a method upstream's router would pass to the static
 //! files does so here too.
 
 mod assets;
+pub mod claims;
 mod compress;
 mod environment;
 mod images;
 mod input;
+mod intake;
 mod mime;
 mod persist;
 mod reply;
@@ -39,6 +42,7 @@ use talia_prims::{Random, SystemRandom};
 use tokio::sync::OnceCell;
 
 pub use environment::{HostFacts, SERVER_VERSION};
+pub use intake::IntakeFeature;
 
 use crate::environment::Descriptor;
 use crate::reply::{Kept, Reply};
@@ -196,10 +200,26 @@ impl Web {
 /// JSON of unknown length (the whole-thread route streams it) is compressed and
 /// stays without a length. Any other body whose size is not known goes out as
 /// it is: an event stream may never end.
+///
+/// The MCP endpoint is no place for a browser and gets no CORS headers.
 pub async fn around_routes(request: Request, next: Next) -> Response {
+    let path = request.uri().path();
+    if path == MCP_ROUTE || path.starts_with(MCP_UPSTREAMS) {
+        let mut response = compress(request, next).await;
+        reply::remove_cors(response.headers_mut());
+        return response;
+    }
     if request.method() == Method::OPTIONS {
         return reply::preflight();
     }
+    compress(request, next).await
+}
+
+/// `MCP_HTTP_PATH`, and the user's own servers behind it.
+const MCP_ROUTE: &str = "/mcp";
+const MCP_UPSTREAMS: &str = "/mcp/up/";
+
+async fn compress(request: Request, next: Next) -> Response {
     let method = request.method().clone();
     let headers = request.headers().clone();
     let mut response = next.run(request).await;

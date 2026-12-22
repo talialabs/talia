@@ -1,0 +1,1151 @@
+{
+  "format": 1,
+  "upstreamCommit": "e6cb4d2b65827c6501f672e31905e6acb7667c6a",
+  "exchanges": [
+    {
+      "label": "ping",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "ping",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 100,
+          "method": "ping",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 100,
+          "error": {
+            "code": -32601,
+            "message": "Method not found: ping",
+            "_tag": "MethodNotFound"
+          }
+        }
+      }
+    },
+    {
+      "label": "no metadata",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "tools/list",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 101,
+          "method": "tools/list"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 101,
+          "error": {
+            "code": -32602,
+            "message": "Required request metadata is missing"
+          }
+        }
+      }
+    },
+    {
+      "label": "metadata without capabilities",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "tools/list",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 102,
+          "method": "tools/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 102,
+          "error": {
+            "code": -32602,
+            "message": "io.modelcontextprotocol/clientCapabilities request metadata is required"
+          }
+        }
+      }
+    },
+    {
+      "label": "metadata of another version",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "tools/list",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 103,
+          "method": "tools/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2025-06-18",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 103,
+          "error": {
+            "code": -32020,
+            "message": "MCP-Protocol-Version header does not match request metadata"
+          }
+        }
+      }
+    },
+    {
+      "label": "metadata without the version header",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 104,
+          "method": "tools/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 104,
+          "error": {
+            "code": -32020,
+            "message": "MCP-Protocol-Version header is required"
+          }
+        }
+      }
+    },
+    {
+      "label": "metadata of an unknown version",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "tools/list",
+          "mcp-protocol-version": "2099-01-01"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 105,
+          "method": "tools/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2099-01-01",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 105,
+          "error": {
+            "code": -32022,
+            "message": "Unsupported protocol version '2099-01-01'; supported versions: 2025-06-18, 2026-07-28",
+            "data": {
+              "supported": [
+                "2025-06-18",
+                "2026-07-28"
+              ],
+              "requested": "2099-01-01"
+            }
+          }
+        }
+      }
+    },
+    {
+      "label": "metadata without client information",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "tools/list",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 106,
+          "method": "tools/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {}
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 106,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "ttlMs": 0,
+            "cacheScope": "private",
+            "tools": [
+              "preview_dialog",
+              "preview_status",
+              "preview_open",
+              "preview_navigate",
+              "preview_resize",
+              "preview_set_appearance",
+              "preview_act",
+              "preview_evaluate",
+              "preview_wait_for",
+              "preview_recording_start",
+              "preview_recording_stop",
+              "preview_snapshot",
+              "orchestrator_capabilities",
+              "delegate_task",
+              "task_status",
+              "task_cancel",
+              "t3_workflow_stop",
+              "t3_background_wait",
+              "schedule_task",
+              "list_scheduled_tasks",
+              "delete_scheduled_task",
+              "request_secret",
+              "create_threads",
+              "t3_thread_list",
+              "t3_thread_read",
+              "t3_thread_update",
+              "t3_thread_send",
+              "t3_thread_wait",
+              "t3_thread_interrupt",
+              "t3_environment_links",
+              "t3_environment_link",
+              "t3_environment_unlink",
+              "t3_thread_handoff",
+              "run_scheduled_task_now",
+              "t3_thread_search",
+              "t3_thread_configure",
+              "t3_thread_transfer",
+              "t3_thread_organize",
+              "t3_pending_request",
+              "t3_queue",
+              "t3_submit_output",
+              "t3_attachment_prepare_upload",
+              "t3_attachment_discard",
+              "t3_thread_send_attachments",
+              "t3_thread_launch",
+              "t3_project_list",
+              "t3_project_read",
+              "t3_project_create",
+              "t3_project_update",
+              "t3_project_delete",
+              "t3_project_clone",
+              "t3_feedback",
+              "t3_environment_read",
+              "t3_environment_preferences_update",
+              "t3_mcp_servers_read",
+              "t3_mcp_server_update",
+              "t3_theme_read",
+              "t3_theme_set",
+              "t3_preview_list",
+              "t3_preview_close",
+              "t3_worktree_handoff",
+              "t3_worktree_status",
+              "t3_worktree_list",
+              "link_pull_request",
+              "link_pull_requests",
+              "unlink_pull_request",
+              "unlink_pull_requests",
+              "list_thread_pull_requests",
+              "watch_pull_request",
+              "unwatch_pull_request",
+              "write_pull_request_guides",
+              "read_pull_request_guide",
+              "pull_request_read",
+              "pull_request_list",
+              "pull_request_create",
+              "pull_request_update",
+              "pull_request_respond",
+              "pull_request_review",
+              "pull_request_merge",
+              "ci_logs",
+              "ci_rerun",
+              "list_issues",
+              "read_issue",
+              "create_issue",
+              "comment_on_issue",
+              "set_issue_state",
+              "link_issue",
+              "unlink_issue",
+              "list_thread_issues",
+              "device_list",
+              "device_open",
+              "device_close",
+              "device_screenshot",
+              "send_to_user",
+              "html_render",
+              "html_preview"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "label": "tools/call without Mcp-Name",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "tools/call",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 107,
+          "method": "tools/call",
+          "params": {
+            "name": "send_to_user",
+            "arguments": {
+              "message": "Hello."
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 107,
+          "error": {
+            "code": -32020,
+            "message": "Mcp-Name header does not match request parameters"
+          }
+        }
+      }
+    },
+    {
+      "label": "tools/call with another Mcp-Name",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "tools/call",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "t3_thread_read"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 108,
+          "method": "tools/call",
+          "params": {
+            "name": "send_to_user",
+            "arguments": {
+              "message": "Hello."
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 108,
+          "error": {
+            "code": -32020,
+            "message": "Mcp-Name header does not match request parameters"
+          }
+        }
+      }
+    },
+    {
+      "label": "tools/call with an encoded Mcp-Name",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "tools/call",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "=?base64?c2VuZF90b191c2Vy?="
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 109,
+          "method": "tools/call",
+          "params": {
+            "name": "send_to_user",
+            "arguments": {
+              "message": "Hello."
+            },
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 109,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "content": [
+              {
+                "type": "text",
+                "text": "{\"sentMessage\":\"Hello.\",\"message\":\"Shown to the user. Don't repeat it.\"}"
+              }
+            ],
+            "structuredContent": {
+              "sentMessage": "Hello.",
+              "message": "Shown to the user. Don't repeat it."
+            },
+            "isError": false
+          }
+        }
+      }
+    },
+    {
+      "label": "tools/call of an unknown tool",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "tools/call",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "nobody"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 110,
+          "method": "tools/call",
+          "params": {
+            "name": "nobody",
+            "arguments": {},
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 110,
+          "error": {
+            "code": -32602,
+            "message": "Tool 'nobody' not found"
+          }
+        }
+      }
+    },
+    {
+      "label": "tools/call with a missing argument",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "tools/call",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "send_to_user"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 111,
+          "method": "tools/call",
+          "params": {
+            "name": "send_to_user",
+            "arguments": {},
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 111,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              },
+              "website.effect/toolError": {
+                "kind": "invalidInput"
+              }
+            },
+            "resultType": "complete",
+            "content": [
+              {
+                "type": "text",
+                "text": "Invalid parameters for tool 'send_to_user': Missing key\n  at [\"message\"]"
+              }
+            ],
+            "isError": true
+          }
+        }
+      }
+    },
+    {
+      "label": "resources/list",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "resources/list",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 112,
+          "method": "resources/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 112,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "ttlMs": 0,
+            "cacheScope": "private",
+            "resources": []
+          }
+        }
+      }
+    },
+    {
+      "label": "resources/templates/list",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "resources/templates/list",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 113,
+          "method": "resources/templates/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 113,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "ttlMs": 0,
+            "cacheScope": "private",
+            "resourceTemplates": []
+          }
+        }
+      }
+    },
+    {
+      "label": "resources/read",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "resources/read",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "file:///x"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 114,
+          "method": "resources/read",
+          "params": {
+            "uri": "file:///x",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 114,
+          "error": {
+            "code": -32602,
+            "message": "Resource 'file:///x' not found",
+            "data": {
+              "uri": "file:///x"
+            }
+          }
+        }
+      }
+    },
+    {
+      "label": "prompts/list",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "prompts/list",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 115,
+          "method": "prompts/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 404,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 115,
+          "error": {
+            "code": -32601,
+            "message": "Method not found"
+          }
+        }
+      }
+    },
+    {
+      "label": "prompts/get",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "prompts/get",
+          "mcp-protocol-version": "2026-07-28",
+          "mcp-name": "nobody"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 116,
+          "method": "prompts/get",
+          "params": {
+            "name": "nobody",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 116,
+          "error": {
+            "code": -32602,
+            "message": "Prompt 'nobody' not found"
+          }
+        }
+      }
+    },
+    {
+      "label": "tools/list with a cursor",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "tools/list",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 117,
+          "method": "tools/list",
+          "params": {
+            "cursor": "next",
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 117,
+          "error": {
+            "code": -32602,
+            "message": "Unknown cursor"
+          }
+        }
+      }
+    },
+    {
+      "label": "events/list",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "events/list",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 118,
+          "method": "events/list",
+          "params": {
+            "_meta": {
+              "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+              "io.modelcontextprotocol/clientCapabilities": {},
+              "io.modelcontextprotocol/clientInfo": {
+                "name": "talia-recorder",
+                "version": "1.0.0"
+              }
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 118,
+          "result": {
+            "_meta": {
+              "io.modelcontextprotocol/serverInfo": {
+                "name": "T3 Code",
+                "version": "0.1.17"
+              }
+            },
+            "resultType": "complete",
+            "events": []
+          }
+        }
+      }
+    },
+    {
+      "label": "initialize",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "initialize",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 119,
+          "method": "initialize",
+          "params": {
+            "protocolVersion": "2026-07-28",
+            "capabilities": {},
+            "clientInfo": {
+              "name": "talia-recorder",
+              "version": "1.0.0"
+            }
+          }
+        }
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json",
+          "mcp-protocol-version": "2025-06-18",
+          "mcp-session-id": "<mcp-session-id>"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 119,
+          "result": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {
+              "logging": {},
+              "tools": {
+                "listChanged": true
+              },
+              "completions": {}
+            },
+            "serverInfo": {
+              "name": "T3 Code",
+              "version": "0.1.17"
+            }
+          }
+        }
+      }
+    },
+    {
+      "label": "notifications/cancelled",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "notifications/cancelled",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "method": "notifications/cancelled",
+          "params": {
+            "requestId": 12345
+          }
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {},
+        "bodyKind": "empty",
+        "body": null
+      }
+    },
+    {
+      "label": "a batch",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "ping",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": [
+          {
+            "jsonrpc": "2.0",
+            "id": 120,
+            "method": "ping",
+            "params": {
+              "_meta": {
+                "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+                "io.modelcontextprotocol/clientCapabilities": {},
+                "io.modelcontextprotocol/clientInfo": {
+                  "name": "talia-recorder",
+                  "version": "1.0.0"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": null,
+          "error": {
+            "code": -32600,
+            "message": "JSON-RPC batches are not supported; send each message in its own POST request",
+            "_tag": "InvalidRequest"
+          }
+        }
+      }
+    },
+    {
+      "label": "not JSON",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "mcp-method": "ping",
+          "mcp-protocol-version": "2026-07-28"
+        },
+        "body": "{"
+      },
+      "response": {
+        "status": 200,
+        "headers": {
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "jsonrpc": "2.0",
+          "id": null,
+          "error": {
+            "code": -32700,
+            "message": "Parse error",
+            "_tag": "ParseError"
+          }
+        }
+      }
+    }
+  ]
+}

@@ -9,8 +9,10 @@ answers for them.
   limit, binary detection, `allowMissing`, links out of the project
   (`readOnly`), the server's own secrets and database refused.
 - `filesystem.browse`, the folder picker of "Add project".
+- `filesystem.getMetadata`: kind, size and, for a file without an extension,
+  the type its first bytes show.
 
-Both are compared with upstream's server, request by request and key by key:
+All are compared with upstream's server, request by request and key by key:
 `tests/upstream/record.sh` makes the folders of `tests/upstream/trees/` under a
 running upstream, records its answers into `expected/`, and `tests/it` asks
 talia the same over the same folders.

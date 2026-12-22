@@ -290,8 +290,9 @@ impl ClaudeEvents {
         }
         // Dropped unread: it stays pending and is sent as the next turn.
         if let Some((uuid, "cancelled" | "discarded" | "refused")) = lifecycle
-            && turn.pending_steers.shift_remove(uuid).is_some()
+            && let Some(steer) = turn.pending_steers.shift_remove(uuid)
         {
+            self.forget_steer(turn, &steer);
             self.act(Action::SteerDropped {
                 prompt_uuid: uuid.to_owned(),
             });
@@ -468,6 +469,12 @@ impl ClaudeEvents {
         self.task_line(turn, message);
         self.session_title(turn, message);
         self.start_tool_calls(turn, message, parent);
+        let calls = !tool_uses(message).is_empty();
+        if !turn.pending_steers.is_empty() && (calls || is_system(message, "task_started")) {
+            self.act(Action::SteerWaits {
+                process: turn.process,
+            });
+        }
         self.settle_tool_calls(turn, message, parent);
 
         if kind == "assistant" {
@@ -1110,11 +1117,27 @@ impl ClaudeEvents {
         let task = str_of(raw, "task_id").unwrap_or("");
         let tool_use = str_of(raw, "tool_use_id");
         let description = str_of(raw, "description").unwrap_or("");
+        let in_background = raw.get("is_backgrounded") == Some(&Value::Bool(true));
+        if message.subtype() == Some("task_notification") {
+            self.subagents.backgrounded.remove(task);
+        }
         match message.subtype().unwrap_or("") {
             "task_started" if is_shell_task(raw) => {
                 turn.ignored_tasks.insert(task.to_owned());
+                if in_background
+                    && let Some(call) = tool_use.and_then(|id| self.find_tool_call(turn, id))
+                {
+                    let call = ToolCall {
+                        backgrounded: true,
+                        ..call
+                    };
+                    self.keep_tool_call(turn, call);
+                }
             }
             "task_started" => {
+                if in_background {
+                    self.subagents.backgrounded.insert(task.to_owned());
+                }
                 let launch = tool_use
                     .map(|tool_use| self.subagents.take_launch(tool_use))
                     .unwrap_or_default();
@@ -1220,6 +1243,10 @@ impl ClaudeEvents {
         parent: Option<&str>,
     ) {
         for (id, name, input) in tool_uses(message) {
+            if parent.is_none() {
+                let batch = frames::message_id(message).to_owned();
+                turn.unresolved_calls.insert(id.to_owned(), batch);
+            }
             if name == "Agent" {
                 self.remember_launch(turn, id, input, parent);
                 continue;
@@ -1248,6 +1275,7 @@ impl ClaudeEvents {
             if parent == Some(id) {
                 continue;
             }
+            turn.unresolved_calls.shift_remove(id);
             let task = self.subagents.task_of(turn, id);
             let known = self.find_tool_call(turn, id);
             if let (Some(task), None) = (&task, &known) {

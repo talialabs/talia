@@ -52,6 +52,7 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-launch = { path = "../talia-launch" }
 talia-log = { path = "../talia-log" }
+talia-mcp = { path = "../talia-mcp" }
 talia-placeholders = { path = "../talia-placeholders" }
 talia-prims = { path = "../talia-prims" }
 talia-projects = { path = "../talia-projects" }
@@ -79,6 +80,7 @@ tracing-subscriber = { workspace = true, features = ["env-filter"] }
 url.workspace = true
 
 [dev-dependencies]
+base64.workspace = true
 flate2.workspace = true
 futures-util.workspace = true
 rustix = { workspace = true, features = ["process"] }

@@ -7,6 +7,9 @@ server asks about them.
 
 - `ProjectsFeature` serves `projects.mutate` (create, update, delete) with
   upstream's command ids, receipts, events, rows, answers and errors.
+- The same over HTTP: `GET /api/projects` and `POST /api/projects/mutate`
+  (`project/http.ts`). `upstream/http.mjs` records upstream's server answering
+  them, `tests/it/http.rs` compares status, headers' framing and body.
 - It provides `dyn ProjectFolders`, `dyn ProjectShells` (the sidebar) and
   `Projects`. It needs `Store`, `Env` and `ServerOptions`, and takes
   `dyn ProjectSettings` and `dyn Dispatcher` if somebody provides them.

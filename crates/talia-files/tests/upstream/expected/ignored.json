@@ -1,0 +1,256 @@
+[
+ {
+  "name": "all, the first of many",
+  "payload": {
+   "cwd": "<root>/find"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "files": [
+     {
+      "path": ".env",
+      "byteLength": 4
+     },
+     {
+      "path": ".env.local",
+      "byteLength": 5
+     },
+     {
+      "path": "app.log",
+      "byteLength": 4
+     },
+     {
+      "path": "apps/server/secret.txt",
+      "byteLength": 9
+     },
+     {
+      "path": "apps/web/debug.log",
+      "byteLength": 6
+     },
+     {
+      "path": "dist/bundle.js",
+      "byteLength": 20
+     },
+     {
+      "path": "excluded-by-info.txt",
+      "byteLength": 26
+     },
+     {
+      "path": "secret.txt",
+      "byteLength": 5
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "env",
+  "payload": {
+   "cwd": "<root>/find",
+   "query": "env"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "files": [
+     {
+      "path": ".env",
+      "byteLength": 4
+     },
+     {
+      "path": ".env.local",
+      "byteLength": 5
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "whatever the case",
+  "payload": {
+   "cwd": "<root>/find",
+   "query": "ENV"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "files": [
+     {
+      "path": ".env",
+      "byteLength": 4
+     },
+     {
+      "path": ".env.local",
+      "byteLength": 5
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "logs",
+  "payload": {
+   "cwd": "<root>/find",
+   "query": ".log"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "files": [
+     {
+      "path": "app.log",
+      "byteLength": 4
+     },
+     {
+      "path": "apps/web/debug.log",
+      "byteLength": 6
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "secrets",
+  "payload": {
+   "cwd": "<root>/find",
+   "query": "secret"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "files": [
+     {
+      "path": "apps/server/secret.txt",
+      "byteLength": 9
+     },
+     {
+      "path": "secret.txt",
+      "byteLength": 5
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "nothing",
+  "payload": {
+   "cwd": "<root>/find",
+   "query": "zzz"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "files": [],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "a folder's",
+  "payload": {
+   "cwd": "<root>/find",
+   "query": "big/entry-10"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "files": [],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "a subfolder of the repository",
+  "payload": {
+   "cwd": "<root>/find/apps",
+   "query": ""
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "files": [
+     {
+      "path": "server/secret.txt",
+      "byteLength": 9
+     },
+     {
+      "path": "web/debug.log",
+      "byteLength": 6
+     }
+    ],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "a plain folder",
+  "payload": {
+   "cwd": "<root>/plain"
+  },
+  "exit": {
+   "_tag": "Success",
+   "value": {
+    "files": [],
+    "truncated": false
+   }
+  }
+ },
+ {
+  "name": "a missing folder",
+  "payload": {
+   "cwd": "<root>/nowhere",
+   "query": ""
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectListEntriesError",
+      "cwd": "<root>/nowhere",
+      "failure": "workspace_root_not_found",
+      "normalizedCwd": "<root>/nowhere",
+      "message": "Failed to list workspace entries in '<root>/nowhere'.",
+      "cause": {
+       "name": "WorkspaceRootNotExistsError",
+       "message": "Workspace root does not exist: <root>/nowhere"
+      }
+     }
+    }
+   ]
+  }
+ },
+ {
+  "name": "a file as the folder",
+  "payload": {
+   "cwd": "<root>/plain/alpha.txt",
+   "query": ""
+  },
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "ProjectListEntriesError",
+      "cwd": "<root>/plain/alpha.txt",
+      "failure": "workspace_root_not_directory",
+      "normalizedCwd": "<root>/plain/alpha.txt",
+      "message": "Failed to list workspace entries in '<root>/plain/alpha.txt'.",
+      "cause": {
+       "name": "WorkspaceRootNotDirectoryError",
+       "message": "Workspace root is not a directory: <root>/plain/alpha.txt"
+      }
+     }
+    }
+   ]
+  }
+ }
+]

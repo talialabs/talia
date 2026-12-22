@@ -1,102 +1,304 @@
-//! What happens after the launch has answered (`ThreadLaunchService.ts:689-1491`):
-//! record the folder's branch, then release the run. A failure ends the run
-//! with the reason.
+//! What happens after the launch has answered (`ThreadLaunchService.ts:689-1565`):
+//! make the worktree if one was asked for, record the folder, then release the
+//! run. A failure ends the run with the reason.
+//!
+//! The project's setup script does not run yet: it is shown as skipped, like
+//! that of a project without one. The branch keeps its temporary name.
 
+use std::sync::Arc;
 use std::time::Duration;
 
+use futures_util::StreamExt as _;
 use serde_json::json;
+use talia_contracts::OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy;
+use talia_kernel::{SetupScriptState, Subscription, WorkspaceHold, WorktreeAttempt, WorktreeEnd};
 use talia_model::*;
 
 use crate::error::{LaunchError, Underlying};
-use crate::launch::{Launcher, NO_WORKTREE, Strategy};
+use crate::launch::Launcher;
+use crate::strategy;
 
 /// `MAX_PROVIDER_FAILURE_MESSAGE_LENGTH`
 const MESSAGE_LIMIT: usize = 4096;
 
 pub(crate) struct Preparation {
+    /// Its commands are named after this one.
     pub command_id: CommandId,
+    /// The launch that must not be prepared twice at a time.
+    pub reservation: CommandId,
     pub project_id: ProjectId,
     pub thread_id: ThreadId,
     /// Absent for a launch without a message.
     pub run_id: Option<RunId>,
-    pub strategy: Strategy,
+    pub strategy: WorkspaceStrategy,
+    pub project_check_started_at: Option<Timestamp>,
+}
+
+/// How far the preparation of a worktree came, for its cleanup.
+#[derive(Default)]
+struct Reached {
+    /// The path the thread is bound to.
+    recorded: Option<String>,
+    released: bool,
+}
+
+impl Preparation {
+    fn failed(&self, operation: &'static str) -> impl FnOnce(Underlying) -> LaunchError + use<> {
+        let command_id = self.command_id.clone();
+        move |cause| LaunchError::Operation {
+            command_id,
+            operation,
+            cause,
+        }
+    }
 }
 
 impl Launcher {
-    /// Starts the preparation, unless an earlier attempt has already ended the
-    /// run's. The caller holds the launch's reservation, which this takes over
-    /// when it succeeds.
-    pub(crate) async fn schedule(&self, preparation: Preparation) -> Result<(), Underlying> {
-        if let Some(run_id) = &preparation.run_id {
-            let records = self
-                .records(&preparation.thread_id, &[RecordField::Runs])
-                .await?;
-            if !is_preparing(&records, run_id) {
-                self.release_preparation(&preparation.command_id);
-                return Ok(());
+    /// Starts the preparation. It takes over the launch's reservation. Events
+    /// after `sequence` can stop the run it is for.
+    pub(crate) fn schedule(&self, preparation: Preparation, sequence: i64) {
+        // Held before the launch answers, so that a message sent after it waits.
+        let worktrees = self.services().worktrees.get().cloned();
+        let worktree = match (&preparation.strategy, worktrees) {
+            (WorkspaceStrategy::Worktree(worktree), Some(worktrees)) => {
+                let mut wanted = strategy::wanted(worktree);
+                wanted.project_check_started_at = preparation.project_check_started_at;
+                let hold = worktrees.hold(&preparation.thread_id);
+                Some((worktrees, wanted, hold))
             }
-        }
+            _ => None,
+        };
         let this = self.clone();
         self.tasks().spawn(async move {
-            if let Err(error) = this.prepare(&preparation).await {
-                this.fail_prepared_run(&preparation, &detail(&error)).await;
+            let Preparation {
+                thread_id,
+                project_id,
+                run_id,
+                ..
+            } = &preparation;
+            let Some((worktrees, wanted, hold)) = worktree else {
+                if let Err(error) = this.prepare(&preparation).await {
+                    this.fail_prepared_run(&preparation, &detail(&error)).await;
+                }
+                return this.release_preparation(&preparation.reservation);
+            };
+            let mut hold = Some(hold);
+            let attempt = worktrees.begin(thread_id, project_id, wanted);
+            let outcome = tokio::select! {
+                outcome = this.prepare_worktree(&preparation, attempt.as_ref(), &mut hold) => outcome,
+                never = this.cancel_when_over(&preparation, sequence, &attempt) => match never {},
+            };
+            // Whoever cancelled it learns that it is over.
+            drop(attempt);
+            // A stop leaves the run as it is, for the recovery that runs after this.
+            let stopped = matches!(outcome, Err(LaunchError::Cancelled))
+                && this.stopping().is_cancelled();
+            if let Err(error) = outcome
+                && !stopped
+            {
+                let detail = detail(&error);
+                // No run carries this failure, so the next message must not start
+                // in the project's folder.
+                if run_id.is_none() && !matches!(error, LaunchError::Cancelled) {
+                    worktrees.fail(thread_id, &detail);
+                }
+                this.fail_prepared_run(&preparation, &detail).await;
             }
-            this.release_preparation(&preparation.command_id);
+            drop(hold);
+            this.release_preparation(&preparation.reservation);
         });
+    }
+
+    /// Cancels the attempt when its run is stopped or the server stops.
+    async fn cancel_when_over(
+        &self,
+        preparation: &Preparation,
+        sequence: i64,
+        attempt: &Arc<dyn WorktreeAttempt>,
+    ) -> std::convert::Infallible {
+        let run_is_over = async {
+            let Some(run_id) = &preparation.run_id else {
+                return std::future::pending().await;
+            };
+            let mut events = self.services().sink.get().subscribe(Subscription {
+                thread_id: Some(preparation.thread_id.clone()),
+                after_sequence: sequence,
+                kind: Some("run.updated"),
+                ..Subscription::default()
+            });
+            while let Some(stored) = events.next().await {
+                if let Ok(stored) = stored
+                    && let EventBody::RunUpdated(run) = &stored.event.body
+                    && run.id == *run_id
+                    && matches!(run.status, RunStatus::Interrupted | RunStatus::Cancelled)
+                {
+                    return;
+                }
+            }
+            std::future::pending().await
+        };
+        tokio::select! {
+            () = run_is_over => {}
+            () = self.stopping().cancelled() => {}
+        }
+        attempt.cancel();
+        std::future::pending().await
+    }
+
+    /// Makes the worktree and starts the turn in it. What fails or is cancelled
+    /// on the way is taken back.
+    async fn prepare_worktree(
+        &self,
+        preparation: &Preparation,
+        attempt: &dyn WorktreeAttempt,
+        hold: &mut Option<WorkspaceHold>,
+    ) -> Result<(), LaunchError> {
+        let mut reached = Reached::default();
+        let steps = self.worktree_steps(preparation, attempt, &mut reached, hold);
+        let Err(error) = steps.await else {
+            attempt.finish(WorktreeEnd::Done);
+            return Ok(());
+        };
+        let cancelled = attempt.is_cancelled() && !reached.released;
+        let error = if cancelled {
+            LaunchError::Cancelled
+        } else {
+            error
+        };
+        match cancelled {
+            true => attempt.finish(WorktreeEnd::Cancelled),
+            false => attempt.finish(WorktreeEnd::Failed(&detail(&error))),
+        }
+        if (cancelled || reached.recorded.is_none()) && attempt.discard().await {
+            let unbound = self.dispatch(json!({
+                "type": "thread.metadata.update",
+                "commandId": format!("{}:cancel-workspace", preparation.command_id),
+                "threadId": preparation.thread_id,
+                "expectedWorktreePath": reached.recorded,
+                "worktreePath": null,
+                "branch": null,
+            }));
+            if let Err(error) = unbound.await {
+                tracing::debug!(%error, "the thread keeps a worktree that is gone");
+            }
+        }
+        Err(error)
+    }
+
+    async fn worktree_steps(
+        &self,
+        preparation: &Preparation,
+        attempt: &dyn WorktreeAttempt,
+        reached: &mut Reached,
+        hold: &mut Option<WorkspaceHold>,
+    ) -> Result<(), LaunchError> {
+        let go_on = || match attempt.is_cancelled() {
+            true => Err(LaunchError::Cancelled),
+            false => Ok(()),
+        };
+        self.show_progress(preparation, "worktree").await?;
+        go_on()?;
+        let made = attempt.create().await;
+        let made = made
+            .map_err(|cause| preparation.failed("provision-worktree")(Underlying::Port(cause)))?;
+        go_on()?;
+        self.record_workspace(preparation, Some(&made.branch), Some(&made.path))
+            .await?;
+        reached.recorded = Some(made.path);
+        go_on()?;
+        self.show_progress(preparation, "setup").await?;
+        attempt.setup_script(SetupScriptState::Running);
+        attempt.setup_script(SetupScriptState::Skipped);
+        go_on()?;
+        attempt.starting_agent();
+        self.release_run(preparation).await?;
+        reached.released = true;
+        drop(hold.take());
         Ok(())
     }
 
+    /// The preparation of a thread in a folder that is there already.
     async fn prepare(&self, preparation: &Preparation) -> Result<(), LaunchError> {
-        let Preparation {
-            command_id,
-            project_id,
-            thread_id,
-            run_id,
-            strategy,
-        } = preparation;
-        let failed = |operation: &'static str| {
-            move |cause: Underlying| LaunchError::Operation {
-                command_id: command_id.clone(),
-                operation,
-                cause,
+        let folder = self
+            .project_folder(&preparation.project_id)
+            .await
+            .map_err(preparation.failed("resolve-project"))?
+            .ok_or_else(|| {
+                let gone = Underlying::Text("Project no longer exists.");
+                preparation.failed("resolve-project")(gone)
+            })?;
+        let worktree = match &preparation.strategy {
+            WorkspaceStrategy::Root(_) => None,
+            WorkspaceStrategy::ExistingWorktree(existing) => Some(existing.worktree_path.as_str()),
+            WorkspaceStrategy::Worktree(_) => {
+                return Err(LaunchError::Unbuilt(strategy::NO_WORKTREE));
             }
         };
-        let folder = self
-            .project_folder(project_id)
-            .await
-            .map_err(failed("resolve-project"))?
-            .ok_or_else(|| {
-                failed("resolve-project")(Underlying::Text("Project no longer exists."))
-            })?;
-        let Strategy::Root { branch } = strategy else {
-            return Err(LaunchError::Unbuilt(NO_WORKTREE));
+        let branch = match strategy::branch(&preparation.strategy) {
+            Some(branch) => Some(branch.to_owned()),
+            // A stop leaves the run as it is, for the recovery that runs after this.
+            None => tokio::select! {
+                biased;
+                () = self.stopping().cancelled() => return Ok(()),
+                branch = self.current_branch(worktree.unwrap_or(&folder)) => branch,
+            },
         };
-        // A stop leaves the run as it is, for the recovery that runs after this.
-        let branch = tokio::select! {
-            biased;
-            () = self.stopping().cancelled() => return Ok(()),
-            branch = self.launch_branch(branch.as_deref(), &folder) => branch,
-        };
-        self.dispatch(json!({
-            "type": "thread.metadata.update",
-            "commandId": format!("{command_id}:workspace"),
-            "threadId": thread_id,
-            "branch": branch,
-            "worktreePath": null,
-        }))
-        .await
-        .map_err(failed("update-thread"))?;
-        if let Some(run_id) = run_id {
-            self.dispatch(json!({
-                "type": "prepared-run.release",
-                "commandId": format!("{command_id}:release"),
-                "threadId": thread_id,
-                "runId": run_id,
-            }))
-            .await
-            .map_err(failed("release-run"))?;
+        self.record_workspace(preparation, branch.as_deref(), worktree)
+            .await?;
+        if worktree.is_some() {
+            self.show_progress(preparation, "setup").await?;
         }
-        Ok(())
+        self.release_run(preparation).await
+    }
+
+    async fn show_progress(
+        &self,
+        preparation: &Preparation,
+        phase: &str,
+    ) -> Result<(), LaunchError> {
+        let Some(run_id) = &preparation.run_id else {
+            return Ok(());
+        };
+        let shown = self.dispatch(json!({
+            "type": "prepared-run.progress",
+            "commandId": format!("{}:progress:{phase}", preparation.command_id),
+            "threadId": preparation.thread_id,
+            "runId": run_id,
+            "phase": phase,
+        }));
+        let shown = shown.await.map_err(preparation.failed("update-thread"));
+        shown.map(drop)
+    }
+
+    async fn record_workspace(
+        &self,
+        preparation: &Preparation,
+        branch: Option<&str>,
+        worktree: Option<&str>,
+    ) -> Result<(), LaunchError> {
+        let recorded = self.dispatch(json!({
+            "type": "thread.metadata.update",
+            "commandId": format!("{}:workspace", preparation.command_id),
+            "threadId": preparation.thread_id,
+            "branch": branch,
+            "worktreePath": worktree,
+        }));
+        let recorded = recorded.await.map_err(preparation.failed("update-thread"));
+        recorded.map(drop)
+    }
+
+    async fn release_run(&self, preparation: &Preparation) -> Result<(), LaunchError> {
+        let Some(run_id) = &preparation.run_id else {
+            return Ok(());
+        };
+        let released = self.dispatch(json!({
+            "type": "prepared-run.release",
+            "commandId": format!("{}:release", preparation.command_id),
+            "threadId": preparation.thread_id,
+            "runId": run_id,
+        }));
+        let released = released.await.map_err(preparation.failed("release-run"));
+        released.map(drop)
     }
 
     /// Ends the run with the reason. Nothing else moves it out of "preparing",
@@ -148,7 +350,7 @@ fn is_preparing(records: &ThreadRecords, run_id: &RunId) -> bool {
     records
         .runs
         .iter()
-        .any(|run| run.id == *run_id && json!(run.status) == "preparing")
+        .any(|run| run.id == *run_id && run.status == RunStatus::Preparing)
 }
 
 /// `failureDetail`, as `makeProviderFailure` bounds it. Upstream also redacts

@@ -594,6 +594,71 @@ async fn a_limited_caller_is_refused_with_the_modes_of_now() {
     assert_eq!(log.all(), ["limit Some((Auto, Default))"]);
 }
 
+struct Ceiling(RuntimeMode);
+
+impl ManagedCeiling for Ceiling {
+    fn runtime_mode(&self) -> Option<RuntimeModeCeiling> {
+        Some(RuntimeModeCeiling {
+            organization: "Acme".to_owned(),
+            max: self.0,
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_limit_above_the_managed_ceiling_is_lowered_to_it() {
+    use {ProviderInteractionMode as Interaction, RuntimeMode as Runtime};
+    let log = Log::default();
+    let handler = {
+        let log = log.clone();
+        handler(move |cx, command| {
+            log.add(format!("limit {:?}", cx.mode_limit));
+            emit(cx, command);
+            Box::pin(async { Ok(()) })
+        })
+    };
+    let server = Build::default()
+        .threads([
+            thread("above", json!({ "runtimeMode": "full-access" })),
+            thread("t", json!({ "runtimeMode": "approval-required" })),
+        ])
+        .with(move |app| {
+            app.command("thread.archive", handler.clone());
+            app.provides::<dyn ManagedCeiling>(Arc::new(Ceiling(Runtime::Auto)));
+        });
+    let dispatch = |id: &str, thread: &str, mode_limit| {
+        let (dispatcher, command) = (server.dispatcher(), archive(id, thread));
+        async move {
+            let options = DispatchOptions { mode_limit };
+            dispatcher.dispatch(command, options).await
+        }
+    };
+    let full = Some((Runtime::FullAccess, Interaction::Default));
+    let above = dispatch("a", "above", full).await;
+    assert!(matches!(
+        above,
+        Err(DispatchError::AboveModeLimit {
+            mode: "runtime",
+            ..
+        })
+    ));
+    dispatch("b", "t", full).await.expect("below the ceiling");
+    let low = Some((Runtime::AutoAcceptEdits, Interaction::Plan));
+    dispatch("c", "above", low).await.expect_err("above");
+    let low = Some((Runtime::ApprovalRequired, Interaction::Default));
+    dispatch("d", "t", low).await.expect("allowed");
+    // A caller without a limit gets none from here.
+    dispatch("e", "above", None).await.expect("no limit");
+    assert_eq!(
+        log.all(),
+        [
+            "limit Some((Auto, Default))",
+            "limit Some((ApprovalRequired, Default))",
+            "limit None"
+        ]
+    );
+}
+
 fn transfer(from: &str, to: &str) -> ContextTransfer {
     serde_json::from_value(json!({
         "id": format!("{from}-{to}"), "type": "fork",

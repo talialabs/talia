@@ -29,6 +29,7 @@ A case file's default export (or the JSON) is a list of these. It is plain data.
 | `tables` | names of tables to add to `before`, or `"all"`: every table with rows that a decision may read |
 | `threads` | `false` leaves `before.threads` out (for tests that load the tables) |
 | `reads` | `false` leaves the reads out |
+| `agentCalls` | with `watch`: `true` adds the calls the agent got meanwhile, as upstream's stub describes them |
 
 The steps. After each one, the orchestrator's own reactions (a queued run that starts) have finished.
 
