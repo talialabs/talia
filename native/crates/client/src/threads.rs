@@ -8,6 +8,7 @@ pub mod setup;
 
 use serde_json::{Map, Value, json};
 
+use crate::places::files::{self, File};
 use crate::send::{Picture, upload};
 use crate::shell::{Access, ThreadRow, ThreadState};
 use crate::wire::{ModelSelection, Project};
@@ -267,6 +268,8 @@ pub struct Launch {
     pub model: ModelSelection,
     pub access: String,
     pub workspace: Workspace,
+    /// Files that are not pictures, which the server has by now.
+    pub files: Vec<File>,
 }
 
 impl Launch {
@@ -288,7 +291,7 @@ impl Launch {
             "initialMessage": {
                 "messageId": self.message,
                 "text": self.text,
-                "attachments": attachments,
+                "attachments": files::with(attachments, &self.files),
             },
         })
     }
@@ -469,6 +472,7 @@ mod tests {
                 base: "main".into(),
                 from_origin: true,
             },
+            files: Vec::new(),
         };
         let payload = launch.payload("command:1", "Fix the lamp", json!([]));
         assert_eq!(

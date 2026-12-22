@@ -1,12 +1,17 @@
 //! What the message field suggests: which list is open, what is in it, and what choosing does.
 
 use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
 
-use rune::{Key, KeyEvent, Tx};
+use rune::image::ImageLimits;
+use rune::{Key, KeyEvent, Pixels, Tx};
 use serde_json::Value;
 use talia_native_client::places::{
     self, Abilities, Found, Kind, Offer, Pick, Project, Provided, Row, Trigger, detect, trigger,
 };
+use talia_native_client::places::files::{self, File, Kind as FileKind, LARGEST_FILE, Upload};
+use talia_native_client::send::{LARGEST_PICTURE, MOST_PICTURES, Picture};
 use talia_native_client::thread::Kind as ItemKind;
 use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
@@ -21,6 +26,24 @@ const SCAN_LASTS: Millis = 5 * 60_000;
 #[derive(Default)]
 pub struct State {
     pub(crate) mentions: Mentions,
+    attached: Attaching,
+}
+
+/// The files and thumbnails of the messages being written.
+#[derive(Default)]
+struct Attaching {
+    /// Files that are not pictures, by thread.
+    files: HashMap<String, Vec<File>>,
+    /// Small forms of the attached pictures, by their bytes. None for one that cannot be drawn.
+    thumbnails: Vec<(Arc<[u8]>, Option<Pixels>)>,
+    tags: u64,
+}
+
+impl Attaching {
+    fn file(&mut self, thread: &str, tag: u64) -> Option<&mut File> {
+        let files = self.files.get_mut(thread)?;
+        files.iter_mut().find(|file| file.tag == tag)
+    }
 }
 
 #[derive(Default)]
@@ -344,4 +367,179 @@ impl Main {
 /// A row of the search, not a project.
 fn row_is_found(row: &Row) -> bool {
     row.id.starts_with("path:")
+}
+
+/// The longer side of a thumbnail: twice the tile's, so that a wide picture stays sharp.
+const THUMBNAIL: u32 = 256;
+
+const TOO_MANY: &str = "You can attach up to 100 files per message.";
+
+fn too_large(name: &str, most: u64) -> String {
+    let most = most / (1024 * 1024);
+    format!("'{name}' exceeds the {most} MB attachment limit.")
+}
+
+/// Attaching.
+impl Main {
+    /// The files that are not pictures, of the message being written.
+    #[must_use]
+    pub fn files(&self) -> &[File] {
+        let files = self
+            .thread_id()
+            .and_then(|id| self.places.attached.files.get(id));
+        files.map_or(&[], Vec::as_slice)
+    }
+
+    /// Takes a dropped or chosen file into the message.
+    pub fn attach_path(&mut self, path: &Path) {
+        let name = path.file_name().and_then(|name| name.to_str());
+        let name = name.unwrap_or("file");
+        let kind = files::kind(name);
+        if kind == FileKind::OtherPicture {
+            self.notice = Some(format!(
+                "'{name}' is not a supported image type. Attach GIF, JPEG, PNG, or WebP images."
+            ));
+            return;
+        }
+        let most = match kind {
+            FileKind::Picture => LARGEST_PICTURE as u64,
+            _ => LARGEST_FILE,
+        };
+        // Its size first: what is too large is not read.
+        let size = std::fs::metadata(path)
+            .ok()
+            .filter(std::fs::Metadata::is_file);
+        let size = size.map(|metadata| metadata.len());
+        if size.is_some_and(|size| size > most) {
+            self.notice = Some(too_large(name, most));
+            return;
+        }
+        let bytes = size.and_then(|_| std::fs::read(path).ok());
+        let Some(bytes) = bytes.filter(|bytes| !bytes.is_empty()) else {
+            self.notice = Some(format!("'{name}' is empty or could not be read."));
+            return;
+        };
+        if kind == FileKind::File {
+            self.attach_file(name, bytes);
+        } else if let Some(picture) = Picture::new(name, bytes) {
+            self.attach(picture);
+        } else {
+            self.notice = Some(format!("'{name}' could not be read as an image."));
+        }
+    }
+
+    /// Whether another attachment fits; says so when not.
+    pub(crate) fn room_for_one(&mut self) -> bool {
+        let room = self.pictures().len() + self.files().len() < MOST_PICTURES;
+        if !room {
+            self.notice = Some(TOO_MANY.to_owned());
+        }
+        room
+    }
+
+    /// Attaches a file and begins to send it to the server.
+    pub fn attach_file(&mut self, name: &str, bytes: Vec<u8>) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        if !self.room_for_one() {
+            return;
+        }
+        let attached = &mut self.places.attached;
+        attached.tags += 1;
+        let file = File::new(attached.tags, name, bytes);
+        let tag = file.tag;
+        attached.files.entry(thread.clone()).or_default().push(file);
+        self.upload_file(thread, tag);
+    }
+
+    fn upload_file(&mut self, thread: String, tag: u64) {
+        let Some(file) = self.places.attached.file(&thread, tag) else {
+            return;
+        };
+        file.upload = Upload::UnderWay;
+        let (ask, mime, bytes) = (file.ask(), file.mime, Arc::clone(&file.bytes));
+        self.call(ask, move |main, answer| {
+            let address = answer.as_ref().ok().and_then(files::address);
+            let Some((id, path)) = address.map(|(id, path)| (id.to_owned(), path.to_owned())) else {
+                let why = answer.map_or_else(|refusal| refusal.text, |_| "Upload failed.".into());
+                main.uploaded(&thread, tag, Upload::Failed(why));
+                return;
+            };
+            main.upload(path, mime, bytes, move |main, answer| {
+                let upload = match answer {
+                    Ok(_) => Upload::Done(id),
+                    Err(refusal) => Upload::Failed(refusal.text),
+                };
+                main.uploaded(&thread, tag, upload);
+            });
+        });
+    }
+
+    fn uploaded(&mut self, thread: &str, tag: u64, upload: Upload) {
+        if let Some(file) = self.places.attached.file(thread, tag) {
+            file.upload = upload;
+        }
+    }
+
+    pub fn retry_file(&mut self, tag: u64) {
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.upload_file(thread, tag);
+        }
+    }
+
+    pub fn remove_file(&mut self, tag: u64) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        if let Some(files) = self.places.attached.files.get_mut(&thread) {
+            files.retain(|file| file.tag != tag);
+        }
+    }
+
+    /// The server has every attached file, so the message can go.
+    #[must_use]
+    pub fn files_ready(&self) -> bool {
+        let mut files = self.files().iter();
+        files.all(|file| matches!(file.upload, Upload::Done(_)))
+    }
+
+    /// The files that go with a message that is sent now.
+    pub(crate) fn take_files(&mut self, thread: &str) -> Vec<File> {
+        let files = self.places.attached.files.remove(thread);
+        files.unwrap_or_default()
+    }
+
+    /// Puts back what did not arrive, before what was added since.
+    pub(crate) fn give_files_back(&mut self, thread: &str, mut files: Vec<File>) {
+        if files.is_empty() {
+            return;
+        }
+        let kept = self
+            .places
+            .attached
+            .files
+            .entry(thread.to_owned())
+            .or_default();
+        files.append(kept);
+        *kept = files;
+    }
+
+    pub(crate) fn make_thumbnail(&mut self, picture: &Picture) {
+        let limits = ImageLimits::default();
+        let small =
+            rune::image::raster_rgba_contain(&picture.bytes, THUMBNAIL, THUMBNAIL, limits).ok();
+        let pixels = small.map(|(width, height, rgba)| Pixels::from_rgba(width, height, rgba));
+        let thumbnails = &mut self.places.attached.thumbnails;
+        // Those of pictures that are gone.
+        thumbnails.retain(|(bytes, _)| Arc::strong_count(bytes) > 1);
+        thumbnails.push((Arc::clone(&picture.bytes), pixels));
+    }
+
+    #[must_use]
+    pub fn thumbnail(&self, picture: &Picture) -> Option<&Pixels> {
+        let mut thumbnails = self.places.attached.thumbnails.iter();
+        let found = thumbnails.find(|(bytes, _)| Arc::ptr_eq(bytes, &picture.bytes));
+        found.and_then(|(_, pixels)| pixels.as_ref())
+    }
 }
