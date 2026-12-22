@@ -1,6 +1,7 @@
 //! What no recording shows: failures, a cancelled rollback, and what others do
 //! while the agent goes back.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -9,7 +10,7 @@ use talia_app::Want;
 use talia_contracts::stored;
 use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::testing::{FakeSession, id};
-use talia_kernel::{FolderLease, FolderLeases, FolderUser, SessionError};
+use talia_kernel::{Cause, FolderLease, FolderLeases, FolderUser, SessionError};
 use talia_model::*;
 use talia_vcs::Leases;
 use tokio_util::sync::CancellationToken;
@@ -17,6 +18,7 @@ use tokio_util::sync::CancellationToken;
 use super::execute::Accepted;
 use super::world::parse;
 use crate::imported::All;
+use crate::restore::git_that;
 
 const FAILED: &str = "The provider could not roll back this conversation. Try again; if it keeps failing, check the provider and server logs.";
 
@@ -82,6 +84,30 @@ async fn only_the_last_attempt_tells_the_client() {
     case.is_untouched();
 }
 
+/// What the person had is only in the ref then. Another try would save the folder
+/// as it is now, and one that works would drop both.
+#[tokio::test]
+async fn an_undo_that_cannot_put_the_files_back_is_not_tried_again() {
+    let mut case = Accepted::new("restores-files");
+    let done = case.place.root.join("restored");
+    let done = done.display();
+    let script = format!(
+        "case \" $* \" in *\" restore \"*) [ ! -e {done} ] || exit 1; touch {done};; \
+         *\" clean \"*) exit 1;; esac"
+    );
+    let git = git_that(&case.place, &script);
+    let checkpoints = case.place.checkpoints(&case.env, Some(git));
+    case.checkpoints = Arc::new(checkpoints.into());
+    let error = case.run(true).await.unwrap_err();
+    assert!(!error.retry);
+    assert_ne!(case.a_txt(), "hand\n", "it is not half done");
+    let told = case.told().unwrap();
+    let mut words = told.split([' ', ',']);
+    let before = words.find(|word| word.starts_with("refs/")).unwrap();
+    let is_kept = format!("test \"$(git show {before}:a.txt)\" = hand");
+    case.place.sh("repo", &is_kept);
+}
+
 #[tokio::test]
 async fn a_forbidden_mode_and_a_held_index_are_explained() {
     let why = "Your organisation does not allow full access.";
@@ -145,11 +171,26 @@ struct Folders(Leases);
 
 #[async_trait]
 impl FolderLeases for Folders {
-    async fn undo(&self, worktree: &str) -> FolderLease {
-        self.0.undo(worktree).await
+    async fn undo(&self, worktree: &str, restores_files: bool) -> FolderLease {
+        self.0.undo(worktree, restores_files).await
     }
-    async fn start_turn(&self, _project_id: &ProjectId, worktree: Option<&str>) -> FolderLease {
-        self.0.start_turn(worktree.unwrap()).await
+    async fn start_turn(
+        &self,
+        _project_id: &ProjectId,
+        worktree: Option<&str>,
+    ) -> Result<FolderLease, Cause> {
+        let worktree = worktree.unwrap();
+        Ok(self.0.start_turn(worktree, &[worktree.to_owned()]).await)
+    }
+    async fn open_terminal(&self, folder: &str) -> FolderLease {
+        self.0.open_terminal(folder).await
+    }
+}
+
+impl Folders {
+    async fn turn_in(&self, folder: &Path) -> FolderLease {
+        let id = id("project:p");
+        self.start_turn(&id, folder.to_str()).await.unwrap()
     }
 }
 
@@ -191,12 +232,12 @@ async fn what_another_thread_writes_while_the_agent_goes_back_stays() {
 
 /// It touches no files, and the agent can be slow.
 #[tokio::test]
-async fn a_rewind_of_the_conversation_alone_holds_nobody_up() {
+async fn a_rewind_of_the_conversation_alone_passes_a_turn_in_a_folder_below() {
     let folders = Arc::new(Folders::default());
     let mut case = Accepted::new("keeps-files");
     case.rollback.leases = Want::ready(folders.clone() as _);
     let repo = case.place.repo();
-    let _turn = folders.0.start_turn(repo.to_str().unwrap()).await;
+    let _turn = folders.turn_in(&repo.join("inner")).await;
     case.run(false).await.unwrap();
 }
 
@@ -206,9 +247,9 @@ async fn an_undo_that_is_cancelled_while_it_waits_for_a_turn_changes_nothing() {
     let mut case = Accepted::new("restores-files");
     case.rollback.leases = Want::ready(folders.clone() as _);
     let repo = case.place.repo();
-    let turn = folders.0.start_turn(repo.to_str().unwrap()).await;
+    let turn = folders.turn_in(&repo).await;
     let (undone, ()) = tokio::join!(case.run(false), async {
-        tokio::task::yield_now().await;
+        until(|| folders.0.waiting() > 0).await;
         case.cancel.cancel();
     });
     undone.unwrap_err();
@@ -216,7 +257,48 @@ async fn an_undo_that_is_cancelled_while_it_waits_for_a_turn_changes_nothing() {
     case.is_untouched();
     drop(turn);
     // It left nothing behind.
-    drop(folders.0.undo(repo.to_str().unwrap()).await);
+    drop(folders.0.undo(repo.to_str().unwrap(), true).await);
+}
+
+async fn until(is_so: impl Fn() -> bool) {
+    while !is_so() {
+        tokio::task::yield_now().await;
+    }
+}
+
+/// The engine does that when its thread was deleted and git is slow.
+#[tokio::test]
+async fn an_undo_that_is_dropped_keeps_the_folder_until_it_is_whole() {
+    let folders = Arc::new(Folders::default());
+    let mut case = Accepted::new("restores-files");
+    case.rollback.leases = Want::ready(folders.clone() as _);
+    let (reached, go) = (case.place.root.join("reached"), case.place.root.join("go"));
+    // The tracked files are back when git cleans.
+    let script = format!(
+        "case \" $* \" in *\" clean \"*) if [ -p {go} ]; then echo > {reached}; read -r _ < {go}; rm {go}; fi;; esac",
+        reached = reached.display(),
+        go = go.display()
+    );
+    case.place.sh(".", "mkfifo go");
+    let git = git_that(&case.place, &script);
+    let checkpoints = case.place.checkpoints(&case.env, Some(git));
+    case.checkpoints = Arc::new(checkpoints.into());
+    tokio::select! {
+        biased;
+        _ = case.run(false) => panic!("it is not halfway"),
+        () = until(|| reached.exists()) => {}
+    }
+    let repo = case.place.repo();
+    assert!(case.has_late_txt());
+    tokio::select! {
+        biased;
+        _ = folders.turn_in(&repo) => panic!("the folder is free"),
+        () = until(|| folders.0.waiting() > 0) => {}
+    }
+    tokio::fs::write(&go, "\n").await.unwrap();
+    drop(folders.turn_in(&repo).await);
+    assert_ne!(case.a_txt(), "hand\n");
+    assert!(!case.has_late_txt());
 }
 
 /// The other server's threads are not among the users of the folder.

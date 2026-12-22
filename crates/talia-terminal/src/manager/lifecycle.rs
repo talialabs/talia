@@ -150,8 +150,25 @@ impl Inner {
         self: &Arc<Self>,
         mut request: OpenRequest,
     ) -> Result<(), TerminalError> {
-        check_folder(&request.cwd).await?;
         let key = (request.thread_id.clone(), request.terminal_id.clone());
+        // Until the shell runs: from then on whoever would remove the folder
+        // sees the terminal.
+        let _lease = match &self.leases {
+            Some(leases) => {
+                let worktree = request.worktree_path.as_ref().and_then(Option::as_ref);
+                let folder = worktree.map_or(request.cwd.as_str(), |worktree| worktree.as_str());
+                let leasing = leases.open_terminal(folder);
+                let leased = self.stop.run_until_cancelled(leasing).await;
+                // The server stops, and that waits for this.
+                let (thread_id, terminal_id) = key.clone();
+                Some(leased.ok_or(TerminalError::SessionLookup {
+                    thread_id,
+                    terminal_id,
+                })?)
+            }
+            None => None,
+        };
+        check_folder(&request.cwd).await?;
         if let Some((cols, rows)) = self.state().shared_grid(&key) {
             request.cols = Some(cols);
             request.rows = Some(rows);

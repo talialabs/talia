@@ -13,7 +13,7 @@ use crate::server::{Home, Server};
 const GOES_ON: &str = "You said: Continue where you left off.";
 
 /// The run a limit stopped and when it resets, as the thread's error says.
-fn limit_of(home: &Home) -> (String, String) {
+pub(super) fn limit_of(home: &Home) -> (String, String) {
     let stored = Stored::read(home);
     let failure = stored
         .events
@@ -48,7 +48,7 @@ fn went_on(home: &Home) -> bool {
         .any(|(_, payload)| payload["text"] == GOES_ON)
 }
 
-async fn until(path: &Steps<'_>, what: &str, done: impl Fn() -> bool) {
+pub(super) async fn until(path: &Steps<'_>, what: &str, done: impl Fn() -> bool) {
     let wait = async {
         while !done() {
             tokio::time::sleep(Duration::from_millis(50)).await;
@@ -125,7 +125,7 @@ async fn a_server_that_starts_again_goes_on_where_the_limit_stopped() {
 }
 
 /// A thread beside the first one, told to say `text`.
-async fn another(path: &mut Steps<'_>, thread: &str, text: &str) {
+pub(super) async fn another(path: &mut Steps<'_>, thread: &str, text: &str) {
     path.dispatch(json!({
         "type": "thread.create", "createdBy": "user", "creationSource": "web",
         "commandId": format!("create-{thread}"), "threadId": thread, "projectId": PROJECT,
