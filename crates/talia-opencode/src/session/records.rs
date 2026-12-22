@@ -158,7 +158,7 @@ pub(super) fn retry(
         id: None,
         driver: out.driver().clone(),
         thread: turn.thread.clone(),
-        run: Some(turn.run.clone()),
+        run: turn.run.clone(),
         node: Some(turn.root_node.clone()),
         provider_thread: turn.provider_thread.clone(),
         provider_turn: turn.id.clone(),
@@ -277,7 +277,7 @@ pub(super) fn text_part(turn: &mut Turn, out: &mut Out, id: &str, force: bool) {
 }
 
 /// A title only a running or completed call has.
-fn tool_title(part: &Value) -> Option<&str> {
+pub(super) fn tool_title(part: &Value) -> Option<&str> {
     let state = &part["state"];
     matches!(state["status"].as_str(), Some("running" | "completed"))
         .then(|| state["title"].as_str())
@@ -285,7 +285,7 @@ fn tool_title(part: &Value) -> Option<&str> {
 }
 
 /// The status of a tool's node and item (`toolStatus`).
-fn tool_status(part: &Value) -> &'static str {
+pub(super) fn tool_status(part: &Value) -> &'static str {
     let state = &part["state"];
     let name = part["tool"].as_str().unwrap_or_default();
     match state["status"].as_str() {
@@ -352,12 +352,12 @@ fn present(server: &str, tool: &str, title: Option<&str>) -> Map<String, Value> 
     fields
 }
 
-/// A `tool` part (`emitToolPart`). Subagents are not shown yet, and questions
-/// have their own rows.
+/// A `tool` part (`emitToolPart`), except a subagent's call. Questions have
+/// their own rows.
 pub(super) fn tool_part(turn: &mut Turn, out: &mut Out, part: &Value) {
     let name = part["tool"].as_str().unwrap_or_default();
     let lower = talia_prims::js::to_lower_case(name);
-    if lower == "task" || lower == "question" {
+    if lower == "question" {
         return;
     }
     let now = out.now;
@@ -626,6 +626,10 @@ impl State {
         let Some(mut turn) = thread.turn.take() else {
             return;
         };
+        // Whoever waits to send the prompt is let go.
+        if let Some(prior) = turn.prior_wake.take() {
+            prior.send_replace(true);
+        }
         if let Some(lost) = &self.lost {
             ending = Ending {
                 status: "failed",
@@ -675,12 +679,25 @@ impl State {
             .native_user_message
             .as_ref()
             .map(|message| out.native_ref(message, "weak"));
-        let mut patch = json!({"status": "active"});
+        let broken = if ending.broken { "error" } else { "idle" };
+        let mut patch = json!({"status": if turn.is_root { "active" } else { broken }});
         if let Some(head) = head {
             patch["nativeConversationHeadRef"] = head;
         }
         self.thread_changed(native, out, patch);
-        let working = self.threads.values().any(|it| it.turn.is_some());
+        if let Some(thread) = self.threads.get_mut(native) {
+            thread.last_status = Some(ending.status);
+        }
+        // A subagent's turn is no run of talia's: its node says how it ended.
+        if !turn.is_root {
+            let session = out.native_ref(native, "strong");
+            out.node(turn.root_turn(session, ending.status, Some(out.now)));
+            return;
+        }
+        let working = self
+            .threads
+            .values()
+            .any(|it| it.turn.as_ref().is_some_and(|turn| turn.is_root));
         let failed = ending.status == "failed";
         let status = if working {
             "running"
@@ -719,7 +736,7 @@ impl State {
             _ => TerminalStatus::Completed { reason: None },
         };
         out.push(AdapterEvent::TurnTerminal {
-            provider_thread: turn.provider_thread.clone(),
+            provider_thread: turn.asked_thread.clone(),
             turn: turn.id.clone(),
             run_ordinal: turn.run_ordinal,
             status: terminal,

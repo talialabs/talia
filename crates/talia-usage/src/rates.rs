@@ -198,11 +198,14 @@ impl Model {
         })
     }
 
-    fn at(&self, fast: bool, totals: &Totals) -> &Rates {
+    /// Tiers go by one request; a turn that sums several is judged by their
+    /// average.
+    fn at(&self, fast: bool, totals: &Totals, calls: u64) -> &Rates {
+        let prompt = float(totals.prompt()) / float(calls.max(1));
         let tier = self
             .tiers
             .iter()
-            .find(|(threshold, _)| totals.prompt() > *threshold)
+            .find(|(threshold, _)| prompt > float(*threshold))
             .map(|(_, speeds)| speeds);
         let speed = |speeds: &'_ Speeds| speeds.fast.is_some() && fast;
         match (tier, &self.base) {
@@ -421,7 +424,7 @@ pub(crate) fn price(record: &Record, own: Option<&Model>, listed: Option<&Model>
         return unsplit(None);
     };
     let totals = &record.totals;
-    let rates = model.at(record.fast, totals);
+    let rates = model.at(record.fast, totals, record.calls);
     let saved = rates
         .cached
         .map(|cached| float(totals.cached) * (rates.input - cached));
@@ -431,7 +434,7 @@ pub(crate) fn price(record: &Record, own: Option<&Model>, listed: Option<&Model>
         return unsplit(saved);
     }
     let premium = match record.fast {
-        true => list - Split::of(totals, model.at(false, totals)).sum(),
+        true => list - Split::of(totals, model.at(false, totals, record.calls)).sum(),
         false => 0.0,
     };
     let scale = reported.map_or(1.0, |reported| reported / list);

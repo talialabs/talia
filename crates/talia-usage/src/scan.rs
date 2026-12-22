@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
+use crate::opencode;
 use crate::records::{Format, Names, Provider, Record};
 
 struct Saved {
@@ -27,6 +28,7 @@ pub(crate) struct Transcript {
 #[derive(Default)]
 pub(crate) struct Library {
     files: HashMap<(Provider, PathBuf), Saved>,
+    databases: opencode::Databases,
     names: Names,
 }
 
@@ -40,9 +42,11 @@ pub(crate) struct Folder {
     pub files: Vec<Arc<Transcript>>,
     /// Files and folders that could not be read.
     pub unread: usize,
+    /// What a reader of a database says of what it could not read.
+    pub note: Option<&'static str>,
 }
 
-fn modified(metadata: &fs::Metadata) -> i64 {
+pub(crate) fn modified(metadata: &fs::Metadata) -> i64 {
     metadata
         .modified()
         .ok()
@@ -54,6 +58,8 @@ fn modified(metadata: &fs::Metadata) -> i64 {
 /// none is walked twice.
 #[derive(Default)]
 struct Walk {
+    /// The only name of a transcript; none for any `.jsonl` or `.jsonl.zst`.
+    name: Option<&'static str>,
     seen: HashSet<PathBuf>,
     files: Vec<PathBuf>,
     links: Vec<PathBuf>,
@@ -84,7 +90,10 @@ impl Walk {
             let name = name.to_string_lossy();
             if kind.is_dir() {
                 self.folder(&path);
-            } else if name.ends_with(".jsonl") || name.ends_with(".jsonl.zst") {
+            } else if match self.name {
+                Some(only) => name == only,
+                None => name.ends_with(".jsonl") || name.ends_with(".jsonl.zst"),
+            } {
                 self.files.push(path);
             } else if kind.is_symlink() && path.is_dir() {
                 self.links.push(path);
@@ -92,8 +101,11 @@ impl Walk {
         }
     }
 
-    fn of(folder: &Path) -> Self {
-        let mut walk = Self::default();
+    fn of(folder: &Path, name: Option<&'static str>) -> Self {
+        let mut walk = Self {
+            name,
+            ..Self::default()
+        };
         walk.folder(folder);
         while let Some(link) = walk.links.pop() {
             walk.folder(&link);
@@ -117,11 +129,31 @@ fn read(path: &Path, provider: Provider, names: &mut Names) -> io::Result<Transc
         }
         line.clear();
     }
+    if provider == Provider::Grok {
+        records = merged_within(records);
+    }
     records.shrink_to_fit();
     Ok(Transcript {
         records,
         malformed: format.malformed(),
     })
+}
+
+/// `dedupeWithinFile`: copies in one transcript are one record.
+fn merged_within(records: Vec<Record>) -> Vec<Record> {
+    let mut kept: Vec<Record> = Vec::with_capacity(records.len());
+    let mut first: HashMap<Box<str>, usize> = HashMap::new();
+    for record in records {
+        if let Some(key) = &record.key {
+            if let Some(held) = first.get(key).and_then(|at| kept.get_mut(*at)) {
+                held.merge(&record);
+                continue;
+            }
+            first.insert(key.clone(), kept.len());
+        }
+        kept.push(record);
+    }
+    kept
 }
 
 impl Library {
@@ -131,6 +163,11 @@ impl Library {
     /// `roots` are the folders one account keeps transcripts in; it has none
     /// only when all are missing.
     pub(crate) fn folder(&mut self, provider: Provider, roots: &[PathBuf], since: i64) -> Folder {
+        if provider == Provider::OpenCode
+            && let Some(root) = roots.first()
+        {
+            return opencode::read(root, since, &mut self.databases, &mut self.names);
+        }
         let exists = |root: &&PathBuf| root.try_exists().unwrap_or(true);
         let mut found = Folder {
             missing: !roots.iter().any(|root| exists(&root)),
@@ -140,7 +177,7 @@ impl Library {
         let mut there = HashSet::new();
         let mut walked = Vec::new();
         for root in roots.iter().filter(exists) {
-            let walk = Walk::of(root);
+            let walk = Walk::of(root, provider.file_name());
             found.unread += walk.failed;
             walked.extend(walk.files);
         }

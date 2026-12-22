@@ -8,6 +8,7 @@
 mod exposed;
 mod failure;
 mod feature;
+mod holds;
 mod idle;
 mod items;
 mod manager;

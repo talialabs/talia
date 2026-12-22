@@ -144,8 +144,12 @@ impl Bucket {
         let model = js::trim(&record.model);
         // The list may know the model by another name; the user's own price is
         // under the one that is shown.
-        let listed = record.priced_as.as_deref().map_or(model, js::trim);
-        let price = rates::price(record, rules.overrides.get(model), table.find(listed));
+        let listed = record
+            .priced_as
+            .as_deref()
+            .and_then(|name| table.find(js::trim(name)))
+            .or_else(|| table.find(model));
+        let price = rates::price(record, rules.overrides.get(model), listed);
         self.totals.add(&record.totals);
         self.cost += price.cost;
         if let Some(split) = price.split {
@@ -271,7 +275,10 @@ impl<'a> Sum<'a> {
         }
         if let Some((held, bucket)) = record.key.as_ref().and_then(|key| self.seen.get_mut(key)) {
             if bucket.is_some() {
-                held.merge(record);
+                match record.provider {
+                    Provider::Grok => held.merge_smallest(record),
+                    _ => held.merge(record),
+                }
             }
             return false;
         }

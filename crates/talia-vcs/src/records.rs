@@ -128,6 +128,29 @@ pub(crate) async fn project(store: &Store, id: &str) -> talia_store::Result<Opti
         .await
 }
 
+/// The folder of a project, deleted ones included: their threads can go on.
+pub(crate) async fn folder_of_project(
+    store: &Store,
+    id: &str,
+) -> talia_store::Result<Option<String>> {
+    struct Folder(String);
+    impl FromRow for Folder {
+        fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+            row.get(0).map(Self)
+        }
+    }
+    let id = id.to_owned();
+    let found: Option<Folder> = store
+        .read(move |conn| {
+            conn.first(
+                "SELECT workspace_root FROM projection_projects WHERE project_id = ?1",
+                [id],
+            )
+        })
+        .await?;
+    Ok(found.map(|Folder(folder)| folder))
+}
+
 /// The oldest active project in exactly this folder.
 pub(crate) async fn project_at(
     store: &Store,
