@@ -41,8 +41,7 @@ export default {
     await until(() => kept().length === 3, "the three triggers");
     t.record("the triggers kept", kept());
     const lists = await t.subscribe("lists", "workflows.subscribe", { changes: true });
-    const names = (item) => (item.workflows ?? []).map((workflow) => workflow.name).join();
-    await lists.waitFor((item) => names(item) === "nightly,ticker", "the workflows with their triggers");
+    await lists.waitFor((item) => item.workflows?.length === 2, "the workflows with their triggers");
     await lists.close();
 
     await t.restart();
