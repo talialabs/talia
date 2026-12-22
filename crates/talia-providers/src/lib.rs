@@ -24,9 +24,10 @@ use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::{ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, ServerOptions};
 use talia_claude::ClaudeModels;
-use talia_contracts::{DateTimeUtc, ProviderInstanceId};
+use talia_contracts::{DateTimeUtc, ProviderInstanceId, RuntimeMode};
 use talia_kernel::{
-    DriverList, Env, ProviderSnapshot, ProviderSnapshots, RateLimitReports, SettingsReader,
+    DriverList, Env, InstanceModes, ProviderSnapshot, ProviderSnapshots, RateLimitReports,
+    SettingsReader,
 };
 use talia_provider::{AdapterCatalog, McpSessions};
 use tokio_util::sync::CancellationToken;
@@ -50,6 +51,19 @@ fn decoded(list: Vec<Value>) -> Vec<ProviderSnapshot> {
         }
     };
     list.into_iter().filter_map(decode).collect()
+}
+
+/// A thread in a mode its instance does not offer runs in the asking one.
+#[async_trait]
+impl InstanceModes for Snapshots {
+    async fn supported_runtime_modes(&self, instance: &ProviderInstanceId) -> Vec<RuntimeMode> {
+        let found = self.current().into_iter();
+        let mut found = found.filter(|snapshot| snapshot.instance_id == *instance);
+        let modes = found
+            .next()
+            .and_then(|snapshot| snapshot.supported_runtime_modes);
+        modes.flatten().map_or_else(Vec::new, |modes| modes.0)
+    }
 }
 
 #[async_trait]
@@ -144,6 +158,7 @@ impl Feature for ProvidersFeature {
             }))
         });
         app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
+        app.provides::<dyn InstanceModes>(Arc::new(Snapshots(Arc::clone(&providers))));
         app.provides::<dyn RateLimitReports>(Arc::new(Reports(Arc::clone(&providers))));
         app.unary(REFRESH, Refresh(Arc::clone(&providers)));
         let mcp = app.wants::<McpSessions>();

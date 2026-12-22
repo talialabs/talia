@@ -66,7 +66,6 @@ person's message does this, not an agent's or a schedule's.
 ## What is missing without an error
 
 - History always goes into the prompt; `inject_history` (Codex) is not used.
-- `T3CODE_CONTEXT_HANDOFF_TOKEN_CAP` is not read; the cap is upstream's default.
 - `/compact` while the whole summary still waits for a new session is not
   refused ("Nothing to compact yet").
 - Prepared compactions are not used.
