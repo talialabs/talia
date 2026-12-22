@@ -50,10 +50,12 @@ pub fn queue_writes(answer: &Value) -> Vec<Value> {
     writes.cloned().collect()
 }
 
-/// The command that sends an unread message again.
+/// A command the queue sends a message with.
 fn is_follow_up(row: &Value) -> bool {
     let command = row["command_id"].as_str();
-    command.is_some_and(|id| id.starts_with("command:unread-steer"))
+    command.is_some_and(|id| {
+        id.starts_with("command:unread-steer") || id.starts_with("server:dropped-steer")
+    })
 }
 
 /// What upstream's queue wrote and what the commands it sent wrote, in order.
@@ -245,7 +247,8 @@ impl Log {
         let events = encoded::to_value(events).unwrap();
         for event in events.as_array().unwrap() {
             let kind = event["type"].as_str().unwrap();
-            self.stored.apply(THREAD, kind, &event["payload"]);
+            let thread = event["threadId"].as_str().unwrap();
+            self.stored.apply(thread, kind, &event["payload"]);
         }
         let effects = effects.iter().map(|effect| {
             let mut written = json!({

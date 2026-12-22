@@ -173,6 +173,22 @@ const unread = (name, sent, over = {}) => ({
 
 const joins = { dispatchMode: { type: "steer_active", targetRunId: run(1) } };
 
+/** This thread, and the one whose agent sends into it. */
+const withSender = [
+  thread[0],
+  ...elsewhere("thread:other", thread.slice(1)),
+  ...thread.slice(1),
+];
+/** Stop ends the turn that took what `sent` put into it. */
+const dropped = (name, sent, over = {}) => ({
+  name,
+  providers: reports,
+  prepare: [...withSender, ...running(1), ...sent, other("run.interrupt", { runId: run(1), holdQueue: true }), wait],
+  watch: [says("turnInterrupted")],
+  tables: ["orchestration_v2_effect_outbox"],
+  ...over,
+});
+
 const failedStart = (n) => ({ run: [threadId, run(n), { status: "failed", completedAt: "1970-01-01T00:00:09.000Z" }] });
 /** The server stops during the first run and goes on with it in the second. */
 const restarted = [{ restart: true }, { work: 1 }];
@@ -418,6 +434,20 @@ export default [
     ],
     watch: [says("turnInterrupted")],
   }),
+  // The agent that sent the steer hears that it may not have arrived.
+  dropped("dropped-steer", steer(2, agent)),
+  dropped("dropped-steer-promoted", [
+    queue(2, agent),
+    other("queued-message.promote-to-steer", { queuedRunId: run(2), targetRunId: run(1) }),
+    work,
+    wait,
+  ]),
+  dropped("dropped-steer-archived", [
+    ...steer(2, agent),
+    { dispatch: { type: "thread.archive", commandId: "command:archive-other", threadId: "thread:other" } },
+  ]),
+  // A notice for each message.
+  dropped("dropped-steer-two", [...steer(2, agent), ...steer(3, agent)]),
   // Two messages wait for the turn that starts, one for a turn of its own.
   {
     name: "parked",

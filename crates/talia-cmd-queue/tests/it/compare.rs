@@ -166,6 +166,10 @@ cases! {
     unread_failed: "unread-failed",
     unread_stopped: "unread-stopped",
     unread_stopped_goes_on: "unread-stopped-goes-on",
+    dropped_steer: "dropped-steer",
+    dropped_steer_promoted: "dropped-steer-promoted",
+    dropped_steer_archived: "dropped-steer-archived",
+    dropped_steer_two: "dropped-steer-two",
 }
 
 /// The run that went on after a restart failed: the case's own event says so, the
