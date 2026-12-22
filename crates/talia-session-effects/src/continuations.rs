@@ -116,6 +116,9 @@ impl ContinuationService {
         {
             return Ok(false);
         }
+        if !(request.current)() {
+            return Ok(false);
+        }
         // Upstream counts the messages of a read that asks for none.
         let uuid = services.env.get().uuids.v4();
         let id = talia_prims::ids::message(request.thread_id.as_str(), 1, &uuid);

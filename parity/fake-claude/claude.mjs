@@ -351,6 +351,30 @@ async function toolsOf({ command, args: words = [], env }) {
   return JSON.parse(value).result.tools.map((tool) => tool.name);
 }
 
+/** The tools of a server behind the gateway, asked over HTTP with the headers
+ * it was given. */
+async function toolsAt({ url, headers }) {
+  let session;
+  const ask = async (body) => {
+    const answer = await fetch(url, {
+      method: "POST",
+      headers: {
+        ...headers,
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+        ...(session ? { "mcp-session-id": session } : {}),
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", ...body }),
+    });
+    session = answer.headers.get("mcp-session-id") ?? session;
+    return answer.status === 202 ? undefined : answer.json();
+  };
+  await ask({ id: 0, method: "initialize", params: HELLO });
+  await ask({ method: "notifications/initialized" });
+  const listed = await ask({ id: 1, method: "tools/list", params: {} });
+  return listed.result?.tools.map((tool) => tool.name) ?? [`no tools (${listed.error ?? "refused"})`];
+}
+
 /** Calls a tool of the server as the real CLI does: the use, then its result. */
 async function callServer(name, input) {
   const id = nextId("toolu");
@@ -439,7 +463,7 @@ async function turn(prompt) {
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(said);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(said);
   const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(said);
-  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON)\b/.exec(said)?.[1];
+  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON|ELICIT)\b/.exec(said)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -476,6 +500,8 @@ async function turn(prompt) {
     await runWakeup();
   } else if (word === "CRON") {
     await runCron();
+  } else if (word === "ELICIT") {
+    await runElicit();
   } else if (word === "WORKFLOW") {
     await runWorkflow(/PARITY HOLD\b/.test(said));
   } else if (word === "RECALL") {
@@ -556,6 +582,8 @@ async function turn(prompt) {
     const found = [];
     for (const [name, config] of Object.entries(userConfigs)) {
       if (config.command) found.push(`${name} has ${(await toolsOf(config)).join(", ")}`);
+      // One reached through the gateway, which signs the request in itself.
+      else if (config.url?.includes("/mcp/up/")) found.push(`${name} has ${(await toolsAt(config)).join(", ")}`);
     }
     const reply = `${found.join("; ") || "No server"}.`;
     await text(reply);
@@ -655,6 +683,25 @@ async function runCron() {
   await answered("It is scheduled.", { crons });
   await released();
   await wake("The build passes.", { crons });
+}
+
+/** A tool of a user's MCP server, which asks the person before it answers. */
+async function runElicit() {
+  const id = await calls("mcp__tickets__create", { title: "Parity" });
+  const answer = await request({
+    subtype: "elicitation",
+    mcp_server_name: "tickets",
+    message: 'Create the ticket "Parity"?',
+    mode: "form",
+    requested_schema: { type: "object", properties: {} },
+  });
+  await beat();
+  const { action } = answer.response ?? {};
+  log({ elicitation: action });
+  const reply = `The server was told ${action}.`;
+  toolResult(id, reply, action !== "accept");
+  await beat();
+  await answered(reply);
 }
 
 /** A subagent the CLI runs itself: its lines name the call that started it. */

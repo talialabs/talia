@@ -521,6 +521,27 @@ const steered = (name, steer, { turn, ...more } = {}) => ({
   ...more,
 });
 
+/** An MCP server of Claude's asks the person something. */
+const serverWants = (more = {}) => ({
+  subtype: "elicitation",
+  mcp_server_name: "tickets",
+  message: "Create the ticket?",
+  mode: "form",
+  requested_schema: { type: "object", properties: {} },
+  ...more,
+});
+const fields = (properties, more = {}) => serverWants({ requested_schema: { type: "object", properties, ...more } });
+const forSession = fields({ answer: { type: "string", enum: ["once", "session"] } });
+const ticket = () => uses("mcp__tickets__create", { title: "A ticket" });
+const serverAsks = (name, asks, during, more = {}) => ({
+  ...base,
+  name: `server asks: ${name}`,
+  steps: [{ turn: { text: "Hello", during } }],
+  play: [[[...ticket(), ...asks.map((ask) => ({ ask })), ...outcomeOf("ok")]]],
+  ...more,
+});
+const says = (...decisions) => decisions.map((decision) => ({ after: pending, respond: { decision } }));
+
 export const scenarios = [
   { ...base, name: "text" },
   { ...base, name: "tool", play: [[tool]] },
@@ -1512,5 +1533,35 @@ export const scenarios = [
       again(),
     ],
     play: [[answer(10, "Hi.")], [compactsWell, answer(11, "Hi again.")]],
+  },
+  serverAsks("approved", [serverWants()], says("accept")),
+  serverAsks("declined", [serverWants({ title: "Tickets" })], says("decline")),
+  serverAsks("dismissed", [serverWants({ display_name: "Ticket tracker", title: "Tickets" })], says("cancel")),
+  serverAsks("approved while supervised", [serverWants()], says("accept"), { policy: supervised }),
+  serverAsks("allowed for the session", [
+    forSession,
+    forSession,
+    { ...forSession, message: "Close the ticket?" },
+  ], says("acceptForSession", "accept")),
+  serverAsks("asked again where the session is not offered", [serverWants(), serverWants()], says("acceptForSession", "decline")),
+  serverAsks("a choice of this time", [
+    fields({ answer: { enum: ["deny", "allow_once", "always"] }, remember: { type: "boolean", title: "Always allow" } }, { required: ["answer"] }),
+  ], says("accept")),
+  serverAsks("a page to sign in", [serverWants({ mode: "url", url: "https://example.test/sign-in", elicitation_id: "e-1", requested_schema: undefined })], []),
+  serverAsks("something to type", [fields({ name: { type: "string", default: "Ann" } }, { required: ["name"] })], []),
+  {
+    ...serverAsks("withdrawn", [], []),
+    anyOrder: true,
+    play: [[[...ticket(), { ask: serverWants(), wait: false }, { withdraw: 0 }, ...outcomeOf("gone", true)]]],
+  },
+  {
+    ...serverAsks("interrupted", [], [{ after: pending, interrupt: {} }]),
+    anyOrder: true,
+    play: [[[interrupted, ...ticket(), { ask: serverWants(), wait: false }]]],
+  },
+  {
+    ...serverAsks("closed", [], []),
+    steps: [{ turn: { text: "Hello", leave: pending } }],
+    play: [[[...ticket(), { ask: serverWants(), wait: false }]]],
   },
 ];

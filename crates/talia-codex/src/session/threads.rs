@@ -24,7 +24,7 @@ impl Failed {
         is_it.then(|| IN_USE.to_owned())
     }
 
-    fn is_archived(&self) -> bool {
+    pub(super) fn is_archived(&self) -> bool {
         regex!(
             ARCHIVED,
             r"(?i)(?-u:\b)session \S+ is archived(?-u:\b)|(?-u:\b)codex unarchive(?-u:\b)"
@@ -72,14 +72,17 @@ impl Shared {
             return Err(protocol("Codex started a thread without an id").into());
         };
         self.update(|state, now| state.events.startup.belongs(id, &input.thread_id, now));
-        Ok(self.record_of(json!(input.thread_id), native)?)
+        let thread = json!(input.thread_id);
+        Ok(self.record_of(thread, native, Value::Null, Value::Null)?)
     }
 
     /// `providerThreadFromCodexThread`.
-    fn record_of(
+    pub(super) fn record_of(
         &self,
         app_thread: Value,
         native: &Value,
+        owner_node: Value,
+        forked_from: Value,
     ) -> Result<ProviderThread, talia_provider::AdapterError> {
         let now = self.adapter.host.env.now();
         let id = native["id"].as_str().unwrap_or_default();
@@ -89,14 +92,14 @@ impl Shared {
             "providerInstanceId": self.adapter.id,
             "providerSessionId": self.session_id,
             "appThreadId": app_thread,
-            "ownerNodeId": null,
+            "ownerNodeId": owner_node,
             "nativeThreadRef": { "driver": DRIVER, "nativeId": id, "strength": "strong" },
             "nativeConversationHeadRef": null,
             "status": "idle",
             "firstRunOrdinal": null,
             "lastRunOrdinal": null,
             "handoffIds": [],
-            "forkedFrom": null,
+            "forkedFrom": forked_from,
             "createdAt": time_of(&native["createdAt"], now),
             "updatedAt": time_of(&native["updatedAt"], now),
         }))
@@ -139,15 +142,31 @@ impl Shared {
         if let Some(thread) = app_thread {
             self.update(|state, now| state.events.startup.resuming(thread, now));
         }
-        let resumed = self.load(native, &params).await;
+        // What another server goes on with is only copied. The copy is then the
+        // thread's own.
+        let shared = self.adapter.host.is_shared(native);
+        let method = if shared {
+            "thread/fork"
+        } else {
+            "thread/resume"
+        };
+        let resumed = self.load(method, native, &params).await;
         if let Some(thread) = app_thread {
             self.update(|state, now| state.events.startup.resumed(thread, now));
         }
         self.send_waiting_titles().await;
         let answer = resumed?;
-        if answer["thread"]["id"] == native {
-            let mut state = self.lock();
-            state.events.resumed_with(native, &answer["model"]);
+        let loaded = answer["thread"]["id"].as_str().unwrap_or_default();
+        if shared && loaded == native {
+            return Err(Failed::Refused(format!(
+                "Codex did not copy its thread {native}."
+            )));
+        }
+        if shared || loaded == native {
+            self.lock().events.resumed_with(loaded, &answer["model"]);
+        }
+        if let Some(thread) = app_thread.filter(|_| shared) {
+            self.update(|state, now| state.events.startup.belongs(loaded, thread, now));
         }
         let native = &answer["thread"];
         let mut thread = input.provider_thread.clone();
@@ -163,18 +182,25 @@ impl Shared {
         Ok(thread)
     }
 
-    async fn load(&self, native: &str, params: &Map<String, Value>) -> Result<Value, Failed> {
+    /// `thread/resume` or `thread/fork`, which an archived conversation refuses
+    /// and one that is being unloaded refuses for a moment.
+    pub(super) async fn load(
+        &self,
+        method: &'static str,
+        native: &str,
+        params: &Map<String, Value>,
+    ) -> Result<Value, Failed> {
         let params = Value::Object(params.clone());
-        let resumed = self.request("thread/resume", params.clone()).await;
+        let resumed = self.request(method, params.clone()).await;
         match resumed {
             Err(error) if error.is_archived() => {
                 let thread = json!({ "threadId": native });
                 self.request("thread/unarchive", thread).await?;
-                self.request("thread/resume", params).await
+                self.request(method, params).await
             }
             Err(error) if error.is_closing() => {
                 self.until_closed(native).await;
-                self.request("thread/resume", params).await
+                self.request(method, params).await
             }
             resumed => resumed,
         }

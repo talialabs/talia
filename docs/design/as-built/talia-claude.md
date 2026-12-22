@@ -83,6 +83,14 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   server and no plugin but the CLI's own (`…@builtin`). `init` only comes after a
   message. The driver sees an empty configuration directory with a link to the
   transcripts of the run, which are deleted at the end.
+- **Questions of MCP servers** (`elicitation.rs`, the card in
+  `session/permissions.rs`). The card is an approval ("App access approval") with
+  the server's name and message: Approve, Decline, Cancel, and "Always allow this
+  session" where the form offers it (kept by server and message, for the life of
+  the session). As upstream, a person only consents: a form that needs something
+  typed and a page to sign in on are cancelled without a card, and so is a
+  question while no turn runs. `elicitation.mjs` compares what a yes sends;
+  the "server asks" cases of `turns.mjs` the cards and the lines.
 - **Workflows Claude runs itself.** `stop_workflow.rs` answers
   `orchestration.stopWorkflow` under the thread's lock (`not-running`,
   `unsupported`, `unavailable`, `stop-failed` after 15 s), and goes on when the
@@ -109,21 +117,23 @@ comes from reading the code; none of it was run.
    prompt and an excerpt of its answer, not its tool calls; a skill that forks
    shows no work; a subagent can lack its model and effort, and one resumed after
    a restart its earlier state.
-2. **MCP elicitations** are cancelled: a server that asks the person for
-   something is never shown, and its call fails.
-3. **Documents.** A `docx`, `xlsx`, `pptx`, OpenDocument, `rtf`, `epub` or
+2. **Documents.** A `docx`, `xlsx`, `pptx`, OpenDocument, `rtf`, `epub` or
    `ipynb` attachment reaches Claude as the file, not as its text.
-4. **New and cloud models.** No downloaded model manifest and no cloud model ids
+3. **New and cloud models.** No downloaded model manifest and no cloud model ids
    (`withClaudeCodeModelRoutes`): a model newer than the build is not offered,
    and Bedrock or Vertex can get an id they do not know.
-5. **Claude in Chrome** is not switched on when the extension is installed.
-6. **Compaction ahead of time** (`prepareCompaction`, `applyPreparedCompaction`,
+4. **Claude in Chrome** is not switched on when the extension is installed.
+5. **Compaction ahead of time** (`prepareCompaction`, `applyPreparedCompaction`,
    "Before the cache expires"): both are beta settings and do nothing. The
    default, "When you return", works.
-7. **MCP apps** are not captured: a tool's widget shows as its text.
-8. **MCP gateway, sign-in to a server, the Stop hook for delegated tasks**
+6. **MCP apps** are not captured: a tool's widget shows as its text.
+7. **MCP gateway, sign-in to a server, the Stop hook for delegated tasks**
    (`talia-mcp.md`).
-9. **Agent feedback:** the setting does nothing for Claude.
+8. **Agent feedback:** the setting does nothing for Claude.
+9. **Questions of the server's own tools** (`findApprovalRequest`,
+   `pushHooks`): upstream's MCP server asks a person through an elicitation
+   before a push that runs hooks; `talia-mcp` never asks, so there is nothing to
+   recognise.
 10. A CLI program that was updated is not noticed.
 11. After a refusal moved the thread to another model, the next one is compared
     with the thread's selection, not with the model that runs.
