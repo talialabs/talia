@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
@@ -107,19 +108,42 @@ impl Archives for Offline {
 }
 
 /// The server's settings, of which the preview asks for one.
-pub struct Settings(pub tokio::sync::watch::Sender<bool>);
+pub struct Settings {
+    on: std::sync::atomic::AtomicBool,
+    told: tokio::sync::broadcast::Sender<bool>,
+}
+
+impl Settings {
+    fn new() -> Self {
+        Self {
+            on: true.into(),
+            told: tokio::sync::broadcast::Sender::new(16),
+        }
+    }
+
+    /// Turns the preview tunnel on or off.
+    pub fn set(&self, on: bool) {
+        self.on.store(on, Ordering::SeqCst);
+        // Nobody may be listening.
+        let _ = self.told.send(on);
+    }
+}
+
+fn settings_with(tunnel: bool) -> Arc<ServerSettings> {
+    let on = json!({ "enablePreviewTunnel": tunnel });
+    Arc::new(serde_json::from_value(on).unwrap_or_else(|error| panic!("{error}")))
+}
 
 impl SettingsReader for Settings {
     fn current(&self) -> Arc<ServerSettings> {
-        let on = json!({ "enablePreviewTunnel": *self.0.borrow() });
-        Arc::new(serde_json::from_value(on).unwrap_or_else(|error| panic!("{error}")))
+        settings_with(self.on.load(Ordering::SeqCst))
     }
 
-    fn changes(&self) -> BoxStream<'static, ()> {
-        let changed = self.0.subscribe();
-        Box::pin(futures_util::stream::unfold(changed, |mut changed| async {
-            changed.changed().await.ok()?;
-            Some(((), changed))
+    fn values(&self) -> BoxStream<'static, Arc<ServerSettings>> {
+        let told = self.told.subscribe();
+        Box::pin(futures_util::stream::unfold(told, |mut told| async {
+            let on = told.recv().await.ok()?;
+            Some((settings_with(on), told))
         }))
     }
 }
@@ -259,7 +283,7 @@ impl Server {
             install(home.path(), browser)?;
         }
         let open = Arc::default();
-        let settings = Arc::new(Settings(tokio::sync::watch::Sender::new(true)));
+        let settings = Arc::new(Settings::new());
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
         let address = listener.local_addr()?;
         let around = Around {

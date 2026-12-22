@@ -31,6 +31,7 @@ async-trait.workspace = true
 axum.workspace = true
 hyper = { workspace = true, features = ["server"] }
 hyper-util = { workspace = true, features = ["service"] }
+nix = { workspace = true, features = ["resource"] }
 regex.workspace = true
 rustix = { workspace = true, features = ["system"] }
 serde.workspace = true

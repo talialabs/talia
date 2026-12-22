@@ -213,6 +213,10 @@ impl SettingsReader for Lazy {
     fn changes(&self) -> BoxStream<'static, ()> {
         self.get().changes()
     }
+
+    fn values(&self) -> BoxStream<'static, Arc<ServerSettings>> {
+        self.get().values()
+    }
 }
 
 #[async_trait]

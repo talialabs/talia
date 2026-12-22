@@ -13,6 +13,7 @@ pub mod logfile;
 pub mod login_path;
 mod methods;
 mod offline;
+pub mod open_files;
 pub mod options;
 mod private_network;
 mod run;
