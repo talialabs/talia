@@ -75,9 +75,6 @@ impl SessionRuntime for CodexSession {
             apply_thread_title: true,
             unload_thread: true,
             reports_steer_acceptance: true,
-            // Exec sessions, background terminals and subagents all live in
-            // the app-server process.
-            background_tasks_end_with_process: true,
             ..SessionFeatures::default()
         }
     }
