@@ -91,6 +91,12 @@ pub struct ThreadParams<'a> {
     pub compaction: Compaction,
 }
 
+/// Whether a thread that is loaded with these has the server's own MCP tools.
+pub fn has_own_mcp(params: &Map<String, Value>) -> bool {
+    let config = params.get("config");
+    config.is_some_and(|config| !config[format!("mcp_servers.{MCP_SERVER}")].is_null())
+}
+
 /// `codexThreadRuntimeParams`.
 pub fn thread_params(input: &ThreadParams<'_>) -> Map<String, Value> {
     let mut servers = Map::new();
@@ -292,7 +298,7 @@ fn option<'a>(selection: &'a ModelSelection, id: &str) -> Option<&'a Chosen> {
         .map(|option| &option.value)
 }
 
-fn text_option<'a>(selection: &'a ModelSelection, id: &str) -> Option<&'a str> {
+pub fn text_option<'a>(selection: &'a ModelSelection, id: &str) -> Option<&'a str> {
     match option(selection, id)? {
         Chosen::TrimmedNonEmptyString(text) => Some(js::trim(text)).filter(|text| !text.is_empty()),
         Chosen::Bool(_) => None,

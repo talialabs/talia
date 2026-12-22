@@ -10,6 +10,8 @@ use talia_prims::DateTimeUtc;
 use super::head::{self, Forge, HeadContext, Query};
 use super::repo::Repo;
 use super::{BranchLookup, PAGE};
+use crate::forgejo::ForgejoError;
+use crate::forgejo_branch::NewPull;
 use crate::github::{
     Context, CredentialError, GitHubError, HeadPullRequest, Method, RestRequest, Wanted,
 };
@@ -137,6 +139,26 @@ pub(super) fn of_gitlab(
     }
 }
 
+pub(super) fn of_forgejo(
+    operation: &'static str,
+    reference: Option<&str>,
+    error: &ForgejoError,
+) -> ForgeFailure {
+    let detail = error.to_string();
+    ForgeFailure {
+        operation,
+        reference: reference.map(str::to_owned),
+        detail: detail.clone(),
+        reason: match error {
+            ForgejoError::Missing => Some("missing-tool"),
+            ForgejoError::SignedOut | ForgejoError::NoLogin => Some("unauthenticated"),
+            ForgejoError::NotFound => Some("not-found"),
+            _ => None,
+        },
+        cause: Some(("ForgejoCliError", detail)),
+    }
+}
+
 /// A failure of our own, before anything was asked.
 pub(super) fn nowhere(
     operation: &'static str,
@@ -172,6 +194,17 @@ impl BranchLookup {
     async fn on_gitlab(&self, cwd: &str, repo: &Repo<'_>, remote: Option<&str>) -> bool {
         let forge = self.forge(cwd, repo, remote).await;
         forge.is_some_and(|forge| forge.kind == "gitlab")
+    }
+
+    /// The remote's address, when requests about the folder go to Forgejo.
+    pub(super) async fn on_forgejo(
+        &self,
+        cwd: &str,
+        repo: &Repo<'_>,
+        remote: Option<&str>,
+    ) -> Option<String> {
+        let forge = self.forge(cwd, repo, remote).await?;
+        (forge.kind == "forgejo").then_some(forge.remote_url)
     }
 
     /// The forge and repository requests about `head` go to.
@@ -242,7 +275,24 @@ impl PullRequestCreation for BranchLookup {
         let gitlab = self
             .on_gitlab(cwd, &repo, head.remote_name.as_deref())
             .await;
+        let forgejo = self
+            .on_forgejo(cwd, &repo, head.remote_name.as_deref())
+            .await;
         for selector in super::selectors(&context, None) {
+            if let Some(remote) = &forgejo {
+                let listed = self
+                    .gt
+                    .pull_requests(cwd, remote, &selector, true, PAGE as usize)
+                    .await
+                    .map_err(|error| of_forgejo(OPERATION, Some(&selector), &error))?;
+                let found = listed.into_iter().find(|pr| {
+                    head::matches(pr, &context) && base.is_none_or(|base| pr.base_ref == base)
+                });
+                if let Some(found) = found {
+                    return Ok(Some(opened(found)));
+                }
+                continue;
+            }
             if gitlab {
                 // A whole page: GitLab lists a branch's name in every fork, and
                 // the head and the base are told apart here.
@@ -286,6 +336,10 @@ impl PullRequestCreation for BranchLookup {
         if self.on_gitlab(cwd, &repo, None).await {
             let found = self.glab.default_branch(cwd).await;
             return found.map_err(|error| of_gitlab(OPERATION, None, error));
+        }
+        if let Some(remote) = self.on_forgejo(cwd, &repo, None).await {
+            let found = self.gt.default_branch(cwd, &remote).await;
+            return found.map_err(|error| of_forgejo(OPERATION, None, &error));
         }
         let (_, locator) = self
             .destination(cwd, &repo, None)
@@ -351,6 +405,17 @@ impl BranchLookup {
         if self.on_gitlab(cwd, &repo, None).await {
             let done = self.glab.create(cwd, head, base, title, body, draft).await;
             return done.map_err(|error| of_gitlab(OPERATION, Some(&selector), error));
+        }
+        if let Some(remote) = self.on_forgejo(cwd, &repo, None).await {
+            let new = NewPull {
+                head: &selector,
+                base,
+                title,
+                body,
+                draft,
+            };
+            let done = self.gt.create(cwd, &remote, new).await;
+            return done.map_err(|error| of_forgejo(OPERATION, Some(&selector), &error));
         }
         let (_, locator) = self
             .destination(cwd, &repo, None)

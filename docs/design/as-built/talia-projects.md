@@ -16,7 +16,9 @@ server asks about them.
   `upstream/identity.mjs` records upstream's answer for 28 made-up
   repositories. "No repository" is looked up again once `.git/config` has
   changed, which upstream does not do: its first lookup is slow enough to see a
-  remote added right after the project was made, talia's was not.
+  remote added right after the project was made, talia's was not. The
+  sidebar's list waits for that second look, because a page decides on the
+  first one it gets (`/new?pr=`).
 - `agentSessions.scan` (`src/history/`), the welcome page's "Find my
   projects": the folders in which Claude, Codex or Pi have sessions, from every
   account that is on, a linked worktree counted to its checkout, the server's

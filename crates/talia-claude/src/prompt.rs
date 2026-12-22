@@ -266,10 +266,16 @@ fn with_paths(text: &str, attachments: &[Attachment<'_>]) -> String {
     for item in attachments {
         let Attachment { kind, id, name, .. } = item;
         let line = match &item.path {
-            Some(path) => format!(
-                "[Attached {kind} \"{name}\" is saved at: {}]",
-                path.display()
-            ),
+            Some(path) => {
+                // The text of a document was extracted when it was uploaded.
+                let text = talia_documents::extracted(path).map_or_else(String::new, |text| {
+                    format!(" (text extracted to: {})", text.display())
+                });
+                format!(
+                    "[Attached {kind} \"{name}\" is saved at: {}{text}]",
+                    path.display()
+                )
+            }
             None => format!(
                 "[Attached {kind} \"{name}\" is unavailable: could not resolve a saved path for attachment '{id}'.]"
             ),
@@ -611,4 +617,32 @@ fn pdf_pages(bytes: &[u8]) -> Option<u64> {
         previous = token;
     }
     (catalog && page_tree && pages > 0 && count == pages).then_some(pages)
+}
+
+#[cfg(test)]
+mod document_tests {
+    use super::*;
+
+    #[test]
+    fn a_document_names_where_its_text_is() {
+        let home = tempfile::tempdir().expect("a folder");
+        let dir = home.path();
+        let file: ChatAttachment = serde_json::from_value(serde_json::json!({
+            "type": "file",
+            "id": "a",
+            "name": "report.docx",
+            "mimeType": "application/octet-stream",
+            "sizeBytes": 1,
+        }))
+        .expect("an attachment");
+        let files = std::slice::from_ref(&file);
+        let saved = format!("saved at: {}", dir.join("a.docx").display());
+        assert!(text_with_attachments("", files, dir).ends_with(&format!("{saved}]")));
+        let text = dir.join("a.docx-v33.txt");
+        std::fs::write(&text, "words").expect("written");
+        assert!(
+            text_with_attachments("", files, dir)
+                .ends_with(&format!("{saved} (text extracted to: {})]", text.display()))
+        );
+    }
 }

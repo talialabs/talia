@@ -54,7 +54,10 @@ fn show_command(turn: &mut Turn, item: &Value, now: Timestamp) -> (Value, Value)
         (_, printed) => printed.map(str::to_owned),
     };
     // It asks for a turn of its own when it ends after this one.
-    let mut fields = json!({ "input": item["command"], "completionWake": "always" });
+    let mut fields = json!({ "input": item["command"] });
+    if turn.subagent.is_none() {
+        fields["completionWake"] = json!("always");
+    }
     if declined {
         fields["toolNonExecutionKind"] = json!("declined");
     }
@@ -358,6 +361,7 @@ impl Events {
         &mut self,
         turn_id: &str,
         params: &Value,
+        before: i64,
         now: Timestamp,
         step: &mut Step,
     ) {
@@ -376,6 +380,12 @@ impl Events {
             "userMessage" => {
                 turn.prompt_pending = false;
                 steers::recorded(turn, item["clientId"].as_str(), step);
+                self.child_told(turn_id, item, started, step);
+                return;
+            }
+            "subAgentActivity" => {
+                self.has_subagents(turn_id);
+                self.activity(turn_id, item, before, now, step);
                 return;
             }
             // Codex opens a text with an empty item, which proves nothing.
@@ -448,6 +458,8 @@ impl Events {
                 let (node, row) = show_command(turn, item, now);
                 step.node(node);
                 step.item(row);
+                let command = item["command"].as_str().unwrap_or_default();
+                self.progress(turn_id, command, now, step);
             }
             "mcpToolCall" | "dynamicToolCall" => {
                 if is_unfinished(item) {
@@ -456,7 +468,10 @@ impl Events {
                 let stage = records::stage_of(item["status"].as_str(), now);
                 let (node, row) = show_dynamic(turn, item, stage);
                 step.node(node);
+                let title = row["title"].as_str().or(row["toolName"].as_str());
+                let title = title.unwrap_or_default().to_owned();
                 step.item(row);
+                self.progress(turn_id, &title, now, step);
             }
             "webSearch" => {
                 turn.searches.insert(id.to_owned(), item.clone());
@@ -470,12 +485,33 @@ impl Events {
         &mut self,
         turn_id: &str,
         params: &Value,
+        before: i64,
         now: Timestamp,
         step: &mut Step,
     ) {
         let item = &params["item"];
         let id = item["id"].as_str().unwrap_or_default();
         let kind = item["type"].as_str().unwrap_or_default();
+        // What a subagent does outlives the turn that started it.
+        match kind {
+            "subAgentActivity" | "collabAgentToolCall" if self.terminalized.contains(turn_id) => {
+                return;
+            }
+            "collabAgentToolCall" if item["tool"] != "spawnAgent" => {
+                self.agents_are(item, now, step);
+                return;
+            }
+            "subAgentActivity" | "collabAgentToolCall" => {
+                self.has_subagents(turn_id);
+                if kind == "subAgentActivity" {
+                    self.activity(turn_id, item, before, now, step);
+                } else if self.live(turn_id).is_some() {
+                    self.spawned(turn_id, item, now, step);
+                }
+                return;
+            }
+            _ => {}
+        }
         // A reply that is not streamed has its first text only here.
         let has_text = match kind {
             "agentMessage" | "plan" => item["text"].as_str().is_some_and(|text| !text.is_empty()),
@@ -499,6 +535,7 @@ impl Events {
             "userMessage" => {
                 turn.prompt_pending = false;
                 steers::recorded(turn, item["clientId"].as_str(), step);
+                self.child_told(turn_id, item, now, step);
             }
             "commandExecution" => self.command_completed(turn_id, item, now, step),
             "mcpToolCall" | "dynamicToolCall" => {
@@ -565,7 +602,10 @@ impl Events {
         turn.commands.shift_remove(id);
         step.node(node);
         step.scoped_item(row, was_unknown);
-        let wakes = turn.phase == Phase::Settled && !stopped && !turn.interrupting;
+        let wakes = turn.phase == Phase::Settled
+            && turn.subagent.is_none()
+            && !stopped
+            && !turn.interrupting;
         if wakes && turn.offered.insert(id.to_owned()) {
             let command = item["command"].as_str().unwrap_or_default();
             let exit = item["exitCode"].as_i64();
@@ -598,7 +638,7 @@ impl Events {
         let done = { self.turns.get(turn) }
             .is_some_and(|turn| turn.phase == Phase::Settled && turn.is_idle());
         if done {
-            self.turns.shift_remove(turn);
+            self.forget(turn);
         }
     }
 
