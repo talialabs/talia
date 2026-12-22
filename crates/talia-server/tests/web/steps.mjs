@@ -3767,7 +3767,8 @@ async function watchedPullRequest(walk) {
     // Upstream asks `gh` for its socket once, as it starts.
     await walk.restart();
     await page.reload();
-    await composer(page).waitFor();
+    // The step before may have left a page without a composer; a new thread has one.
+    await settle(1_000);
     await newThread(walk);
     await send(page, "A pull request to watch");
     await said(page, HELLO).waitFor();
@@ -4144,9 +4145,14 @@ async function openWorkflows({ page, look }) {
 }
 
 /** Back to a thread, with the sidebar the page of workflows puts away. */
-async function leaveWorkflows({ page, origin, look, settle }) {
+async function leaveWorkflows(walk) {
+  const { page, origin, look, settle } = walk;
   // A reload on that page keeps the sidebar put away.
   await page.goto(origin);
+  await settle(1_000);
+  // A page that a step before left in front stays there; a new thread goes before it.
+  const close = page.getByRole("button", { name: "Close Workflows" });
+  if (!(await composer(page).isVisible()) && !(await close.isVisible())) await newThread(walk);
   await LOOKS[look].closeWorkflows(page);
   await composer(page).waitFor();
   await settle(1_000);
