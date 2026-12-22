@@ -60,8 +60,8 @@ runs the same scenarios with the same scripts, and only the names may differ. `t
 
 Pattern (`talia-claude/src/session/open.rs`): `Want<AgentScopes>` in the feature, `wrap` before the start,
 `stop_after(unit, gone)` behind it, a test with `Scripted` as the whole `PATH`. The marks in the environment stay.
-- ACP: name `acp`, with the thread; `talia-acp-registry`, `-antigravity`, `-kiro` each have a `Spawner` around
-  `ProcessSpawner`, whose `spawn` is synchronous while `wrap` is not, so wrap in `talia-acp/src/session/mod.rs`.
+- ACP: name `acp`, with the thread; `talia-acp-registry` (Kiro uses it too) and `-antigravity` have a `Spawner`
+  each, whose `spawn` is synchronous while `wrap` is not, so wrap before `wire::start` in `talia-acp/src/runtime.rs`.
 - Pi: name `pi`, with the thread, stopped when Pi exits, before its pipes close; `talia-pi/src/rpc.rs`.
 - OpenCode: name `opencode`, `shared: true`, no thread; its ledger entry goes only after the scope is stopped.
 - Terminals: name `terminal`, `survives_restart: true`, no thread, no stop. What then ends one is not looked into.
