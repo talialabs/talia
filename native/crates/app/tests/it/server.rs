@@ -3,6 +3,7 @@
 use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use talia_native::app::conversation::Loaded;
 use talia_native::app::{App, Main, Screen};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
@@ -103,7 +104,7 @@ fn pair_send_read_and_stop() {
 }
 
 /// The thread's row for the only command, once it is there.
-fn command_of(runtime: &Runtime<App>) -> Option<String> {
+pub(crate) fn command_of(runtime: &Runtime<App>) -> Option<String> {
     let thread = runtime.state.main()?.thread()?;
     let mut items = thread.items.iter();
     let command = items
@@ -304,6 +305,11 @@ fn pictures_access_the_queue_and_branches() {
     });
     until(&mut runtime, "the end of the turn", |runtime| {
         !runtime.state.main().is_some_and(|main| main.is_running())
+    });
+    // And comes back from the server to be shown with its message.
+    until(&mut runtime, "the sent picture", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        { main.sent_pictures().values() }.any(|one| matches!(one, Loaded::Ready(_)))
     });
 
     // While a turn runs, Ctrl with Return queues; what waits is listed and can be removed.

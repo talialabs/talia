@@ -49,6 +49,11 @@ impl Store {
         })
     }
 
+    /// Where this app keeps what is its own.
+    pub(crate) fn folder(&self) -> &Path {
+        &self.folder
+    }
+
     fn file(&self) -> PathBuf {
         self.folder.join("session.json")
     }
