@@ -8,7 +8,10 @@ use futures_util::stream::BoxStream;
 use serde_json::{Value, json};
 use talia_app::{App, Feature, Need, Registry, RpcRequest, ServerOptions, assemble};
 use talia_contracts::ServerSettings;
-use talia_kernel::{EffectTable, Env, PendingEffect, ReactorList, SettingsReader};
+use talia_kernel::{
+    EffectTable, Env, PendingEffect, ReactorList, ScriptTerminal, ScriptTerminals, SettingsReader,
+    ShellEvent,
+};
 use talia_model::{Event, EventBody, EventDraft, StoredEvent};
 use talia_prims::{SeededRandom, SystemClock, Uuids};
 use talia_terminal::TerminalFeature;
@@ -29,7 +32,11 @@ impl SettingsReader for Reader {
 }
 
 /// What the engine would take from the registry.
-type Tables = (Need<EffectTable>, Need<ReactorList>);
+type Tables = (
+    Need<EffectTable>,
+    Need<ReactorList>,
+    Need<dyn ScriptTerminals>,
+);
 
 /// Stands in for the rest of the server.
 struct Around {
@@ -54,7 +61,11 @@ impl Feature for Around {
         app.provides::<dyn SettingsReader>(Arc::new(Reader(Arc::clone(&self.settings))));
         app.slot::<EffectTable>();
         app.slot::<ReactorList>();
-        let tables = (app.needs::<EffectTable>(), app.needs::<ReactorList>());
+        let tables = (
+            app.needs::<EffectTable>(),
+            app.needs::<ReactorList>(),
+            app.needs::<dyn ScriptTerminals>(),
+        );
         if let Ok(mut taken) = self.tables.lock() {
             *taken = Some(tables);
         }
@@ -204,5 +215,78 @@ async fn a_settled_thread_loses_its_idle_terminal() -> anyhow::Result<()> {
     }
     gone(&[pid])?;
     // Closing keeps the history.
+    server.stop().await
+}
+
+/// Reads the shell's events until one matches, keeping the output.
+async fn until(
+    events: &mut BoxStream<'static, ShellEvent>,
+    output: &mut String,
+    matches: impl Fn(&ShellEvent, &str) -> bool,
+) -> anyhow::Result<()> {
+    loop {
+        let next = tokio::time::timeout(PATIENCE, events.next()).await;
+        let event = next.map_err(|_| anyhow::anyhow!("nothing came; output {output:?}"))?;
+        let event = event.ok_or_else(|| anyhow::anyhow!("the stream ended"))?;
+        if let ShellEvent::Output(data) = &event {
+            output.push_str(data);
+        }
+        if matches(&event, output) {
+            return Ok(());
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_script_is_typed_into_a_terminal_and_its_shell_watched() -> anyhow::Result<()> {
+    let server = assembled()?;
+    let port = server.tables.2.get();
+    let mut events = port.watch("t1", "setup-x");
+    let terminal = ScriptTerminal {
+        thread_id: "t1".into(),
+        terminal_id: "setup-x".into(),
+        cwd: server.home.path().display().to_string(),
+        env: [("GREETING".to_owned(), "hello".to_owned())].into(),
+        ..ScriptTerminal::default()
+    };
+    let shell = port.open(terminal).await.map_err(|e| anyhow::anyhow!(e))?;
+    let shell = shell.ok_or_else(|| anyhow::anyhow!("no shell"))?;
+    assert_eq!(shell.shell, "/bin/sh");
+    let mut output = String::new();
+    until(&mut events, &mut output, |event, _| {
+        *event == ShellEvent::Started
+    })
+    .await?;
+
+    let refuse: talia_kernel::MayWrite = Arc::new(|| Box::pin(async { false }));
+    let line = "echo $GREETING-$((40+2))\r".to_owned();
+    let written = port
+        .write("t1", "setup-x", line.clone(), Some(shell.pid), Some(refuse))
+        .await
+        .map_err(|e| anyhow::anyhow!(e))?;
+    assert!(!written);
+    let wrong = port
+        .write("t1", "setup-x", line.clone(), Some(shell.pid + 1), None)
+        .await;
+    assert!(wrong.is_err(), "{wrong:?}");
+    let written = port
+        .write("t1", "setup-x", line, Some(shell.pid), None)
+        .await
+        .map_err(|e| anyhow::anyhow!(e))?;
+    assert!(written);
+    until(&mut events, &mut output, |_, output| {
+        output.contains("hello-42")
+    })
+    .await?;
+
+    let start = std::time::Instant::now();
+    while crate::support::alive(shell.pid) && start.elapsed() < PATIENCE {
+        port.close_idle("t1", "setup-x", Some(shell.pid)).await;
+    }
+    gone(&[shell.pid])?;
+    until(&mut events, &mut output, |event, _| {
+        *event == ShellEvent::Closed
+    })
+    .await?;
     server.stop().await
 }
