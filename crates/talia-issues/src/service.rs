@@ -31,6 +31,8 @@ use crate::tracker::{
 };
 use crate::tracker_store;
 
+mod agent;
+
 const LIST_LIMIT: u64 = 50;
 const CONCURRENCY: usize = 4;
 const DETAIL_TTL_MS: i64 = 30_000;
@@ -661,6 +663,10 @@ impl IssueService {
             self.forget(&Self::detail_key(&served, key));
         }
         let issue = self.read(&served, key).await?;
+        Ok(Self::detail_value(&served, writable, &issue))
+    }
+
+    fn detail_value(served: &Served, writable: bool, issue: &IssueDetail) -> Value {
         let mut detail = object([
             ("tracker", json!(served.api.kind())),
             ("host", json!(served.host)),
@@ -674,7 +680,7 @@ impl IssueService {
             ("capabilities", json!(served.api.capabilities())),
         ]));
         detail.extend(issue.rest.clone());
-        Ok(Value::Object(detail))
+        Value::Object(detail)
     }
 
     /// `issues.comments`.

@@ -8,6 +8,7 @@ mod environment;
 mod forge;
 mod handoff;
 mod html;
+mod issues;
 mod pending;
 mod projects;
 mod pull_requests;
@@ -69,6 +70,7 @@ impl Feature for AgentToolsFeature {
         schedules::register(app, &services);
         pull_requests::register(app, &services);
         forge::register(app, &services);
+        issues::register(app, &services);
         pending::register(app, &services);
         projects::register(app, &services);
         handoff::register(app, &services);
