@@ -3118,6 +3118,8 @@ dependencies = [
  "hyper",
  "hyper-rustls",
  "hyper-util",
+ "icu_normalizer",
+ "icu_properties",
  "indexmap",
  "regex",
  "rusqlite",

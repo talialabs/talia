@@ -1,0 +1,54 @@
+# talia-pull-requests
+
+Pull requests on GitHub: the login, the reads and writes, and which thread they belong to.
+
+## What exists
+
+- All `pullRequests.*` methods of the web app. Two are stubs: there is no review guide and none
+  is generated. `POST /api/pull-requests/diff` is the diff.
+- The page's parts: list, filter and mention names, detail, conversation and the rest of a
+  thread, diff and the lines around a hunk, checks, hover preview, line counts by kind of file,
+  files ticked as viewed, stacks, artifacts, merging and the other actions, comments, reviews,
+  labels, reviewers, linked threads.
+- What the server says on its own (`live.rs`, `scope.rs`): which reads to make again after a
+  turn, a write and a manual refresh, with upstream's scope, so that a page reads only what
+  changed; and a number when the threads linked to pull requests change.
+- For a client of several servers: `routing`, `routingIdentity`, and the `expectedAccountId`
+  guard on every method about one pull request.
+- Also here: `sourceControl.lookupRepository` and `cloneRepository`, discovery, the pull request
+  of a branch for thread status and settling, checking one out as a thread, link commands.
+- One open page costs GitHub what upstream's does, request for request (counted in the walk on
+  the same fake): 8 to open (core, file counts, two run lists, conversation, review threads,
+  commit counts, stack), 2 more for the Code tab (diff, viewed files), then 3 about every 38 s
+  while checks are unfinished (core and the two run lists, those with their `etag`). The list
+  beside it asks 3 searches every 5 minutes.
+
+Proof: `tests/upstream/record.sh` runs upstream's service on invented replies and records what
+it asked GitHub and answered; `cargo test` replays that against a fake GitHub. The walk has
+`the pull requests page` and `the parts of a pull request page`, in both looks.
+
+## Missing, against `PullRequestService.ts`
+
+- A held detail is not answered at once while a new one is read behind it (`allowStale`): talia
+  waits for the read, and gives the last one seen only when it fails or meets a rate limit.
+  Diffs have no such fallback.
+- Nothing read is kept across a restart (summaries, stacks).
+- Answers are not kept per credential, and a change of the login Settings choose does not drop
+  them: after an account switch the old answers stand until their time is up.
+- A routed call verifies the account and then does not pin its credential for the call.
+- `reportState` forgets the summary and tells settling of a merge; there is no
+  `PullRequestSyncReactor` to refresh the links of threads from it.
+- A push from the git menu sends no `turn-pushed` refresh (a turn's end does send one).
+- A manual refresh of one pull request forgets every held answer, not that one's alone.
+- No Enterprise variant of the core query, no watching of a pull request, no other forge.
+
+## What surprised
+
+- The page asks for the detail and its checks at once, and upstream makes one read of it. Without
+  the same coalescing (`Listing::flight`) every opened page cost a second core read and two more.
+- Upstream's check of who may see another file's lines is the diff itself: a path that the diff
+  (or the commit) does not list is refused, so reading a diff records its paths.
+- A refresh for a pull request of another repository still names every project on the asking
+  project's own repository.
+- After a manual refresh of everything upstream forgets which project is on which repository and
+  sends unscoped turn refreshes until the next listing; talia always knows and scopes them.

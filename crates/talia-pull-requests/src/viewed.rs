@@ -7,7 +7,7 @@ use serde_json::{Map, Value, json};
 
 use crate::act::{Refused, Target};
 use crate::detail::{nodes, trimmed};
-use crate::list::Listing;
+use crate::list::{Listing, lock};
 
 const HELD_MS: i64 = 15_000;
 const MAX_PAGES: usize = 5;
@@ -29,6 +29,15 @@ fn key(input: &Value) -> String {
 }
 
 impl Listing {
+    /// The next read of the ticks of one pull request, or of every one, asks
+    /// GitHub.
+    pub(crate) fn forget_viewed(&self, input: Option<&Value>) {
+        match input {
+            Some(input) => self.release(&key(input)),
+            None => lock(&self.cache).retain(|key, _| !key.starts_with("viewed ")),
+        }
+    }
+
     pub async fn files_viewed(&self, input: &Value) -> Result<Value, Value> {
         let key = key(input);
         if let Some(held) = self.held(&key, HELD_MS, HELD_MS) {
