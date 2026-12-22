@@ -1506,8 +1506,26 @@ async function claudeSubagent(walk) {
   await pane.getByText("There is one file, a README.").waitFor();
   await settle();
   await shoot("subagent");
-  await pane.getByRole("button", { name: "Close", exact: true }).click();
+  await LOOKS[walk.look].closeThreadPane(page, "Look around");
   await pane.waitFor({ state: "hidden" });
+}
+
+/** Claude schedules a wakeup: the thread waits for it, and what Claude then says arrives while it is open. */
+async function claudeWakeup(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "PARITY WAKEUP please");
+  await said(page, "I will look again.").waitFor({ timeout: 30_000 });
+  // What the thread waits for.
+  await page.getByText("Scheduled wakeup").first().waitFor();
+  await settle();
+  await shoot("wakeup-waiting");
+  // The CLI fires it when the walk says, not a minute later.
+  writeFileSync(`${sandbox.claudeLog}.go`, "");
+  await said(page, "Looking again.").waitFor({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+  await settle();
+  await shoot("wakeup-fired");
 }
 
 /** A workflow Claude runs itself: its card, its agents and the person's Stop. */
@@ -3603,6 +3621,7 @@ const STEPS = [
   { name: "a suggested next message", run: suggestion, needs: ["add a project"] },
   { name: "a subagent Claude started", run: claudeSubagent, needs: ["add a project"] },
   { name: "a workflow Claude runs", run: claudeWorkflow, needs: ["add a project"] },
+  { name: "a wakeup Claude scheduled", run: claudeWakeup, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },
   { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
