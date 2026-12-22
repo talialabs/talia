@@ -73,7 +73,7 @@ impl Start {
     }
 
     /// Turns that need a part of upstream that is not built.
-    pub async fn check_supported(&self, message: &Message) -> Result<(), Halt> {
+    pub async fn check_supported(&self) -> Result<(), Halt> {
         let (records, run) = (self.records(), self.run());
         let fork = records.context_transfers.iter().any(|transfer| {
             transfer.r#type == TransferType::Fork
