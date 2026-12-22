@@ -1105,6 +1105,8 @@ function lastTurns(rows) {
 /** The threads of the steps before are the same after another restart, and go on. */
 async function restartAgain(walk) {
   const { page, settle, shoot, kept } = walk;
+  // A part of the walk (`--shard`) may have none of the steps that leave a thread.
+  if (kept.length === 0 && walk.sharded) return walk.detail("no step of this part left a thread");
   assert.ok(kept.length > 0, "a step before left a thread");
   await walk.restart();
   for (const { name, address, rows } of kept) {
