@@ -87,6 +87,9 @@ pub(crate) async fn open(url: &Url, trust: &Trust) -> io::Result<Box<dyn Stream>
     Ok(Box::new(secured))
 }
 
+/// `errSecCertificateExpired`, at the end of the system's sentence.
+const EXPIRED_ON_MACOS: &str = "-67818";
+
 /// Why a handshake failed, as a sentence somebody can act on.
 fn in_words(error: io::Error) -> io::Error {
     let Some(failure) = error
@@ -108,6 +111,14 @@ fn in_words(error: io::Error) -> io::Error {
             }
             CertificateError::NotValidYet | CertificateError::NotValidYetContext { .. } => {
                 "Its certificate is not valid yet, or this computer's clock is wrong."
+            }
+            // The system's own words, which macOS uses for most reasons.
+            CertificateError::Other(said) if said.to_string().contains(EXPIRED_ON_MACOS) => {
+                "Its certificate has expired, or this computer's clock is wrong."
+            }
+            CertificateError::Other(said) => {
+                let words = format!("Its certificate is not accepted: {said}.");
+                return io::Error::new(error.kind(), words);
             }
             other => {
                 return io::Error::new(

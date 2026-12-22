@@ -30,6 +30,7 @@ pub mod rpc;
 pub mod send;
 pub mod settings;
 pub mod shell;
+pub mod sign_in;
 pub mod store;
 mod term;
 pub mod terminal;

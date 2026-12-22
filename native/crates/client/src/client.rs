@@ -193,7 +193,7 @@ pub struct View {
     pub run: Option<Arc<RunView>>,
     /// Of the rows that are open, by item.
     pub details: Arc<HashMap<String, Arc<Detail>>>,
-    /// What a message can be run with.
+    /// What a message can be run with. The app fills it from the configuration it follows.
     pub catalog: Arc<Catalog>,
     /// The branches last asked for, and of which folder.
     pub branches: Arc<(String, Vec<Branch>)>,
@@ -334,7 +334,6 @@ enum Followup {
 
 /// What a command was for, to say when it did not work.
 enum Origin {
-    Config,
     Branches {
         cwd: String,
     },
@@ -688,15 +687,7 @@ impl Worker {
         for command in &mut self.commands {
             command.send(link).await?;
         }
-        self.follow_again(link).await?;
-        // Again for every connection: the server may be another version of itself.
-        let asked = |command: &Command| matches!(command.origin, Origin::Config);
-        if !self.commands.iter().any(asked) {
-            let origin = Origin::Config;
-            self.call(link, "server.getConfig", json!({}), origin)
-                .await?;
-        }
-        Ok(())
+        self.follow_again(link).await
     }
 
     async fn subscribe_shell(&mut self, link: &mut Link) -> Result<(), Ended> {
