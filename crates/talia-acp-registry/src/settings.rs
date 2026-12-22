@@ -11,6 +11,8 @@ use talia_claude::settings::{Variable, set, var};
 use talia_claude_cli::Env;
 use talia_prims::js::trim;
 
+use crate::index::Kind;
+
 /// Variables whose `~/` stands for the home folder (`expandHomeVariable`).
 const HOME_VARIABLES: [&str; 3] = ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "GROK_HOME"];
 
@@ -24,6 +26,8 @@ struct Config {
     command_args: Vec<String>,
     auth_method_id: String,
     custom_models: Vec<Value>,
+    /// `auto`, or the one kind of download to take.
+    distribution: String,
 }
 
 #[derive(Default, Deserialize)]
@@ -54,6 +58,9 @@ pub struct Instance {
     /// How to sign in when the agent asks for it; empty takes its first way.
     pub auth_method_id: String,
     pub custom_models: Vec<Value>,
+    /// The one kind of download a registry agent is taken as; `None` for the
+    /// first it has.
+    pub distribution: Option<Kind>,
     pub env: Env,
     pub home: PathBuf,
 }
@@ -83,6 +90,12 @@ impl Instance {
             command_args: config.command_args,
             auth_method_id: trimmed(&config.auth_method_id),
             custom_models: config.custom_models,
+            distribution: match config.distribution.as_str() {
+                "binary" => Some(Kind::Binary),
+                "npx" => Some(Kind::Npx),
+                "uvx" => Some(Kind::Uvx),
+                _ => None,
+            },
             env,
             home,
         })

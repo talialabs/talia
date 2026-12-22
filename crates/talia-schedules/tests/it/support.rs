@@ -16,7 +16,7 @@ use talia_kernel::{
 use talia_model::{
     ClientCommand, Command, RecordField, Thread, ThreadId, ThreadRecords, TurnItem, TurnItemId,
 };
-use talia_prims::{DateTimeUtc, ManualClock, Zone};
+use talia_prims::{DateTimeUtc, ManualClock, SeededRandom, Zone};
 use talia_schedules::{Ports, Schedules};
 use talia_store::rusqlite::params_from_iter;
 use talia_store::rusqlite::types::Value as Column;
@@ -297,6 +297,8 @@ impl Bench {
             outbox: Want::absent(),
             worktrees: Want::absent(),
             ceiling: Want::absent(),
+            secrets: Want::absent(),
+            random: Arc::new(SeededRandom::from_number(7)),
         };
         let schedules = Schedules::new(ports, Zone::named(zone).expect("a zone"));
         Self {
