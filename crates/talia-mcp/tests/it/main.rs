@@ -11,6 +11,7 @@ mod html;
 mod linked;
 mod links;
 mod listings;
+mod mcp_servers;
 mod pending;
 mod schedules;
 mod secrets;

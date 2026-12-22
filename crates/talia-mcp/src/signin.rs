@@ -39,7 +39,9 @@ use crate::gateway_list::{self, GatewayList};
 use crate::notices::{self, Notices};
 use crate::oauth::{Failure, Host, OAuth};
 use crate::outbound;
-use crate::sign_ins::McpSignIns;
+use crate::sign_ins::{McpSignIns, ServerChange};
+
+mod save;
 
 /// One server of one thread's agent, as a thread's card names it.
 type Asked = (ThreadId, ProviderThreadId, String);
@@ -170,6 +172,16 @@ impl McpSignIns for SignIns {
 
     async fn signed_in(&self, thread_id: &ThreadId, server: &str) {
         self.mcp.get().set_gateway_sign_in(thread_id, server, false);
+    }
+
+    async fn before_server_saved(&self, change: &ServerChange<'_>) -> Result<(), String> {
+        self.clear_left_over(change).await
+    }
+
+    async fn server_saved(&self, change: &ServerChange<'_>) -> Result<(), String> {
+        self.leave_old_address(change).await?;
+        self.announce_saved(change).await;
+        Ok(())
     }
 }
 
