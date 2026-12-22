@@ -494,11 +494,10 @@ impl Codex {
     }
 
     /// Looks up OpenAI's newest release, at most hourly, and offers it when it
-    /// is newer than the installed one. A lookup that runs covers others.
+    /// is newer than the installed one. A lookup that runs covers others, which
+    /// wait for it: what they say of an update is what it found.
     pub async fn check_for_update(&self) {
-        let Ok(_checking) = self.checking.try_lock() else {
-            return;
-        };
+        let _checking = self.checking.lock().await;
         let now = self.setup.clock.monotonic();
         let due = {
             let mut known = locked(&self.known);

@@ -600,6 +600,21 @@ async fn a_newer_release_is_offered_and_installed() {
     assert_eq!(codex.lease().await.unwrap().version, NEXT);
 }
 
+/// Who asks while the newest release is being looked up hears what is found:
+/// the list of providers asks for every account at once.
+#[tokio::test]
+async fn a_second_look_for_a_release_waits_for_the_first() {
+    let home = with_newer().await;
+    let codex = loaded(&home).await;
+    install(&codex).await;
+    let second = async {
+        codex.check_for_update().await;
+        codex.state().version
+    };
+    let ((), second) = tokio::join!(codex.check_for_update(), second);
+    assert_eq!(second.as_deref(), Some(NEXT));
+}
+
 #[tokio::test]
 async fn an_older_release_or_a_preview_is_not_offered() {
     for (name, version) in [
