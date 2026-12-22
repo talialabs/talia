@@ -2,7 +2,7 @@
 //! in their threads (`workflowAgentTranscript.ts`, `workflowAgentAnswers.ts`
 //! and `projectSubagentTranscriptLine`).
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexMap;
 use serde_json::Value;
@@ -205,7 +205,81 @@ impl Target<'_> {
     }
 }
 
+/// The model that last answered in the conversation of a subagent's
+/// transcript, as Claude's SDK reads it: from the last message back along
+/// each line's parent (`getSubagentMessages`, `subagentModel`). The outer
+/// `None` is a file without any message.
+fn last_model(contents: &str) -> Option<Option<String>> {
+    let lines: Vec<Value> = contents
+        .split('\n')
+        .filter_map(|line| serde_json::from_str(line).ok())
+        .filter(|entry| {
+            matches!(
+                str_of(entry, "type"),
+                Some("user" | "assistant" | "attachment")
+            ) && str_of(entry, "uuid").is_some()
+        })
+        .collect();
+    let named: HashMap<&str, &Value> = lines
+        .iter()
+        .filter_map(|line| Some((str_of(line, "uuid")?, line)))
+        .collect();
+    let mut at = lines
+        .iter()
+        .rfind(|line| matches!(str_of(line, "type"), Some("user" | "assistant")));
+    at?;
+    let mut seen = HashSet::new();
+    while let Some(line) = at {
+        if !str_of(line, "uuid").is_some_and(|uuid| seen.insert(uuid)) {
+            break;
+        }
+        let model = line.get("message").and_then(|it| trimmed(it.get("model")));
+        if str_of(line, "type") == Some("assistant") && model.is_some() {
+            return Some(model);
+        }
+        at = str_of(line, "parentUuid").and_then(|parent| named.get(parent).copied());
+    }
+    Some(None)
+}
+
 impl ClaudeEvents {
+    /// The folder and the whole text of a subagent's transcript.
+    fn whole_transcript(&self, turn: &TurnState, task: &str) -> Option<(Place, String)> {
+        let mut place = Place::new(turn);
+        let cwd = place.cwd.clone();
+        let lookup = &self.config.lookup;
+        let folder = lookup.subagent_transcripts(cwd.as_deref(), &place.native_thread_id, task)?;
+        let mut contents = String::new();
+        loop {
+            let read = lookup.agent_transcript(cwd.as_deref(), &folder, task, place.cursor)?;
+            let advanced = read.cursor.offset != place.cursor.offset;
+            place.cursor = read.cursor;
+            contents.push_str(&read.contents);
+            if !read.truncated || !advanced {
+                break;
+            }
+        }
+        place.folder = Some(folder);
+        Some((place, contents))
+    }
+
+    /// The model a subagent's transcript names.
+    pub(crate) fn transcript_model(&self, turn: &TurnState, task: &str) -> Option<String> {
+        let (_, contents) = self.whole_transcript(turn, task)?;
+        last_model(&contents)?.filter(|model| model != "<synthetic>")
+    }
+
+    /// The call a subagent's files say started it
+    /// (`subagentLaunchToolUseId`).
+    pub(crate) fn launch_call(&self, turn: &TurnState, task: &str) -> Option<String> {
+        let (place, contents) = self.whole_transcript(turn, task)?;
+        last_model(&contents)?;
+        let cwd = place.cwd.as_deref();
+        self.config
+            .lookup
+            .agent_launch_call(cwd, place.folder.as_deref()?, task)
+    }
+
     fn locate(&self, place: &mut Place, task: &str) -> bool {
         if place.folder.is_none()
             && let Some(cwd) = &place.cwd

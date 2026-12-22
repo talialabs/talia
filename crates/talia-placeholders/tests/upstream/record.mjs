@@ -16,73 +16,26 @@ mkdirSync(expected, { recursive: true });
 const calls = {
   "server.refreshProviders": { omitProviders: true },
   "server.getSettings": {},
-  "preview.reportProfiles": { profiles: [], defaultProfileId: "default", recordingFrameRate: 30 },
   "orchestration.getArchivedShellSnapshot": {},
   "orchestration.getOlderSettledThreads": {
     before: { settledAt: "2026-01-02T03:04:05.000Z" },
     limit: 0,
   },
   "orchestration.getThreadTitles": { threadIds: ["thread:none"] },
-  // The recorder's home has no sign-in.
-  "sourceControl.starred": { provider: "github", host: "github.com", repository: "owner/name" },
 };
 
 const streams = {
   "orchestration.subscribeShell": { requestCompletionMarker: true },
   subscribeAuthAccess: {},
 };
-// The answer depends on the agent asked about.
-const agents = ["claudeAgent", "codex", "antigravity"];
-const agentStreams = ["provider.install.subscribe"];
-// A second account of an agent, which the settings page asks about as well.
-const SECOND = { claude_work: { driver: "claudeAgent", displayName: "Work" } };
-
-const second = await withUpstream(
-  async ({ connect, scrub }) => {
-    const client = await connect();
-    const found = {};
-    for (const tag of agentStreams) {
-      const payload = { instanceId: "claude_work" };
-      found[tag] = scrub({ payload, ...(await client.stream(tag, payload)) });
-    }
-    return found;
-  },
-  { settings: { enableProviderUpdateChecks: false, providerInstances: SECOND } },
-);
-
-await withUpstream(async ({ connect, scrub, sandbox }) => {
+await withUpstream(async ({ connect, scrub }) => {
   const client = await connect();
-  const answers = { calls: {}, streams: {}, agentStreams: {} };
+  const answers = { calls: {}, streams: {} };
   for (const [tag, payload] of Object.entries(calls)) {
     answers.calls[tag] = { payload, exit: await client.call(tag, payload) };
   }
   for (const [tag, payload] of Object.entries(streams)) {
     answers.streams[tag] = { payload, ...(await client.stream(tag, payload)) };
-  }
-  for (const tag of agentStreams) {
-    answers.agentStreams[tag] = [];
-    for (const instanceId of agents) {
-      const payload = { instanceId };
-      answers.agentStreams[tag].push({ payload, ...(await client.stream(tag, payload)) });
-    }
-    answers.agentStreams[tag].push(second[tag]);
-  }
-  // Last, as the answers before are those without a project.
-  const projectId = "project:recorded";
-  await client.call("projects.mutate", {
-    type: "project.create",
-    commandId: "command:recorded",
-    projectId,
-    title: "project",
-    workspaceRoot: sandbox.dirs.project,
-    createWorkspaceRootIfMissing: true,
-    defaultModelSelection: null,
-  });
-  for (const [tag, payload] of [
-    ["workspace.taskFolder", { worktreePath: "/nowhere" }],
-    ["workspace.layoutCommands", { projectId }],
-  ]) {
-    answers.calls[tag] = { payload, exit: await client.call(tag, payload) };
   }
   writeFileSync(join(expected, "answers.json"), `${JSON.stringify(scrub(answers), null, 1)}\n`);
 });

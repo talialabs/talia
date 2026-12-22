@@ -181,17 +181,6 @@
     }
    }
   },
-  "preview.reportProfiles": {
-   "payload": {
-    "profiles": [],
-    "defaultProfileId": "default",
-    "recordingFrameRate": 30
-   },
-   "exit": {
-    "_tag": "Success",
-    "value": null
-   }
-  },
   "orchestration.getArchivedShellSnapshot": {
    "payload": {},
    "exit": {
@@ -229,39 +218,6 @@
    "exit": {
     "_tag": "Success",
     "value": {}
-   }
-  },
-  "sourceControl.starred": {
-   "payload": {
-    "provider": "github",
-    "host": "github.com",
-    "repository": "owner/name"
-   },
-   "exit": {
-    "_tag": "Success",
-    "value": false
-   }
-  },
-  "workspace.taskFolder": {
-   "payload": {
-    "worktreePath": "/nowhere"
-   },
-   "exit": {
-    "_tag": "Success",
-    "value": {
-     "taskFolder": null
-    }
-   }
-  },
-  "workspace.layoutCommands": {
-   "payload": {
-    "projectId": "project:recorded"
-   },
-   "exit": {
-    "_tag": "Success",
-    "value": {
-     "commands": []
-    }
    }
   }
  },
@@ -345,81 +301,5 @@
     }
    ]
   }
- },
- "agentStreams": {
-  "provider.install.subscribe": [
-   {
-    "payload": {
-     "instanceId": "claudeAgent"
-    },
-    "items": [
-     {
-      "driver": "claudeAgent",
-      "operationId": null,
-      "phase": "idle",
-      "downloadedBytes": 0,
-      "totalBytes": null,
-      "version": null,
-      "installedVersion": null,
-      "canRemove": false,
-      "message": null
-     }
-    ]
-   },
-   {
-    "payload": {
-     "instanceId": "codex"
-    },
-    "items": [
-     {
-      "driver": "codex",
-      "operationId": null,
-      "phase": "idle",
-      "downloadedBytes": 0,
-      "totalBytes": null,
-      "version": null,
-      "installedVersion": null,
-      "canRemove": false,
-      "message": null
-     }
-    ]
-   },
-   {
-    "payload": {
-     "instanceId": "antigravity"
-    },
-    "items": [
-     {
-      "driver": "antigravity",
-      "operationId": null,
-      "phase": "idle",
-      "downloadedBytes": 0,
-      "totalBytes": null,
-      "version": null,
-      "installedVersion": null,
-      "canRemove": false,
-      "message": null
-     }
-    ]
-   },
-   {
-    "payload": {
-     "instanceId": "claude_work"
-    },
-    "items": [
-     {
-      "driver": "claudeAgent",
-      "operationId": null,
-      "phase": "idle",
-      "downloadedBytes": 0,
-      "totalBytes": null,
-      "version": null,
-      "installedVersion": null,
-      "canRemove": false,
-      "message": null
-     }
-    ]
-   }
-  ]
  }
 }

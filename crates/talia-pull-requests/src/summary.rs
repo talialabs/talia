@@ -58,6 +58,20 @@ impl ReadFailure {
         Self::new(Reason::Unsupported, "")
     }
 
+    /// What a wire error says of why, as far as it keeps it.
+    pub(crate) fn of_wire(error: &Value) -> Self {
+        let reason = match (error["_tag"].as_str(), error["reason"].as_str()) {
+            (Some("PullRequestUnavailableError"), Some("cli-missing")) => Reason::MissingTool,
+            (Some("PullRequestUnavailableError"), Some("cli-unauthenticated")) => {
+                Reason::Unauthenticated
+            }
+            (Some("PullRequestUnavailableError"), _) => Reason::Unsupported,
+            (_, Some("not-found")) => Reason::NotFound,
+            _ => Reason::Failed,
+        };
+        Self::new(reason, error["detail"].as_str().unwrap_or_default())
+    }
+
     /// Upstream's `PullRequestError`, as it goes over the wire.
     pub fn wire(&self) -> Value {
         let unavailable = |reason: &str, requirement: Option<&str>| {
@@ -104,7 +118,8 @@ impl From<GitHubError> for ReadFailure {
                 CredentialError::CliMissing { .. } => Reason::MissingTool,
                 CredentialError::NotSignedIn { .. }
                 | CredentialError::HostDisabled { .. }
-                | CredentialError::SecretUnresolved { .. } => Reason::Unauthenticated,
+                | CredentialError::SecretUnresolved { .. }
+                | CredentialError::AppSession { .. } => Reason::Unauthenticated,
                 CredentialError::CliFailed { .. } | CredentialError::CliTimeout { .. } => {
                     Reason::Failed
                 }

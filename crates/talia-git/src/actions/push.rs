@@ -447,6 +447,45 @@ impl GitDriver {
         Ok(())
     }
 
+    /// Pushes what is checked out to the branch of its name on `remote`,
+    /// whatever it tracks, and makes it track that (`pushCurrentBranch` with
+    /// a `remoteName`). Never forces.
+    pub async fn push_current_branch_to(&self, cwd: &Path, remote: &str) -> Result<Pushed> {
+        if let Err(error) = self.refresh_upstream_if_stale(cwd, None, false).await {
+            if error.is_cancelled() {
+                return Err(error);
+            }
+            tracing::warn!(%error, "could not refresh the upstream");
+        }
+        let options = RemoteStatusOptions {
+            refresh_upstream: false,
+            include_ahead_of_default: false,
+            require_divergence: true,
+        };
+        let details = self.status_details_remote(cwd, options).await?;
+        let Some(branch) = details.branch.as_deref() else {
+            return Err(Error::from(GitCommandError {
+                argument_count: Some(1),
+                ..refusal(
+                    OPERATION,
+                    "git",
+                    cwd,
+                    "Cannot push from detached HEAD.".to_owned(),
+                )
+            }));
+        };
+        let published = publish_name(branch, remote);
+        let spec = format!("refs/heads/{branch}:refs/heads/{published}");
+        let operation = "GitVcsDriver.pushCurrentBranch.pushWithRequestedRemote";
+        self.run_push(operation, cwd, &["push", "--", remote, &spec])
+            .await?;
+        let recorded = self
+            .record_pushed_upstream(cwd, branch, remote, &published)
+            .await?;
+        let upstream = Some(format!("{remote}/{published}"));
+        Ok(Pushed::sent(branch, upstream, recorded))
+    }
+
     /// Pushes what is checked out, publishing the branch when it has no remote
     /// branch of its own. Never forces.
     pub async fn push_current_branch(

@@ -175,6 +175,23 @@ pub trait HostMachine: Send + Sync {
     async fn machine(&self) -> Option<Value>;
 }
 
+/// Where a sign-in with a code keeps what it was given:
+/// `sourceControlHosts.<kind>.signIns[host]`, a secret, which
+/// [`SettingsReader::current`] gives filled in. `talia-settings`.
+#[async_trait]
+pub trait SignInStore: Send + Sync {
+    /// Saves `session`, or forgets the saved one with `None`. With `replacing`,
+    /// only while that is still the saved one. Answers with what is saved
+    /// afterwards.
+    async fn save_sign_in(
+        &self,
+        kind: &str,
+        host: &str,
+        session: Option<String>,
+        replacing: Option<String>,
+    ) -> Result<Option<String>, Cause>;
+}
+
 /// What this server's data has in common with another server that it was
 /// imported from (`talia import`) and that may still run on this machine: the
 /// same threads go on there, with the same worktrees and the same sessions of
@@ -387,6 +404,32 @@ pub trait ThreadShells: Send + Sync {
         let _ = ids;
         Err(cause("no thread rows"))
     }
+}
+
+/// The themes this environment publishes and the look it gives its clients
+/// (`EnvironmentThemeService`). Always `wants`. `talia-themes`.
+#[async_trait]
+pub trait EnvironmentThemes: Send + Sync {
+    /// `{current, sidebarRowLayout, builtIn, themesDir, guide, themes, theme?}`:
+    /// the layout in force written out, each published theme with its id, and
+    /// `theme` the one named `theme_id`.
+    async fn read(&self, theme_id: Option<&str>) -> Result<serde_json::Value, ThemeRefusal>;
+
+    /// `{themeId?, theme?, appearance?, sidebarRowLayout?}`: publishes `theme`
+    /// under `themeId`, then makes what was given the clients' default. A layout
+    /// that does not place every item is refused.
+    async fn apply(&self, input: serde_json::Value) -> Result<(), ThemeRefusal>;
+}
+
+/// Why [`EnvironmentThemes`] did not.
+#[derive(Debug, thiserror::Error)]
+pub enum ThemeRefusal {
+    /// In upstream's words, for the caller.
+    #[error("{0}")]
+    Refused(String),
+    /// Something went wrong here; the text is for the log.
+    #[error("{0}")]
+    Failed(String),
 }
 
 /// The folders threads without a project work in (`ManagedProjectFolders`).
@@ -636,6 +679,11 @@ pub trait WorktreeLaunches: Send + Sync {
     /// True only when the project's folder is known not to be a git repository
     /// (`isNonGitProject`).
     async fn is_plain_folder(&self, project_id: &ProjectId) -> bool;
+    /// Whether a worktree of the project is a task folder with repositories of
+    /// its own (`taskFolders.plan`), which a plain folder can have too.
+    async fn has_task_folder(&self, _project_id: &ProjectId) -> bool {
+        false
+    }
     /// Refuses a base or a branch that cannot work before the thread exists
     /// (`checkWorktreeBase`).
     async fn check(
@@ -692,8 +740,12 @@ pub struct WantedWorktree {
     /// `None` for a temporary name.
     pub branch: Option<String>,
     pub start_from_origin: bool,
-    /// Further repositories to check out beside the project's.
-    pub repositories: Vec<String>,
+    /// The repositories to check out beside the project's; `None` takes the
+    /// default ones.
+    pub repositories: Option<Vec<String>>,
+    /// The chosen ones were picked for an agent that could not name them, so a
+    /// found one that fails is left out.
+    pub discovered_optional: bool,
     /// When the launch began to look for the base the client did not name.
     pub project_check_started_at: Option<Timestamp>,
     /// The thread of the agent that asked for it, if one did. The project's own
@@ -2223,6 +2275,16 @@ pub trait SourceControlModel: Send + Sync {
     async fn ask(&self, question: ModelQuestion) -> Result<serde_json::Value, String>;
 }
 
+/// Upstream's `textGeneration.generateTranscriptionPostProcessing`, with the
+/// model chosen for cleaning up dictation. `talia-launch`; always `wants`.
+#[async_trait]
+pub trait TranscriptCleanup: Send + Sync {
+    /// The transcript the model makes of `prompt`, asked in the folder `cwd`.
+    /// The error is upstream's `TextGenerationError.detail`. Dropping the
+    /// future stops the model.
+    async fn clean(&self, cwd: String, prompt: String) -> Result<String, String>;
+}
+
 /// Where a branch's commits are published, as a pull request of it names them.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PublishedHead {
@@ -2507,6 +2569,30 @@ pub trait RepositoryCloner: Send + Sync {
         progress: tokio::sync::mpsc::UnboundedSender<CloneProgress>,
         cancel: tokio_util::sync::CancellationToken,
     ) -> Result<(), String>;
+
+    /// `sourceControl.cloneRepository` with that call's payload, answered as
+    /// there.
+    async fn clone_repository(
+        &self,
+        _input: &serde_json::Value,
+    ) -> Result<serde_json::Value, serde_json::Value> {
+        Err(serde_json::json!({ "detail": "Repositories cannot be cloned here." }))
+    }
+}
+
+/// Projects as the agents' tools read and change them (`toolkits/project`).
+/// `talia-projects`.
+#[async_trait]
+pub trait ProjectActions: Send + Sync {
+    /// `None` for a project that does not exist or was deleted.
+    async fn read(&self, project_id: &ProjectId) -> Result<Option<Project>, Cause>;
+    /// A command of `projects.mutate`, answered with the project as it is
+    /// then. The error is what the agent is told (`projectFailure`), `None`
+    /// where it hears only that it did not work.
+    async fn mutate(&self, command: serde_json::Value) -> Result<Project, Option<String>>;
+    /// `createNamedProject`: the project, and why its first commit failed. The
+    /// error is what the agent is told.
+    async fn create_named(&self, title: &str) -> Result<(Project, Option<String>), String>;
 }
 
 /// The repositories being cloned (`ProjectCloneTracker.get`).

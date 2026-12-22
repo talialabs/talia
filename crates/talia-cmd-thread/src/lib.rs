@@ -73,6 +73,7 @@ impl ThreadCommands {
         "thread.visit",
         "thread.metadata.update",
         "thread.model-selection.set",
+        "provider.switch",
         "thread.runtime-mode.set",
         "thread.interaction-mode.set",
         "thread.archive",
@@ -137,6 +138,7 @@ impl CommandHandler for ThreadCommands {
                 continuation::mutate(&self.services, cx, command, client, update).await
             }
             ClientCommand::ThreadModelSelectionSet(_)
+            | ClientCommand::ProviderSwitch(_)
             | ClientCommand::ThreadRuntimeModeSet(_)
             | ClientCommand::ThreadInteractionModeSet(_)
             | ClientCommand::ThreadSettle(_)

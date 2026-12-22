@@ -42,6 +42,7 @@ talia-checkpoints = { path = "../talia-checkpoints" }
 talia-claude = { path = "../talia-claude" }
 talia-claude-cli = { path = "../talia-claude-cli" }
 talia-codex = { path = "../talia-codex" }
+talia-opencode = { path = "../talia-opencode" }
 talia-cmd-control = { path = "../talia-cmd-control" }
 talia-cmd-delegation = { path = "../talia-cmd-delegation" }
 talia-cmd-fork = { path = "../talia-cmd-fork" }
@@ -53,12 +54,14 @@ talia-contracts = { path = "../talia-contracts" }
 talia-devices = { path = "../talia-devices" }
 talia-engine = { path = "../talia-engine" }
 talia-editors = { path = "../talia-editors" }
+talia-feedback = { path = "../talia-feedback" }
 talia-files = { path = "../talia-files" }
 talia-fold = { path = "../talia-fold" }
 talia-git-actions = { path = "../talia-git-actions" }
 talia-handoff = { path = "../talia-handoff" }
 talia-host = { path = "../talia-host" }
 talia-import = { path = "../talia-import" }
+talia-install = { path = "../talia-install" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-kiro = { path = "../talia-kiro" }
@@ -97,6 +100,8 @@ talia-turn-start = { path = "../talia-turn-start" }
 talia-usage = { path = "../talia-usage" }
 talia-vcs = { path = "../talia-vcs" }
 talia-web = { path = "../talia-web" }
+talia-themes = { path = "../talia-themes" }
+talia-widgets = { path = "../talia-widgets" }
 talia-workflows = { path = "../talia-workflows" }
 tempfile.workspace = true
 thiserror.workspace = true

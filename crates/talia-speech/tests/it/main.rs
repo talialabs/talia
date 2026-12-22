@@ -2,6 +2,7 @@
 //! session check of its own. `../upstream/expected.json` is what upstream's
 //! server answered to the same requests.
 
+mod cleanup;
 mod cloud;
 mod replay;
 mod server;
