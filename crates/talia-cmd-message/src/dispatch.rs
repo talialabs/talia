@@ -135,6 +135,7 @@ fn refuse_what_is_not_built(
     } else if value(&message.notification).is_some()
         && message.creation_source != CreationSource::Provider
         && value(&message.restart_continuation_of_run_id).is_none()
+        && rules::question_wake_tasks(value(&message.notification)).is_none()
     {
         "Waking a thread with a result"
     } else if value(&message.usage_limit_continuation_of_run_id).is_some() {
@@ -311,7 +312,10 @@ impl Send<'_, '_> {
     }
 
     async fn dispatch(mut self) -> Result<(), DispatchError> {
-        if self.is_stale_follow_up().await? || self.is_stale_continuation().await? {
+        if self.is_stale_follow_up().await?
+            || self.is_stale_continuation().await?
+            || self.is_stale_question().await?
+        {
             let now = self.cx.now();
             let thread = self.records.thread.clone();
             let body = EventBody::ThreadMetadataUpdated(Box::new(thread));
@@ -351,7 +355,7 @@ impl Send<'_, '_> {
         let selection = selection.clone();
         let mut ahead = Ahead::default();
         let mut mode = self.resolve_mode(&selection, &mut ahead).await?;
-        // The server's own notices, which can join a turn, are not built.
+        // Of the server's own notices only a task's question is built.
         let continues = value(&self.message.restart_continuation_of_run_id).is_some();
         if self.notification().is_some()
             && !(self.message.created_by == Actor::Agent
@@ -383,12 +387,14 @@ impl Send<'_, '_> {
         let text = self.text();
         let message = Message {
             text,
+            notification: self.notification().cloned().map(Some),
             delegated_completion: self.wake.clone().map(Some),
             ..sent_message(self.message, self.cx.env.now())
         };
         // Results of the server's own work join on the model that runs.
-        let selection = match (&self.wake, self.run(target_run_id)) {
-            (Some(_), Some(run)) => run.model_selection.clone(),
+        let from_server = self.wake.is_some() || self.notification().is_some();
+        let selection = match self.run(target_run_id) {
+            Some(run) if from_server => run.model_selection.clone(),
             _ => selection,
         };
         let steer = Steer {
@@ -442,12 +448,13 @@ impl Send<'_, '_> {
     }
 
     /// The running turn that hears of tasks which were to wake their parent at
-    /// any time, when its agent takes messages in between.
+    /// any time, or of a task's question, when its agent takes messages in between.
     async fn wake_joins(&self) -> Result<Option<RunId>, DispatchError> {
         let (records, message) = (&self.records, self.message);
-        let Some(wake) = &self.wake else {
+        let asks = rules::question_wake_tasks(self.notification()).is_some();
+        if self.wake.is_none() && !asks {
             return Ok(None);
-        };
+        }
         let wakes_always = |id: &NodeId| {
             let task = records.subagents.iter().find(|task| task.id == *id);
             task.is_some_and(|task| value(&task.completion_wake) == Some(&CompletionWake::Always))
@@ -455,7 +462,7 @@ impl Send<'_, '_> {
         // Its turn turned a message down that comes again: joining it loses it.
         if self.is_fresh()
             || value(&message.steer_follow_up_of_run_id).is_some()
-            || !wake.task_ids.iter().all(wakes_always)
+            || (self.wake.iter()).any(|wake| !wake.task_ids.iter().all(wakes_always))
         {
             return Ok(None);
         }
@@ -537,6 +544,41 @@ impl Send<'_, '_> {
         };
         let refused = rules::restart_refusal(&records, source, self.cx.now());
         Ok(refused.is_some() || self.stop_reached(source).await?)
+    }
+
+    /// Whether this tells of a question that nobody has any more.
+    async fn is_stale_question(&self) -> Result<bool, DispatchError> {
+        let Some(task_ids) = rules::question_wake_tasks(self.notification()) else {
+            return Ok(false);
+        };
+        let of_wake = |task: &&Subagent| task_ids.contains(&task.id);
+        let known = self.records.subagents.iter().find(of_wake).cloned();
+        let task = match known {
+            Some(task) => Some(task),
+            None => {
+                let filter = RecordFilter {
+                    subagent_ids: Some(task_ids.to_vec()),
+                    ..Default::default()
+                };
+                let read = self.read(&[RecordField::Subagents], filter).await?;
+                read.subagents.into_iter().next()
+            }
+        };
+        let Some(task) = task else {
+            return Ok(false);
+        };
+        let asked = match &task.child_thread_id {
+            Some(child) if !rules::is_settled_task(&task) => {
+                let fields = &[RecordField::RuntimeRequests];
+                let read = self.cx.records(child, fields, RecordFilter::default());
+                read.await?.runtime_requests
+            }
+            _ => Vec::new(),
+        };
+        let (thread_id, message_id) = (&self.message.thread_id, &self.message.message_id);
+        Ok(rules::is_stale_question_wake(
+            thread_id, message_id, &task, &asked,
+        ))
     }
 
     /// A provider switch can reach back to any delivery on the old thread, so
@@ -1149,7 +1191,8 @@ impl Send<'_, '_> {
         let setup_failed = missing_worktree.is_some();
 
         // It goes on with the model it has.
-        let wakes = self.wake.is_some() || self.notification().is_some();
+        let from_provider = self.message.creation_source == CreationSource::Provider;
+        let wakes = self.wake.is_some() || (from_provider && self.notification().is_some());
         let names_no_model = value(&self.message.model_selection).is_none();
         let scheduled = value(&self.message.scheduled_task_id).is_some();
         if behind.is_some()

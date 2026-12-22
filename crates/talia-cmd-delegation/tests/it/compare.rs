@@ -505,7 +505,7 @@ pub async fn stop_matches(name: &str) {
     same_effects(&answer, &world.rows(&mine).await, rows(&answer["effects"]));
 }
 
-fn stored(row: &Value) -> StoredEvent {
+pub fn stored(row: &Value) -> StoredEvent {
     let command = row["command_id"].as_str();
     StoredEvent {
         sequence: row["sequence"].as_i64().unwrap(),
