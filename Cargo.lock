@@ -3601,6 +3601,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-muse"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64",
+ "indexmap",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "talia-acp",
+ "talia-acp-registry",
+ "talia-app",
+ "talia-claude",
+ "talia-claude-events",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-rules",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "talia-opencode"
 version = "0.1.0"
 dependencies = [
@@ -4160,6 +4191,7 @@ dependencies = [
  "talia-log",
  "talia-mcp",
  "talia-memory",
+ "talia-muse",
  "talia-opencode",
  "talia-peers",
  "talia-pi",

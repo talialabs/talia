@@ -307,6 +307,7 @@ fn play(name: &str) -> Vec<(Value, Vec<Value>)> {
                 config: dir.clone(),
             }),
             random: Arc::new(SeededRandom::from_text("claude events")),
+            memory: Default::default(),
         }),
         processes: Vec::new(),
         events: Vec::new(),
