@@ -8,7 +8,7 @@ use std::time::Duration;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_claude::settings::Places;
-use talia_claude::{ClaudeFactory, Host, Spawners};
+use talia_claude::{ClaudeFactory, ClaudeModels, Host, Spawners};
 use talia_claude_cli::fake::{Script, ScriptedSpawner, Step};
 use talia_claude_cli::transport::Connection;
 use talia_claude_cli::{Command, Error, SequentialIds, Spawner, StderrHandler};
@@ -265,6 +265,7 @@ impl Session {
             imported: setup.imported.clone(),
             rate_limits: None,
             settings: Some(settings(setup.suggestions)),
+            models: Arc::new(ClaudeModels::bundled()),
             spawners: spawners.unwrap_or_else(|| {
                 let scripts = scripts.clone();
                 Arc::new(move |_| Arc::new(scripts.clone()))

@@ -23,6 +23,7 @@ use std::sync::{Arc, OnceLock};
 use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::{ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, ServerOptions};
+use talia_claude::ClaudeModels;
 use talia_contracts::{DateTimeUtc, ProviderInstanceId};
 use talia_kernel::{
     DriverList, Env, ProviderSnapshot, ProviderSnapshots, RateLimitReports, SettingsReader,
@@ -109,6 +110,7 @@ impl Feature for ProvidersFeature {
         };
         let env = app.needs::<Env>();
         let options = app.needs::<ServerOptions>();
+        let models = app.wants::<ClaudeModels>();
         let reader = app.wants::<dyn SettingsReader>();
         let settings: Settings = {
             let reader = reader.clone();
@@ -126,7 +128,10 @@ impl Feature for ProvidersFeature {
         let built = OnceLock::new();
         let providers: Source = Arc::new(move || {
             Arc::clone(built.get_or_init(|| {
-                let host = Host::current(options.get().state_dir.clone());
+                let mut host = Host::current(options.get().state_dir.clone());
+                if let Some(shared) = models.get() {
+                    host.models = Arc::clone(shared);
+                }
                 let env = env.clone();
                 let (settings, drivers) = (Arc::clone(&settings), Arc::clone(&drivers));
                 Providers::new(host, settings, drivers, move || {
@@ -143,6 +148,8 @@ impl Feature for ProvidersFeature {
             .push(Arc::new(Config(Arc::clone(&providers), mcp)));
         app.on_start(Phase::Background, move |stop: CancellationToken| {
             let providers = providers();
+            // Every instance is checked from here on; turns wait for that.
+            providers.expect_probes();
             let reader = reader.clone();
             async move {
                 tokio::spawn(providers.run(reader.get().cloned(), stop));

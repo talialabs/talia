@@ -8,6 +8,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::{Need, ServerOptions, Want};
+use talia_claude::ClaudeModels;
 use talia_contracts::{BranchNamingMode as Mode, ServerSettings};
 use talia_git::BranchNaming;
 use talia_kernel::{Cause, DriverList, Env, SettingsReader, TextGenerator, TextQuestion, cause};
@@ -129,6 +130,7 @@ pub struct Namer {
     pub options: Need<ServerOptions>,
     pub env: Need<Env>,
     pub drivers: Need<DriverList>,
+    pub models: Want<ClaudeModels>,
     pub(crate) writers: OnceLock<Writers>,
 }
 
@@ -145,7 +147,12 @@ impl Namer {
         let project = request.project_id.as_str();
         let own = "sourceControlWriterModelSelection";
         let writers = self.writers.get_or_init(|| {
-            Writers::of_this_server(self.options.get(), self.env.get(), self.drivers.get())
+            Writers::of_this_server(
+                self.options.get(),
+                self.env.get(),
+                self.drivers.get(),
+                self.models.get(),
+            )
         });
         let writer = {
             let writes = |driver: &str| writers.writes(driver);

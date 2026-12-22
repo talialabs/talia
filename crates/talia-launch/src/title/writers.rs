@@ -6,6 +6,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::ServerOptions;
+use talia_claude::ClaudeModels;
 use talia_kernel::{DriverList, Env, TextGenerator, TextQuestion};
 
 use super::{ClaudeTitles, TitleError, claude};
@@ -16,10 +17,19 @@ pub(crate) struct Writers {
 }
 
 impl Writers {
-    pub fn of_this_server(options: &ServerOptions, env: &Env, drivers: &DriverList) -> Self {
+    pub fn of_this_server(
+        options: &ServerOptions,
+        env: &Env,
+        drivers: &DriverList,
+        models: Option<&Arc<ClaudeModels>>,
+    ) -> Self {
         let others = drivers.0.iter();
+        let mut claude = claude::of_this_server(options, env);
+        if let Some(models) = models {
+            claude = claude.with_models(Arc::clone(models));
+        }
         Self {
-            claude: claude::of_this_server(options, env),
+            claude,
             others: others
                 .filter_map(|driver| driver.text_generator())
                 .collect(),

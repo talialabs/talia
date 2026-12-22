@@ -19,7 +19,7 @@ use tokio_util::sync::CancellationToken;
 use super::permissions::Handler;
 use super::{Live, Shared, TEN_SECONDS, history, required_native_id};
 use crate::adapter::{Adapter, driver};
-use crate::catalog::Selection;
+use crate::catalog::{Catalog, Selection};
 use crate::chrome;
 use crate::exit::Exit;
 use crate::launch::{self, LaunchError};
@@ -174,7 +174,8 @@ impl Shared {
         self.files.set_turn(&list, cwd.as_deref());
         let continuation = is_continuation(input);
         let prompt_uuid = (!continuation).then(|| self.adapter.host.env.uuids.v4());
-        let selection = self.adapter.catalog.compile(&input.model_selection);
+        let catalog = self.turn_models(&native, cwd.as_deref()).await;
+        let selection = catalog.compile(&input.model_selection);
         let policy = self.policy_of(&input.runtime_policy).await?;
         let sends_text = prompt_uuid.is_some() && !input.resume;
         let mut skills = None;
@@ -213,10 +214,10 @@ impl Shared {
         }
         let window = {
             let instance = Arc::clone(&self.adapter.instance);
-            let selection = input.model_selection.clone();
+            let api_model = catalog.compile(&input.model_selection).api_model_id;
             let (cwd, launch) = (ready.cwd.clone(), ready.launch_settings.clone());
             blocking(move || {
-                instance.auto_compact_window(cwd.as_deref(), launch.as_ref(), &selection)
+                instance.auto_compact_window(cwd.as_deref(), launch.as_ref(), &api_model)
             })
             .await?
         };
@@ -381,6 +382,29 @@ impl Shared {
 
     /// `openQuery`: the running CLI where it can take the turn, a new one
     /// otherwise.
+    /// The models a new turn is compiled with: the manifest read anew, with the
+    /// ids of the CLI's own list where they hold for `cwd`. A turn right after
+    /// the server starts waits for the first check of the instance.
+    async fn turn_models(&self, native: &str, cwd: Option<&str>) -> Arc<Catalog> {
+        self.offered.reload(self.adapter.loaded_catalog());
+        let id = self.adapter.id.as_str();
+        self.adapter.host.models.first_probe(id).await;
+        // The CLI this turn may go to keeps the launch settings it was read with.
+        let kept = {
+            let state = self.lock();
+            let live = state.live.as_ref();
+            live.filter(|live| live.native == native && !live.stopping)
+                .map(|live| live.launch_settings.clone())
+        };
+        let launch = kept.unwrap_or_else(|| {
+            let instance = &self.adapter.instance;
+            let (args, home) = (&instance.settings.launch_args, &instance.places.home);
+            // Arguments that do not read fail the turn where the CLI is started.
+            launch::settings(args, cwd, home).ok().flatten()
+        });
+        self.models_for(cwd, launch.as_ref())
+    }
+
     async fn process_for(
         self: &Arc<Self>,
         input: &StartTurn,

@@ -64,6 +64,7 @@ impl Feature for LaunchFeature {
             options: app.needs(),
             env: app.needs(),
             drivers: app.needs(),
+            models: app.wants(),
             writers: OnceLock::new(),
         };
         app.provides::<dyn BranchNames>(Arc::new(namer));
