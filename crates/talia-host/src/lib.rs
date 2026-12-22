@@ -5,6 +5,7 @@ mod load;
 mod pressure;
 mod processes;
 mod resources;
+mod stalls;
 mod storage;
 mod traces;
 mod unbuilt;
@@ -148,5 +149,6 @@ impl Feature for HostFeature {
             async move { storage.reclaim().await }
         });
         unbuilt::register(app);
+        stalls::register(app);
     }
 }

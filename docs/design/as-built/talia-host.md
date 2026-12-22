@@ -26,6 +26,9 @@ The environment and home are handed in (`Machine`), so tests use a temporary one
   `tests/upstream/make-traces.mjs` records upstream's answer for made-up files,
   an unreadable one and none. `talia-server` writes the files. The resource
   monitor and `server.signalProcess` are `talia-telemetry`'s.
+- `lastEventLoopStall` (`stalls.rs`, `EventLoopMonitor.ts`): a timer on the
+  async runtime that comes five seconds late is in the config for five minutes,
+  so the app says why the server was away. No stall log file.
 - `guestShare.create` answers as upstream without T3 Connect: `disabled` while
   the Labs setting is off, else `connect_unavailable`.
 - What talia cannot do, in upstream's form (`unbuilt.rs`,
