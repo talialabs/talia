@@ -594,7 +594,7 @@ impl Session {
                     updated_at: None,
                 })
                 .collect(),
-            agent_feedback: None,
+            agent_feedback: options["agentFeedback"].as_str().map(str::to_owned),
         }
     }
 

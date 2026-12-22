@@ -873,6 +873,7 @@ impl Shared {
             launch_settings: reads.launch_settings.as_ref().map(sdk_settings),
             append_file: reads.append_file.clone(),
             mcp,
+            agent_feedback: input.agent_feedback.as_deref(),
             tool_search_override: reads.tool_search_override,
             prompt_suggestions: suggestions,
             env,
