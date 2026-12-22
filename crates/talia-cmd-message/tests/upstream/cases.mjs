@@ -44,6 +44,8 @@ const message = (n, over = {}) => ({
   ...over,
 });
 const send = (n, over) => ({ dispatch: message(n, over) });
+const quote =
+  "[Assistant quote](t3-citation://v1/env-1/thread%3A1/message%3Aanswer?text=Use+the+%3Cqueue%3E.&start=0&end=15&prefix=&suffix=+Then&comment=Why%3F)";
 const other = (type, over = {}) => ({
   dispatch: { type, commandId: `command:${type}`, threadId, ...over },
 });
@@ -222,6 +224,10 @@ const start = [
   { name: "goal-pause", prepare: thread, command: message(1, { text: "/goal pause" }) },
   { name: "too-long",
     reads: false, prepare: thread, command: message(1, { text: "a".repeat(120_001) }) },
+  // Quotes count as they are written out for the agent.
+  { name: "too-long-with-quote",
+    reads: false, prepare: thread, command: message(1, { text: "a".repeat(119_700) + quote }) },
+  { name: "long-with-quote", prepare: thread, command: message(1, { text: "a".repeat(20_000) + quote }) },
   {
     name: "unknown-provider",
     prepare: thread,
@@ -338,6 +344,34 @@ const queued = [
     ],
     command: message(3, auto),
   },
+  // Answering a question does not release what a Stop holds.
+  {
+    name: "answer-held-queue",
+    prepare: [
+      ...thread,
+      ...running(1),
+      { emit: ["userInputRequest", threadId, { id: "request:question" }] },
+      { emit: ["turnItem", threadId, { id: "turn-item:question", type: "user_input_request",
+        status: "waiting", requestId: "request:question",
+        questions: [{ id: "color", header: "Color", question: "Which color?", options: [] }] }] },
+      { sql: `UPDATE orchestration_v2_projection_runtime_requests
+        SET payload_json = json_set(payload_json, '$.responseCapability', json('{"type":"message"}'))` },
+      send(2, queue),
+      other("run.interrupt", { runId: run(1), holdQueue: true }),
+      { emit: ["turnInterrupted", threadId] },
+      { work: true },
+      { advance: 1000 },
+    ],
+    command: {
+      type: "runtime-request.respond",
+      commandId: "command:respond",
+      threadId,
+      requestId: "request:question",
+      answers: { color: "red" },
+      createdBy: "user",
+      creationSource: "web",
+    },
+  },
   {
     name: "queue-unsupported",
     providers: { claudeAgent: { capabilities: { turns: { supportsQueuedMessages: false } } } },
@@ -346,4 +380,316 @@ const queued = [
   },
 ];
 
-export default [...start, ...queued];
+const steerTo = (n) => ({ dispatchMode: { type: "steer_active", targetRunId: run(n) } });
+const restartOf = (n) => ({ dispatchMode: { type: "restart_active", targetRunId: run(n) } });
+const agent = { createdBy: "agent", creationSource: "mcp", senderThreadId: "thread:other" };
+const turns = (over) => ({ claudeAgent: { capabilities: { turns: over } } });
+const restarts = { supportsActiveSteering: false, supportsSteeringByInterruptRestart: true };
+const stop = (over) => other("run.interrupt", { runId: run(1), ...over });
+const outbox = ["orchestration_v2_effect_outbox"];
+const secret = {
+  emit: ["turnItem", threadId, { id: "turn-item:secret", type: "secret_request", status: "waiting",
+    label: "Token", reason: "To sign in", secretStatus: "pending" }],
+};
+const question = { emit: ["userInputRequest", threadId, { id: "request:1" }] };
+
+const steered = [
+  { name: "steer-auto", prepare: [...thread, ...running(1)], command: message(2, auto) },
+  {
+    name: "steer-acknowledged",
+    providers: { claudeAgent: { reportsSteerAcceptance: true } },
+    prepare: [...thread, ...running(1)],
+    command: message(2, auto),
+  },
+  {
+    name: "steer-explicit",
+    prepare: [...thread, ...finished(1), ...running(2), send(3, queue)],
+    command: message(4, { ...steerTo(2), attachments: [image], context }),
+  },
+  {
+    name: "steer-changed-model",
+    prepare: [...thread, ...running(1)],
+    command: message(2, { ...auto, modelSelection: sonnet }),
+  },
+  {
+    name: "steer-rejected-model",
+    providers: {
+      claudeAgent: { selectionTransition: { type: "reject", reason: "Not this model." } },
+    },
+    prepare: [...thread, ...running(1)],
+    command: message(2, { ...auto, modelSelection: sonnet }),
+  },
+  {
+    name: "steer-from-agent",
+    prepare: [...thread, ...running(1)],
+    command: message(2, { ...auto, ...agent }),
+  },
+  {
+    name: "steer-above-limit",
+    // No command lowers the mode while a turn runs.
+    prepare: [
+      ...thread,
+      ...running(1),
+      { sql: "UPDATE orchestration_v2_projection_threads SET payload_json = json_set(payload_json, '$.runtimeMode', 'approval-required')" },
+    ],
+    limit: { runtimeMode: "approval-required", interactionMode: "default" },
+    command: message(2, { ...auto, ...agent }),
+  },
+  {
+    name: "steer-scheduled",
+    prepare: [...thread, ...running(1)],
+    command: message(2, { ...auto, scheduledTaskId: "scheduled-task:1", creationSource: "server" }),
+  },
+  {
+    name: "steer-scheduled-other-model",
+    prepare: [...thread, ...running(1)],
+    command: message(2, {
+      ...auto,
+      scheduledTaskId: "scheduled-task:1",
+      creationSource: "server",
+      modelSelection: sonnet,
+    }),
+  },
+  {
+    name: "steer-secret-request",
+    prepare: [
+      ...thread,
+      ...running(1),
+      secret,
+    ],
+    command: message(2, auto),
+  },
+  {
+    name: "restart-secret-request",
+    providers: turns(restarts),
+    prepare: [...thread, ...running(1), secret],
+    command: message(2, { ...restartOf(1), ...agent }),
+  },
+  {
+    name: "steer-question-from-agent",
+    prepare: [...thread, ...running(1), question],
+    command: message(2, { ...auto, ...agent }),
+  },
+  { name: "steer-question", prepare: [...thread, ...running(1), question], command: message(2, auto) },
+  { name: "steer-goal", prepare: [...thread, ...running(1)], command: message(2, { ...auto, text: "/goal Ship" }) },
+  {
+    name: "steer-goal-queues",
+    prepare: [...thread, ...running(1), send(2, queue), send(3, queue)],
+    tables: outbox,
+    command: message(4, { ...auto, text: "/goal Ship" }),
+  },
+  {
+    name: "steer-goal-status",
+    prepare: [...thread, ...running(1)],
+    command: message(2, { ...auto, text: "/goal" }),
+  },
+  {
+    name: "steer-goal-held",
+    prepare: [
+      ...thread,
+      send(1),
+      send(2, queue),
+      { sql: "UPDATE orchestration_v2_projection_runs SET payload_json = json_set(payload_json, '$.queueHeld', json('true')) WHERE ordinal = 2" },
+      { work: true },
+      { emit: ["turnRunning", threadId] },
+    ],
+    command: message(3, { ...auto, ...agent, text: "/goal Ship" }),
+  },
+  {
+    name: "steer-compact",
+    prepare: [...thread, ...running(1)],
+    command: message(2, { ...steerTo(1), text: "/compact" }),
+  },
+  {
+    name: "restart-compact",
+    prepare: [...thread, ...running(1)],
+    command: message(2, { ...restartOf(1), text: "/compact" }),
+  },
+  {
+    name: "steer-logout",
+    prepare: [...thread, ...running(1)],
+    command: message(2, { ...restartOf(1), text: "/logout" }),
+  },
+  {
+    name: "steer-while-stopping",
+    prepare: [...thread, ...running(1), stop()],
+    command: message(2, steerTo(1)),
+  },
+  {
+    name: "auto-while-stopping",
+    prepare: [...thread, ...running(1), stop()],
+    command: message(2, auto),
+  },
+  {
+    name: "restart-while-stopping",
+    prepare: [...thread, ...running(1), stop()],
+    command: message(2, restartOf(1)),
+  },
+  {
+    name: "steer-unknown-run",
+    prepare: [...thread, ...running(1)],
+    command: message(2, steerTo(7)),
+  },
+  {
+    name: "steer-queued-run",
+    prepare: [...thread, ...running(1), send(2, queue)],
+    command: message(3, steerTo(2)),
+  },
+  { name: "steer-starting", prepare: [...thread, send(1)], command: message(2, steerTo(1)) },
+  {
+    name: "steer-starting-limited",
+    prepare: [...thread, other("thread.runtime-mode.set", { runtimeMode: "auto" }), send(1)],
+    limit: { runtimeMode: "auto", interactionMode: "default" },
+    command: message(2, { ...steerTo(1), ...agent }),
+  },
+  {
+    name: "steer-starting-goal",
+    providers: { claudeAgent: { driver: "cursor" } },
+    prepare: [...thread, send(1)],
+    command: message(2, { ...steerTo(1), text: "/goal Ship" }),
+  },
+  {
+    name: "steer-unsupported",
+    providers: turns({ ...restarts, supportsSteeringByInterruptRestart: false }),
+    prepare: [...thread, ...running(1)],
+    command: message(2, auto),
+  },
+  {
+    name: "steer-starting-unsupported",
+    providers: turns({ ...restarts, supportsSteeringByInterruptRestart: false }),
+    prepare: [...thread, send(1)],
+    command: message(2, steerTo(1)),
+  },
+  {
+    name: "steer-files-refused",
+    providers: turns({ activeSteeringAcceptsAttachments: false }),
+    prepare: [...thread, ...running(1)],
+    command: message(2, { ...auto, attachments: [image] }),
+  },
+  {
+    name: "steer-files-restart",
+    providers: turns({
+      activeSteeringAcceptsAttachments: false,
+      supportsSteeringByInterruptRestart: true,
+    }),
+    prepare: [...thread, ...running(1)],
+    command: message(2, { ...auto, attachments: [image] }),
+  },
+  {
+    name: "restart",
+    providers: turns(restarts),
+    prepare: [...thread, ...finished(1), ...running(2), { advance: 5 }],
+    command: message(3, restartOf(2)),
+  },
+  {
+    name: "restart-changed-model",
+    providers: turns(restarts),
+    prepare: [...thread, ...running(1), { advance: 5 }],
+    command: message(2, { ...steerTo(1), modelSelection: sonnet }),
+  },
+  {
+    name: "restart-session",
+    providers: {
+      claudeAgent: {
+        capabilities: { turns: restarts },
+        selectionTransition: { type: "restart_session" },
+      },
+    },
+    prepare: [...thread, ...running(1), { advance: 5 }],
+    command: message(2, { ...steerTo(1), modelSelection: sonnet }),
+  },
+  // An agent that cannot restart its turn stops it and takes the message next.
+  {
+    name: "restart-as-next-turn",
+    prepare: [...thread, ...running(1), send(2, queue)],
+    command: message(3, restartOf(1)),
+  },
+  {
+    name: "steer-other-provider",
+    providers: twoProviders,
+    prepare: [...thread, ...running(1)],
+    command: message(2, { ...steerTo(1), modelSelection: codex }),
+  },
+];
+
+/** The agent did not take a message, so it comes back as a turn of its own. */
+const followUp = (n, source, over = {}) =>
+  message(n, {
+    commandId: `command:steer-follow-up:${n}`,
+    steerFollowUpOfRunId: run(source),
+    ...queue,
+    ...over,
+  });
+const declined = [
+  {
+    name: "declined",
+    prepare: [...thread, ...running(1), send(2, auto), { advance: 5 }],
+    command: followUp(2, 1, { steerFollowUpAfterRunOrdinal: 1, modelSelection: opus }),
+  },
+  {
+    name: "declined-behind-queue",
+    prepare: [
+      ...thread,
+      ...running(1),
+      send(2, queue),
+      send(3, auto),
+      send(4, queue),
+      send(5, { ...queue, modelSelection: sonnet }),
+    ],
+    command: followUp(3, 1, { steerFollowUpAfterRunOrdinal: 2 }),
+  },
+  {
+    name: "declined-in-order",
+    prepare: [
+      ...thread,
+      ...running(1),
+      send(2, auto),
+      send(3, auto),
+      send(4, queue),
+      { dispatch: followUp(2, 1, { steerFollowUpAfterRunOrdinal: 1 }) },
+    ],
+    command: followUp(3, 1, { steerFollowUpAfterRunOrdinal: 1 }),
+  },
+  {
+    name: "declined-after-end",
+    prepare: [
+      ...thread,
+      ...running(1),
+      send(2, auto),
+      { emit: ["turnCompleted", threadId] },
+      { work: true },
+      { advance: 1000 },
+    ],
+    command: followUp(2, 1, { steerFollowUpAfterRunOrdinal: 1 }),
+  },
+  {
+    name: "declined-after-stop",
+    prepare: [...thread, ...running(1), send(2, auto), stop()],
+    command: followUp(2, 1, { steerFollowUpAfterRunOrdinal: 1 }),
+  },
+  {
+    name: "declined-moved-on",
+    prepare: [...thread, ...running(1), send(2, auto)],
+    command: followUp(3, 1),
+  },
+  {
+    name: "declined-held-queue",
+    prepare: [
+      ...thread,
+      ...running(1),
+      send(2, auto),
+      send(3, queue),
+      other("queued-run.cancel", { runId: run(2) }),
+      send(4, queue),
+    ],
+    command: followUp(2, 1, { steerFollowUpAfterRunOrdinal: 1 }),
+  },
+];
+
+export default [...start, ...queued, ...steered, ...declined];
+
+/** `queued.mjs` starts from the same threads. */
+export {
+  agent, auto, codex, context, finished, followUp, image, message, other, outbox, project, queue,
+  restarts, run, running, send, sonnet, stop, thread, threadId, turns, twoProviders,
+};

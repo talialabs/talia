@@ -10,8 +10,10 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
-use talia_app::{Need, Want};
-use talia_checkpoints::{CaptureEffect, Checkpoints, Services, SharedCheckpoints};
+use talia_app::{Need, RpcError, RpcRequest, Want};
+use talia_checkpoints::{
+    CaptureEffect, Checkpoints, Diffs, Refreshes, Services, SharedCheckpoints,
+};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::testing::{CountingUuids, FakeReads, FakeSink, id};
 use talia_kernel::{
@@ -135,16 +137,23 @@ pub fn records(json: &Value) -> ThreadRecords {
     let thread = serde_json::from_value(json["thread"].clone()).unwrap();
     ThreadRecords {
         runs: list(json, "runs"),
+        attempts: list(json, "attempts"),
         nodes: list(json, "nodes"),
+        subagents: list(json, "subagents"),
+        provider_sessions: list(json, "providerSessions"),
         provider_threads: list(json, "providerThreads"),
+        provider_turns: list(json, "providerTurns"),
+        messages: list(json, "messages"),
+        plans: list(json, "plans"),
         turn_items: list(json, "turnItems"),
         checkpoint_scopes: list(json, "checkpointScopes"),
         checkpoints: list(json, "checkpoints"),
+        context_handoffs: list(json, "contextHandoffs"),
         ..ThreadRecords::of(thread)
     }
 }
 
-/// [`FakeReads`] with the filters the effect uses.
+/// [`FakeReads`] with the filters the effects use.
 #[derive(Clone)]
 pub struct Stored(pub Arc<Mutex<ThreadRecords>>);
 
@@ -170,6 +179,25 @@ impl Reads for Stored {
         let mut found = reads
             .thread_records(thread_id, fields, RecordFilter::default())
             .await?;
+        let known = RecordFilter {
+            run_ids: filter.run_ids.clone(),
+            node_ids: filter.node_ids.clone(),
+            message_ids: filter.message_ids.clone(),
+            subagent_ids: filter.subagent_ids.clone(),
+            provider_thread_ids: filter.provider_thread_ids.clone(),
+            checkpoint_ids: filter.checkpoint_ids.clone(),
+            turn_item_types: filter.turn_item_types.clone(),
+            turn_item_statuses: filter.turn_item_statuses.clone(),
+            turn_item_run_ids: filter.turn_item_run_ids.clone(),
+            ..RecordFilter::default()
+        };
+        assert_eq!(known, filter, "a filter these tests do not know");
+        if let Some(ids) = &filter.message_ids {
+            found.messages.retain(|it| ids.contains(&it.id));
+        }
+        if let Some(ids) = &filter.subagent_ids {
+            found.subagents.retain(|it| ids.contains(&it.id));
+        }
         if let Some(ids) = &filter.run_ids {
             found.runs.retain(|run| ids.contains(&run.id));
         }
@@ -248,6 +276,7 @@ pub struct Server {
     pub stored: Stored,
     pub sink: FakeSink,
     pub delegation: Want<dyn DelegationHooks>,
+    pub refreshes: Refreshes,
     /// Committed by another command while git works.
     pub meanwhile: Option<Change>,
     pub cancel: CancellationToken,
@@ -261,8 +290,22 @@ impl Server {
             stored: Stored(Arc::new(Mutex::new(records))),
             sink: FakeSink::default(),
             delegation: Want::absent(),
+            refreshes: Refreshes::new(Want::absent()),
             meanwhile: None,
             cancel: CancellationToken::new(),
+        }
+    }
+
+    /// `getTurnDiff`, or `getFullThreadDiff` without a `fromTurnCount`.
+    pub async fn diff(&self, input: Value) -> Result<Value, RpcError> {
+        let shared = Arc::new(SharedCheckpoints::from(self.checkpoints.clone()));
+        let diffs = Diffs::new(Need::ready(Arc::new(self.stored.clone()) as _), shared);
+        if input.get("fromTurnCount").is_some() {
+            let method = "orchestration.getTurnDiff";
+            diffs.turns(RpcRequest::local(method, input)).await
+        } else {
+            let method = "orchestration.getFullThreadDiff";
+            diffs.thread(RpcRequest::local(method, input)).await
         }
     }
 
@@ -277,6 +320,7 @@ impl Server {
                 before: Mutex::new(self.meanwhile.take()),
             }) as _),
             delegation: self.delegation.clone(),
+            refreshes: self.refreshes.clone(),
         };
         let shared = Arc::new(SharedCheckpoints::from(self.checkpoints.clone()));
         let thread_id = self.stored.0.lock().unwrap().thread.id.clone();

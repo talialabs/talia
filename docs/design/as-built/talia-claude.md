@@ -11,7 +11,10 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
 - `session/`: one adapter session. `mod.rs` holds the state behind one lock and
   does the `Action`s of the event translation; `open.rs` starts a turn and
   decides which CLI gets it (`openQuery`: keep, change live, or replace);
-  `runtime.rs` is `SessionRuntime`; `permissions.rs` answers the CLI.
+  `runtime.rs` is `SessionRuntime`; `permissions.rs` answers the CLI; `steer.rs`
+  sends messages into a running turn and moves calls that take long to the
+  background for them; `change.rs` changes the model and the title of an open
+  session; `rollback.rs` takes a thread back to an earlier turn or to its start.
 - What goes into a CLI: `settings` (instance, environment, Claude's settings
   files), `launch` (the user's arguments), `catalog` (models), `policy`
   (permission mode), `instructions` (system prompt), `prompt` (attachments, app
@@ -29,26 +32,36 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   resumes a cut-off one; permission requests (each decision, for the session,
   withdrawn, in each mode, interrupted or killed while a person is asked),
   questions, a proposed plan and the dialog before a costly resume, each with
-  the records of its card. `CASE="restart" cargo test …` runs one of them.
-- One more turn runs over a real process, and `examples/live.rs` runs turns with
+  the records of its card; steers (during text, before and during a command, with
+  files, notes, another effort or model, read, discarded, left unread by a stop);
+  a new selection or title while idle and during a turn, also refused; closing
+  the session during text, a command and a question; going back to a turn, to the
+  start and to a turn without an answer, with the thread and the memory files that
+  come out of it. `CASE="restart" cargo test …` runs one of them.
+- One more turn runs over a real process, and `examples/live` runs turns with
   the installed `claude`: one, or with `--stop` an interrupt during a command, a
-  next turn, and a turn left behind and resumed by a new session. All of it works
-  with 2.1.353; it costs money, so it is not a test.
+  next turn, and a turn left behind and resumed by a new session. `--steer` sends
+  a message and a title into a turn whose command runs, `--ask` allows one
+  command and denies another, `--back` takes turns back. All of it works with
+  2.1.353; it costs money, so it is not a test.
+  It needs `CLAUDE_CONFIG_DIR` and uses only the login of it: `guard.rs` starts
+  every `claude` with `--strict-mcp-config --setting-sources=project`, and a first
+  one is sent `/cost` (no request to the API) to check that `init` lists no MCP
+  server and no plugin but the CLI's own (`…@builtin`). `init` only comes after a
+  message. The driver sees an empty configuration directory with a link to the
+  transcripts of the run, which are deleted at the end.
 - `session/history.rs`: where a cut-off turn is taken up (`claudeResumeSessionAt`)
   and when the CLI must not repeat the last request by itself.
 - `tests/oracle/regenerate.sh` makes all expectations again. `upstream.mjs` can
   export upstream's private functions in memory (`exposing`).
 
-## Written, not tested
-
-- Closing a session while a turn runs.
-
 ## What is missing
 
-- A steer is declined, so the server sends it as a turn of its own.
-- `apply_model_selection` and `apply_thread_title` are not offered: a change of
-  either reaches the CLI with the next turn.
-- Answered with a plain error: compaction, rollback, fork, snapshots.
+- A steer that mentions a `$skill` is not declined: upstream sends it as a turn of
+  its own, but talia does not know the skills. No steer is declined now.
+- A command moved to the background for a steer is shown as moved, but talia
+  keeps no list of background tasks yet: its end does not wake the thread.
+- Answered with a plain error: compaction, fork, snapshots.
   Elicitations are cancelled.
 - Not there at all: MCP servers for the CLI, agent feedback and the hook for
   subagents, idle and background compaction, skill discovery, Chrome, turns that
@@ -92,5 +105,25 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   used nothing (`reserveClaudePdfBudget`).
 - While a CLI is replaced, upstream shows `launch` before `resume` only if the old
   one is gone early enough. The comparison leaves that event out.
+- Upstream writes a steer with `priority: "next"`, not `now`: `now` could cut off
+  an answer. Claude reads it between two calls, so after three seconds a running
+  command is moved to the background; Claude may refuse that at first (the call
+  is shown before it can move), so it is asked again every second, for 15 seconds.
+- A steer that starts with a slash is held by Claude for a turn of its own,
+  unless `client_composed` says that it is text. Upstream sets that only for paths
+  (a second slash in the first word).
+- Another model waits for the end of the turn, another effort does not. A failed
+  change leaves the model unknown, so the next turn sets it again.
+- An applied title is not an event: the next update of the thread carries it.
+- Going back does not touch the transcript: the thread remembers the last message
+  to keep, and the next turn starts Claude with `--resume-session-at`. Only going
+  back to the start gives a new Claude session, and so another provider thread id.
+- Claude's memory files (`~/.claude/projects/*/memory/`) are not part of a session,
+  so going back undoes what the removed turns wrote there, unless the file changed
+  since. Nothing else that Claude wrote outside the workspace is undone.
+- Upstream closes the running CLI before it looks whether it can go back, so a
+  refusal costs the process too.
+- Closing a session says nothing about its running turn. Only open questions
+  are closed. Whoever closes has to end the turn in its own records.
 - The settings files are read by upstream (for the entrypoint and what is
   forbidden) and again by the CLI itself; nothing of them is on the command line.

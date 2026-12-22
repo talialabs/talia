@@ -180,6 +180,29 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn",
+   "providerInstances": {
+    "cursor": {
+     "driver": "cursor",
+     "config": {}
+    }
+   }
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn",
+    "providerInstances": {
+     "cursor": {
+      "driver": "cursor",
+      "config": {}
+     }
+    }
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,

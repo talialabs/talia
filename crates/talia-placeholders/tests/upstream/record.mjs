@@ -45,6 +45,8 @@ const calls = {
   },
   "orchestration.searchThreads": { query: "nothing", limit: 20 },
   "orchestration.getThreadTitles": { threadIds: ["thread:none"] },
+  // The recorder's home has no sign-in.
+  "sourceControl.starred": { provider: "github", host: "github.com", repository: "owner/name" },
 };
 
 const streams = {
@@ -53,16 +55,30 @@ const streams = {
   subscribeProjectClones: {},
   subscribeTerminalMetadata: {},
   "scheduledTasks.subscribe": {},
+  "orchestration.subscribePromptSuggestion": { threadId: "thread:none" },
+  subscribeDiscoveredLocalServers: {},
 };
+// The answer depends on the agent asked about.
+const agents = ["claudeAgent", "codex", "antigravity"];
+const agentStreams = ["provider.install.subscribe", "provider.auth.subscribe"];
 
 await withUpstream(async ({ connect, scrub }) => {
   const client = await connect();
-  const answers = { calls: {}, streams: {} };
+  const answers = { calls: {}, streams: {}, agentStreams: {} };
   for (const [tag, payload] of Object.entries(calls)) {
     answers.calls[tag] = { payload, exit: await client.call(tag, payload) };
   }
   for (const [tag, payload] of Object.entries(streams)) {
     answers.streams[tag] = { payload, ...(await client.stream(tag, payload)) };
   }
+  for (const tag of agentStreams) {
+    answers.agentStreams[tag] = [];
+    for (const instanceId of agents) {
+      const payload = { instanceId };
+      answers.agentStreams[tag].push({ payload, ...(await client.stream(tag, payload)) });
+    }
+  }
+  // Whatever runs on the recording machine stays out of the recording.
+  for (const item of answers.streams.subscribeDiscoveredLocalServers.items) item.servers = [];
   writeFileSync(join(expected, "answers.json"), `${JSON.stringify(scrub(answers), null, 1)}\n`);
 });

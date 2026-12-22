@@ -1,0 +1,14 @@
+#!/bin/sh
+# Stands in front of git: while the file $HOLD_GIT names exists, the question
+# for the checked-out branch is not answered. tests/it/first_turn.rs puts this
+# folder first on the server's PATH.
+case " $* " in
+*" symbolic-ref "*)
+    if [ -n "$HOLD_GIT" ] && [ -e "$HOLD_GIT" ]; then
+        : > "$HOLD_GIT.reached"
+        while [ -e "$HOLD_GIT" ]; do sleep 0.05; done
+    fi
+    ;;
+esac
+PATH=${PATH#*:}
+exec git "$@"

@@ -7,7 +7,11 @@
 //   { sh: [...], in? }      what happens in the folder
 //   { end: n, status?, stop? }  how the run is stored when the capture starts
 //   { capture: n }          the effect `checkpoint.capture`
+//   { restore: n }          puts the folder back to the checkpoint of run n
+//   { deleteStale: [n] }    drops the refs of the checkpoints of these runs
 //   { remove: name }        deletes the file or folder $ROOT/name
+//   { diffs: [...] }        calls of getTurnDiff, or of getFullThreadDiff
+//                           when there is no `fromTurnCount`
 
 const BASE = [
   "printf 'one\\ntwo\\nthree\\n' > a.txt",
@@ -29,6 +33,10 @@ const turn = (n, sh, { start = {}, end = {} } = {}) => [
   { end: n, ...end },
   { capture: n },
 ];
+const range = (fromTurnCount, toTurnCount, more) => ({ fromTurnCount, toTurnCount, ...more });
+const whole = (toTurnCount, more) => ({ toTurnCount, ...more });
+/** The ref of the thread's checkpoint n, for the shell. */
+const ref = (n) => `$(git for-each-ref --format='%(refname)' | grep '/ordinal/${n}$')`;
 
 export const cases = [
   { name: "no_changes", setup: BASE, steps: [...turn(1, []), ...turn(2, [])] },
@@ -218,4 +226,269 @@ export const cases = [
   { name: "rolled_back", setup: BASE, steps: turn(1, EDIT, { end: { status: "rolled_back" } }) },
   { name: "still_running", setup: BASE, steps: turn(1, EDIT, { end: { status: "running" } }) },
   { name: "no_such_run", setup: BASE, steps: [{ start: 1 }, { capture: 2 }] },
+  {
+    name: "diffs_of_turns",
+    setup: BASE,
+    steps: [
+      { diffs: [whole(0), whole(1), range(0, 0)] },
+      ...turn(1, EDIT),
+      ...turn(2, ["printf 'again\\n' >> new.txt && printf '  one\\nTWO\\n three\\nfour\\n' > a.txt"]),
+      ...turn(3, []),
+      ...turn(4, ["git checkout -q -- . && rm -f new.txt && git mv -k renamed.txt back.txt"]),
+      {
+        diffs: [
+          range(0, 1),
+          range(1, 2),
+          range(1, 2, { ignoreWhitespace: false }),
+          range(1, 2, { ignoreWhitespace: true }),
+          range(2, 3),
+          range(3, 4),
+          range(1, 4),
+          range(3, 3),
+          range(9, 9),
+          range(3, 5),
+          whole(0),
+          whole(2),
+          whole(2, { ignoreWhitespace: false }),
+          whole(4),
+          whole(5),
+          { threadId: "thread:other", ...range(0, 1) },
+          { threadId: "thread:other", ...whole(1) },
+          { threadId: "thread:other", ...whole(0) },
+        ],
+      },
+    ],
+  },
+  {
+    // Edits of the user between two turns are in no single turn, but in a longer range.
+    name: "diffs_with_edits_between_the_turns",
+    setup: BASE,
+    steps: [
+      ...turn(1, ["printf 'first\\n' > first.txt"]),
+      { sh: ["printf 'user\\n' > user.txt"] },
+      ...turn(2, ["printf 'second\\n' > second.txt"]),
+      { diffs: [range(0, 1), range(1, 2), whole(2)] },
+    ],
+  },
+  {
+    // The others' commit is older than the turn.
+    name: "diffs_without_what_git_brought",
+    setup: [
+      ...BASE,
+      "git switch -q -c other && printf 'theirs\\n' > theirs.txt && printf 'five\\n' >> a.txt",
+      "git add -A && GIT_COMMITTER_DATE='1600000000 +0000' git commit -qm theirs && git switch -q main",
+    ],
+    steps: [
+      ...turn(1, [
+        "git merge -q --ff-only other && printf 'mine\\n' > mine.txt && printf 'six\\n' >> a.txt",
+      ]),
+      ...turn(2, ["git switch -q -c topic HEAD~1 -f && printf 'topic\\n' > topic.txt"]),
+      { diffs: [range(0, 1), range(1, 2), whole(2)] },
+    ],
+  },
+  {
+    name: "diffs_of_binary_files",
+    setup: [...BASE, "printf 'PDF one\\n' > doc.pdf && git add -A && git commit -qm pdf"],
+    steps: [
+      ...turn(1, ["printf 'PDF two\\n' > doc.pdf && printf 'PNG\\0\\1' > p.png && chmod +x a.txt && ln -s a.txt link"]),
+      { diffs: [range(0, 1)] },
+    ],
+  },
+  {
+    // Over 10,000,000 bytes, cut inside a character.
+    name: "diffs_too_large",
+    setup: BASE,
+    steps: [
+      ...turn(1, ["yes 'äöü€ a long line of text' | head -n 400000 > large.txt"]),
+      { diffs: [range(0, 1), range(0, 1, { ignoreWhitespace: false })] },
+    ],
+  },
+  {
+    // More paths than one command line takes, so that the diff is made in parts.
+    name: "diffs_of_many_files",
+    setup: [
+      ...BASE,
+      "git switch -q -c other && printf 'theirs\\n' > theirs.txt",
+      "git add -A && GIT_COMMITTER_DATE='1600000000 +0000' git commit -qm theirs && git switch -q main",
+    ],
+    steps: [
+      ...turn(1, [
+        "git merge -q --ff-only other && mkdir many",
+        "for i in $(seq 1 700); do printf \"$i\\n\" > many/a-file-with-a-rather-long-name-$i.txt; done",
+      ]),
+      { diffs: [range(0, 1)] },
+    ],
+  },
+  {
+    name: "diffs_below_the_repository",
+    setup: BASE,
+    cwd: "repo/dir",
+    steps: [
+      ...turn(1, ["printf 'c\\n' > c.txt && printf 'above\\n' > ../above.txt"]),
+      { diffs: [range(0, 1)] },
+    ],
+  },
+  {
+    name: "diffs_without_git",
+    git: false,
+    setup: ["printf 'a\\n' > a.txt"],
+    steps: [
+      ...turn(1, ["printf 'b\\n' > b.txt"]),
+      { diffs: [range(0, 1), whole(1), range(0, 2)] },
+      ...turn(2, ["git init -q . && printf 'c\\n' > c.txt"]),
+      ...turn(3, ["printf 'd\\n' > d.txt"]),
+      { diffs: [range(0, 1), range(1, 2), range(2, 3), whole(2), whole(3)] },
+    ],
+  },
+  {
+    name: "diffs_without_a_baseline",
+    setup: BASE,
+    steps: [
+      { sh: ["printf 'changed\\n' > a.txt"] },
+      { end: 1 },
+      { capture: 1 },
+      { start: 2 },
+      { sh: ["printf 'changed again\\n' > a.txt"] },
+      { end: 2 },
+      { capture: 2 },
+      { sh: ["printf 'and again\\n' > a.txt"] },
+      { end: 4 },
+      { capture: 4 },
+      { diffs: [range(0, 1), range(1, 2), range(2, 3), range(2, 4), range(3, 4), whole(2), whole(4)] },
+    ],
+  },
+  {
+    // A checkpoint that failed: the turn after it starts from its own start.
+    name: "diffs_around_a_failed_checkpoint",
+    waits: true,
+    setup: BASE,
+    steps: [
+      { start: 1 },
+      { sh: ["for d in .git/refs/t3/orchestration-v2/checkpoints/*/ordinal; do : > $d/1.lock; done"] },
+      { end: 1 },
+      { capture: 1 },
+      { sh: ["rm .git/refs/t3/orchestration-v2/checkpoints/*/ordinal/1.lock"] },
+      ...turn(2, ["printf 'two\\n' > two.txt"]),
+      ...turn(3, ["printf 'three\\n' > three.txt"]),
+      { diffs: [range(0, 1), range(1, 2), range(2, 3), range(1, 3), whole(2), whole(3)] },
+    ],
+  },
+  {
+    name: "diffs_with_refs_gone",
+    setup: BASE,
+    steps: [
+      ...turn(1, ["printf 'one\\n' > one.txt"]),
+      ...turn(2, ["printf 'two\\n' > two.txt"]),
+      ...turn(3, ["printf 'three\\n' > three.txt"]),
+      { sh: [`git update-ref -d ${ref("2-start")}`, `git update-ref -d ${ref(1)}`] },
+      { diffs: [range(0, 1), range(1, 2), range(2, 3), whole(3)] },
+      { sh: [`git update-ref -d ${ref(0)}`] },
+      { diffs: [range(0, 1), whole(3)] },
+    ],
+  },
+  {
+    // Stopped and failed turns count, turns taken back or still running do not.
+    name: "diffs_by_how_the_run_ended",
+    setup: BASE,
+    steps: [
+      ...turn(1, ["printf 'one\\n' > one.txt"], { end: { status: "interrupted" } }),
+      ...turn(2, ["printf 'two\\n' > two.txt"], { end: { status: "failed" } }),
+      ...turn(3, ["printf 'three\\n' > three.txt"], { end: { status: "cancelled" } }),
+      { diffs: [range(0, 1), range(1, 2), range(2, 3), whole(3)] },
+      { end: 3, status: "rolled_back" },
+      { end: 1, status: "rolled_back" },
+      { diffs: [range(0, 1), range(1, 2), range(2, 3), whole(2)] },
+    ],
+  },
+  {
+    name: "diffs_with_the_folder_gone",
+    setup: BASE,
+    steps: [
+      ...turn(1, ["printf 'one\\n' > one.txt"]),
+      ...turn(2, ["printf 'two\\n' > two.txt"]),
+      { remove: "repo" },
+      { diffs: [range(0, 1), range(1, 2)] },
+    ],
+  },
+  {
+    name: "restore_an_earlier_turn",
+    setup: BASE,
+    steps: [
+      ...turn(1, EDIT),
+      ...turn(2, [
+        "printf 'two\\n' > a.txt && rm -r dir && mkdir -p later/deep && printf 'x\\n' > later/deep/x.txt",
+        "printf 'noise\\n' > kept.log",
+      ]),
+      { sh: ["printf 'by hand\\n' > hand.txt && git add hand.txt && printf 'more\\n' >> a.txt"] },
+      { restore: 1 },
+      { deleteStale: [2] },
+    ],
+  },
+  {
+    name: "restore_the_start",
+    setup: [...BASE, "printf 'not committed\\n' >> a.txt && git add a.txt && printf 'new\\n' > new.txt"],
+    steps: [
+      ...turn(1, EDIT),
+      ...turn(2, ["git add -A && git commit -qm 'by the turn' && printf 'after\\n' > after.txt"]),
+      { restore: 0 },
+      { deleteStale: [1, 2] },
+    ],
+  },
+  {
+    name: "restore_after_a_switch",
+    setup: BASE,
+    steps: [
+      ...turn(1, ["printf 'one\\n' > first.txt"]),
+      ...turn(2, ["git switch -qc other && git rm -q old.txt && git commit -qam gone"]),
+      { restore: 1 },
+    ],
+  },
+  {
+    name: "restore_below_the_repository",
+    setup: BASE,
+    cwd: "repo/dir",
+    steps: [
+      ...turn(1, ["printf 'c\\n' > c.txt"]),
+      ...turn(2, ["rm b.txt c.txt && printf 'outside\\n' > ../a.txt"]),
+      { restore: 1 },
+    ],
+  },
+  {
+    name: "restore_a_worktree",
+    setup: [...BASE, "git worktree add -q -b topic ../tree"],
+    cwd: "tree",
+    steps: [
+      ...turn(1, ["printf 'first\\n' > a.txt"]),
+      ...turn(2, ["printf 'second\\n' > a.txt && printf 'in the main one\\n' > ../repo/a.txt"]),
+      { restore: 1 },
+    ],
+  },
+  {
+    name: "restore_what_is_not_there",
+    git: false,
+    setup: ["printf 'a\\n' > a.txt"],
+    steps: [
+      ...turn(1, []),
+      { restore: 1 },
+      ...turn(2, ["git init -q . && printf 'b\\n' > b.txt"]),
+      { sh: ["git for-each-ref --format='delete %(refname)' | git update-ref --stdin", "printf 'c\\n' > c.txt"] },
+      { restore: 2 },
+      { deleteStale: [2] },
+    ],
+  },
+  {
+    // The copy of the folder before the failed rewind stays, and is what the
+    // folder goes back to when a later one fails too.
+    name: "restore_with_a_locked_index",
+    waits: true,
+    setup: BASE,
+    steps: [
+      ...turn(1, ["printf 'first\\n' > a.txt"]),
+      ...turn(2, ["printf 'second\\n' > a.txt"]),
+      { sh: ["printf 'by hand\\n' > hand.txt && : > .git/index.lock"] },
+      { restore: 1 },
+      { sh: ["rm .git/index.lock && printf 'later\\n' > hand.txt"] },
+      { restore: 1 },
+    ],
+  },
 ];

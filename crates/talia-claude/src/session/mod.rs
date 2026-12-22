@@ -5,15 +5,19 @@
 //! does what they ask for. A session runs at most one CLI at a time; its lines
 //! are read by a task of their own ([`Shared::pump`]).
 
+mod change;
 mod history;
 mod open;
 mod permissions;
+mod rollback;
 mod runtime;
+mod steer;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
+use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 use talia_claude_cli::{Message, Messages, Query, Transcripts};
 use talia_claude_events::{Action, ClaudeEvents, Config, ProcessExit, ProcessId, Step};
@@ -47,6 +51,8 @@ struct Live {
     policy: QueryPolicy,
     key: PolicyKey,
     selection: Selection,
+    /// Another model, for when the running turn is over.
+    pending_selection: Option<Selection>,
     launch_settings: Option<Map<String, Value>>,
     cwd: Option<String>,
     prompt_suggestions: bool,
@@ -74,7 +80,10 @@ struct State {
     /// Native threads Claude Code said it does not have.
     missing: HashSet<String>,
     availability: Option<(Option<String>, Availability)>,
-    requests: HashMap<RuntimeRequestId, permissions::Pending>,
+    /// Who waits for a person, in the order in which they asked.
+    requests: IndexMap<RuntimeRequestId, (permissions::Card, permissions::Pending)>,
+    /// Calls that are being moved to the background for a steer.
+    moving: HashSet<String>,
 }
 
 struct Shared {
@@ -152,7 +161,8 @@ pub(crate) fn open(
             opened: HashSet::new(),
             missing: HashSet::new(),
             availability: None,
-            requests: HashMap::new(),
+            requests: IndexMap::new(),
+            moving: HashSet::new(),
         }),
         turns: tokio::sync::Mutex::new(()),
         changed: Arc::new(Notify::new()),
@@ -170,9 +180,11 @@ pub(crate) fn open(
     })
 }
 
-/// A record of the contract from its JSON: most have many optional fields.
+/// A record of the contract from its JSON: most have many optional fields. A
+/// key left out here is left out when the record is written, as upstream does.
 fn record<T: serde::de::DeserializeOwned>(value: Value) -> Result<T, AdapterError> {
-    serde_json::from_value(value).map_err(|error| AdapterError::Protocol {
+    let read = talia_contracts::stored::as_written(|| serde_json::from_value(value));
+    read.map_err(|error| AdapterError::Protocol {
         driver: crate::adapter::driver(),
         detail: "Failed to build a provider record".to_owned(),
         reason: None,
@@ -269,6 +281,16 @@ impl Shared {
                     }
                 });
             }
+            Action::SteerWaits { process } => self.move_calls_for_steer(process),
+            Action::TurnSettled { process, .. } => {
+                let waits = self.lock().live.as_ref().is_some_and(|live| {
+                    live.process == process && live.pending_selection.is_some()
+                });
+                if waits {
+                    let shared = Arc::clone(self);
+                    tokio::spawn(async move { shared.select_pending(process).await });
+                }
+            }
             Action::SessionStarted {
                 native_thread_id, ..
             } => {
@@ -284,11 +306,10 @@ impl Shared {
                 }
             }
             // What talia has no use for yet: MCP servers, the account's usage
-            // limits, and steers and notes to send again.
+            // limits.
             Action::McpConnected { .. }
             | Action::CheckMcpStartup { .. }
             | Action::UsageLimits(_)
-            | Action::TurnSettled { .. }
             | Action::SteerDropped { .. }
             | Action::Compacted { .. } => {}
         }

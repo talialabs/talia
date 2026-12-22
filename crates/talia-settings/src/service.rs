@@ -29,6 +29,7 @@ use crate::patch;
 use crate::schema;
 use crate::secret_store::{SecretError, SecretFiles};
 use crate::slots::{Mapped, SecretSlot, map_secrets};
+use crate::sparse;
 use crate::value::{Object, bool_at, object, str_at};
 use crate::write::persist;
 
@@ -441,7 +442,13 @@ impl SettingsService {
             })
             .await
             .map_err(|error| RpcError::Fail(error.wire()))?;
-        client_form(&changed, client).map_err(|error| RpcError::Die(error.to_string()))
+        let answer =
+            client_form(&changed, client).map_err(|error| RpcError::Die(error.to_string()))?;
+        Ok(if sparse::asked(&payload, "sparseResult") {
+            json!({ "_tag": "SparseServerSettings", "settings": sparse::sparse(&answer) })
+        } else {
+            answer
+        })
     }
 
     /// Merges a change of a project into its entry of
@@ -516,6 +523,41 @@ impl SettingsService {
         })
         .await?;
         Ok(())
+    }
+
+    /// Removes the settings of projects that are gone
+    /// (`ProjectSettingsOverrideSweep.ts`), as upstream does at start. A
+    /// failure is only logged, and without a database nothing is known to be
+    /// gone.
+    pub async fn sweep_project_settings(self: &Arc<Self>) {
+        let Some(database) = &self.database else {
+            return;
+        };
+        // The entries are read before the projects, so that one of a project
+        // made in between is left alone.
+        let settings = match self.held() {
+            Ok(state) => state.loaded.settings,
+            Err(error) => {
+                tracing::warn!(%error, "failed to sweep the settings of deleted projects");
+                return;
+            }
+        };
+        let projects = match database::projects(database).await {
+            Ok(projects) => projects,
+            Err(error) => {
+                tracing::warn!(%error, "failed to sweep the settings of deleted projects");
+                return;
+            }
+        };
+        let Some(change) = patch::sweep(&settings, &projects) else {
+            return;
+        };
+        let swept = self
+            .change(move |current| Ok(patch::apply(current, &change)))
+            .await;
+        if let Err(error) = swept {
+            tracing::warn!(%error, "failed to sweep the settings of deleted projects");
+        }
     }
 
     /// The state held, reading the file (and writing nothing) when there is

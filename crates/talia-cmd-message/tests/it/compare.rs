@@ -43,6 +43,16 @@ async fn check(name: &str) {
                 ours["cause"] =
                     "No orchestration projection exists for thread thread:message.".into();
             }
+            // The engine says so of a refused command with files, once its receipt
+            // is stored.
+            let files = answer["command"]["attachments"].as_array();
+            if files.is_some_and(|files| !files.is_empty())
+                && ours["tag"] == "OrchestratorDispatchError"
+            {
+                assert_eq!(theirs["tag"], "OrchestratorCommandRejectedError");
+                ours["tag"] = theirs["tag"].clone();
+                ours["message"] = theirs["message"].clone();
+            }
             differences("error", &ours, &theirs, &mut wrong);
         }
         (Ok(plan), Some(error)) => panic!("{name}: planned {plan:?} and not {error}"),
@@ -55,6 +65,21 @@ async fn check(name: &str) {
         .iter()
         .find(|read| read[1].get("recentCommandRuns").is_some());
     assert_eq!(large, None, "{name}: a read upstream does not make");
+}
+
+/// An answer to a question the agent asked in a message is one of these too. It
+/// joins the turn that runs, or starts the next one.
+#[tokio::test]
+async fn answers_to_questions() {
+    for name in [
+        "respond-message-running",
+        "respond-message",
+        "respond-message-model",
+        "respond-message-attachment",
+    ] {
+        let theirs = "../../../../talia-cmd-control/tests/upstream/expected";
+        check(&format!("{theirs}/{name}")).await;
+    }
 }
 
 macro_rules! cases {
@@ -97,6 +122,8 @@ cases! {
     goal: "goal",
     goal_pause: "goal-pause",
     too_long: "too-long",
+    too_long_with_quote: "too-long-with-quote",
+    long_with_quote: "long-with-quote",
     unknown_provider: "unknown-provider",
     steer_after_completion: "steer-after-completion",
     queue: "queue",
@@ -113,5 +140,94 @@ cases! {
     queue_agent_order: "queue-agent-order",
     queue_after_failed_setup: "queue-after-failed-setup",
     queue_held_idle: "queue-held-idle",
+    answer_held_queue: "answer-held-queue",
     queue_unsupported: "queue-unsupported",
+    steer_auto: "steer-auto",
+    steer_acknowledged: "steer-acknowledged",
+    steer_explicit: "steer-explicit",
+    steer_changed_model: "steer-changed-model",
+    steer_rejected_model: "steer-rejected-model",
+    steer_from_agent: "steer-from-agent",
+    steer_above_limit: "steer-above-limit",
+    steer_scheduled: "steer-scheduled",
+    steer_scheduled_other_model: "steer-scheduled-other-model",
+    steer_secret_request: "steer-secret-request",
+    restart_secret_request: "restart-secret-request",
+    steer_question_from_agent: "steer-question-from-agent",
+    steer_question: "steer-question",
+    steer_goal: "steer-goal",
+    steer_goal_queues: "steer-goal-queues",
+    steer_goal_status: "steer-goal-status",
+    steer_goal_held: "steer-goal-held",
+    steer_compact: "steer-compact",
+    restart_compact: "restart-compact",
+    steer_logout: "steer-logout",
+    steer_while_stopping: "steer-while-stopping",
+    auto_while_stopping: "auto-while-stopping",
+    restart_while_stopping: "restart-while-stopping",
+    steer_unknown_run: "steer-unknown-run",
+    steer_queued_run: "steer-queued-run",
+    steer_starting: "steer-starting",
+    steer_starting_limited: "steer-starting-limited",
+    steer_starting_goal: "steer-starting-goal",
+    steer_unsupported: "steer-unsupported",
+    steer_starting_unsupported: "steer-starting-unsupported",
+    steer_files_refused: "steer-files-refused",
+    steer_files_restart: "steer-files-restart",
+    restart: "restart",
+    restart_changed_model: "restart-changed-model",
+    restart_session: "restart-session",
+    restart_as_next_turn: "restart-as-next-turn",
+    steer_other_provider: "steer-other-provider",
+    declined: "declined",
+    declined_behind_queue: "declined-behind-queue",
+    declined_in_order: "declined-in-order",
+    declined_after_end: "declined-after-end",
+    declined_after_stop: "declined-after-stop",
+    declined_moved_on: "declined-moved-on",
+    declined_held_queue: "declined-held-queue",
+    promote: "promote",
+    promote_one_of_three: "promote-one-of-three",
+    promote_acknowledged: "promote-acknowledged",
+    promote_changed_model: "promote-changed-model",
+    promote_model_changed_meanwhile: "promote-model-changed-meanwhile",
+    promote_other_provider: "promote-other-provider",
+    promote_restart: "promote-restart",
+    promote_declined: "promote-declined",
+    promote_starting: "promote-starting",
+    promote_starting_limited: "promote-starting-limited",
+    promote_starting_unsupported: "promote-starting-unsupported",
+    promote_starting_goal: "promote-starting-goal",
+    promote_while_compacting: "promote-while-compacting",
+    promote_while_compacting_stopped: "promote-while-compacting-stopped",
+    promote_while_compacting_goal: "promote-while-compacting-goal",
+    promote_fresh: "promote-fresh",
+    promote_wants_result: "promote-wants-result",
+    promote_command: "promote-command",
+    promote_command_behind: "promote-command-behind",
+    promote_own_turn: "promote-own-turn",
+    promote_own_turn_behind: "promote-own-turn-behind",
+    promote_goal: "promote-goal",
+    promote_goal_status: "promote-goal-status",
+    promote_goal_pause: "promote-goal-pause",
+    promote_stopping: "promote-stopping",
+    promote_goal_stopping: "promote-goal-stopping",
+    promote_unknown_target: "promote-unknown-target",
+    promote_ended_target: "promote-ended-target",
+    promote_not_queued: "promote-not-queued",
+    promote_deleted_thread: "promote-deleted-thread",
+    promote_scheduled: "promote-scheduled",
+    promote_scheduled_other_model: "promote-scheduled-other-model",
+    promote_scheduled_command: "promote-scheduled-command",
+    promote_scheduled_own_turn: "promote-scheduled-own-turn",
+    cancel: "cancel",
+    cancel_one_of_three: "cancel-one-of-three",
+    cancel_declined: "cancel-declined",
+    cancel_running: "cancel-running",
+    cancel_unknown: "cancel-unknown",
+    cancel_guest: "cancel-guest",
+    cancel_guest_waiting: "cancel-guest-waiting",
+    promote_wake: "promote-wake",
+    cancel_wake: "cancel-wake",
+    cancel_wake_of_one: "cancel-wake-of-one",
 }

@@ -9,13 +9,15 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
-use talia_app::{Feature, Need, Registry, Want};
+use talia_app::{Feature, Need, Phase, Registry, Want};
 use talia_kernel::{
-    Decide, DelegationHooks, DispatchError, Dispatcher, Env, EventSink, OrchestrationRegistry,
-    Outbox, PolicyResolver, QueueControl, Reads, Sessions, SettingsReader, StartNext, ThreadGuard,
+    DelegationHooks, DispatchError, Dispatcher, Env, EventSink, OrchestrationRegistry, Outbox,
+    PolicyResolver, QueueControl, Reads, Sessions, SettingsReader, StartNext, ThreadGuard,
 };
 use talia_model::*;
 use talia_provider::AdapterCatalog;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 
 mod commit;
 mod common;
@@ -23,6 +25,7 @@ mod ended;
 mod fail;
 mod start;
 mod switch;
+mod unread;
 
 /// What the queue asks other crates for.
 #[derive(Clone)]
@@ -56,6 +59,9 @@ struct Shared {
     rewinds: Mutex<HashMap<ThreadId, Arc<RewindStart>>>,
     /// Completed runs whose checkpoint capture is being waited for.
     captures: Mutex<HashSet<RunId>>,
+    /// What waits for an effect, until the server stops.
+    waits: TaskTracker,
+    stop: CancellationToken,
 }
 
 /// The queue of every thread. Clones share it.
@@ -72,6 +78,8 @@ impl Queue {
             services,
             rewinds: Mutex::default(),
             captures: Mutex::default(),
+            waits: TaskTracker::new(),
+            stop: CancellationToken::new(),
         }))
     }
 
@@ -86,18 +94,28 @@ impl Queue {
     fn captures(&self) -> MutexGuard<'_, HashSet<RunId>> {
         locked(&self.0.captures)
     }
+
+    /// Work that goes on after the call, until [`Self::stop`].
+    fn later(&self, work: impl Future<Output = ()> + Send + 'static) {
+        let stop = self.0.stop.clone();
+        self.0.waits.spawn(async move {
+            stop.run_until_cancelled(work).await;
+        });
+    }
+
+    /// Ends what waits for an effect, as the end of upstream's scope does. What
+    /// is still queued is for the recovery at the next start.
+    pub async fn stop(&self) {
+        self.0.stop.cancel();
+        self.0.waits.close();
+        self.0.waits.wait().await;
+    }
 }
 
 #[async_trait]
 impl QueueControl for Queue {
-    /// Nothing steers a running turn yet, so no message is left unread.
-    async fn requeue_unread_steers(
-        &self,
-        _cx: &mut Decide<'_>,
-        _command: &Command,
-        _run_id: &RunId,
-    ) -> Result<(), DispatchError> {
-        Ok(())
+    async fn requeue_all_unread_steers(&self, lock: &ThreadGuard) -> Result<(), DispatchError> {
+        self.requeue_unread(lock, None).await
     }
 
     async fn start_next(&self, lock: &ThreadGuard) -> Result<bool, DispatchError> {
@@ -143,6 +161,24 @@ impl Feature for CmdQueue {
             delegation: app.wants::<dyn DelegationHooks>(),
         });
         app.reactor(Arc::new(queue.clone()));
+        let waits = queue.clone();
+        app.on_stop(move || {
+            let waits = waits.clone();
+            async move {
+                waits.stop().await;
+                Ok(())
+            }
+        });
+        // Before the effect workers start: the follow-ups must be queued when a
+        // repaired thread's next run is chosen.
+        let recovered = queue.clone();
+        app.on_start(Phase::RecoverDelegatedTasks, move |_stop| {
+            let recovered = recovered.clone();
+            async move {
+                recovered.recover_unread().await;
+                Ok(())
+            }
+        });
         app.provides::<dyn QueueControl>(Arc::new(queue));
     }
 }

@@ -168,6 +168,17 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn"
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn"
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,
@@ -694,6 +705,53 @@
      "codexMcpToolApprovals": [],
      "disabledSkills": []
     },
+    "sparse": {
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "textGenerationModelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-6-luna",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "value": "low"
+       },
+       {
+        "id": "effort",
+        "value": "low"
+       },
+       {
+        "id": "fast",
+        "value": true
+       }
+      ]
+     }
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "textGenerationModelSelection": {
+       "instanceId": "codex",
+       "model": "gpt-6-luna",
+       "options": [
+        {
+         "id": "reasoningEffort",
+         "value": "low"
+        },
+        {
+         "id": "effort",
+         "value": "low"
+        },
+        {
+         "id": "fast",
+         "value": true
+        }
+       ]
+      }
+     }
+    },
     "clients": {
      "old": {
       "favorites": null,
@@ -1042,7 +1100,29 @@
     }
    },
    "file": "{\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"textGenerationModelSelection\": {\n    \"instanceId\": \"codex\",\n    \"model\": \"gpt-6-luna\",\n    \"options\": [\n      {\n        \"id\": \"reasoningEffort\",\n        \"value\": \"low\"\n      },\n      {\n        \"id\": \"effort\",\n        \"value\": \"low\"\n      },\n      {\n        \"id\": \"fast\",\n        \"value\": true\n      }\n    ]\n  }\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "textGenerationModelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-6-luna",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "value": "low"
+       },
+       {
+        "id": "effort",
+        "value": "low"
+       },
+       {
+        "id": "fast",
+        "value": true
+       }
+      ]
+     }
+    }
+   }
   },
   {
    "action": {
@@ -1231,6 +1311,53 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "textGenerationModelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-6-luna",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "value": "low"
+       },
+       {
+        "id": "effort",
+        "value": "high"
+       },
+       {
+        "id": "fast",
+        "value": true
+       }
+      ]
+     }
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "textGenerationModelSelection": {
+       "instanceId": "codex",
+       "model": "gpt-6-luna",
+       "options": [
+        {
+         "id": "reasoningEffort",
+         "value": "low"
+        },
+        {
+         "id": "effort",
+         "value": "high"
+        },
+        {
+         "id": "fast",
+         "value": true
+        }
+       ]
+      }
+     }
     },
     "clients": {
      "old": {
@@ -1580,7 +1707,29 @@
     }
    },
    "file": "{\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"textGenerationModelSelection\": {\n    \"instanceId\": \"codex\",\n    \"model\": \"gpt-6-luna\",\n    \"options\": [\n      {\n        \"id\": \"reasoningEffort\",\n        \"value\": \"low\"\n      },\n      {\n        \"id\": \"effort\",\n        \"value\": \"high\"\n      },\n      {\n        \"id\": \"fast\",\n        \"value\": true\n      }\n    ]\n  }\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "textGenerationModelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-6-luna",
+      "options": [
+       {
+        "id": "reasoningEffort",
+        "value": "low"
+       },
+       {
+        "id": "effort",
+        "value": "high"
+       },
+       {
+        "id": "fast",
+        "value": true
+       }
+      ]
+     }
+    }
+   }
   },
   {
    "action": {
@@ -1750,6 +1899,25 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "textGenerationModelSelection": {
+      "instanceId": "codex",
+      "model": "other"
+     }
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "textGenerationModelSelection": {
+       "instanceId": "codex",
+       "model": "other"
+      }
+     }
     },
     "clients": {
      "old": {
@@ -2071,7 +2239,15 @@
     }
    },
    "file": "{\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"textGenerationModelSelection\": {\n    \"instanceId\": \"codex\",\n    \"model\": \"other\"\n  }\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "textGenerationModelSelection": {
+      "instanceId": "codex",
+      "model": "other"
+     }
+    }
+   }
   },
   {
    "action": {
@@ -2253,6 +2429,37 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "textGenerationModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "other",
+      "options": [
+       {
+        "id": "effort",
+        "value": "low"
+       }
+      ]
+     }
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "textGenerationModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "other",
+       "options": [
+        {
+         "id": "effort",
+         "value": "low"
+        }
+       ]
+      }
+     }
     },
     "clients": {
      "old": {
@@ -2586,7 +2793,21 @@
     }
    },
    "file": "{\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"textGenerationModelSelection\": {\n    \"instanceId\": \"claudeAgent\",\n    \"model\": \"other\",\n    \"options\": [\n      {\n        \"id\": \"effort\",\n        \"value\": \"low\"\n      }\n    ]\n  }\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "textGenerationModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "other",
+      "options": [
+       {
+        "id": "effort",
+        "value": "low"
+       }
+      ]
+     }
+    }
+   }
   },
   {
    "action": {
@@ -2756,6 +2977,25 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "textGenerationModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "other"
+     }
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "textGenerationModelSelection": {
+       "instanceId": "claudeAgent",
+       "model": "other"
+      }
+     }
     },
     "clients": {
      "old": {
@@ -3077,7 +3317,15 @@
     }
    },
    "file": "{\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"textGenerationModelSelection\": {\n    \"instanceId\": \"claudeAgent\",\n    \"model\": \"other\"\n  }\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "textGenerationModelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "other"
+     }
+    }
+   }
   },
   {
    "action": {
@@ -3255,6 +3503,37 @@
      "mcpServers": {},
      "codexMcpToolApprovals": [],
      "disabledSkills": []
+    },
+    "sparse": {
+     "providerDisplayNamesMigrated": true,
+     "idleCompaction": "onReturn",
+     "textGenerationModelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-6-luna"
+     },
+     "providerInstances": {
+      "claudeAgent": {
+       "driver": "claudeAgent",
+       "enabled": false
+      }
+     }
+    },
+    "sparseAnswer": {
+     "_tag": "SparseServerSettings",
+     "settings": {
+      "providerDisplayNamesMigrated": true,
+      "idleCompaction": "onReturn",
+      "textGenerationModelSelection": {
+       "instanceId": "codex",
+       "model": "gpt-6-luna"
+      },
+      "providerInstances": {
+       "claudeAgent": {
+        "driver": "claudeAgent",
+        "enabled": false
+       }
+      }
+     }
     },
     "clients": {
      "old": {
@@ -3586,7 +3865,21 @@
     }
    },
    "file": "{\n  \"providerDisplayNamesMigrated\": true,\n  \"idleCompaction\": \"onReturn\",\n  \"textGenerationModelSelection\": {\n    \"instanceId\": \"claudeAgent\",\n    \"model\": \"other\"\n  },\n  \"providerInstances\": {\n    \"claudeAgent\": {\n      \"driver\": \"claudeAgent\",\n      \"enabled\": false\n    }\n  }\n}\n",
-   "secrets": {}
+   "secrets": {},
+   "patched": {
+    "set": {
+     "textGenerationModelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-6-luna"
+     },
+     "providerInstances": {
+      "claudeAgent": {
+       "driver": "claudeAgent",
+       "enabled": false
+      }
+     }
+    }
+   }
   }
  ],
  "refusal": null

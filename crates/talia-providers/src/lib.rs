@@ -17,9 +17,11 @@ pub use rpc::{Config, REFRESH, Refresh, Source};
 
 use std::sync::{Arc, OnceLock};
 
+use async_trait::async_trait;
+use serde_json::Value;
 use talia_app::{ConfigParts, Feature, Phase, Registry, ServerOptions};
-use talia_contracts::DateTimeUtc;
-use talia_kernel::{DriverList, Env, SettingsReader};
+use talia_contracts::{DateTimeUtc, ProviderInstanceId};
+use talia_kernel::{DriverList, Env, ProviderSnapshot, ProviderSnapshots, SettingsReader};
 use talia_provider::AdapterCatalog;
 use tokio_util::sync::CancellationToken;
 
@@ -28,6 +30,32 @@ fn iso(millis: i64) -> String {
     DateTimeUtc::from_epoch_millis(millis)
         .unwrap_or_default()
         .to_string()
+}
+
+/// The list for the server's own use.
+struct Snapshots(Source);
+
+fn decoded(list: Vec<Value>) -> Vec<ProviderSnapshot> {
+    let decode = |snapshot| match serde_json::from_value(snapshot) {
+        Ok(snapshot) => Some(snapshot),
+        Err(error) => {
+            tracing::warn!(%error, "a provider's snapshot has another shape than its contract");
+            None
+        }
+    };
+    list.into_iter().filter_map(decode).collect()
+}
+
+#[async_trait]
+impl ProviderSnapshots for Snapshots {
+    fn current(&self) -> Vec<ProviderSnapshot> {
+        decoded((self.0)().current())
+    }
+
+    async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
+        let providers = (self.0)();
+        decoded(providers.refresh(Some(instance.as_str())).await)
+    }
 }
 
 /// Registers the adapter catalog, the `providers` config part and
@@ -69,6 +97,7 @@ impl Feature for ProvidersFeature {
                 })
             }))
         });
+        app.provides::<dyn ProviderSnapshots>(Arc::new(Snapshots(Arc::clone(&providers))));
         app.unary(REFRESH, Refresh(Arc::clone(&providers)));
         app.slot::<ConfigParts>()
             .0

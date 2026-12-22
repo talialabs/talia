@@ -593,6 +593,71 @@ async fn a_limited_caller_is_refused_with_the_modes_of_now() {
     assert_eq!(log.all(), ["limit Some((Auto, Default))"]);
 }
 
+struct Ceiling(RuntimeMode);
+
+impl ManagedCeiling for Ceiling {
+    fn runtime_mode(&self) -> Option<RuntimeModeCeiling> {
+        Some(RuntimeModeCeiling {
+            organization: "Acme".to_owned(),
+            max: self.0,
+        })
+    }
+}
+
+#[tokio::test]
+async fn a_limit_above_the_managed_ceiling_is_lowered_to_it() {
+    use {ProviderInteractionMode as Interaction, RuntimeMode as Runtime};
+    let log = Log::default();
+    let handler = {
+        let log = log.clone();
+        handler(move |cx, command| {
+            log.add(format!("limit {:?}", cx.mode_limit));
+            emit(cx, command);
+            Box::pin(async { Ok(()) })
+        })
+    };
+    let server = Build::default()
+        .threads([
+            thread("above", json!({ "runtimeMode": "full-access" })),
+            thread("t", json!({ "runtimeMode": "approval-required" })),
+        ])
+        .with(move |app| {
+            app.command("thread.archive", handler.clone());
+            app.provides::<dyn ManagedCeiling>(Arc::new(Ceiling(Runtime::Auto)));
+        });
+    let dispatch = |id: &str, thread: &str, mode_limit| {
+        let (dispatcher, command) = (server.dispatcher(), archive(id, thread));
+        async move {
+            let options = DispatchOptions { mode_limit };
+            dispatcher.dispatch(command, options).await
+        }
+    };
+    let full = Some((Runtime::FullAccess, Interaction::Default));
+    let above = dispatch("a", "above", full).await;
+    assert!(matches!(
+        above,
+        Err(DispatchError::AboveModeLimit {
+            mode: "runtime",
+            ..
+        })
+    ));
+    dispatch("b", "t", full).await.expect("below the ceiling");
+    let low = Some((Runtime::AutoAcceptEdits, Interaction::Plan));
+    dispatch("c", "above", low).await.expect_err("above");
+    let low = Some((Runtime::ApprovalRequired, Interaction::Default));
+    dispatch("d", "t", low).await.expect("allowed");
+    // A caller without a limit gets none from here.
+    dispatch("e", "above", None).await.expect("no limit");
+    assert_eq!(
+        log.all(),
+        [
+            "limit Some((Auto, Default))",
+            "limit Some((ApprovalRequired, Default))",
+            "limit None"
+        ]
+    );
+}
+
 fn transfer(from: &str, to: &str) -> ContextTransfer {
     serde_json::from_value(json!({
         "id": format!("{from}-{to}"), "type": "fork",
@@ -743,14 +808,6 @@ struct Queue(Log);
 
 #[async_trait]
 impl QueueControl for Queue {
-    async fn requeue_unread_steers(
-        &self,
-        _cx: &mut Decide<'_>,
-        _command: &Command,
-        _run_id: &RunId,
-    ) -> Result<(), DispatchError> {
-        unreachable!("part of a decision")
-    }
     async fn start_next(&self, _lock: &ThreadGuard) -> Result<bool, DispatchError> {
         unreachable!("the engine gives options")
     }
@@ -832,4 +889,39 @@ async fn the_queue_moves_before_a_message_and_after_a_resume() {
         json!({ "type": "queued-run.start", "commandId": "s", "threadId": "t", "runId": "r" });
     send(command(start)).await;
     assert_eq!(after(&log), ["decide s", "start t user r"]);
+}
+
+/// Sending an unread message again happens while its thread is locked, also
+/// before the message whose dispatch holds the lock.
+#[tokio::test]
+async fn a_command_runs_under_a_lock_its_caller_holds() {
+    let log = Log::default();
+    let (handler, queue) = (emits(&log), Arc::new(Queue(log.clone())));
+    let server = Build::default()
+        .threads([thread("t", json!({})), thread("other", json!({}))])
+        .with(move |app| {
+            app.provides::<dyn QueueControl>(queue.clone());
+            app.command("message.dispatch", handler.clone());
+        });
+    let dispatcher = server.dispatcher();
+    let lock = dispatcher.lock_thread(&"t".parse_id()).await;
+    let waiting = server.spawn(message("later", "t", json!({}))).await;
+    let again = json!({
+        "steerFollowUpOfRunId": "r", "steerFollowUpAfterRunOrdinal": 1,
+        "dispatchMode": { "type": "queue_after_active" },
+    });
+    let sent = dispatcher.dispatch_held(&lock, message("again", "t", again.clone()));
+    assert_eq!(sent.await.expect("accepted").events.len(), 1);
+    // The place of the message is known, so the queue may go on.
+    let own = log.all();
+    assert_eq!(own.last().expect("ran"), "start t ended");
+    assert_eq!(log.count("decide again"), 1);
+    assert_eq!(log.count("decide later"), 0);
+
+    let sent = dispatcher.dispatch_held(&lock, message("wrong", "other", again));
+    let error = sent.await.expect_err("another thread's lock");
+    assert_eq!(reason(&error), "the lock of thread t is held");
+    drop(lock);
+    waiting.await.expect("runs").expect("accepted");
+    assert_eq!(log.count("decide later"), 1);
 }

@@ -642,6 +642,17 @@
     "_tag": "Success",
     "value": {}
    }
+  },
+  "sourceControl.starred": {
+   "payload": {
+    "provider": "github",
+    "host": "github.com",
+    "repository": "owner/name"
+   },
+   "exit": {
+    "_tag": "Success",
+    "value": false
+   }
   }
  },
  "streams": {
@@ -748,6 +759,169 @@
      "timeZone": "UTC"
     }
    ]
+  },
+  "orchestration.subscribePromptSuggestion": {
+   "payload": {
+    "threadId": "thread:none"
+   },
+   "items": [
+    null
+   ]
+  },
+  "subscribeDiscoveredLocalServers": {
+   "payload": {},
+   "items": [
+    {
+     "servers": [],
+     "scannedAt": "<time>",
+     "configuredUrlProbing": true
+    }
+   ]
   }
+ },
+ "agentStreams": {
+  "provider.install.subscribe": [
+   {
+    "payload": {
+     "instanceId": "claudeAgent"
+    },
+    "items": [
+     {
+      "driver": "claudeAgent",
+      "operationId": null,
+      "phase": "idle",
+      "downloadedBytes": 0,
+      "totalBytes": null,
+      "version": null,
+      "installedVersion": null,
+      "canRemove": false,
+      "message": null
+     }
+    ]
+   },
+   {
+    "payload": {
+     "instanceId": "codex"
+    },
+    "items": [
+     {
+      "driver": "codex",
+      "operationId": null,
+      "phase": "idle",
+      "downloadedBytes": 0,
+      "totalBytes": null,
+      "version": null,
+      "installedVersion": null,
+      "canRemove": false,
+      "message": null
+     }
+    ]
+   },
+   {
+    "payload": {
+     "instanceId": "antigravity"
+    },
+    "items": [
+     {
+      "driver": "antigravity",
+      "operationId": null,
+      "phase": "idle",
+      "downloadedBytes": 0,
+      "totalBytes": null,
+      "version": null,
+      "installedVersion": null,
+      "canRemove": false,
+      "message": null
+     }
+    ]
+   }
+  ],
+  "provider.auth.subscribe": [
+   {
+    "payload": {
+     "instanceId": "claudeAgent"
+    },
+    "items": [
+     {
+      "instanceId": "claudeAgent",
+      "phase": "idle",
+      "flowId": null,
+      "authorizationUrl": null,
+      "expiresAt": null,
+      "message": null,
+      "methods": [
+       {
+        "id": "claudeai",
+        "name": "Claude subscription",
+        "description": "Use a Claude Pro, Max, Team, or Enterprise plan.",
+        "type": "agent"
+       },
+       {
+        "id": "console",
+        "name": "Anthropic Console",
+        "description": "Use API usage billing from an Anthropic Console account.",
+        "type": "agent"
+       },
+       {
+        "id": "sso",
+        "name": "Single sign-on",
+        "description": "Use your organization's SSO.",
+        "type": "agent"
+       }
+      ],
+      "interaction": null,
+      "credentialOwner": "provider"
+     }
+    ]
+   },
+   {
+    "payload": {
+     "instanceId": "codex"
+    },
+    "items": [
+     {
+      "instanceId": "codex",
+      "phase": "idle",
+      "flowId": null,
+      "authorizationUrl": null,
+      "expiresAt": null,
+      "message": null,
+      "methods": [
+       {
+        "id": "chatgpt",
+        "name": "ChatGPT account",
+        "description": null,
+        "type": "agent"
+       },
+       {
+        "id": "apiKey",
+        "name": "API key",
+        "description": null,
+        "type": "credentials"
+       }
+      ],
+      "interaction": null,
+      "credentialOwner": "provider"
+     }
+    ]
+   },
+   {
+    "payload": {
+     "instanceId": "antigravity"
+    },
+    "items": [
+     {
+      "instanceId": "antigravity",
+      "phase": "idle",
+      "flowId": null,
+      "authorizationUrl": null,
+      "expiresAt": null,
+      "message": null,
+      "interaction": null,
+      "credentialOwner": "provider"
+     }
+    ]
+   }
+  ]
  }
 }

@@ -444,6 +444,9 @@ impl SessionRuntime for DeliverySession {
     fn provider_session(&self) -> &ProviderSession {
         self.session.provider_session()
     }
+    fn shown_session(&self) -> ProviderSession {
+        self.session.shown_session()
+    }
     fn features(&self) -> SessionFeatures {
         let mut features = self.session.features();
         // Context turns the resume into a prompt, which needs no native resume.
@@ -464,6 +467,13 @@ impl SessionRuntime for DeliverySession {
     }
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
         self.session.steer_turn(input).await
+    }
+    async fn native_turn_kept(
+        &self,
+        thread: &ProviderThread,
+        native_turn_id: &str,
+    ) -> Result<bool, AdapterError> {
+        self.session.native_turn_kept(thread, native_turn_id).await
     }
     async fn interrupt_turn(&self, input: InterruptTurn) -> Result<(), AdapterError> {
         self.session.interrupt_turn(input).await

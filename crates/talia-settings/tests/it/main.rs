@@ -2,4 +2,5 @@
 
 mod keybindings;
 mod reader;
+mod sparse;
 mod upstream;

@@ -14,16 +14,23 @@ Turns a stored run in status `starting` into a running turn. Upstream:
   The last two happen in a task of their own, so that a cancelled effect cannot
   leave a running run without an owner. After the write, errors belong to the
   executor and `start` answers `Ok`.
+- `dropped.rs`: asks a session that can drop a cancelled turn's request whether
+  it kept it, marks the ones it did not and starts again, so their messages go
+  along. No adapter here answers yet: upstream's only one is Cursor's.
 - `load.rs`: ensure, resume, or replace a native session the agent lost.
 - `controls.rs`: `RunControls`, with the move to a new native session when the
   loss only shows when the prompt is sent.
-- `prompt.rs`, `notes.rs`: the text the agent gets.
+- `prompt.rs`, `notes.rs`: the text the agent gets. Chips and quoted answers in
+  a message are written out by
+  `talia_rules::project_composer_context_for_provider`; only the expanded quotes
+  count against the length limit, as upstream counts.
 - `handoff.rs`, `history.rs`: what the agent missed. Messages of runs that ended
   before the agent took them go along with the next message, as text, with their
-  files. When the native session is gone or cannot be trusted, a new one gets a
-  summary of the whole thread, and the user sees "Recovered context". This is
-  the part of `ContextHandoffService.ts` and `handoffBudget.ts` for one provider
-  thread.
+  files. A message there that quotes an answer or names a thread says how to
+  read them (`withContextSources`). When the native session is gone or cannot be
+  trusted, a new one gets a summary of the whole thread, and the user sees
+  "Recovered context". This is the part of `ContextHandoffService.ts` and
+  `handoffBudget.ts` for one provider thread.
 - `delivery.rs`: the session wrapper that puts all of this before the user's
   words. A handoff is stored as `pending` before the prompt goes out and as
   `inline` once the agent took it; after a start that failed in between, the
@@ -43,18 +50,13 @@ where possible. The first two are the rest of T28.
   switch, a side chat.
 - A lost native session of a forked thread, whose conversation starts in another
   thread. With attempts left it is loaded again first.
-- Links to composer context and quoted answers (`t3-context://`,
-  `t3-citation://`). The web app writes these for chips (images too) and
-  quotes; upstream's `projectComposerContextForProvider` turns them into text.
 
 ## What is missing without an error
 
-- A stopped turn the agent did not keep is not found out (`nativeTurnKept`), so
-  its message is not sent again.
-- History that quotes a thread or an answer has no hint on how to read it
-  (`withContextSources`).
 - History always goes into the prompt; `inject_history` (Codex) is not used.
 - `T3CODE_CONTEXT_HANDOFF_TOKEN_CAP` is not read; the cap is upstream's default.
+- `/compact` while the whole summary still waits for a new session is not
+  refused ("Nothing to compact yet").
 - Prepared compactions are not used.
 - Removed worktrees are not recreated, and their setup script does not run: the
   session fails to open with `t3_workspace_missing`. There are no checkout

@@ -250,6 +250,20 @@ export async function run(scenario) {
       const failed = agent.start?.shift();
       return answer(failed ?? undefined, undefined);
     },
+    // What the session says about each stopped turn; "stopped" also stops the
+    // run that asks.
+    ...(agent.turns
+      ? {
+          nativeTurnKept: ({ providerThread, nativeTurnId }) => {
+            call("nativeTurnKept", { providerThread: asThread(providerThread), nativeTurnId });
+            const said = agent.turns[nativeTurnId];
+            if (said === "kept" || said === "dropped") return Effect.succeed(said === "kept");
+            if (said !== "stopped") return Effect.fail(failure(said, ids));
+            upsert(records.runs, { ...theRun(), status: "cancelled" });
+            return Effect.succeed(false);
+          },
+        }
+      : {}),
     ...(agent.compacts ? { compactThread: (input) => compact(input) } : {}),
     ...(agent.resumesTurns
       ? {

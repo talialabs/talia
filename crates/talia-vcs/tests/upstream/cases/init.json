@@ -1,0 +1,53 @@
+{
+ "setup": [
+  "mkdir a b"
+ ],
+ "steps": [
+  {
+   "open": "full",
+   "method": "subscribeVcsStatus",
+   "payload": {
+    "cwd": "$ROOT/a"
+   }
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "call": "vcs.init",
+   "payload": {
+    "cwd": "$ROOT/a"
+   }
+  },
+  {
+   "settle": "full"
+  },
+  {
+   "call": "vcs.init",
+   "payload": {
+    "cwd": "$ROOT/a",
+    "kind": "git"
+   }
+  },
+  {
+   "call": "vcs.init",
+   "payload": {
+    "cwd": "$ROOT/b",
+    "kind": "unknown"
+   }
+  },
+  {
+   "call": "vcs.init",
+   "payload": {
+    "cwd": "$ROOT/b",
+    "kind": "jj"
+   }
+  },
+  {
+   "call": "vcs.init",
+   "payload": {
+    "cwd": "$ROOT/missing"
+   }
+  }
+ ]
+}

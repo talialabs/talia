@@ -1,10 +1,10 @@
 //! `message.dispatch`: upstream's `dispatchMessage` (`Orchestrator.ts:8550-11573`)
 //! and the guards of its command case.
 //!
-//! A message to an idle thread starts a run; one sent while a run is active
-//! waits in the queue. What is left out refuses with a sentence that says so:
-//! steering, restarts, forks, provider switches, plans and the server's own
-//! wakes. See `docs/design/as-built/talia-cmd-message.md`.
+//! A message to an idle thread starts a run. One sent while a run is active
+//! joins its turn, restarts it or waits in the queue. What is left out refuses
+//! with a sentence that says so: forks, provider switches, plans and the
+//! server's own wakes. See `docs/design/as-built/talia-cmd-message.md`.
 
 use std::sync::Arc;
 
@@ -17,12 +17,18 @@ use talia_kernel::{
 use talia_model::{ClientCommand, Command};
 use talia_provider::AdapterCatalog;
 
+mod ask;
 mod dispatch;
+mod goals;
 mod guards;
 mod queue;
+mod queued;
 mod records;
 mod refuse;
 mod start;
+mod steer;
+
+pub use queued::QueuedMessages;
 
 /// What a message asks other crates for.
 #[derive(Clone)]
@@ -77,6 +83,7 @@ impl Feature for CmdMessage {
             queue: app.wants::<dyn QueueControl>(),
             holds: app.wants::<dyn WorkspaceHolds>(),
         };
+        QueuedMessages::register(services.clone(), app);
         app.command("message.dispatch", Arc::new(MessageDispatch::new(services)));
     }
 }

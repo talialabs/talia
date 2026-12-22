@@ -28,6 +28,8 @@ pub struct Agent {
     pub same_native_id: Option<String>,
     pub compacts: bool,
     pub resumes_turns: bool,
+    /// What the session says about each stopped turn.
+    pub turns: Option<std::collections::HashMap<String, String>>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -617,6 +619,7 @@ impl SessionRuntime for Session {
         SessionFeatures {
             compact: self.0.scenario.agent.compacts,
             resume_turn: self.0.scenario.agent.resumes_turns,
+            native_turn_kept: self.0.scenario.agent.turns.is_some(),
             ..SessionFeatures::default()
         }
     }
@@ -671,6 +674,32 @@ impl SessionRuntime for Session {
         let failure = (!starts.is_empty()).then(|| starts.remove(0));
         drop(starts);
         self.0.answer(failure.as_ref(), ())
+    }
+
+    async fn native_turn_kept(
+        &self,
+        thread: &ProviderThread,
+        native_turn_id: &str,
+    ) -> Result<bool, AdapterError> {
+        let world = &self.0;
+        world.call(
+            "nativeTurnKept",
+            json!({ "providerThread": thread, "nativeTurnId": native_turn_id }),
+        );
+        let turns = world.scenario.agent.turns.as_ref();
+        let said = turns.and_then(|turns| turns.get(native_turn_id));
+        match said.map(String::as_str) {
+            Some("kept") => Ok(true),
+            Some("dropped") => Ok(false),
+            Some("stopped") => {
+                let mut records = lock(&world.records);
+                let mut runs = records.runs.iter_mut();
+                let run = runs.find(|run| run.id == world.scenario.run_id);
+                run.expect("the run").status = RunStatus::Cancelled;
+                Ok(false)
+            }
+            said => Err(world.failure(said.expect("an answer for the turn"))),
+        }
     }
 
     async fn compact_thread(&self, input: StartTurn) -> Result<(), AdapterError> {

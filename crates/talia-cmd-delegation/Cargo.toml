@@ -1,0 +1,39 @@
+[package]
+name = "talia-cmd-delegation"
+version = "0.0.0"
+description = "Delegated tasks: an agent hands work to a child thread and hears of its result"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts = { path = "../talia-contracts" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+talia-provider = { path = "../talia-provider" }
+talia-rules = { path = "../talia-rules" }
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+futures-util.workspace = true
+talia-cmd-control = { path = "../talia-cmd-control" }
+talia-cmd-message = { path = "../talia-cmd-message" }
+talia-cmd-queue = { path = "../talia-cmd-queue" }
+talia-engine = { path = "../talia-engine" }
+talia-fold = { path = "../talia-fold" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+talia-log = { path = "../talia-log" }
+talia-reads = { path = "../talia-reads" }
+talia-store = { path = "../talia-store" }
+serde_json.workspace = true
+tempfile.workspace = true

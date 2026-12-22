@@ -169,6 +169,41 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn",
+   "textGenerationModelSelection": {
+    "instanceId": "local",
+    "model": "small"
+   },
+   "textGenerators": {
+    "local": {
+     "kind": "openaiCompatible",
+     "baseUrl": "http://127.0.0.1:1",
+     "apiKey": "",
+     "enabled": true
+    }
+   }
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn",
+    "textGenerationModelSelection": {
+     "instanceId": "local",
+     "model": "small"
+    },
+    "textGenerators": {
+     "local": {
+      "kind": "openaiCompatible",
+      "baseUrl": "http://127.0.0.1:1",
+      "apiKey": "",
+      "enabled": true
+     }
+    }
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,

@@ -171,7 +171,23 @@ impl Reads for Store {
         fields: &[RecordField],
         filter: RecordFilter,
     ) -> Result<ThreadRecords, ReadError> {
-        let reads = locked(&self.records).clone();
+        let mut reads = locked(&self.records).clone();
+        // As the tables do: also what the thread's nodes own in other threads.
+        let others = reads.threads.values();
+        let mut others: Vec<_> = others
+            .flat_map(|records| records.provider_threads.clone())
+            .filter(|native| native.app_thread_id.as_ref() != Some(thread))
+            .collect();
+        if let Some(records) = reads.threads.get_mut(thread) {
+            others.retain(|native| {
+                let mut nodes = records.nodes.iter();
+                nodes.any(|node| Some(&node.id) == native.owner_node_id.as_ref())
+            });
+            records.provider_threads.append(&mut others);
+            if let Some(ids) = &filter.subagent_ids {
+                records.subagents.retain(|task| ids.contains(&task.id));
+            }
+        }
         reads.thread_records(thread, fields, filter).await
     }
     async fn turn_item(
@@ -327,7 +343,11 @@ impl Dispatcher for Commands {
 
 /// Records what the pump gives it.
 #[derive(Default)]
-pub struct SessionEvents(pub Mutex<Vec<(ThreadId, AdapterEvent)>>);
+pub struct SessionEvents(
+    pub Mutex<Vec<(ThreadId, AdapterEvent)>>,
+    /// Storing waits for this.
+    pub Mutex<Option<CancellationToken>>,
+);
 
 #[async_trait]
 impl SessionEventStore for SessionEvents {
@@ -337,6 +357,10 @@ impl SessionEventStore for SessionEvents {
         thread: &ThreadId,
         event: AdapterEvent,
     ) -> Result<(), Cause> {
+        let gate = locked(&self.1).clone();
+        if let Some(gate) = gate {
+            gate.cancelled().await;
+        }
         locked(&self.0).push((thread.clone(), event));
         Ok(())
     }
@@ -352,6 +376,15 @@ pub struct Behaviour {
     pub close_gate: Option<CancellationToken>,
     pub interrupt_gate: Option<CancellationToken>,
     pub refuse_turns: bool,
+    /// Whether the process, and whether any of its threads, works in the
+    /// background.
+    pub process_works: bool,
+    pub threads_work: bool,
+    pub refuse_archive: bool,
+    pub unload_hangs: bool,
+    pub idle_timeout_ms: Option<u64>,
+    /// What the agents were asked, as tests/upstream/runner.ts notes it.
+    pub calls: Vec<String>,
 }
 
 /// A [`FakeSession`] with a [`Behaviour`].
@@ -361,6 +394,7 @@ pub struct Agent {
     pub events: Mutex<Option<mpsc::Sender<Result<AdapterEvent, AdapterError>>>>,
     behaviour: Arc<Mutex<Behaviour>>,
     features: SessionFeatures,
+    archived: Mutex<Vec<ProviderThreadId>>,
     pub closed: AtomicBool,
 }
 
@@ -379,6 +413,17 @@ impl Agent {
         let calls = self.fake.calls();
         let closes = calls.iter().filter(|call| matches!(call, Call::Close));
         closes.count()
+    }
+
+    fn call(&self, call: String) {
+        locked(&self.behaviour).calls.push(call);
+    }
+
+    async fn unload(&self, how: &str, thread: &ProviderThread) {
+        if locked(&self.behaviour).unload_hangs {
+            std::future::pending().await
+        }
+        self.call(format!("{how}:{}", thread.id));
     }
 
     async fn wait(&self, gate: fn(&Behaviour) -> &Option<CancellationToken>) {
@@ -403,11 +448,41 @@ impl SessionRuntime for Agent {
     fn features(&self) -> SessionFeatures {
         self.features
     }
+    fn idle_timeout_ms(&self) -> Option<u64> {
+        locked(&self.behaviour).idle_timeout_ms
+    }
+    async fn has_background_work(&self, thread: Option<&ProviderThread>) -> bool {
+        let behaviour = locked(&self.behaviour);
+        thread.map_or(behaviour.process_works, |_| behaviour.threads_work)
+    }
+    async fn unload_thread(
+        &self,
+        thread: &ProviderThread,
+        _await_closed: bool,
+    ) -> Result<(), AdapterError> {
+        self.unload("unload", thread).await;
+        Ok(())
+    }
+    async fn archive_thread(&self, thread: &ProviderThread) -> Result<(), AdapterError> {
+        self.unload("archive", thread).await;
+        if locked(&self.behaviour).refuse_archive {
+            return Err(self.unsupported("this archive"));
+        }
+        locked(&self.archived).push(thread.id.clone());
+        Ok(())
+    }
+    fn is_thread_archived(&self, thread: &ProviderThread) -> bool {
+        locked(&self.archived).contains(&thread.id)
+    }
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
         self.fake.ensure_thread(input).await
     }
     async fn resume_thread(&self, input: ResumeThread) -> Result<ProviderThread, AdapterError> {
-        self.fake.resume_thread(input).await
+        self.call("resume".into());
+        locked(&self.archived).retain(|native| *native != input.provider_thread.id);
+        // Another thread than the one it was asked for would be a fork.
+        let native = input.provider_thread.clone();
+        self.fake.resume_thread(input).await.map(|_| native)
     }
     async fn start_turn(&self, input: StartTurn) -> Result<(), AdapterError> {
         self.fake.start_turn(input).await?;
@@ -441,6 +516,7 @@ impl SessionRuntime for Agent {
     }
     async fn close(&self) {
         self.fake.close().await;
+        self.call("close".into());
         self.wait(|behaviour| &behaviour.close_gate).await;
         self.closed.store(true, Ordering::Relaxed);
     }
@@ -510,6 +586,7 @@ impl ProviderAdapter for Adapter {
             events: Mutex::new(Some(send)),
             behaviour: Arc::clone(&self.behaviour),
             features,
+            archived: Mutex::default(),
             closed: AtomicBool::new(false),
         });
         locked(&self.agents).push(Arc::clone(&agent));
@@ -646,6 +723,42 @@ pub fn terminal(provider_thread_id: &str, ordinal: i64) -> AdapterEvent {
     }
 }
 
+/// Numbers the credentials it gives and writes down what becomes of them.
+#[derive(Default)]
+pub struct Credentials {
+    given: Mutex<u32>,
+    pub log: Arc<Mutex<Vec<String>>>,
+}
+
+#[async_trait]
+impl McpCredentials for Credentials {
+    async fn prepare(&self, thread_id: &ThreadId, instance: &ProviderInstanceId) -> McpLease {
+        let number = {
+            let mut given = locked(&self.given);
+            *given += 1;
+            *given
+        };
+        locked(&self.log).push(format!("{number} for {thread_id} on {instance}"));
+        let log = Arc::clone(&self.log);
+        McpLease(Some(Box::new(move || {
+            locked(&log).push(format!("{number} revoked"));
+        })))
+    }
+    fn touch(&self, thread_id: &ThreadId) {
+        locked(&self.log).push(format!("touch {thread_id}"));
+    }
+    async fn revoke_thread(&self, thread_id: &ThreadId) {
+        locked(&self.log).push(format!("revoke {thread_id}"));
+    }
+}
+
+impl Credentials {
+    /// What happened since the last look.
+    pub fn take(&self) -> Vec<String> {
+        std::mem::take(&mut *locked(&self.log))
+    }
+}
+
 /// The manager with everything around it.
 pub struct World {
     pub clock: ManualClock,
@@ -653,6 +766,7 @@ pub struct World {
     pub commands: Arc<Commands>,
     pub session_events: Arc<SessionEvents>,
     pub adapter: Arc<Adapter>,
+    pub credentials: Arc<Credentials>,
     pub manager: SessionManager,
 }
 
@@ -699,6 +813,7 @@ impl World {
         let commands = Arc::new(Commands::default());
         let session_events = Arc::new(SessionEvents::default());
         let adapter = Adapter::new(clock.clone());
+        let credentials = Arc::new(Credentials::default());
         let env = Env {
             clock: Arc::new(clock.clone()),
             uuids: Arc::new(CountingUuids::default()),
@@ -711,6 +826,7 @@ impl World {
             dispatcher: Need::ready(Arc::clone(&commands) as _),
             settings: Want::absent(),
             session_events: Want::ready(Arc::clone(&session_events) as _),
+            mcp: Want::ready(Arc::clone(&credentials) as _),
         });
         Self {
             clock,
@@ -718,6 +834,7 @@ impl World {
             commands,
             session_events,
             adapter,
+            credentials,
             manager,
         }
     }

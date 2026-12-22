@@ -301,7 +301,7 @@ const runScenario = Effect.fn("runScenario")(function* (scenario) {
     }
   }
   const current = encodeSettings(yield* serverSettings.getSettings);
-  const text = JSON.stringify({ name: scenario.name, settings: current, steps }, null, 1);
+  const text = numbered({ name: scenario.name, settings: current, steps });
   NodeFS.rmSync(root, { recursive: true, force: true });
   return text
     .replaceAll(NodeFS.realpathSync(NodeOS.tmpdir()) + "/" + NodePath.basename(root), "/workspaces")
@@ -309,6 +309,24 @@ const runScenario = Effect.fn("runScenario")(function* (scenario) {
     // The harness's own folder, which its runtime policy gives every thread.
     .replace(/[^"]*\/t3-orchestrator-v2-[^"/]*/g, "/workspace");
 });
+
+// Upstream draws the ids of claimed attachments from the system's randomness.
+// They are numbered, so that a second recording is the same as the first.
+const drawn = new Map();
+function numbered(recording) {
+  const text = JSON.stringify(recording).replace(
+    /(?<=thread-web-)[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/g,
+    (id) => {
+      if (!drawn.has(id)) {
+        drawn.set(id, `00000000-0000-4000-8000-${String(drawn.size + 1).padStart(12, "0")}`);
+      }
+      return drawn.get(id);
+    },
+  );
+  const renamed = JSON.parse(text);
+  for (const step of renamed.steps) step.attachments?.sort();
+  return JSON.stringify(renamed, null, 1);
+}
 
 const all = (await import(scenariosPath)).default;
 const results = [];
@@ -326,4 +344,3 @@ for (const scenario of all) {
   console.error(`${scenario.name}: done`);
 }
 NodeFS.writeFileSync(out, `[\n${results.join(",\n")}\n]\n`);
-process.exit(0);

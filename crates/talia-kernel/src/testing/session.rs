@@ -14,6 +14,7 @@ pub enum Call {
     SteerTurn(Box<SteerTurn>),
     InterruptTurn(Box<InterruptTurn>),
     Respond(Box<RequestResponse>),
+    RollbackThread(Box<RollbackThread>),
     Close,
 }
 
@@ -22,11 +23,13 @@ pub enum Call {
 pub struct FakeSession {
     session: ProviderSession,
     thread: ProviderThread,
+    features: SessionFeatures,
     calls: Mutex<Vec<Call>>,
 }
 
 impl FakeSession {
-    /// `thread` is what `ensure_thread` and `resume_thread` answer.
+    /// `thread` is what `ensure_thread`, `resume_thread` and `rollback_thread`
+    /// answer.
     pub fn new(
         session: ProviderSession,
         thread: ProviderThread,
@@ -40,9 +43,14 @@ impl FakeSession {
         let session = Self {
             session,
             thread,
+            features: SessionFeatures::default(),
             calls,
         };
         (session, send, receive)
+    }
+
+    pub fn with_features(self, features: SessionFeatures) -> Self {
+        Self { features, ..self }
     }
 
     pub fn calls(&self) -> Vec<Call> {
@@ -66,6 +74,9 @@ impl SessionRuntime for FakeSession {
     }
     fn provider_session(&self) -> &ProviderSession {
         &self.session
+    }
+    fn features(&self) -> SessionFeatures {
+        self.features
     }
     async fn ensure_thread(&self, input: EnsureThread) -> Result<ProviderThread, AdapterError> {
         self.record(Call::EnsureThread(Box::new(input)));
@@ -97,11 +108,15 @@ impl SessionRuntime for FakeSession {
     ) -> Result<ThreadSnapshot, AdapterError> {
         Err(self.unsupported("read thread snapshot"))
     }
-    async fn rollback_thread(
-        &self,
-        _input: RollbackThread,
-    ) -> Result<ThreadSnapshot, AdapterError> {
-        Err(self.unsupported("rollback"))
+    async fn rollback_thread(&self, input: RollbackThread) -> Result<ThreadSnapshot, AdapterError> {
+        self.record(Call::RollbackThread(Box::new(input)));
+        Ok(ThreadSnapshot {
+            provider_thread: self.thread.clone(),
+            messages: Vec::new(),
+            reasoning_messages: Vec::new(),
+            runtime_requests: Vec::new(),
+            provider_payload: None,
+        })
     }
     async fn fork_thread(&self, _input: ForkThread) -> Result<ProviderThread, AdapterError> {
         Err(self.unsupported("fork"))

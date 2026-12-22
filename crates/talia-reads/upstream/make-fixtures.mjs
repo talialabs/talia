@@ -13,6 +13,7 @@ import {
   recording,
   recoveryScenario,
   turnStartScenario,
+  unreadSteersScenario,
 } from "./scenarios.mjs";
 
 const read = (name, rest) => ({ read: name, ...rest });
@@ -85,6 +86,9 @@ const turnStarts = (events) =>
 const turnStart = turnStartScenario();
 const recovery = recoveryScenario();
 
+/** A read about all threads: once per scenario, from any of them. */
+const folderUsers = read("folderUsers", { threadId: "thread:none" });
+
 const scenarios = [
   scenario("edges", edgeEvents(), edgeOutbox, edgeReads),
   ...[
@@ -95,13 +99,14 @@ const scenarios = [
   ].map(([name, path]) => scenario(name, recording(path), [])),
   { name: "turn-start", events: turnStart.events, calls: turnStart.calls },
   { name: "recovery", ...recovery },
+  { name: "unread-steers", ...unreadSteersScenario() },
 ];
 
 const directory = NodeURL.fileURLToPath(new URL("../tests/fixtures/", import.meta.url));
 NodeFS.mkdirSync(directory, { recursive: true });
 for (const each of scenarios) {
   // The reads of two runs are often the same one.
-  const calls = [...new Map(each.calls.map((call) => [JSON.stringify(call), call])).values()];
+  const calls = [...new Map([...each.calls, folderUsers].map((call) => [JSON.stringify(call), call])).values()];
   const result = await run({ ...each, calls });
   // One row, one string and one call to a line, so that a change reads as one.
   const lines = (values) => values.map((value) => JSON.stringify(value)).join(",\n");
