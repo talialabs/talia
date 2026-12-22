@@ -12,6 +12,7 @@ mod commits;
 mod conversation;
 mod day;
 mod field;
+mod keys;
 mod machines;
 mod places;
 mod requests;
