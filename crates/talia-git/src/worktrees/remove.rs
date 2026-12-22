@@ -14,6 +14,7 @@ use crate::driver::{GitDriver, resolve_path, strip_newline};
 use crate::error::{Error, GitCommandError, Result};
 use crate::naming::is_creation_lock_reason;
 use crate::process::Env;
+use crate::worktrees::submodule_work::Submodules;
 use crate::worktrees::unsaved::{NO_MONITOR, UnsavedWork, submodule_work};
 use talia_prims::js::trim as js_trim;
 
@@ -121,16 +122,29 @@ fn remove_leftovers(target: &Path) -> io::Result<bool> {
 
 impl GitDriver {
     pub async fn remove_worktree(&self, request: &RemoveWorktree) -> Result<()> {
-        let done = self.remove_worktree_inner(request).await;
+        let done = self.remove_worktree_inner(request, false).await;
         self.invalidate_refs(request.cwd.as_path()).await;
         done
     }
 
-    async fn remove_worktree_inner(&self, request: &RemoveWorktree) -> Result<()> {
+    /// [`Self::remove_worktree`] with submodules that have nothing of their own.
+    pub async fn remove_worktree_with_submodules(&self, request: &RemoveWorktree) -> Result<()> {
+        let done = self.remove_worktree_inner(request, true).await;
+        self.invalidate_refs(request.cwd.as_path()).await;
+        done
+    }
+
+    async fn remove_worktree_inner(
+        &self,
+        request: &RemoveWorktree,
+        with_submodules: bool,
+    ) -> Result<()> {
         let cwd = request.cwd.as_path();
         // Git also matches a short name, so resolve the path once.
         let target = resolve_path(cwd, &request.path.to_string_lossy());
-        let (ran, argument_count) = self.remove_linked(request, &target).await?;
+        let (ran, argument_count) = self
+            .remove_linked(request, &target, with_submodules)
+            .await?;
         let exists = tokio::fs::try_exists(&target).await.unwrap_or(false);
         if ran.exit_code == 0 {
             if exists {
@@ -186,7 +200,12 @@ impl GitDriver {
     }
 
     /// The last `git worktree remove`, and the checks before it.
-    async fn remove_linked(&self, request: &RemoveWorktree, target: &Path) -> Result<(Ran, usize)> {
+    async fn remove_linked(
+        &self,
+        request: &RemoveWorktree,
+        target: &Path,
+        with_submodules: bool,
+    ) -> Result<(Ran, usize)> {
         let cwd = request.cwd.as_path();
         // Deleting through a symlink would only unlink the alias.
         let worktree = tokio::fs::canonicalize(target)
@@ -265,7 +284,8 @@ impl GitDriver {
         }
         self.refuse_locked(cwd, &worktree, &admin).await?;
         if !request.force {
-            self.refuse_unclean(request, &worktree, &admin).await?;
+            self.refuse_unclean(request, &worktree, &admin, with_submodules)
+                .await?;
         }
 
         let aside = {
@@ -336,6 +356,7 @@ impl GitDriver {
         request: &RemoveWorktree,
         worktree: &Path,
         admin: &Path,
+        with_submodules: bool,
     ) -> Result<()> {
         let cwd = request.cwd.as_path();
         // Bound, so `core.worktree` cannot point the checks elsewhere.
@@ -359,6 +380,14 @@ impl GitDriver {
             None => {}
             // Git itself does not look there and removes them.
             Some(UnsavedWork::InSubmodule(_)) => return Err(unclean()),
+            Some(UnsavedWork::Submodule) if with_submodules => {
+                if let Submodules::Keep(reason) = self.submodules(worktree, false).await {
+                    return Err(refuse(
+                        cwd,
+                        format_args!("'{}' stays: {reason}", worktree.display()),
+                    ));
+                }
+            }
             Some(_) => {
                 return Err(refuse(
                     cwd,

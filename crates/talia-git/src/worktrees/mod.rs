@@ -12,6 +12,7 @@ mod list;
 mod recreate;
 mod remote;
 mod remove;
+mod submodule_work;
 mod submodules;
 mod unsaved;
 
@@ -37,6 +38,7 @@ pub use base::WorktreeStart;
 pub use inspect::{ShippedRef, WorktreeState};
 pub use remote::{BaseCommit, RemoteBranch};
 pub use remove::RemoveWorktree;
+pub use submodule_work::Submodules;
 pub use unsaved::UnsavedWork;
 
 const PROJECT_FILE_NAME: &str = "t3.json";

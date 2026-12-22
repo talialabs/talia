@@ -2388,5 +2388,1045 @@
    "child-in-pr",
    "child-on-default"
   ]
+ },
+ {
+  "name": "submodules, any local file keeps",
+  "rules": {
+   "worktreeKeepWhen": "any-local-files"
+  },
+  "setup": "\n  git config --global protocol.file.allow always\n  for it in library inner; do\n    git init -q --bare $it; git clone -q $it $it-source 2>/dev/null\n    (cd $it-source; echo ignored > .gitignore; echo l > l; git add .; git commit -q -m one; git push -q origin main)\n  done\n  git clone -q --bare library outer; git clone -q outer outer-source\n  (cd outer-source; git submodule --quiet add $ROOT/inner in; git commit -q -m in; git push -q origin main)\n  git -C repo checkout -q -b with-sub; git -C repo submodule --quiet add $ROOT/library sub\n  git -C repo commit -q -m sub; git -C repo checkout -q main; rm -rf repo/sub repo/.git/modules",
+  "threads": [
+   {
+    "id": "clean",
+    "path": "$BASE/worktrees/repo/clean",
+    "days": 9,
+    "branch": "clean",
+    "setup": "git -C repo worktree add -q -b clean $BASE/worktrees/repo/clean main\ncd $BASE/worktrees/repo/clean\ncd $BASE/worktrees/repo/clean\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\n"
+   },
+   {
+    "id": "deleted",
+    "path": "$BASE/worktrees/repo/deleted",
+    "days": 9,
+    "branch": "deleted",
+    "deleted": true,
+    "setup": "git -C repo worktree add -q -b deleted $BASE/worktrees/repo/deleted main\ncd $BASE/worktrees/repo/deleted\ncd $BASE/worktrees/repo/deleted\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\n"
+   },
+   {
+    "id": "deep-name",
+    "path": "$BASE/worktrees/repo/deep-name",
+    "days": 9,
+    "branch": "deep-name",
+    "sub": "vendor/lib/sub",
+    "setup": "git -C repo worktree add -q -b deep-name $BASE/worktrees/repo/deep-name main\ncd $BASE/worktrees/repo/deep-name\ncd $BASE/worktrees/repo/deep-name\ngit submodule --quiet add $ROOT/library vendor/lib/sub; git commit -q -m sub\n"
+   },
+   {
+    "id": "deep-name-commit",
+    "path": "$BASE/worktrees/repo/deep-name-commit",
+    "days": 9,
+    "branch": "deep-name-commit",
+    "sub": "vendor/lib/sub",
+    "setup": "git -C repo worktree add -q -b deep-name-commit $BASE/worktrees/repo/deep-name-commit main\ncd $BASE/worktrees/repo/deep-name-commit\ncd $BASE/worktrees/repo/deep-name-commit\ngit submodule --quiet add $ROOT/library vendor/lib/sub; git commit -q -m sub\ncd vendor/lib/sub; pwd > b; git add .; git commit -q -m own; git reset -q --hard HEAD~1"
+   },
+   {
+    "id": "own-commit",
+    "path": "$BASE/worktrees/repo/own-commit",
+    "days": 9,
+    "branch": "own-commit",
+    "setup": "git -C repo worktree add -q -b own-commit $BASE/worktrees/repo/own-commit main\ncd $BASE/worktrees/repo/own-commit\ncd $BASE/worktrees/repo/own-commit\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; cd ..; git commit -q -a -m moved"
+   },
+   {
+    "id": "own-commit-not-in-parent",
+    "path": "$BASE/worktrees/repo/own-commit-not-in-parent",
+    "days": 9,
+    "branch": "own-commit-not-in-parent",
+    "setup": "git -C repo worktree add -q -b own-commit-not-in-parent $BASE/worktrees/repo/own-commit-not-in-parent main\ncd $BASE/worktrees/repo/own-commit-not-in-parent\ncd $BASE/worktrees/repo/own-commit-not-in-parent\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own"
+   },
+   {
+    "id": "pushed",
+    "path": "$BASE/worktrees/repo/pushed",
+    "days": 9,
+    "branch": "pushed",
+    "setup": "git -C repo worktree add -q -b pushed $BASE/worktrees/repo/pushed main\ncd $BASE/worktrees/repo/pushed\ncd $BASE/worktrees/repo/pushed\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; git push -q origin HEAD:refs/heads/pushed; cd ..; git commit -q -a -m moved"
+   },
+   {
+    "id": "branch-only",
+    "path": "$BASE/worktrees/repo/branch-only",
+    "days": 9,
+    "branch": "branch-only",
+    "setup": "git -C repo worktree add -q -b branch-only $BASE/worktrees/repo/branch-only main\ncd $BASE/worktrees/repo/branch-only\ncd $BASE/worktrees/repo/branch-only\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; git checkout -q -b mine; pwd > b; git add .; git commit -q -m own; git checkout -q main"
+   },
+   {
+    "id": "only-in-reflog",
+    "path": "$BASE/worktrees/repo/only-in-reflog",
+    "days": 9,
+    "branch": "only-in-reflog",
+    "setup": "git -C repo worktree add -q -b only-in-reflog $BASE/worktrees/repo/only-in-reflog main\ncd $BASE/worktrees/repo/only-in-reflog\ncd $BASE/worktrees/repo/only-in-reflog\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; git reset -q --hard HEAD~1"
+   },
+   {
+    "id": "stash",
+    "path": "$BASE/worktrees/repo/stash",
+    "days": 9,
+    "branch": "stash",
+    "setup": "git -C repo worktree add -q -b stash $BASE/worktrees/repo/stash main\ncd $BASE/worktrees/repo/stash\ncd $BASE/worktrees/repo/stash\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; echo new > l; git stash -q"
+   },
+   {
+    "id": "tag",
+    "path": "$BASE/worktrees/repo/tag",
+    "days": 9,
+    "branch": "tag",
+    "setup": "git -C repo worktree add -q -b tag $BASE/worktrees/repo/tag main\ncd $BASE/worktrees/repo/tag\ncd $BASE/worktrees/repo/tag\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; git tag mine; git reset -q --hard HEAD~1; git reflog expire --expire=now --all"
+   },
+   {
+    "id": "checkpoint",
+    "path": "$BASE/worktrees/repo/checkpoint",
+    "days": 9,
+    "branch": "checkpoint",
+    "setup": "git -C repo worktree add -q -b checkpoint $BASE/worktrees/repo/checkpoint main\ncd $BASE/worktrees/repo/checkpoint\ncd $BASE/worktrees/repo/checkpoint\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; git update-ref refs/t3/x HEAD; git reset -q --hard HEAD~1; git reflog expire --expire=now --all"
+   },
+   {
+    "id": "changed",
+    "path": "$BASE/worktrees/repo/changed",
+    "days": 9,
+    "branch": "changed",
+    "setup": "git -C repo worktree add -q -b changed $BASE/worktrees/repo/changed main\ncd $BASE/worktrees/repo/changed\ncd $BASE/worktrees/repo/changed\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho new > sub/l"
+   },
+   {
+    "id": "staged",
+    "path": "$BASE/worktrees/repo/staged",
+    "days": 9,
+    "branch": "staged",
+    "setup": "git -C repo worktree add -q -b staged $BASE/worktrees/repo/staged main\ncd $BASE/worktrees/repo/staged\ncd $BASE/worktrees/repo/staged\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho new > sub/l; git -C sub add l"
+   },
+   {
+    "id": "new-file",
+    "path": "$BASE/worktrees/repo/new-file",
+    "days": 9,
+    "branch": "new-file",
+    "setup": "git -C repo worktree add -q -b new-file $BASE/worktrees/repo/new-file main\ncd $BASE/worktrees/repo/new-file\ncd $BASE/worktrees/repo/new-file\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho new > sub/new"
+   },
+   {
+    "id": "ignored-file",
+    "path": "$BASE/worktrees/repo/ignored-file",
+    "days": 9,
+    "branch": "ignored-file",
+    "setup": "git -C repo worktree add -q -b ignored-file $BASE/worktrees/repo/ignored-file main\ncd $BASE/worktrees/repo/ignored-file\ncd $BASE/worktrees/repo/ignored-file\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho new > sub/ignored"
+   },
+   {
+    "id": "dependencies",
+    "path": "$BASE/worktrees/repo/dependencies",
+    "days": 9,
+    "branch": "dependencies",
+    "setup": "git -C repo worktree add -q -b dependencies $BASE/worktrees/repo/dependencies main\ncd $BASE/worktrees/repo/dependencies\ncd $BASE/worktrees/repo/dependencies\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho node_modules > sub/.git-ignore; mv sub/.git-ignore $(git -C sub rev-parse --absolute-git-dir)/info/exclude; mkdir sub/node_modules; echo x > sub/node_modules/x"
+   },
+   {
+    "id": "unchecked",
+    "path": "$BASE/worktrees/repo/unchecked",
+    "days": 9,
+    "branch": "unchecked",
+    "setup": "git -C repo worktree add -q -b unchecked $BASE/worktrees/repo/unchecked main\ncd $BASE/worktrees/repo/unchecked\ncd $BASE/worktrees/repo/unchecked\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit -C sub update-index --assume-unchanged l; echo new > sub/l"
+   },
+   {
+    "id": "half-done",
+    "path": "$BASE/worktrees/repo/half-done",
+    "days": 9,
+    "branch": "half-done",
+    "setup": "git -C repo worktree add -q -b half-done $BASE/worktrees/repo/half-done main\ncd $BASE/worktrees/repo/half-done\ncd $BASE/worktrees/repo/half-done\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; touch $(git rev-parse --absolute-git-dir)/MERGE_HEAD; git rev-parse HEAD > $(git rev-parse --absolute-git-dir)/MERGE_HEAD"
+   },
+   {
+    "id": "with-worktree",
+    "path": "$BASE/worktrees/repo/with-worktree",
+    "days": 9,
+    "branch": "with-worktree",
+    "setup": "git -C repo worktree add -q -b with-worktree $BASE/worktrees/repo/with-worktree main\ncd $BASE/worktrees/repo/with-worktree\ncd $BASE/worktrees/repo/with-worktree\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit -C sub worktree add -q -b beside $ROOT/beside"
+   },
+   {
+    "id": "deinit",
+    "path": "$BASE/worktrees/repo/deinit",
+    "days": 9,
+    "branch": "deinit",
+    "setup": "git -C repo worktree add -q -b deinit $BASE/worktrees/repo/deinit main\ncd $BASE/worktrees/repo/deinit\ncd $BASE/worktrees/repo/deinit\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit submodule --quiet deinit sub"
+   },
+   {
+    "id": "deinit-commit",
+    "path": "$BASE/worktrees/repo/deinit-commit",
+    "days": 9,
+    "branch": "deinit-commit",
+    "setup": "git -C repo worktree add -q -b deinit-commit $BASE/worktrees/repo/deinit-commit main\ncd $BASE/worktrees/repo/deinit-commit\ncd $BASE/worktrees/repo/deinit-commit\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\n(cd sub; pwd > b; git add .; git commit -q -m own; git reset -q --hard HEAD~1); git submodule --quiet deinit sub"
+   },
+   {
+    "id": "deinit-file",
+    "path": "$BASE/worktrees/repo/deinit-file",
+    "days": 9,
+    "branch": "deinit-file",
+    "setup": "git -C repo worktree add -q -b deinit-file $BASE/worktrees/repo/deinit-file main\ncd $BASE/worktrees/repo/deinit-file\ncd $BASE/worktrees/repo/deinit-file\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit submodule --quiet deinit sub; mkdir -p sub; echo new > sub/new"
+   },
+   {
+    "id": "removed",
+    "path": "$BASE/worktrees/repo/removed",
+    "days": 9,
+    "branch": "removed",
+    "setup": "git -C repo worktree add -q -b removed $BASE/worktrees/repo/removed main\ncd $BASE/worktrees/repo/removed\ncd $BASE/worktrees/repo/removed\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit rm -q sub; git commit -q -m gone"
+   },
+   {
+    "id": "removed-commit",
+    "path": "$BASE/worktrees/repo/removed-commit",
+    "days": 9,
+    "branch": "removed-commit",
+    "setup": "git -C repo worktree add -q -b removed-commit $BASE/worktrees/repo/removed-commit main\ncd $BASE/worktrees/repo/removed-commit\ncd $BASE/worktrees/repo/removed-commit\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\n(cd sub; pwd > b; git add .; git commit -q -m own; git reset -q --hard HEAD~1); git rm -q sub; git commit -q -m gone"
+   },
+   {
+    "id": "inside",
+    "path": "$BASE/worktrees/repo/inside",
+    "days": 9,
+    "branch": "inside",
+    "from_library": "outer",
+    "setup": "git -C repo worktree add -q -b inside $BASE/worktrees/repo/inside main\ncd $BASE/worktrees/repo/inside\ncd $BASE/worktrees/repo/inside\ngit submodule --quiet add $ROOT/outer sub; git commit -q -m sub\ngit submodule --quiet update --init --recursive"
+   },
+   {
+    "id": "inside-not-filled",
+    "path": "$BASE/worktrees/repo/inside-not-filled",
+    "days": 9,
+    "branch": "inside-not-filled",
+    "from_library": "outer",
+    "setup": "git -C repo worktree add -q -b inside-not-filled $BASE/worktrees/repo/inside-not-filled main\ncd $BASE/worktrees/repo/inside-not-filled\ncd $BASE/worktrees/repo/inside-not-filled\ngit submodule --quiet add $ROOT/outer sub; git commit -q -m sub\n"
+   },
+   {
+    "id": "inside-commit",
+    "path": "$BASE/worktrees/repo/inside-commit",
+    "days": 9,
+    "branch": "inside-commit",
+    "from_library": "outer",
+    "setup": "git -C repo worktree add -q -b inside-commit $BASE/worktrees/repo/inside-commit main\ncd $BASE/worktrees/repo/inside-commit\ncd $BASE/worktrees/repo/inside-commit\ngit submodule --quiet add $ROOT/outer sub; git commit -q -m sub\ngit submodule --quiet update --init --recursive; cd sub/in; pwd > b; git add .; git commit -q -m own; git reset -q --hard origin/main"
+   },
+   {
+    "id": "inside-file",
+    "path": "$BASE/worktrees/repo/inside-file",
+    "days": 9,
+    "branch": "inside-file",
+    "from_library": "outer",
+    "setup": "git -C repo worktree add -q -b inside-file $BASE/worktrees/repo/inside-file main\ncd $BASE/worktrees/repo/inside-file\ncd $BASE/worktrees/repo/inside-file\ngit submodule --quiet add $ROOT/outer sub; git commit -q -m sub\ngit submodule --quiet update --init --recursive; echo new > sub/in/new"
+   },
+   {
+    "id": "no-remote",
+    "path": "$BASE/worktrees/repo/no-remote",
+    "days": 9,
+    "branch": "no-remote",
+    "setup": "git -C repo worktree add -q -b no-remote $BASE/worktrees/repo/no-remote main\ncd $BASE/worktrees/repo/no-remote\ncd $BASE/worktrees/repo/no-remote\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit -C sub remote remove origin"
+   },
+   {
+    "id": "broken",
+    "path": "$BASE/worktrees/repo/broken",
+    "days": 9,
+    "branch": "broken",
+    "setup": "git -C repo worktree add -q -b broken $BASE/worktrees/repo/broken main\ncd $BASE/worktrees/repo/broken\ncd $BASE/worktrees/repo/broken\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho broken > $(git -C sub rev-parse --absolute-git-dir)/HEAD"
+   },
+   {
+    "id": "undeclared",
+    "path": "$BASE/worktrees/repo/undeclared",
+    "days": 9,
+    "branch": "undeclared",
+    "setup": "git -C repo worktree add -q -b undeclared $BASE/worktrees/repo/undeclared main\ncd $BASE/worktrees/repo/undeclared\ncd $BASE/worktrees/repo/undeclared\ngit clone -q $ROOT/library sub; git add sub 2>/dev/null; git commit -q -m sub"
+   },
+   {
+    "id": "embedded",
+    "path": "$BASE/worktrees/repo/embedded",
+    "days": 9,
+    "branch": "embedded",
+    "setup": "git -C repo worktree add -q -b embedded $BASE/worktrees/repo/embedded main\ncd $BASE/worktrees/repo/embedded\ncd $BASE/worktrees/repo/embedded\ngit clone -q $ROOT/library sub; git submodule --quiet add $ROOT/library sub; git commit -q -m sub"
+   },
+   {
+    "id": "embedded-commit",
+    "path": "$BASE/worktrees/repo/embedded-commit",
+    "days": 9,
+    "branch": "embedded-commit",
+    "setup": "git -C repo worktree add -q -b embedded-commit $BASE/worktrees/repo/embedded-commit main\ncd $BASE/worktrees/repo/embedded-commit\ncd $BASE/worktrees/repo/embedded-commit\ngit clone -q $ROOT/library sub; git submodule --quiet add $ROOT/library sub; git commit -q -m sub; cd sub; pwd > b; git add .; git commit -q -m own; git reset -q --hard HEAD~1"
+   },
+   {
+    "id": "never-filled",
+    "path": "$BASE/worktrees/repo/never-filled",
+    "days": 9,
+    "branch": "never-filled",
+    "setup": "git -C repo worktree add -q -b never-filled $BASE/worktrees/repo/never-filled with-sub\ncd $BASE/worktrees/repo/never-filled"
+   },
+   {
+    "id": "never-filled-gone",
+    "path": "$BASE/worktrees/repo/never-filled-gone",
+    "days": 9,
+    "branch": "never-filled-gone",
+    "setup": "git -C repo worktree add -q -b never-filled-gone $BASE/worktrees/repo/never-filled-gone with-sub\ncd $BASE/worktrees/repo/never-filled-gone\ncd $BASE/worktrees/repo/never-filled-gone\nrmdir sub"
+   },
+   {
+    "id": "never-filled-file",
+    "path": "$BASE/worktrees/repo/never-filled-file",
+    "days": 9,
+    "branch": "never-filled-file",
+    "setup": "git -C repo worktree add -q -b never-filled-file $BASE/worktrees/repo/never-filled-file with-sub\ncd $BASE/worktrees/repo/never-filled-file\ncd $BASE/worktrees/repo/never-filled-file\necho new > sub/new"
+   },
+   {
+    "id": "never-filled-link",
+    "path": "$BASE/worktrees/repo/never-filled-link",
+    "days": 9,
+    "branch": "never-filled-link",
+    "setup": "git -C repo worktree add -q -b never-filled-link $BASE/worktrees/repo/never-filled-link with-sub\ncd $BASE/worktrees/repo/never-filled-link\ncd $BASE/worktrees/repo/never-filled-link\nrmdir sub; ln -s $ROOT/library-source sub"
+   }
+  ],
+  "outcomes": {
+   "broken": "failed: git: Git command exited with a non-zero status. (not_a_repository)",
+   "clean": "removed: Inactive for 9 days",
+   "deep-name": "removed: Inactive for 9 days",
+   "pushed": "removed: Inactive for 9 days",
+   "checkpoint": "removed: Inactive for 9 days",
+   "dependencies": "removed: Inactive for 9 days",
+   "half-done": "removed: Inactive for 9 days",
+   "with-worktree": "removed: Inactive for 9 days",
+   "deinit": "removed: Inactive for 9 days",
+   "removed": "removed: Inactive for 9 days",
+   "inside": "removed: Inactive for 9 days",
+   "inside-not-filled": "removed: Inactive for 9 days",
+   "embedded": "removed: Inactive for 9 days",
+   "never-filled": "removed: Inactive for 9 days",
+   "deleted": "removed: Thread was deleted",
+   "deep-name-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "own-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "own-commit-not-in-parent": "kept: Has uncommitted changes (1 file)",
+   "branch-only": "kept: Submodule has commits not on a remote-tracking ref",
+   "only-in-reflog": "kept: Submodule has commits not on a remote-tracking ref",
+   "stash": "kept: Submodule has commits not on a remote-tracking ref",
+   "tag": "kept: Submodule has commits not on a remote-tracking ref",
+   "changed": "kept: Has uncommitted changes (1 file)",
+   "staged": "kept: Has uncommitted changes (1 file)",
+   "new-file": "kept: Has uncommitted changes (1 file)",
+   "ignored-file": "kept: Submodule has ignored files (ignored)",
+   "unchecked": "kept: Submodule has uncommitted changes hidden from git status (l)",
+   "deinit-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "deinit-file": "kept: Submodule has local files",
+   "removed-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "inside-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "inside-file": "kept: Has uncommitted changes (1 file)",
+   "no-remote": "kept: Submodule has commits not on a remote-tracking ref",
+   "undeclared": "kept: Contains a nested Git repository",
+   "embedded-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "never-filled-gone": "kept: Has uncommitted changes (1 file)",
+   "never-filled-file": "kept: Submodule has local files",
+   "never-filled-link": "kept: Has uncommitted changes (1 file)"
+  },
+  "left": [
+   "deep-name-commit",
+   "own-commit",
+   "own-commit-not-in-parent",
+   "branch-only",
+   "only-in-reflog",
+   "stash",
+   "tag",
+   "changed",
+   "staged",
+   "new-file",
+   "ignored-file",
+   "unchecked",
+   "deinit-commit",
+   "deinit-file",
+   "removed-commit",
+   "inside-commit",
+   "inside-file",
+   "no-remote",
+   "broken",
+   "undeclared",
+   "embedded-commit",
+   "never-filled-gone",
+   "never-filled-file",
+   "never-filled-link"
+  ]
+ },
+ {
+  "name": "submodules, uncommitted changes keep",
+  "rules": {
+   "worktreeKeepWhen": "uncommitted-changes"
+  },
+  "setup": "\n  git config --global protocol.file.allow always\n  for it in library inner; do\n    git init -q --bare $it; git clone -q $it $it-source 2>/dev/null\n    (cd $it-source; echo ignored > .gitignore; echo l > l; git add .; git commit -q -m one; git push -q origin main)\n  done\n  git clone -q --bare library outer; git clone -q outer outer-source\n  (cd outer-source; git submodule --quiet add $ROOT/inner in; git commit -q -m in; git push -q origin main)\n  git -C repo checkout -q -b with-sub; git -C repo submodule --quiet add $ROOT/library sub\n  git -C repo commit -q -m sub; git -C repo checkout -q main; rm -rf repo/sub repo/.git/modules",
+  "threads": [
+   {
+    "id": "clean",
+    "path": "$BASE/worktrees/repo/clean",
+    "days": 9,
+    "branch": "clean",
+    "setup": "git -C repo worktree add -q -b clean $BASE/worktrees/repo/clean main\ncd $BASE/worktrees/repo/clean\ncd $BASE/worktrees/repo/clean\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\n"
+   },
+   {
+    "id": "deleted",
+    "path": "$BASE/worktrees/repo/deleted",
+    "days": 9,
+    "branch": "deleted",
+    "deleted": true,
+    "setup": "git -C repo worktree add -q -b deleted $BASE/worktrees/repo/deleted main\ncd $BASE/worktrees/repo/deleted\ncd $BASE/worktrees/repo/deleted\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\n"
+   },
+   {
+    "id": "deep-name",
+    "path": "$BASE/worktrees/repo/deep-name",
+    "days": 9,
+    "branch": "deep-name",
+    "sub": "vendor/lib/sub",
+    "setup": "git -C repo worktree add -q -b deep-name $BASE/worktrees/repo/deep-name main\ncd $BASE/worktrees/repo/deep-name\ncd $BASE/worktrees/repo/deep-name\ngit submodule --quiet add $ROOT/library vendor/lib/sub; git commit -q -m sub\n"
+   },
+   {
+    "id": "deep-name-commit",
+    "path": "$BASE/worktrees/repo/deep-name-commit",
+    "days": 9,
+    "branch": "deep-name-commit",
+    "sub": "vendor/lib/sub",
+    "setup": "git -C repo worktree add -q -b deep-name-commit $BASE/worktrees/repo/deep-name-commit main\ncd $BASE/worktrees/repo/deep-name-commit\ncd $BASE/worktrees/repo/deep-name-commit\ngit submodule --quiet add $ROOT/library vendor/lib/sub; git commit -q -m sub\ncd vendor/lib/sub; pwd > b; git add .; git commit -q -m own; git reset -q --hard HEAD~1"
+   },
+   {
+    "id": "own-commit",
+    "path": "$BASE/worktrees/repo/own-commit",
+    "days": 9,
+    "branch": "own-commit",
+    "setup": "git -C repo worktree add -q -b own-commit $BASE/worktrees/repo/own-commit main\ncd $BASE/worktrees/repo/own-commit\ncd $BASE/worktrees/repo/own-commit\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; cd ..; git commit -q -a -m moved"
+   },
+   {
+    "id": "own-commit-not-in-parent",
+    "path": "$BASE/worktrees/repo/own-commit-not-in-parent",
+    "days": 9,
+    "branch": "own-commit-not-in-parent",
+    "setup": "git -C repo worktree add -q -b own-commit-not-in-parent $BASE/worktrees/repo/own-commit-not-in-parent main\ncd $BASE/worktrees/repo/own-commit-not-in-parent\ncd $BASE/worktrees/repo/own-commit-not-in-parent\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own"
+   },
+   {
+    "id": "pushed",
+    "path": "$BASE/worktrees/repo/pushed",
+    "days": 9,
+    "branch": "pushed",
+    "setup": "git -C repo worktree add -q -b pushed $BASE/worktrees/repo/pushed main\ncd $BASE/worktrees/repo/pushed\ncd $BASE/worktrees/repo/pushed\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; git push -q origin HEAD:refs/heads/pushed; cd ..; git commit -q -a -m moved"
+   },
+   {
+    "id": "branch-only",
+    "path": "$BASE/worktrees/repo/branch-only",
+    "days": 9,
+    "branch": "branch-only",
+    "setup": "git -C repo worktree add -q -b branch-only $BASE/worktrees/repo/branch-only main\ncd $BASE/worktrees/repo/branch-only\ncd $BASE/worktrees/repo/branch-only\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; git checkout -q -b mine; pwd > b; git add .; git commit -q -m own; git checkout -q main"
+   },
+   {
+    "id": "only-in-reflog",
+    "path": "$BASE/worktrees/repo/only-in-reflog",
+    "days": 9,
+    "branch": "only-in-reflog",
+    "setup": "git -C repo worktree add -q -b only-in-reflog $BASE/worktrees/repo/only-in-reflog main\ncd $BASE/worktrees/repo/only-in-reflog\ncd $BASE/worktrees/repo/only-in-reflog\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; git reset -q --hard HEAD~1"
+   },
+   {
+    "id": "stash",
+    "path": "$BASE/worktrees/repo/stash",
+    "days": 9,
+    "branch": "stash",
+    "setup": "git -C repo worktree add -q -b stash $BASE/worktrees/repo/stash main\ncd $BASE/worktrees/repo/stash\ncd $BASE/worktrees/repo/stash\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; echo new > l; git stash -q"
+   },
+   {
+    "id": "tag",
+    "path": "$BASE/worktrees/repo/tag",
+    "days": 9,
+    "branch": "tag",
+    "setup": "git -C repo worktree add -q -b tag $BASE/worktrees/repo/tag main\ncd $BASE/worktrees/repo/tag\ncd $BASE/worktrees/repo/tag\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; git tag mine; git reset -q --hard HEAD~1; git reflog expire --expire=now --all"
+   },
+   {
+    "id": "checkpoint",
+    "path": "$BASE/worktrees/repo/checkpoint",
+    "days": 9,
+    "branch": "checkpoint",
+    "setup": "git -C repo worktree add -q -b checkpoint $BASE/worktrees/repo/checkpoint main\ncd $BASE/worktrees/repo/checkpoint\ncd $BASE/worktrees/repo/checkpoint\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; git update-ref refs/t3/x HEAD; git reset -q --hard HEAD~1; git reflog expire --expire=now --all"
+   },
+   {
+    "id": "changed",
+    "path": "$BASE/worktrees/repo/changed",
+    "days": 9,
+    "branch": "changed",
+    "setup": "git -C repo worktree add -q -b changed $BASE/worktrees/repo/changed main\ncd $BASE/worktrees/repo/changed\ncd $BASE/worktrees/repo/changed\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho new > sub/l"
+   },
+   {
+    "id": "staged",
+    "path": "$BASE/worktrees/repo/staged",
+    "days": 9,
+    "branch": "staged",
+    "setup": "git -C repo worktree add -q -b staged $BASE/worktrees/repo/staged main\ncd $BASE/worktrees/repo/staged\ncd $BASE/worktrees/repo/staged\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho new > sub/l; git -C sub add l"
+   },
+   {
+    "id": "new-file",
+    "path": "$BASE/worktrees/repo/new-file",
+    "days": 9,
+    "branch": "new-file",
+    "setup": "git -C repo worktree add -q -b new-file $BASE/worktrees/repo/new-file main\ncd $BASE/worktrees/repo/new-file\ncd $BASE/worktrees/repo/new-file\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho new > sub/new"
+   },
+   {
+    "id": "ignored-file",
+    "path": "$BASE/worktrees/repo/ignored-file",
+    "days": 9,
+    "branch": "ignored-file",
+    "setup": "git -C repo worktree add -q -b ignored-file $BASE/worktrees/repo/ignored-file main\ncd $BASE/worktrees/repo/ignored-file\ncd $BASE/worktrees/repo/ignored-file\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho new > sub/ignored"
+   },
+   {
+    "id": "dependencies",
+    "path": "$BASE/worktrees/repo/dependencies",
+    "days": 9,
+    "branch": "dependencies",
+    "setup": "git -C repo worktree add -q -b dependencies $BASE/worktrees/repo/dependencies main\ncd $BASE/worktrees/repo/dependencies\ncd $BASE/worktrees/repo/dependencies\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho node_modules > sub/.git-ignore; mv sub/.git-ignore $(git -C sub rev-parse --absolute-git-dir)/info/exclude; mkdir sub/node_modules; echo x > sub/node_modules/x"
+   },
+   {
+    "id": "unchecked",
+    "path": "$BASE/worktrees/repo/unchecked",
+    "days": 9,
+    "branch": "unchecked",
+    "setup": "git -C repo worktree add -q -b unchecked $BASE/worktrees/repo/unchecked main\ncd $BASE/worktrees/repo/unchecked\ncd $BASE/worktrees/repo/unchecked\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit -C sub update-index --assume-unchanged l; echo new > sub/l"
+   },
+   {
+    "id": "half-done",
+    "path": "$BASE/worktrees/repo/half-done",
+    "days": 9,
+    "branch": "half-done",
+    "setup": "git -C repo worktree add -q -b half-done $BASE/worktrees/repo/half-done main\ncd $BASE/worktrees/repo/half-done\ncd $BASE/worktrees/repo/half-done\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; touch $(git rev-parse --absolute-git-dir)/MERGE_HEAD; git rev-parse HEAD > $(git rev-parse --absolute-git-dir)/MERGE_HEAD"
+   },
+   {
+    "id": "with-worktree",
+    "path": "$BASE/worktrees/repo/with-worktree",
+    "days": 9,
+    "branch": "with-worktree",
+    "setup": "git -C repo worktree add -q -b with-worktree $BASE/worktrees/repo/with-worktree main\ncd $BASE/worktrees/repo/with-worktree\ncd $BASE/worktrees/repo/with-worktree\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit -C sub worktree add -q -b beside $ROOT/beside"
+   },
+   {
+    "id": "deinit",
+    "path": "$BASE/worktrees/repo/deinit",
+    "days": 9,
+    "branch": "deinit",
+    "setup": "git -C repo worktree add -q -b deinit $BASE/worktrees/repo/deinit main\ncd $BASE/worktrees/repo/deinit\ncd $BASE/worktrees/repo/deinit\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit submodule --quiet deinit sub"
+   },
+   {
+    "id": "deinit-commit",
+    "path": "$BASE/worktrees/repo/deinit-commit",
+    "days": 9,
+    "branch": "deinit-commit",
+    "setup": "git -C repo worktree add -q -b deinit-commit $BASE/worktrees/repo/deinit-commit main\ncd $BASE/worktrees/repo/deinit-commit\ncd $BASE/worktrees/repo/deinit-commit\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\n(cd sub; pwd > b; git add .; git commit -q -m own; git reset -q --hard HEAD~1); git submodule --quiet deinit sub"
+   },
+   {
+    "id": "deinit-file",
+    "path": "$BASE/worktrees/repo/deinit-file",
+    "days": 9,
+    "branch": "deinit-file",
+    "setup": "git -C repo worktree add -q -b deinit-file $BASE/worktrees/repo/deinit-file main\ncd $BASE/worktrees/repo/deinit-file\ncd $BASE/worktrees/repo/deinit-file\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit submodule --quiet deinit sub; mkdir -p sub; echo new > sub/new"
+   },
+   {
+    "id": "removed",
+    "path": "$BASE/worktrees/repo/removed",
+    "days": 9,
+    "branch": "removed",
+    "setup": "git -C repo worktree add -q -b removed $BASE/worktrees/repo/removed main\ncd $BASE/worktrees/repo/removed\ncd $BASE/worktrees/repo/removed\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit rm -q sub; git commit -q -m gone"
+   },
+   {
+    "id": "removed-commit",
+    "path": "$BASE/worktrees/repo/removed-commit",
+    "days": 9,
+    "branch": "removed-commit",
+    "setup": "git -C repo worktree add -q -b removed-commit $BASE/worktrees/repo/removed-commit main\ncd $BASE/worktrees/repo/removed-commit\ncd $BASE/worktrees/repo/removed-commit\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\n(cd sub; pwd > b; git add .; git commit -q -m own; git reset -q --hard HEAD~1); git rm -q sub; git commit -q -m gone"
+   },
+   {
+    "id": "inside",
+    "path": "$BASE/worktrees/repo/inside",
+    "days": 9,
+    "branch": "inside",
+    "from_library": "outer",
+    "setup": "git -C repo worktree add -q -b inside $BASE/worktrees/repo/inside main\ncd $BASE/worktrees/repo/inside\ncd $BASE/worktrees/repo/inside\ngit submodule --quiet add $ROOT/outer sub; git commit -q -m sub\ngit submodule --quiet update --init --recursive"
+   },
+   {
+    "id": "inside-not-filled",
+    "path": "$BASE/worktrees/repo/inside-not-filled",
+    "days": 9,
+    "branch": "inside-not-filled",
+    "from_library": "outer",
+    "setup": "git -C repo worktree add -q -b inside-not-filled $BASE/worktrees/repo/inside-not-filled main\ncd $BASE/worktrees/repo/inside-not-filled\ncd $BASE/worktrees/repo/inside-not-filled\ngit submodule --quiet add $ROOT/outer sub; git commit -q -m sub\n"
+   },
+   {
+    "id": "inside-commit",
+    "path": "$BASE/worktrees/repo/inside-commit",
+    "days": 9,
+    "branch": "inside-commit",
+    "from_library": "outer",
+    "setup": "git -C repo worktree add -q -b inside-commit $BASE/worktrees/repo/inside-commit main\ncd $BASE/worktrees/repo/inside-commit\ncd $BASE/worktrees/repo/inside-commit\ngit submodule --quiet add $ROOT/outer sub; git commit -q -m sub\ngit submodule --quiet update --init --recursive; cd sub/in; pwd > b; git add .; git commit -q -m own; git reset -q --hard origin/main"
+   },
+   {
+    "id": "inside-file",
+    "path": "$BASE/worktrees/repo/inside-file",
+    "days": 9,
+    "branch": "inside-file",
+    "from_library": "outer",
+    "setup": "git -C repo worktree add -q -b inside-file $BASE/worktrees/repo/inside-file main\ncd $BASE/worktrees/repo/inside-file\ncd $BASE/worktrees/repo/inside-file\ngit submodule --quiet add $ROOT/outer sub; git commit -q -m sub\ngit submodule --quiet update --init --recursive; echo new > sub/in/new"
+   },
+   {
+    "id": "no-remote",
+    "path": "$BASE/worktrees/repo/no-remote",
+    "days": 9,
+    "branch": "no-remote",
+    "setup": "git -C repo worktree add -q -b no-remote $BASE/worktrees/repo/no-remote main\ncd $BASE/worktrees/repo/no-remote\ncd $BASE/worktrees/repo/no-remote\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit -C sub remote remove origin"
+   },
+   {
+    "id": "broken",
+    "path": "$BASE/worktrees/repo/broken",
+    "days": 9,
+    "branch": "broken",
+    "setup": "git -C repo worktree add -q -b broken $BASE/worktrees/repo/broken main\ncd $BASE/worktrees/repo/broken\ncd $BASE/worktrees/repo/broken\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho broken > $(git -C sub rev-parse --absolute-git-dir)/HEAD"
+   },
+   {
+    "id": "undeclared",
+    "path": "$BASE/worktrees/repo/undeclared",
+    "days": 9,
+    "branch": "undeclared",
+    "setup": "git -C repo worktree add -q -b undeclared $BASE/worktrees/repo/undeclared main\ncd $BASE/worktrees/repo/undeclared\ncd $BASE/worktrees/repo/undeclared\ngit clone -q $ROOT/library sub; git add sub 2>/dev/null; git commit -q -m sub"
+   },
+   {
+    "id": "embedded",
+    "path": "$BASE/worktrees/repo/embedded",
+    "days": 9,
+    "branch": "embedded",
+    "setup": "git -C repo worktree add -q -b embedded $BASE/worktrees/repo/embedded main\ncd $BASE/worktrees/repo/embedded\ncd $BASE/worktrees/repo/embedded\ngit clone -q $ROOT/library sub; git submodule --quiet add $ROOT/library sub; git commit -q -m sub"
+   },
+   {
+    "id": "embedded-commit",
+    "path": "$BASE/worktrees/repo/embedded-commit",
+    "days": 9,
+    "branch": "embedded-commit",
+    "setup": "git -C repo worktree add -q -b embedded-commit $BASE/worktrees/repo/embedded-commit main\ncd $BASE/worktrees/repo/embedded-commit\ncd $BASE/worktrees/repo/embedded-commit\ngit clone -q $ROOT/library sub; git submodule --quiet add $ROOT/library sub; git commit -q -m sub; cd sub; pwd > b; git add .; git commit -q -m own; git reset -q --hard HEAD~1"
+   },
+   {
+    "id": "never-filled",
+    "path": "$BASE/worktrees/repo/never-filled",
+    "days": 9,
+    "branch": "never-filled",
+    "setup": "git -C repo worktree add -q -b never-filled $BASE/worktrees/repo/never-filled with-sub\ncd $BASE/worktrees/repo/never-filled"
+   },
+   {
+    "id": "never-filled-gone",
+    "path": "$BASE/worktrees/repo/never-filled-gone",
+    "days": 9,
+    "branch": "never-filled-gone",
+    "setup": "git -C repo worktree add -q -b never-filled-gone $BASE/worktrees/repo/never-filled-gone with-sub\ncd $BASE/worktrees/repo/never-filled-gone\ncd $BASE/worktrees/repo/never-filled-gone\nrmdir sub"
+   },
+   {
+    "id": "never-filled-file",
+    "path": "$BASE/worktrees/repo/never-filled-file",
+    "days": 9,
+    "branch": "never-filled-file",
+    "setup": "git -C repo worktree add -q -b never-filled-file $BASE/worktrees/repo/never-filled-file with-sub\ncd $BASE/worktrees/repo/never-filled-file\ncd $BASE/worktrees/repo/never-filled-file\necho new > sub/new"
+   },
+   {
+    "id": "never-filled-link",
+    "path": "$BASE/worktrees/repo/never-filled-link",
+    "days": 9,
+    "branch": "never-filled-link",
+    "setup": "git -C repo worktree add -q -b never-filled-link $BASE/worktrees/repo/never-filled-link with-sub\ncd $BASE/worktrees/repo/never-filled-link\ncd $BASE/worktrees/repo/never-filled-link\nrmdir sub; ln -s $ROOT/library-source sub"
+   }
+  ],
+  "outcomes": {
+   "broken": "failed: git: Git command exited with a non-zero status. (not_a_repository)",
+   "clean": "removed: Inactive for 9 days",
+   "deep-name": "removed: Inactive for 9 days",
+   "pushed": "removed: Inactive for 9 days",
+   "checkpoint": "removed: Inactive for 9 days",
+   "ignored-file": "removed: Inactive for 9 days",
+   "dependencies": "removed: Inactive for 9 days",
+   "half-done": "removed: Inactive for 9 days",
+   "with-worktree": "removed: Inactive for 9 days",
+   "deinit": "removed: Inactive for 9 days",
+   "removed": "removed: Inactive for 9 days",
+   "inside": "removed: Inactive for 9 days",
+   "inside-not-filled": "removed: Inactive for 9 days",
+   "embedded": "removed: Inactive for 9 days",
+   "never-filled": "removed: Inactive for 9 days",
+   "deleted": "removed: Thread was deleted",
+   "deep-name-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "own-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "own-commit-not-in-parent": "kept: Has uncommitted changes (1 file)",
+   "branch-only": "kept: Submodule has commits not on a remote-tracking ref",
+   "only-in-reflog": "kept: Submodule has commits not on a remote-tracking ref",
+   "stash": "kept: Submodule has commits not on a remote-tracking ref",
+   "tag": "kept: Submodule has commits not on a remote-tracking ref",
+   "changed": "kept: Has uncommitted changes (1 file)",
+   "staged": "kept: Has uncommitted changes (1 file)",
+   "new-file": "kept: Has uncommitted changes (1 file)",
+   "unchecked": "kept: Submodule has uncommitted changes hidden from git status (l)",
+   "deinit-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "deinit-file": "kept: Submodule has local files",
+   "removed-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "inside-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "inside-file": "kept: Has uncommitted changes (1 file)",
+   "no-remote": "kept: Submodule has commits not on a remote-tracking ref",
+   "undeclared": "kept: Contains a nested Git repository",
+   "embedded-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "never-filled-gone": "kept: Has uncommitted changes (1 file)",
+   "never-filled-file": "kept: Submodule has local files",
+   "never-filled-link": "kept: Has uncommitted changes (1 file)"
+  },
+  "left": [
+   "deep-name-commit",
+   "own-commit",
+   "own-commit-not-in-parent",
+   "branch-only",
+   "only-in-reflog",
+   "stash",
+   "tag",
+   "changed",
+   "staged",
+   "new-file",
+   "unchecked",
+   "deinit-commit",
+   "deinit-file",
+   "removed-commit",
+   "inside-commit",
+   "inside-file",
+   "no-remote",
+   "broken",
+   "undeclared",
+   "embedded-commit",
+   "never-filled-gone",
+   "never-filled-file",
+   "never-filled-link"
+  ]
+ },
+ {
+  "name": "submodules, tracked changes keep",
+  "rules": {
+   "worktreeKeepWhen": "tracked-changes"
+  },
+  "setup": "\n  git config --global protocol.file.allow always\n  for it in library inner; do\n    git init -q --bare $it; git clone -q $it $it-source 2>/dev/null\n    (cd $it-source; echo ignored > .gitignore; echo l > l; git add .; git commit -q -m one; git push -q origin main)\n  done\n  git clone -q --bare library outer; git clone -q outer outer-source\n  (cd outer-source; git submodule --quiet add $ROOT/inner in; git commit -q -m in; git push -q origin main)\n  git -C repo checkout -q -b with-sub; git -C repo submodule --quiet add $ROOT/library sub\n  git -C repo commit -q -m sub; git -C repo checkout -q main; rm -rf repo/sub repo/.git/modules",
+  "threads": [
+   {
+    "id": "clean",
+    "path": "$BASE/worktrees/repo/clean",
+    "days": 9,
+    "branch": "clean",
+    "setup": "git -C repo worktree add -q -b clean $BASE/worktrees/repo/clean main\ncd $BASE/worktrees/repo/clean\ncd $BASE/worktrees/repo/clean\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\n"
+   },
+   {
+    "id": "deleted",
+    "path": "$BASE/worktrees/repo/deleted",
+    "days": 9,
+    "branch": "deleted",
+    "deleted": true,
+    "setup": "git -C repo worktree add -q -b deleted $BASE/worktrees/repo/deleted main\ncd $BASE/worktrees/repo/deleted\ncd $BASE/worktrees/repo/deleted\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\n"
+   },
+   {
+    "id": "deep-name",
+    "path": "$BASE/worktrees/repo/deep-name",
+    "days": 9,
+    "branch": "deep-name",
+    "sub": "vendor/lib/sub",
+    "setup": "git -C repo worktree add -q -b deep-name $BASE/worktrees/repo/deep-name main\ncd $BASE/worktrees/repo/deep-name\ncd $BASE/worktrees/repo/deep-name\ngit submodule --quiet add $ROOT/library vendor/lib/sub; git commit -q -m sub\n"
+   },
+   {
+    "id": "deep-name-commit",
+    "path": "$BASE/worktrees/repo/deep-name-commit",
+    "days": 9,
+    "branch": "deep-name-commit",
+    "sub": "vendor/lib/sub",
+    "setup": "git -C repo worktree add -q -b deep-name-commit $BASE/worktrees/repo/deep-name-commit main\ncd $BASE/worktrees/repo/deep-name-commit\ncd $BASE/worktrees/repo/deep-name-commit\ngit submodule --quiet add $ROOT/library vendor/lib/sub; git commit -q -m sub\ncd vendor/lib/sub; pwd > b; git add .; git commit -q -m own; git reset -q --hard HEAD~1"
+   },
+   {
+    "id": "own-commit",
+    "path": "$BASE/worktrees/repo/own-commit",
+    "days": 9,
+    "branch": "own-commit",
+    "setup": "git -C repo worktree add -q -b own-commit $BASE/worktrees/repo/own-commit main\ncd $BASE/worktrees/repo/own-commit\ncd $BASE/worktrees/repo/own-commit\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; cd ..; git commit -q -a -m moved"
+   },
+   {
+    "id": "own-commit-not-in-parent",
+    "path": "$BASE/worktrees/repo/own-commit-not-in-parent",
+    "days": 9,
+    "branch": "own-commit-not-in-parent",
+    "setup": "git -C repo worktree add -q -b own-commit-not-in-parent $BASE/worktrees/repo/own-commit-not-in-parent main\ncd $BASE/worktrees/repo/own-commit-not-in-parent\ncd $BASE/worktrees/repo/own-commit-not-in-parent\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own"
+   },
+   {
+    "id": "pushed",
+    "path": "$BASE/worktrees/repo/pushed",
+    "days": 9,
+    "branch": "pushed",
+    "setup": "git -C repo worktree add -q -b pushed $BASE/worktrees/repo/pushed main\ncd $BASE/worktrees/repo/pushed\ncd $BASE/worktrees/repo/pushed\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; git push -q origin HEAD:refs/heads/pushed; cd ..; git commit -q -a -m moved"
+   },
+   {
+    "id": "branch-only",
+    "path": "$BASE/worktrees/repo/branch-only",
+    "days": 9,
+    "branch": "branch-only",
+    "setup": "git -C repo worktree add -q -b branch-only $BASE/worktrees/repo/branch-only main\ncd $BASE/worktrees/repo/branch-only\ncd $BASE/worktrees/repo/branch-only\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; git checkout -q -b mine; pwd > b; git add .; git commit -q -m own; git checkout -q main"
+   },
+   {
+    "id": "only-in-reflog",
+    "path": "$BASE/worktrees/repo/only-in-reflog",
+    "days": 9,
+    "branch": "only-in-reflog",
+    "setup": "git -C repo worktree add -q -b only-in-reflog $BASE/worktrees/repo/only-in-reflog main\ncd $BASE/worktrees/repo/only-in-reflog\ncd $BASE/worktrees/repo/only-in-reflog\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; git reset -q --hard HEAD~1"
+   },
+   {
+    "id": "stash",
+    "path": "$BASE/worktrees/repo/stash",
+    "days": 9,
+    "branch": "stash",
+    "setup": "git -C repo worktree add -q -b stash $BASE/worktrees/repo/stash main\ncd $BASE/worktrees/repo/stash\ncd $BASE/worktrees/repo/stash\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; echo new > l; git stash -q"
+   },
+   {
+    "id": "tag",
+    "path": "$BASE/worktrees/repo/tag",
+    "days": 9,
+    "branch": "tag",
+    "setup": "git -C repo worktree add -q -b tag $BASE/worktrees/repo/tag main\ncd $BASE/worktrees/repo/tag\ncd $BASE/worktrees/repo/tag\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; git tag mine; git reset -q --hard HEAD~1; git reflog expire --expire=now --all"
+   },
+   {
+    "id": "checkpoint",
+    "path": "$BASE/worktrees/repo/checkpoint",
+    "days": 9,
+    "branch": "checkpoint",
+    "setup": "git -C repo worktree add -q -b checkpoint $BASE/worktrees/repo/checkpoint main\ncd $BASE/worktrees/repo/checkpoint\ncd $BASE/worktrees/repo/checkpoint\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; git update-ref refs/t3/x HEAD; git reset -q --hard HEAD~1; git reflog expire --expire=now --all"
+   },
+   {
+    "id": "changed",
+    "path": "$BASE/worktrees/repo/changed",
+    "days": 9,
+    "branch": "changed",
+    "setup": "git -C repo worktree add -q -b changed $BASE/worktrees/repo/changed main\ncd $BASE/worktrees/repo/changed\ncd $BASE/worktrees/repo/changed\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho new > sub/l"
+   },
+   {
+    "id": "staged",
+    "path": "$BASE/worktrees/repo/staged",
+    "days": 9,
+    "branch": "staged",
+    "setup": "git -C repo worktree add -q -b staged $BASE/worktrees/repo/staged main\ncd $BASE/worktrees/repo/staged\ncd $BASE/worktrees/repo/staged\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho new > sub/l; git -C sub add l"
+   },
+   {
+    "id": "new-file",
+    "path": "$BASE/worktrees/repo/new-file",
+    "days": 9,
+    "branch": "new-file",
+    "setup": "git -C repo worktree add -q -b new-file $BASE/worktrees/repo/new-file main\ncd $BASE/worktrees/repo/new-file\ncd $BASE/worktrees/repo/new-file\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho new > sub/new"
+   },
+   {
+    "id": "ignored-file",
+    "path": "$BASE/worktrees/repo/ignored-file",
+    "days": 9,
+    "branch": "ignored-file",
+    "setup": "git -C repo worktree add -q -b ignored-file $BASE/worktrees/repo/ignored-file main\ncd $BASE/worktrees/repo/ignored-file\ncd $BASE/worktrees/repo/ignored-file\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho new > sub/ignored"
+   },
+   {
+    "id": "dependencies",
+    "path": "$BASE/worktrees/repo/dependencies",
+    "days": 9,
+    "branch": "dependencies",
+    "setup": "git -C repo worktree add -q -b dependencies $BASE/worktrees/repo/dependencies main\ncd $BASE/worktrees/repo/dependencies\ncd $BASE/worktrees/repo/dependencies\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho node_modules > sub/.git-ignore; mv sub/.git-ignore $(git -C sub rev-parse --absolute-git-dir)/info/exclude; mkdir sub/node_modules; echo x > sub/node_modules/x"
+   },
+   {
+    "id": "unchecked",
+    "path": "$BASE/worktrees/repo/unchecked",
+    "days": 9,
+    "branch": "unchecked",
+    "setup": "git -C repo worktree add -q -b unchecked $BASE/worktrees/repo/unchecked main\ncd $BASE/worktrees/repo/unchecked\ncd $BASE/worktrees/repo/unchecked\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit -C sub update-index --assume-unchanged l; echo new > sub/l"
+   },
+   {
+    "id": "half-done",
+    "path": "$BASE/worktrees/repo/half-done",
+    "days": 9,
+    "branch": "half-done",
+    "setup": "git -C repo worktree add -q -b half-done $BASE/worktrees/repo/half-done main\ncd $BASE/worktrees/repo/half-done\ncd $BASE/worktrees/repo/half-done\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; touch $(git rev-parse --absolute-git-dir)/MERGE_HEAD; git rev-parse HEAD > $(git rev-parse --absolute-git-dir)/MERGE_HEAD"
+   },
+   {
+    "id": "with-worktree",
+    "path": "$BASE/worktrees/repo/with-worktree",
+    "days": 9,
+    "branch": "with-worktree",
+    "setup": "git -C repo worktree add -q -b with-worktree $BASE/worktrees/repo/with-worktree main\ncd $BASE/worktrees/repo/with-worktree\ncd $BASE/worktrees/repo/with-worktree\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit -C sub worktree add -q -b beside $ROOT/beside"
+   },
+   {
+    "id": "deinit",
+    "path": "$BASE/worktrees/repo/deinit",
+    "days": 9,
+    "branch": "deinit",
+    "setup": "git -C repo worktree add -q -b deinit $BASE/worktrees/repo/deinit main\ncd $BASE/worktrees/repo/deinit\ncd $BASE/worktrees/repo/deinit\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit submodule --quiet deinit sub"
+   },
+   {
+    "id": "deinit-commit",
+    "path": "$BASE/worktrees/repo/deinit-commit",
+    "days": 9,
+    "branch": "deinit-commit",
+    "setup": "git -C repo worktree add -q -b deinit-commit $BASE/worktrees/repo/deinit-commit main\ncd $BASE/worktrees/repo/deinit-commit\ncd $BASE/worktrees/repo/deinit-commit\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\n(cd sub; pwd > b; git add .; git commit -q -m own; git reset -q --hard HEAD~1); git submodule --quiet deinit sub"
+   },
+   {
+    "id": "deinit-file",
+    "path": "$BASE/worktrees/repo/deinit-file",
+    "days": 9,
+    "branch": "deinit-file",
+    "setup": "git -C repo worktree add -q -b deinit-file $BASE/worktrees/repo/deinit-file main\ncd $BASE/worktrees/repo/deinit-file\ncd $BASE/worktrees/repo/deinit-file\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit submodule --quiet deinit sub; mkdir -p sub; echo new > sub/new"
+   },
+   {
+    "id": "removed",
+    "path": "$BASE/worktrees/repo/removed",
+    "days": 9,
+    "branch": "removed",
+    "setup": "git -C repo worktree add -q -b removed $BASE/worktrees/repo/removed main\ncd $BASE/worktrees/repo/removed\ncd $BASE/worktrees/repo/removed\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit rm -q sub; git commit -q -m gone"
+   },
+   {
+    "id": "removed-commit",
+    "path": "$BASE/worktrees/repo/removed-commit",
+    "days": 9,
+    "branch": "removed-commit",
+    "setup": "git -C repo worktree add -q -b removed-commit $BASE/worktrees/repo/removed-commit main\ncd $BASE/worktrees/repo/removed-commit\ncd $BASE/worktrees/repo/removed-commit\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\n(cd sub; pwd > b; git add .; git commit -q -m own; git reset -q --hard HEAD~1); git rm -q sub; git commit -q -m gone"
+   },
+   {
+    "id": "inside",
+    "path": "$BASE/worktrees/repo/inside",
+    "days": 9,
+    "branch": "inside",
+    "from_library": "outer",
+    "setup": "git -C repo worktree add -q -b inside $BASE/worktrees/repo/inside main\ncd $BASE/worktrees/repo/inside\ncd $BASE/worktrees/repo/inside\ngit submodule --quiet add $ROOT/outer sub; git commit -q -m sub\ngit submodule --quiet update --init --recursive"
+   },
+   {
+    "id": "inside-not-filled",
+    "path": "$BASE/worktrees/repo/inside-not-filled",
+    "days": 9,
+    "branch": "inside-not-filled",
+    "from_library": "outer",
+    "setup": "git -C repo worktree add -q -b inside-not-filled $BASE/worktrees/repo/inside-not-filled main\ncd $BASE/worktrees/repo/inside-not-filled\ncd $BASE/worktrees/repo/inside-not-filled\ngit submodule --quiet add $ROOT/outer sub; git commit -q -m sub\n"
+   },
+   {
+    "id": "inside-commit",
+    "path": "$BASE/worktrees/repo/inside-commit",
+    "days": 9,
+    "branch": "inside-commit",
+    "from_library": "outer",
+    "setup": "git -C repo worktree add -q -b inside-commit $BASE/worktrees/repo/inside-commit main\ncd $BASE/worktrees/repo/inside-commit\ncd $BASE/worktrees/repo/inside-commit\ngit submodule --quiet add $ROOT/outer sub; git commit -q -m sub\ngit submodule --quiet update --init --recursive; cd sub/in; pwd > b; git add .; git commit -q -m own; git reset -q --hard origin/main"
+   },
+   {
+    "id": "inside-file",
+    "path": "$BASE/worktrees/repo/inside-file",
+    "days": 9,
+    "branch": "inside-file",
+    "from_library": "outer",
+    "setup": "git -C repo worktree add -q -b inside-file $BASE/worktrees/repo/inside-file main\ncd $BASE/worktrees/repo/inside-file\ncd $BASE/worktrees/repo/inside-file\ngit submodule --quiet add $ROOT/outer sub; git commit -q -m sub\ngit submodule --quiet update --init --recursive; echo new > sub/in/new"
+   },
+   {
+    "id": "no-remote",
+    "path": "$BASE/worktrees/repo/no-remote",
+    "days": 9,
+    "branch": "no-remote",
+    "setup": "git -C repo worktree add -q -b no-remote $BASE/worktrees/repo/no-remote main\ncd $BASE/worktrees/repo/no-remote\ncd $BASE/worktrees/repo/no-remote\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit -C sub remote remove origin"
+   },
+   {
+    "id": "broken",
+    "path": "$BASE/worktrees/repo/broken",
+    "days": 9,
+    "branch": "broken",
+    "setup": "git -C repo worktree add -q -b broken $BASE/worktrees/repo/broken main\ncd $BASE/worktrees/repo/broken\ncd $BASE/worktrees/repo/broken\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho broken > $(git -C sub rev-parse --absolute-git-dir)/HEAD"
+   },
+   {
+    "id": "undeclared",
+    "path": "$BASE/worktrees/repo/undeclared",
+    "days": 9,
+    "branch": "undeclared",
+    "setup": "git -C repo worktree add -q -b undeclared $BASE/worktrees/repo/undeclared main\ncd $BASE/worktrees/repo/undeclared\ncd $BASE/worktrees/repo/undeclared\ngit clone -q $ROOT/library sub; git add sub 2>/dev/null; git commit -q -m sub"
+   },
+   {
+    "id": "embedded",
+    "path": "$BASE/worktrees/repo/embedded",
+    "days": 9,
+    "branch": "embedded",
+    "setup": "git -C repo worktree add -q -b embedded $BASE/worktrees/repo/embedded main\ncd $BASE/worktrees/repo/embedded\ncd $BASE/worktrees/repo/embedded\ngit clone -q $ROOT/library sub; git submodule --quiet add $ROOT/library sub; git commit -q -m sub"
+   },
+   {
+    "id": "embedded-commit",
+    "path": "$BASE/worktrees/repo/embedded-commit",
+    "days": 9,
+    "branch": "embedded-commit",
+    "setup": "git -C repo worktree add -q -b embedded-commit $BASE/worktrees/repo/embedded-commit main\ncd $BASE/worktrees/repo/embedded-commit\ncd $BASE/worktrees/repo/embedded-commit\ngit clone -q $ROOT/library sub; git submodule --quiet add $ROOT/library sub; git commit -q -m sub; cd sub; pwd > b; git add .; git commit -q -m own; git reset -q --hard HEAD~1"
+   },
+   {
+    "id": "never-filled",
+    "path": "$BASE/worktrees/repo/never-filled",
+    "days": 9,
+    "branch": "never-filled",
+    "setup": "git -C repo worktree add -q -b never-filled $BASE/worktrees/repo/never-filled with-sub\ncd $BASE/worktrees/repo/never-filled"
+   },
+   {
+    "id": "never-filled-gone",
+    "path": "$BASE/worktrees/repo/never-filled-gone",
+    "days": 9,
+    "branch": "never-filled-gone",
+    "setup": "git -C repo worktree add -q -b never-filled-gone $BASE/worktrees/repo/never-filled-gone with-sub\ncd $BASE/worktrees/repo/never-filled-gone\ncd $BASE/worktrees/repo/never-filled-gone\nrmdir sub"
+   },
+   {
+    "id": "never-filled-file",
+    "path": "$BASE/worktrees/repo/never-filled-file",
+    "days": 9,
+    "branch": "never-filled-file",
+    "setup": "git -C repo worktree add -q -b never-filled-file $BASE/worktrees/repo/never-filled-file with-sub\ncd $BASE/worktrees/repo/never-filled-file\ncd $BASE/worktrees/repo/never-filled-file\necho new > sub/new"
+   },
+   {
+    "id": "never-filled-link",
+    "path": "$BASE/worktrees/repo/never-filled-link",
+    "days": 9,
+    "branch": "never-filled-link",
+    "setup": "git -C repo worktree add -q -b never-filled-link $BASE/worktrees/repo/never-filled-link with-sub\ncd $BASE/worktrees/repo/never-filled-link\ncd $BASE/worktrees/repo/never-filled-link\nrmdir sub; ln -s $ROOT/library-source sub"
+   }
+  ],
+  "outcomes": {
+   "broken": "failed: git: Git command exited with a non-zero status. (not_a_repository)",
+   "clean": "removed: Inactive for 9 days",
+   "deep-name": "removed: Inactive for 9 days",
+   "pushed": "removed: Inactive for 9 days",
+   "checkpoint": "removed: Inactive for 9 days",
+   "ignored-file": "removed: Inactive for 9 days",
+   "dependencies": "removed: Inactive for 9 days",
+   "half-done": "removed: Inactive for 9 days",
+   "with-worktree": "removed: Inactive for 9 days",
+   "deinit": "removed: Inactive for 9 days",
+   "deinit-file": "removed: Inactive for 9 days",
+   "removed": "removed: Inactive for 9 days",
+   "inside": "removed: Inactive for 9 days",
+   "inside-not-filled": "removed: Inactive for 9 days",
+   "embedded": "removed: Inactive for 9 days",
+   "never-filled": "removed: Inactive for 9 days",
+   "never-filled-file": "removed: Inactive for 9 days",
+   "deleted": "removed: Thread was deleted",
+   "deep-name-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "own-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "own-commit-not-in-parent": "kept: Has uncommitted changes (1 file)",
+   "branch-only": "kept: Submodule has commits not on a remote-tracking ref",
+   "only-in-reflog": "kept: Submodule has commits not on a remote-tracking ref",
+   "stash": "kept: Submodule has commits not on a remote-tracking ref",
+   "tag": "kept: Submodule has commits not on a remote-tracking ref",
+   "changed": "kept: Has uncommitted changes (1 file)",
+   "staged": "kept: Has uncommitted changes (1 file)",
+   "new-file": "kept: Has uncommitted changes (1 file)",
+   "unchecked": "kept: Submodule has uncommitted changes hidden from git status (l)",
+   "deinit-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "removed-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "inside-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "inside-file": "kept: Has uncommitted changes (1 file)",
+   "no-remote": "kept: Submodule has commits not on a remote-tracking ref",
+   "undeclared": "kept: Contains a nested Git repository",
+   "embedded-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "never-filled-gone": "kept: Has uncommitted changes (1 file)",
+   "never-filled-link": "kept: Has uncommitted changes (1 file)"
+  },
+  "left": [
+   "deep-name-commit",
+   "own-commit",
+   "own-commit-not-in-parent",
+   "branch-only",
+   "only-in-reflog",
+   "stash",
+   "tag",
+   "changed",
+   "staged",
+   "new-file",
+   "unchecked",
+   "deinit-commit",
+   "removed-commit",
+   "inside-commit",
+   "inside-file",
+   "no-remote",
+   "broken",
+   "undeclared",
+   "embedded-commit",
+   "never-filled-gone",
+   "never-filled-link"
+  ]
  }
 ]

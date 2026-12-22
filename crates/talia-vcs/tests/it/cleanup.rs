@@ -200,8 +200,9 @@ async fn work_in_a_worktree_keeps_it() -> Result<()> {
         (
             "git init -q ../sub; git -C ../sub commit -q --allow-empty -m 1; \
              git -c protocol.file.allow=always submodule --quiet add ../sub sub; \
-             git commit -q -m sub",
-            "has submodules",
+             git commit -q -m sub; git -C sub commit -q --allow-empty -m 2; git add sub; \
+             git commit -q -m moved",
+            "submodule has commits not on a remote-tracking ref",
         ),
     ];
     for (work, reason) in states {
@@ -645,4 +646,37 @@ async fn a_restore_waits_for_a_removal() -> Result<()> {
         .map_err(|error| anyhow::anyhow!("{error}"))?;
     assert!(is_there(&path));
     Ok(())
+}
+
+/// What git kept of them goes too, and the thread gets all of it back.
+#[tokio::test]
+async fn submodules_go_and_come_back_with_their_worktree() -> Result<()> {
+    let server = server().await?;
+    let path = own(&server, "wt");
+    server.sh(&format!(
+        "git config --global protocol.file.allow always; git init -q ../sub; \
+         cd ../sub; echo s > s; git add s; git commit -q -m 1; \
+         cd {path}; git submodule --quiet add $OLDPWD sub; git commit -q -m sub"
+    ))?;
+    let admin =
+        "cd repo; test -e \"$(git rev-parse --git-common-dir)\"/worktrees/*/modules/sub/HEAD";
+    server.sh(admin)?;
+    let mut request = due(&server, &path);
+    request.dry_run = true;
+    let outcome = server.cleanup.remove(request.clone()).await;
+    assert_eq!(outcome, WorktreeRemoval::WouldRemove { shipped: None });
+    assert!(is_there(&path));
+    request.dry_run = false;
+    let outcome = server.cleanup.remove(request).await;
+    assert!(
+        matches!(outcome, WorktreeRemoval::Removed { bytes: Some(_), .. }),
+        "{outcome:?}"
+    );
+    assert!(!Path::new(&path).exists());
+    assert!(server.sh(admin).is_err());
+
+    let thread = thread_at("project", Some("feature"), &path)?;
+    let restored = server.restores.restore(&thread).await;
+    restored.map_err(|error| anyhow::anyhow!("{error}"))?;
+    server.sh(&format!("test -e {path}/sub/s"))
 }

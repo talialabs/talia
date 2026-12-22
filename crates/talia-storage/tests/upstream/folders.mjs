@@ -161,6 +161,67 @@ const COMMIT_RULES = { worktreeAfterDays: null, worktreeOnDelete: false };
 const FEW = COMMITS.filter((it) => ["nothing", "own", "squashed-pr", "child-on-default", "parent", "child-in-pr"].includes(it.id))
   .map((it) => ({ ...it, setup: it.setup.replace(/\ncd \$ROOT\/other.*/g, "") }));
 
+/** A worktree with the submodule `sub`, or one named so, and what was done there then. */
+const submodule = (id, more = "", further = {}) => branch(id, {
+  settled: undefined, ...further,
+  more: `git submodule --quiet add $ROOT/${further.from_library ?? "library"} ${further.sub ?? "sub"}; git commit -q -m sub\n${more}`,
+});
+// Of no other thread: the same commit made twice in one second is one that was pushed.
+const COMMIT = "pwd > b; git add .; git commit -q -m own";
+const LIBRARIES = `
+  git config --global protocol.file.allow always
+  for it in library inner; do
+    git init -q --bare $it; git clone -q $it $it-source 2>/dev/null
+    (cd $it-source; echo ignored > .gitignore; echo l > l; git add .; git commit -q -m one; git push -q origin main)
+  done
+  git clone -q --bare library outer; git clone -q outer outer-source
+  (cd outer-source; git submodule --quiet add $ROOT/inner in; git commit -q -m in; git push -q origin main)
+  git -C repo checkout -q -b with-sub; git -C repo submodule --quiet add $ROOT/library sub
+  git -C repo commit -q -m sub; git -C repo checkout -q main; rm -rf repo/sub repo/.git/modules`;
+const SUBMODULES = [
+  submodule("clean"),
+  submodule("deleted", "", { deleted: true }),
+  submodule("deep-name", "", { sub: "vendor/lib/sub" }),
+  submodule("deep-name-commit", `cd vendor/lib/sub; ${COMMIT}; git reset -q --hard HEAD~1`, { sub: "vendor/lib/sub" }),
+  submodule("own-commit", `cd sub; ${COMMIT}; cd ..; git commit -q -a -m moved`),
+  submodule("own-commit-not-in-parent", `cd sub; ${COMMIT}`),
+  submodule("pushed", `cd sub; ${COMMIT}; git push -q origin HEAD:refs/heads/pushed; cd ..; git commit -q -a -m moved`),
+  submodule("branch-only", `cd sub; git checkout -q -b mine; ${COMMIT}; git checkout -q main`),
+  submodule("only-in-reflog", `cd sub; ${COMMIT}; git reset -q --hard HEAD~1`),
+  submodule("stash", "cd sub; echo new > l; git stash -q"),
+  submodule("tag", `cd sub; ${COMMIT}; git tag mine; git reset -q --hard HEAD~1; git reflog expire --expire=now --all`),
+  submodule("checkpoint", `cd sub; ${COMMIT}; git update-ref refs/t3/x HEAD; git reset -q --hard HEAD~1; git reflog expire --expire=now --all`),
+  submodule("changed", "echo new > sub/l"),
+  submodule("staged", "echo new > sub/l; git -C sub add l"),
+  submodule("new-file", "echo new > sub/new"),
+  submodule("ignored-file", "echo new > sub/ignored"),
+  submodule("dependencies", "echo node_modules > sub/.git-ignore; mv sub/.git-ignore $(git -C sub rev-parse --absolute-git-dir)/info/exclude; mkdir sub/node_modules; echo x > sub/node_modules/x"),
+  submodule("unchecked", "git -C sub update-index --assume-unchanged l; echo new > sub/l"),
+  submodule("half-done", "cd sub; touch $(git rev-parse --absolute-git-dir)/MERGE_HEAD; git rev-parse HEAD > $(git rev-parse --absolute-git-dir)/MERGE_HEAD"),
+  submodule("with-worktree", "git -C sub worktree add -q -b beside $ROOT/beside"),
+  submodule("deinit", "git submodule --quiet deinit sub"),
+  submodule("deinit-commit", `(cd sub; ${COMMIT}; git reset -q --hard HEAD~1); git submodule --quiet deinit sub`),
+  submodule("deinit-file", "git submodule --quiet deinit sub; mkdir -p sub; echo new > sub/new"),
+  submodule("removed", "git rm -q sub; git commit -q -m gone"),
+  submodule("removed-commit", `(cd sub; ${COMMIT}; git reset -q --hard HEAD~1); git rm -q sub; git commit -q -m gone`),
+  submodule("inside", "git submodule --quiet update --init --recursive", { from_library: "outer" }),
+  submodule("inside-not-filled", "", { from_library: "outer" }),
+  submodule("inside-commit", `git submodule --quiet update --init --recursive; cd sub/in; ${COMMIT}; git reset -q --hard origin/main`, { from_library: "outer" }),
+  submodule("inside-file", "git submodule --quiet update --init --recursive; echo new > sub/in/new", { from_library: "outer" }),
+  submodule("no-remote", "git -C sub remote remove origin"),
+  submodule("broken", "echo broken > $(git -C sub rev-parse --absolute-git-dir)/HEAD"),
+  // A clone that nobody declared as a submodule.
+  branch("undeclared", { settled: undefined, more: "git clone -q $ROOT/library sub; git add sub 2>/dev/null; git commit -q -m sub" }),
+  // Its repository is in the folder itself.
+  branch("embedded", { settled: undefined, more: "git clone -q $ROOT/library sub; git submodule --quiet add $ROOT/library sub; git commit -q -m sub" }),
+  branch("embedded-commit", { settled: undefined, more: `git clone -q $ROOT/library sub; git submodule --quiet add $ROOT/library sub; git commit -q -m sub; cd sub; ${COMMIT}; git reset -q --hard HEAD~1` }),
+  // Of a worktree whose submodules were never filled.
+  branch("never-filled", { settled: undefined, from: "with-sub" }),
+  branch("never-filled-gone", { settled: undefined, from: "with-sub", more: "rmdir sub" }),
+  branch("never-filled-file", { settled: undefined, from: "with-sub", more: "echo new > sub/new" }),
+  branch("never-filled-link", { settled: undefined, from: "with-sub", more: "rmdir sub; ln -s $ROOT/library-source sub" }),
+];
+
 const GROUPS = [
   { name: "folders without a project, any local file keeps", rules: { worktreeKeepWhen: "any-local-files" }, threads: FOLDERS },
   { name: "folders without a project, tracked changes keep", rules: { worktreeKeepWhen: "tracked-changes" }, threads: FOLDERS },
@@ -187,6 +248,9 @@ const GROUPS = [
     name: "commits, with a remote that is gone", rules: { ...COMMIT_RULES, worktreeOnMerge: true, worktreeUnchanged: true },
     setup: ORIGIN, threads: FEW, late: "rm -rf origin.git",
   },
+  { name: "submodules, any local file keeps", rules: { worktreeKeepWhen: "any-local-files" }, setup: LIBRARIES, threads: SUBMODULES },
+  { name: "submodules, uncommitted changes keep", rules: { worktreeKeepWhen: "uncommitted-changes" }, setup: LIBRARIES, threads: SUBMODULES },
+  { name: "submodules, tracked changes keep", rules: { worktreeKeepWhen: "tracked-changes" }, setup: LIBRARIES, threads: SUBMODULES },
 ];
 
 const run = (group) => {

@@ -21,7 +21,7 @@ pub(super) const NO_MONITOR: [&str; 2] = ["-c", "core.fsmonitor=false"];
 
 /// In a worktree's git folder while something is only half done there. It can
 /// hold work that is nowhere else, such as what `rebase --autostash` put away.
-const HALF_DONE: [&str; 7] = [
+pub(super) const HALF_DONE: [&str; 7] = [
     "rebase-merge",
     "rebase-apply",
     "MERGE_HEAD",
@@ -48,7 +48,8 @@ pub enum UnsavedWork {
     Commits(u64),
     /// This tracked file is there, and `git status` was told not to look at it.
     Unchecked(String),
-    /// A submodule was checked out, so it may have commits of its own.
+    /// A submodule was checked out, so it may have commits of its own:
+    /// [`GitDriver::submodules`] looks.
     Submodule,
     /// This submodule is not checked out, but its folder has files, of which
     /// `git status` says nothing.
@@ -61,16 +62,24 @@ pub(super) async fn present(path: PathBuf) -> bool {
 
 /// A name that is no UTF-8 does not come out of git's output as it is on disk,
 /// so whether it is there cannot be looked up.
-fn is_misread(name: &str) -> bool {
+pub(super) fn is_misread(name: &str) -> bool {
     name.contains('\u{FFFD}')
 }
 
 /// Whether anything is in the folder. One that cannot be read may hold something.
-async fn holds_something(folder: &Path) -> bool {
+pub(super) async fn holds_something(folder: &Path) -> bool {
     match tokio::fs::read_dir(folder).await {
         Ok(mut entries) => !matches!(entries.next_entry().await, Ok(None)),
         Err(error) => error.kind() != ErrorKind::NotFound,
     }
+}
+
+/// The paths of the submodules in `ls-files --stage -z`.
+pub(super) fn gitlinks(staged: &str) -> impl Iterator<Item = &str> {
+    staged
+        .split('\0')
+        .filter(|entry| entry.starts_with("160000 "))
+        .filter_map(|entry| Some(entry.split_once('\t')?.1))
 }
 
 /// What a submodule has in the worktree. `staged` is `ls-files --stage -z`.
@@ -82,10 +91,7 @@ pub(super) async fn submodule_work(
     if present(admin.join("modules")).await {
         return Some(UnsavedWork::Submodule);
     }
-    let links = staged
-        .split('\0')
-        .filter(|entry| entry.starts_with("160000 "));
-    for (_, submodule) in links.filter_map(|entry| entry.split_once('\t')) {
+    for submodule in gitlinks(staged) {
         let folder = worktree.join(submodule);
         if present(folder.join(".git")).await {
             return Some(UnsavedWork::Submodule);

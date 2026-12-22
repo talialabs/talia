@@ -73,6 +73,17 @@ fn stricter(group: &str, thread: &str) -> Option<&'static str> {
             _ => None,
         };
     }
+    if group.starts_with("submodules, ") {
+        return match thread {
+            "half-done" => Some("kept: Submodule has a merge or rebase that is not finished"),
+            // Its folder would be left without a repository.
+            "with-worktree" => Some("kept: Submodule has worktrees of its own"),
+            "deinit-file" | "never-filled-file" if group.contains("tracked") => {
+                Some("kept: Submodule has local files")
+            }
+            _ => None,
+        };
+    }
     None
 }
 
@@ -85,6 +96,10 @@ fn other_words<'a>(upstream: &'a str, talia: &str) -> &'a str {
         }
         ("kept: Not merged", "kept: Has uncommitted changes (1 file)") => {
             "kept: Has uncommitted changes (1 file)"
+        }
+        // It is not even counted as failed.
+        ("failed: git: Git command exited with a non-zero status. (not_a_repository)", _) => {
+            "kept: Submodules could not be inspected"
         }
         // The first says which of git's reasons it was, too.
         (
@@ -211,4 +226,9 @@ async fn commits_that_change_nothing() -> Result<()> {
 #[tokio::test]
 async fn commits_without_a_remote_that_answers() -> Result<()> {
     compare_all("commits, with").await
+}
+
+#[tokio::test]
+async fn submodules_with_nothing_of_their_own() -> Result<()> {
+    compare_all("submodules, ").await
 }

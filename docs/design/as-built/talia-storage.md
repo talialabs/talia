@@ -34,10 +34,13 @@ A worktree goes only if a rule that is on says so and all of this holds, twice:
 - no terminal of any thread is open that was started in it, wherever its shell is now;
 - no program has its current folder in it (`/proc`; on a system without it everything stays);
 - it is a linked worktree on the thread's branch, not locked, with no merge, rebase, cherry-pick or revert going on;
-- nothing changed or new, no file hidden from `git status`, no submodule (nor files in the folder of one that is not
-  checked out), nested repository or mount; ignored files too if the user's rule keeps them, except whole
-  `node_modules` folders. This is
-  `what_would_be_lost` of `talia-vcs`, the same function that answers "Delete the worktree too?";
+- nothing changed or new, no file hidden from `git status`, no nested repository or mount, no files in the folder of a
+  submodule that is not checked out; ignored files too if the user's rule keeps them, except whole `node_modules`
+  folders. This is `what_would_be_lost_beside` of `talia-vcs`, the same function that answers "Delete the worktree too?";
+- its submodules, also those inside others, have nothing of their own either: the same for their files, and every commit
+  of their repositories (branches, tags, stashes, the reflog; also of one that is no longer checked out) is on a
+  remote-tracking ref. Those repositories lie in git's folder for the worktree and go with it (`submodule_work.rs` of
+  `talia-git`); a restored worktree clones them again;
 - on a detached `HEAD` it stays. Commits of the branch are no reason, pushed or not: the branch is never deleted.
 
 A thread without a project has a folder directly in `<home>/scratch` instead, which no git knows. It goes by the rules
@@ -52,7 +55,7 @@ undo, the diffs of a thread and the capture of the next run, all by the thread's
 forked from by run. A recovery after a restart finds its captures as waiting effects. Events are not touched, so a client
 that comes back reads the same.
 
-`git worktree remove` then runs without `--force`. A file goes only if it is a regular file with one of those names, old
+`git worktree remove` then runs without `--force`, after talia has looked into the submodules once more. A file goes only if it is a regular file with one of those names, old
 enough, in a folder that is no link and really inside the home, and the setting is still on when its turn comes.
 
 ## Differences from upstream
@@ -70,6 +73,9 @@ enough, in a folder that is no link and really inside the home, and the setting 
   for any file, because nothing brings that back.
 - `tracked-changes` also keeps new files, as "uncommitted changes" does.
 - The programs, hidden files, nested repositories, mounts and unfinished merges above are talia's own reasons.
+- A submodule with a merge or rebase that is not finished, or with worktrees of its own, keeps the worktree, and so do files
+  in the folder of a submodule that is not checked out under every rule (upstream deletes them with `tracked-changes`).
+- A worktree on a detached `HEAD` stays; upstream removes it when the commit is in a merged pull request.
 - A thread that stopped at a usage limit keeps its worktree for up to 8 days, or while its retry is planned.
 - Whether commits are elsewhere is asked as upstream does (`cleanup/shipped.rs` of `talia-vcs`): the default branch is
   fetched once per sweep and repository, commits also count under other names (a rebase, a cherry-pick), and a settled
@@ -77,7 +83,7 @@ enough, in a folder that is no link and really inside the home, and the setting 
   uncommitted changes where upstream already says "Not merged".
 - An undo snapshot under a name that no capture gives stays, and the rows with it; upstream deletes the rows. The kept
   capture indexes (`t3-checkpoint-indexes`) of an older server are left: talia writes none.
-- Refs of a snapshot inside submodules are left, as upstream leaves them.
+- Refs of a snapshot inside submodules are left, as upstream leaves them, and go with their worktree. talia makes none.
 - Upstream reports unused folders also in the folders that the settings name and in `scratch`; talia only those in
   `<home>/worktrees`.
 - Not built: task folders, git metadata left over by a failed removal, correcting a thread's stored branch, provider logs
@@ -89,7 +95,8 @@ enough, in a folder that is no link and really inside the home, and the setting 
 `tests/upstream/record.sh` runs upstream's cleanup of undo snapshots on 70 made-up threads and real refs;
 `tests/it/snapshots.rs` compares every ref and row that is left. It also runs upstream's cleanup of worktrees and of folders
 without a project on some 90 made-up ones, and by the rules about commits on 27 branches (landed by merge, rebase and
-squash, pull requests, subagents) with a remote, without one and with one that does not answer; `tests/it/folders.rs`
+squash, pull requests, subagents) with a remote, without one and with one that does not answer, and on 38 worktrees with
+submodules under each of the three rules about local files; `tests/it/folders.rs`
 compares each reason and what is left, and names where talia keeps more. `tests/it/recorded.rs` cleans up a copy of a database and repository that upstream's server wrote (turns of
 parity's scripted `claude`, a fork, three deletions): the dry run counts what goes, the real run removes just that, and what
 is left is what upstream's own "Delete now" left. `tests/it` runs the rules against real repositories. The walk step "worktrees that a rule cleans up" passes on talia in

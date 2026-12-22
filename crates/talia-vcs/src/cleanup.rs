@@ -24,7 +24,7 @@ use talia_kernel::{
     Cause, UnneededWorktree, UnusedFolder, WorktreeCleanup, WorktreePlace, WorktreeRemoval,
 };
 
-use crate::at_risk::{Loss, occupied, what_would_be_lost};
+use crate::at_risk::{Loss, occupied, what_would_be_lost_with_submodules};
 use crate::broadcaster::real_folder;
 use crate::feature::{Services, Shared};
 use crate::measure::Keep;
@@ -76,6 +76,7 @@ fn at_risk(loss: Loss) -> Stop {
         Loss::Work(UnsavedWork::Unchecked(file)) => {
             return Stop::Kept(format!("has files that git status does not check ({file})"));
         }
+        Loss::Submodule(reason) => return Stop::Kept(reason),
         Loss::Work(UnsavedWork::Submodule) => "has submodules",
         Loss::Work(UnsavedWork::InSubmodule(_)) => "submodule has local files",
     };
@@ -224,8 +225,10 @@ impl Services {
         };
         // Asked for before the pull request and the walk through all files:
         // most worktrees stay for this.
-        if let Some(work) = git.unsaved_work(real).await.map_err(git_failed)? {
-            return Err(at_risk(Loss::Work(work)));
+        match git.unsaved_work(real).await.map_err(git_failed)? {
+            // They are looked into with all files.
+            None | Some(UnsavedWork::Submodule) => {}
+            Some(work) => return Err(at_risk(Loss::Work(work))),
         }
         if request.keep_ignored_files
             && let Some(file) = git.ignored_file(real).await.map_err(git_failed)?
@@ -258,7 +261,9 @@ impl Services {
             return Err(Stop::Kept(reason));
         }
         let git = &self.workflow.git;
-        what_would_be_lost(git, &real).await.map_err(at_risk)?;
+        let ignored = request.keep_ignored_files;
+        let lost = async || what_would_be_lost_with_submodules(git, &real, ignored).await;
+        lost().await.map_err(at_risk)?;
 
         // That took its time. From here on no turn starts in it, and everything
         // is looked at again. A turn holds the first of these when it asks for
@@ -279,7 +284,7 @@ impl Services {
         if now != head {
             return Err(kept("commit changed since check"));
         }
-        let bytes = what_would_be_lost(git, &real).await.map_err(at_risk)?;
+        let bytes = lost().await.map_err(at_risk)?;
         self.users_of(&real, request).await?;
         if let Some(reason) = occupied(&real).await {
             return Err(Stop::Kept(reason));
@@ -290,11 +295,11 @@ impl Services {
         // Without force git's own checks come once more.
         let removal = RemoveWorktree {
             cwd: request.project_root.clone().into(),
-            path: real,
+            path: real.clone(),
             force: false,
             allow_untracked: false,
         };
-        let removed = git.remove_worktree(&removal).await;
+        let removed = git.remove_worktree_with_submodules(&removal).await;
         removed.map_err(git_failed)?;
         Ok(WorktreeRemoval::Removed {
             bytes: Some(bytes),
