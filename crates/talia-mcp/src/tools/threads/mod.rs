@@ -16,6 +16,7 @@ mod read;
 mod rows;
 mod search;
 mod send;
+mod submit;
 mod update;
 mod wait;
 mod workflow_stop;
@@ -135,6 +136,10 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         services: Arc::clone(services),
     };
     add_routed(app, services, "t3_thread_update", Check::Writes, update);
+    let submit = submit::Submit {
+        services: Arc::clone(services),
+    };
+    add_tool(app, "t3_submit_output", submit);
     let interrupt = interrupt::Interrupt {
         services: Arc::clone(services),
     };

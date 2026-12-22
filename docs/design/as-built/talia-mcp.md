@@ -25,6 +25,7 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | `request_secret` | works: card, one-use `secretRef`, `delivery: "file"`, `fields`, pasted `value` |
 | `html_render` | works; no `heights`, as upstream without a browser |
 | `html_preview` | checks the page, then answers as upstream does where there can be no browser |
+| `t3_submit_output`, `outputSchema` of `t3_thread_send` and `t3_thread_launch` | work; the checks are `talia-run-output` |
 | `delegate_task`, `task_status`, `task_cancel` | work once something provides `talia_kernel::DelegatedTasks` (`talia-cmd-delegation`); until then not listed |
 | `orchestrator_capabilities` | works; `talia-cmd-delegation` answers it (`DelegatedTasks::capabilities`) |
 | `tool_search`, `tool_call` | work, for agents that defer tools |
@@ -85,10 +86,11 @@ Refused because it is not built, in these words:
 
 | Asked | Answer (`invalid_request`) |
 | --- | --- |
-| `t3_thread_launch` with `outputSchema`, `scratch` or `reviewPullRequest` (and `notifyOnCompletion` on a server without delegation) | `<argument> is not built on this server yet. No thread was created. Call again without <argument>.` and then what to do instead: ask for the form in the message; `t3_thread_wait`/`_read`; your own project with a worktree; the pull request's URL in the message |
-| `t3_thread_send` with `outputSchema` | `outputSchema is not built on this server yet. Nothing was sent. Send again without outputSchema and ask in the text for the answer in the form you need.` |
+| `t3_thread_launch` with `scratch` or `reviewPullRequest` (and `notifyOnCompletion` on a server without delegation) | `<argument> is not built on this server yet. No thread was created. Call again without <argument>.` and then what to do instead: `t3_thread_wait`/`_read`; your own project with a worktree; the pull request's URL in the message |
 | `t3_thread_wait` with `untilDelegatedWorkSettled`, on a server without delegation | `untilDelegatedWorkSettled is not built on this server yet. Call again without untilDelegatedWorkSettled.` |
 | `t3_thread_configure` with another provider instance | `Switching a thread's provider is not built on this server yet. Nothing was changed. To use another provider, start a new thread on it with t3_thread_launch.` |
+
+A result under a schema: `t3_thread_send` and `t3_thread_launch` refuse a schema that cannot be used and send it with the message, `tools/threads/submit.rs` picks the run a result goes to and checks it (`talia-run-output`), and `talia-cmd-message` stores it (`run.output.submit`). `it::threads` compares 23 calls with upstream's answers (`wire/output-*.json`). Upstream's retry of a submission from its command receipt is left out: every call is a command of its own.
 
 `orchestrator_capabilities` does not scan the caller's folder for models only its own config adds: no snapshot here has any.
 
@@ -158,7 +160,7 @@ talia-server's `first_turn/agent_tools.rs`.
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - `t3_workflow` (upstream lists it to outside clients only; `talia-workflows` has what it would read).
-- `t3_thread_send_attachments`, `t3_attachment_prepare_upload`/`_discard`, `t3_thread_transfer`, `t3_submit_output` (and so `outputSchema`).
+- `t3_thread_send_attachments`, `t3_attachment_prepare_upload`/`_discard`, `t3_thread_transfer`.
 - The project tools beyond the list, themes; preview, devices, issues and the pull request tools beyond links.
 - The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills; signing in to one of the user's servers (`provider.mcpSignIn.*`, `mcpGateway.signIn.*`, `mcpGateway.signOut`), so the web app's button for that fails.
 - `mcpApps.*`.
@@ -178,7 +180,7 @@ talia-server's `first_turn/agent_tools.rs`.
 
 ## Handover: porting the missing agent tools (`feat/agent-tools-2`)
 
-The task, in this order: ~~`t3_workflow_stop`~~; `outputSchema` + `t3_submit_output`; `t3_thread_configure` to another provider instance and `t3_thread_launch` with `scratch`; `t3_attachment_prepare_upload`/`_discard` and `t3_thread_send_attachments`; `t3_theme_read`/`_set`; `t3_widget_set`/`_list`/`_delete` with `homeWidgets.applyEdits`/`.delete`/`.subscribe`; `t3_thread_import`, `t3_thread_force_stop`, `t3_feedback`. Others have pull requests, issues, CI, projects, MCP servers, environments and handoff, preview and devices.
+The task, in this order: ~~`t3_workflow_stop`~~; ~~`outputSchema` + `t3_submit_output`~~; `t3_thread_configure` to another provider instance and `t3_thread_launch` with `scratch`; `t3_attachment_prepare_upload`/`_discard` and `t3_thread_send_attachments`; `t3_theme_read`/`_set`; `t3_widget_set`/`_list`/`_delete` with `homeWidgets.applyEdits`/`.delete`/`.subscribe`; `t3_thread_import`, `t3_thread_force_stop`, `t3_feedback`. Others have pull requests, issues, CI, projects, MCP servers, environments and handoff, preview and devices.
 
 ### How a tool is added
 
@@ -193,9 +195,3 @@ The task, in this order: ~~`t3_workflow_stop`~~; `outputSchema` + `t3_submit_out
 - `TALIA_MCP_ONLY=src/mcp/TaliaMcpThreads tests/upstream/record.sh <private upstream worktree> <temp dir>`, then copy only the new file: the others change by clock times. One such worktree is at `~/code/t3code-wt/agent-tools-2`, installed; remove it when the task is done.
 - `tests/it/threads.rs`: `replay("wire/<file>.json", json!({}))` makes the calls as thread `t-running`. A new port's provider has to be registered in `Stack`.
 - `it::linked` holds every built tool that links may call to upstream's answers for the four accesses, without being asked.
-
-### Begun: `outputSchema` (nothing written, only read)
-
-- Upstream: `orchestration-v2/runOutput.ts` (when a schema is refused, the prompt's words, how a result is checked), `ThreadManagementService.ts` `sendToThread` (a send with a schema never steers) and `submitOutput` (which run is owed the result), `Orchestrator.ts` `run.output.submit`, `toolkits/thread/handlers.ts` `t3_submit_output`, `toolkits/project/handlers.ts` (a launch with a schema needs a message).
-- talia has: the run keeps `output_schema` through continuations, `talia-turn-start` appends the instructions, steering such a message is refused, the fold writes `run.output-submitted`, `t3_thread_wait` knows of an owed result.
-- talia lacks: a handler for the `run.output.submit` command; `talia-cmd-message/src/dispatch.rs` refuses a `message.dispatch` with a schema; `send.rs` and `launch.rs` refuse the argument. **The hard part** is that a rejection quotes what Effect's decoder says did not fit.
