@@ -22,9 +22,8 @@ use serde_json::{Value, json};
 use talia_app::{ClientSession, Feature, Registry, RpcError, ServerOptions};
 use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_contracts::ServerSettings;
-use talia_kernel::{Env, SettingsReader};
+use talia_kernel::{Cause, Env, SettingsReader, SettingsWriter};
 use talia_prims::{SeededRandom, SystemClock, Uuids};
-use talia_settings::SettingsWriter;
 use tokio_util::sync::CancellationToken;
 
 const TOOLS: [(&str, &str, &str); 2] = [
@@ -260,12 +259,14 @@ impl SettingsReader for Settings {
 
 #[async_trait]
 impl SettingsWriter for Settings {
-    async fn patch(&self, patch: Value) -> Result<(), talia_app::RpcError> {
-        let mut current = lock(&self.0);
-        for (key, value) in patch.as_object().into_iter().flatten() {
-            current[key] = value.clone();
+    async fn update(&self, patch: Value) -> Result<Arc<ServerSettings>, Cause> {
+        {
+            let mut current = lock(&self.0);
+            for (key, value) in patch.as_object().into_iter().flatten() {
+                current[key] = value.clone();
+            }
         }
-        Ok(())
+        Ok(SettingsReader::current(self))
     }
 }
 

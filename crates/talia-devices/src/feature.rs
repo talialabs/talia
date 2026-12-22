@@ -16,8 +16,7 @@ use talia_app::{
     Feature, Need, Phase, Registry, RpcError, RpcRequest, RpcSink, ServerOptions, Streaming,
 };
 use talia_auth::SessionCheck;
-use talia_kernel::{Env, SettingsReader};
-use talia_settings::SettingsWriter;
+use talia_kernel::{Env, SettingsReader, SettingsWriter};
 use tokio::sync::OnceCell;
 use tokio_util::sync::CancellationToken;
 
@@ -49,10 +48,8 @@ impl Settings for Switches {
     }
 
     async fn update(&self, patch: Value) -> Result<(), String> {
-        self.writer
-            .patch(patch)
-            .await
-            .map_err(|error| error.to_string())
+        let changed = self.writer.update(patch).await;
+        changed.map(drop).map_err(|error| error.to_string())
     }
 }
 

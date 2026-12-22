@@ -2887,7 +2887,6 @@ dependencies = [
  "talia-json",
  "talia-kernel",
  "talia-prims",
- "talia-settings",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
