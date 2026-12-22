@@ -4,8 +4,8 @@ use std::sync::Arc;
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use serde_json::{Value, json};
-use talia_native::app::App;
 use talia_native::app::threads::Stage;
+use talia_native::app::{App, Main};
 use talia_native::{SIZE, host_with};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::shell::{ThreadRow, ThreadState};
@@ -238,6 +238,14 @@ fn a_thread_is_started_on_the_real_server() {
     until(&mut runtime, "the thread in the list", |runtime| {
         let main = runtime.state.main().expect("the main screen");
         main.new_draft().is_none() && main.thread_row().is_some_and(|row| !row.title.is_empty())
+    });
+    // The server hears that the answer was seen, so no "Done" stays.
+    until(&mut runtime, "the visit", |runtime| {
+        let row = runtime.state.main().and_then(Main::thread_row);
+        row.is_some_and(|row| {
+            let done = row.marks.completed.as_ref();
+            done.is_some() && row.marks.visited.as_ref() >= done
+        })
     });
     drop(runtime);
     tokio.block_on(server.kill());
