@@ -93,6 +93,10 @@ async fn no_read_answers_not_built() -> Result<()> {
             "fork_source_run_ids",
             reads.fork_source_run_ids(&thread).await.err(),
         ),
+        (
+            "is_run_shown_by_live_fork",
+            reads.is_run_shown_by_live_fork(&thread, &run).await.err(),
+        ),
         ("folder_users", reads.folder_users().await.err()),
         ("threads_to_recover", reads.threads_to_recover().await.err()),
         (

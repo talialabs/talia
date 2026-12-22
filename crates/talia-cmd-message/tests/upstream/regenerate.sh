@@ -8,7 +8,7 @@ if [ $# -gt 0 ]; then
   files=("$1")
   shift
 else
-  files=(cases queued switched)
+  files=(cases forked queued switched)
   rm -rf "$here/expected"
 fi
 for file in "${files[@]}"; do

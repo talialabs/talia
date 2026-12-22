@@ -47,6 +47,7 @@ impl Feature for McpFeature {
         let env = app.needs::<Env>();
         let settings = app.wants::<dyn SettingsReader>();
         let sessions = Arc::new(McpSessions::default());
+        app.slot::<Tools>();
         let credentials = Arc::new(Credentials::new(
             Deps {
                 env: env.clone(),
@@ -57,13 +58,13 @@ impl Feature for McpFeature {
                 projects: app.wants::<dyn ProjectFolders>(),
                 random: Arc::clone(&self.random),
                 variables: self.variables,
+                tools: app.needs::<Tools>(),
             },
             Arc::clone(&sessions),
         ));
         app.provides::<McpSessions>(sessions);
         app.provides::<dyn McpCredentials>(credentials.clone());
 
-        app.slot::<Tools>();
         let stop = CancellationToken::new();
         let endpoint = Arc::new(Endpoint {
             env,

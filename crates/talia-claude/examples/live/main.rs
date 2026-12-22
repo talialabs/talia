@@ -103,6 +103,7 @@ impl Live {
                 places,
                 attachments,
                 Arc::default(),
+                Arc::default(),
             )
         };
         Ok(Self {

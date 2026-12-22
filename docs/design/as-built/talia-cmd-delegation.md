@@ -6,8 +6,10 @@ An agent hands work to a child thread and hears of its result.
 
 - **Commands** (`request.rs`, `wake.rs`): `delegated_task.request`, `.wake-policy`, `.completion-delivery.acknowledge`, `.completion-delivery.dispose` and `notification.delivery.accept`.
 - **The result** (`hooks.rs`, `complete.rs`, `plan.rs`, `offer.rs`, `settle.rs`): when a child's run ends, its task gets the result under the parent's lock. The parent is woken by a message of its own, at most one at a time for the tasks of one run (the "cohort"). What finishes meanwhile goes into the next one.
+- **Follow-ups** (`followup.rs`, `DelegationHooks::message_sent`): a message to a child that has given its result, from a person or an agent, is a new task of the parent, which is woken by the answer.
 - **Stop** (`disposal.rs`, `stop.rs`): `DelegationHooks::parent_stopped` drops the results a stopped thread waits for, in the same commit. The effect `delegated-tasks.stop` then stops the children.
 - **The agents' tools** (`tools/`): the kernel's `DelegatedTasks`, which talia-mcp serves as `delegate_task`, `task_status` and `task_cancel`.
+- **A worktree for the child** (`isolation: "worktree"`): `WorktreeLaunches::base_of_child` (`talia-vcs`) says what to start from, the command commits the child's run as "preparing", and `RunPreparations::prepare_run` (`talia-launch`) makes the worktree and starts the run.
 
 ## Proof
 
@@ -15,11 +17,11 @@ An agent hands work to a child thread and hears of its result.
 
 ## Missing
 
-- A follow-up message to a finished child is refused (`talia-cmd-message`), so a task is asked once.
 - A wake is not accepted when its turn restarts (`refuse_delegated_result` in `talia-cmd-message/src/steer.rs`).
-- Refused in words, not built: a worktree of its own for the child (`isolation: "worktree"`) and linked environments (`target.environmentId`). A result shared by several environments is not handed on when a wake is stopped.
+- Refused in words, not built: linked environments (`target.environmentId`), and `isolation: "worktree"` in a project of several repositories (`talia-vcs`). A result shared by several environments is not handed on when a wake is stopped.
 - Models that a folder's own config adds are not offered: there are no snapshots by folder (`withWorkspaceModels`).
 - Groups of tasks, and children that were running when the server stopped (T30b).
+- The two refusals of `base_of_child` about the parent's commit were read in upstream's code, not compared with a recording. No test has a parent that is itself in a worktree.
 - No test: the paths that try again in `hooks.rs` and `offer.rs`, the `delegated-tasks.stop` effect, and most of `settle.rs`. The cases `acknowledge-unobserved-late` (no events) and `accept-wake-next` (one event) prove little.
 
 ## What surprised

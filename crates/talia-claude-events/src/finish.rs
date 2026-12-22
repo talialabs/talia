@@ -261,9 +261,10 @@ impl ClaudeEvents {
             retained_requests: None,
         });
 
-        let thread = self.finished_thread(turn, status, result);
+        let result = ending.result.as_ref().map(|frame| &*frame.message);
+        let (thread, owes) = self.finished_thread(turn, status, result);
         self.remember_thread(thread.clone());
-        self.emit_thread(thread, Some(false));
+        self.emit_thread(thread, Some(owes));
         self.emit(AdapterEvent::TurnTerminal {
             provider_thread: turn.input().provider_thread.id.clone(),
             turn: turn.id.clone(),
@@ -296,12 +297,19 @@ impl ClaudeEvents {
         &mut self,
         turn: &TurnState,
         status: Status,
-        result: Option<&serde_json::Value>,
-    ) -> ProviderThread {
+        result: Option<&talia_claude_cli::Message>,
+    ) -> (ProviderThread, bool) {
         let completed = status == Status::Completed;
         let native = &turn.native_thread_id;
-        let reason = result.and_then(|raw| str_of(raw, "terminal_reason"));
-        let works_on = self.subagents.running().next().is_some();
+        let mut thread = turn.input().provider_thread.clone();
+        let owes = self.settle_background(turn, status, result, &mut thread);
+        let reason = result.and_then(|message| str_of(&message.raw, "terminal_reason"));
+        let works_on = self.has_roster(native)
+            || self
+                .process
+                .as_ref()
+                .is_some_and(|process| process.native_thread_id == *native)
+                && self.live_process_works();
         if let Some(Some(goal)) = self.goals.get_mut(native)
             && goal.status == OrchestrationV2ProviderGoalStatus::Active
             && turn.goal_checked
@@ -315,7 +323,6 @@ impl ClaudeEvents {
                 ..new_goal(goal.objective.clone())
             };
         }
-        let mut thread = turn.input().provider_thread.clone();
         let run = u64::try_from(turn.input().run_ordinal).unwrap_or(0);
         thread.provider_session_id = Some(self.config.session.id.clone());
         // A stopped turn that wrote to the transcript moved past a pinned head.
@@ -327,14 +334,13 @@ impl ClaudeEvents {
         }
         thread.first_run_ordinal = thread.first_run_ordinal.or(Some(run));
         thread.last_run_ordinal = Some(run);
-        thread.pending_background_tasks = Vec::new().into();
         thread.status = if completed {
             OrchestrationV2ProviderThreadStatus::Active
         } else {
             OrchestrationV2ProviderThreadStatus::Idle
         };
         thread.updated_at = self.now;
-        thread
+        (thread, owes)
     }
 
     /// The CLI of `closed` is gone: `finalizeActiveTurnAfterQueryExit`.
@@ -370,7 +376,12 @@ impl ClaudeEvents {
                 ending.prompt_dropped = closed.left_no_session();
                 self.finalize(turn, ending);
             }
-            None => self.report_cli_gone(),
+            None => {
+                self.report_cli_gone();
+                if closed.last_turn.is_some() {
+                    self.reset_background(&closed.native_thread_id, None, !interrupted);
+                }
+            }
         }
         if let Some(turn) = turn.take_if(|turn| turn.ended) {
             self.keep_ended(turn);

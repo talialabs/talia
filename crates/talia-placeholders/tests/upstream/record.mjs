@@ -43,7 +43,6 @@ const calls = {
     before: { settledAt: "2026-01-02T03:04:05.000Z" },
     limit: 0,
   },
-  "orchestration.searchThreads": { query: "nothing", limit: 20 },
   "orchestration.getThreadTitles": { threadIds: ["thread:none"] },
   // The recorder's home has no sign-in.
   "sourceControl.starred": { provider: "github", host: "github.com", repository: "owner/name" },
@@ -53,7 +52,6 @@ const streams = {
   "orchestration.subscribeShell": { requestCompletionMarker: true },
   subscribeAuthAccess: {},
   subscribeProjectClones: {},
-  "scheduledTasks.subscribe": {},
   "orchestration.subscribePromptSuggestion": { threadId: "thread:none" },
   subscribeDiscoveredLocalServers: {},
 };
@@ -61,7 +59,7 @@ const streams = {
 const agents = ["claudeAgent", "codex", "antigravity"];
 const agentStreams = ["provider.install.subscribe", "provider.auth.subscribe"];
 
-await withUpstream(async ({ connect, scrub }) => {
+await withUpstream(async ({ connect, scrub, sandbox }) => {
   const client = await connect();
   const answers = { calls: {}, streams: {}, agentStreams: {} };
   for (const [tag, payload] of Object.entries(calls)) {
@@ -76,6 +74,23 @@ await withUpstream(async ({ connect, scrub }) => {
       const payload = { instanceId };
       answers.agentStreams[tag].push({ payload, ...(await client.stream(tag, payload)) });
     }
+  }
+  // Last, as the answers before are those without a project.
+  const projectId = "project:recorded";
+  await client.call("projects.mutate", {
+    type: "project.create",
+    commandId: "command:recorded",
+    projectId,
+    title: "project",
+    workspaceRoot: sandbox.dirs.project,
+    createWorkspaceRootIfMissing: true,
+    defaultModelSelection: null,
+  });
+  for (const [tag, payload] of [
+    ["workspace.taskFolder", { worktreePath: "/nowhere" }],
+    ["workspace.layoutCommands", { projectId }],
+  ]) {
+    answers.calls[tag] = { payload, exit: await client.call(tag, payload) };
   }
   // Whatever runs on the recording machine stays out of the recording.
   for (const item of answers.streams.subscribeDiscoveredLocalServers.items) item.servers = [];

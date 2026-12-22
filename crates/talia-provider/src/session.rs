@@ -36,6 +36,27 @@ pub struct SessionFeatures {
     pub native_turn_kept: bool,
 }
 
+/// Marks background tasks the agent will go on from, by the ids it saw
+/// (`awaitBackgroundTasks`). Each mark replaces the last.
+#[derive(Clone, Debug, PartialEq)]
+pub struct AwaitTasks {
+    pub provider_thread: ProviderThread,
+    pub task_ids: Vec<String>,
+    /// `false` takes the mark back.
+    pub awaited: bool,
+    /// Only a person can end this work, so the thread asks for input instead of
+    /// showing that it works.
+    pub needs_user_action: bool,
+}
+
+/// Why none of the tasks matched: whether the session ever listed one of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UnmatchedTasks {
+    Finished,
+    NeverListed,
+    Unknown,
+}
+
 /// The one stream of a session, in the order things happened. It ends with an
 /// error when the agent process dies, and without one after `close`.
 pub type AdapterEvents = mpsc::Receiver<Result<AdapterEvent, AdapterError>>;
@@ -76,6 +97,16 @@ pub trait SessionRuntime: Send + Sync {
     /// A session that cannot tell is treated as busy by its callers.
     async fn has_background_work(&self, _thread: Option<&ProviderThread>) -> bool {
         false
+    }
+
+    /// The tasks that matched. The others are not running on this thread, and
+    /// nothing changes for them. Only with
+    /// [`SessionFeatures::await_background_tasks`].
+    async fn await_background_tasks(
+        &self,
+        _input: AwaitTasks,
+    ) -> Result<Result<Vec<String>, UnmatchedTasks>, AdapterError> {
+        Ok(Err(UnmatchedTasks::Unknown))
     }
 
     /// False when the native session no longer holds the request of a

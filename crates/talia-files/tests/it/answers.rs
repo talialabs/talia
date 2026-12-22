@@ -1,13 +1,19 @@
 //! Each recorded request, asked of talia over the same files.
 
+use std::path::Path;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
-use talia_app::RpcError;
+use talia_app::{RpcError, Want};
+use talia_contracts::ServerSettings;
 use talia_files::Files;
+use talia_kernel::SettingsReader;
+use talia_store::{Query, Store};
 
 use crate::home::in_empty_home;
 use crate::sandbox::Sandbox;
@@ -17,6 +23,8 @@ struct Recorded {
     name: String,
     payload: Value,
     exit: Value,
+    /// What a save left in the file, in base64.
+    after: Option<String>,
 }
 
 fn sha256(text: &str) -> String {
@@ -58,7 +66,7 @@ where
     Fut: Future<Output = Result<Value, RpcError>>,
 {
     let sandbox = Sandbox::new(tree);
-    let wrong = differences(&sandbox, &sandbox.files(), expected, &ask).await;
+    let wrong = differences(&sandbox, &sandbox.files().await, expected, &ask).await;
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }
 
@@ -77,13 +85,23 @@ where
     let mut wrong = Vec::new();
     for case in recorded {
         let payload = replace(&case.payload, "<root>", sandbox.root_text());
-        let exit = match ask(Arc::clone(files), payload).await {
+        let exit = match ask(Arc::clone(files), payload.clone()).await {
             Ok(value) => json!({ "_tag": "Success", "value": value }),
             Err(RpcError::Fail(error)) => {
                 json!({ "_tag": "Failure", "cause": [{ "_tag": "Fail", "error": error }] })
             }
             Err(other) => json!({ "defect": other.to_string() }),
         };
+        if let Some(theirs) = &case.after {
+            let written = payload["cwd"]
+                .as_str()
+                .zip(exit["value"]["relativePath"].as_str())
+                .and_then(|(cwd, path)| std::fs::read(Path::new(cwd).join(path)).ok())
+                .map(|bytes| STANDARD.encode(bytes));
+            if written.as_ref() != Some(theirs) {
+                wrong.push(format!("{}: the file holds {written:?}", case.name));
+            }
+        }
         let ours = short(replace(&exit, sandbox.root_text(), "<root>")).to_string();
         let theirs = case.exit.to_string();
         if ours != theirs {
@@ -144,7 +162,7 @@ fn searches_as_upstream_does() {
 fn hides_what_only_upstreams_walker_lists() {
     in_empty_home("answers::hides_what_only_upstreams_walker_lists", async {
         let sandbox = Sandbox::new(include_str!("../upstream/trees/find.json"));
-        let files = sandbox.files();
+        let files = sandbox.files().await;
         let recorded: Vec<Recorded> =
             serde_json::from_str(include_str!("../upstream/expected/walkers.json"))
                 .expect("recorded answers");
@@ -187,7 +205,7 @@ async fn build_content_indexes(sandbox: &Sandbox, files: &Files, expected: &str)
 fn searches_contents_as_upstream_does() {
     in_empty_home("answers::searches_contents_as_upstream_does", async {
         let sandbox = Sandbox::new(include_str!("../upstream/trees/grep.json"));
-        let files = sandbox.files();
+        let files = sandbox.files().await;
         let expected = include_str!("../upstream/expected/contents.json");
         build_content_indexes(&sandbox, &files, expected).await;
         let wrong = differences(&sandbox, &files, expected, &|files, payload| async move {
@@ -204,7 +222,7 @@ fn searches_contents_before_the_index_as_upstream_does() {
         "answers::searches_contents_before_the_index_as_upstream_does",
         async {
             let sandbox = Sandbox::new(include_str!("../upstream/trees/grep.json"));
-            let files = sandbox.files();
+            let files = sandbox.files().await;
             let expected = include_str!("../upstream/expected/gitgrep.json");
             // A folder git cannot search waits for the index.
             build_content_indexes(&sandbox, &files, expected).await;
@@ -245,7 +263,7 @@ fn lists_ignored_files_as_upstream_does() {
 fn ranks_recent_work_as_upstream_does() {
     in_empty_home("answers::ranks_recent_work_as_upstream_does", async {
         let sandbox = Sandbox::new(include_str!("../upstream/trees/recent.json"));
-        let files = sandbox.files();
+        let files = sandbox.files().await;
         let expected = include_str!("../upstream/expected/recent.json");
         let ask =
             |files: Arc<Files>, payload: Value| async move { files.search_entries(&payload).await };
@@ -259,5 +277,177 @@ fn ranks_recent_work_as_upstream_does() {
             assert!(Instant::now() < deadline, "{}", wrong.join("\n"));
             tokio::task::yield_now().await;
         }
+    });
+}
+
+struct Settings(Arc<ServerSettings>);
+
+impl SettingsReader for Settings {
+    fn current(&self) -> Arc<ServerSettings> {
+        Arc::clone(&self.0)
+    }
+}
+
+/// The project, the threads and the settings `cases/write.mjs` makes
+/// upstream's server know.
+async fn known_to_the_server(sandbox: &Sandbox) -> Arc<Files> {
+    let store: Store = sandbox.store().await;
+    let root = sandbox.root_text().to_owned();
+    store
+        .write(move |tx| {
+            let tracked = json!([{ "path": format!("{root}/write/tracked"), "name": "tracked" }]);
+            tx.run(
+                "INSERT INTO projection_projects
+                   (project_id, title, workspace_root, scripts_json, tracked_folders_json,
+                    created_at, updated_at)
+                 VALUES ('project:write', 'Write', ?1, '[]', ?2, 'x', 'x')",
+                [format!("{root}/write/registered"), tracked.to_string()],
+            )?;
+            for thread in ["threadwt", "stray"] {
+                let payload = json!({ "worktreePath": format!("{root}/write/{thread}") });
+                tx.run(
+                    "INSERT INTO orchestration_v2_projection_threads
+                       (thread_id, project_id, title, default_provider, runtime_mode,
+                        interaction_mode, created_at, updated_at, payload_json)
+                     VALUES (?1, 'project:write', ?1, 'claudeAgent', 'full-access', 'default',
+                             'x', 'x', ?2)",
+                    [format!("thread:{thread}"), payload.to_string()],
+                )?;
+            }
+            Ok::<_, talia_store::Error>(())
+        })
+        .await
+        .expect("the rows");
+    let settings: ServerSettings = serde_json::from_value(json!({
+        "worktreesDirectory": "~/wt",
+        "previousWorktreesDirectories": ["~/old-wt"],
+    }))
+    .expect("settings");
+    sandbox.files_with(store, Want::ready(Arc::new(Settings(Arc::new(settings)))))
+}
+
+#[test]
+fn writes_as_upstream_does() {
+    in_empty_home("answers::writes_as_upstream_does", async {
+        let sandbox = Sandbox::new(include_str!("../upstream/trees/write.json"));
+        let files = known_to_the_server(&sandbox).await;
+        let expected = include_str!("../upstream/expected/write.json");
+        let wrong = differences(&sandbox, &files, expected, &|files, payload| async move {
+            files.write_file(&payload).await
+        })
+        .await;
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    });
+}
+
+/// The projects `cases/favicon.mjs` makes upstream's server know, with the
+/// icon each names, and `vanished` without its folder.
+async fn projects_with_icons(sandbox: &Sandbox, recorded: &[Recorded]) -> Arc<Files> {
+    let store = sandbox.store().await;
+    let root = sandbox.root_text().to_owned();
+    let names: Vec<String> = recorded
+        .iter()
+        .map(|case| case.name.clone())
+        .filter(|name| name != "elsewhere" && name != "nowhere")
+        .collect();
+    let folder = format!("{root}/favicon");
+    store
+        .write(move |tx| {
+            for name in names {
+                let named = match name.as_str() {
+                    "named" => Some("brand/own.webp".to_owned()),
+                    "gone" => Some("brand/missing.png".to_owned()),
+                    "outsider" => Some(format!("{folder}/elsewhere/shared.png")),
+                    "wrong" => Some("notes.txt".to_owned()),
+                    _ => None,
+                };
+                tx.run(
+                    "INSERT INTO projection_projects
+                       (project_id, title, workspace_root, scripts_json, favicon_path,
+                        created_at, updated_at)
+                     VALUES (?1, ?1, ?2, '[]', ?3, 'x', 'x')",
+                    (&name, format!("{folder}/{name}"), named),
+                )?;
+            }
+            Ok::<_, talia_store::Error>(())
+        })
+        .await
+        .expect("the rows");
+    std::fs::remove_dir_all(sandbox.root.join("favicon/vanished")).expect("removed");
+    sandbox.files_with(store, Want::absent())
+}
+
+/// The name and the path of the icon, the error, and the bytes that would be
+/// served. What `talia-web` makes of them is its own test's.
+#[tokio::test]
+async fn finds_icons_as_upstream_does() {
+    let sandbox = Sandbox::new(include_str!("../upstream/trees/favicon.json"));
+    let recorded: Vec<Recorded> =
+        serde_json::from_str(include_str!("../upstream/expected/favicon.json"))
+            .expect("recorded answers");
+    let files = projects_with_icons(&sandbox, &recorded).await;
+    let favicons = files.favicons();
+    let mut wrong = Vec::new();
+    for case in recorded {
+        let payload = replace(&case.payload, "<root>", sandbox.root_text());
+        let mut served = None;
+        let exit = match favicons.locate(&payload["resource"]).await {
+            Ok(found) => {
+                served = Some(favicons.file(&found.source).await);
+                let mut value = json!({ "name": found.name });
+                if let Some(path) = found.source_path {
+                    value["sourcePath"] = path.into();
+                }
+                json!({ "_tag": "Success", "value": value })
+            }
+            Err(error) => {
+                json!({ "_tag": "Failure", "cause": [{ "_tag": "Fail", "error": error }] })
+            }
+        };
+        let ours = replace(&exit, sandbox.root_text(), "<root>").to_string();
+        let theirs = case.exit.to_string();
+        if ours != theirs {
+            wrong.push(format!(
+                "{}\n  upstream: {theirs}\n  talia:    {ours}",
+                case.name
+            ));
+        }
+        let (Some(file), Some(theirs)) = (served, case.after) else {
+            continue;
+        };
+        let ours = match file {
+            None => "404".to_owned(),
+            // The image inside is picked where it is served.
+            Some(path) if path.extension().is_some_and(|x| x == "icns") => continue,
+            Some(path) => {
+                let bytes = std::fs::read(path).expect("the icon");
+                let hash: String = Sha256::digest(bytes)
+                    .iter()
+                    .map(|byte| format!("{byte:02x}"))
+                    .collect();
+                let kind = theirs.split(' ').next().unwrap_or_default();
+                format!("{kind} {hash}")
+            }
+        };
+        if ours != theirs {
+            wrong.push(format!("{}: serves {ours}, upstream {theirs}", case.name));
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+#[test]
+fn finds_a_new_file_as_soon_as_it_is_saved() {
+    in_empty_home("answers::finds_a_new_file_as_soon_as_it_is_saved", async {
+        let sandbox = Sandbox::new(r#"[{"path":"base/worktrees/repo/feat/kept.txt"}]"#);
+        let files = sandbox.files().await;
+        let cwd = format!("{}/base/worktrees/repo/feat", sandbox.root_text());
+        let search = json!({ "cwd": cwd, "query": "quux", "limit": 10 });
+        let found = files.search_entries(&search).await.expect("a search");
+        assert_eq!(found["entries"], json!([]));
+        let save = json!({ "cwd": cwd, "relativePath": "src/quux.ts", "contents": "x" });
+        files.write_file(&save).await.expect("a save");
+        let found = files.search_entries(&search).await.expect("a search");
+        assert_eq!(found["entries"][0]["path"], "src/quux.ts", "{found}");
     });
 }

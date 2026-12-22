@@ -7,7 +7,7 @@ use talia_claude_cli::{Env, Ids, ProcessSpawner, RandomIds, Spawner};
 use talia_kernel::ImportedWork;
 use talia_model::ThreadId;
 use talia_prims::Random;
-use talia_provider::McpSessions;
+use talia_provider::{Continuations, McpSessions};
 
 use crate::settings::Places;
 
@@ -31,6 +31,8 @@ pub struct Host {
     pub mcp: Arc<McpSessions>,
     /// Threads and sessions that another server goes on with.
     pub imported: Option<Arc<dyn ImportedWork>>,
+    /// Where a CLI that goes on by itself asks for a turn.
+    pub continuations: Arc<Continuations>,
 }
 
 impl Host {
@@ -41,6 +43,7 @@ impl Host {
         places: Places,
         attachments_dir: PathBuf,
         mcp: Arc<McpSessions>,
+        continuations: Arc<Continuations>,
     ) -> Self {
         Self {
             env,
@@ -51,6 +54,7 @@ impl Host {
             attachments_dir,
             mcp,
             imported: None,
+            continuations,
             spawners: Arc::new(|marker| {
                 Arc::new(ProcessSpawner {
                     marker: Some(marker),

@@ -7,6 +7,7 @@ The configured provider instances: the `AdapterCatalog` built from the driver li
 - **Instances** as upstream derives them: those in the settings, a built-in one for each driver they do not name, and those a project turns on. Ordered as upstream orders them.
 - **Claude**: `claude --version` and a session asked `initialize` and `get_settings`, then closed. Version, sign-in state and its wording, subscription label, custom endpoint, models (bundled ones the version can run, ones the CLI reports, custom ones, effort caps, "new" badge), slash commands, upgrade message, compatibility rating. Missing, too old, signed out, failing and hanging CLIs.
 - **Other drivers** are listed as upstream lists them while off. One the settings have on (Codex by default) is listed on, with status `error` and "not available on this server yet": the web app decides from the settings what is on and starts a new thread with the first such agent that has no error. Unknown drivers and unreadable Claude configs are "unavailable".
+- **Continuation key**: `AdapterCatalog::metadata` gives each Claude instance `claude:home:<real path>`, upstream's `continuationKey`. Instances with the same key share their native conversations.
 - **Refresh**: all at once, requests made during a check share it; a failed check after a ready one keeps the models. Checks run at start, when settings change and, while a client watches the list, every `providerHealthRefreshInterval`.
 
 ## Proof

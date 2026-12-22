@@ -2,11 +2,12 @@
 //! started, every line it is sent, and the order of the events.
 
 use std::path::Path;
+use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 use talia_claude_cli::fake::{Script, Step};
 use talia_prims::ManualClock;
-use talia_provider::AdapterError;
+use talia_provider::{AdapterError, AwaitTasks, UnmatchedTasks};
 
 use crate::session::{SHOWN, Scripts, Session, Setup, soon, summaries, summary};
 
@@ -195,6 +196,9 @@ fn events_of(outcome: &Value) -> String {
         for card in step["cards"].as_array().into_iter().flatten() {
             text += &format!("step {at} card {}\n", timeless(card));
         }
+        if step["offer"].is_object() {
+            text += &format!("step {at} offer {}\n", timeless(&step["offer"]));
+        }
         for part in ["usage", "budgets"] {
             for value in step[part].as_array().into_iter().flatten() {
                 text += &format!("step {at} {part} {}\n", timeless(value));
@@ -261,6 +265,10 @@ async fn play(case: &Value) -> Result<(), String> {
             continue;
         }
         let from = session.events.len();
+        let mut offer = Value::Null;
+        if step["turn"]["wakes"] == true {
+            offer = session.offer().await;
+        }
         let result = if let Some(turn) = step.get("turn") {
             turn_of(&mut session, turn, from, case["takesTime"] == true).await
         } else {
@@ -301,6 +309,7 @@ async fn play(case: &Value) -> Result<(), String> {
             .collect();
         let mut done = json!({
             "events": summaries(events), "cards": cards, "usage": usage, "budgets": budgets,
+            "offer": offer,
         });
         if step.get("rollback").is_some() && result.is_ok() {
             done["thread"] = json!(session.thread);
@@ -519,7 +528,6 @@ async fn turns_as_upstream() {
 #[tokio::test]
 async fn a_turn_with_a_real_process() {
     use std::os::unix::fs::PermissionsExt;
-    use std::sync::Arc;
 
     let temp = tempfile::tempdir().unwrap();
     let dir = temp.path().canonicalize().unwrap();
@@ -628,6 +636,53 @@ async fn a_tool_call_shows_its_command_and_output() {
     assert!(!session.runtime.has_background_work(None).await);
 }
 
+/// The agent waits for a command it left running. What Claude says when that
+/// ends is dropped when nobody takes it.
+#[tokio::test]
+async fn a_wake_that_nobody_takes() {
+    let cases: Vec<Value> = serde_json::from_str(include_str!("../fixtures/turns.json")).unwrap();
+    let name = "a command that ends after the turn wakes the thread";
+    let case = cases.iter().find(|case| case["name"] == name).unwrap();
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    scripts.push(script(&case["runs"][0], &case["play"][0]));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let (runtime, thread) = (Arc::clone(&session.runtime), session.thread.clone());
+    assert!(runtime.has_background_work(None).await);
+    assert!(runtime.has_background_work(Some(&thread)).await);
+    let waits = async |tasks: &[&str]| {
+        let input = AwaitTasks {
+            provider_thread: thread.clone(),
+            task_ids: tasks.iter().map(|&task| task.to_owned()).collect(),
+            awaited: true,
+            needs_user_action: false,
+        };
+        runtime.await_background_tasks(input).await.unwrap()
+    };
+    assert_eq!(waits(&["bk1", "other"]).await, Ok(vec!["bk1".to_owned()]));
+    assert_eq!(waits(&["other"]).await, Err(UnmatchedTasks::NeverListed));
+    session.scripts.played.gates.open(ACTED);
+    let request = session.request().await;
+    assert_eq!(request.detail.as_deref(), Some("Build completed"));
+    assert_eq!(waits(&["bk1"]).await, Err(UnmatchedTasks::Finished));
+    (request.retire)();
+    while runtime.has_background_work(None).await {
+        tokio::task::yield_now().await;
+    }
+    // A turn of the user's shows only its own answer.
+    let from = session.events.len();
+    session.start(&json!({"text": "Again"})).await;
+    session.terminal().await;
+    let said = session.events[from..].iter();
+    let said: Vec<_> = said
+        .filter(|event| event["type"] == "message.updated")
+        .map(|event| event["message"]["text"].as_str().unwrap())
+        .collect();
+    assert_eq!(said, ["Hi again."]);
+}
+
 /// A CLI that does not answer an interrupt is closed after ten seconds.
 #[tokio::test]
 async fn an_interrupt_that_is_not_answered() {
@@ -734,9 +789,10 @@ async fn servers_that_do_not_register() {
     assert_eq!(ids.len(), 3);
     session.runtime.close().await;
     session.rest().await;
-    let last = session.events.last().map(summary);
-    assert_eq!(
-        last.as_deref(),
-        Some("provider_session.updated ready launch")
-    );
+    let seen: Vec<String> = session.events.iter().map(summary).collect();
+    let last = [
+        "provider_session.updated ready launch",
+        "provider_thread.updated idle",
+    ];
+    assert!(seen.ends_with(&last.map(str::to_owned)), "{seen:?}");
 }
