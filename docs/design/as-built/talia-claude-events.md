@@ -28,6 +28,9 @@ What the process side has to do besides the calls in `lib.rs`:
   it, all under one lock. `Action::SteerWaits` asks for `calls_before_steer`: the
   calls to move to the background. `may_move` says whether one still has to, and
   `call_moved` that it did.
+- `Action::OfferWake` asks for a turn: the main agent speaks and none runs. Its lines
+  are kept until `start_turn` gets a continuation. `abandon_background` when the CLI
+  with the tasks is gone for good, `start_failed` when a turn could not start.
 - `set_attachments_used` after a prompt was accepted. Upstream adds the
   length of the content as JSON, so a plain text counts its quotes too.
 - `ProcessFailure::known_message` only for texts upstream's
@@ -36,11 +39,6 @@ What the process side has to do besides the calls in `lib.rs`:
 
 ## What is missing
 
-- The list of background tasks (`pendingBackgroundTasks` is always empty, and
-  `background_work.*` is never sent) and wakes: T26. A turn that continues by
-  itself completes at once; lines of the main agent without a turn are dropped.
-  The replay leaves out exactly the thread updates that come from this
-  (`without_background_tasks`).
 - Workflows, the capture of MCP apps,
   prompt suggestions, the background compaction threshold.
 - Reads of transcript files: a subagent's model and effort when no line names

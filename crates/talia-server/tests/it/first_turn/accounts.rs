@@ -61,7 +61,7 @@ impl Steps<'_> {
     }
 
     /// With `instance` the message is sent with the picker on that instance.
-    async fn say(
+    pub(super) async fn say(
         &mut self,
         thread: &str,
         name: &str,

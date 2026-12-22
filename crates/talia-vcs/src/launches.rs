@@ -133,7 +133,7 @@ impl Services {
         }))
     }
 
-    async fn project(&self, id: &ProjectId) -> Option<ProjectPlace> {
+    pub(crate) async fn project(&self, id: &ProjectId) -> Option<ProjectPlace> {
         let found = records::project(&self.store, id.as_str()).await;
         found.unwrap_or_else(|error| {
             tracing::warn!(%error, "could not read a project");
@@ -455,19 +455,19 @@ fn is_transfer_progress(line: &str) -> bool {
 }
 
 /// A thread's setup script, before it runs.
-struct SetupOf<'a> {
-    services: &'a Shared,
-    thread: &'a ThreadId,
-    project: &'a ProjectId,
-    worktree: &'a str,
-    asked_by: Option<ThreadId>,
+pub(crate) struct SetupOf<'a> {
+    pub services: &'a Shared,
+    pub thread: &'a ThreadId,
+    pub project: &'a ProjectId,
+    pub worktree: &'a str,
+    pub asked_by: Option<ThreadId>,
     /// Gets the terminal's id before that opens, for the cleanup.
-    terminal: &'a Mutex<Option<String>>,
+    pub terminal: &'a Mutex<Option<String>>,
 }
 
 impl SetupOf<'_> {
     /// `None` when the project has no script, or not for whoever asked.
-    async fn start(
+    pub async fn start(
         &self,
         on_line: Option<OnLine>,
     ) -> Result<Option<(ProjectScript, Option<Completion>)>, ScriptError> {

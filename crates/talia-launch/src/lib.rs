@@ -15,6 +15,7 @@ mod rename;
 mod rpc;
 mod server;
 mod strategy;
+mod texts;
 pub mod title;
 
 use std::sync::{Arc, OnceLock};
@@ -68,6 +69,7 @@ impl Feature for LaunchFeature {
             rpc::launch_thread(rpc_launcher.clone(), gate.clone(), request)
         });
         title::register(app);
+        texts::register(app);
         app.on_stop(move || {
             let launcher = launcher.clone();
             async move {

@@ -1,0 +1,113 @@
+//! Which missing worktrees are made again. How is compared with upstream by the
+//! case `launch-restored`.
+
+use std::path::Path;
+
+use anyhow::{Result, anyhow};
+use serde_json::json;
+use talia_model::Thread;
+use talia_store::Query as _;
+
+use crate::fixture::Server;
+
+async fn server() -> Result<Server> {
+    let server = Server::new(json!({})).await?;
+    server.sh(
+        "git init -q repo; git -C repo commit -q --allow-empty -m one; git -C repo branch one",
+    )?;
+    server.project("project", "repo", &json!([])).await?;
+    Ok(server)
+}
+
+fn thread(server: &Server, project: &str, branch: Option<&str>, folder: &str) -> Result<Thread> {
+    let at = "2026-01-01T00:00:00.000Z";
+    Ok(serde_json::from_value(json!({
+        "createdBy": "user", "creationSource": "web", "id": "t", "projectId": project,
+        "title": "t", "providerInstanceId": "claudeAgent",
+        "modelSelection": {"instanceId": "claudeAgent", "model": "claude-haiku-4-5"},
+        "runtimeMode": "full-access", "interactionMode": "default", "branch": branch,
+        "worktreePath": format!("{}/{folder}", server.root), "pullRequests": [],
+        "activeProviderThreadId": null,
+        "lineage": {"parentThreadId": null, "relationshipToParent": null, "rootThreadId": "t"},
+        "forkedFrom": null, "createdAt": at, "updatedAt": at, "archivedAt": null,
+        "settledOverride": null, "settledAt": null, "snoozedUntil": null, "snoozedAt": null,
+        "lastVisitedAt": null, "deletedAt": null,
+    }))?)
+}
+
+/// Whether the folder is there after a restore.
+async fn comes_back(
+    server: &Server,
+    project: &str,
+    branch: Option<&str>,
+    folder: &str,
+) -> Result<bool> {
+    let thread = thread(server, project, branch, folder)?;
+    let restored = server.restores.restore(&thread).await;
+    restored.map_err(|error| anyhow!("{error}"))?;
+    Ok(Path::new(&server.root).join(folder).exists())
+}
+
+#[tokio::test]
+async fn an_imported_thread_gets_its_worktree_back_where_it_was() -> Result<()> {
+    let server = server().await?;
+    let folder = "other/worktrees/repo/one";
+    assert!(comes_back(&server, "project", Some("one"), folder).await?);
+    server.sh("[ $(git -C other/worktrees/repo/one branch --show-current) = one ]")?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn other_folders_are_left_alone() -> Result<()> {
+    let server = server().await?;
+    for folder in [
+        "mine/repo/one",
+        "other/one",
+        "other/worktrees/repo/more/one",
+    ] {
+        assert!(
+            !comes_back(&server, "project", Some("one"), folder).await?,
+            "{folder}"
+        );
+    }
+    Ok(())
+}
+
+#[tokio::test]
+async fn so_are_the_folders_of_tasks_in_several_repositories() -> Result<()> {
+    let server = server().await?;
+    let folder = "other/worktrees/task/repo";
+    let root = format!("{}/other/worktrees/task", server.root);
+    let made = server.store.write(move |tx| {
+        tx.run(
+            "INSERT INTO task_folders (root, real_root, project_id, project_root, anchor,
+               project_path, project_is_worktree, created_at)
+             VALUES (?1, ?1, 'project', 'x', 'x', ?1 || '/repo', 1, 'x')",
+            [root],
+        )
+    });
+    made.await.map_err(|error: talia_store::Error| error)?;
+    assert!(!comes_back(&server, "project", Some("one"), folder).await?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn threads_that_share_a_worktree_can_ask_at_once() -> Result<()> {
+    let server = server().await?;
+    let back = || comes_back(&server, "project", Some("one"), "other/worktrees/repo/one");
+    let (first, second) = tokio::join!(back(), back());
+    assert!(first? && second?);
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_scratch_folder_comes_back_empty() -> Result<()> {
+    let server = server().await?;
+    server
+        .project("scratch", "other/scratch", &json!([]))
+        .await?;
+    assert!(comes_back(&server, "scratch", None, "other/scratch/a").await?);
+    assert!(!comes_back(&server, "scratch", None, "other/scratch/a/b").await?);
+    assert!(!comes_back(&server, "project", None, "other/scratch/b").await?);
+    Ok(())
+}
