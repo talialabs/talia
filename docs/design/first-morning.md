@@ -76,6 +76,8 @@ Left out:
 - `talia import`: a home by upstream's server with 35 threads, one of 200 turns (opens in 1.3 s, 2 s
   to its top, find in thread), which goes on with its session; the threads that were running, asking, in a worktree and in
   a deleted worktree each take a message. A home with sessions of the real Claude: they remember.
+- A Claude that no longer answers at all (stopped with SIGSTOP): Stop ends it within 10 s and the thread
+  takes the next message, so nobody misses `threadForceStop`.
 
 ## Not checked
 
