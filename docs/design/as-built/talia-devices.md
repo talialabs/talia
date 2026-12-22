@@ -57,6 +57,8 @@ real `node`, and checks nothing without one).
   `device.simlockIdentity`.
 - No launcher for Windows.
 - A project folder handed to `device.open` (only EAS hosts use it).
+- A close that fails when a thread is deleted or archived is not tried again (upstream's effect
+  worker retries it); the other sessions of the thread still close.
 
 ## Surprises
 
