@@ -695,7 +695,7 @@ impl Sessions {
             if !owned && shell.project_id != input.project_id {
                 return done(&thread, false);
             }
-            let origin = shell.history_origin.clone().flatten();
+            let origin = shell.history_origin.flatten();
             if !native_history_pending(origin, shell.latest_run_id.is_some()) {
                 return done(&thread, false);
             }
