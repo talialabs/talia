@@ -7,6 +7,7 @@ mod credentials;
 mod html;
 mod links;
 mod listings;
+mod pending;
 mod schedules;
 mod secrets;
 mod support;

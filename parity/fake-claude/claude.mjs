@@ -85,6 +85,21 @@ let stopHooks = [];
 let initialized = false;
 let held;
 let deaf = false;
+/** The user's MCP servers. How one fares is in its name: `failed-…` and
+ * `needs-auth-…` always, `late-failed-…` once it was asked for twice. */
+let userServers = [];
+let asked = 0;
+const mcpServers = () => {
+  if (userServers.length === 0) return [];
+  const status = (name) => {
+    if (name.startsWith("late-") && asked < 2) return "pending";
+    if (name.includes("failed-")) return "failed";
+    return name.startsWith("needs-auth-") ? "needs-auth" : "connected";
+  };
+  const own = [["failed-own", "user"], ["claude.ai failed-connector", "claudeai"]];
+  const all = [...userServers.map((name) => [name, "dynamic"]), ...own, ["t3-code", "dynamic"]];
+  return all.map(([name, scope]) => ({ name, status: status(name), scope }));
+};
 /** The server's own MCP server, as `mcp_set_servers` told. */
 let ownTools;
 const pending = new Map(); // our control requests waiting for an answer
@@ -295,7 +310,7 @@ async function turn(prompt) {
     system("init", {
       cwd: process.cwd(),
       tools: ["Bash", "Read", "Write"],
-      mcp_servers: [],
+      mcp_servers: mcpServers().map(({ name, status }) => ({ name, status })),
       model,
       permissionMode,
       slash_commands: [],
@@ -450,9 +465,11 @@ async function control(frame) {
     model = frame.request.model ?? model;
   } else if (subtype === "mcp_set_servers") {
     ownTools = frame.request.servers?.["t3-code"] ?? ownTools;
+    userServers = Object.keys(frame.request.servers ?? {}).filter((name) => name !== "t3-code");
     response = { added: Object.keys(frame.request.servers ?? {}), removed: [], errors: {} };
   } else if (subtype === "mcp_status") {
-    response = { mcpServers: [] };
+    asked += 1;
+    response = { mcpServers: mcpServers() };
   } else if (subtype === "interrupt") {
     response = { still_queued: [] };
   }

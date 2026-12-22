@@ -29,6 +29,7 @@
 use std::io::{BufRead, Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde_json::{Value, json};
 use talia_claude_cli::fake::default_initialize_response;
@@ -227,6 +228,32 @@ impl Cli {
         );
     }
 
+    /// What the CLI says when the account is out of its five hours.
+    fn hit_limit(&mut self, seconds: u64) {
+        let now = SystemTime::now().duration_since(UNIX_EPOCH);
+        let resets = now.expect("a time after 1970").as_secs() + seconds;
+        let said = "You've hit your limit · resets 5am (UTC)";
+        self.send(json!({"type": "rate_limit_event", "rate_limit_info": {
+            "status": "rejected", "rateLimitType": "five_hour", "resetsAt": resets,
+            "overageStatus": "rejected", "overageDisabledReason": "org_level_disabled",
+        }}));
+        let id = format!("msg_{}_{}", std::process::id(), self.lines);
+        self.send(
+            json!({"type": "assistant", "error": "rate_limit", "message": {
+                "id": id, "type": "message", "role": "assistant", "model": "claude-sonnet-4-6",
+                "content": [{"type": "text", "text": said}], "stop_reason": null,
+                "usage": {"input_tokens": 10, "output_tokens": 5},
+            }}),
+        );
+        self.send(
+            json!({"type": "result", "subtype": "success", "is_error": true,
+            "duration_ms": 10, "duration_api_ms": 8, "num_turns": 1, "result": said,
+            "stop_reason": "end_turn", "total_cost_usd": 0.01, "api_error_status": 429,
+            "terminal_reason": "completed", "usage": {"input_tokens": 10, "output_tokens": 5},
+            "modelUsage": {}, "permission_denials": []}),
+        );
+    }
+
     fn printed(&mut self, command: &str, text: &str) {
         self.send(
             json!({"type": "user", "message": {"role": "user", "content": [
@@ -375,6 +402,9 @@ impl Cli {
             self.waiting = Some(self.command("sleep 600"));
         } else if let Some(task) = prompt.strip_prefix("ask ") {
             self.call_server("delegate_task", json!({"task": task, "mode": "wait"}));
+        } else if let Some(rest) = prompt.strip_prefix("hit the limit for ") {
+            let seconds = rest.split(' ').next().and_then(|word| word.parse().ok());
+            self.hit_limit(seconds.expect("how many seconds until the reset"));
         } else if prompt.contains("nearly spent") {
             self.send(json!({"type": "rate_limit_event", "rate_limit_info": {
                 "status": "allowed_warning", "rateLimitType": "five_hour",

@@ -244,6 +244,29 @@ async fn an_agent_moves_its_thread_into_a_worktree() {
     let started = std::fs::read_to_string(sessions).expect("the sessions");
     let again = started.lines().last().unwrap_or_default();
     assert!(again.contains("--resume"), "{started}");
+
+    // The other two tools, from the worktree.
+    for (name, call) in [
+        ("status", "call t3_worktree_status {}"),
+        ("list", "call t3_worktree_list {\"refKind\":\"local\"}"),
+    ] {
+        let run = path.send(name, call).await;
+        let end = watch.ended(&mut path.client, &run).await;
+        assert_eq!(end, "completed", "{}", path.trouble());
+    }
+    let stored = Stored::read(&home);
+    let said: String = stored
+        .events
+        .iter()
+        .filter(|(kind, payload)| kind == "message.updated" && payload["role"] == "assistant")
+        .filter_map(|(_, payload)| payload["text"].as_str())
+        .collect();
+    assert!(
+        said.contains(r#""attached":true,"worktreePath":"#),
+        "{said}"
+    );
+    assert!(said.contains(r#""name":"moved""#), "{said}");
+    assert!(said.contains(r#""name":"main""#), "{said}");
     drop(path);
     server.stop().await;
 }

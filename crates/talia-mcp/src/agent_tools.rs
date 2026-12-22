@@ -5,7 +5,10 @@
 use std::collections::BTreeSet;
 
 use indexmap::IndexMap;
-use talia_contracts::{McpServerTransport, McpServerVariable, ThreadToolOverrides};
+use talia_contracts::{
+    McpServerTransport, McpServerVariable, McpStartupFailure, McpStartupFailureDefinedBy,
+    ThreadToolOverrides,
+};
 use talia_model::ServerSettings;
 use talia_prims::collate::locale_compare;
 use talia_provider::{McpServer, McpTools};
@@ -44,6 +47,36 @@ fn is_own_server(settings: &ServerSettings, name: &str) -> bool {
                 .and_then(|servers| servers.get(name))
                 .is_some_and(|server| server.transport.is_some())
         })
+}
+
+/// The servers the project's settings add; its other entries only switch.
+pub fn project_servers(settings: &ServerSettings, project_id: &str) -> BTreeSet<String> {
+    let project = settings.project_settings_overrides.get(project_id);
+    let servers = project.and_then(|project| project.mcp_servers.as_ref());
+    let own = servers.into_iter().flatten();
+    own.filter(|(_, server)| server.transport.is_some())
+        .map(|(name, _)| name.to_string())
+        .collect()
+}
+
+/// Whether a change of the settings makes a report of a server that did not
+/// start out of date: a server that is removed or off will not start again to
+/// say that it works.
+pub fn settles(before: &ServerSettings, now: &ServerSettings, failure: &McpStartupFailure) -> bool {
+    let name = failure.name.as_str();
+    if failure.defined_by == McpStartupFailureDefinedBy::Agent {
+        // `isAgentMcpServerOff`.
+        let mut off = now.disabled_agent_mcp_servers.iter();
+        return off.any(|off| off == name) && !is_own_server(now, name);
+    }
+    let Some(project) = &failure.project_id else {
+        return before.mcp_servers.get(name) != now.mcp_servers.get(name);
+    };
+    let of = |settings: &ServerSettings| {
+        let project = settings.project_settings_overrides.get(project.as_str())?;
+        project.mcp_servers.as_ref()?.get(name).cloned()
+    };
+    of(before) != of(now)
 }
 
 fn unique(names: impl Iterator<Item = String>) -> Vec<String> {

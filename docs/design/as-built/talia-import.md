@@ -39,10 +39,13 @@ goes on that the other server still does. For users: `docs/running.md`.
 through `talia_kernel::ImportedWork`:
 
 - `talia-claude` resumes a session of the list with `--fork-session` and a new id, which then is the thread's own.
-  The task list gets a name of its own, and a rewind does not undo memory files that the other conversation
-  still counts on.
+  The task list gets a name of its own, and a rewind in an imported thread undoes none of Claude's memory files:
+  the other conversation still counts on them.
 - `talia-checkpoints` names the refs of an imported thread differently, reads the old ones and never deletes
   or overwrites them. Both servers would otherwise use one name for different turns.
+- `talia-checkpoints` restores no files in a listed worktree, one that has a listed folder in it, or one below
+  the source home, also not for a thread made since: the other server's agents may be changing files there, and
+  going back to a checkpoint would remove all of it, untracked files too. Undo without files works.
 - `talia-vcs` refuses to remove a listed worktree or one below the source home. Settling, archiving and
   deleting a thread change only talia's rows. An imported thread whose worktree is gone gets it back at the
   same path, below the source home, so the other server sees it too.
@@ -58,7 +61,8 @@ Whoever builds automatic worktree cleanup, moving worktrees or settle scripts ha
   each thread takes a message, in a fork, and nothing else starts.
 - `upstream/prove-daily <talia>`: the same clicks on the same home, on upstream's server as it is and on talia after
   an import: a long thread, undo to before the import, undo with files in an old worktree, a new worktree, a thread
-  whose worktree is gone, a secret entered again. What a person sees is the same.
+  whose worktree is gone, a secret entered again. What a person sees is the same, except that talia refuses
+  the undo with files.
 - `upstream/prove-settle <talia>`: that home, unused for ten days. The first sweep, right after the start, settles
   the same threads on both, also the one that had waited for an answer; the one whose turn the import ended
   counts as just used. (`talia-settlement/upstream/prove-first-minute` does it with many threads.) In a home that is in use the
@@ -69,7 +73,9 @@ Whoever builds automatic worktree cleanup, moving worktrees or settle scripts ha
 
 - SQLite's `mode=ro` still creates `-shm`; closing the last connection of a database checkpoints it.
 - Upstream's workflow engine makes `cluster_messages` and `cluster_replies` outside its migrations.
-- Rewinding files in an imported thread changes the shared folder, as it does for two threads of one app.
+- The isolation check of a rewind with files knows only this server's threads. Two threads of one app are refused
+  in a shared folder, so a thread of the other server has to count too.
+- A worktree that the other server makes outside its home after the import is unknown here, and so not protected.
 - A link to a thread names its environment, so links to the old server do not open in the copy.
 - "Undo with files" is refused outside a worktree, by both servers.
 - A comparison that passes can compare nothing: the first `prove-daily` found the same refusals and empty answers on

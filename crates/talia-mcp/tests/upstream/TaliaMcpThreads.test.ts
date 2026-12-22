@@ -28,6 +28,7 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
+import * as SqlClient from "effect/sql/SqlClient";
 import { HttpBody, HttpClient, HttpRouter } from "effect/http";
 
 import { HistoryReads } from "../diagnostics/HistoryReads.ts";
@@ -42,12 +43,14 @@ import * as LegacyV1ThreadImporter from "../orchestration-v2/legacy/LegacyV1Thre
 import * as ProjectionStore from "../orchestration-v2/ProjectionStore.ts";
 import * as ProviderAdapterRegistry from "../orchestration-v2/ProviderAdapterRegistry.ts";
 import * as ThreadManagementService from "../orchestration-v2/ThreadManagementService.ts";
+import * as ThreadSearch from "../orchestration-v2/ThreadSearch.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import { ProjectService } from "../project/ProjectService.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as McpHttpServer from "./McpHttpServer.ts";
 import type * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
+import * as ThreadMetadataMcpService from "./ThreadMetadataMcpService.ts";
 import { header, parseBody, writeJson } from "./TaliaMcpDump.ts";
 import { environmentId, layerOutsideClients, toolHandlerServices } from "./TaliaMcpServices.ts";
 
@@ -235,6 +238,35 @@ thread("t-native", 11, {
   createdBy: "agent",
   creationSource: "provider",
 });
+// A finished run whose delegated task is still at work.
+thread("t-delegating", 9);
+run("t-delegating", 1, "completed", 8);
+event(
+  "subagent.updated",
+  "t-delegating",
+  {
+    id: NodeId.make("node:t-delegating:task"),
+    threadId: ThreadId.make("t-delegating"),
+    runId: RunId.make("run:t-delegating:1"),
+    parentNodeId: NodeId.make("node:t-delegating:1"),
+    origin: "app_owned",
+    createdBy: "agent",
+    driver,
+    providerInstanceId: instanceId,
+    providerThreadId: null,
+    childThreadId: ThreadId.make("t-elsewhere"),
+    nativeTaskRef: null,
+    prompt: "Look into it.",
+    title: null,
+    model: null,
+    status: "running",
+    result: null,
+    startedAt: at(8),
+    completedAt: null,
+    updatedAt: at(8),
+  },
+  8,
+);
 
 const read = (label: string, args: Record<string, unknown>) =>
   ({ tool: "t3_thread_read", label, arguments: args }) as const;
@@ -257,6 +289,19 @@ const pick = (model: string, options?: Record<string, unknown>) => ({
   modelSelection: { instanceId: "codex", model, ...(options === undefined ? {} : { options }) },
 });
 const inWorktree = { type: "worktree" };
+const search = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_search", label, arguments: args }) as const;
+const update = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_update", label, arguments: args }) as const;
+const interrupt = (label: string, args: Record<string, unknown>) =>
+  ({ tool: "t3_thread_interrupt", label, arguments: args }) as const;
+
+const PROJECTS = ["one", "two"].map(
+  (name) => `INSERT INTO projection_projects
+      (project_id, title, workspace_root, scripts_json, created_at, updated_at)
+    VALUES ('project:${name}', 'Project ${name}', '/work', '[]',
+      '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z')`,
+);
 
 const calls = [
   list("the caller's project", {}),
@@ -287,6 +332,34 @@ const calls = [
   read("a thread that is not there", { threadId: "t-none" }),
   read("a link for an id", { threadId: `t3-thread://v2/${environmentId}/t-done` }),
   wait("a finished thread", { threadId: "t-done" }),
+  wait("delegated work of a finished thread", {
+    threadId: "t-done",
+    untilDelegatedWorkSettled: true,
+  }),
+  wait("delegated work of its first run", {
+    threadId: "t-done",
+    runId: "run:t-done:1",
+    untilDelegatedWorkSettled: true,
+  }),
+  wait("delegated work of a thread without a run", {
+    threadId: "t-settled",
+    untilDelegatedWorkSettled: true,
+  }),
+  wait("delegated work of a failed run", {
+    threadId: "t-failed",
+    untilDelegatedWorkSettled: true,
+  }),
+  wait("a run whose task is still at work", { threadId: "t-delegating" }),
+  wait("work a task holds open", {
+    threadId: "t-delegating",
+    untilDelegatedWorkSettled: true,
+    timeoutMs: 1,
+  }),
+  wait("delegated work of a run that goes on", {
+    threadId: "t-running",
+    untilDelegatedWorkSettled: true,
+    timeoutMs: 1,
+  }),
   wait("its first run", { threadId: "t-done", runId: "run:t-done:1" }),
   wait("a run of another thread", { threadId: "t-done", runId: "run:t-running:1" }),
   wait("a thread without a run", { threadId: "t-idle" }),
@@ -390,6 +463,37 @@ const calls = [
   }),
   configure("what it runs with now", { threadId: "t-failed" }),
   configure("a thread that is not there", { threadId: "t-none" }),
+  search("by title", { query: "flaky" }),
+  search("by text", { query: "waited on a timer" }),
+  search("nothing", { query: "zzzz" }),
+  search("in another project", { query: "elsewhere", projectId: "project:two", limit: 5 }),
+  search("by the project's name", { query: "project two", projectId: "project:two" }),
+  update("a new title", {
+    threadId: "t-idle",
+    action: "rename",
+    title: "A better name\nand more",
+    clientRequestId: "up-one",
+  }),
+  update("a title to be made", {
+    threadId: "t-done",
+    action: "regenerate_title",
+    clientRequestId: "up-two",
+  }),
+  update("a thread that is not there", { threadId: "t-none", action: "rename", title: "x" }),
+  interrupt("a thread that does not run", { threadId: "t-done", clientRequestId: "int-one" }),
+  interrupt("a finished run", { threadId: "t-done", runId: "run:t-done:1" }),
+  interrupt("a run of another thread", { threadId: "t-done", runId: "run:t-failed:1" }),
+  interrupt("a stop of a thread that does not run", {
+    threadId: "t-done",
+    stop: true,
+    clientRequestId: "int-two",
+  }),
+  interrupt("a turn that starts", {
+    threadId: "t-idle",
+    reason: "enough",
+    clientRequestId: "int-three",
+  }),
+  interrupt("a thread that is not there", { threadId: "t-none" }),
   organize("settle the calling thread", { action: "settle" }),
   capabilities("what may be delegated to", {}),
   capabilities("a search for models", { search: "BIG 1" }),
@@ -541,6 +645,11 @@ const services = () => {
   );
   return Layer.mergeAll(
     NodeCrypto.layer,
+    ThreadSearch.layer.pipe(Layer.provide(layerDb)),
+    ThreadMetadataMcpService.layer.pipe(
+      Layer.provide(layerThreads),
+      Layer.provide(NodeCrypto.layer),
+    ),
     layerDb,
     layerCore,
     layerProjection,
@@ -563,6 +672,9 @@ it.live(
       const context = Context.merge(mocked, real);
       const projections = Context.get(context, ProjectionStore.ProjectionStoreV2);
       for (const one of seed) yield* projections.apply(one);
+      // Search reads the project's name beside each thread's.
+      const sql = Context.get(context, SqlClient.SqlClient);
+      for (const statement of PROJECTS) yield* sql.unsafe(statement);
 
       const registry = Layer.mock(McpSessionRegistry.McpSessionRegistry)({
         resolve: (presented) => Effect.succeed(presented === "tokentalia" ? scope : undefined),
@@ -625,6 +737,7 @@ it.live(
         environmentId,
         providers,
         seed: seed.map((one) => encode(one)),
+        projects: PROJECTS,
         calls: recorded,
       });
     }).pipe(Effect.scoped, Effect.provide(NodeHttpServer.layerTest)),

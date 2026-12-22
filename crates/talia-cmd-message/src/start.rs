@@ -111,7 +111,10 @@ pub(crate) async fn start(
         run.status = RunStatus::Preparing;
         run.workspace_preparation = strategy.clone().map(Some);
     }
-    if let Some(source) = value(&message.manual_continuation_of_run_id) {
+    // A run that continues one cut short still owes that run's result.
+    let continued = value(&message.usage_limit_continuation_of_run_id)
+        .or_else(|| value(&message.manual_continuation_of_run_id));
+    if let Some(source) = continued {
         let source = send.records.runs.iter().find(|run| &run.id == source);
         run.output_schema = source.and_then(|run| optional(&run.output_schema));
     }

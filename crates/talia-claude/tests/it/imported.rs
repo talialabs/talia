@@ -102,3 +102,40 @@ async fn its_first_message_goes_to_a_copy_of_the_session() {
     assert_eq!(session.native_thread(), ours);
     assert_eq!(session_args(&session, 2), [format!("--resume={ours}")]);
 }
+
+/// Goes back to the start of a conversation in which Claude wrote a note, and
+/// tells whether the note is still there.
+async fn keeps_the_note(imported: Option<Arc<dyn ImportedWork>>) -> bool {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    scripts.push(turn());
+    let setup = Setup {
+        imported,
+        ..Setup::default()
+    };
+    let mut session = Session::open(temp.path(), setup, scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let memory = temp.path().join("home/.claude/projects/other/memory");
+    std::fs::create_dir_all(&memory).unwrap();
+    let note = memory.join("note.md");
+    std::fs::write(&note, "a note").unwrap();
+    let said = json!([
+        {"type": "user", "uuid": "1", "parentUuid": null,
+            "message": {"role": "user", "content": "Hello"}},
+        {"type": "user", "uuid": "2", "parentUuid": "1",
+            "message": {"role": "user", "content": []},
+            "toolUseResult": {"type": "create", "filePath": note, "content": "a note",
+                "originalFile": null}},
+    ]);
+    let back = json!({"to": 0, "transcript": said});
+    session.roll_back(&back).await.unwrap();
+    note.exists()
+}
+
+/// The session is the thread's own by now, but has the other server's turns.
+#[tokio::test]
+async fn going_back_leaves_what_claude_noted_in_the_other_server() {
+    assert!(!keeps_the_note(None).await);
+    assert!(keeps_the_note(Some(Arc::new(Imported::default()))).await);
+}

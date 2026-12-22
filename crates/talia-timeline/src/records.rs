@@ -6,13 +6,13 @@ use std::collections::{HashMap, HashSet};
 use talia_contracts::{
     OrchestrationV2PendingBackgroundTask as BackgroundTask, OrchestrationV2RunStatus as RunStatus,
 };
-use talia_model::{Message, ProviderThread, RecordField, Thread, ThreadId, TurnItem};
+use talia_model::{Message, ProviderThread, RecordField, Thread, ThreadId, TurnItem, TurnItemId};
 use talia_store::rusqlite::types::Value;
 use talia_store::rusqlite::{Connection, OptionalExtension};
 
 use crate::error::{Error, Result};
 use crate::item::{self, Item};
-use crate::projection::Projection;
+use crate::projection::{Projection, VisibleItem};
 use crate::rows::{id_list, named, named_all, named_items};
 use crate::window::{self, Window};
 
@@ -182,6 +182,49 @@ fn optional(value: Option<&str>) -> Value {
 /// Every record of the thread, with the items of its whole history.
 pub fn all(conn: &Connection, thread_id: &ThreadId) -> Result<Projection> {
     selected(conn, thread_id, |_| true)
+}
+
+/// The thread's items as a history page chooses among them: a command without
+/// its text, to be read with [`hydrate`] once the page has it. SQLite then does
+/// not fetch what commands printed, most of a long thread's bytes, from disk.
+pub fn item_index(conn: &Connection, thread_id: &ThreadId) -> Result<Vec<Item>> {
+    named_items(
+        conn,
+        "SELECT CASE type WHEN 'command_execution' THEN json_object(
+             'type', type, 'id', turn_item_id, 'threadId', thread_id,
+             'runId', run_id, 'nodeId', node_id, 'ordinal', ordinal, 'status', status,
+             'providerThreadId', NULL, 'providerTurnId', NULL, 'nativeItemRef', NULL,
+             'parentItemId', NULL, 'title', NULL, 'startedAt', NULL, 'completedAt', NULL,
+             'updatedAt', '1970-01-01T00:00:00.000Z', 'input', '')
+         ELSE payload_json END
+         FROM orchestration_v2_projection_turn_items
+         WHERE thread_id = :thread ORDER BY ordinal ASC, turn_item_id ASC",
+        &[(":thread", Value::Text(thread_id.as_str().to_owned()))],
+    )
+}
+
+/// Reads in full the rows that [`item_index`] gave without their text.
+pub fn hydrate(conn: &Connection, rows: &mut [VisibleItem]) -> Result<()> {
+    let commands = id_list(
+        rows.iter()
+            .filter(|row| matches!(*row.item, TurnItem::CommandExecution(_)))
+            .map(|row| item::id(&row.item).as_str()),
+    );
+    let full: HashMap<TurnItemId, Item> = named_items(
+        conn,
+        "SELECT payload_json FROM orchestration_v2_projection_turn_items
+         WHERE turn_item_id IN (SELECT value FROM json_each(:ids))",
+        &[(":ids", Value::Text(commands))],
+    )?
+    .into_iter()
+    .map(|item| (item::id(&item).clone(), item))
+    .collect();
+    for row in rows {
+        if let Some(item) = full.get(item::id(&row.item)) {
+            row.item = item.clone();
+        }
+    }
+    Ok(())
 }
 
 /// The thread's record and the lists `wanted` names, the others empty.

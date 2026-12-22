@@ -1,9 +1,10 @@
-//! An agent schedules work and links pull requests: `claude` calls each tool on
-//! the server's own `/mcp`, and the server does what it says.
+//! An agent schedules work, links pull requests and answers its child: `claude`
+//! calls each tool on the server's own `/mcp`, and the server does what it says.
 
 use serde_json::{Value, json};
 
-use super::delegated::said;
+use super::delegated::{records, said};
+use super::restarts::{all_done, stored_until, tasks};
 use super::worktree::make_repository;
 use super::{Steps, Stored, Watch, use_fake_claude};
 use crate::client::Client;
@@ -101,6 +102,65 @@ async fn an_agent_schedules_work_and_links_pull_requests() {
     let input = json!({"states": ["merged"]});
     let unlinked = call(&mut path, &mut watch, "nine", "unlink_pull_requests", input).await;
     assert_eq!(unlinked["remaining"], 2, "{unlinked}");
+
+    let log = server.log.clone();
+    drop(watch);
+    drop(path);
+    server.stop().await;
+    let problems = Stored::read(&home).problems(&log.text());
+    assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
+}
+
+#[tokio::test]
+async fn an_agent_answers_the_question_of_its_child() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    path.send("first", "delegate wonder Which color?").await;
+
+    // The server tells the parent's agent what to call, and with what.
+    let question = |stored: &Stored| {
+        let messages = records(stored, &["message.updated"]);
+        messages.iter().find_map(|message| {
+            let text = message["text"].as_str()?;
+            let (_, rest) = text.split_once("t3_pending_request action read, threadId ")?;
+            let (thread, rest) = rest.split_once(", and requestId ")?;
+            let (request, _) = rest.split_once(". Answer it")?;
+            Some((thread.to_owned(), request.to_owned()))
+        })
+    };
+    let told = |stored: &Stored| question(stored).is_some();
+    let stored = stored_until(&mut path, &mut watch, "parent that was told", told).await;
+    let (child, request) = question(&stored).expect("a question");
+    assert_eq!(tasks(&stored)[0]["childThreadId"], child.as_str());
+
+    let tool = "t3_pending_request";
+    let input = json!({"action": "list", "threadId": child});
+    let listed = call(&mut path, &mut watch, "two", tool, input).await;
+    assert_eq!(listed, json!({"requestIds": [request]}));
+    let input = json!({"action": "read", "threadId": child, "requestId": request});
+    let read = call(&mut path, &mut watch, "three", tool, input).await;
+    let id = read["questions"][0]["id"].as_str().expect("a question");
+    let answers = json!({id: "Red"});
+    let input = json!({"action": "respond", "threadId": child, "requestId": request,
+        "answers": answers});
+    let answered = call(&mut path, &mut watch, "four", tool, input).await;
+    assert!(answered["sequence"].is_u64(), "{answered}");
+
+    // The child goes on with the answer, and its result reaches the parent.
+    let stored = stored_until(&mut path, &mut watch, "result", all_done).await;
+    let result = &tasks(&stored)[0]["result"];
+    assert!(
+        result.as_str().is_some_and(|it| it.contains("Red")),
+        "{result}"
+    );
 
     let log = server.log.clone();
     drop(watch);

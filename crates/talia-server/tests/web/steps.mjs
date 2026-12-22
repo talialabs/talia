@@ -1165,6 +1165,59 @@ async function undoOld(walk) {
   await remember(walk, "old");
 }
 
+/**
+ * In a worktree that came with the import T3 Code may be working too: no files
+ * are restored there, the page says why, and the message can be taken back
+ * without them.
+ */
+async function undoInOldWorktree(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  await page.goto(walk.old.replace("parity-long", "parity-tree"));
+  await composer(page).waitFor();
+  await settle();
+  // The page counts the time of the old turn anew once there is a later one.
+  const told = async () => (await conversation(page)).filter((line) => !line.startsWith("Worked for "));
+  const before = await told();
+  const folder = join(sandbox.dir, "base", "worktrees", "project", "tree");
+  rmSync(join(folder, "parity.txt"));
+  await send(page, "PARITY WRITE a file to take back");
+  // The turn from before the import said it too.
+  await page.getByRole("region", { name: "Conversation" }).getByText("Wrote parity.txt.").nth(1).waitFor();
+  await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+  await settle();
+  const written = await told();
+  assert.notDeepEqual(written, before, "the turn is there");
+  assert.equal(readFileSync(join(folder, "parity.txt"), "utf8"), "parity\n", "the agent wrote the file");
+  // What an agent of T3 Code did there meanwhile.
+  const theirs = join(folder, "theirs.txt");
+  writeFileSync(theirs, "of T3 Code\n");
+
+  const takeBack = async (button) => {
+    await page.getByRole("button", { name: "Edit from here" }).last().click();
+    const dialog = page.getByRole("alertdialog", { name: "Edit from here?" });
+    await dialog.getByRole("button", { name: button }).click();
+    await dialog.waitFor({ state: "hidden" });
+  };
+  await takeBack("Revert files too");
+  const why = page.getByText(/File restore requires an isolated worktree/).first();
+  await why.waitFor();
+  await settle();
+  await shoot("old-worktree-refused");
+  assert.deepEqual(await told(), written, "the conversation stays");
+  assert.equal(readFileSync(theirs, "utf8"), "of T3 Code\n", "the newer file is still there");
+
+  await takeBack("Revert and keep changes");
+  await why.waitFor({ state: "hidden" });
+  await page.waitForFunction(() => /PARITY WRITE a file to take back/.test(document.querySelector('[contenteditable="true"]')?.textContent ?? ""));
+  await settle();
+  await composer(page).fill("");
+  assert.deepEqual(await told(), before, "the conversation is as it was");
+  assert.equal(readFileSync(theirs, "utf8"), "of T3 Code\n", "the newer file is still there");
+  assert.equal(readFileSync(join(folder, "parity.txt"), "utf8"), "parity\n", "and the agent's");
+  await shoot("old-worktree-undone");
+  rmSync(theirs);
+}
+
 /** A change is committed, pushed and proposed from the git menu, and the thread shows the pull request. */
 async function pullRequest(walk) {
   const { page, sandbox, settle, shoot } = walk;
@@ -1290,7 +1343,9 @@ const IMPORTED = [
   { name: "an old long thread", run: oldThread, needs: ["sign in to the imported home"] },
   { name: "a message in the old thread", run: answerOld, needs: ["an old long thread"] },
   { name: "that message taken back", run: undoOld, needs: ["a message in the old thread"] },
+  { name: "undo in a worktree that T3 Code uses too", run: undoInOldWorktree, needs: ["an old long thread"] },
   { name: "a new thread in a worktree of the imported home", run: worktree, needs: ["an old long thread"] },
+  { name: "undo with files in a worktree of its own", run: undo, needs: ["an old long thread"] },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["an old long thread"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["an old long thread"] },
 ];

@@ -17,6 +17,9 @@ pub const DEFAULT_PORT: u16 = 4773;
 /// The data directory below the home, unless `--base-dir` names another.
 const DEFAULT_BASE_DIR: &str = ".talia";
 
+/// Where an installed T3 Code keeps its data, below the home.
+const OTHER_BASE_DIR: &str = ".t3";
+
 /// The folder with the web app beside the program, as `scripts/package.sh`
 /// lays it out.
 const WEB_FOLDER: &str = "web";
@@ -32,7 +35,7 @@ Usage: talia [start|serve] [options] [cwd]
   start  (default) opens a browser; `serve` does not, and creates no project
 
   --base-dir <dir>   data directory; state is stored under userdata. Default:
-                     ~/.talia. T3CODE_HOME is not read and ~/.t3 not used
+                     ~/.talia. T3CODE_HOME is not read and ~/.t3 refused
   --port <port>      port to listen on (T3CODE_PORT). Default: 4773 or, when it
                      is taken, a free one; 0 always takes a free one
   --host <host>      address to listen on (T3CODE_HOST). Default: 127.0.0.1
@@ -259,6 +262,30 @@ impl Surroundings<'_> {
         };
         absolute(expanded).map_err(|error| UsageError(format!("{value}: {error}")))
     }
+
+    /// Two servers on one database lose data, and T3 Code's own may not even
+    /// run now. Only the folder it uses by default: tests open other homes of
+    /// its server on purpose.
+    fn refuse_the_other_home(&self, base_dir: &Path) -> Result<(), UsageError> {
+        let Some(home) = &self.home else {
+            return Ok(());
+        };
+        let theirs = home.join(OTHER_BASE_DIR);
+        let is_theirs = |ours: &Path, theirs: &Path| {
+            let real = |path: &Path| path.canonicalize().ok();
+            ours == theirs || real(ours).is_some_and(|ours| Some(ours) == real(theirs))
+        };
+        if is_theirs(base_dir, &theirs)
+            || is_theirs(&base_dir.join("userdata"), &theirs.join("userdata"))
+        {
+            return Err(UsageError(format!(
+                "{} is the data of T3 Code, and talia would change it. Run `talia import` to \
+                 copy it to ~/{DEFAULT_BASE_DIR}, then start talia without --base-dir.",
+                base_dir.display()
+            )));
+        }
+        Ok(())
+    }
 }
 
 /// The arguments after `import`.
@@ -296,7 +323,7 @@ fn import(
             .ok_or_else(|| UsageError(format!("{option} is needed: there is no home directory")))
     };
     Ok(Command::Import(Import {
-        from: below_home(from, "--from", ".t3")?,
+        from: below_home(from, "--from", OTHER_BASE_DIR)?,
         to: below_home(to, "--to", DEFAULT_BASE_DIR)?,
         replace,
     }))
@@ -343,6 +370,7 @@ pub fn parse(
             ));
         }
     };
+    around.refuse_the_other_home(&base_dir)?;
     let beside_program = || {
         let folder = around.program.as_deref()?.parent()?.join(WEB_FOLDER);
         folder.join("index.html").is_file().then_some(folder)
@@ -466,6 +494,41 @@ mod tests {
         };
         let error = parse([], &around).unwrap_err().to_string();
         assert!(error.starts_with("--base-dir is needed"), "{error}");
+    }
+
+    #[test]
+    fn the_data_of_t3_code_is_not_opened() {
+        let folder = tempfile::tempdir().unwrap();
+        let home = folder.path();
+        let start = |base_dir: &str| {
+            let around = Surroundings {
+                env: &|_| None,
+                home: Some(home.into()),
+                cwd: home.into(),
+                program: None,
+            };
+            let arguments = ["serve", "--base-dir", base_dir].map(OsString::from);
+            parse(arguments, &around).map(|_| ())
+        };
+        let refused = |base_dir: &str| {
+            let error = start(base_dir).unwrap_err().to_string();
+            assert!(error.contains("Run `talia import`"), "{error}");
+        };
+        // Also before it is there: T3 Code would then find talia's data.
+        refused("~/.t3");
+        refused(".t3/");
+        std::fs::create_dir_all(home.join(".t3/userdata")).unwrap();
+        refused(".t3/userdata/..");
+        std::os::unix::fs::symlink(home.join(".t3"), home.join("link")).unwrap();
+        refused("link");
+        std::fs::create_dir(home.join("own")).unwrap();
+        start("own").unwrap();
+        std::os::unix::fs::symlink(home.join(".t3/userdata"), home.join("own/userdata")).unwrap();
+        refused("own");
+        // A home of its server that is not the installed one's.
+        std::fs::create_dir_all(home.join("test/userdata")).unwrap();
+        start("test").unwrap();
+        start("~/.t3/worktrees/talia/target/home").unwrap();
     }
 
     #[test]

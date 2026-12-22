@@ -135,6 +135,11 @@ pub trait SettingsReader: Send + Sync {
 pub trait ImportedWork: Send + Sync {
     /// The thread was imported; the other server has it too.
     fn has_thread(&self, thread_id: &ThreadId) -> bool;
+    /// When the import was made. What a thread did before then the other
+    /// server did too; `None` when that is not known.
+    fn imported_at(&self) -> Option<talia_model::Timestamp> {
+        None
+    }
     /// The other server resumes this session of an agent's program, so nothing
     /// may be added to it.
     fn has_native_session(&self, native_id: &str) -> bool;
@@ -993,6 +998,19 @@ pub struct AgentToolFailure {
 /// any order. A call is dropped when the agent gives up on it.
 #[async_trait]
 pub trait DelegatedTasks: Send + Sync {
+    /// The run whose reply answers for `run` once all the work it led to has
+    /// settled, and `None` while some is open (`delegatedWorkResult`).
+    /// `anchor` is set for a wait that named a run: later messages then start
+    /// work of their own.
+    async fn work_result(
+        &self,
+        _thread_id: &ThreadId,
+        _run: &Run,
+        _anchor: Option<&Run>,
+    ) -> Result<Option<Run>, Cause> {
+        Err(crate::cause("delegated work cannot be followed here"))
+    }
+
     /// `delegate_task`. With `mode: "wait"` it takes as long as upstream waits.
     async fn delegate(
         &self,

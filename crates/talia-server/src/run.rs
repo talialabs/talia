@@ -356,7 +356,13 @@ impl Running {
         let shown = if self.headless {
             access::print_details(pairing, self.server.host.as_deref(), self.server.port).await
         } else {
-            access::open(pairing, origin, !self.server.no_browser).await
+            access::open(
+                pairing,
+                self.server.host.as_deref(),
+                origin,
+                !self.server.no_browser,
+            )
+            .await
         };
         shown.map_err(|source| Error::Start {
             feature: "auth",

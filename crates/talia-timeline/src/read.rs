@@ -205,10 +205,14 @@ fn thread_with_history(
         local
     });
     let mut projection = match &local_window {
-        None if rows_only => records::selected(conn, thread_id, |field| {
-            use RecordField::{Attempts, Runs, TurnItems};
-            matches!(field, TurnItems | Runs | Attempts)
-        })?,
+        None if rows_only => {
+            let mut projection = records::selected(conn, thread_id, |field| {
+                use RecordField::{Attempts, Runs};
+                matches!(field, Runs | Attempts)
+            })?;
+            projection.turn_items = records::item_index(conn, thread_id)?;
+            projection
+        }
         None => records::all(conn, thread_id)?,
         Some(window) if seen.is_empty() => records::windowed(conn, thread_id, window)?,
         Some(window) => records::window_source(conn, thread_id, window)?,

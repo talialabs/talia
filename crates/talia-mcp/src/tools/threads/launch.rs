@@ -56,9 +56,22 @@ fn invalid(message: impl Into<String>) -> ToolError {
     refused("invalid_request", message)
 }
 
+/// Refuses an argument and says how to go on without it.
 fn unbuilt(what: &str) -> ToolError {
+    let instead = match what {
+        "outputSchema" => {
+            "Ask in the message for the answer in the form you need, and read it with t3_thread_wait or t3_thread_read."
+        }
+        "notifyOnCompletion" => {
+            "Wait for the new thread with t3_thread_wait, or read it later with t3_thread_read."
+        }
+        "scratch" => {
+            "The thread then starts in your project, or the projectId you name; pass a worktree workspaceStrategy if it must not touch the checkout."
+        }
+        _ => "Name the pull request's URL in the message.",
+    };
     invalid(format!(
-        "{what} is not built on this server yet. No thread was created."
+        "{what} is not built on this server yet. No thread was created. Call again without {what}. {instead}"
     ))
 }
 

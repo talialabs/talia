@@ -143,6 +143,60 @@ async fn the_folder_belongs_to_one_server_and_survives_it() {
     assert_eq!(json!(exit), recorded["again"]["exit"]["code"]);
 }
 
+/// T3 Code looks for the marker in `/proc/<pid>/environ`, where the environment
+/// is that of the program's start.
+#[cfg(target_os = "linux")]
+#[tokio::test]
+async fn it_leaves_the_agent_whose_shell_started_it() {
+    let home = Home::new();
+    let environment = |server: &Server| {
+        let read = std::fs::read(format!("/proc/{}/environ", server.pid())).unwrap();
+        let text = String::from_utf8(read).unwrap();
+        text.split_terminator('\0')
+            .map(str::to_owned)
+            .collect::<Vec<_>>()
+    };
+
+    let mut marked = command(&home);
+    marked
+        .env("T3CODE_CLAUDE_CLI", "cli-test-id")
+        .env("T3CODE_HOST", "0.0.0.0")
+        .env("T3CODE_THREAD_ID", "thread:theirs")
+        .env("CLAUDE_CODE_TASK_LIST_ID", "thread:theirs")
+        .env("KEPT", "yes");
+    let started = Server::spawn(marked).await;
+    let left = environment(&started);
+    let theirs = |set: &&String| set.starts_with("T3CODE_") || set.starts_with("CLAUDE_CODE_");
+    assert_eq!(left.iter().find(theirs), None);
+    assert!(left.contains(&"KEPT=yes".to_owned()));
+    let arguments = std::fs::read(format!("/proc/{}/cmdline", started.pid())).unwrap();
+    assert!(String::from_utf8_lossy(&arguments).contains("\0serve\0--port=0\0"));
+    assert!(
+        started.origin.starts_with("http://127.0.0.1:"),
+        "{}",
+        started.origin
+    );
+    let text = started.log.text();
+    let told = text
+        .lines()
+        .filter(|line| line.contains("started again without"));
+    assert_eq!(told.count(), 1, "{text}");
+    assert!(text.contains("T3CODE_HOST"), "{text}");
+    assert!(
+        !text.contains("cli-test-id") && !text.contains("thread:theirs"),
+        "{text}"
+    );
+    started.stop().await;
+
+    // Without the marker they are the user's own.
+    let mut chosen = command(&home);
+    chosen.env("T3CODE_LOG_LEVEL", "info");
+    let started = Server::spawn(chosen).await;
+    assert!(environment(&started).contains(&"T3CODE_LOG_LEVEL=info".to_owned()));
+    assert!(!started.log.text().contains("started again"));
+    started.stop().await;
+}
+
 #[tokio::test]
 async fn a_socket_needs_a_session() {
     let home = Home::new();

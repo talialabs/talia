@@ -4,16 +4,19 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use talia_checkpoints::RollbackCommands;
+use talia_app::Want;
+use talia_checkpoints::{RollbackCommands, RollbackServices};
 use talia_contracts::stored;
 use talia_kernel::testing::UpsertOverlay;
 use talia_kernel::{
-    CommandHandler, CommandTable, Decide, DispatchError, Env, KeyedLocks, Overlay, Plan, Reads,
+    CommandHandler, CommandTable, Decide, DispatchError, Env, ImportedWork, KeyedLocks, Overlay,
+    Plan, Reads,
 };
 use talia_model::*;
 use talia_prims::ManualClock;
 
 use super::world::{Drawn, Threads, answer, names, parse, services};
+use crate::imported::All;
 
 fn plan_json(plan: &Plan) -> Value {
     assert!(plan.cancel_effects.is_none());
@@ -46,7 +49,7 @@ fn error_json(error: &DispatchError) -> Value {
     out
 }
 
-async fn decide(answer: &Value) -> Result<Plan, DispatchError> {
+async fn decide(answer: &Value, imported: Want<dyn ImportedWork>) -> Result<Plan, DispatchError> {
     let sent = answer["command"].clone();
     let command = match serde_json::from_value::<ClientCommand>(sent.clone()) {
         Ok(command) => Command::from(command),
@@ -64,7 +67,11 @@ async fn decide(answer: &Value) -> Result<Plan, DispatchError> {
     let locks = KeyedLocks::default();
     let lock = locks.thread(command.thread_id().clone()).await;
     let mut cx = Decide::new(&lock, &env, &reads, &overlay, &commands);
-    let handler = RollbackCommands::new(services(answer, "/workspace", None, None));
+    let services = RollbackServices {
+        imported,
+        ..services(answer, "/workspace", None, None)
+    };
+    let handler = RollbackCommands::new(services);
     handler.decide(&mut cx, &command).await?;
     Ok(cx.plan)
 }
@@ -89,7 +96,7 @@ async fn both(name: &str) -> (Value, Value) {
         }
         upstream["error"].take()
     };
-    let ours = match decide(&answer).await {
+    let ours = match decide(&answer, Want::absent()).await {
         Ok(plan) => plan_json(&plan),
         Err(error) => error_json(&error),
     };
@@ -110,4 +117,17 @@ async fn as_upstream_decides() {
         }
     }
     assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+}
+
+/// Such a worktree is shared whether or not a thread of this server is there.
+#[tokio::test]
+async fn files_are_not_restored_where_the_server_imported_from_can_work() {
+    let all = || Want::ready(Arc::new(All) as _);
+    let with_files = answer("decide", "restores-files", "/workspace");
+    let refused = decide(&with_files, all()).await.unwrap_err();
+    // Told as a thread of the same server in the folder is.
+    let (_, shared) = both("folder-same").await;
+    assert_eq!(error_json(&refused), shared);
+    let without = answer("decide", "keeps-files", "/workspace");
+    decide(&without, all()).await.unwrap();
 }

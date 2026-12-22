@@ -175,6 +175,8 @@ impl Feature for Stack {
         app.provides::<dyn ProviderSnapshots>(Arc::clone(&self.providers) as _);
         app.provides::<dyn ServerLaunches>(Arc::clone(&self.launches) as _);
         CmdDelegation.register(app);
+        talia_cmd_control::CmdControl.register(app);
+        talia_search::SearchFeature.register(app);
         *self.sink.lock().unwrap() = Some(app.needs());
     }
 }
@@ -202,6 +204,14 @@ async fn lists_reads_sends_waits_and_launches_are_upstreams() {
             ..Write::default()
         };
         sink.get().write(write).await.unwrap();
+    }
+    for project in recorded["projects"].as_array().unwrap() {
+        let statement = project.as_str().unwrap().to_owned();
+        let write = stack.store.write(move |tx| {
+            tx.execute_batch(&statement)?;
+            Ok::<_, talia_store::Error>(())
+        });
+        write.await.unwrap();
     }
     let (session, _lease) = world.sign_in("t-running").await;
     let namespace = session.credential_id.clone();
@@ -305,8 +315,18 @@ fn said(answer: &Value) -> Value {
         return answer["error"].clone();
     }
     let text = answer["result"]["content"][0]["text"].as_str();
-    let text = text.map(|text| serde_json::from_str(text).unwrap_or_else(|_| json!(text)));
-    let mut text = text;
+    let mut text: Option<Value> =
+        text.map(|text| serde_json::from_str(text).unwrap_or_else(|_| json!(text)));
+    // When a title was changed or asked for is each side's own clock.
+    if let Some(text) = text.as_mut() {
+        for path in ["/updatedAt", "/titleRegeneration/startedAt"] {
+            if text.get("action").is_some()
+                && let Some(at) = text.pointer_mut(path)
+            {
+                *at = json!("a time");
+            }
+        }
+    }
     if let Some(sequence) = text.as_mut().and_then(|text| text.get_mut("sequence")) {
         *sequence = json!("a sequence");
     }

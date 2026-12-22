@@ -4,14 +4,14 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use serde_json::{Map, Value, json};
-use talia_kernel::RecordFilter;
+use talia_kernel::{DelegatedTasks, RecordFilter};
 use talia_model::{RecordField, Run, RunId, RunStatus, ThreadId};
 use talia_prims::clock;
 
 use super::{Services, output};
 use crate::caller::Caller;
 use crate::tool::{ToolError, ToolOutput};
-use crate::tools::access::{failed, id_argument};
+use crate::tools::access::{failed, id_argument, unavailable};
 
 const DEFAULT_TIMEOUT_MS: u64 = 30_000;
 const MAX_TIMEOUT_MS: u64 = 45_000;
@@ -58,8 +58,19 @@ fn outcome(run: &Run) -> RunStatus {
     }
 }
 
+/// What a run's work came to.
+struct Look {
+    run: Option<Run>,
+    /// There is nothing more to wait for.
+    settled: bool,
+    /// The run whose reply answers, for a wait on delegated work.
+    result: Option<Run>,
+}
+
 struct Waited<'a> {
     services: &'a Services,
+    /// Set for `untilDelegatedWorkSettled`.
+    delegated: Option<&'a Arc<dyn DelegatedTasks>>,
     thread: ThreadId,
     named: Option<RunId>,
     until_output: bool,
@@ -114,11 +125,28 @@ impl Waited<'_> {
         Ok((Some(found.clone()), ended && !owes_output))
     }
 
-    async fn settled(&mut self, services: &Services) -> Result<Option<Run>, ToolError> {
+    /// The run, and for a wait on delegated work whether all of it is done.
+    async fn evaluate(&mut self) -> Result<Look, ToolError> {
+        let (run, settled) = self.look().await?;
+        let mut look = Look {
+            run,
+            settled,
+            result: None,
+        };
+        if let (true, Some(delegated), Some(run)) = (look.settled, self.delegated, &look.run) {
+            let anchor = self.named.is_some().then_some(run);
+            let result = delegated.work_result(&self.thread, run, anchor).await;
+            look.result = result.map_err(unavailable)?;
+            look.settled = look.result.is_some();
+        }
+        Ok(look)
+    }
+
+    async fn settled(&mut self, services: &Services) -> Result<Look, ToolError> {
         loop {
-            let (run, settled) = self.look().await?;
-            if settled {
-                return Ok(run);
+            let look = self.evaluate().await?;
+            if look.settled {
+                return Ok(look);
             }
             services.env.get().clock.sleep(POLL).await;
         }
@@ -130,6 +158,7 @@ impl Services {
         &self,
         caller: &Arc<Caller>,
         arguments: &Map<String, Value>,
+        delegated: Option<&Arc<dyn DelegatedTasks>>,
     ) -> Result<ToolOutput, ToolError> {
         self.only_here(arguments).await?;
         self.caller(caller).await?;
@@ -143,15 +172,17 @@ impl Services {
             return Err(self.not_found(named, &message).await);
         };
         let limit = timeout(arguments)?;
-        if arguments.get("untilDelegatedWorkSettled") == Some(&Value::Bool(true)) {
+        let asks_work = arguments.get("untilDelegatedWorkSettled") == Some(&Value::Bool(true));
+        if asks_work && delegated.is_none() {
             return Err(refused(
                 "invalid_request",
-                "untilDelegatedWorkSettled is not built on this server yet.".to_owned(),
+                "untilDelegatedWorkSettled is not built on this server yet. Call again without untilDelegatedWorkSettled.".to_owned(),
             ));
         }
         let run_id = id_argument(arguments, "runId");
         let mut waited = Waited {
             services: self,
+            delegated: delegated.filter(|_| asks_work),
             thread: target.id.clone(),
             named: run_id.and_then(|id| RunId::new(id).ok()),
             until_output: arguments.get("untilOutput") == Some(&Value::Bool(true)),
@@ -159,13 +190,11 @@ impl Services {
         };
         let clock = Arc::clone(&self.env.get().clock);
         let settled = clock::timeout(clock.as_ref(), limit, waited.settled(self)).await;
-        let (run, timed_out) = match settled {
-            Some(run) => (run?, false),
-            None => {
-                let (run, settled) = waited.look().await?;
-                (run, !settled)
-            }
+        let look = match settled {
+            Some(look) => look?,
+            None => waited.evaluate().await?,
         };
+        let (run, timed_out) = (look.run, !look.settled);
         let mut result = json!({
             "threadId": target.id,
             "runId": run.as_ref().map(|run| &run.id),
@@ -180,6 +209,12 @@ impl Services {
             .and_then(|run| run.get("output")?.get("value"))
         {
             result["output"] = value.clone();
+        }
+        if let Some(answering) = &look.result {
+            result["resultRun"] = json!({
+                "runId": answering.id,
+                "status": outcome(answering).as_str(),
+            });
         }
         Ok(output("t3_thread_wait", &result))
     }
