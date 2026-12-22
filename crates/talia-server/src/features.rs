@@ -16,6 +16,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_codex::CodexFeature),
         Box::new(talia_antigravity::AntigravityFeature),
         Box::new(talia_opencode::OpenCodeFeature),
+        Box::new(talia_pi::PiFeature),
         Box::new(talia_acp_registry::AcpRegistryFeature),
         Box::new(talia_kiro::KiroFeature),
         Box::new(talia_providers::ProvidersFeature),

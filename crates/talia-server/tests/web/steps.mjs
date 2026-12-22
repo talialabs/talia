@@ -1421,6 +1421,64 @@ async function openCode(walk) {
   assert.deepEqual(rules.map(bash), ["allow"], "what the helper may run");
 }
 
+/** Pi is turned on, says what it found, runs, asks, is stopped and resumes. */
+async function pi(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  addAgent(sandbox, "pi");
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.providerInstances = {
+    ...settings.providerInstances,
+    pi: { driver: "pi", enabled: true, config: {} },
+  };
+  writeFileSync(file, JSON.stringify(settings));
+  await walk.restart();
+  await page.goto(`${origin}/settings/providers`);
+  await page.getByRole("button", { name: "Select Pi", exact: true }).click();
+  await page.getByText("Authenticated · pi").first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("pi-settings");
+  await page.goto(origin);
+  await newThread(walk);
+  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
+  const picker = page.getByRole("dialog", { name: "Choose model" });
+  await picker.getByRole("button", { name: "Pi", exact: true }).click();
+  await picker.getByRole("option", { name: /^Claude Parity/ }).first().waitFor();
+  await shoot("pi-models");
+  await picker.getByRole("option", { name: /^Claude Parity/ }).first().click();
+  // The menu stays open for the options of the model.
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
+
+  await send(page, "PARITY RUN a command");
+  await said(page, "The command printed parity.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("pi-command");
+  await send(page, "PARITY HOLD please");
+  await said(page, "Holding until interrupted.").waitFor();
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor();
+  await settle();
+  await shoot("pi-stopped");
+
+  const address = page.url();
+  await walk.restart();
+  await page.goto(address);
+  await said(page, "The command printed parity.").waitFor();
+  await send(page, "PARITY good morning");
+  await said(page, "Reply to: PARITY good morning").waitFor({ timeout: 30_000 });
+  await choose(walk, "Supervised");
+  await send(page, "PARITY ASK first");
+  const approve = page.getByRole("button", { name: /^(Approve|Allow)/ }).first();
+  await approve.waitFor({ timeout: 30_000 });
+  await settle(800);
+  await shoot("pi-permission");
+  await approve.click();
+  await said(page, "The command was allowed.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("pi-answered");
+}
+
 /** A second Claude account beside the default one: the same program, another config folder. */
 async function addAccount(walk) {
   const { page, sandbox, settle } = walk;
@@ -4539,6 +4597,7 @@ const STEPS = [
   { name: "a subagent of Codex", run: codexSubagents, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
   { name: "a thread of OpenCode", run: openCode, needs: ["add a project"] },
+  { name: "a thread of Pi", run: pi, needs: ["add a project"] },
   { name: "Antigravity installed from its settings", run: installAntigravity, ours: true },
   { name: "Claude Code installed by its own script", run: installClaude, ours: true },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
