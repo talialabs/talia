@@ -2045,6 +2045,57 @@ async function linkMachine(walk) {
   await closeSettings(walk);
 }
 
+/** The Workflows page: turned on in Labs, a file written there, kept and deleted. */
+async function workflows(walk) {
+  const { page, settle, shoot } = walk;
+  const lab = () => page.getByRole("switch", { name: "Workflows" });
+  const open = async () => {
+    await page.keyboard.press("ControlOrMeta+k");
+    await page.getByRole("option", { name: "Open workflows" }).click();
+  };
+  const definitions = () => page.getByRole("button", { name: "Definitions", exact: true }).first().click();
+  const empty = () => page.getByText("No workflows yet. Make the first file here");
+  const listed = () => page.getByRole("button", { name: /^release\.ts/ });
+
+  await openSettings(walk, "Labs");
+  // The first visit warns that nothing here is stable.
+  await page.getByRole("button", { name: "I understand" }).click();
+  await lab().click();
+  await settle();
+  await closeSettings(walk);
+  await open();
+  await page.getByText("No workflow runs yet").waitFor();
+  await shoot("workflows");
+  await definitions();
+  await empty().waitFor();
+  await page.getByRole("button", { name: "New file" }).click();
+  await page.getByRole("textbox", { name: "File name" }).fill("release.ts");
+  await page.getByRole("button", { name: "Create", exact: true }).click();
+  // A new file starts from the app's template, which is saved as it is.
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await page.getByText("Saved and running").waitFor();
+  await shoot("workflow-saved");
+
+  await walk.restart();
+  await page.reload();
+  await listed().or(page.getByRole("button", { name: "Delete", exact: true })).first().waitFor();
+  await settle();
+  if (await listed().isVisible()) await listed().click();
+  await page.getByRole("button", { name: "Delete", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await empty().waitFor();
+  await shoot("workflow-deleted");
+
+  // The page of workflows puts the sidebar away, and a reload there keeps it so.
+  await page.goto(walk.origin);
+  await composer(page).waitFor();
+  await LOOKS[walk.look].openThreads(page);
+  await openSettings(walk, "Labs");
+  await lab().click();
+  await settle();
+  await closeSettings(walk);
+}
+
 const IMPORTED = [
   { name: "sign in to the imported home", run: enter },
   { name: "an old long thread", run: oldThread, needs: ["sign in to the imported home"] },
@@ -2185,6 +2236,7 @@ const STEPS = [
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
+  { name: "a workflow file", run: workflows, needs: ["add a project"] },
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
