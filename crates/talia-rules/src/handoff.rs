@@ -26,6 +26,8 @@ use talia_contracts::{
 use talia_model::*;
 use talia_prims::js;
 
+pub use talia_contracts::OrchestrationV2ContextHandoffCoveredRunOrdinals as CoveredRuns;
+
 use crate::history::{self, Omitted};
 use crate::turn_items::TurnItemFields;
 

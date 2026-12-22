@@ -2,6 +2,7 @@
 //! (`workspace/WorkspaceFolders.ts`, `workspace/TaskFolders.ts`).
 
 use std::path::Path;
+use std::sync::Arc;
 
 use serde_json::Value;
 use talia_app::RpcError;
@@ -10,6 +11,7 @@ use talia_contracts_rpc::{
     WorkspaceFolder, WorkspaceFolderState, WorkspaceFoldersError, WorkspaceFoldersErrorOperation,
     WorkspaceListFoldersInput, WorkspaceListFoldersResult,
 };
+use talia_kernel::ImportedWork;
 use talia_store::Store;
 
 use crate::broadcaster::real_folder;
@@ -39,7 +41,8 @@ pub(crate) async fn threads_in(store: &Store, path: &str) -> talia_store::Result
 }
 
 impl Services {
-    /// Refuses to remove a worktree that a project or a thread still uses.
+    /// Refuses to remove a worktree that a project, a thread or the server that
+    /// the data was imported from still uses.
     pub(crate) async fn refuse_used_worktree(&self, cwd: &str, path: &str) -> Result<(), VcsError> {
         let refused = |detail: &str| {
             VcsError::command("TaskFolders.remove", "git worktree remove", cwd, detail)
@@ -47,6 +50,16 @@ impl Services {
         let target = talia_git::resolve_path(Path::new(cwd), path);
         let target = target.to_string_lossy().into_owned();
         let removed = [real_folder(&target).await, target.clone()];
+        let shared = |imported: &Arc<dyn ImportedWork>| {
+            let mut folders = removed.iter();
+            folders.any(|folder| imported.has_folder(Path::new(folder)))
+        };
+        if self.imported.as_ref().is_some_and(shared) {
+            return Err(refused(
+                "The worktree is also used by the server that this data was imported from. \
+                 Remove it there.",
+            ));
+        }
         let projects = records::projects(&self.store).await.map_err(|error| {
             refused(&format!(
                 "Could not check which projects use the worktree: {error}"

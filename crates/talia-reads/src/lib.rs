@@ -18,7 +18,9 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use talia_app::{Feature, Need, Registry};
-use talia_kernel::{FolderUser, ReadError, Reads, RecordFilter, StoredEffect, TurnStartContext};
+use talia_kernel::{
+    FolderUser, ItemTail, ReadError, Reads, RecordFilter, StoredEffect, TurnStartContext,
+};
 use talia_model::*;
 use talia_store::Store;
 use talia_store::rusqlite::Connection;
@@ -85,6 +87,16 @@ impl Reads for SqlReads {
             .await
     }
 
+    async fn is_run_shown_by_live_fork(
+        &self,
+        thread_id: &ThreadId,
+        run_id: &RunId,
+    ) -> Result<bool, ReadError> {
+        let (thread_id, run_id) = (thread_id.clone(), run_id.clone());
+        self.read(move |conn| control::is_run_shown_by_live_fork(conn, &thread_id, &run_id))
+            .await
+    }
+
     async fn turn_item(
         &self,
         thread_id: &ThreadId,
@@ -92,6 +104,16 @@ impl Reads for SqlReads {
     ) -> Result<Option<TurnItem>, ReadError> {
         let (thread_id, item_id) = (thread_id.clone(), item_id.clone());
         self.read(move |conn| control::turn_item(conn, &thread_id, &item_id))
+            .await
+    }
+
+    async fn turn_item_tail(
+        &self,
+        thread_id: &ThreadId,
+        tail: ItemTail,
+    ) -> Result<Vec<TurnItem>, ReadError> {
+        let thread_id = thread_id.clone();
+        self.read(move |conn| control::turn_item_tail(conn, &thread_id, &tail))
             .await
     }
 
@@ -173,6 +195,20 @@ impl Reads for SqlReads {
 
     async fn threads_with_unread_steers(&self) -> Result<Vec<ThreadId>, ReadError> {
         self.read(recovery::threads_with_unread_steers).await
+    }
+
+    async fn threads_with_unsent_results(&self) -> Result<Vec<ThreadId>, ReadError> {
+        self.read(recovery::threads_with_unsent_results).await
+    }
+
+    async fn threads_with_open_wakes(&self) -> Result<Vec<ThreadId>, ReadError> {
+        self.read(recovery::threads_with_open_wakes).await
+    }
+
+    async fn owes_delegated_result(&self, child_id: &ThreadId) -> Result<bool, ReadError> {
+        let child_id = child_id.clone();
+        self.read(move |conn| control::owes_delegated_result(conn, &child_id))
+            .await
     }
 
     async fn stored_effect(&self, effect_id: &str) -> Result<Option<StoredEffect>, ReadError> {

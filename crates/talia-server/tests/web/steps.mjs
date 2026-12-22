@@ -1,5 +1,6 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -592,6 +593,31 @@ async function review(walk) {
   await remember(walk, "review");
 }
 
+/** What the agent wrote is committed from the git menu, with a typed message. */
+async function commit(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  rmSync(join(sandbox.project, "parity.txt"), { force: true });
+  await newThread(walk);
+  await send(page, "PARITY WRITE a file");
+  await said(page, "Wrote parity.txt.").waitFor();
+  await settle();
+  // The card shows the git actions only once asked to.
+  await page.getByRole("button", { name: /^Changes / }).click({ button: "right" });
+  await page.getByRole("menuitemcheckbox", { name: "Git actions" }).click();
+  await page.keyboard.press("Escape");
+  await page.getByRole("button", { name: "Git action options" }).click();
+  await page.getByRole("menuitem", { name: "Commit", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Commit changes" });
+  await dialog.getByRole("textbox").fill("Committed by the walk");
+  await shoot("commit-dialog");
+  await dialog.getByRole("button", { name: "Commit", exact: true }).click();
+  await page.getByText(/^Committed [0-9a-f]{7}$/).waitFor();
+  await shoot("committed");
+  assert.equal(git("log", "-1", "--format=%s"), "Committed by the walk\n", "the commit");
+  assert.equal(git("status", "--porcelain"), "", "nothing is left");
+}
+
 /** The threads of the steps before are the same after another restart, and go on. */
 async function restartAgain(walk) {
   const { page, settle, shoot, kept } = walk;
@@ -826,6 +852,7 @@ const STEPS = [
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
   { name: "a terminal", run: terminal, needs: ["add a project"] },
   { name: "a review of the changes", run: review, needs: ["add a project"] },
+  { name: "a commit from the git menu", run: commit, needs: ["add a project"] },
   { name: "a task handed to another thread", run: delegate, needs: ["add a project"] },
   { name: "a task in a worktree of its own", run: branchOff, needs: ["add a project"] },
   { name: "another account", run: otherAccount, needs: ["add a project"] },

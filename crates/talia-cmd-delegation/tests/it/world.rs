@@ -14,7 +14,7 @@ use talia_cmd_message::CmdMessage;
 use talia_cmd_queue::CmdQueue;
 use talia_engine::EngineFeature;
 use talia_fold::Fold;
-use talia_kernel::{DelegationHooks, DispatchError, Dispatched, Dispatcher, Env, EventSink};
+use talia_kernel::{DelegationHooks, DispatchError, Dispatched, Dispatcher, Env, EventSink, Write};
 use talia_kernel::{PolicyResolver, Sessions};
 use talia_kernel::{ProviderSnapshots, SettingsReader};
 use talia_log::LogFeature;
@@ -61,6 +61,8 @@ pub struct Services {
     pub sink: Need<dyn EventSink>,
     /// The same handler again, for the events it reacts to.
     pub reactor: Delegation,
+    /// What that handler was made of, for one that meets failures.
+    pub own: talia_cmd_delegation::Services,
 }
 
 /// What the rest of the server provides.
@@ -90,23 +92,25 @@ impl Feature for Rest {
         app.provides::<dyn SettingsReader>(self.settings.clone());
         app.provides::<dyn ProviderSnapshots>(self.catalog.clone());
         app.provides::<dyn SessionCheck>(Arc::new(NoClients));
+        let own = talia_cmd_delegation::Services {
+            env: app.needs(),
+            reads: app.needs(),
+            sink: app.needs(),
+            dispatcher: app.needs(),
+            adapters: app.wants(),
+            sessions: app.wants(),
+            settings: app.wants(),
+            shells: app.wants(),
+            providers: app.wants(),
+            worktrees: app.wants(),
+            preparations: app.wants(),
+        };
         *self.services.lock().unwrap() = Some(Services {
             dispatcher: app.needs(),
             delegation: app.wants(),
             sink: app.needs(),
-            reactor: Delegation::new(talia_cmd_delegation::Services {
-                env: app.needs(),
-                reads: app.needs(),
-                sink: app.needs(),
-                dispatcher: app.needs(),
-                adapters: app.wants(),
-                sessions: app.wants(),
-                settings: app.wants(),
-                shells: app.wants(),
-                providers: app.wants(),
-                worktrees: app.wants(),
-                preparations: app.wants(),
-            }),
+            reactor: Delegation::new(own.clone()),
+            own,
         });
     }
 }
@@ -186,6 +190,26 @@ impl World {
             }
         };
         let _ = tokio::time::timeout(Duration::from_secs(5), all).await;
+    }
+
+    /// Waits until nothing follows any more. Every read lets the rest of the
+    /// server go on.
+    pub async fn quiet(&self) {
+        let (mut last, mut same) = (self.last_sequence().await, 0);
+        while same < 40 {
+            let now = self.last_sequence().await;
+            same = if now == last { same + 1 } else { 0 };
+            last = now;
+        }
+    }
+
+    /// Stores events that another part of the server reports.
+    pub async fn store(&self, events: Vec<Event>) -> Vec<Arc<StoredEvent>> {
+        let write = Write {
+            events,
+            ..Write::default()
+        };
+        self.services.sink.get().write(write).await.unwrap().events
     }
 
     pub async fn events_after(&self, sequence: i64) -> Vec<Value> {

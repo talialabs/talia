@@ -7,7 +7,7 @@
 - The preparation after the answer: record the folder's branch, then `prepared-run.release`. A failure sends `prepared-run.fail`, retried (1 s, doubling to 30 s) while the run is still preparing.
 - A stop ends no run here. A preparation cut off by a kill or a stop leaves its run "preparing", and `talia-recovery` cancels it (at the stop, or at the next start), as upstream's `ProviderRuntimeRecoveryService` does; `ThreadLaunchService` has no recovery of its own. `talia-server/tests/it/first_turn.rs` shows both.
 - A new worktree: base and branch are checked before the thread exists (`strategy.rs`). Then, in the background, `:progress:worktree`, the worktree through the kernel's `WorktreeLaunches` (`talia-vcs`), `:workspace`, `:progress:setup`, `:release`. A user's cancel or a stop of the run cancels git and takes the worktree back; so does a server stop, which leaves the run to `talia-recovery`.
-- The project's setup script, for new and existing worktrees: before the release, or beside the agent when it is `async`. Running it is `talia-vcs`'s part.
+- The project's setup script, for new and existing worktrees: before the release, or beside the agent when it is `async`. Running it is `talia-vcs`'s part; this crate says whose agent sent the run's message (`asked_by`), because an agent below full access gets no script.
 - When a launch without a message cannot make its worktree, `WorkspaceHolds::failure` keeps the reason and `talia-cmd-message` refuses the thread's next message.
 - The handlers of `prepared-run.release`, `prepared-run.fail` and `prepared-run.progress`. `CheckpointScopes` and `PolicyResolver` are used when provided.
 - The handler of `thread-title.generate` (`src/title/`), upstream's `ThreadTitleRegenerationService` with `TextGeneration` for Claude: the first title of a new thread and a regeneration, the prompt, the title-writing model (with project overrides, else `claude-haiku-5-5`), images, two retries and the 45 s limit. A title that cannot be written leaves the seed title; only a regeneration records the failure.
@@ -22,7 +22,6 @@ The claims of uploads are `talia_web::claims`, shared with the intake of later c
 
 - The branch keeps its temporary name; projects of several repositories are refused; `prepared-run.retry`.
 - `launch.json` has no worktree in it. Worktrees are proven through the whole server, against recordings of upstream's (`talia-server/tests/it/launches.rs`): new and existing worktrees, failures, cancels, setup scripts.
-- `WantedWorktree::asked_by` is always `None` here: every launch is a user's so far.
 - Scratch and managed folders; refusing a launch into a project that is still cloning.
 - Text extraction from uploaded documents; redaction of secrets in a preparation's failure message.
 - Titles from any provider but Claude: a thread set to another one gets `claudeAgent`'s small model, and none without an enabled Claude. No fallback for a Claude that is not installed, signed out or out of usage, no custom `textGenerators`, and no looking up of linked pull requests and issues for a title.

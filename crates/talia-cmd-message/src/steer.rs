@@ -119,29 +119,7 @@ pub(crate) async fn ensure_steers(
 pub(crate) fn limit_forbids_parked(cx: &Decide<'_>) -> bool {
     let any = (RuntimeMode::FullAccess, ProviderInteractionMode::Default);
     cx.mode_limit
-        .is_some_and(|limit| exceeded_mode(limit, any).is_some())
-}
-
-/// `exceededDispatchModeLimit`.
-fn exceeded_mode(
-    limit: (RuntimeMode, ProviderInteractionMode),
-    modes: (RuntimeMode, ProviderInteractionMode),
-) -> Option<&'static str> {
-    let rank = |mode| match mode {
-        RuntimeMode::ApprovalRequired => 0,
-        RuntimeMode::AutoAcceptEdits => 1,
-        RuntimeMode::Auto => 2,
-        RuntimeMode::FullAccess => 3,
-    };
-    if rank(modes.0) > rank(limit.0) {
-        Some("runtime")
-    } else if modes.1 == ProviderInteractionMode::Default
-        && limit.1 == ProviderInteractionMode::Plan
-    {
-        Some("interaction")
-    } else {
-        None
-    }
+        .is_some_and(|limit| rules::exceeded_mode(limit, any).is_some())
 }
 
 impl<'a> Steer<'a, '_> {
@@ -357,7 +335,7 @@ impl<'a> Steer<'a, '_> {
             (RuntimeMode::FullAccess, ProviderInteractionMode::Default),
             |modes| (modes.runtime_mode, modes.interaction_mode),
         );
-        match exceeded_mode(limit, modes) {
+        match rules::exceeded_mode(limit, modes) {
             None => Ok(()),
             Some(mode) => Err(DispatchError::AboveModeLimit {
                 command_id: self.command.command_id().clone(),
@@ -550,7 +528,6 @@ impl<'a> Steer<'a, '_> {
             && self.shares_conversations(old).await?;
         let tells = (!same_instance && !resumes)
             || transition == Some(SelectionTransition::CreateWithHandoff);
-        self.refuse_delegated_result(old)?;
 
         let attempts = { records.attempts.iter() }.filter(|attempt| attempt.run_id == old.id);
         let attempt_ordinal = attempts.map(|attempt| attempt.attempt_ordinal).max();
@@ -711,6 +688,12 @@ impl<'a> Steer<'a, '_> {
             let body = EventBody::CheckpointScopeCreated(Box::new(scope));
             self.emit(&place, body, now);
         }
+        // The turn was running, so a wake that started it has landed.
+        if let Some(delegation) = self.services.delegation.get() {
+            let began_with = &old.user_message_id;
+            let landed = delegation.wake_landed(self.cx, self.command, began_with);
+            landed.await?;
+        }
         // Measured before the restart, so the run is not its own baseline.
         let mut switch = rules::model_switch_since(records, selection, None);
         let mut ordinal = ordinal;
@@ -835,18 +818,5 @@ impl<'a> Steer<'a, '_> {
         let told = handoffs.restart_history(self.cx.reads, self.cx.env, input);
         let told = told.await;
         told.map_err(|error| handing_over(self.cx, self.command, error))
-    }
-
-    /// The restart replaces the run's input. For one that carries results of
-    /// delegated tasks the parent would have to hear that they landed
-    /// (`acceptDelegatedCompletionDelivery`), which is not built.
-    fn refuse_delegated_result(&self, run: &Run) -> Result<(), DispatchError> {
-        let mut messages = self.records.messages.iter();
-        let message = messages.find(|message| message.id == run.user_message_id);
-        if message.is_some_and(|message| value(&message.delegated_completion).is_some()) {
-            let what = "Restarting a turn that works on delegated results";
-            return Err(unbuilt(self.cx, self.command, what));
-        }
-        Ok(())
     }
 }

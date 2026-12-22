@@ -126,6 +126,23 @@ pub trait SettingsReader: Send + Sync {
     }
 }
 
+/// What this server's data has in common with another server that it was
+/// imported from (`talia import`) and that may still run on this machine: the
+/// same threads go on there, with the same worktrees and the same sessions of
+/// the agents' programs. Whoever would write to one of these, remove it or run
+/// a script that does (such as a project's settle script) asks first. Always
+/// `wants`: without it nothing is shared. `talia-import`.
+pub trait ImportedWork: Send + Sync {
+    /// The thread was imported; the other server has it too.
+    fn has_thread(&self, thread_id: &ThreadId) -> bool;
+    /// The other server resumes this session of an agent's program, so nothing
+    /// may be added to it.
+    fn has_native_session(&self, native_id: &str) -> bool;
+    /// Removing or moving this folder would take one along that the other
+    /// server uses.
+    fn has_folder(&self, folder: &std::path::Path) -> bool;
+}
+
 /// Project folders. `talia-projects`.
 #[async_trait]
 pub trait ProjectFolders: Send + Sync {
@@ -525,6 +542,18 @@ pub trait DelegationHooks: Send + Sync {
     ) -> Result<(), DispatchError> {
         Ok(())
     }
+    /// Part of the decision that gives a running turn another input, so that its
+    /// end says nothing of the message it began with. When that was the wake of
+    /// delegated tasks they are delivered, and the next wake is made
+    /// (`acceptDelegatedCompletionDelivery`, `Orchestrator.ts:2573`).
+    async fn wake_landed(
+        &self,
+        _cx: &mut Decide<'_>,
+        _command: &Command,
+        _message_id: &MessageId,
+    ) -> Result<(), DispatchError> {
+        Ok(())
+    }
     /// Offers completions that wait for delivery to the parent `lock` holds
     /// (`offerDelegatedCompletionDeliveries`, `Orchestrator.ts:2539`). The engine
     /// calls it after commands that can free one.
@@ -910,6 +939,124 @@ pub trait DriverFactory: Send + Sync {
 #[derive(Clone, Default)]
 pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
 
+/// Whether a program still runs in one of a thread's terminals
+/// (`TerminalManager.hasActiveSubprocess`). Always `wants`: without it none
+/// does. `talia-terminal`.
+#[async_trait]
+pub trait TerminalActivity: Send + Sync {
+    async fn has_active_subprocess(&self, thread_id: &ThreadId) -> bool;
+}
+
+/// What automatic settlement asks about pull requests: the parts of
+/// `PullRequestService`, `GitManager` and `RepositoryIdentityResolver` that
+/// `ThreadSettlementService.ts` calls. Always `wants`: without it every answer
+/// is unknown, as upstream's is without a login. `talia-pull-requests`.
+#[async_trait]
+pub trait SettlementPullRequests: Send + Sync {
+    /// The state of a linked pull request (`PullRequestService.summary`,
+    /// without retrying a transient failure).
+    async fn summary(
+        &self,
+        reference: &PullRequestReference,
+        bypass_cache: bool,
+    ) -> Result<PullRequestSummary, Cause>;
+
+    /// The pull request of a checkout's branch (`GitManager.branchPullRequest`);
+    /// `None` when it has none, and for a folder that is no repository.
+    async fn branch_pull_request(
+        &self,
+        cwd: &str,
+        branch: &str,
+        lookup: BranchLookup,
+    ) -> Result<Option<CheckoutPullRequest>, Cause>;
+
+    /// Forgets what is cached of a checkout's status
+    /// (`GitManager.invalidateStatus`).
+    async fn invalidate_status(&self, _cwd: &str) {}
+
+    /// The canonical key (`host/owner/name`) of the repository the folder is a
+    /// clone of, read fresh (`RepositoryIdentityResolver.resolve`).
+    async fn repository_key(&self, workspace_root: &str) -> Option<String>;
+
+    /// Merges made through the server.
+    fn merges(&self) -> BoxStream<'static, PullRequestMerge> {
+        Box::pin(futures_util::stream::pending())
+    }
+
+    /// Each time somebody refreshed pull requests by hand.
+    fn refreshes(&self) -> BoxStream<'static, ()> {
+        Box::pin(futures_util::stream::pending())
+    }
+}
+
+/// A pull request as a thread names it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestReference {
+    pub project_id: ProjectId,
+    /// `owner/name`.
+    pub repository: String,
+    pub number: u64,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PullRequestOutcome {
+    Open,
+    Closed,
+    Merged,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestSummary {
+    pub state: PullRequestOutcome,
+    /// ISO 8601, as the host writes it.
+    pub closed_at: Option<String>,
+    pub merged_at: Option<String>,
+    pub updated_at: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct CheckoutPullRequest {
+    pub state: PullRequestOutcome,
+    pub number: u64,
+    pub url: String,
+    /// The canonical key of the repository the pull request is on.
+    pub repository_key: Option<String>,
+    pub closed_at: Option<String>,
+    pub merged_at: Option<String>,
+}
+
+/// The options of one `branchPullRequest` call. By default an answer from the
+/// cache will do, and one that says the pull request is closed or merged is
+/// checked again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct BranchLookup {
+    /// Ask the host again.
+    pub refresh: bool,
+    /// Ask again before answering that it is closed or merged
+    /// (`confirmTerminal`).
+    pub confirm_terminal: bool,
+    /// Read the branch and remote from git again (`freshGitState`).
+    pub fresh_git_state: bool,
+}
+
+impl Default for BranchLookup {
+    fn default() -> Self {
+        Self {
+            refresh: false,
+            confirm_terminal: true,
+            fresh_git_state: false,
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PullRequestMerge {
+    pub project_id: ProjectId,
+    pub repository: String,
+    pub number: u64,
+    pub merged_at: String,
+}
+
 /// Terminals a project's script is typed into: what upstream's
 /// `ProjectSetupScriptRunner.ts` uses of its terminal manager.
 /// `talia-terminal`.
@@ -1060,4 +1207,24 @@ pub trait ProjectFavicons: Send + Sync {
     /// The file to serve for a signed source, checked again: a link can be
     /// repointed after the URL was issued.
     async fn file(&self, source: &FaviconSource) -> Option<PathBuf>;
+}
+
+/// A new thread and its first message, started by the server itself for a
+/// scheduled task: `ThreadLaunchService.launch` with the fields only the
+/// server sets.
+#[derive(Debug, Clone)]
+pub struct ServerLaunch {
+    pub input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    /// Who the thread and its message are from.
+    pub created_by: talia_contracts::OrchestrationV2Actor,
+    pub scheduled_task_id: String,
+}
+
+/// `talia-launch`.
+#[async_trait]
+pub trait ServerLaunches: Send + Sync {
+    /// The thread that was made or taken. The error is the short reason a
+    /// run's history keeps. Once called, the launch ends even if the future
+    /// is dropped.
+    async fn launch_for_server(&self, launch: ServerLaunch) -> Result<ThreadId, String>;
 }

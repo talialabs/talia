@@ -1,12 +1,11 @@
-//! Turns that end before the session opens: messages that cannot be sent, and
-//! what needs a part of upstream that is not built.
+//! Turns that end before the session opens because their message cannot be
+//! sent, and the history that waits for a turn.
 
 use std::collections::HashSet;
 
 use talia_contracts::{
     OrchestrationV2ContextHandoffDeliveryStatus as Delivery,
     OrchestrationV2ContextHandoffStatus as Status,
-    OrchestrationV2ContextTransferStatus as TransferStatus,
     OrchestrationV2ContextTransferType as TransferType,
 };
 use talia_model::*;
@@ -14,6 +13,7 @@ use talia_prims::js;
 use talia_rules::expand_assistant_citations_for_provider;
 
 use crate::failure::{self, Class};
+use crate::fork;
 use crate::handoff::delivery;
 use crate::prompt;
 use crate::records;
@@ -73,26 +73,29 @@ impl Start {
             .or_else(|| native(active.unwrap_or(&self.provider_thread.id)))
             .unwrap_or(&self.provider_thread)
     }
-
-    /// Turns that need a part of upstream that is not built.
-    pub async fn check_supported(&self) -> Result<(), Halt> {
-        let (records, run) = (self.records(), self.run());
-        let fork = records.context_transfers.iter().any(|transfer| {
-            transfer.r#type == TransferType::Fork
-                && transfer.target_thread_id == self.thread().id
-                && transfer.target_run_id.as_ref() == Some(&run.id)
-                && transfer.status == TransferStatus::Pending
-                && transfer.resolution.is_none()
-        });
-        if fork {
-            let text = "This turn needs the earlier conversation handed over to the agent, which this server cannot do yet. Start a new thread to continue.";
-            return Err(self.refuse(text).await);
-        }
-        Ok(())
-    }
 }
 
-/// History that still waits for this run (`isPendingForRun`, 1087-1131).
+/// Rewinding a fork to its start can leave an empty native session, without
+/// the turn that carried the source thread's history. Delivery skips a session
+/// that holds it already (`isForkHistoryOfRewoundRun`).
+pub(crate) fn is_of_undone_fork(records: &ThreadRecords, run: &Run, of: &ContextHandoff) -> bool {
+    let id = of.transfer_id.as_ref().and_then(Option::as_ref);
+    let from_fork = records.context_transfers.iter().any(|transfer| {
+        Some(&transfer.id) == id
+            && transfer.r#type == TransferType::Fork
+            && transfer.target_thread_id == records.thread.id
+    });
+    let mut runs = records.runs.iter();
+    run.fresh_context.flatten() != Some(true)
+        && from_fork
+        && runs.any(|target| {
+            target.id == of.target_run_id
+                && target.status == RunStatus::RolledBack
+                && target.ordinal >= records::context_boundary(&records.runs, &records.turn_items)
+        })
+}
+
+/// History that still waits for this run (`handoffs`, 1087-1131).
 pub(crate) fn pending_handoffs(
     records: &ThreadRecords,
     run: &Run,
@@ -106,53 +109,49 @@ pub(crate) fn pending_handoffs(
             Some(&transfer.id) == id && transfer.r#type == TransferType::SubagentResult
         })
     };
+    let pending = records.context_handoffs.iter().filter(|handoff| {
+        !fork::is_side_chat_handoff(&records.thread, handoff)
+            && !of_subagent(handoff)
+            && (rewound.waits(&handoff.id)
+                || is_pending(records, run, Some(&provider_thread.id), commands, handoff))
+    });
+    pending.cloned().collect()
+}
+
+/// `isPendingForRun`; `to` is `None` for history that any provider thread may
+/// take.
+pub(crate) fn is_pending(
+    records: &ThreadRecords,
+    run: &Run,
+    to: Option<&ProviderThreadId>,
+    commands: &HashSet<MessageId>,
+    handoff: &ContextHandoff,
+) -> bool {
+    if handoff.status != Status::Ready {
+        return false;
+    }
+    if handoff.target_run_id == run.id || is_of_undone_fork(records, run, handoff) {
+        return true;
+    }
+    let mut runs = records.runs.iter();
+    let Some(target) = runs.find(|run| run.id == handoff.target_run_id) else {
+        return false;
+    };
     let own_thread = |id: &ProviderThreadId| {
         let mut threads = records.provider_threads.iter();
         threads.any(|thread| thread.id == *id)
     };
-    // Rewinding a fork to its start can leave an empty native session, without
-    // the turn that carried the source thread's history. Delivery skips a
-    // session that holds it already.
-    let fresh = run.fresh_context.flatten() == Some(true);
-    let boundary = records::context_boundary(&records.runs, &records.turn_items);
-    let of_undone_fork = |handoff: &ContextHandoff, target: &Run| {
-        let id = handoff.transfer_id.as_ref().and_then(Option::as_ref);
-        !fresh
-            && target.status == RunStatus::RolledBack
-            && target.ordinal >= boundary
-            && records.context_transfers.iter().any(|transfer| {
-                Some(&transfer.id) == id
-                    && transfer.r#type == TransferType::Fork
-                    && transfer.target_thread_id == records.thread.id
-            })
-    };
-    let pending = records.context_handoffs.iter().filter(|handoff| {
-        if handoff.status != Status::Ready || of_subagent(handoff) {
-            return false;
-        }
-        if handoff.target_run_id == run.id || rewound.waits(&handoff.id) {
-            return true;
-        }
-        let mut runs = records.runs.iter();
-        let Some(target) = runs.find(|run| run.id == handoff.target_run_id) else {
-            return false;
-        };
-        if of_undone_fork(handoff, target) {
-            return true;
-        }
-        let from = &handoff.from_provider_thread_ids;
-        let delivery = delivery(handoff);
-        let settled = delivery.is_some_and(|delivery| delivery.status != Delivery::Pending)
-            && !from.is_empty()
-            && from.iter().all(own_thread);
-        handoff.to_provider_thread_id == provider_thread.id
-            && match target.status {
-                RunStatus::Failed | RunStatus::Interrupted | RunStatus::Cancelled => !settled,
-                RunStatus::Completed => {
-                    delivery.is_none() && commands.contains(&target.user_message_id)
-                }
-                _ => false,
+    let from = &handoff.from_provider_thread_ids;
+    let delivery = delivery(handoff);
+    let settled = delivery.is_some_and(|delivery| delivery.status != Delivery::Pending)
+        && !from.is_empty()
+        && from.iter().all(own_thread);
+    to.is_none_or(|to| handoff.to_provider_thread_id == *to)
+        && match target.status {
+            RunStatus::Failed | RunStatus::Interrupted | RunStatus::Cancelled => !settled,
+            RunStatus::Completed => {
+                delivery.is_none() && commands.contains(&target.user_message_id)
             }
-    });
-    pending.cloned().collect()
+            _ => false,
+        }
 }

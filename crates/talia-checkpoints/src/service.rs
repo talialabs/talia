@@ -17,13 +17,13 @@ use talia_git::{
     turn_start_ref,
 };
 use talia_kernel::{
-    BaselineInput, Cause, CheckpointScopes, Env, KeyedLocks, RootScopeInput, cause,
+    BaselineInput, Cause, CheckpointScopes, Env, ImportedWork, KeyedLocks, RootScopeInput, cause,
 };
 use talia_model::*;
 use tokio::sync::OwnedMutexGuard;
 use tokio_util::sync::CancellationToken;
 
-use crate::records::{Place, checkpoint, ref_of, root_scope};
+use crate::records::{Place, checkpoint, imported_ref_of, ref_of, root_scope};
 
 /// The turn waits for its baseline, so a folder too slow for this starts
 /// without one (`BASELINE_CAPTURE_BUDGET`). It bounds the copy and each
@@ -89,6 +89,7 @@ pub struct Checkpoints {
     env: Env,
     folders: Arc<Folders>,
     cancel: CancellationToken,
+    imported: Option<Arc<dyn ImportedWork>>,
 }
 
 /// What [`Checkpoints::capture`] snapshots.
@@ -115,6 +116,29 @@ impl Checkpoints {
             env,
             folders: Arc::default(),
             cancel: CancellationToken::new(),
+            imported: None,
+        }
+    }
+
+    /// Knows the threads that another server goes on with.
+    #[must_use]
+    pub fn with_imported(mut self, imported: Option<Arc<dyn ImportedWork>>) -> Self {
+        self.imported = imported;
+        self
+    }
+
+    /// Whether another server names its checkpoints [`ref_of`] this scope.
+    pub(crate) fn is_imported(&self, scope: &CheckpointScope) -> bool {
+        let imported = self.imported.as_ref();
+        imported.is_some_and(|imported| imported.has_thread(&scope.thread_id))
+    }
+
+    /// The name of a checkpoint that this server makes.
+    pub(crate) fn ref_of(&self, scope: &CheckpointScope, ordinal: u64) -> String {
+        if self.is_imported(scope) {
+            imported_ref_of(&scope.id, ordinal)
+        } else {
+            ref_of(&scope.id, ordinal)
         }
     }
 
@@ -246,11 +270,11 @@ impl Checkpoints {
         if self.git.detect_repository(cwd).await?.is_none() {
             return Ok(());
         }
-        let baseline = ref_of(&scope.id, ordinal);
+        let baseline = self.ref_of(scope, ordinal);
         let mut held = self.git.has_checkpoint_ref(cwd, &baseline).await?;
         if let (false, Some(source)) = (held, source_ordinal) {
             held = self
-                .copy_ref(cwd, &ref_of(&scope.id, source), &baseline)
+                .copy_ref(cwd, &self.ref_of(scope, source), &baseline)
                 .await?;
         }
         let mut wanted = Vec::new();
@@ -259,7 +283,7 @@ impl Checkpoints {
         // so that its earlier edits are in the diff. It goes before the
         // baseline, so that a restart after a baseline made here finds it.
         if ordinal > 0 {
-            let start = turn_start_ref(&ref_of(&scope.id, ordinal + 1));
+            let start = turn_start_ref(&self.ref_of(scope, ordinal + 1));
             if !self.git.has_checkpoint_ref(cwd, &start).await? {
                 wanted.push(start);
             }
@@ -312,7 +336,7 @@ impl Checkpoints {
         let status = match probe {
             Probe::Not(status) => status,
             Probe::Repository => {
-                let name = ref_of(&scope.id, place.ordinal);
+                let name = self.ref_of(scope, place.ordinal);
                 match self.git.has_checkpoint_ref(folder(scope), &name).await {
                     Ok(true) => Status::Ready,
                     Ok(false) => Status::Missing,
@@ -324,7 +348,8 @@ impl Checkpoints {
                 }
             }
         };
-        Ok(checkpoint(place, status, Vec::new()))
+        let name = self.ref_of(scope, place.ordinal);
+        Ok(checkpoint(place, name, status, Vec::new()))
     }
 
     /// Snapshots the folder after a run and lists what the run changed
@@ -332,7 +357,8 @@ impl Checkpoints {
     pub async fn capture(&self, input: RunCapture<'_>) -> Result<Checkpoint, CheckpointError> {
         let RunCapture { place, .. } = input;
         let scope = place.scope;
-        let record = |status, files| Ok(checkpoint(place, status, files));
+        let checkpoint_ref = self.ref_of(scope, place.ordinal);
+        let record = |status, files| Ok(checkpoint(place, checkpoint_ref.clone(), status, files));
         let _writer = self.writer(scope).await;
         if input.force_missing {
             return record(Status::Missing, Vec::new());
@@ -340,7 +366,6 @@ impl Checkpoints {
         if let Probe::Not(status) = self.probe(scope).await? {
             return record(status, Vec::new());
         }
-        let checkpoint_ref = ref_of(&scope.id, place.ordinal);
         // Threads that share a folder wait for each other. One that waited out
         // the timeout of another would only time out again.
         let state = self.state(scope.cwd.as_str());
@@ -349,7 +374,7 @@ impl Checkpoints {
             return record(Status::Error, Vec::new());
         }
         let previous = place.ordinal.checked_sub(1);
-        let previous = previous.map(|ordinal| ref_of(&scope.id, ordinal));
+        let previous = previous.map(|ordinal| self.ref_of(scope, ordinal));
         let own_start = place.ordinal > 1 && scope.kind == ScopeKind::RootRun;
         let capture = Capture {
             cwd: folder(scope).to_owned(),

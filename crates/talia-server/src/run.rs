@@ -101,13 +101,18 @@ fn assemble(features: &[Box<dyn Feature>], test_session: bool) -> Result<Assembl
     })
 }
 
-/// Runs a server until `shutdown` resolves.
-pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result<(), Error> {
+/// The machine's clock and random numbers.
+pub fn system_env() -> Env {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock::new());
-    let env = Env {
+    Env {
         uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), Arc::clone(&clock))),
         clock,
-    };
+    }
+}
+
+/// Runs a server until `shutdown` resolves.
+pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result<(), Error> {
+    let env = system_env();
     let mut shutdown = std::pin::pin!(shutdown);
     create_folders(&options.server)?;
 

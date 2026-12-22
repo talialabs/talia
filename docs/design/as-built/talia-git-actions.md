@@ -7,12 +7,27 @@ What a user does with git in the web app, beside following the branch.
 - `review.getDiffPreview`, `review.getDiffFileContents`, `review.getBranchCommits`. The git
   commands are in `talia-git/src/review/`; this crate has the methods, the errors and which
   folders may be read (`workspace/KnownWorkspaces.ts`).
+- `git.runStackedAction` for commit and push: hooks and their output, chosen files, a new
+  feature branch, a new upstream, progress events, the closing notice. The git commands are in
+  `talia-git/src/actions/`; the checkout lease, the idle check and the status refresh come from
+  `talia-vcs` (`GitActionHost`).
+- The change request actions answer as upstream does without a forge login: `gh` installed or
+  not for GitHub, no provider for other hosts. A commit and push happen first, as upstream.
 - Proof: `tests/upstream/record.sh` runs upstream's server on the cases in `cases/` and records
-  its answers; `cargo test` replays them. Only `generatedAt`, the completion token, the length
-  of git's output in errors and error causes are not compared.
+  its answers; `cargo test` replays them. Not compared: `generatedAt`, the completion token, the
+  length of git's output in errors, error causes, how long a hook took, and whether a line of
+  output came before or after a hook event.
 
 ## Missing
 
+- A commit without a typed message is refused with a `TextGenerationError`. `CommitWriter` is
+  the port for the model call (upstream `textGeneration.generateCommitMessage`); whoever
+  provides it must also cut the diff to upstream's limits and apply the writing style and
+  `sourceControlWriterModelSelection` settings.
+- `git.resolvePullRequest`, `git.preparePullRequestThread`, `sourceControl.*`, cloning.
+- A run is not held back from starting while a commit is being made (upstream's turn-start
+  lease).
+- Forges other than GitHub without a login answer with a sentence of our own, not compared.
 - Text in GB18030 or EUC-KR is read as UTF-8 with replacement characters.
 - Upstream keeps a copy of the index with fresh stats between reads. That only saves time.
 - `branchChanges` of the status (`readBranchChangeTotals`) is `talia-vcs`'s.
@@ -24,3 +39,9 @@ What a user does with git in the web app, beside following the branch.
 - Upstream cuts an over-long patch without the `[truncated]` marker that other reads add.
 - `git diff` keeps some user settings: the shape is fixed by flags (`REVIEW_DIFF_ARGS`), not by
   clearing the config.
+- The order of hook output and hook events differs from run to run in upstream too: it reads
+  git's trace whenever the file watcher gets to it. talia takes a hook's start before any line
+  that follows it.
+- The RPC server aborts a stream's task when the client leaves, so the action runs in a task of
+  its own: that is what lets a commit that is interrupted put the index back.
+- Upstream disables credential prompts only for the background fetch, not for the push.

@@ -34,6 +34,23 @@ impl Git {
         })
     }
 
+    /// The `LC_ALL` for a git that reads file contents, when the server's own
+    /// locale is not a UTF-8 one. Without that git takes a file as bytes:
+    /// `\p{Greek}` finds nothing, and `\w`, `\b` and `-i` miss letters outside
+    /// ASCII. Upstream leaves git the server's locale.
+    pub(crate) fn utf8_locale(&self) -> Option<&'static str> {
+        // The environment the driver was given.
+        let named = ["LC_ALL", "LC_CTYPE", "LANG"]
+            .iter()
+            .filter_map(|name| std::env::var(name).ok())
+            .find(|value| !value.is_empty());
+        let utf8 = named.is_some_and(|value| {
+            let value = value.to_ascii_lowercase();
+            value.contains("utf-8") || value.contains("utf8")
+        });
+        (!utf8).then_some("C.UTF-8")
+    }
+
     /// The outcome of a command, or `None` when it could not be run or failed
     /// without being allowed to (`Effect.orElseSucceed`).
     pub(crate) async fn attempt(&self, invoke: Invoke<'_>) -> Option<Done> {

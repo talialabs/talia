@@ -1,0 +1,275 @@
+[
+ {
+  "items": [
+   {
+    "actionId": "a59",
+    "cwd": "$ROOT/open",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a59",
+    "cwd": "$ROOT/open",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a59",
+    "cwd": "$ROOT/open",
+    "action": "commit",
+    "kind": "action_failed",
+    "phase": "commit",
+    "message": "Git command failed in GitVcsDriver.commit ($ROOT/open): Cannot commit with unresolved merge conflicts in a.txt. Resolve them, then commit."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitCommandError",
+      "operation": "GitVcsDriver.commit",
+      "command": "git commit",
+      "cwd": "$ROOT/open",
+      "detail": "Cannot commit with unresolved merge conflicts in a.txt. Resolve them, then commit."
+     }
+    }
+   ]
+  }
+ },
+ "100644 814f4a422927b82f5f8a43f8fab6d3839e3983f2 1\ta.txt\n100644 ba2906d0666cf726c7eaadd2cd3db615dedfdf3a 2\ta.txt\n100644 2299c37978265a95cbe835a4b0f0bbf15aad5549 3\ta.txt\nUU a.txt\n",
+ {
+  "items": [
+   {
+    "actionId": "a60",
+    "cwd": "$ROOT/open",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a60",
+    "cwd": "$ROOT/open",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a60",
+    "cwd": "$ROOT/open",
+    "action": "commit",
+    "kind": "action_failed",
+    "phase": "commit",
+    "message": "Git command failed in GitVcsDriver.commit ($ROOT/open): Cannot commit selected files during a merge. Commit all files to finish the merge."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitCommandError",
+      "operation": "GitVcsDriver.commit",
+      "command": "git commit",
+      "cwd": "$ROOT/open",
+      "detail": "Cannot commit selected files during a merge. Commit all files to finish the merge."
+     }
+    }
+   ]
+  }
+ },
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a61",
+    "cwd": "$ROOT/open",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a61",
+    "cwd": "$ROOT/open",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a61",
+    "cwd": "$ROOT/open",
+    "action": "commit",
+    "kind": "action_failed",
+    "phase": "commit",
+    "message": "Git command failed in GitVcsDriver.commit ($ROOT/open): Cannot commit selected files during a merge. Commit all files to finish the merge."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "GitCommandError",
+      "operation": "GitVcsDriver.commit",
+      "command": "git commit",
+      "cwd": "$ROOT/open",
+      "detail": "Cannot commit selected files during a merge. Commit all files to finish the merge."
+     }
+    }
+   ]
+  }
+ },
+ {
+  "items": [
+   {
+    "actionId": "a62",
+    "cwd": "$ROOT/open",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a62",
+    "cwd": "$ROOT/open",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a62",
+    "cwd": "$ROOT/open",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main 91fb3da] Merge side"
+   },
+   {
+    "actionId": "a62",
+    "cwd": "$ROOT/open",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "91fb3da88d7f4b0243cd6c9e417c93c1dcbfe5f8",
+      "subject": "Merge side"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 91fb3da",
+      "description": "Merge side",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/main\n91fb3da88d7f4b0243cd6c9e417c93c1dcbfe5f8 Merge side (HEAD -> main)\n\n0bfdad6ca09cd4b89a4fbac54d0880fffa8c01cc Side (side)\n\n31ca4ccb9be78c0767eaceb1d8a74b441f56edda Main\n\neae6cfdc64d3e28677b8225e57e0daee8f6a9867 Start\n\n",
+ null,
+ {
+  "items": [
+   {
+    "actionId": "a63",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "a63",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "a63",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main e4daa0c] Merge without changes"
+   },
+   {
+    "actionId": "a63",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "e4daa0c55bc6450dc7c3734ae9b56a16fca3e597",
+      "subject": "Merge without changes"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed e4daa0c",
+      "description": "Merge without changes",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "refs/heads/main\ne4daa0c55bc6450dc7c3734ae9b56a16fca3e597 Merge without changes (HEAD -> main)\n\n0bfdad6ca09cd4b89a4fbac54d0880fffa8c01cc Side (side)\n\n31ca4ccb9be78c0767eaceb1d8a74b441f56edda Main\n\neae6cfdc64d3e28677b8225e57e0daee8f6a9867 Start\n\n"
+]

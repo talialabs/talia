@@ -9,7 +9,7 @@ use futures_util::FutureExt;
 use futures_util::future::BoxFuture;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use talia_app::Need;
+use talia_app::{Need, Want};
 use talia_kernel::testing::{CountingUuids, UpsertOverlay};
 use talia_kernel::*;
 use talia_model::*;
@@ -24,6 +24,7 @@ pub struct Agent {
     pub ensure: Option<String>,
     pub resume: Option<String>,
     pub interrupt: Option<String>,
+    pub fork: Option<String>,
     pub start: Vec<String>,
     pub same_native_id: Option<String>,
     pub compacts: bool,
@@ -54,6 +55,11 @@ pub struct Scenario {
     pub now: String,
     pub run_id: RunId,
     pub records: Value,
+    /// Threads the scenario's thread came from.
+    #[serde(default)]
+    pub others: Vec<Value>,
+    #[serde(default)]
+    pub fork_runs: std::collections::HashMap<ThreadId, Vec<RunId>>,
     #[serde(default)]
     pub agent: Agent,
     #[serde(default)]
@@ -132,6 +138,7 @@ pub struct World {
     pub scenario: Scenario,
     /// To see or change what is stored.
     pub records: Mutex<ThreadRecords>,
+    others: Vec<ThreadRecords>,
     calls: Mutex<Vec<Value>>,
     writes: Mutex<Vec<Value>>,
     root_run: Mutex<Value>,
@@ -150,6 +157,7 @@ fn lock<T>(of: &Mutex<T>) -> MutexGuard<'_, T> {
 impl World {
     pub fn new(scenario: Scenario) -> Arc<Self> {
         let records = records(&scenario.records);
+        let others = scenario.others.iter().map(self::records).collect();
         let now = Timestamp::parse(&scenario.now).unwrap().epoch_millis();
         Arc::new_cyclic(|me| Self {
             me: me.clone(),
@@ -157,6 +165,7 @@ impl World {
             driver: records.provider_sessions[0].driver.clone(),
             starts: Mutex::new(scenario.agent.start.clone()),
             records: Mutex::new(records),
+            others,
             scenario,
             calls: Mutex::default(),
             writes: Mutex::default(),
@@ -179,6 +188,9 @@ impl World {
             sessions: Need::ready(self.clone()),
             policy: Need::ready(self.clone()),
             runs: Need::ready(self.clone()),
+            handoffs: Want::ready(Arc::new(talia_cmd_fork::Handoffs {
+                adapters: Want::absent(),
+            })),
         }
     }
 
@@ -273,6 +285,11 @@ impl World {
                 thread,
                 cause: Some(Arc::new(OutcomeUnknown)),
             },
+            "fork" => AdapterError::ForkThread {
+                driver,
+                thread,
+                cause,
+            },
             "ensure" => AdapterError::EnsureThread {
                 driver,
                 thread: records.thread.id.clone(),
@@ -331,11 +348,18 @@ impl Reads for World {
 
     async fn thread_records(
         &self,
-        _thread_id: &ThreadId,
+        thread_id: &ThreadId,
         _fields: &[RecordField],
         filter: RecordFilter,
     ) -> Result<ThreadRecords, ReadError> {
-        let mut records = lock(&self.records).clone();
+        let mut others = self.others.iter();
+        let other = others.find(|other| other.thread.id == *thread_id);
+        let mut records = other
+            .cloned()
+            .unwrap_or_else(|| lock(&self.records).clone());
+        records
+            .messages
+            .retain(|row| keep(&filter.message_ids, &row.id));
         records
             .checkpoints
             .retain(|row| keep(&filter.checkpoint_ids, &row.id));
@@ -358,6 +382,11 @@ impl Reads for World {
                 && text(&filter.turn_item_statuses, "status")
         });
         Ok(records)
+    }
+
+    async fn fork_source_run_ids(&self, thread_id: &ThreadId) -> Result<Vec<RunId>, ReadError> {
+        let runs = self.scenario.fork_runs.get(thread_id);
+        Ok(runs.cloned().unwrap_or_default())
     }
 
     async fn turn_item(
@@ -734,8 +763,39 @@ impl SessionRuntime for Session {
     async fn rollback_thread(&self, _: RollbackThread) -> Result<ThreadSnapshot, AdapterError> {
         unreachable!("a start rolls nothing back")
     }
-    async fn fork_thread(&self, _input: ForkThread) -> Result<ProviderThread, AdapterError> {
-        unreachable!("native forks are not built")
+    async fn fork_thread(&self, input: ForkThread) -> Result<ProviderThread, AdapterError> {
+        let world = &self.0;
+        let turns = input.source_turns.iter().map(|turn| turn.id.clone());
+        world.call(
+            "forkThread",
+            json!({
+                "source": input.source,
+                "sourceTurns": turns.collect::<Vec<_>>(),
+                "turn": input.turn,
+                "message": input.message.map(|message| message.id),
+                "targetThreadId": input.target_thread,
+                "model": input.model_selection.unwrap().model,
+                "cwd": input.runtime_policy.unwrap().cwd,
+            }),
+        );
+        let said = world.scenario.agent.fork.as_deref();
+        if said.is_some_and(|said| said.starts_with("stopped")) {
+            let mut records = lock(&world.records);
+            let mut runs = records.runs.iter_mut();
+            let run = runs.find(|run| run.id == world.scenario.run_id);
+            run.expect("the run").status = RunStatus::Cancelled;
+        }
+        if said.is_some_and(|said| said != "stopped") {
+            return Err(world.failure("fork"));
+        }
+        let mut thread = json!(input.source);
+        thread["id"] = json!("provider-thread:minted");
+        thread["appThreadId"] = json!(input.target_thread);
+        thread["nativeThreadRef"] =
+            json!({ "driver": world.driver, "nativeId": "native-copy", "strength": "strong" });
+        thread["forkedFrom"] = json!({ "providerThreadId": input.source.id });
+        thread["status"] = json!("idle");
+        Ok(serde_json::from_value(thread).unwrap())
     }
     async fn close(&self) {}
 }

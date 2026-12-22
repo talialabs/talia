@@ -5,6 +5,8 @@ use std::sync::LazyLock;
 
 use serde_json::Value;
 
+use crate::find::occurrences::Occurrences;
+use crate::find::segments::{self, Context, Skill};
 use crate::js;
 use crate::palette::fold::fold_search_query;
 use crate::palette::message::{MessageMatcher, search_tokens};
@@ -270,6 +272,71 @@ fn message_hits_rank_as_upstream() {
             .collect();
         if order != expected {
             different.push(format!("{query:?}: {order:?} {expected:?}"));
+        }
+    }
+    assert_none(&different);
+}
+#[test]
+fn text_is_rendered_as_upstream() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("../tests/fixtures/find.json")).unwrap_or_default();
+    let skills: Vec<Skill> = list(&fixture["skills"])
+        .iter()
+        .map(|skill| Skill {
+            name: text(&skill["name"]).to_owned(),
+            display_name: skill["displayName"].as_str().map(str::to_owned),
+        })
+        .collect();
+    let context = Context {
+        cwd: fixture["cwd"].as_str(),
+        skills: &skills,
+    };
+    let mut different = Vec::new();
+    for case in list(&fixture["messages"]) {
+        let user = case["role"] == "user";
+        let ours = segments::message(
+            user,
+            text(&case["text"]),
+            case["streaming"] == true,
+            context,
+        );
+        if ours != strings(&case["expected"]) {
+            different.push(format!(
+                "{} {}:\n  {ours:?}\n  {}",
+                case["role"], case["text"], case["expected"]
+            ));
+        }
+    }
+    for case in list(&fixture["plans"]) {
+        let ours = segments::plan(text(&case["text"]), context);
+        if ours != strings(&case["expected"]) {
+            different.push(format!(
+                "plan {}:\n  {ours:?}\n  {}",
+                case["text"], case["expected"]
+            ));
+        }
+    }
+    assert_none(&different);
+}
+
+#[test]
+fn queries_occur_where_upstream_finds_them() {
+    let fixture: Value =
+        serde_json::from_str(include_str!("../tests/fixtures/find.json")).unwrap_or_default();
+    let texts = strings(&fixture["texts"]);
+    let mut different = Vec::new();
+    for case in list(&fixture["occurrences"]) {
+        let query = text(&case["query"]);
+        let compiled = Occurrences::new(query);
+        for (body, expected) in texts.iter().zip(list(&case["found"])) {
+            let ours: Vec<Value> = compiled
+                .find(&js::units(body))
+                .into_iter()
+                .map(|(at, length)| serde_json::json!([at, length]))
+                .collect();
+            if ours != list(expected) {
+                different.push(format!("{query:?} in {body:?}: {ours:?} {expected}"));
+            }
         }
     }
     assert_none(&different);
