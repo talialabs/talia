@@ -3083,6 +3083,7 @@ dependencies = [
  "base64",
  "fff-search",
  "notify",
+ "pulldown-cmark",
  "regex",
  "rustix",
  "serde",
@@ -3093,11 +3094,13 @@ dependencies = [
  "talia-git",
  "talia-kernel",
  "talia-prims",
+ "talia-rules",
  "talia-store",
  "tempfile",
  "tokio",
  "tokio-util",
  "tracing",
+ "url",
 ]
 
 [[package]]
