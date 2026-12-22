@@ -10,7 +10,7 @@ against what upstream's own manager stored. Test names are those of
 | 1 | opens independent sessions concurrently | same: `an_id_opens_once_and_others_beside_it` |
 | 2 | closes every live session for a provider instance | read: sign-out and sign-in end them through `SignInGate` (`a_sign_in_that_begins_ends_what_is_opening`), updates through `release_idle` |
 | 3 | an update waits for a busy shared runtime to close | same: `a_held_instance_loses_its_idle_process_and_opens_none`, `an_instance_whose_turn_runs_keeps_its_process` |
-| 4 | an update waiting on background work closes it at a later check | same (repaired): `an_update_leaves_work_in_the_background_alone`. talia's update gives up after its time limit instead of closing at the next idle check |
+| 4 | an update waiting on background work closes it at a later check | same: repaired on `rewrite` by `bd045e993`, which has the tests. talia's update gives up after its time limit instead of closing at the next idle check |
 | 5 | releases sessions when their instance retires | same: `a_new_program_ends_the_process_and_the_turn_in_it` |
 | 6 | a superseded adapter's session finishes its turn, then reopens | same: `new_custom_models_let_the_turn_finish`, `the_next_turn_after_a_change_gets_a_new_process` |
 | 7 | opens a duplicate session only once | same: `an_id_opens_once_and_others_beside_it` |
@@ -41,9 +41,6 @@ against what upstream's own manager stored. Test names are those of
 
 - A Codex thread was loaded again when only the reasoning effort changed
   (`normalizeCodexThreadLoadModelSelection`).
-- An agent update ended idle processes that still had work in the background or
-  a server listening. A Codex update now waits for them; the others keep
-  running through their update.
 
 ## Still different
 

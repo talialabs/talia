@@ -883,6 +883,16 @@ impl SignInGate for SignIns {
         Ok(pass)
     }
 
+    fn credentials(&self, id: &ProviderInstanceId) -> Option<talia_kernel::Credentials> {
+        let controllers = self.up_to_date();
+        let own = controllers.live.iter().find(|own| &own.instance.id == id)?;
+        let (owner, key) = own.credentials();
+        Some(talia_kernel::Credentials {
+            kept_here: owner == Owner::T3,
+            key,
+        })
+    }
+
     fn prompt_command<'a>(
         &'a self,
         id: &'a ProviderInstanceId,

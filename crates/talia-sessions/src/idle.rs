@@ -462,10 +462,23 @@ impl Inner {
         }
     }
 
-    /// Whether the process works in the background, or has a server of one of
-    /// these threads.
-    pub async fn has_work(&self, live: &Live, threads: &[ThreadId]) -> bool {
-        live.runtime.has_background_work(None).await || self.serves(threads).await
+    /// Whether closing this process now would cut off something that no turn
+    /// shows (`releaseIfStillIdle`), so that an update leaves it.
+    pub(crate) async fn works_on(
+        &self,
+        live: &Live,
+        attached: &[ThreadId],
+        threads: &[ThreadId],
+    ) -> bool {
+        if live.runtime.has_background_work(None).await || self.serves(attached).await {
+            return true;
+        }
+        for thread_id in threads {
+            if self.awaits_delivery(thread_id).await {
+                return true;
+            }
+        }
+        false
     }
 
     async fn awaits_delivery(&self, thread_id: &ThreadId) -> bool {
