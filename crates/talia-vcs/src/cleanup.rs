@@ -16,6 +16,7 @@ mod shipped;
 mod task;
 
 use std::path::{Path, PathBuf};
+use std::sync::atomic::AtomicBool;
 use std::sync::{Mutex, PoisonError};
 
 use async_trait::async_trait;
@@ -23,7 +24,7 @@ use futures_util::FutureExt as _;
 use futures_util::future::BoxFuture;
 use serde_json::Value;
 use talia_git::{
-    CountToo, RemoveWorktree, Unasked, UnsavedWork, WorktreeState, is_home_in_worktree,
+    CountToo, RemoveWorktree, Removing, Unasked, UnsavedWork, WorktreeState, is_home_in_worktree,
     is_own_worktree_name, resolve_path, worktrees_directory,
 };
 use talia_kernel::{
@@ -315,16 +316,17 @@ impl Services {
         let stopped = Mutex::new(None);
         let noted = Mutex::new(None);
         let (slot, note) = (&stopped, &noted);
-        let last_look = || {
+        let files_gone = AtomicBool::new(false);
+        let last_look = |removing: Removing| {
             let looked = async move {
                 if let Err(stop) = may_go().await {
                     let reason = stop.reason().to_owned();
                     *slot.lock().unwrap_or_else(PoisonError::into_inner) = Some(stop);
                     return Some(reason);
                 }
-                match self.note_removal(folder, entry).await {
-                    Ok(metadata) => {
-                        *note.lock().unwrap_or_else(PoisonError::into_inner) = Some(metadata);
+                match self.note_removal(folder, &removing, entry).await {
+                    Ok(()) => {
+                        *note.lock().unwrap_or_else(PoisonError::into_inner) = Some(removing);
                     }
                     Err(error) => tracing::warn!(%error, "could not note a removal"),
                 }
@@ -335,11 +337,12 @@ impl Services {
         let unasked = Unasked {
             submodules,
             last_look: &last_look,
+            files_gone: &files_gone,
         };
         let removed = self.workflow.git.remove_unasked(removal, unasked).await;
         let noted = noted.into_inner().unwrap_or_else(PoisonError::into_inner);
-        if let Some(metadata) = noted
-            && let Err(error) = self.settle_note(folder, &metadata).await
+        if let Some(removing) = noted
+            && let Err(error) = self.settle_note(&removing, files_gone.into_inner()).await
         {
             tracing::warn!(%error, "could not settle the note of a removal");
         }

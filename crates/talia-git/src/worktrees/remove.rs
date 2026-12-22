@@ -7,6 +7,7 @@ use std::ffi::OsString;
 use std::io;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use futures_util::future::BoxFuture;
@@ -42,7 +43,18 @@ pub struct Unasked<'a> {
     /// a submodule keeps the worktree.
     pub submodules: Option<CountToo>,
     /// Asked right before the folder moves, after every check. A reason keeps it.
-    pub last_look: &'a (dyn Fn() -> BoxFuture<'a, Option<String>> + Send + Sync),
+    pub last_look: &'a (dyn Fn(Removing) -> BoxFuture<'a, Option<String>> + Send + Sync),
+    /// Set when all files are gone. Git's metadata can still be there.
+    pub files_gone: &'a AtomicBool,
+}
+
+/// What a removal is about to use.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Removing {
+    /// Its files move there, and are deleted there.
+    pub aside: PathBuf,
+    /// Git's own folder for the worktree.
+    pub metadata: PathBuf,
 }
 
 /// A refusal worded as git prints it.
@@ -132,33 +144,78 @@ fn move_tree(from: &Path, to: &Path, links: &mut Vec<PathBuf>) -> io::Result<()>
 /// before six hex digits.
 const ASIDE: &str = ".removing-";
 
-/// The folders beside `folder` that hold files of it since a removal of it
-/// ended half-way.
-pub fn moved_aside(folder: &Path) -> io::Result<Vec<PathBuf>> {
-    let (Some(parent), Some(name)) = (folder.parent(), folder.file_name()) else {
-        return Ok(Vec::new());
+/// Whether a removal of `folder` can have named its folder `aside`.
+fn is_aside_of(folder: &Path, aside: &Path) -> bool {
+    let (Some(name), Some(aside_name)) = (folder.file_name(), aside.file_name()) else {
+        return false;
     };
-    let mut start = name.to_owned();
-    start.push(ASIDE);
-    let entries = match std::fs::read_dir(parent) {
-        Ok(entries) => entries,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+    let id = aside_name
+        .as_encoded_bytes()
+        .strip_prefix(name.as_encoded_bytes())
+        .and_then(|rest| rest.strip_prefix(ASIDE.as_bytes()));
+    aside.parent() == folder.parent()
+        && id.is_some_and(|id| id.len() == 6 && id.iter().all(u8::is_ascii_hexdigit))
+}
+
+/// What a removal that ended half-way had done.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Aside {
+    /// Or empty.
+    Gone,
+    /// It has files of the folder, and the folder may have others.
+    Partly,
+    /// It has, or had, all of them: only its deletion was left.
+    Whole,
+}
+
+/// Of a removal of `folder`, which had the metadata `admin` ([`Removing`]). `.git`
+/// comes last and goes last.
+pub fn look_aside(folder: &Path, removing: &Removing) -> io::Result<Aside> {
+    let aside = &removing.aside;
+    if !is_aside_of(folder, aside) {
+        return Err(io::Error::other(format!(
+            "'{}' is not a folder of its removal",
+            aside.display()
+        )));
+    }
+    match std::fs::symlink_metadata(aside) {
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Aside::Gone),
+        Err(error) => return Err(error),
+        Ok(found) if !found.is_dir() => {
+            return Err(io::Error::other(format!(
+                "'{}' is no folder",
+                aside.display()
+            )));
+        }
+        // Not begun, or done but for the folder itself.
+        Ok(_) if std::fs::read_dir(aside)?.next().is_none() => return Ok(Aside::Gone),
+        Ok(_) => {}
+    }
+    let git = match std::fs::read_to_string(aside.join(".git")) {
+        Ok(text) => text,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(Aside::Partly),
         Err(error) => return Err(error),
     };
-    let mut found = Vec::new();
-    for entry in entries {
+    let admin = js_trim(&git).strip_prefix("gitdir:").map(js_trim);
+    let real = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let is_its =
+        admin.is_some_and(|admin| real(&resolve_path(folder, admin)) == real(&removing.metadata));
+    Ok(if is_its { Aside::Whole } else { Aside::Partly })
+}
+
+/// Deletes it with `.git` last, so that [`look_aside`] can tell.
+pub fn delete_aside(aside: &Path) -> io::Result<()> {
+    for entry in std::fs::read_dir(aside)? {
         let entry = entry?;
-        let name = entry.file_name();
-        let id = name
-            .as_encoded_bytes()
-            .strip_prefix(start.as_encoded_bytes());
-        let is_id = id.is_some_and(|id| id.len() == 6 && id.iter().all(u8::is_ascii_hexdigit));
-        if is_id && entry.file_type()?.is_dir() {
-            found.push(entry.path());
+        if entry.file_name() == ".git" {
+            continue;
+        }
+        match entry.file_type()?.is_dir() {
+            true => std::fs::remove_dir_all(entry.path())?,
+            false => std::fs::remove_file(entry.path())?,
         }
     }
-    found.sort();
-    Ok(found)
+    std::fs::remove_dir_all(aside)
 }
 
 /// A file of `from` whose place in `to` is taken.
@@ -181,8 +238,7 @@ fn taken(from: &Path, to: &Path) -> io::Result<Option<PathBuf>> {
     Ok(None)
 }
 
-/// Moves what [`moved_aside`] found back into the folder, or nothing if that
-/// would replace a file.
+/// Moves the files back into the folder, or none if that would replace one.
 pub fn put_back(aside: &Path, folder: &Path) -> io::Result<()> {
     if let Some(file) = taken(aside, folder)? {
         let error = format!("'{}' is there already", file.display());
@@ -207,7 +263,7 @@ fn remove_folder(folder: &Path, aside: &Path) -> io::Result<()> {
     for link in links {
         std::fs::remove_file(link)?;
     }
-    std::fs::remove_dir_all(aside)
+    delete_aside(aside)
 }
 
 /// Removes symlinks and empty folders git left behind; `false` if files remain.
@@ -439,21 +495,24 @@ impl GitDriver {
             self.refuse_unclean(request, &worktree, &admin, submodules)
                 .await?;
         }
-        if let Some(unasked) = unasked
-            && let Some(reason) = (unasked.last_look)().await
-        {
-            return Err(refuse(
-                cwd,
-                format_args!("'{}' stays: {reason}", worktree.display()),
-            ));
-        }
-
         let aside = {
             let mut name = worktree.clone().into_os_string();
             let id = self.ids.v4();
             name.push(format!("{ASIDE}{}", id.get(..6).unwrap_or(&id)));
             PathBuf::from(name)
         };
+        if let Some(unasked) = unasked {
+            let removing = Removing {
+                aside: aside.clone(),
+                metadata: admin.clone(),
+            };
+            if let Some(reason) = (unasked.last_look)(removing).await {
+                return Err(refuse(
+                    cwd,
+                    format_args!("'{}' stays: {reason}", worktree.display()),
+                ));
+            }
+        }
         let folder = worktree.clone();
         let removed = tokio::task::spawn_blocking(move || remove_folder(&folder, &aside)).await;
         if !matches!(removed, Ok(Ok(()))) {
@@ -461,6 +520,9 @@ impl GitDriver {
                 cwd,
                 format_args!("failed to delete '{}'", worktree.display()),
             ));
+        }
+        if let Some(unasked) = unasked {
+            unasked.files_gone.store(true, Ordering::Relaxed);
         }
         // `cwd` may have been inside the folder; the common folder survives.
         let mut git_dir = OsString::from("--git-dir=");

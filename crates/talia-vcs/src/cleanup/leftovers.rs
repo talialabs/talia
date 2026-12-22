@@ -11,7 +11,9 @@ use std::time::UNIX_EPOCH;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use talia_git::{is_home_in_worktree, moved_aside, put_back, resolve_path};
+use talia_git::{
+    Aside, Removing, delete_aside, is_home_in_worktree, look_aside, put_back, resolve_path,
+};
 use talia_kernel::{Cause, FinishedRemoval, Finishing, cause};
 use tokio::sync::Mutex;
 
@@ -37,17 +39,33 @@ struct Seen {
     index: Option<(i64, i64, u64)>,
 }
 
-/// As in upstream's file, with `path` and `seen` added. A note without them is
-/// not this server's and stays.
+/// As in upstream's file, with more added. A note without that is not this
+/// server's and stays.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Note {
     #[serde(rename = "adminDir")]
     metadata: PathBuf,
     /// What the report says of the removal.
     entry: Value,
-    /// The real one.
-    path: Option<PathBuf>,
-    seen: Option<Seen>,
+    mine: Option<Mine>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Mine {
+    /// The worktree's real path.
+    path: PathBuf,
+    aside: PathBuf,
+    seen: Seen,
+    /// All files are gone or [`Aside::Whole`]. Else a worktree that is not in
+    /// its place may have been moved by the user.
+    #[serde(rename = "filesGone")]
+    files_gone: bool,
+}
+
+impl Note {
+    fn is_of(&self, aside: &Path) -> bool {
+        self.mine.as_ref().is_some_and(|mine| mine.aside == aside)
+    }
 }
 
 pub(crate) struct Leftovers {
@@ -88,9 +106,19 @@ impl Leftovers {
         tokio::fs::rename(&next, &self.file).await
     }
 
-    async fn forget(&self, metadata: &Path) -> io::Result<()> {
-        let forget = |notes: &mut Vec<Note>| notes.retain(|note| note.metadata != metadata);
+    async fn forget(&self, aside: &Path) -> io::Result<()> {
+        let forget = |notes: &mut Vec<Note>| notes.retain(|note| !note.is_of(aside));
         self.change(forget).await
+    }
+
+    async fn files_are_gone(&self, aside: &Path) -> io::Result<()> {
+        let mark = |notes: &mut Vec<Note>| {
+            let notes = notes.iter_mut().filter(|note| note.is_of(aside));
+            for mine in notes.filter_map(|note| note.mine.as_mut()) {
+                mine.files_gone = true;
+            }
+        };
+        self.change(mark).await
     }
 }
 
@@ -138,12 +166,11 @@ fn look(folder: &Path, metadata: &Path) -> io::Result<Seen> {
 /// What is left to do.
 enum Step {
     Nothing,
-    /// The server ended while files moved: the worktree is still there, and the
-    /// rest of its files is here.
-    PutBack(PathBuf),
-    /// All files had been moved: the folder is gone, or another one.
+    /// The server ended while files moved.
+    PutBack,
+    /// All files had been moved.
     Delete {
-        aside: Vec<PathBuf>,
+        aside: bool,
         metadata: bool,
     },
     Stay(String),
@@ -159,37 +186,44 @@ pub(crate) fn entry_at(entry: &Value, path: &str) -> Value {
 }
 
 impl Services {
-    /// `folder` is a real path, and its removal begins now. The answer is git's
-    /// metadata of it.
-    pub(super) async fn note_removal(&self, folder: &Path, entry: &Value) -> io::Result<PathBuf> {
-        let metadata = self.workflow.git.admin_of(folder).await;
-        let metadata = metadata.map_err(io::Error::other)?;
-        if !is_of_a_linked_worktree(&metadata) {
+    /// `folder` is a real path, and its removal begins now.
+    pub(super) async fn note_removal(
+        &self,
+        folder: &Path,
+        removing: &Removing,
+        entry: &Value,
+    ) -> io::Result<()> {
+        let metadata = &removing.metadata;
+        if !is_of_a_linked_worktree(metadata) {
             return Err(io::Error::other("not a linked worktree"));
         }
         let note = Note {
             metadata: metadata.clone(),
             entry: entry.clone(),
-            path: Some(folder.to_owned()),
-            seen: Some(look(folder, &metadata)?),
+            mine: Some(Mine {
+                path: folder.to_owned(),
+                aside: removing.aside.clone(),
+                seen: look(folder, metadata)?,
+                files_gone: false,
+            }),
         };
-        let add = |notes: &mut Vec<Note>| {
-            notes.retain(|it| it.metadata != note.metadata);
-            notes.push(note);
-        };
-        self.leftovers.change(add).await?;
-        Ok(metadata)
+        self.leftovers.change(|notes| notes.push(note)).await
     }
 
-    /// After a removal, however it ended. The note stays if anything is left of
-    /// a folder that is not there as it was.
-    pub(super) async fn settle_note(&self, folder: &Path, metadata: &Path) -> io::Result<()> {
-        let is_done = moved_aside(folder)?.is_empty()
-            && (identity(folder)?.is_some() || identity(metadata)?.is_none());
-        if is_done {
-            self.leftovers.forget(metadata).await?;
+    /// After a removal, however it ended: the note stays as long as something
+    /// is left.
+    pub(super) async fn settle_note(
+        &self,
+        removing: &Removing,
+        files_gone: bool,
+    ) -> io::Result<()> {
+        if identity(&removing.aside)?.is_some() {
+            return Ok(());
         }
-        Ok(())
+        if files_gone && identity(&removing.metadata)?.is_some() {
+            return self.leftovers.files_are_gone(&removing.aside).await;
+        }
+        self.leftovers.forget(&removing.aside).await
     }
 
     /// Finishes what earlier removals left, or says what it would do.
@@ -203,48 +237,44 @@ impl Services {
         }
         let mut finished = Vec::new();
         for note in self.leftovers.read().await.map_err(cause)? {
-            let (Some(path), Some(seen)) = (&note.path, &note.seen) else {
-                continue;
+            let Some(mine) = note.mine else { continue };
+            let removing = Removing {
+                aside: mine.aside.clone(),
+                metadata: note.metadata,
             };
-            let _lease = self.leases.undo(&path.to_string_lossy(), true).await;
-            let step = self.step_for(path, &note.metadata, seen).await;
-            let is_done = !dry_run && !matches!(step, Ok(Step::Stay(_)) | Err(_));
-            let (outcome, reason) = match step {
-                Ok(Step::Nothing) => (None, String::new()),
-                Ok(Step::Stay(reason)) => (Some(Finishing::Kept), reason),
-                Ok(step) if dry_run => said_of(&step),
-                Ok(step) => {
-                    let said = said_of(&step);
-                    let metadata = note.metadata.clone();
-                    let path = path.clone();
-                    let done = move || finish(&path, &metadata, step);
-                    match tokio::task::spawn_blocking(done).await.map_err(cause)? {
-                        Ok(()) => said,
-                        Err(reason) => {
-                            finished.push(FinishedRemoval {
-                                entry: note.entry,
-                                outcome: Finishing::Failed,
-                                reason,
-                            });
-                            continue;
-                        }
-                    }
-                }
-                Err(error) => (Some(Finishing::Failed), error.to_string()),
+            let _lease = self.leases.undo(&mine.path.to_string_lossy(), true).await;
+            let step = match self.step_for(&mine, &removing).await {
+                Ok(step) => step,
+                Err(error) => Step::Stay(error.to_string()),
             };
-            if is_done {
-                self.leftovers.forget(&note.metadata).await.map_err(cause)?;
-            }
-            finished.extend(outcome.map(|outcome| FinishedRemoval {
+            let (outcome, reason) = said_of(&step);
+            let mut said = outcome.map(|outcome| FinishedRemoval {
                 entry: note.entry,
                 outcome,
                 reason,
-            }));
+            });
+            let is_over = matches!(step, Step::Nothing | Step::PutBack | Step::Delete { .. });
+            if !dry_run && is_over {
+                match self.finish(&mine, &removing, step).await {
+                    Ok(()) => {
+                        let forgotten = self.leftovers.forget(&mine.aside).await;
+                        forgotten.map_err(cause)?;
+                    }
+                    Err(reason) => {
+                        if let Some(said) = &mut said {
+                            said.outcome = Finishing::Failed;
+                            said.reason = reason;
+                        }
+                    }
+                }
+            }
+            finished.extend(said);
         }
         Ok(finished)
     }
 
-    async fn step_for(&self, folder: &Path, metadata: &Path, seen: &Seen) -> io::Result<Step> {
+    async fn step_for(&self, mine: &Mine, removing: &Removing) -> io::Result<Step> {
+        let folder = mine.path.as_path();
         // Settings can have changed since, and a note can be a copy.
         let mut roots = self.own_worktree_roots().await;
         roots.extend(self.named_worktree_roots().await);
@@ -252,24 +282,51 @@ impl Services {
         if real != folder || !roots.iter().any(|it| real != *it && real.starts_with(it)) {
             return Ok(Step::Stay(super::OUTSIDE.to_owned()));
         }
-        let mut aside = moved_aside(folder)?;
-        for part in &aside {
-            if let Some(reason) = occupied(part).await {
-                return Ok(Step::Stay(reason));
-            }
+        let aside = look_aside(folder, removing)?;
+        if aside != Aside::Gone
+            && let Some(reason) = occupied(&removing.aside).await
+        {
+            return Ok(Step::Stay(reason));
         }
-        if identity(folder)? == Some(seen.folder) {
-            return Ok(match (aside.pop(), aside.is_empty()) {
-                (None, _) => Step::Nothing,
-                (Some(part), true) => Step::PutBack(part),
-                (Some(_), false) => Step::Stay("its files are in several folders".to_owned()),
+        if identity(folder)? == Some(mine.seen.folder) {
+            return Ok(match aside {
+                Aside::Gone => Step::Nothing,
+                Aside::Partly | Aside::Whole => Step::PutBack,
             });
         }
-        let metadata = self.is_left_over(folder, metadata, seen).await?;
-        Ok(match aside.is_empty() && !metadata {
-            true => Step::Nothing,
-            false => Step::Delete { aside, metadata },
+        if aside == Aside::Partly {
+            // Its other files are where the user put them.
+            return Ok(Step::Stay(format!(
+                "an interrupted removal had moved some of its files to {}, and the folder is not in its place",
+                removing.aside.display()
+            )));
+        }
+        let files_gone = mine.files_gone || aside == Aside::Whole;
+        let step = Step::Delete {
+            aside: aside == Aside::Whole,
+            metadata: files_gone
+                && self
+                    .is_left_over(folder, &removing.metadata, &mine.seen)
+                    .await?,
+        };
+        Ok(match step {
+            Step::Delete {
+                aside: false,
+                metadata: false,
+            } => Step::Nothing,
+            step => step,
         })
+    }
+
+    async fn finish(&self, mine: &Mine, removing: &Removing, step: Step) -> Result<(), String> {
+        if matches!(step, Step::Delete { .. }) {
+            // Killed after the files went, only the note can tell.
+            let noted = self.leftovers.files_are_gone(&mine.aside).await;
+            noted.map_err(|error| error.to_string())?;
+        }
+        let (folder, removing) = (mine.path.clone(), removing.clone());
+        let done = tokio::task::spawn_blocking(move || finish(&folder, &removing, &step)).await;
+        done.map_err(|error| error.to_string())?
     }
 
     /// Whether git's metadata is still that of the removed worktree and of no
@@ -311,12 +368,13 @@ fn is_of_a_linked_worktree(metadata: &Path) -> bool {
 
 fn said_of(step: &Step) -> (Option<Finishing>, String) {
     let (outcome, reason) = match step {
-        Step::Nothing | Step::Stay(_) => return (None, String::new()),
-        Step::PutBack(_) => (
+        Step::Nothing => return (None, String::new()),
+        Step::Stay(reason) => return (Some(Finishing::Kept), reason.clone()),
+        Step::PutBack => (
             Finishing::Kept,
             "an interrupted removal had moved some of its files, which are put back",
         ),
-        Step::Delete { aside, .. } if aside.is_empty() => (
+        Step::Delete { aside: false, .. } => (
             Finishing::Removed,
             "deleted git metadata an earlier cleanup left behind",
         ),
@@ -325,22 +383,26 @@ fn said_of(step: &Step) -> (Option<Finishing>, String) {
     (Some(outcome), reason.to_owned())
 }
 
-fn finish(folder: &Path, metadata: &Path, step: Step) -> Result<(), String> {
-    match step {
+fn finish(folder: &Path, removing: &Removing, step: &Step) -> Result<(), String> {
+    let Removing { aside, metadata } = removing;
+    // Goes only if it is empty.
+    let _ = std::fs::remove_dir(aside);
+    match *step {
         Step::Nothing | Step::Stay(_) => Ok(()),
-        Step::PutBack(aside) => put_back(&aside, folder).map_err(|error| {
+        Step::PutBack => put_back(aside, folder).map_err(|error| {
             let aside = aside.display();
             format!(
                 "files that an interrupted removal moved to {aside} could not be put back: {error}"
             )
         }),
         Step::Delete {
-            aside,
+            aside: has_files,
             metadata: has_metadata,
         } => {
-            for part in aside {
-                std::fs::remove_dir_all(&part)
-                    .map_err(|error| format!("{} could not be deleted: {error}", part.display()))?;
+            if has_files {
+                delete_aside(aside).map_err(|error| {
+                    format!("{} could not be deleted: {error}", aside.display())
+                })?;
             }
             if has_metadata {
                 std::fs::remove_dir_all(metadata).map_err(|error| {
