@@ -147,6 +147,10 @@ else about them is. In every scenario a text delta that carries its turn item
 along is compared as the two it could have been: which it is depends on whether
 the server read both events at once.
 
+Upstream's writer keeps one of two writes of a thing that wait for it together.
+A scenario where that happens says why in `uncounted`: the state at the end and
+the kinds of events are then compared, not their number (`lib/run/uncounted.mjs`).
+
 Where talia writes a key that the pinned upstream does not have, on purpose, the scenario
 names it with the reason in `adds` (`adds: { retryOfRunId: "why" }`): the key is taken out of
 talia's side, everything else is compared as ever.

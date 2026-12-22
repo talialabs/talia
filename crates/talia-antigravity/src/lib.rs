@@ -24,6 +24,9 @@ pub mod spawner;
 pub mod status;
 pub mod steer;
 pub mod subagents;
+mod usage;
+mod usage_limits;
+mod usage_probe;
 pub mod version;
 
 pub use feature::AntigravityFeature;

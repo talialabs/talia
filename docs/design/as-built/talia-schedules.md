@@ -4,7 +4,7 @@
 
 - `scheduledTasks.subscribe`, `upsert`, `setEnabled`, `delete` and `runNow`, on upstream's `scheduled_tasks` table, with its ids, checks and refusals.
 - `schedule.rs`: once, interval and fixed-time (daily or by weekday) schedules in the server's time zone, over summer-time changes.
-- The poll, every 5 s. A due task starts a thread (in the project folder, a new or an existing worktree) through the kernel's `ServerLaunches` (`talia-launch`), or sends into its thread through `CommandIntake`. One run per task. Missed slots, gate scripts, a copy that is still queued, held or unread, and promoting a queued copy into the running turn are as upstream's.
+- The poll, every 5 s. A due task starts a thread (in the project folder, a new or an existing worktree) through the kernel's `ServerLaunches` (`talia-launch`), or sends into its thread through `CommandIntake`. A worktree strategy is saved and fired as `root` for the No project folder and for a plain folder with no repository under it. One run per task. Missed slots, gate scripts, a copy that is still queued, held or unread, and promoting a queued copy into the running turn are as upstream's.
 - `outcome.rs`: the turn of each run is followed to its end; it fails the run when the turn fails or ends without reading a steered prompt. A one-time task whose turn completed is removed.
 - At the start (`Phase::Recover`): a run caught between claim and record is run again only if none of its commands was accepted, a first run's thread is bound, and unfinished turns are followed again.
 - The effect `scheduled-tasks.cleanup` removes a deleted thread's tasks.
