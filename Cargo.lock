@@ -2447,6 +2447,7 @@ dependencies = [
  "hyper-util",
  "indexmap",
  "regex",
+ "rusqlite",
  "rustix",
  "rustls",
  "serde",
@@ -2458,11 +2459,13 @@ dependencies = [
  "talia-claude-cli",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-git",
  "talia-json",
  "talia-kernel",
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "talia-store",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3254,6 +3257,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-kiro"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "serde",
+ "serde_json",
+ "talia-acp",
+ "talia-acp-registry",
+ "talia-app",
+ "talia-claude",
+ "talia-claude-cli",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "talia-launch"
 version = "0.0.0"
 dependencies = [
@@ -3869,6 +3894,7 @@ dependencies = [
  "talia-issues",
  "talia-json",
  "talia-kernel",
+ "talia-kiro",
  "talia-launch",
  "talia-log",
  "talia-mcp",

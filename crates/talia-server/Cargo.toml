@@ -63,6 +63,7 @@ talia-import = { path = "../talia-import" }
 talia-install = { path = "../talia-install" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
+talia-kiro = { path = "../talia-kiro" }
 talia-launch = { path = "../talia-launch" }
 talia-log = { path = "../talia-log" }
 talia-mcp = { path = "../talia-mcp" }
