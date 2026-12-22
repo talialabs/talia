@@ -17,4 +17,5 @@ mod signin;
 mod support;
 mod threads;
 mod tools;
+mod watch;
 mod wire;

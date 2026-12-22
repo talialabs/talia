@@ -393,9 +393,10 @@ impl Viewer {
 /// A local site: a button that retitles the page, a field whose text becomes
 /// the title, and a second page.
 pub async fn site() -> anyhow::Result<String> {
+    // The press shows, so that a new picture is due: a title paints nothing.
     const FIRST: &str = "<!doctype html><title>first</title>\
         <button style='position:fixed;left:0;top:0;width:200px;height:100px' \
-          onclick=\"document.title='clicked'\">press</button>\
+          onclick=\"document.title='clicked';this.textContent='pressed'\">press</button>\
         <input style='position:fixed;left:0;top:120px;width:200px;height:40px' \
           oninput=\"document.title='typed '+this.value\">";
     const SECOND: &str = "<!doctype html><title>second</title><p>second page</p>";

@@ -8,6 +8,7 @@
 02-server-config	config stream	talia's capabilities and server configuration cover what it has built
 02-server-config	get config	talia's capabilities and server configuration cover what it has built
 04-settings	config stream	talia's capabilities and server configuration cover what it has built
+50-opencode-providers	in the project: asked	with a folder the answer lists every provider, and talia cannot install or sign in the others
 37-chatgpt-accounts	sign-in states	talia offers no sign-in to an account that its codex cannot run with yet (RUNS_MANAGED in talia-codex)
 37-chatgpt-accounts	what the last one needs	talia offers no sign-in to an account that its codex cannot run with yet (RUNS_MANAGED in talia-codex)
 37-chatgpt-accounts	what a named one needs	talia offers no sign-in to an account that its codex cannot run with yet (RUNS_MANAGED in talia-codex)

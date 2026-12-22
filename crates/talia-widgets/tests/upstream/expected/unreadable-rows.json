@@ -1,0 +1,164 @@
+{
+ "answers": [
+  {
+   "ok": {
+    "id": "home-widget:01010101-0101-4101-8101-010101010101",
+    "title": "Future",
+    "elements": [
+     {
+      "type": "text",
+      "text": "kept"
+     }
+    ],
+    "createdAt": "2026-01-02T03:04:05.006Z",
+    "updatedAt": "2026-01-02T03:04:05.006Z"
+   }
+  },
+  {
+   "ok": {
+    "widgets": [
+     {
+      "id": "home-widget:01010101-0101-4101-8101-010101010101",
+      "title": "Future",
+      "elements": [
+       {
+        "type": "text",
+        "text": "kept"
+       }
+      ],
+      "createdAt": "2026-01-02T03:04:05.006Z",
+      "updatedAt": "2026-01-02T03:04:05.006Z"
+     }
+    ]
+   }
+  },
+  {
+   "error": {
+    "_tag": "HomeWidgetError",
+    "message": "Could not save the widget's changes.",
+    "widgetId": "home-widget:01010101-0101-4101-8101-010101010101",
+    "cause": {
+     "name": "SchemaError",
+     "message": "Expected { readonly \"type\": \"text\", ... } | { readonly \"type\": \"gauge\", ... } | { readonly \"type\": \"list\", ... } | { readonly \"type\": \"row\", ... } | { readonly \"type\": \"button\", ... } | { readonly \"type\": \"counter\", ... }\n  at [0][\"elements\"][1]"
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "home-widget:02020202-0202-4202-8202-020202020202",
+    "title": "Another",
+    "elements": [
+     {
+      "type": "text",
+      "text": "fine"
+     }
+    ],
+    "createdAt": "2026-01-02T03:04:05.007Z",
+    "updatedAt": "2026-01-02T03:04:05.007Z"
+   }
+  },
+  {
+   "ok": {
+    "id": "home-widget:01010101-0101-4101-8101-010101010101",
+    "title": "Replaced",
+    "elements": [
+     {
+      "type": "text",
+      "text": "new"
+     }
+    ],
+    "createdAt": "2026-01-02T03:04:05.006Z",
+    "updatedAt": "2026-01-02T03:04:05.007Z"
+   }
+  },
+  {
+   "ok": {
+    "widgets": [
+     {
+      "id": "home-widget:01010101-0101-4101-8101-010101010101",
+      "title": "Replaced",
+      "elements": [],
+      "createdAt": "2026-01-02T03:04:05.006Z",
+      "updatedAt": "2026-01-02T03:04:05.007Z"
+     },
+     {
+      "id": "home-widget:02020202-0202-4202-8202-020202020202",
+      "title": "Another",
+      "elements": [
+       {
+        "type": "text",
+        "text": "fine"
+       }
+      ],
+      "createdAt": "2026-01-02T03:04:05.007Z",
+      "updatedAt": "2026-01-02T03:04:05.007Z"
+     }
+    ]
+   }
+  },
+  {
+   "error": {
+    "_tag": "HomeWidgetError",
+    "message": "Could not save the widget's changes.",
+    "widgetId": "home-widget:01010101-0101-4101-8101-010101010101",
+    "cause": {
+     "name": "SchemaError",
+     "message": "Expected a value with a length of at least 1\n  at [0][\"elements\"]"
+    }
+   }
+  },
+  {
+   "error": {
+    "_tag": "HomeWidgetError",
+    "message": "Stored Home Screen widgets are unreadable.",
+    "cause": {
+     "name": "SchemaError",
+     "message": "Expected array\n  at [0][\"elements\"]"
+    }
+   }
+  },
+  {
+   "error": {
+    "_tag": "HomeWidgetError",
+    "message": "Stored Home Screen widgets are unreadable.",
+    "cause": {
+     "name": "SchemaError",
+     "message": "Expected a valid JSON string\n  at [0][\"elements\"]"
+    }
+   }
+  },
+  {
+   "ok": {
+    "id": "home-widget:01010101-0101-4101-8101-010101010101"
+   }
+  },
+  {
+   "ok": {
+    "widgets": [
+     {
+      "id": "home-widget:02020202-0202-4202-8202-020202020202",
+      "title": "Another",
+      "elements": [
+       {
+        "type": "text",
+        "text": "fine"
+       }
+      ],
+      "createdAt": "2026-01-02T03:04:05.007Z",
+      "updatedAt": "2026-01-02T03:04:05.007Z"
+     }
+    ]
+   }
+  }
+ ],
+ "rows": [
+  {
+   "widget_id": "home-widget:02020202-0202-4202-8202-020202020202",
+   "title": "Another",
+   "elements_json": "[{\"type\":\"text\",\"text\":\"fine\"}]",
+   "thread_id": null,
+   "created_at": "2026-01-02T03:04:05.007Z",
+   "updated_at": "2026-01-02T03:04:05.007Z"
+  }
+ ]
+}

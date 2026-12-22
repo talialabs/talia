@@ -22,6 +22,7 @@ use crate::gitlab_page::Listed;
 use crate::routing::Identity;
 use crate::sign_in::SignIn;
 use crate::summary::{ReadFailure, Reason};
+use crate::watch::Fingerprint;
 use crate::{remote, repository};
 
 const DEFAULT_LIMIT: usize = 99;
@@ -543,6 +544,42 @@ impl Listing {
             flights.retain(|_, held| Arc::strong_count(held) > 1);
         }
         Arc::clone(flights.entry(key).or_default())
+    }
+
+    /// A cheap read of whether anything a watch reports may have changed, or
+    /// `None` where it cannot say.
+    pub(crate) async fn watch_fingerprint(
+        &self,
+        input: &Value,
+    ) -> Result<Option<Fingerprint>, ReadFailure> {
+        let repository = self.addressed(input).await;
+        let repository = repository.map_err(|error| ReadFailure::of_wire(&error))?;
+        let Some((owner, name)) = repository.name.split_once('/') else {
+            return Ok(None);
+        };
+        let request = GraphQlRequest {
+            query: include_str!("github/queries/watch_fingerprint.graphql")
+                .trim_end()
+                .to_owned(),
+            operation_name: "PullRequestWatchFingerprint".to_owned(),
+            variables: json!({
+                "owner": owner,
+                "name": name,
+                "number": input["number"],
+                "mergeQueue": repository.host == "github.com",
+            }),
+            max_bytes: None,
+            timeout: None,
+        };
+        let context = Context::new(&repository.host, "getPullRequestWatchFingerprint");
+        let answer = self.github.graphql(&context, request).await;
+        let data = answer.and_then(crate::github::GraphQlAnswer::strict);
+        let data = match data {
+            Ok(data) => data,
+            Err(GitHubError::NotFound { .. }) => return Ok(None),
+            Err(error) => return Err(ReadFailure::from(error)),
+        };
+        Ok(fingerprint(&data["repository"]["pullRequest"]))
     }
 
     /// Upstream's `pullRequests.list`, or its error.
@@ -1543,6 +1580,54 @@ where
         rows,
         raw,
         truncated,
+    })
+}
+
+/// `toPullRequestWatchFingerprint`.
+fn fingerprint(pr: &Value) -> Option<Fingerprint> {
+    let text = |value: &Value| value.as_str().unwrap_or_default().to_owned();
+    let count = |value: &Value| value.as_u64().unwrap_or_default().to_string();
+    let newest = |connection: &Value| {
+        let nodes = connection["nodes"].as_array().into_iter().flatten();
+        nodes
+            .filter_map(|node| node["lastEditedAt"].as_str())
+            .max()
+            .unwrap_or_default()
+            .to_owned()
+    };
+    let states = |counts: &Value| {
+        let mut shown: Vec<String> = counts
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter(|each| each["count"].as_u64().unwrap_or_default() > 0)
+            .map(|each| format!("{}:{}", text(&each["state"]), count(&each["count"])))
+            .collect();
+        shown.sort();
+        shown.join(",")
+    };
+    if pr.is_null() {
+        return None;
+    }
+    let contexts = &pr["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"];
+    Some(Fingerprint {
+        status: [
+            text(&pr["state"]),
+            text(&pr["mergeable"]),
+            text(&pr["headRefOid"]),
+            states(&contexts["checkRunCountsByState"]),
+            states(&contexts["statusContextCountsByState"]),
+            count(&pr["mergeQueueRemovals"]["filteredCount"]),
+        ]
+        .join(" "),
+        remarks: [
+            count(&pr["comments"]["totalCount"]),
+            newest(&pr["comments"]),
+            count(&pr["reviews"]["totalCount"]),
+            newest(&pr["reviews"]),
+            count(&pr["reviewThreads"]["totalCount"]),
+        ]
+        .join(" "),
     })
 }
 
