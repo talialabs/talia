@@ -13,6 +13,7 @@ http-body-util.workspace = true
 hyper = { workspace = true }
 hyper-rustls.workspace = true
 hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
+regex.workspace = true
 rustix = { workspace = true, features = ["param"] }
 rustls.workspace = true
 serde.workspace = true
@@ -25,6 +26,7 @@ talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
+talia-settings = { path = "../talia-settings" }
 tokio.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
