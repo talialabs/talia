@@ -27,6 +27,7 @@ mod diff_stat;
 mod diff_tree;
 pub mod failed;
 pub mod field;
+mod file_view;
 pub mod icons;
 pub mod keys;
 pub mod kit;

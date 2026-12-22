@@ -203,7 +203,8 @@ fn body(app: &App, main: &Main, dark: bool, surface: &Surface, wide: f32) -> El 
     let look = app.look(dark);
     match surface {
         Surface::Diff => diff_panel::view(app, main, dark, wide),
-        Surface::Terminal(_) | Surface::File(_) | Surface::PullRequest { .. } => col()
+        Surface::File(path) => crate::file_view::view(look, app, path, dark),
+        Surface::Terminal(_) | Surface::PullRequest { .. } => col()
             .grow(1.0)
             .center()
             .child(text(surface.title()).font(SMALL).color(look.muted)),
