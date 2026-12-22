@@ -10,6 +10,7 @@ mod lifecycle;
 mod metadata;
 mod poll;
 mod session;
+mod settle;
 mod store;
 mod write;
 
