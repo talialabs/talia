@@ -90,6 +90,13 @@ pub struct Dispatched {
     pub replayed: bool,
 }
 
+/// Removes what is left of a deleted thread, so that it can be made anew
+/// (`purgeDeletedThread`). `talia-log`.
+#[async_trait]
+pub trait DeletedContent: Send + Sync {
+    async fn purge_deleted_thread(&self, thread_id: &ThreadId) -> Result<(), Cause>;
+}
+
 /// Copies the history of a thread's native session into it
 /// (`importNativeHistory`). The thread is bound to that session already, as a
 /// launch with an imported native thread leaves it. `talia-projects`; asked by
@@ -746,6 +753,9 @@ pub struct WantedWorktree {
     /// The chosen ones were picked for an agent that could not name them, so a
     /// found one that fails is left out.
     pub discovered_optional: bool,
+    /// The default repositories are all of them, past the usual number: a
+    /// scheduled run has nobody to choose.
+    pub uncapped: bool,
     /// When the launch began to look for the base the client did not name.
     pub project_check_started_at: Option<Timestamp>,
     /// The thread of the agent that asked for it, if one did. The project's own
@@ -1950,6 +1960,9 @@ pub struct BranchPullRequest {
     /// The checked-out commit is what that pull request merged into the default
     /// branch, so nothing of it is left to ship.
     pub shipped: bool,
+    /// The forge could not be asked: the two above are at best what was seen
+    /// last, and nothing may be removed on their word.
+    pub failed: bool,
 }
 
 /// Where a project's icon is, as a signed asset URL names it.
@@ -2608,6 +2621,18 @@ pub trait ProjectClones: Send + Sync {
 #[async_trait]
 pub trait PullRequestActions: Send + Sync {
     async fn pull_requests(
+        &self,
+        method: &str,
+        input: serde_json::Value,
+    ) -> Result<serde_json::Value, serde_json::Value>;
+}
+
+/// The `issues.*` calls by name, and what only the agents' tools ask besides:
+/// `projectScope`, `resolveUrl` and `linkMetadata`. A failure is the error as
+/// a client reads it. `talia-issues`.
+#[async_trait]
+pub trait IssueActions: Send + Sync {
+    async fn issues(
         &self,
         method: &str,
         input: serde_json::Value,

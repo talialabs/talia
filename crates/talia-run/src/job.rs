@@ -14,8 +14,8 @@ use talia_kernel::{
     SinkError, Write, cause,
 };
 use talia_model::*;
-use talia_provider::SessionRuntime;
 use talia_provider::failure::{FailureInput, FailurePlace, known_message, provider_failure};
+use talia_provider::{AppContextNotes, SessionRuntime};
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -28,6 +28,8 @@ pub(crate) struct Services {
     pub sessions: Need<dyn Sessions>,
     pub settings: Need<dyn SettingsReader>,
     pub checkpoints: Want<dyn CheckpointScopes>,
+    /// What MCP apps told the model, which goes with each turn.
+    pub app_notes: Want<dyn AppContextNotes>,
     pub tasks: TaskTracker,
     /// The server is stopping: runs are left as they are, and the recovery at
     /// the next start settles them.

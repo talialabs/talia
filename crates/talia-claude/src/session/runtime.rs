@@ -25,6 +25,10 @@ impl ClaudeSession {
     pub(super) fn new(shared: Arc<Shared>) -> Self {
         Self(shared)
     }
+
+    pub(super) fn shared(&self) -> &Shared {
+        &self.0
+    }
 }
 
 impl Drop for ClaudeSession {
@@ -238,6 +242,10 @@ impl SessionRuntime for ClaudeSession {
     }
 
     /// Stops a workflow; other background work is stopped another way.
+    fn mcp_apps(&self) -> Option<&dyn McpApps> {
+        Some(self)
+    }
+
     async fn stop_task(&self, thread: &ProviderThread, task: String) -> Result<(), AdapterError> {
         let unknown = || protocol("No running workflow task belongs to this provider thread");
         let app_thread = thread.app_thread_id.as_ref().ok_or_else(unknown)?;

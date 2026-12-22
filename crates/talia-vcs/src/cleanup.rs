@@ -210,10 +210,14 @@ impl Services {
             let details = details.map_err(git_failed)?;
             let same = details.branch.as_deref() == Some(request.branch.as_str());
             let cwd = real.to_string_lossy();
-            let found = self.workflow.merged_pull_request(&cwd, &details).await;
-            if same && !details.is_default_branch && found.is_some_and(|exact| exact || integrated)
-            {
-                return Ok("pull request was merged".to_owned());
+            if same && !details.is_default_branch {
+                let found = self.workflow.merged_pull_request(&cwd, &details).await;
+                if found
+                    .map_err(failed)?
+                    .is_some_and(|exact| exact || integrated)
+                {
+                    return Ok("pull request was merged".to_owned());
+                }
             }
         }
         Err(Stop::NotShipped(None))

@@ -143,6 +143,8 @@ The path through a running server with the scripted agent is `first_turn/thread_
 - `watch_pull_request` and `unwatch_pull_request` are `set_watching` in `tools/pull_requests.rs` (`PullRequestWatchService`); `it::watch` holds upstream's cases of it, the watching itself is `talia-pull-requests`.
 - Below full access (by the thread's modes or an administrator's `maxRuntimeMode`), upstream asks the person before the repository's push hooks run. talia asks nothing yet. For a client that declares MCP elicitation (Claude does) `pull_request_create` refuses before the push when a push would run such a hook; for one that does not, the hooks stay off and the result says so, as upstream does. To build: the question (`McpClientInput.ts`), which no adapter may answer by itself, not even in full access, and which carries `pushHooks` instead of an app name (upstream `CodexAdapter.ts`, `mcpSessions.findApprovalRequest`).
 
+`tools/issues.rs` is `toolkits/issues`: the eight issue tools over `talia_kernel::IssueActions` (`talia-issues`) and the thread's `thread.issue.link` and `.unlink`. `it::issues` holds upstream's handler cases.
+
 The worktree tools are `tools/worktrees.rs` over the kernel's `ThreadWorktrees` (`talia-vcs`).
 
 ## Servers that failed to start
@@ -184,6 +186,12 @@ Not as upstream:
 - No agent's own sign-in is built (`ProviderAdapterMcpSignIn`): for a server this one does not sign in, or one it cannot, the card answers "This agent can't sign MCP servers in from T3 Code." where upstream has Claude or Codex do it.
 - The icon a signed-in server advertises in `initialize` is not asked for.
 
+## MCP apps
+
+`apps.rs` is `mcpApps.toolInfo`, `.callTool`, `.readResource` and `.updateModelContext` (`McpAppRequests.ts`) and the notes apps leave for the model (`McpAppModelContext.ts`, table `mcp_app_model_context`), which `AppContextNotes` hands to each turn (`talia-run`) and steer (`talia-session-effects`). An app is a tool item whose output holds `t3McpApp`; its requests go to the live session of the item's provider thread (`SessionRuntime::mcp_apps`) and never start one.
+
+Compared with upstream: `tests/upstream/TaliaMcpApps.test.ts` plays `apps-scenarios.py` through upstream's two services and `it::apps` plays the same here (`wire/apps.json`). In a browser: the walk step "an MCP app in a thread". The app's document is served by `talia-web` (`mcp_app.rs`). Only Claude sessions serve apps here (`talia-claude`); upstream's Codex does too.
+
 ## Workflow stop tool
 
 `t3_workflow_stop` (`tools/threads/workflow_stop.rs`) stops a workflow Claude runs in its own session, as the app's button (`orchestration.stopWorkflow`) does: both go through `talia-claude`'s `stop_workflow.rs`. The six refusals are upstream's (`wire/agent-tools.json`, compared by `it::threads`). A stop that works is not among them, since the recorder has no live session. The caller's mode limit is checked before the thread's lock is taken, not under it as upstream does.
@@ -206,9 +214,9 @@ talia-server's `first_turn/agent_tools.rs`.
 
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
-- The rest of preview; devices, issues; review guides.
+- The rest of preview; the rest of devices (interaction, recording); review guides.
 - The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills; signing in through an agent's own OAuth.
-- `mcpApps.*`.
+- MCP apps of Codex sessions.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
 - `schedule_task` decodes the fields of each schedule kind itself (`decoded_schedule`), since the advertised schema lists them all as optional; it names one problem at a time. A webhook schedule is passed on as it is.
