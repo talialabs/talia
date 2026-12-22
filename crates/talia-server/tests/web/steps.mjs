@@ -736,6 +736,34 @@ async function settings(walk) {
   await closeSettings(walk);
 }
 
+/**
+ * The Usage page asks which agents it may read, and then adds up what their
+ * transcripts hold. The transcript is made up: the scripted agent writes none.
+ */
+async function usagePage(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const folder = join(sandbox.home, ".claude", "projects", "usage-walk");
+  mkdirSync(folder, { recursive: true });
+  const line = {
+    type: "assistant",
+    timestamp: new Date().toISOString(),
+    sessionId: "usage-walk",
+    requestId: "usage-walk",
+    message: { id: "usage-walk", model: "claude-usage-walk", usage: { input_tokens: 4_000_000, output_tokens: 1_000 } },
+  };
+  writeFileSync(join(folder, "a.jsonl"), `${JSON.stringify(line)}\n`);
+  await home(walk);
+  await page.getByRole("button", { name: "Usage", exact: true }).click();
+  await page.getByRole("heading", { name: "Show agent usage?" }).waitFor();
+  await shoot("usage-asked");
+  await page.getByRole("button", { name: "Allow", exact: true }).click();
+  await page.getByText(/claude-usage-walk/i).first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("usage");
+  await page.getByRole("button", { name: "Close", exact: true }).click();
+  await composer(page).waitFor();
+}
+
 /** One thread answers while another one works, and each keeps its own. */
 async function twoThreads(walk) {
   const { page, settle, shoot } = walk;
@@ -5311,6 +5339,7 @@ const STEPS = [
   { name: "a queued message", run: queue, needs: ["add a project"] },
   { name: "a small window", run: smallWindow, needs: ["a tool, a stop and an answer"], small: "only" },
   { name: "a setting kept", run: settings, needs: ["add a project"] },
+  { name: "the usage page", run: usagePage, needs: ["add a project"] },
   { name: "undo, with and without files", run: undo, needs: ["add a project"] },
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
   { name: "a first start in a folder", run: firstStart },

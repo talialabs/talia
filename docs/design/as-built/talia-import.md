@@ -24,7 +24,8 @@ goes on that the other server still does. For users: `docs/running.md`.
 - **Target**: empty, or `--replace`, which keeps the old state folder as `userdata.backup-<time>`. A server that
   runs on it is refused. A failed import leaves the target as it was. Only `userdata` is replaced:
   talia's own worktrees stay below its home.
-- **Copied**: the database, `attachments`, `themes`, `keybindings.json`, `settings.json`. Files are never
+- **Copied**: the database, `attachments`, `themes`, `keybindings.json`, `settings.json`, the Usage page's saved
+  reading and price list (`usage-*.json`, so that deleted transcripts still count). Files are never
   hard-linked, since each server writes and deletes its own; `fs::copy` shares blocks on file systems that
   copy on write. Attachments are addressed by id, so no path needs rewriting.
 - **Not copied**: secrets, sessions, pairing links and sign-ins (rows deleted with `secure_delete`), the
