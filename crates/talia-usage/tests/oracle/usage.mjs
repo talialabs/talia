@@ -84,6 +84,88 @@ const files = {
 const compressed = {
   "home/.claude/projects/b/packed.jsonl.zst": lines(used("2026-12-12T02:00:00.000Z", HAIKU, tokens(9, 9), { sessionId: "s4" })),
 };
+/** Codex's rollouts: what a request used, and the running total after it. */
+const used3 = (input, output, cached = 0, reasoning = 0) => ({
+  input_tokens: input,
+  cached_input_tokens: cached,
+  output_tokens: output,
+  reasoning_output_tokens: reasoning,
+  total_tokens: input + output,
+});
+const at = (time) => `2026-12-11T${time}.000Z`;
+const meta = (time, id, more = {}) => ({ timestamp: at(time), type: "session_meta", payload: { id, ...more } });
+const turn = (time, model) => ({ timestamp: at(time), type: "turn_context", payload: { model, turn_id: "t1" } });
+const tier = (time, service_tier) => ({ timestamp: at(time), type: "event_msg", payload: { type: "thread_settings_applied", thread_settings: { service_tier } } });
+const count = (time, last, total) => ({
+  timestamp: at(time),
+  type: "event_msg",
+  payload: { type: "token_count", info: { last_token_usage: last, ...(total ? { total_token_usage: total } : {}) } },
+});
+const ledger = (time, usage, response_id) => ({ timestamp: at(time), type: "token_usage_record", payload: { usage, ...(response_id ? { response_id } : {}) } });
+const moved = lines(meta("08:00:00", "c-moved"), turn("08:00:01", "gpt-test"), count("08:00:02", used3(40, 4), used3(40, 4)), count("08:00:02", used3(40, 4)));
+Object.assign(files, {
+  "home/codex/sessions/2026/12/11/a.jsonl": lines(
+    meta("09:00:00", "c-a", { model_provider: "openai" }),
+    count("09:00:00", used3(1, 1), used3(1, 1)),
+    turn("09:00:01", "gpt-test"),
+    count("09:00:02", used3(1000, 100, 600, 40), used3(1000, 100, 600, 40)),
+    // The same total again is no new request.
+    count("09:00:03", used3(1000, 100, 600, 40), used3(1000, 100, 600, 40)),
+    tier("09:00:04", "priority"),
+    count("09:00:05", used3(500, 50), used3(1500, 150, 600, 40)),
+    tier("09:00:06", "default"),
+    // How full the context is, not a request.
+    count("09:00:07", used3(0, 0), used3(1500, 150, 600, 40)),
+    // A total that does not fit its request.
+    count("09:00:08", used3(10, 10), used3(9000, 900)),
+    // A total in no order with the request, and one without a total.
+    count("09:00:09", { input_tokens: 5, output_tokens: 5, total_tokens: 99 }, used3(9005, 905)),
+    count("09:00:10", used3(70, 7)),
+    count("09:00:11", used3(70, 7)),
+    // A new process counts from the request.
+    count("09:00:12", used3(80, 8), used3(80, 8)),
+    count("09:00:12", used3(80, 8), used3(80, 8)),
+  ),
+  "home/codex/sessions/2026/12/11/ledger.jsonl": lines(
+    meta("10:00:00", "c-l"),
+    turn("10:00:01", "gpt-test"),
+    count("10:00:02", used3(100, 10), used3(100, 10)),
+    // Two requests whose turn ended before a total reported the first.
+    ledger("10:00:03", used3(200, 20)),
+    ledger("10:00:04", used3(300, 30)),
+    count("10:00:05", used3(300, 30), used3(600, 60)),
+    ledger("10:00:06", used3(11, 1)),
+    ledger("10:00:07", used3(13, 3), "resp-1"),
+    count("10:00:08", used3(13, 3), used3(624, 64)),
+    turn("10:00:09", "gpt-other"),
+    count("10:00:10", used3(17, 7), used3(641, 71)),
+  ),
+  "home/codex/sessions/2026/12/11/fork.jsonl": lines(
+    meta("11:00:00", "c-f", { forked_from_id: "c-a" }),
+    turn("11:00:00", "gpt-test"),
+    count("11:00:00", used3(1000, 100), used3(1000, 100)),
+    count("11:00:00", used3(500, 50), used3(1500, 150)),
+    count("11:00:09", used3(21, 2), used3(1521, 152)),
+  ),
+  "home/codex/sessions/2026/12/11/moved.jsonl": moved,
+  "home/codex/archived_sessions/moved.jsonl": moved,
+  "home/.pi/agent/sessions/x/a.jsonl": lines(
+    { type: "session", version: 3, id: "p-a", timestamp: at("12:00:00") },
+    { type: "message", id: "m1", timestamp: at("12:00:01"), message: { role: "assistant", provider: "anthropic", model: "claude-opus-4-8", usage: { input: 100, output: 10, cacheRead: 20, cacheWrite: 30, cacheWrite1h: 40, reasoning: 99, cost: { total: 0.02 } } } },
+    { type: "message", id: "m2", timestamp: at("12:00:02"), message: { role: "assistant", provider: "anthropic", model: "asked", responseModel: "claude-opus-4-8", usage: { input: 1000.7, output: -1, cost: { total: 0 } } } },
+    { type: "message", id: "m3", timestamp: at("12:00:03"), message: { role: "toolResult", usage: { input: 5, output: 5 } } },
+    { type: "usage", id: "m4", timestamp: at("12:00:04"), provider: "nobody", model: "unknown", usage: { output: 3 } },
+    { type: "compaction", id: "m5", timestamp: at("12:00:05"), usage: { input: 7, cost: { total: 0.5 } } },
+    { type: "message", id: "m6", timestamp: at("12:00:06"), message: { role: "assistant", provider: "anthropic", model: "claude-opus-4-8", usage: {} } },
+    { type: "message", id: "m7", timestamp: at("12:00:07"), message: { role: "user", usage: { input: 1 } } },
+  ),
+  "home/pi launched/b.jsonl": lines(
+    { type: "session", version: 3, id: "p-b", timestamp: at("12:00:00") },
+    // A fork keeps the ids and times of what it copied.
+    { type: "message", id: "m1", timestamp: at("12:00:01"), message: { role: "assistant", provider: "anthropic", model: "claude-opus-4-8", usage: { input: 100, output: 10, cacheRead: 20, cacheWrite: 30, cacheWrite1h: 40, cost: { total: 0.02 } } } },
+    { type: "message", id: "m8", timestamp: at("13:00:00"), message: { role: "assistant", provider: "anthropic", model: "claude-opus-4-8", usage: { input: 2, output: 2 } } },
+  ),
+});
 const million = (input, output, more = {}) => ({ input_cost_per_token: input / 1e6, output_cost_per_token: output / 1e6, ...more });
 const prices = {
   sample_spec: { input_cost_per_token: "a number" },
@@ -101,6 +183,7 @@ const prices = {
   "one/claude-agreed": million(1, 1),
   "two/claude-agreed": million(1, 1, { cache_read_input_token_cost: 1e-6 }),
   "no-output": { input_cost_per_token: 1 },
+  "gpt-test": million(2, 8, { cache_read_input_token_cost: 2e-7, input_cost_per_token_priority: 4e-6, output_cost_per_token_priority: 1.6e-5, cache_read_input_token_cost_priority: 4e-7 }),
 };
 
 const accounts = {
@@ -111,8 +194,9 @@ const accounts = {
   unasked: { driver: "claudeAgent", config: { homePath: "~/unasked" } },
   empty: { driver: "claudeAgent", usageAccess: "allowed", environment: [{ name: "CLAUDE_CONFIG_DIR", value: "~/empty", sensitive: false }] },
   off: { driver: "claudeAgent", usageAccess: "allowed", enabled: false, config: { homePath: "~/denied" } },
-  // The other agents are not talia's yet.
-  codex: { driver: "codex", enabled: false },
+  codex: { driver: "codex", usageAccess: "allowed", config: { homePath: "~/codex" } },
+  "codex-unasked": { driver: "codex", config: { homePath: "~/codex-new" } },
+  pi: { driver: "pi", enabled: true, usageAccess: "allowed", config: { launchArgs: "--session-dir {root}/home/pi\\ launched" } },
 };
 const settings = {
   usagePriceOverrides: {
@@ -129,6 +213,7 @@ const inputs = {
   "by the hour": hours,
   "only one model": { ...days, modelFilter: { include: [{ model: HAIKU }, { provider: "claude", model: HAIKU }], exclude: [] } },
   "without a model": { ...days, modelFilter: { exclude: [{ provider: "claude", model: HAIKU }, { provider: "codex", model: "claude-opus-4-8" }] } },
+  "without a Codex model": { ...days, modelFilter: { exclude: [{ provider: "codex", model: "gpt-test" }] } },
   "a quiet week": { sinceDay: "2026-12-13", untilDay: "2026-12-19", timeZone: "UTC" },
   "backwards": { ...days, sinceDay: "2026-12-13" },
   "hours without a time": { ...hours, sinceTime: "soon" },

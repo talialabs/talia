@@ -11,6 +11,7 @@ mod feature;
 mod http;
 mod local;
 mod platform;
+mod post_process;
 mod socket;
 mod status;
 mod store;

@@ -33,6 +33,10 @@ pub trait ProjectShells: Send + Sync {
     async fn identity(&self, _workspace_root: &str) -> Option<RepositoryIdentity> {
         None
     }
+
+    /// Looks up again what `workspace_root` is a checkout of, as after its
+    /// remotes changed, and says so like any lookup.
+    async fn refresh_identity(&self, _workspace_root: &str) {}
 }
 
 #[derive(Clone, Debug)]

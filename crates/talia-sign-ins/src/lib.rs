@@ -25,6 +25,7 @@ use std::sync::{Arc, OnceLock};
 use futures_util::StreamExt;
 use futures_util::future::BoxFuture;
 use talia_antigravity::catalog::Catalogs;
+use talia_antigravity::managed::Runtimes;
 use talia_app::{Feature, Phase, Registry, RpcRequest, ServerOptions};
 use talia_kernel::{
     Cause, Env, ProviderSnapshots, Reads, Sessions, SettingsReader, SignInGate, SignInPass,
@@ -73,6 +74,7 @@ impl Feature for SignInsFeature {
             settings: settings.clone(),
             snapshots: app.wants::<dyn ProviderSnapshots>(),
             catalogs: app.wants::<Catalogs>(),
+            runtimes: app.wants::<Runtimes>(),
         };
         let feedback = Feedback {
             reads: needs.reads.clone(),

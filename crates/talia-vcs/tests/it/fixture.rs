@@ -20,7 +20,7 @@ use talia_contracts::ServerSettings;
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
     BranchHead, BranchPullRequest, BranchPullRequests, Env, ImportedWork, SettingsReader,
-    WorktreeCleanup, WorktreeRestore,
+    ThreadFolders, WorktreeCleanup, WorktreeLaunches, WorktreeRestore,
 };
 use talia_model::ThreadId;
 use talia_prims::clock::Sleep;
@@ -109,6 +109,8 @@ struct Around {
     meanwhile: Meanwhile,
     restores: OnceLock<Want<dyn WorktreeRestore>>,
     cleanups: OnceLock<Want<dyn WorktreeCleanup>>,
+    folders: OnceLock<Want<dyn ThreadFolders>>,
+    launches: OnceLock<Want<dyn WorktreeLaunches>>,
 }
 
 impl Feature for Around {
@@ -129,6 +131,8 @@ impl Feature for Around {
         app.provides::<dyn BranchPullRequests>(Arc::new(PullRequests));
         let _ = self.restores.set(app.wants());
         let _ = self.cleanups.set(app.wants());
+        let _ = self.folders.set(app.wants());
+        let _ = self.launches.set(app.wants());
     }
 }
 
@@ -144,6 +148,8 @@ pub struct Server {
     pub store: Store,
     pub restores: Arc<dyn WorktreeRestore>,
     pub cleanup: Arc<dyn WorktreeCleanup>,
+    pub folders: Arc<dyn ThreadFolders>,
+    pub launches: Arc<dyn WorktreeLaunches>,
     pub app: Arc<App>,
     environment: HashMap<OsString, OsString>,
 }
@@ -201,10 +207,14 @@ impl Server {
             meanwhile: Arc::clone(&meanwhile),
             restores: OnceLock::new(),
             cleanups: OnceLock::new(),
+            folders: OnceLock::new(),
+            launches: OnceLock::new(),
         };
         let app = assemble(&[&around, &VcsFeature::new(environment.clone())])?;
         let restores = around.restores.get().and_then(|it| it.get().cloned());
         let cleanup = around.cleanups.get().and_then(|it| it.get().cloned());
+        let folders = around.folders.get().and_then(|it| it.get().cloned());
+        let launches = around.launches.get().and_then(|it| it.get().cloned());
         let text = |path: PathBuf| path.to_string_lossy().into_owned();
         Ok(Self {
             _directory: directory,
@@ -215,6 +225,8 @@ impl Server {
             store,
             restores: restores.context("nothing restores worktrees")?,
             cleanup: cleanup.context("nothing cleans worktrees up")?,
+            folders: folders.context("nothing knows the threads' folders")?,
+            launches: launches.context("nothing makes a launch's worktree")?,
             app: Arc::new(app),
             environment,
         })
@@ -251,6 +263,11 @@ impl Server {
 
     /// Something done in a terminal.
     pub fn sh(&self, line: &str) -> Result<()> {
+        self.output(line).map(drop)
+    }
+
+    /// What it printed.
+    pub fn output(&self, line: &str) -> Result<String> {
         let output = Command::new("/bin/bash")
             .args(["-euc", line])
             .current_dir(&self.root)
@@ -259,12 +276,22 @@ impl Server {
             .output()?;
         let said = String::from_utf8_lossy(&output.stderr);
         ensure!(output.status.success(), "{line}: {said}");
-        Ok(())
+        Ok(String::from_utf8_lossy(&output.stdout).into_owned())
     }
 
-    /// The exit of a call as it goes over the wire.
+    /// The exit of a call as it goes over the wire, from a client that may
+    /// run commands here.
     pub async fn call(&self, method: &str, payload: Value) -> Value {
-        match self.app.rpc.call(RpcRequest::local(method, payload)).await {
+        self.call_as(&["orchestration:operate"], method, payload)
+            .await
+    }
+
+    /// [`Self::call`] by a session with these scopes.
+    pub async fn call_as(&self, scopes: &[&str], method: &str, payload: Value) -> Value {
+        let mut request = RpcRequest::local(method, payload);
+        let session = Arc::make_mut(&mut request.session);
+        session.scopes = scopes.iter().map(|scope| (*scope).to_owned()).collect();
+        match self.app.rpc.call(request).await {
             Ok(value) => json!({ "_tag": "Success", "value": value }),
             Err(RpcError::Fail(error)) => {
                 json!({ "_tag": "Failure", "cause": [{ "_tag": "Fail", "error": error }] })

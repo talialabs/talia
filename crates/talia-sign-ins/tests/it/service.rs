@@ -206,6 +206,7 @@ impl World {
         let current = Arc::clone(&world_settings);
         let clock = ManualClock::default();
         let sign_ins = SignIns::new(Deps {
+            runtime: None,
             env: Env {
                 clock: Arc::new(clock.clone()),
                 uuids: crate::codex::random_ids(),

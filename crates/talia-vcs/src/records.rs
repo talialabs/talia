@@ -173,6 +173,41 @@ pub(crate) async fn tracked_folders(
     Ok(found.map(|Tracked(folders)| folders))
 }
 
+/// The worktree, branch and project of a thread that was not deleted.
+pub(crate) async fn thread_place(
+    store: &Store,
+    thread_id: &str,
+) -> talia_store::Result<Option<ThreadPlace>> {
+    let id = thread_id.to_owned();
+    store
+        .read(move |conn| {
+            conn.first(
+                "SELECT json_extract(payload_json, '$.worktreePath'), \
+                        json_extract(payload_json, '$.branch'), project_id \
+                 FROM orchestration_v2_projection_threads \
+                 WHERE deleted_at IS NULL AND thread_id = ?1",
+                [id],
+            )
+        })
+        .await
+}
+
+pub(crate) struct ThreadPlace {
+    pub worktree: Option<String>,
+    pub branch: Option<String>,
+    pub project_id: String,
+}
+
+impl FromRow for ThreadPlace {
+    fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            worktree: row.get(0)?,
+            branch: row.get(1)?,
+            project_id: row.get(2)?,
+        })
+    }
+}
+
 /// Every thread that has a worktree, archived ones too, with its path
 /// (`getThreadWorktreePaths`).
 pub(crate) async fn worktrees(store: &Store) -> talia_store::Result<Vec<(String, String)>> {

@@ -60,6 +60,7 @@ talia-git-actions = { path = "../talia-git-actions" }
 talia-handoff = { path = "../talia-handoff" }
 talia-host = { path = "../talia-host" }
 talia-import = { path = "../talia-import" }
+talia-install = { path = "../talia-install" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-launch = { path = "../talia-launch" }

@@ -185,3 +185,45 @@ async fn a_viewer_that_leaves_while_attaching_holds_nothing() -> anyhow::Result<
         .await?;
     server.stop().await
 }
+
+#[tokio::test]
+async fn a_page_opened_without_an_opener_is_a_tab_too() -> anyhow::Result<()> {
+    let Some(browser) = browser() else {
+        return skipped();
+    };
+    let site = site().await?;
+    let server = Server::start(Some(&browser)).await?;
+    let opener = server.open_tab(&format!("{site}opener")).await?;
+    server
+        .until(|tab| tab["navStatus"]["_tag"] == "Success")
+        .await?;
+    let mut viewer = server.watch(&opener, "operator").await?;
+    viewer
+        .until_said(|said| said["type"] == "control" && said["controller"] == "you")
+        .await?;
+    // `window.open` with `noopener`, then a link with `rel=noreferrer`.
+    for (count, y) in [(2, 180), (3, 230)] {
+        click(&mut viewer, 20, y).await?;
+        let found = until("the page becomes a tab", async || {
+            let tabs = tabs(&server).await;
+            (tabs.len() == count && tabs.iter().all(|tab| tab["navStatus"]["_tag"] == "Success"))
+                .then_some(tabs)
+        })
+        .await?;
+        assert_eq!(
+            found[count - 1]["openerTabId"],
+            opener.as_str(),
+            "{found:?}"
+        );
+    }
+    let ids: Vec<String> = tabs(&server)
+        .await
+        .iter()
+        .filter_map(|tab| tab["tabId"].as_str().map(str::to_owned))
+        .collect();
+    for tab in ids {
+        close(&server, &tab).await?;
+    }
+    no_processes(&server).await?;
+    server.stop().await
+}
