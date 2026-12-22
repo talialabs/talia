@@ -336,10 +336,15 @@ async function runOne(name, server) {
   if (result.status === "fail") {
     const keep = join(out, "failures", server);
     mkdirSync(keep, { recursive: true });
-    const trace = attempt?.artifacts?.find((artifact) => artifact.kind === "screenshot");
+    // e2e's account of the steps lies in the test's own folder under the results.
+    const account = existsSync(evidence)
+      ? readdirSync(evidence)
+          .map((folder) => join(evidence, folder, "trace.md"))
+          .find((path) => existsSync(path))
+      : undefined;
     for (const [from, to] of [
       [join(scripts, output, "app.log"), `${name}.app.log`],
-      [trace && join(evidence, dirname(dirname(trace.path)), "trace.md"), `${name}.md`],
+      [account, `${name}.md`],
     ]) {
       if (from && existsSync(from)) cpSync(from, join(keep, to));
     }

@@ -62,6 +62,27 @@ if (failed.length > 0) {
   }
 }
 
+// talia names in its log each call it has no answer for.
+const lacking = new Map();
+for (const row of failed) {
+  const called = new Set();
+  for (const folder of folders) {
+    const log = join(folder, "failures", "talia", `${row.scenario}.app.log`);
+    if (!existsSync(log)) continue;
+    for (const match of readFileSync(log, "utf8").matchAll(/methods: missing\s+(\S+)/g)) {
+      called.add(match[1]);
+    }
+  }
+  for (const method of called) lacking.set(method, [...(lacking.get(method) ?? []), row.scenario]);
+}
+if (lacking.size > 0) {
+  console.log("\n## Calls talia lacks that failing scenarios made\n");
+  console.log("| failing scenarios | call | for example |\n| ---: | --- | --- |");
+  for (const [method, scenarios] of [...lacking].sort((a, b) => b[1].length - a[1].length)) {
+    console.log(`| ${scenarios.length} | \`${method}\` | ${scenarios[0]} |`);
+  }
+}
+
 const pictures = rows("pictures.tsv");
 const compared = pictures.filter((row) => row.share !== "");
 if (pictures.length > 0) {
