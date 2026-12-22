@@ -16,6 +16,10 @@ impl CodexSession {
     pub(super) fn new(shared: Arc<Shared>) -> Self {
         Self(shared)
     }
+
+    pub(super) fn shared(&self) -> &Arc<Shared> {
+        &self.0
+    }
 }
 
 impl Drop for CodexSession {
@@ -36,6 +40,10 @@ impl SessionRuntime for CodexSession {
 
     fn driver(&self) -> &ProviderDriverKind {
         &self.0.adapter.driver
+    }
+
+    fn mcp_sign_in(&self) -> Option<&dyn McpSignIn> {
+        Some(self)
     }
 
     fn provider_session(&self) -> &ProviderSession {

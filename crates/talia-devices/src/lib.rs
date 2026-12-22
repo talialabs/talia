@@ -8,6 +8,7 @@
 mod accounts;
 mod actions;
 mod agent_target;
+mod configured;
 mod directory;
 mod env;
 mod error;
@@ -25,6 +26,7 @@ mod proxy;
 mod service;
 mod settings;
 mod shim;
+mod simlock;
 mod ssh;
 mod still_frame;
 mod toolchain;
