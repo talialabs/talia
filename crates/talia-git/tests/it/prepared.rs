@@ -28,7 +28,9 @@ impl World {
         }
         let mut env = env(&root.join("home"));
         let repo = root.join("repo");
-        sh(&env, &repo, &format!("set -e\ngit init -q\n{setup}"));
+        let init =
+            "set -e\ngit init -q\ngit config user.name t\ngit config user.email t@example.com";
+        sh(&env, &repo, &format!("{init}\n{setup}"));
         let real = sh(&env, &repo, "command -v git");
         let note = format!(
             "#!/bin/sh\necho \"$*\" >> '{}'\nexec '{}' \"$@\"\n",
@@ -90,6 +92,28 @@ async fn a_prepared_index_saves_the_capture_its_read_tree() {
         .filter(|name| name.starts_with("t3-"))
         .collect();
     assert_eq!(left, Vec::<String>::new());
+}
+
+/// What is made ready holds no file: a capture that takes it still reads the
+/// work tree, also an edit that keeps a file's size and time.
+#[tokio::test]
+async fn files_changed_after_preparing_are_captured() {
+    let world = World::new(&format!(
+        "{BASE}\n\
+         git config core.trustctime false\n\
+         touch -d @1700000000 dir/a && git update-index --refresh -q\n\
+         touch -d @1700000000 .git/index"
+    ));
+    assert!(world.prepare(&world.repo).await);
+    let env = env(&world.temp.path().join("home"));
+    sh(
+        &env,
+        &world.repo,
+        "printf 'two\\n' > dir/a && touch -d @1700000000 dir/a && echo typed > new",
+    );
+    assert!(!world.capture(1).await, "the prepared index was not used");
+    let snapshot = format!("git show {0}:dir/a {0}:new", checkpoint_ref("scope", 1));
+    assert_eq!(sh(&env, &world.repo, &snapshot), "two\ntyped\n");
 }
 
 #[tokio::test]

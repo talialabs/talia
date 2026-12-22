@@ -604,12 +604,6 @@
    ],
    "steps": [
     {
-     "op": "captureCheckpoint",
-     "input": {
-      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
-     }
-    },
-    {
      "op": "prepareCheckpoint",
      "input": {}
     },
@@ -618,6 +612,27 @@
       "printf 'one\\ntwo\\nTHREE\\n' > a.txt && touch -d @1700000000 a.txt",
       "rm dir/b.txt",
       "printf 'new\\n' > new.txt"
+     ]
+    },
+    {
+     "op": "captureCheckpoint",
+     "input": {
+      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/1"
+     }
+    },
+    {
+     "op": "snapshot",
+     "input": {}
+    },
+    {
+     "op": "prepareCheckpoint",
+     "input": {}
+    },
+    {
+     "sh": [
+      "printf 'staged\\n' > s.txt && git add s.txt",
+      "rm s.txt",
+      "echo x >> a.txt"
      ]
     },
     {
@@ -675,9 +690,8 @@
     },
     {
      "sh": [
-      "printf 'staged\\n' > s.txt && git add s.txt",
-      "rm s.txt",
-      "echo x >> a.txt"
+      "git add -A && git commit -qm later",
+      "echo y >> a.txt"
      ]
     },
     {
@@ -727,65 +741,6 @@
      "input": {
       "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/2",
       "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3"
-     }
-    },
-    {
-     "op": "prepareCheckpoint",
-     "input": {}
-    },
-    {
-     "sh": [
-      "git add -A && git commit -qm later",
-      "echo y >> a.txt"
-     ]
-    },
-    {
-     "op": "captureCheckpoint",
-     "input": {
-      "checkpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/4",
-      "previousCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3"
-     }
-    },
-    {
-     "op": "snapshot",
-     "input": {}
-    },
-    {
-     "op": "patch",
-     "input": {
-      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3",
-      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/4"
-     }
-    },
-    {
-     "op": "diffCheckpoints",
-     "input": {
-      "ignoreWhitespace": true,
-      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3",
-      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/4"
-     }
-    },
-    {
-     "op": "diffCheckpoints",
-     "input": {
-      "ignoreWhitespace": false,
-      "format": "numstat",
-      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3",
-      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/4"
-     }
-    },
-    {
-     "op": "listAuthoredPaths",
-     "input": {
-      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3",
-      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/4"
-     }
-    },
-    {
-     "op": "turnFiles",
-     "input": {
-      "fromCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/3",
-      "toCheckpointRef": "refs/t3/orchestration-v2/checkpoints/scope/ordinal/4"
      }
     }
    ]

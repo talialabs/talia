@@ -325,10 +325,10 @@ macro_rules! cases {
 cases!(
     clean,
     dirty,
-    prepared_draft,
     untracked_and_ignored,
     no_commits,
     detached_head,
+    prepared_draft,
     renames,
     non_ascii_names,
     large_and_binary,

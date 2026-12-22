@@ -94,10 +94,8 @@ impl GitDriver {
     /// the capture then does it all itself.
     pub async fn prepare_checkpoint(&self, cwd: &Path) {
         // Nothing here may wait for, or hold up, what a sent message needs.
-        let aside = GitDriver {
-            vcs: self.vcs.clone().apart(),
-            ..self.clone()
-        };
+        let mut aside = self.clone();
+        aside.vcs = aside.vcs.apart();
         if let Err(error) = aside.prepare(cwd).await {
             tracing::debug!(%error, "no checkpoint was prepared");
         }

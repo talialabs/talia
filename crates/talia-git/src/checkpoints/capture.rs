@@ -4,7 +4,7 @@ use super::prepared;
 use super::*;
 
 impl GitDriver {
-    async fn capture_config(&self, cwd: &Path) -> Result<Done> {
+    pub(super) async fn capture_config(&self, cwd: &Path) -> Result<Done> {
         self.vcs
             .run(
                 Invoke::new(

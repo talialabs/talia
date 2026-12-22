@@ -110,29 +110,29 @@ case("no_commits", ["git init -q", "echo first > a.txt", "echo log > x.log",
 case("detached_head", ["git init -q", *BASE, "git checkout -q --detach"], [
     op("detectRepository"), op("resolveCleanHead"), *turn(CHANGE),
 ])
-# A checkpoint made ready while a message is typed, and then each of what makes it
-# unusable: the index, HEAD. The same size and time must not hide an edit.
+# A checkpoint made ready while a message is typed: the files changed after that
+# are in it, also an edit of the same size and time. Then the index and HEAD change
+# under a prepared one. The first capture comes after the first preparation, as
+# upstream takes its own kept index rather than the prepared one from the second on.
 case("prepared_draft", ["git init -q", *BASE, "printf 'u\\n' > untracked.txt",
                         "git config core.trustctime false",
                         "touch -d @1700000000 a.txt && git update-index --refresh -q",
                         "touch -d @1700000000 .git/index"], [
-    capture(ONE),
     op("prepareCheckpoint"),
     sh("printf 'one\\ntwo\\nTHREE\\n' > a.txt && touch -d @1700000000 a.txt",
        "rm dir/b.txt", "printf 'new\\n' > new.txt"),
+    capture(ONE),
+    SNAPSHOT,
+    op("prepareCheckpoint"),
+    sh("printf 'staged\\n' > s.txt && git add s.txt", "rm s.txt", "echo x >> a.txt"),
     capture(TWO, ONE),
     SNAPSHOT,
     *diffs(),
     op("prepareCheckpoint"),
-    sh("printf 'staged\\n' > s.txt && git add s.txt", "rm s.txt", "echo x >> a.txt"),
+    sh("git add -A && git commit -qm later", "echo y >> a.txt"),
     capture(THREE, TWO),
     SNAPSHOT,
     *diffs(TWO, THREE),
-    op("prepareCheckpoint"),
-    sh("git add -A && git commit -qm later", "echo y >> a.txt"),
-    capture(R + "4", THREE),
-    SNAPSHOT,
-    *diffs(THREE, R + "4"),
 ])
 case("renames", ["git init -q", "seq 1 200 > long.txt", "seq 300 400 > other.txt",
                  "git add -A && git commit -qm base"],
