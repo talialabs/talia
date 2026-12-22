@@ -8,7 +8,6 @@ use talia_contracts::{
     OrchestrationV2CreationSource as CreationSource,
     OrchestrationV2ProviderSessionDetached as SessionDetached,
     OrchestrationV2ProviderThreadStatus as ProviderThreadStatus,
-    OrchestrationV2TurnItemNotification as NotificationItem,
     OrchestrationV2TurnItemStatus as ItemStatus, OrchestrationV2TurnItemUserMessage as UserMessage,
     OrchestrationV2UserMessageInputIntent as InputIntent,
 };
@@ -80,12 +79,10 @@ impl Start<'_> {
     }
 
     /// The message as the timeline shows it.
-    fn prompt_item(&self) -> Result<TurnItem, DispatchError> {
+    /// `tasks` are those a wake may speak of.
+    fn prompt_item(&self, tasks: &[Subagent]) -> TurnItem {
         let (records, next) = (self.records, self.next);
         let (run, message, now) = (&next.run, &next.message, next.now);
-        if value(&message.delegated_completion).is_some() {
-            return Err(unbuilt(&run.id, "Waking a thread with a task's result"));
-        }
         let stored = records.turn_items.iter().find_map(|item| match item {
             TurnItem::UserMessage(item)
                 if item.run_id.as_ref() == Some(&run.id) && item.message_id == message.id =>
@@ -143,43 +140,8 @@ impl Start<'_> {
         if let Some(switch) = rules::model_switch_since(records, &run.model_selection, None) {
             item.model_switch = Some(Some(switch));
         }
-        Ok(as_shown(item, message))
+        rules::notification_turn_item(item, message, tasks)
     }
-}
-
-/// `notificationTurnItem` without a task's result: a wake shows as a notice.
-pub(crate) fn as_shown(item: UserMessage, message: &Message) -> TurnItem {
-    let Some(notice) = value(&message.notification).cloned() else {
-        return TurnItem::UserMessage(Box::new(item));
-    };
-    TurnItem::Notification(Box::new(NotificationItem {
-        deferred_work: item.deferred_work,
-        tool_non_execution_kind: item.tool_non_execution_kind,
-        tool_surface: item.tool_surface,
-        tool_icon: item.tool_icon,
-        tool_source: item.tool_source,
-        id: item.id,
-        thread_id: item.thread_id,
-        run_id: item.run_id,
-        node_id: item.node_id,
-        provider_thread_id: item.provider_thread_id,
-        provider_turn_id: item.provider_turn_id,
-        native_item_ref: item.native_item_ref,
-        parent_item_id: item.parent_item_id,
-        ordinal: item.ordinal,
-        status: item.status,
-        title: item.title,
-        started_at: item.started_at,
-        completed_at: item.completed_at,
-        updated_at: item.updated_at,
-        r#type: Default::default(),
-        source: notice.source,
-        source_run_id: notice.source_run_id,
-        outcome: notice.outcome,
-        summary: notice.summary,
-        detail: notice.detail,
-        detail_truncated: None,
-    }))
 }
 
 impl Queue {
@@ -208,6 +170,18 @@ impl Queue {
         thread.first_run_ordinal.get_or_insert(next.ordinal);
         thread.last_run_ordinal = Some(next.ordinal);
         thread.updated_at = now;
+
+        let tasks = match value(&next.message.delegated_completion) {
+            Some(wake) => {
+                let filter = RecordFilter {
+                    subagent_run_ids: Some(vec![wake.parent_run_id.clone()]),
+                    ..Default::default()
+                };
+                let found = self.read(thread_id, &[RecordField::Subagents], filter);
+                found.await?.subagents
+            }
+            None => Vec::new(),
+        };
 
         let mut events = Vec::new();
         if start.selection_changed {
@@ -257,7 +231,7 @@ impl Queue {
         }
         let thread = Box::new(start.thread.clone());
         events.push(start.draft(EventBody::ProviderThreadUpdated(thread)));
-        let item = Box::new(start.prompt_item()?);
+        let item = Box::new(start.prompt_item(&tasks));
         events.push(start.of_run(EventBody::TurnItemUpdated(item)));
         let mut starting = run.clone();
         starting.provider_thread_id = Some(start.thread.id.clone());

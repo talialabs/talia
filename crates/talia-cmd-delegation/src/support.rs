@@ -69,16 +69,6 @@ impl Records<'_> {
     }
 }
 
-pub(crate) async fn thread(
-    reads: &Arc<dyn Reads>,
-    thread_id: &ThreadId,
-) -> Result<Thread, DispatchError> {
-    let found = reads.find_thread(thread_id).await;
-    found
-        .and_then(|found| found.ok_or_else(|| ReadError::NotFound(thread_id.clone())))
-        .map_err(|error| projection(thread_id, error))
-}
-
 /// One run with a node of the thread and what the run's current turn is found
 /// from (`getRunProviderRecords`, `ProjectionStore.ts:9843`).
 pub(crate) async fn run_provider_records(
