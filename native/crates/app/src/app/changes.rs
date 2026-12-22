@@ -7,7 +7,7 @@ use rune::{TextEdit, Tx};
 use rune_kit::diff::{DiffMode, DiffState, FileDiff, FileStatus};
 use talia_native_client::Call;
 use talia_native_client::changes::{self, Against, Changed, Preview, Turn};
-use talia_native_client::changes::{base, tree};
+use talia_native_client::changes::{base, commits, tree};
 use talia_native_client::time::Millis;
 
 use super::Main;
@@ -24,12 +24,18 @@ pub enum Scope {
     Uncommitted,
     /// The turn with this number; none for the latest.
     Turn(Option<u32>),
+    /// One commit of the branch.
+    Commit,
 }
 
 /// The list that is open over the tab.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Menu {
     Scope,
+    /// The turns, behind "Turn" in the list of scopes.
+    Turns,
+    /// The branch's commits, behind "Commits" there.
+    Commits,
     More,
     /// What the branch is compared with.
     Base,
@@ -43,6 +49,8 @@ struct Of {
     what: What,
     /// The chosen base, for the branch's changes.
     base: Option<String>,
+    /// The commit that is shown.
+    commit: Option<String>,
     spaces: bool,
     /// Of the checkout's status when it was asked.
     revision: String,
@@ -153,6 +161,19 @@ pub struct State {
     /// What is typed in the list of bases.
     pub base_search: TextEdit,
     refs: Option<Refs>,
+    /// The commit chosen for a thread.
+    chosen_commits: HashMap<String, String>,
+    commit_list: Option<CommitList>,
+    /// What the list showed when it was opened; it keeps that while it is open.
+    opened_commits: Option<commits::Commits>,
+}
+
+/// The branch's commits, as far as the server has answered.
+#[derive(Debug)]
+struct CommitList {
+    cwd: String,
+    base: Option<String>,
+    read: Option<Result<commits::Commits, String>>,
 }
 
 /// The refs a base is chosen from, as far as the server has answered.
@@ -198,20 +219,105 @@ impl Main {
             return;
         };
         // One older turn of one thread is nothing to open other threads at.
-        if !matches!(scope, Scope::Turn(Some(_))) {
+        if !matches!(scope, Scope::Turn(Some(_)) | Scope::Commit) {
             self.changes.opens_at = scope;
         }
         self.changes.scopes.insert(thread, scope);
         self.follow_diff();
     }
 
+    /// Whether the list of scopes is open, or one of the lists behind it.
+    #[must_use]
+    pub fn scope_menu_is_open(&self) -> bool {
+        let menu = self.changes.menu;
+        matches!(menu, Some(Menu::Scope | Menu::Turns | Menu::Commits))
+    }
+
     pub fn open_diff_menu(&mut self, menu: Menu) {
         self.changes.menu = (self.changes.menu != Some(menu)).then_some(menu);
+        if self.changes.menu == Some(Menu::Commits) {
+            self.ask_commits();
+        }
         if self.changes.menu == Some(Menu::Base) {
             self.changes.base_search = TextEdit::new("");
             self.changes.refs = None;
             self.search_bases();
         }
+    }
+
+    /// The commit that is shown, while one is.
+    #[must_use]
+    pub fn diff_commit(&self) -> Option<&str> {
+        if self.diff_scope() != Scope::Commit {
+            return None;
+        }
+        let sha = self.changes.chosen_commits.get(self.thread_id()?);
+        sha.map(String::as_str)
+    }
+
+    /// The subject of that commit, once the server has said it.
+    #[must_use]
+    pub fn diff_subject(&self) -> Option<&str> {
+        let shown = self.changes.shown.as_ref()?;
+        let sha = self.diff_commit()?;
+        (shown.preview.head.as_deref() == Some(sha))
+            .then_some(shown.preview.subject.as_deref())
+            .flatten()
+    }
+
+    /// Shows one commit; the one that is shown, chosen again, gives the branch's changes back.
+    pub fn choose_commit(&mut self, sha: &str) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let scope = if self.diff_commit() == Some(sha) {
+            Scope::Branch
+        } else {
+            let chosen = (thread.clone(), sha.to_owned());
+            self.changes.chosen_commits.insert(chosen.0, chosen.1);
+            Scope::Commit
+        };
+        self.changes.menu = None;
+        self.changes.scopes.insert(thread, scope);
+        self.follow_diff();
+    }
+
+    /// Reads the branch's commits again; what was read before is shown meanwhile.
+    fn ask_commits(&mut self) {
+        let Some(cwd) = self.thread_row().map(|row| row.cwd.clone()) else {
+            return;
+        };
+        let base = self.chosen_diff_base().map(str::to_owned);
+        let before = self.changes.commit_list.take();
+        let before = before.filter(|list| list.cwd == cwd && list.base == base);
+        let read = before.and_then(|list| list.read);
+        self.changes.opened_commits = read.clone().and_then(Result::ok);
+        let payload = commits::payload(&cwd, base.as_deref());
+        let asked = (cwd.clone(), base.clone());
+        self.changes.commit_list = Some(CommitList { cwd, base, read });
+        let call = Call::read("review.getBranchCommits", payload);
+        self.call(call, move |main, answer| {
+            let Some(list) = &mut main.changes.commit_list else {
+                return;
+            };
+            if (&list.cwd, &list.base) != (&asked.0, &asked.1) {
+                return;
+            }
+            list.read = Some(answer.map_err(|refusal| refusal.text).and_then(|answer| {
+                let read = commits::read(&answer);
+                read.ok_or_else(|| "The server's answer could not be read.".to_owned())
+            }));
+        });
+    }
+
+    /// The commits of the list, or why there are none; none while they are being read.
+    #[must_use]
+    pub fn diff_commits(&self) -> Option<Result<&commits::Commits, &str>> {
+        if let Some(opened) = &self.changes.opened_commits {
+            return Some(Ok(opened));
+        }
+        let read = self.changes.commit_list.as_ref()?.read.as_ref()?;
+        Some(read.as_ref().map_err(String::as_str))
     }
 
     /// The base the user chose for this thread; none for the one git finds.
@@ -440,11 +546,14 @@ impl Main {
             }
             Scope::Branch => What::Checkout(Against::Base),
             Scope::Uncommitted => What::Checkout(Against::Head),
+            Scope::Commit => What::Checkout(Against::Commit),
         };
         let revision = match what {
-            What::Turn(_) => String::new(),
+            // A commit stays as it is, and a turn's checkpoint is in `what`.
+            What::Turn(_) | What::Checkout(Against::Commit) => String::new(),
             What::Checkout(_) => self.view.changes.as_ref()?.revision.clone(),
         };
+        let commit = self.diff_commit().map(str::to_owned);
         let base = (what == What::Checkout(Against::Base))
             .then(|| self.chosen_diff_base().map(str::to_owned))
             .flatten();
@@ -453,6 +562,7 @@ impl Main {
             cwd,
             what,
             base,
+            commit,
             spaces: self.changes.spaces,
             revision,
         })
@@ -480,8 +590,9 @@ impl Main {
         // Of the same changes read again, what is there stays until the answer.
         let before = self.changes.shown.take().filter(|shown| {
             let shown = &shown.of;
-            (&shown.thread, &shown.cwd, &shown.base, shown.spaces)
-                == (&of.thread, &of.cwd, &of.base, of.spaces)
+            (&shown.thread, &shown.cwd, &shown.base, &shown.commit)
+                == (&of.thread, &of.cwd, &of.base, &of.commit)
+                && shown.spaces == of.spaces
                 && shown.what.same_changes(of.what)
         });
         let (mut phase, preview, mut files) = match before {
@@ -510,6 +621,9 @@ impl Main {
                 let mut payload = changes::preview(&of.cwd, against, ignore);
                 if let Some(base) = &of.base {
                     payload["baseRef"] = serde_json::json!(base);
+                }
+                if let Some(commit) = &of.commit {
+                    payload["commitSha"] = serde_json::json!(commit);
                 }
                 Some(Call::read("review.getDiffPreview", payload))
             }
