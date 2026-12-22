@@ -1,4 +1,5 @@
-//! What the turns of a thread changed, from its checkpoints: upstream's
+//! Changed files, their diffs, commits and pull requests: the requests, and what their answers mean.
+//! What the turns of a thread changed comes from its checkpoints: upstream's
 //! `deriveThreadCheckpointSummaries` and `changedFileTotals`.
 
 use serde::Deserialize;

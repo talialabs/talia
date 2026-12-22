@@ -1,4 +1,4 @@
-//! What a turn changed, and the panel that shows it.
+//! Changed files, their diffs, commits and pull requests.
 
 use crate::scene;
 

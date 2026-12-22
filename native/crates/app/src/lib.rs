@@ -24,6 +24,7 @@ mod diff_stat;
 pub mod field;
 pub mod icons;
 pub mod keys;
+pub mod kit;
 pub mod look;
 pub mod pairing;
 pub mod panel;
