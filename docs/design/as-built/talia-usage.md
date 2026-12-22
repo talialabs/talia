@@ -18,12 +18,24 @@ The Usage page: `server.getUsageSummary` and `server.refreshUsageRates`
   again when it or its WAL changed; a forked session's copies count once.
 - `muse.rs` reads Muse's `session.jsonl`. Where they are only Muse says: an
   instance that is on has its `muse serve` started read only and asked for
-  `museHome`, once; a Muse that does not answer is asked again after 30 s.
+  `museHome`, once; a Muse that does not answer is asked again after 30 s. The
+  answer is saved under a hash of the command and its variables.
 - `antigravity.rs` reads the protocol buffers in Antigravity's conversation
   databases (the programs' folders, `ANTIGRAVITY_DATA_DIR`, and the profiles
   talia keeps in `userdata/providers/antigravity`). Requests that share an id
   are one across all databases, and a model known by number in one is named by
   another. A deleted database still counts.
+- `store.rs` saves what was read in `userdata/usage-scan-cache-v21.json` and
+  `usage-antigravity-cache-v1.json`, laid out as upstream's, so a deleted
+  transcript still counts after a restart and upstream's files can be copied in.
+  `usageHistoryRetentionDays` forgets the saved usage of files written to
+  before then. A folder that is gone keeps its path and volume id.
+  It is written two seconds after an answer, and as the server stops. A file
+  that cannot be read whole is kept as `<name>.unreadable`, and then the saved
+  windows do not count as read. Upstream's `.changes` file is read, and
+  removed once talia has written the whole file.
+- A `provisional` request is answered from what was saved, marked `refreshing`,
+  where every transcript folder was read for the window before.
 - Grok is off in upstream and talia; its configured instances that were turned
   on and allowed are still read, and ask for nothing.
 - A Codex account is read from `sessions`, `archived_sessions` and its samples
@@ -31,8 +43,7 @@ The Usage page: `server.getUsageSummary` and `server.refreshUsageRates`
   `--session-dir`, its environment or its `settings.json` say.
 - `rates.rs` is LiteLLM's price list with the lookup rules (names with and
   without a maker, `alias_of`, also where it corrects a reseller's price,
-  long-context prices, fast and ultrafast, one-hour cache writes) and the
-  user's own prices. `prices.rs` fetches it once a day over
+  long-context prices, fast and ultrafast, one-hour cache writes) and the user's own prices. `prices.rs` fetches it once a day over
   HTTPS and saves it in `userdata/usage-model-rates.json`, as upstream does.
 - `summary.rs` adds up by day or hour, model and folder.
 - An account is read only when the user allowed it (`usageAccess`); the others
@@ -41,20 +52,23 @@ The Usage page: `server.getUsageSummary` and `server.refreshUsageRates`
 ## Proof
 
 `tests/oracle/regenerate.sh` records what upstream's real server answers for a
-made-up home, price list and settings in ten windows and filters;
+made-up home, price list and settings in ten windows and filters, and over four
+restarts with deleted transcripts and a retention, with the files it saved;
 `tests/it/main.rs` compares, with 1e-9 for sums whose order differs.
 
 ## Missing
 
 - Cursor's usage (an account call, not files) is neither read nor asked about.
 - Upstream does not wait for Muse's answer: it says `refreshing` and finds out
-  in the background, and it keeps the answer over a restart.
-- A changed OpenCode database is read whole again; upstream keeps each row it
-  already parsed.
+  in the background.
+- OpenCode's databases are not saved: a `provisional` request reads them, and
+  a changed one is read whole again; upstream keeps each row it parsed.
 - A Codex request written before its thread's speed was known keeps the normal
   price; upstream looks the speed up in its own history of turns.
-- What was read is kept in memory only. Upstream saves it, so it still counts
-  transcripts deleted before a restart; the first look after a start reads
-  everything within the window again.
-- `provisional` and `maxStaleMs` always get the full answer, never a quick old
-  one; `refreshing` is never set. `physicalSourceId` is not given.
+- Upstream also keeps the daily answers on disk, to answer before it has read
+  the saved scan, and reuses an answer for `maxStaleMs`. Here neither is done.
+- `physicalSourceId` is not given: only a WSL server that the desktop app
+  started has one.
+- `talia import` does not copy upstream's saved scan.
+- Only version 21 of upstream's scan file is read. Its older files (v4 to v20)
+  are ignored: their totals are read from the transcripts that are still there.

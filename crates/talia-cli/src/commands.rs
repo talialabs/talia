@@ -349,6 +349,37 @@ const USAGE_COMMANDS: &[Spec] = &[
     ),
 ];
 
+const SCOPE: Flag = Flag {
+    name: "scope",
+    kind: Kind::Text,
+    description: "Authorization scope to grant. Repeat for multiple scopes; replaces the default set: orchestration:read, orchestration:operate, settings:write, providers:manage, environment:maintain, preview:operate, diagnostics:read, terminal:read, terminal:operate, source-control:write, filesystem:read, filesystem:write, relay:read, access:read, access:write, relay:write.",
+};
+
+const PAIR_FLAGS: &[Flag] = &[
+    BASE_DIR,
+    SCOPE,
+    Flag {
+        name: "ttl",
+        kind: Kind::Text,
+        description: "Token TTL, for example `5m`, `1h`, or `15 minutes`. Defaults to 5 minutes.",
+    },
+    Flag {
+        name: "label",
+        kind: Kind::Text,
+        description: "Optional label shown in the server's connections list.",
+    },
+    Flag {
+        name: "tailscale",
+        kind: Kind::Switch,
+        description: "Publish the server over Tailscale Serve HTTPS and pair through the tailnet URL.",
+    },
+    Flag {
+        name: "tailscale-serve-port",
+        kind: Kind::Count,
+        description: "HTTPS port for Tailscale Serve when --tailscale is enabled.",
+    },
+];
+
 pub(crate) static ROOT: Spec = group(
     "talia",
     "Work with talia from a terminal or a script.",
@@ -388,6 +419,12 @@ pub(crate) static ROOT: Spec = group(
             "usage",
             "Read usage and subscription limits as JSON from the running local server.",
             USAGE_COMMANDS,
+        ),
+        leaf(
+            "pair",
+            "Mint a pairing token for a running talia server and print it as a QR code.",
+            &[],
+            PAIR_FLAGS,
         ),
     ],
 );

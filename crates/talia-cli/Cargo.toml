@@ -17,6 +17,7 @@ futures-util.workspace = true
 http-body-util.workspace = true
 hyper.workspace = true
 hyper-util.workspace = true
+qrcodegen.workspace = true
 regex.workspace = true
 rustix = { workspace = true, features = ["process"] }
 serde.workspace = true

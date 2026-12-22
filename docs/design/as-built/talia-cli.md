@@ -23,6 +23,9 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   The opener gets a process group of its own, not a session of its own (that takes `setsid`, and
   so `unsafe` or a helper): a browser it starts survives Ctrl+C and a closed terminal, but not
   what ends the whole session.
+- `pair`: a new pairing code for the running server, as QR code, address and app link.
+  The code goes to standard output and nowhere else. The link, the app link, the QR code and
+  the durations of `--ttl` are compared with upstream's own code (`tests/upstream/record.sh`).
 - Compared with upstream's own commands: `talia-server/tests/commands/record.mjs`.
 
 ## How a command gets in
@@ -35,6 +38,8 @@ process lives. It then writes itself a session into that database with the serve
 
 - `thread`'s workflow commands, `project`'s other subcommands, `browser setup`, and the other
   command groups. `--completions` and `--wizard`. WSL's browser.
+- `auth` (list and revoke codes and sessions) is the next slice. `pair --tailscale` is
+  refused.
 - Where upstream prints a thrown error with its stack, talia prints the message.
 - A server that stops between the check and the request: talia says it refused the connection
   and changes nothing, where upstream takes the lock and makes the change itself.

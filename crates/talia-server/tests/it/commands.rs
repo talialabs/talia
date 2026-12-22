@@ -17,10 +17,10 @@ use crate::first_turn::use_fake_claude;
 use crate::server::{Home, PATIENCE, Server, path};
 use crate::sign_in::{http, start};
 
-struct Ran {
-    code: i32,
-    stdout: String,
-    stderr: String,
+pub(crate) struct Ran {
+    pub(crate) code: i32,
+    pub(crate) stdout: String,
+    pub(crate) stderr: String,
 }
 
 /// A browser for this machine, which only writes down what it was asked.
@@ -75,7 +75,7 @@ async fn run(mut command: Command, stdin: &str) -> Ran {
 }
 
 /// `talia <args>` on the data of `home`, from its project's folder.
-async fn talia(home: &Home, args: &[&str]) -> Ran {
+pub(crate) async fn talia(home: &Home, args: &[&str]) -> Ran {
     let base = home.base_dir().display().to_string();
     let mut all = args.to_vec();
     all.extend(["--base-dir", &base]);

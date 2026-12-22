@@ -70,6 +70,8 @@ impl Feature for Settings {
             "environmentIcon",
             "secretSourceCheck",
             "agentMcpServerUpdates",
+            // A save of an edited generator must not bring a removed one back.
+            "textGeneratorUpdates",
         ]);
         let service = Arc::new(Lazy {
             options: app.needs::<ServerOptions>(),
