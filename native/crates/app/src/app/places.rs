@@ -4,9 +4,9 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
 
-use rune::image::ImageLimits;
 use rune::{Key, KeyEvent, Pixels, TextEdit, Tx};
 use serde_json::Value;
+use talia_native_client::attached::{Decoded, Source};
 use talia_native_client::places::files::{self, File, Kind as FileKind, LARGEST_FILE, Upload};
 use talia_native_client::places::projects::{self, Folder};
 use talia_native_client::places::{
@@ -18,6 +18,7 @@ use talia_native_client::time::Millis;
 use talia_native_client::{Call, Refusal};
 
 use super::Main;
+use super::conversation::decode;
 use crate::composer::FIELD;
 use crate::field::Menu;
 
@@ -377,6 +378,10 @@ fn row_is_found(row: &Row) -> bool {
 /// The longer side of a thumbnail: twice the tile's, so that a wide picture stays sharp.
 const THUMBNAIL: u32 = 256;
 
+fn small(file: &[u8]) -> Option<Decoded> {
+    decode(file, THUMBNAIL, THUMBNAIL)
+}
+
 const TOO_MANY: &str = "You can attach up to 100 files per message.";
 
 fn too_large(name: &str, most: u64) -> String {
@@ -531,15 +536,22 @@ impl Main {
         *kept = files;
     }
 
+    /// Makes the small pixels of a picture's tile, beside the window.
     pub(crate) fn make_thumbnail(&mut self, picture: &Picture) {
-        let limits = ImageLimits::default();
-        let small =
-            rune::image::raster_rgba_contain(&picture.bytes, THUMBNAIL, THUMBNAIL, limits).ok();
-        let pixels = small.map(|(width, height, rgba)| Pixels::from_rgba(width, height, rgba));
+        let bytes = Arc::clone(&picture.bytes);
         let thumbnails = &mut self.places.attached.thumbnails;
         // Those of pictures that are gone.
         thumbnails.retain(|(bytes, _)| Arc::strong_count(bytes) > 1);
-        thumbnails.push((Arc::clone(&picture.bytes), pixels));
+        thumbnails.push((Arc::clone(&bytes), None));
+        let source = Source::File(Arc::clone(&bytes));
+        self.get_file(source, small, move |main, file| {
+            let made = file.ok().and_then(|file| file.decoded);
+            let pixels = made.map(|one| Pixels::from_rgba(one.size.0, one.size.1, one.rgba));
+            let mut thumbnails = main.places.attached.thumbnails.iter_mut();
+            if let Some(slot) = thumbnails.find(|(of, _)| Arc::ptr_eq(of, &bytes)) {
+                slot.1 = pixels;
+            }
+        });
     }
 
     #[must_use]
@@ -810,7 +822,9 @@ impl Main {
                 true
             }
             Key::Up if rows > 0 => {
-                let next = adding.highlighted.map_or(rows - 1, |row| (row + rows - 1) % rows);
+                let next = adding
+                    .highlighted
+                    .map_or(rows - 1, |row| (row + rows - 1) % rows);
                 adding.highlighted = Some(next);
                 true
             }
@@ -871,7 +885,10 @@ impl Main {
             return;
         }
         if path.starts_with('.') {
-            self.add_failed("Failed to add project", "Relative paths require an active project.");
+            self.add_failed(
+                "Failed to add project",
+                "Relative paths require an active project.",
+            );
             return;
         }
         if let Some(existing) = self.project_at(path) {

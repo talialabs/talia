@@ -383,7 +383,10 @@ fn submit(runtime: &mut Runtime<App>) {
 fn a_folder_is_browsed_and_added_as_a_project() {
     let mut runtime = adding("source-folder");
     let listed = asked(&runtime, "filesystem.browse");
-    assert_eq!(listed.last().expect("a list").1, json!({"partialPath": "~/"}));
+    assert_eq!(
+        listed.last().expect("a list").1,
+        json!({"partialPath": "~/"})
+    );
     folders(&mut runtime, "~/", &["notes", "work"]);
     // No row has the keys until one is moved to: Return takes what is written.
     press(&mut runtime, Key::Down);
@@ -422,7 +425,9 @@ fn a_repository_is_cloned_to_a_folder_of_its_name() {
     assert_eq!(typed(&runtime), Some("~/lantern"));
     folders(&mut runtime, "~/", &[]);
     press(&mut runtime, Key::Enter);
-    let (_, payload) = asked(&runtime, "projectClone.start").pop().expect("a clone");
+    let (_, payload) = asked(&runtime, "projectClone.start")
+        .pop()
+        .expect("a clone");
     assert_eq!(payload["remoteUrl"], "https://example.com/team/lantern.git");
     assert_eq!(payload["destinationPath"], "~/lantern");
     assert_eq!(payload["title"], "lantern");
@@ -440,4 +445,95 @@ fn escape_steps_back_out_of_adding_a_project() {
     press(&mut runtime, Key::Escape);
     assert!(runtime.find("add-input").is_none());
     assert_eq!(typed(&runtime), None);
+}
+
+/// The title of the project of what is open.
+fn open_project(runtime: &Runtime<App>) -> Option<&str> {
+    let main = runtime.state.main()?;
+    main.thread_row().map(|row| row.project.as_str())
+}
+
+#[test]
+fn a_real_server_adds_a_folder_and_a_clone_as_projects() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    // The server's own home folder, which `~/` is.
+    let theirs = home.path().join("home");
+    std::fs::create_dir_all(theirs.join("lantern")).expect("a folder");
+    let repository = home.path().join("beacon");
+    for arguments in [
+        &["init", "--quiet"][..],
+        &[
+            "-c",
+            "user.name=a",
+            "-c",
+            "user.email=a@b",
+            "commit",
+            "--quiet",
+            "--allow-empty",
+            "-m",
+            "one",
+        ],
+    ] {
+        std::fs::create_dir_all(&repository).expect("a folder");
+        let done = std::process::Command::new("git")
+            .args(arguments)
+            .current_dir(&repository)
+            .status()
+            .expect("git");
+        assert!(done.success());
+    }
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&theirs);
+    let host = host_with(store, talia_native::clock);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(crate::FRAME);
+    runtime.click("link");
+    crate::enter(&mut runtime, &link);
+    until(&mut runtime, "opening the thread", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some())
+    });
+
+    runtime.click("add-project");
+    settle(&mut runtime);
+    runtime.click("source-folder");
+    until(&mut runtime, "the listing", |runtime| {
+        let adding = main_of(runtime).places.adding.as_ref();
+        adding.is_some_and(|adding| adding.folders().iter().any(|one| one.name == "lantern"))
+    });
+    type_in(&mut runtime, "lant");
+    press(&mut runtime, Key::Down);
+    press(&mut runtime, Key::Enter);
+    assert_eq!(typed(&runtime), Some("~/lantern/"));
+    submit(&mut runtime);
+    until(&mut runtime, "the new project's thread", |runtime| {
+        open_project(runtime) == Some("lantern")
+    });
+
+    runtime.click("add-project");
+    settle(&mut runtime);
+    runtime.click("source-url");
+    settle(&mut runtime);
+    type_in(&mut runtime, repository.to_str().expect("a path"));
+    press(&mut runtime, Key::Enter);
+    type_in(&mut runtime, "-copy");
+    press(&mut runtime, Key::Enter);
+    until(&mut runtime, "the clone's thread", |runtime| {
+        let adding = main_of(runtime).places.adding.as_ref();
+        if let Some(error) = adding.and_then(|adding| adding.error.as_ref()) {
+            panic!("{error}");
+        }
+        open_project(runtime) == Some("beacon-copy")
+    });
+    assert!(theirs.join("beacon-copy/.git").is_dir());
+    drop(runtime);
+    tokio.block_on(server.kill());
 }

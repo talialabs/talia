@@ -155,7 +155,12 @@ pub fn clone_name(url: &str) -> &str {
             path,
         ),
         // `user@host:owner/repository`
-        None => (url.split('/').next().is_some_and(|first| first.contains('@') && first.contains(':')), url),
+        None => (
+            url.split('/')
+                .next()
+                .is_some_and(|first| first.contains('@') && first.contains(':')),
+            url,
+        ),
     };
     let mut parts = path
         .split(['/', '\\', ':'])
@@ -167,7 +172,11 @@ pub fn clone_name(url: &str) -> &str {
         return "";
     }
     let name = last.strip_suffix(".git").unwrap_or(last);
-    if name == "." || name == ".." { "" } else { name }
+    if name == "." || name == ".." {
+        ""
+    } else {
+        name
+    }
 }
 
 /// Where a clone of `url` goes at first.
@@ -231,10 +240,18 @@ mod tests {
             name: name.into(),
             path: format!("/w/{name}"),
         };
-        let all = [folder(".cache"), folder("tide-map"), folder("map"), folder("Maps")];
+        let all = [
+            folder(".cache"),
+            folder("tide-map"),
+            folder("map"),
+            folder("Maps"),
+        ];
         let names = |leaf: &str| {
             let found = narrowed(&all, leaf);
-            found.iter().map(|one| one.name.as_str()).collect::<Vec<_>>()
+            found
+                .iter()
+                .map(|one| one.name.as_str())
+                .collect::<Vec<_>>()
         };
         assert_eq!(names(""), ["tide-map", "map", "Maps"]);
         assert_eq!(names("map"), ["map", "Maps", "tide-map"]);
@@ -243,7 +260,10 @@ mod tests {
 
     #[test]
     fn a_clone_is_named_after_its_repository() {
-        assert_eq!(clone_name("https://github.com/talialabs/talia.git"), "talia");
+        assert_eq!(
+            clone_name("https://github.com/talialabs/talia.git"),
+            "talia"
+        );
         assert_eq!(clone_name("git@github.com:talialabs/talia"), "talia");
         assert_eq!(clone_name("ssh://git@host/x/y/"), "y");
         assert_eq!(clone_name("file:///srv/repo.git"), "repo");
