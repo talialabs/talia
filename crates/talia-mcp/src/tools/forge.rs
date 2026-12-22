@@ -1,4 +1,4 @@
-//! The tools that read and change pull requests on their host
+//! The tools that open, read and change pull requests on their host
 //! (`toolkits/pullRequests/handlers.ts`). The host is asked through
 //! [`PullRequestActions`], so that agents and the web app share one client,
 //! one quota and one set of held reads.
@@ -6,6 +6,7 @@
 //! These tools declare their failures as errors, so the agent reads the
 //! message alone.
 
+use std::path::Path;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -13,16 +14,19 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Map, Value, json};
 use talia_app::{Registry, Want};
-use talia_contracts::{OrchestrationProjectShell, ThreadPullRequestLinkSource as Source};
-use talia_fold::pull_request_links;
-use talia_kernel::PullRequestActions;
+use talia_contracts::{
+    OrchestrationProjectShell, OrchestrationV2AppThreadLineageRelationshipToParent as Relationship,
+    ThreadPullRequestLinkSource as Source,
+};
+use talia_fold::{pull_request_key, pull_request_links};
+use talia_kernel::{AgentPullRequest, AgentPullRequests, PullRequestActions, ThreadFolders};
 use talia_model::{Thread, ThreadId};
 use talia_prims::js;
 use talia_settlement::visible;
 
-use super::access::{Services, id_argument, unavailable};
+use super::access::{Calling, Services, id_argument, unavailable};
 use super::output;
-use super::pull_requests::{Target, failure, plain, remote, resolve};
+use super::pull_requests::{CHILD_REPORT, Target, failure, plain, remote, resolve};
 use super::routed::{Check, add_routed_with};
 use crate::caller::Caller;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
@@ -31,9 +35,13 @@ use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
 const CONVERSATION_PAGE_CHARS: usize = 32_000;
 /// How many further pages of one review thread a read asks for.
 const THREAD_COMMENT_PAGES: usize = 4;
+const HOOKS_SKIPPED: &str = "The repository's push hooks were not run, because this client cannot ask a person to approve them.";
+const LABELS_NOT_ADDED: &str =
+    "Its labels could not be added. Add them with pull_request_update, which says why if it fails.";
 
 #[derive(Clone, Copy, Debug)]
 enum Which {
+    Create,
     List,
     Read,
     Update,
@@ -42,6 +50,7 @@ enum Which {
 impl Which {
     fn name(self) -> &'static str {
         match self {
+            Self::Create => "pull_request_create",
             Self::List => "pull_request_list",
             Self::Read => "pull_request_read",
             Self::Update => "pull_request_update",
@@ -49,19 +58,23 @@ impl Which {
     }
 
     fn writes(self) -> bool {
-        matches!(self, Self::Update)
+        matches!(self, Self::Create | Self::Update)
     }
 }
 
 struct ForgeTool {
     services: Arc<Services>,
     actions: Want<dyn PullRequestActions>,
+    opener: Want<dyn AgentPullRequests>,
+    folders: Want<dyn ThreadFolders>,
     which: Which,
 }
 
 pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
     let actions = app.wants::<dyn PullRequestActions>();
-    for which in [Which::List, Which::Read, Which::Update] {
+    let opener = app.wants::<dyn AgentPullRequests>();
+    let folders = app.wants::<dyn ThreadFolders>();
+    for which in [Which::Create, Which::List, Which::Read, Which::Update] {
         let check = if which.writes() {
             Check::Writes
         } else {
@@ -70,6 +83,8 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         let tool = ForgeTool {
             services: Arc::clone(services),
             actions: actions.clone(),
+            opener: opener.clone(),
+            folders: folders.clone(),
             which,
         };
         add_routed_with(app, services, which.name(), check, plain, tool);
@@ -542,12 +557,194 @@ impl ForgeTool {
     }
 
     /// The checks of the writing tools (`writesWithCapability`).
-    async fn writer(&self, caller: &Arc<Caller>) -> Result<(), ToolError> {
+    async fn writer(&self, caller: &Arc<Caller>) -> Result<Calling, ToolError> {
         let calling = self.services.writing_caller(caller, None).await;
         let calling = calling.map_err(plain)?;
         calling
             .not_linked("start work here that is not its link's")
-            .map_err(plain)
+            .map_err(plain)?;
+        Ok(calling)
+    }
+
+    /// The folder `pull_request_create` opens from (`pullRequestCwd`).
+    async fn checkout(
+        &self,
+        thread: &Thread,
+        project: &OrchestrationProjectShell,
+    ) -> Result<String, ToolError> {
+        let worktree = thread.worktree_path.as_ref().map(|path| path.as_str());
+        let own = worktree.unwrap_or(project.workspace_root.as_str());
+        let identified = project.repository_identity.as_ref();
+        // A repository with no remote also has no identity: its pull request
+        // must not go to a nested one.
+        if identified.is_some_and(Option::is_some)
+            || tokio::fs::try_exists(Path::new(own).join(".git"))
+                .await
+                .unwrap_or(false)
+        {
+            return Ok(own.to_owned());
+        }
+        let Some(folders) = self.folders.get() else {
+            return Ok(own.to_owned());
+        };
+        let project_id = &thread.project_id;
+        let workspace = folders.for_thread(project_id, worktree).await;
+        let workspace = workspace.map_err(|error| forge(error.to_string()))?;
+        let repositories: Vec<_> = workspace
+            .folders
+            .iter()
+            .filter(|folder| folder.is_git_repository)
+            .collect();
+        match repositories.as_slice() {
+            [] => Ok(own.to_owned()),
+            [only] => Ok(only.path.clone()),
+            several => {
+                let names: Vec<&str> = several.iter().map(|it| it.name.as_str()).collect();
+                Err(forge(format!(
+                    "This project's folder is not a repository and holds several ({}), so pull_request_create cannot tell which one to open a PR from.",
+                    names.join(", ")
+                )))
+            }
+        }
+    }
+
+    async fn create(
+        &self,
+        caller: &Arc<Caller>,
+        input: &Map<String, Value>,
+    ) -> Result<Value, ToolError> {
+        let calling = self.writer(caller).await?;
+        let thread = self.own_thread(caller).await?;
+        let Some(project) = self.project(&thread).await? else {
+            return Err(no_project(""));
+        };
+        let opener = self
+            .opener
+            .get()
+            .ok_or_else(|| unavailable("no git actions"))?;
+        let flag = |key: &str| input.get(key).and_then(Value::as_bool) == Some(true);
+        let draft = flag("draft");
+        let text = |key: &str| id_argument(input, key).map(str::to_owned);
+        let opening = AgentPullRequest {
+            cwd: self.checkout(&thread, &project).await?,
+            head: text("head"),
+            title: text("title").unwrap_or_default(),
+            body: input
+                .get("body")
+                .and_then(Value::as_str)
+                .unwrap_or_default()
+                .to_owned(),
+            base: text("base"),
+            draft,
+            private: flag("private"),
+            // The repository's push hooks are its owner's code. Below full
+            // access the agent's own commands wait for a person, and nobody
+            // here can be asked.
+            hooks: calling.full_access("", "").is_ok(),
+        };
+        let opened = opener.open_for_agent(opening).await.map_err(forge)?;
+        let Some(url) = &opened.url else {
+            return Err(forge(
+                "The host accepted the PR but does not list it yet. Find it with pull_request_list.",
+            ));
+        };
+        let named = json!({ "url": url }).as_object().cloned();
+        let target = resolve(&named.unwrap_or_default(), Some(&project))?;
+        let reference = json!({
+            "projectId": project.id,
+            "host": target.key.host,
+            "repository": target.key.repository,
+            "number": target.key.number,
+        });
+        let located = Located { target, reference };
+
+        // A request the branch already had, or one the host opened ready.
+        let mut not_drafted = None;
+        if draft && (!opened.created || opened.draft == Some(false)) {
+            not_drafted = self.draft(&located, opened.created).await.err();
+        }
+        let mut labelled = true;
+        if input.contains_key("labels") {
+            let labels = trimmed(input, "labels");
+            let asked = located.with(json!({ "labels": labels, "applied": true }));
+            labelled = self.ask("setLabels", asked).await.is_ok();
+        }
+        self.link(&calling, &thread, &located.target).await?;
+
+        let mut notes = Vec::new();
+        if opened.hooks_skipped {
+            notes.push(HOOKS_SKIPPED.to_owned());
+        }
+        if !labelled {
+            notes.push(LABELS_NOT_ADDED.to_owned());
+        }
+        if let Some(why) = not_drafted {
+            notes.push(format!(
+                "It is open, and was not made a draft: {why} Say so, and leave it open."
+            ));
+        }
+        let mut result = located.identity();
+        result.insert("headBranch".to_owned(), opened.head.clone().into());
+        result.insert("created".to_owned(), opened.created.into());
+        if !notes.is_empty() {
+            result.insert("note".to_owned(), notes.join(" ").into());
+        }
+        if thread.lineage.relationship_to_parent == Some(Relationship::Subagent) {
+            result.insert("next".to_owned(), CHILD_REPORT.into());
+        }
+        Ok(Value::Object(result))
+    }
+
+    /// Makes the pull request a draft (`draftOpened`), and says why when it is
+    /// not one.
+    async fn draft(&self, located: &Located, created: bool) -> Result<(), String> {
+        let actions = self.actions().map_err(|_| "No host to ask.".to_owned())?;
+        let why = |error: Value| message_of(&error);
+        if !created {
+            let asked = located.with(json!({ "allowStale": false }));
+            let summary = actions.pull_requests("summary", asked).await.map_err(why)?;
+            if summary["isDraft"] == true {
+                return Ok(());
+            }
+        }
+        let asked = located.with(json!({ "action": "draft" }));
+        let done = actions.pull_requests("runAction", asked).await;
+        done.map(drop).map_err(why)
+    }
+
+    /// `linkToThread`: the thread shows the pull request it opened.
+    async fn link(
+        &self,
+        calling: &Calling,
+        thread: &Thread,
+        target: &Target,
+    ) -> Result<(), ToolError> {
+        let linked = pull_request_links(thread).iter().any(|link| {
+            link.source != Source::StackDismissed
+                && pull_request_key(&link.host, &link.repository, link.number, Some(&link.url))
+                    == target.key
+        });
+        if linked {
+            return Ok(());
+        }
+        let uuid = self.services.env.get().uuids.v4();
+        let command = json!({
+            "type": "thread.pull-request.link",
+            "commandId": format!("server:mcp-pr-create:{}:{uuid}", thread.id),
+            "threadId": thread.id,
+            "host": target.key.host,
+            "repository": target.key.repository,
+            "number": target.key.number,
+            "url": target.url,
+            "source": "created",
+        });
+        let done = self.services.dispatch(calling, command).await;
+        done.map(drop).map_err(|_| {
+            failure(
+                "PullRequestLinkFailedError",
+                "Could not link the pull request.",
+            )
+        })
     }
 
     async fn list(
@@ -921,6 +1118,7 @@ impl ForgeTool {
         input: &Map<String, Value>,
     ) -> Result<Value, ToolError> {
         match self.which {
+            Which::Create => self.create(caller, input).await,
             Which::List => self.list(caller, input).await,
             Which::Read => self.read(caller, input).await,
             Which::Update => self.update(caller, input).await,
@@ -946,6 +1144,7 @@ fn items_of<'a>(input: &'a Map<String, Value>, key: &str) -> Vec<&'a str> {
 impl Tool for ForgeTool {
     fn is_available(&self) -> bool {
         self.actions.get().is_some()
+            && (!matches!(self.which, Which::Create) || self.opener.get().is_some())
     }
 
     async fn call(&self, call: ToolCall) -> Result<ToolOutput, ToolError> {

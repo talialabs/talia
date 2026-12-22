@@ -378,6 +378,10 @@ export const answer = (request: Seen): Reply => {
       if (body?.query?.startsWith("mutation") && name !== null) {
         return graphql({ [name[0]!.toLowerCase() + name.slice(1)]: null });
       }
+      // A label the repository does not let be added.
+      if (path.endsWith("/labels") && JSON.stringify(body).includes("missing")) {
+        return { status: 403, body: { message: "Forbidden" } };
+      }
       if (path.startsWith("/repos/") && method !== "GET") {
         return { status: 201, body: { id: 5, node_id: "C_5", number: 7 } };
       }

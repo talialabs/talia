@@ -2144,6 +2144,54 @@ pub trait PullRequestCreation: Send + Sync {
         title: &str,
         body: &str,
     ) -> Result<(), ForgeFailure>;
+
+    /// The same, opened as a draft.
+    async fn create_draft_pull_request(
+        &self,
+        cwd: &str,
+        head: &PublishedHead,
+        base: &str,
+        title: &str,
+        body: &str,
+    ) -> Result<(), ForgeFailure>;
+}
+
+/// A pull request that an agent asks to have opened (`createPullRequest` of
+/// `GitManager.ts`).
+#[derive(Clone, Debug)]
+pub struct AgentPullRequest {
+    pub cwd: String,
+    /// The branch to open it for: the one checked out in `cwd` when `None`,
+    /// else in whichever worktree has it.
+    pub head: Option<String>,
+    pub title: String,
+    pub body: String,
+    pub base: Option<String>,
+    pub draft: bool,
+    pub private: bool,
+    /// Whether the repository's push hooks may run.
+    pub hooks: bool,
+}
+
+#[derive(Clone, Debug)]
+pub struct OpenedForAgent {
+    /// False when the branch already had one.
+    pub created: bool,
+    /// `None` when the host accepted it and does not list it yet.
+    pub url: Option<String>,
+    pub head: String,
+    /// `None` when the host does not list it.
+    pub draft: Option<bool>,
+    /// The repository has push hooks, and they did not run.
+    pub hooks_skipped: bool,
+}
+
+/// Implemented by `talia-git-actions`.
+#[async_trait]
+pub trait AgentPullRequests: Send + Sync {
+    /// Pushes the branch where it needs it and opens its pull request. `Err`
+    /// is what the agent is told.
+    async fn open_for_agent(&self, input: AgentPullRequest) -> Result<OpenedForAgent, String>;
 }
 
 /// A pull request that somebody named by its number, URL or branch.

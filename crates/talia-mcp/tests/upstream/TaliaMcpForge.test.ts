@@ -13,6 +13,7 @@ import { it } from "@effect/vitest";
 import {
   DEFAULT_SERVER_SETTINGS,
   EventId,
+  GitManagerError,
   MessageId,
   NodeId,
   OrchestrationV2DomainEvent,
@@ -249,6 +250,8 @@ const make =
 const list = make("pull_request_list");
 const read = make("pull_request_read");
 const update = make("pull_request_update");
+const create = make("pull_request_create");
+const listLinked = make("list_thread_pull_requests");
 const cursor = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 const everything = ["body", "checks", "threads", "comments", "diff"];
 
@@ -296,6 +299,38 @@ const calls: ReadonlyArray<Call> = [
   update("by a limited caller", { number: 24, title: "Limited" }, "limited"),
   update("after the run", { number: 25, title: "Late" }, "idle"),
   update("no branch pull request", { title: "x" }, "none"),
+
+  // The title says what the stand-in for `createPullRequest` makes of it.
+  create("a new one", { title: " Add it ", body: "The body\n", stack: false }),
+  listLinked("after opening one", {}),
+  create("its open one", { title: "existing", body: "", stack: false }),
+  create("its open one, labelled and made a draft", {
+    title: "existing",
+    body: "b",
+    labels: [" bug "],
+    draft: true,
+    stack: false,
+  }),
+  create("opened ready", { title: "ready", body: "", draft: true, stack: false }),
+  create("labels that are refused", {
+    title: "new",
+    body: "",
+    labels: ["missing"],
+    stack: false,
+  }),
+  create("another branch into a base", {
+    head: " feature/one ",
+    base: " main ",
+    title: "new",
+    body: "",
+    private: false,
+    stack: false,
+  }),
+  create("by a limited caller", { title: "new", body: "", stack: false }, "limited"),
+  create("by a subagent", { title: "new", body: "", stack: false }, "child"),
+  create("not listed yet", { title: "unlisted", body: "", stack: false }),
+  create("refused", { title: "refused", body: "", stack: false }),
+  create("after the run", { title: "new", body: "", stack: false }, "idle"),
 ];
 
 const projects = Layer.mock(ProjectService)({
@@ -434,7 +469,11 @@ const pullRequests = service.pipe(
   Layer.provide(github),
 );
 
-// `pullRequestRead` of `GitManager.ts`, without its refresh after a push of the checkout.
+/** What the running call asked `createPullRequest` for. */
+let opening: unknown;
+
+// `pullRequestRead` of `GitManager.ts`, without its refresh after a push of the
+// checkout, and `createPullRequest` with the push and the opening scripted.
 const gitManager = Layer.effect(
   GitManager,
   Effect.gen(function* () {
@@ -465,6 +504,51 @@ const gitManager = Layer.effect(
                   }),
                 );
           return { detail, activity, diff: read };
+        }),
+      createPullRequest: (input: any) =>
+        Effect.gen(function* () {
+          opening = input;
+          if (input.title === "refused") {
+            return yield* new GitManagerError({
+              operation: "createPullRequest",
+              cwd: input.cwd,
+              reason: "branch-missing",
+              detail: "This repository has no local branch x. Nothing was pushed.",
+            });
+          }
+          const number = input.title === "existing" ? 43 : 7;
+          const made = {
+            status: input.title === "existing" ? "opened_existing" : "created",
+            ...(input.title === "unlisted"
+              ? {}
+              : { url: `https://github.com/Acme/App/pull/${number}`, number }),
+            baseBranch: input.baseBranch ?? "main",
+            headBranch: input.headBranch ?? "feature/one",
+            title: input.title,
+          };
+          const ref = {
+            projectId: input.projectId,
+            host: "github.com",
+            repository: "acme/app",
+            number,
+          };
+          // `draftOpened`
+          const draft =
+            input.draft === true && (made.status !== "created" || input.title === "ready");
+          if (draft) {
+            const isDraft =
+              made.status === "opened_existing" &&
+              (yield* requests.summary({ ...ref, allowStale: false } as never)).isDraft;
+            if (!isDraft) yield* requests.runAction({ ...ref, action: "draft" } as never);
+          }
+          if (input.labels === undefined) return made;
+          const labelsAdded = yield* requests
+            .setLabels({ ...ref, labels: input.labels, applied: true } as never)
+            .pipe(
+              Effect.as(true),
+              Effect.catch(() => Effect.succeed(false)),
+            );
+          return { ...made, labelsAdded };
         }),
     } as never;
   }),
@@ -552,6 +636,7 @@ it.live(
         });
         const session = opened.headers["mcp-session-id"];
         asked.length = 0;
+        opening = undefined;
         const answer = yield* post(
           given.caller,
           {
@@ -568,6 +653,7 @@ it.live(
           ...given,
           ...(body.error === undefined ? { result: body.result } : { error: body.error }),
           github: [...asked],
+          ...(opening === undefined ? {} : { opening }),
         });
       }
       // Upstream holds a pull request's summary from reading its page, where

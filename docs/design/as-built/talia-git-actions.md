@@ -65,6 +65,10 @@ As upstream, by its recorded answers (`cases/pr_*.json`), but for the last two p
   it, and a worktree that the other server made outside its home after the import is not known.
 - **Not as upstream:** a client that leaves does not stop a checkout that has begun.
 
+## For agents
+
+`agent.rs` is `createPullRequest` of `GitManager.ts` (`talia_kernel::AgentPullRequests`), behind the MCP tool `pull_request_create`: push where it is needed and open with the agent's title, description, base and draft, for the branch of this or another worktree. A caller that may not run the repository's push hooks pushes with git's hooks off. `it::agent` proves it over real repositories; its refusals were read in upstream's source, not recorded.
+
 ## Missing
 
 - `sourceControl.publishRepository`.
