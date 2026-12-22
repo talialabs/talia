@@ -14,6 +14,7 @@ mod git;
 mod host;
 mod internal_paths;
 mod known;
+mod media_sizes;
 mod metadata;
 mod mime;
 mod nested;
@@ -29,7 +30,7 @@ use serde_json::{Value, json};
 use talia_app::{
     EnvironmentCapabilities, Feature, Need, Registry, RpcError, RpcRequest, ServerOptions, Want,
 };
-use talia_kernel::{Env, FileAssets, ProjectFavicons, SettingsReader};
+use talia_kernel::{Env, FileAssets, MediaSizes, ProjectFavicons, SettingsReader};
 use talia_store::Store;
 use tokio::sync::Semaphore;
 
@@ -318,6 +319,8 @@ impl Feature for FilesFeature {
         );
         app.provides::<dyn ProjectFavicons>(files.favicons());
         app.provides::<dyn FileAssets>(files.assets());
+        let sizes = media_sizes::Sizes(app.needs());
+        app.provides::<dyn MediaSizes>(Arc::new(sizes));
         // The app offers to copy ignored files to another machine only with these.
         app.slot::<EnvironmentCapabilities>()
             .announce(&["ignoredFileListing", "ignoredFileSearch"]);

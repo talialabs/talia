@@ -23,6 +23,7 @@ use talia_provider::failure::{FailurePlace, failure_item};
 use talia_provider::{AdapterEvent, SelectionChange, SteerStatus, TerminalStatus};
 
 use crate::bounds::{bound_for_storage, with_step_durations};
+use crate::hub::Hub;
 use crate::items::{End, ItemFields, given, is_ended_turn};
 use crate::rewind::{rolled_back, runs_off_native_branch};
 
@@ -31,6 +32,7 @@ pub(crate) struct Ingestor {
     pub reads: Need<dyn Reads>,
     pub dispatcher: Need<dyn Dispatcher>,
     pub env: Need<Env>,
+    pub hub: Hub,
 }
 
 /// Whose turn the events belong to.
@@ -469,7 +471,7 @@ impl Ingestor {
                     };
                     let item = failure_item(
                         place,
-                        failed.failure.clone(),
+                        self.with_hub_reset(origin, &failed.failure).await,
                         failed.retry.clone(),
                         failed.retry_started_at,
                         at,

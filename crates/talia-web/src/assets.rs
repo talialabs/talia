@@ -13,10 +13,10 @@ use serde_json::{Map, Value, json};
 use talia_app::RpcError;
 use talia_kernel::{AssetSource, Favicon, FaviconSource};
 use talia_model::{ThreadId, TurnItem, TurnItemId};
+use talia_rules::{IMAGE_HEADER_BYTES, image_dimensions};
 use tokio::io::AsyncReadExt as _;
 
 use crate::Web;
-use crate::images;
 use crate::input::Fields;
 use crate::mime;
 use crate::serve::plain_mime;
@@ -136,7 +136,7 @@ fn internal(error: impl std::fmt::Display) -> RpcError {
 async fn header_of(path: &Path) -> std::io::Result<Vec<u8>> {
     let file = tokio::fs::File::open(path).await?;
     let mut bytes = Vec::new();
-    file.take(images::HEADER_BYTES)
+    file.take(IMAGE_HEADER_BYTES)
         .read_to_end(&mut bytes)
         .await?;
     Ok(bytes)
@@ -270,7 +270,7 @@ pub(crate) async fn create_url(web: &Web, payload: &Value) -> Result<Value, RpcE
         None => header_of(&path)
             .await
             .ok()
-            .and_then(|bytes| images::dimensions(&bytes)),
+            .and_then(|bytes| image_dimensions(&bytes)),
     };
     let download = extension.is_some() && video.is_none() && inline.is_none();
     // A type the client names is kept only where it cannot make the bytes
@@ -350,11 +350,11 @@ fn decoded(resource: &Fields<'_>, tag: &str) -> Result<Value, RpcError> {
 async fn dimensions_of(file: std::fs::File) -> Option<(u32, u32)> {
     let mut bytes = Vec::new();
     tokio::fs::File::from_std(file)
-        .take(images::HEADER_BYTES)
+        .take(IMAGE_HEADER_BYTES)
         .read_to_end(&mut bytes)
         .await
         .ok()?;
-    images::dimensions(&bytes)
+    image_dimensions(&bytes)
 }
 
 /// The claims of `values`, signed, as the answer for `name`.
@@ -580,7 +580,7 @@ async fn tool_image_url(web: &Web, resource: &Fields<'_>) -> Result<Value, RpcEr
         mime_type.get("image/".len()..).unwrap_or_default()
     );
     let mut result = answer(web, values, &name).await?;
-    if let Some((width, height)) = images::dimensions(&bytes) {
+    if let Some((width, height)) = image_dimensions(&bytes) {
         result["imageDimensions"] = json!({ "width": width, "height": height });
     }
     Ok(result)
