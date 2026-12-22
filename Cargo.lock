@@ -2563,6 +2563,7 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-projects",
  "talia-provider",
  "talia-rules",
  "tokio",

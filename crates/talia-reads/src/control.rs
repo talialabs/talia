@@ -570,6 +570,22 @@ fn to_thread_id(id: String) -> Result<ThreadId, Failure> {
     })
 }
 
+pub(crate) fn group_members(conn: &Connection, group_id: &str) -> Result<Vec<ThreadId>, Failure> {
+    let mut sql = Sql::new(
+        "SELECT thread_id FROM orchestration_v2_projection_threads
+        WHERE deleted_at IS NULL AND archived_at IS NULL
+          AND json_extract(payload_json, '$.settledAt') IS NULL
+          AND json_extract(payload_json, '$.settledOverride') IS NOT 'settled'
+          AND json_extract(payload_json, '$.group.id') =",
+    );
+    sql.bind(group_id)
+        .push("ORDER BY updated_at ASC, thread_id ASC");
+    sql.column::<String>(conn)?
+        .into_iter()
+        .map(to_thread_id)
+        .collect()
+}
+
 pub(crate) fn app_owned_children(
     conn: &Connection,
     thread_id: &ThreadId,

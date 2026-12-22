@@ -12,7 +12,7 @@ use talia_rules::is_active_run;
 
 use crate::helpers::{load_thread, refuse, unbuilt_what, value};
 use crate::updates::{self, Computed};
-use crate::{Services, archive, checks, model};
+use crate::{Services, archive, checks, group, model};
 
 /// Who asked: the client, or an archive that takes a side chat with it.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -31,6 +31,12 @@ pub(crate) async fn mutate(
     let thread_id = command.thread_id().clone();
     let thread = load_thread(cx, &thread_id).await?;
     refusals(cx, command, client, &thread).await?;
+    // A group the thread already has changes nothing.
+    if let ClientCommand::ThreadGroupSet(set) = client
+        && !group::changes(services, cx, command, set, &thread)?
+    {
+        return Ok(());
+    }
 
     let archived = match client {
         ClientCommand::ThreadArchive(_) => {
@@ -68,6 +74,10 @@ pub(crate) async fn mutate(
 
     let now = cx.now();
     checks::at_time(cx, command, client, &thread, now, &mut computed).await?;
+    if let ClientCommand::ThreadGroupSet(set) = client {
+        computed.group_snoozed_until =
+            group::joined_snooze(services, cx, command, set, &thread, now).await?;
+    }
 
     let updated = updates::apply(&thread, client, now, &computed);
     cx.emit(
@@ -229,7 +239,10 @@ fn event_of(client: &ClientCommand, before: &Thread, updated: &Thread) -> EventB
         ClientCommand::ThreadUnpin(_) => EventBody::ThreadUnpinned(thread),
         ClientCommand::ThreadPinReorder(_) => EventBody::ThreadPinReordered(thread),
         ClientCommand::ThreadActiveReorder(_) => EventBody::ThreadActiveReordered(thread),
-        ClientCommand::ThreadTagSet(_) => EventBody::ThreadTagsUpdated(thread),
+        // Like a tag, a group is organization and not activity.
+        ClientCommand::ThreadTagSet(_) | ClientCommand::ThreadGroupSet(_) => {
+            EventBody::ThreadTagsUpdated(thread)
+        }
         ClientCommand::ThreadMarkUnread(_) => EventBody::ThreadMarkedUnread(thread),
         ClientCommand::ThreadRuntimeModeSet(_) => EventBody::ThreadRuntimeModeUpdated(thread),
         ClientCommand::ThreadInteractionModeSet(_) => {

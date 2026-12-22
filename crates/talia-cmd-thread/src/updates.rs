@@ -21,6 +21,8 @@ pub(crate) struct Computed {
     pub restore_unsettled_at: Option<Option<Timestamp>>,
     /// `thread.mark-unread`'s new read position.
     pub unread_visited_at: Option<Timestamp>,
+    /// The wake time a thread takes over from the group it joins.
+    pub group_snoozed_until: Option<Timestamp>,
 }
 
 /// The thread after the command. A command that does not change the thread
@@ -149,6 +151,19 @@ pub(crate) fn apply(
                 tags.push(tag.to_owned());
             }
             thread.tags = Some(Some(tags));
+        }
+        ClientCommand::ThreadGroupSet(command) => {
+            thread.group = Some(command.group.clone());
+            if let Some(until) = computed.group_snoozed_until {
+                thread.snoozed_until = Some(Some(until));
+                let mut recovery = thread.limit_recovery.take().flatten();
+                if let Some(recovery) = &mut recovery {
+                    recovery.snooze = Some(Some(false));
+                }
+                thread.limit_recovery = Some(recovery);
+                thread.snoozed_at = Some(Some(now));
+                thread.updated_at = now;
+            }
         }
         ClientCommand::ThreadMarkUnread(_) => {
             thread.last_visited_at = computed.unread_visited_at;

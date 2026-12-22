@@ -8,8 +8,8 @@ use talia_contracts::{
 };
 use talia_kernel::{Decide, DispatchError, RecordFilter, cause};
 use talia_model::{
-    ClientCommand, Command, Message, MessageId, RecordField, Run, RunStatus, Thread, Timestamp,
-    TurnItem,
+    ClientCommand, Command, Message, MessageId, RecordField, Run, RunStatus, Thread, ThreadRecords,
+    Timestamp, TurnItem,
 };
 use talia_rules::{idle_compaction_of, latest_executed_run};
 
@@ -217,16 +217,7 @@ pub(crate) async fn at_time(
                     ),
                 ));
             };
-            let pending_approval = work::pending_requests(&records.runtime_requests)
-                .any(|request| !work::is_user_input(request));
-            let blocker = if pending_approval {
-                Some("has a pending approval")
-            } else if has_queued_run(cx, command, &records.runs).await? {
-                Some("has a queued run")
-            } else {
-                None
-            };
-            if let Some(blocker) = blocker {
+            if let Some(blocker) = snooze_blocker(cx, command, &records).await? {
                 return Err(refuse(
                     cx,
                     command,
@@ -252,6 +243,23 @@ pub(crate) async fn at_time(
         _ => {}
     }
     Ok(())
+}
+
+/// Why the thread may not sleep (`snoozeBlocker`). Reads its runs and requests.
+pub(crate) async fn snooze_blocker(
+    cx: &Decide<'_>,
+    command: &Command,
+    records: &ThreadRecords,
+) -> Result<Option<&'static str>, DispatchError> {
+    let pending_approval = work::pending_requests(&records.runtime_requests)
+        .any(|request| !work::is_user_input(request));
+    Ok(if pending_approval {
+        Some("has a pending approval")
+    } else if has_queued_run(cx, command, &records.runs).await? {
+        Some("has a queued run")
+    } else {
+        None
+    })
 }
 
 /// A message a person queued that is not waiting for a usage limit to reset.

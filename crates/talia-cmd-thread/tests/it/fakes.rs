@@ -9,7 +9,7 @@ use serde_json::Value;
 use talia_kernel::testing::FakeReads;
 use talia_kernel::{
     Cause, CommandHandler, Decide, DispatchError, PolicyResolver, ProjectFolders, ReadError, Reads,
-    RecordFilter, ReleaseReason, SessionError, Sessions, TurnHold,
+    RecordFilter, ReleaseReason, SessionError, Sessions, SettingsReader, ThreadShells, TurnHold,
 };
 use talia_model::*;
 use talia_provider::*;
@@ -19,10 +19,15 @@ use talia_provider::*;
 pub struct TestReads(
     pub FakeReads,
     /** A checkpoint is still being saved. */ pub bool,
+    /** The members upstream found of the group a thread joins. */ pub Vec<ThreadId>,
 );
 
 #[async_trait]
 impl Reads for TestReads {
+    async fn group_members(&self, _group_id: &str) -> Result<Vec<ThreadId>, ReadError> {
+        Ok(self.2.clone())
+    }
+
     async fn find_thread(&self, thread_id: &ThreadId) -> Result<Option<Thread>, ReadError> {
         self.0.find_thread(thread_id).await
     }
@@ -347,5 +352,26 @@ impl PolicyResolver for Cwd {
             workspace: None,
             environment: Default::default(),
         })
+    }
+}
+
+/// The thread rows upstream's decision read, by id.
+#[derive(Default)]
+pub struct Rows(pub Vec<ThreadShell>);
+
+#[async_trait]
+impl ThreadShells for Rows {
+    async fn thread_shells(&self, ids: &[ThreadId]) -> Result<Vec<ThreadShell>, Cause> {
+        let asked = self.0.iter().filter(|shell| ids.contains(&shell.id));
+        Ok(asked.cloned().collect())
+    }
+}
+
+/// The settings a case was decided under.
+pub struct Settings(pub Arc<ServerSettings>);
+
+impl SettingsReader for Settings {
+    fn current(&self) -> Arc<ServerSettings> {
+        Arc::clone(&self.0)
     }
 }
