@@ -308,6 +308,14 @@ impl SessionCheck for Sessions {
         }
     }
 
+    async fn authenticate_for(
+        &self,
+        parts: &Parts,
+        _: talia_contracts::AuthEnvironmentScope,
+    ) -> Result<ClientSession, Response> {
+        self.authenticate(parts).await
+    }
+
     async fn authenticate_upgrade(
         &self,
         parts: &Parts,

@@ -26,11 +26,28 @@ does a method the contract does not have, or has as the other kind.
   call. **`RpcRequest::payload` is the decoded value**: a handler need not decode
   again. Decoding twice does no harm (tried on the 1207 recorded payloads that
   decode).
+- **`--lan`** (`private_network.rs`, upstream's `startupAccess.ts`): without a
+  `--host` of one's own the server listens on 0.0.0.0 and closes, before a byte is
+  read, each connection whose near or far end is not loopback or a private range of
+  IPv4 (LAN, tailnet, CGNAT; not link-local), logged at most once a minute. The
+  address printed for other devices is the first such one of the interfaces that
+  are not virtual, the tailnet's last. A test of the whole only comes from this
+  machine. Upstream's service launcher, which turns it on by itself, is not built.
+  Still to call, once `talia-config` has it (T98):
+  `ConfigFeature::new().private_network_only(true)` for `--lan` without a named
+  host, so a cloud machine's private network is not offered to other devices.
 - **Stop** on SIGTERM (exit 0) and SIGINT (130): sockets close with 1001, stop
   hooks run, the hooks' token is cancelled, the store closes. A second signal
   ends the process at once. Exit 78 when another server has the folder.
 - `reclaim_free_pages` and `owns_database` at the store's intervals.
 - `Env` (real clock and ids), `Store` and `ServerOptions` as services.
+- **The login shell's `PATH`** (`login_path.rs`, upstream's `os-jank.ts`): before
+  the log starts, the server asks the login shell for `PATH`, `__MISE_DIFF`,
+  `FNM_MULTISHELL_PATH` and `JAVA_HOME` and, if they differ, runs itself again
+  with them (nothing may change its own environment without `unsafe`), marked
+  by `TALIA_LOGIN_PATH_READ` so it asks once. A shell that says nothing in 5 s
+  is asked once more for 20 s. Not compared with upstream by a run, and macOS
+  (`launchctl`) is not tried.
 
 ## A packaged server
 
@@ -123,9 +140,9 @@ beside it.
 
 ## Missing
 
-- `--mode desktop`, `--dev-url`, `--bootstrap-fd`, `--lan`, Tailscale: refused by
-  name. Of upstream's other subcommands, `thread`, `project` and `browser open` are
-  `talia-cli`'s (`talia-cli.md`).
+- `--mode desktop`, `--dev-url`, `--bootstrap-fd`, Tailscale: refused by name, and
+  so are their variables. Of upstream's other subcommands, `thread`, `project` and
+  `browser open` are `talia-cli`'s (`talia-cli.md`).
 - Capabilities stay unannounced until they work in the app. Announced: threadStop,
   threadSettlement, threadSnooze, threadPinning, threadPinReorder,
   threadActiveReorder, threadAutoSettleOptOut, threadVisitedTracking,
@@ -133,8 +150,6 @@ beside it.
   that serves it. The log's last line names the methods nobody answers.
 - An unbuilt stream stays open and silent, so the app waits instead of retrying;
   it is logged as missing.
-- The login shell's `PATH` (upstream's `fixPath`): a `claude` that only the
-  shell's profile puts on `PATH` is not found.
 - Log lines inside trace records; the check for servers older than the ownership lock.
 - Migrations are not interrupted by a signal; a second one ends the process.
 

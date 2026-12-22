@@ -40,6 +40,9 @@ Usage: talia [start|serve] [options] [cwd]
   --port <port>      port to listen on (T3CODE_PORT). Default: 4773 or, when it
                      is taken, a free one; 0 always takes a free one
   --host <host>      address to listen on (T3CODE_HOST). Default: 127.0.0.1
+  --lan              listen on every address, but serve only connections from
+                     this machine, the local network and the tailnet
+                     (T3CODE_LAN). A --host of your own goes before it
   --static-dir <dir> the built web app. Default: the folder `web` beside the
                      program; without either only the API is served
   --no-browser       do not open a browser (T3CODE_NO_BROWSER)
@@ -77,9 +80,13 @@ pub struct Options {
     pub port: Port,
     /// Started with `serve`.
     pub headless: bool,
+    /// `--lan`: connections from outside the private network are closed.
+    pub private_network_only: bool,
     pub log_level: Level,
     /// The secret of [`TEST_SESSION`].
     pub test_session: Option<String>,
+    /// A variable that asks for telemetry, which is not sent.
+    pub unheeded: Option<&'static str>,
 }
 
 #[derive(Debug)]
@@ -111,9 +118,42 @@ const UNBUILT: &[&str] = &[
     "bootstrap-fd",
     "tailscale-serve",
     "tailscale-serve-port",
-    "lan",
     "log-websocket-events",
     "log-ws-events",
+];
+
+/// Their variables, and upstream's others that ask for what is not built. A
+/// switch that is off asks for nothing, nor does a variable that is blank.
+const UNBUILT_SWITCHES: &[&str] = &["T3CODE_TAILSCALE_SERVE", "T3CODE_LOG_WS_EVENTS"];
+const UNBUILT_VARIABLES: &[&str] = &[
+    "T3CODE_TAILSCALE_SERVE_PORT",
+    "T3CODE_BOOTSTRAP_FD",
+    "VITE_DEV_SERVER_URL",
+    "T3CODE_DEV_AUTH_TOKEN",
+    "T3CODE_DEV_ALLOWED_ORIGINS",
+    "T3CODE_TRACE_FILE",
+    "T3CODE_TRACE_MIN_LEVEL",
+    "T3CODE_TRACE_TIMING_ENABLED",
+    "T3CODE_TRACE_MAX_BYTES",
+    "T3CODE_TRACE_MAX_FILES",
+    "T3CODE_TRACE_BATCH_WINDOW_MS",
+    "T3CODE_OTLP_TRACES_URL",
+    "T3CODE_OTLP_METRICS_URL",
+    "T3CODE_OTLP_LOGS_URL",
+    "T3CODE_OTLP_EXPORT_INTERVAL_MS",
+    "T3CODE_OTLP_HEADERS",
+    "T3CODE_OTLP_PROTOCOL",
+];
+/// The flags of `T3CODE_FEATURE_FLAGS` that turn on what is not built.
+const UNBUILT_FLAGS: &[&str] = &["secret_providers", "home_widgets"];
+
+/// Where OpenTelemetry's own variables send to. Other programs set them too,
+/// so they are only mentioned.
+const TELEMETRY_VARIABLES: &[&str] = &[
+    "OTEL_EXPORTER_OTLP_ENDPOINT",
+    "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
+    "OTEL_EXPORTER_OTLP_METRICS_ENDPOINT",
+    "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
 ];
 
 fn boolean(name: &str, value: &str) -> Result<bool, UsageError> {
@@ -141,6 +181,41 @@ fn level(name: &str, value: &str) -> Result<Level, UsageError> {
         "error" | "fatal" | "none" => Level::ERROR,
         _ => return Err(UsageError(format!("{name}: {value} is not a log level"))),
     })
+}
+
+/// Ignoring a variable is as bad as ignoring its option: somebody who sets
+/// `T3CODE_LAN` believes that connections are filtered.
+fn refuse_unbuilt(env: &dyn Fn(&str) -> Option<String>) -> Result<(), UsageError> {
+    let set = |name: &str| env(name).filter(|value| !value.trim().is_empty());
+    let refused = |what: &str| {
+        Err(UsageError(format!(
+            "{what} is not available on this server yet"
+        )))
+    };
+    for name in UNBUILT_SWITCHES {
+        if let Some(value) = set(name)
+            && boolean(name, value.trim())?
+        {
+            return refused(name);
+        }
+    }
+    for name in UNBUILT_VARIABLES {
+        if set(name).is_some() {
+            return refused(name);
+        }
+    }
+    // A bare name turns a flag on; the last entry of a name counts.
+    let list = set("T3CODE_FEATURE_FLAGS").unwrap_or_default();
+    for flag in UNBUILT_FLAGS {
+        let value = list.split(',').rev().find_map(|entry| {
+            let (name, value) = entry.split_once('=').unwrap_or((entry, "true"));
+            (name.trim() == *flag).then(|| value.trim())
+        });
+        if value.is_some_and(|value| boolean(flag, value) == Ok(true)) {
+            return refused(&format!("T3CODE_FEATURE_FLAGS: {flag}"));
+        }
+    }
+    Ok(())
 }
 
 /// `resolveServerConfig` binds and announces one address, so `localhost`,
@@ -190,7 +265,7 @@ impl Flags {
             "log-level",
             "mode",
         ];
-        const SWITCHES: &[&str] = &["no-browser", "auto-bootstrap-project-from-cwd"];
+        const SWITCHES: &[&str] = &["no-browser", "auto-bootstrap-project-from-cwd", "lan"];
         let mut flags = Self {
             command: None,
             cwd: None,
@@ -379,6 +454,7 @@ pub fn parse(
     if flags.version {
         return Ok(Command::Version);
     }
+    refuse_unbuilt(around.env)?;
     // The option, else the variable, and the name to blame for a bad value.
     let given = |option: &str, variable: &str| {
         flags
@@ -416,7 +492,10 @@ pub fn parse(
         true,
     )? && !headless;
 
-    let host = given("host", "T3CODE_HOST").map(|(_, value)| host(&value));
+    let explicit = given("host", "T3CODE_HOST").map(|(_, value)| host(&value));
+    // As upstream: an address of one's own choosing is not filtered.
+    let private_network_only = switch("lan", "T3CODE_LAN", false)? && explicit.is_none();
+    let host = explicit.or_else(|| private_network_only.then(|| "0.0.0.0".to_owned()));
     let test_session = (around.env)(TEST_SESSION).filter(|secret| !secret.is_empty());
     if test_session.is_some() && !is_loopback(host.as_deref()) {
         return Err(UsageError(format!(
@@ -446,11 +525,16 @@ pub fn parse(
             None => Port::Automatic,
         },
         headless,
+        private_network_only,
         log_level: match given("log-level", "T3CODE_LOG_LEVEL") {
             Some((name, value)) => level(&name, &value)?,
             None => Level::INFO,
         },
         test_session,
+        unheeded: TELEMETRY_VARIABLES
+            .iter()
+            .copied()
+            .find(|name| (around.env)(name).is_some_and(|value| !value.trim().is_empty())),
     })))
 }
 
@@ -672,6 +756,24 @@ mod tests {
     }
 
     #[test]
+    fn lan_listens_everywhere_unless_an_address_is_named() {
+        let lan = |arguments: &str, env: &[(&str, &str)]| {
+            let options = read(&format!("--base-dir t {arguments}"), env).unwrap();
+            (options.server.host, options.private_network_only)
+        };
+        let everywhere = (Some("0.0.0.0".to_owned()), true);
+        assert_eq!(lan("--lan", &[]), everywhere);
+        assert_eq!(lan("", &[("T3CODE_LAN", "1")]), everywhere);
+        assert_eq!(lan("", &[]), (None, false));
+        assert_eq!(lan("--lan=false", &[("T3CODE_LAN", "1")]), (None, false));
+        let named = (Some("10.0.0.2".to_owned()), false);
+        assert_eq!(lan("--lan --host 10.0.0.2", &[]), named);
+        assert_eq!(lan("--lan", &[("T3CODE_HOST", "10.0.0.2")]), named);
+        let test = [(TEST_SESSION, "secret")];
+        assert!(read("--base-dir t --lan", &test).is_err());
+    }
+
+    #[test]
     fn hosts() {
         let host = |value| read(&format!("--base-dir t --host {value}"), &[]).unwrap();
         assert_eq!(host("localhost").server.host.as_deref(), Some("127.0.0.1"));
@@ -681,14 +783,39 @@ mod tests {
     }
 
     #[test]
+    fn variables_of_what_is_not_built_are_refused_by_name() {
+        let read = |name: &str, value: &str| read("--base-dir t", &[(name, value)]);
+        for name in UNBUILT_SWITCHES.iter().chain(UNBUILT_VARIABLES) {
+            assert_eq!(
+                read(name, "1").unwrap_err(),
+                format!("{name} is not available on this server yet")
+            );
+            assert!(read(name, " ").is_ok(), "{name}");
+        }
+        for name in UNBUILT_SWITCHES {
+            assert!(read(name, "false").is_ok(), "{name}");
+            assert!(read(name, "maybe").unwrap_err().contains("true or false"));
+        }
+        let flags = |value| read("T3CODE_FEATURE_FLAGS", value);
+        assert_eq!(
+            flags("github_app_client_id=x, secret_providers").unwrap_err(),
+            "T3CODE_FEATURE_FLAGS: secret_providers is not available on this server yet"
+        );
+        assert!(flags("home_widgets=true").is_err());
+        assert!(flags("home_widgets,home_widgets=false,github_app_client_id=x").is_ok());
+        let telemetry = read("OTEL_EXPORTER_OTLP_ENDPOINT", "http://x").unwrap();
+        assert_eq!(telemetry.unheeded, Some("OTEL_EXPORTER_OTLP_ENDPOINT"));
+    }
+
+    #[test]
     fn refusals() {
         let error = |arguments: &str| read(arguments, &[]).unwrap_err();
         assert_eq!(error("--port"), "--port needs a value");
         assert_eq!(error("--base-dir t --port x"), "--port: x is not a port");
         assert_eq!(error("--nope"), "unknown option --nope");
         assert_eq!(
-            error("--base-dir t --lan"),
-            "--lan is not available on this server yet"
+            error("--base-dir t --dev-url=http://x"),
+            "--dev-url is not available on this server yet"
         );
         assert_eq!(error("a b"), "unexpected argument b");
         let test = [(TEST_SESSION, "secret")];

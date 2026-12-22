@@ -3652,7 +3652,6 @@ name = "talia-placeholders"
 version = "0.0.0"
 dependencies = [
  "async-trait",
- "axum",
  "serde_json",
  "talia-app",
  "talia-config",
@@ -4053,6 +4052,7 @@ dependencies = [
  "serde",
  "serde_json",
  "subtle",
+ "sysinfo",
  "talia-acp-registry",
  "talia-antigravity",
  "talia-app",
@@ -4646,6 +4646,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "talia-app",
+ "talia-auth",
  "talia-contracts",
  "talia-documents",
  "talia-files",

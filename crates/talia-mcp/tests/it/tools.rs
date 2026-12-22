@@ -172,6 +172,14 @@ impl SessionCheck for NoSessions {
     async fn authenticate(&self, _: &Parts) -> Result<ClientSession, Response> {
         unreachable!("no HTTP request is made")
     }
+    async fn authenticate_for(
+        &self,
+        parts: &Parts,
+        _: talia_contracts::AuthEnvironmentScope,
+    ) -> Result<ClientSession, Response> {
+        self.authenticate(parts).await
+    }
+
     async fn authenticate_upgrade(
         &self,
         _: &Parts,

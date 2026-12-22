@@ -35,6 +35,7 @@ rustix = { workspace = true, features = ["system"] }
 serde.workspace = true
 serde_json.workspace = true
 subtle.workspace = true
+sysinfo = { workspace = true, features = ["network"] }
 talia-acp-registry = { path = "../talia-acp-registry" }
 talia-antigravity = { path = "../talia-antigravity" }
 talia-app = { path = "../talia-app" }

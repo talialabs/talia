@@ -41,6 +41,14 @@ impl SessionCheck for Tickets {
         self.authenticate_upgrade(parts, TicketUse::Media).await
     }
 
+    async fn authenticate_for(
+        &self,
+        parts: &Parts,
+        _: talia_contracts::AuthEnvironmentScope,
+    ) -> Result<ClientSession, Response> {
+        self.authenticate(parts).await
+    }
+
     async fn authenticate_upgrade(
         &self,
         parts: &Parts,
