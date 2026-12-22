@@ -23,7 +23,14 @@ async function record(steps, into, serve) {
   const base = path.join(top, "base");
   const project = path.join(top, "project");
   folders(project);
-  for (const dir of [home, path.join(base, "userdata")]) fs.mkdirSync(dir, { recursive: true });
+  const bin = path.join(top, "bin");
+  for (const dir of [home, bin, path.join(base, "userdata")]) {
+    fs.mkdirSync(dir, { recursive: true });
+  }
+  // This machine's browser: nothing opens.
+  for (const name of ["xdg-open", "open"]) {
+    fs.writeFileSync(path.join(bin, name), "#!/bin/sh\n", { mode: 0o755 });
+  }
   fs.writeFileSync(
     path.join(base, "userdata", "settings.json"),
     JSON.stringify({
@@ -37,7 +44,7 @@ async function record(steps, into, serve) {
   // Nothing of this shell: it may belong to an agent of a live server.
   const env = {
     HOME: home,
-    PATH: `${path.join(here, "..", "no-agents")}:${process.env.PATH}`,
+    PATH: `${bin}:${path.join(here, "..", "no-agents")}:${process.env.PATH}`,
     TALIA_MODEL_MANIFEST_URL: "",
   };
 
@@ -53,8 +60,14 @@ async function record(steps, into, serve) {
   try {
     const saved = {};
     const results = [];
+    const fill = (arg) => (arg.startsWith("$") ? saved[arg.slice(1)] : arg);
     for (const step of steps) {
-      const args = step.args.map((arg) => (arg.startsWith("$") ? saved[arg.slice(1)] : arg));
+      // A change no command makes. Without a server, nothing can make it.
+      if (step.mutate) {
+        if (server) await server.mutate({ ...step.mutate, projectId: fill(step.mutate.projectId) });
+        continue;
+      }
+      const args = step.args.map(fill);
       const ran = spawnSync(
         process.execPath,
         [path.join(upstream, "apps/server/src/bin.ts"), ...args, "--base-dir", base],
@@ -64,7 +77,9 @@ async function record(steps, into, serve) {
         saved[name] =
           from === "stderr-thread"
             ? ran.stderr.match(/^Thread (\S+)/m)?.[1]
-            : JSON.parse(ran.stdout)[from];
+            : from === "added"
+              ? ran.stdout.match(/^Added project (\S+)/m)?.[1]
+              : JSON.parse(ran.stdout)[from];
         if (!saved[name]) {
           throw new Error(`${args.join(" ")}: no ${from}\n${ran.stdout}${ran.stderr}`);
         }
@@ -72,17 +87,32 @@ async function record(steps, into, serve) {
       results.push({
         args: step.args,
         code: ran.status,
-        stdout: normalize(ran.stdout),
+        stdout: normalize(said(ran.stdout)),
         // talia does not call itself by upstream's name.
-        stderr: normalize(ran.stderr).replaceAll("T3 Code", "talia").replaceAll("t3 ", "talia "),
+        stderr: normalize(failure(ran.stderr))
+          .replaceAll("T3 Code", "talia")
+          .replaceAll("t3 ", "talia "),
       });
       process.stderr.write(`${ran.status} ${args.join(" ")}\n`);
     }
     fs.writeFileSync(path.join(here, into), `${JSON.stringify(results, null, 1)}\n`);
   } finally {
-    await server?.();
+    await server?.stop();
     fs.rmSync(top, { recursive: true, force: true });
   }
+}
+
+// Upstream logs beside what it says, and prints an error with where it was
+// thrown. talia prints what was said and the error's message.
+function said(stdout) {
+  if (!/^\[[\d:.]+\] (INFO|WARN|DEBUG) /m.test(stdout)) return stdout;
+  const lines = stdout.split("\n").filter((line) => /^(Added|Removed|Renamed|Unarchived|Project) /.test(line));
+  return lines.map((line) => `${line}\n`).join("");
+}
+
+function failure(stderr) {
+  const thrown = stderr.match(/ERROR \(#\d+\): \w+: ([^]*?)\n    at /);
+  return thrown ? `${thrown[1]}\n` : stderr;
 }
 
 // What the commands are run on.
@@ -96,7 +126,7 @@ function folders(project) {
   if (made.status !== 0) throw new Error("git init failed");
 }
 
-// Starts a talia with one project at `project`; returns how to stop it.
+// Starts a talia with one project at `project`; returns how to change and stop it.
 async function start(env, base, project) {
   const server = spawn(talia, ["serve", "--port=0", "--base-dir", base, project], {
     env,
@@ -144,7 +174,7 @@ async function start(env, base, project) {
     },
     cookie,
   );
-  return stop;
+  return { stop, mutate: (body) => post("/api/projects/mutate", body, cookie) };
 }
 
 const read = (name) => JSON.parse(fs.readFileSync(path.join(here, name), "utf8"));

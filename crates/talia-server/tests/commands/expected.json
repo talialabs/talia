@@ -387,5 +387,25 @@
   "code": 1,
   "stdout": "",
   "stderr": "Provider instance \"nobody\" is disabled for project project-commands.\n"
+ },
+ {
+  "args": [
+   "browser",
+   "open",
+   "https://example.test/page"
+  ],
+  "code": 0,
+  "stdout": "",
+  "stderr": "Opened in this host's default browser. If no page opens, use this URL: https://example.test/page\n"
+ },
+ {
+  "args": [
+   "browser",
+   "open",
+   "not a page"
+  ],
+  "code": 0,
+  "stdout": "",
+  "stderr": "Opened in this host's default browser. If no page opens, use this URL: not a page\n"
  }
 ]

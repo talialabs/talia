@@ -67,15 +67,18 @@ impl Error {
 }
 
 /// What assembling the features needs besides [`Core`].
-struct Assembled {
-    app: App,
+pub(crate) struct Assembled {
+    pub app: App,
     sessions: Arc<dyn SessionCheck>,
     /// None with a test session.
     pairing: Option<Arc<dyn StartupPairing>>,
 }
 
 /// Connects `features`. Fails with everything that is wrong at once.
-fn assemble(features: &[Box<dyn Feature>], test_session: bool) -> Result<Assembled, Error> {
+pub(crate) fn assemble(
+    features: &[Box<dyn Feature>],
+    test_session: bool,
+) -> Result<Assembled, Error> {
     struct Transport;
     impl Feature for Transport {
         fn name(&self) -> &'static str {
@@ -190,7 +193,10 @@ fn joined(
     }
 }
 
-async fn open_store(server: ServerOptions, stage: StageSender) -> talia_store::Result<Store> {
+pub(crate) async fn open_store(
+    server: ServerOptions,
+    stage: StageSender,
+) -> talia_store::Result<Store> {
     let mut store = talia_store::Options::new(StateDir::new(&server.state_dir));
     store.hostname = Some(
         rustix::system::uname()

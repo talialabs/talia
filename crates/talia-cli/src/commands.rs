@@ -165,12 +165,87 @@ const THREAD_COMMANDS: &[Spec] = &[
     ),
 ];
 
+const PROJECT_IDENTIFIER: Positional = Positional {
+    name: "project",
+    description: "Project id or workspace root to remove.",
+};
+
+const PROJECT_COMMANDS: &[Spec] = &[
+    leaf(
+        "add",
+        "Add a project.",
+        &[Positional {
+            name: "path",
+            description: "Workspace root to add as a project.",
+        }],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "title",
+                kind: Kind::Text,
+                description: "Optional project title.",
+            },
+            Flag {
+                name: "track",
+                kind: Kind::Text,
+                description: "A folder outside the path that the project also works in. Repositories inside the path are found on their own. Repeat for more.",
+            },
+        ],
+    ),
+    leaf(
+        "remove",
+        "Remove a project.",
+        &[PROJECT_IDENTIFIER],
+        &[
+            BASE_DIR,
+            Flag {
+                name: "force",
+                kind: Kind::Switch,
+                description: "Delete the project and all of its threads.",
+            },
+        ],
+    ),
+    leaf(
+        "rename",
+        "Rename a project.",
+        &[
+            Positional {
+                name: "project",
+                description: "Project id or workspace root to rename.",
+            },
+            Positional {
+                name: "title",
+                description: "New project title.",
+            },
+        ],
+        &[BASE_DIR],
+    ),
+];
+
+const BROWSER_COMMANDS: &[Spec] = &[leaf(
+    "open",
+    "Open a URL in the browser of the thread whose terminal runs this, or else in this host's browser.",
+    &[Positional {
+        name: "url",
+        description: "The page to open.",
+    }],
+    &[BASE_DIR],
+)];
+
 pub(crate) static ROOT: Spec = group(
     "talia",
     "Work with talia from a terminal or a script.",
-    &[group(
-        "thread",
-        "Start, message, and read threads on the running server.",
-        THREAD_COMMANDS,
-    )],
+    &[
+        group("project", "Manage projects.", PROJECT_COMMANDS),
+        group(
+            "thread",
+            "Start, message, and read threads on the running server.",
+            THREAD_COMMANDS,
+        ),
+        group(
+            "browser",
+            "Open pages in talia's browser.",
+            BROWSER_COMMANDS,
+        ),
+    ],
 );

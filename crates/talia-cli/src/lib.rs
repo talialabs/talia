@@ -2,11 +2,14 @@
 //! `cli/*.ts`). Each is a client of the running server with the rights of the
 //! user who owns its data, and no more; [`server`] says how it gets in.
 
+mod browser;
+mod change;
 mod commands;
 mod failure;
 mod http;
 mod mcp;
 mod paths;
+mod project;
 mod server;
 mod spec;
 mod thread;
@@ -15,6 +18,7 @@ use std::io::Write as _;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+pub use change::{Local, LocalError, OpenLocal, Opening};
 use talia_kernel::Env;
 use talia_prims::Random;
 
@@ -32,6 +36,10 @@ pub struct Around {
     pub env: Env,
     pub random: Arc<dyn Random>,
     pub data_dir: Box<DataDir>,
+    /// The thread whose terminal or agent runs this (`T3CODE_THREAD_ID`).
+    pub thread: Option<String>,
+    /// The API over data that no server runs on.
+    pub local: Box<OpenLocal>,
 }
 
 /// Whether the words after the program's name are one of these commands. A
@@ -87,6 +95,8 @@ pub async fn run(arguments: &[String], around: Around) -> u8 {
 async fn command(line: &Line, around: &Around) -> Result<(), Failure> {
     match line.path.first().copied() {
         Some("thread") => thread::run(line, around).await,
+        Some("project") => project::run(line, around).await,
+        Some("browser") => browser::run(line, around).await,
         _ => Err(Failure::new("This command is not available yet.")),
     }
 }

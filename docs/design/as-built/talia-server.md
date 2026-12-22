@@ -124,7 +124,8 @@ beside it.
 ## Missing
 
 - `--mode desktop`, `--dev-url`, `--bootstrap-fd`, `--lan`, Tailscale: refused by
-  name. No subcommands but `start` and `serve`.
+  name. Of upstream's other subcommands, `thread`, `project` and `browser open` are
+  `talia-cli`'s (`talia-cli.md`).
 - Capabilities stay unannounced until they work in the app. Announced: threadStop,
   threadSettlement, threadSnooze, threadPinning, threadPinReorder,
   threadActiveReorder, threadAutoSettleOptOut, threadVisitedTracking,

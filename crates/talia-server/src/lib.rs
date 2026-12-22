@@ -11,6 +11,7 @@ mod front;
 pub mod listing;
 pub mod logfile;
 mod methods;
+mod offline;
 pub mod options;
 mod run;
 mod runtime_state;
