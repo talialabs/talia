@@ -118,6 +118,13 @@ impl Exposed {
         })
     }
 
+    /// A document attached before its text could be made gets it now.
+    async fn prepare(&self, attachments: &[ChatAttachment]) {
+        if let Some(texts) = self.inner.deps.attachment_texts.get() {
+            texts.prepare(attachments).await;
+        }
+    }
+
     fn agent_feedback(&self) -> String {
         let settings = self.inner.deps.settings.get();
         let mode = settings.map(|settings| settings.current().agent_feedback.mode);
@@ -196,6 +203,7 @@ impl SessionRuntime for Exposed {
         let mut starting = self.starting(&input).await?;
         self.inner
             .keep_mcp_alive(&self.live, &input.thread_id, &starting.turn);
+        self.prepare(&input.message.attachments).await;
         input.agent_feedback = Some(self.agent_feedback());
         self.runtime().start_turn(input).await?;
         starting.accepted = true;
@@ -211,6 +219,7 @@ impl SessionRuntime for Exposed {
 
     async fn steer_turn(&self, input: SteerTurn) -> Result<(), AdapterError> {
         self.inner.touch(&self.live);
+        self.prepare(&input.message.attachments).await;
         self.runtime().steer_turn(input).await
     }
 

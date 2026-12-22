@@ -1,0 +1,1835 @@
+{
+  "config": {
+    "kind": "ssh",
+    "id": "build-mac",
+    "label": "Build Mac",
+    "target": "me@mac.example",
+    "port": 2222,
+    "identityFile": "/keys/id ed"
+  },
+  "connect": {
+    "calls": [
+      {
+        "mode": "probe",
+        "args": [
+          "-o",
+          "BatchMode=yes",
+          "-o",
+          "ConnectTimeout=10",
+          "-o",
+          "RemoteCommand=none",
+          "-o",
+          "RequestTTY=no",
+          "-p",
+          "2222",
+          "-o",
+          "ServerAliveInterval=15",
+          "-o",
+          "ServerAliveCountMax=3",
+          "-i",
+          "/keys/id ed",
+          "--",
+          "me@mac.example",
+          "sh",
+          "-c",
+          "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+        ]
+      },
+      {
+        "mode": "start",
+        "args": [
+          "-o",
+          "BatchMode=yes",
+          "-o",
+          "ConnectTimeout=10",
+          "-o",
+          "RemoteCommand=none",
+          "-o",
+          "RequestTTY=no",
+          "-p",
+          "2222",
+          "-o",
+          "ServerAliveInterval=15",
+          "-o",
+          "ServerAliveCountMax=3",
+          "-i",
+          "/keys/id ed",
+          "--",
+          "me@mac.example",
+          "sh",
+          "-c",
+          "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+        ]
+      },
+      {
+        "args": [
+          "-o",
+          "BatchMode=yes",
+          "-o",
+          "ConnectTimeout=10",
+          "-o",
+          "RemoteCommand=none",
+          "-o",
+          "RequestTTY=no",
+          "-p",
+          "2222",
+          "-i",
+          "/keys/id ed",
+          "-o",
+          "ExitOnForwardFailure=yes",
+          "-o",
+          "ClearAllForwardings=no",
+          "-o",
+          "ControlMaster=no",
+          "-o",
+          "ControlPath=none",
+          "-o",
+          "ControlPersist=no",
+          "-o",
+          "ServerAliveInterval=10",
+          "-o",
+          "ServerAliveCountMax=3",
+          "-T",
+          "-L",
+          "127.0.0.1:{port}:127.0.0.1:41234",
+          "me@mac.example",
+          "sh",
+          "-c",
+          "'echo t3-device-forwards-held; exec cat >/dev/null'"
+        ]
+      },
+      {
+        "args": [
+          "-o",
+          "BatchMode=yes",
+          "-o",
+          "ConnectTimeout=10",
+          "-o",
+          "RemoteCommand=none",
+          "-o",
+          "RequestTTY=no",
+          "-p",
+          "2222",
+          "-o",
+          "ServerAliveInterval=15",
+          "-o",
+          "ServerAliveCountMax=3",
+          "-i",
+          "/keys/id ed",
+          "--",
+          "me@mac.example",
+          "sh",
+          "-c",
+          "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncd \"$HOME/.t3/device/hosts/{owner}\" && exec '\"'\"'adb'\"'\"' '\"'\"'devices'\"'\"' '\"'\"'it'\"'\"'\"'\"'\"'\"'\"'\"'s -l'\"'\"''"
+        ]
+      },
+      {
+        "mode": "stop",
+        "args": [
+          "-o",
+          "BatchMode=yes",
+          "-o",
+          "ConnectTimeout=10",
+          "-o",
+          "RemoteCommand=none",
+          "-o",
+          "RequestTTY=no",
+          "-p",
+          "2222",
+          "-o",
+          "ServerAliveInterval=15",
+          "-o",
+          "ServerAliveCountMax=3",
+          "-i",
+          "/keys/id ed",
+          "--",
+          "me@mac.example",
+          "sh",
+          "-c",
+          "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+        ]
+      }
+    ],
+    "statuses": [
+      {
+        "status": "starting"
+      },
+      {
+        "status": "ready"
+      }
+    ],
+    "phases": [
+      {
+        "phase": "starting"
+      }
+    ],
+    "summary": {
+      "id": "build-mac",
+      "label": "Build Mac",
+      "kind": "ssh",
+      "tools": {
+        "hub": {
+          "requiredVersion": "0.26.1",
+          "installedVersions": [
+            "0.26.1"
+          ],
+          "runningVersion": "0.26.1"
+        },
+        "agent": {
+          "requiredVersion": "0.22.0",
+          "installedVersions": [],
+          "runningVersion": null
+        }
+      },
+      "hubInstalled": true,
+      "agentDeviceInstalled": false,
+      "platforms": [
+        {
+          "platform": "ios",
+          "available": true
+        },
+        {
+          "platform": "android",
+          "available": false,
+          "reason": "Android SDK was not found. Install it with Android Studio or set ANDROID_HOME on the SSH host."
+        }
+      ]
+    },
+    "ran": {
+      "stdout": "ran",
+      "stderr": "",
+      "code": 0
+    }
+  },
+  "agent": {
+    "calls": [
+      {
+        "mode": "probe",
+        "args": [
+          "-o",
+          "BatchMode=yes",
+          "-o",
+          "ConnectTimeout=10",
+          "-o",
+          "RemoteCommand=none",
+          "-o",
+          "RequestTTY=no",
+          "-o",
+          "ServerAliveInterval=15",
+          "-o",
+          "ServerAliveCountMax=3",
+          "--",
+          "other.example",
+          "sh",
+          "-c",
+          "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+        ]
+      },
+      {
+        "mode": "start",
+        "args": [
+          "-o",
+          "BatchMode=yes",
+          "-o",
+          "ConnectTimeout=10",
+          "-o",
+          "RemoteCommand=none",
+          "-o",
+          "RequestTTY=no",
+          "-o",
+          "ServerAliveInterval=15",
+          "-o",
+          "ServerAliveCountMax=3",
+          "--",
+          "other.example",
+          "sh",
+          "-c",
+          "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+        ]
+      },
+      {
+        "args": [
+          "-o",
+          "BatchMode=yes",
+          "-o",
+          "ConnectTimeout=10",
+          "-o",
+          "RemoteCommand=none",
+          "-o",
+          "RequestTTY=no",
+          "-o",
+          "ExitOnForwardFailure=yes",
+          "-o",
+          "ClearAllForwardings=no",
+          "-o",
+          "ControlMaster=no",
+          "-o",
+          "ControlPath=none",
+          "-o",
+          "ControlPersist=no",
+          "-o",
+          "ServerAliveInterval=10",
+          "-o",
+          "ServerAliveCountMax=3",
+          "-T",
+          "-L",
+          "127.0.0.1:{port}:127.0.0.1:41234",
+          "other.example",
+          "sh",
+          "-c",
+          "'echo t3-device-forwards-held; exec cat >/dev/null'"
+        ]
+      },
+      {
+        "args": [
+          "-o",
+          "BatchMode=yes",
+          "-o",
+          "ConnectTimeout=10",
+          "-o",
+          "RemoteCommand=none",
+          "-o",
+          "RequestTTY=no",
+          "-o",
+          "ServerAliveInterval=15",
+          "-o",
+          "ServerAliveCountMax=3",
+          "--",
+          "other.example",
+          "sh",
+          "-c",
+          "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncd \"$HOME/.t3/device/hosts/{owner}\" && exec '\"'\"'adb'\"'\"' '\"'\"'devices'\"'\"' '\"'\"'it'\"'\"'\"'\"'\"'\"'\"'\"'s -l'\"'\"''"
+        ]
+      },
+      {
+        "mode": "agent-start",
+        "args": [
+          "-o",
+          "BatchMode=yes",
+          "-o",
+          "ConnectTimeout=10",
+          "-o",
+          "RemoteCommand=none",
+          "-o",
+          "RequestTTY=no",
+          "-o",
+          "ServerAliveInterval=15",
+          "-o",
+          "ServerAliveCountMax=3",
+          "--",
+          "other.example",
+          "sh",
+          "-c",
+          "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+        ]
+      },
+      {
+        "args": [
+          "-o",
+          "BatchMode=yes",
+          "-o",
+          "ConnectTimeout=10",
+          "-o",
+          "RemoteCommand=none",
+          "-o",
+          "RequestTTY=no",
+          "-o",
+          "ExitOnForwardFailure=yes",
+          "-o",
+          "ClearAllForwardings=no",
+          "-o",
+          "ControlMaster=no",
+          "-o",
+          "ControlPath=none",
+          "-o",
+          "ControlPersist=no",
+          "-o",
+          "ServerAliveInterval=10",
+          "-o",
+          "ServerAliveCountMax=3",
+          "-T",
+          "-L",
+          "127.0.0.1:{port}:127.0.0.1:41234",
+          "-L",
+          "127.0.0.1:{port}:127.0.0.1:41235",
+          "other.example",
+          "sh",
+          "-c",
+          "'echo t3-device-forwards-held; exec cat >/dev/null'"
+        ]
+      },
+      {
+        "mode": "stop-agent",
+        "args": [
+          "-o",
+          "BatchMode=yes",
+          "-o",
+          "ConnectTimeout=10",
+          "-o",
+          "RemoteCommand=none",
+          "-o",
+          "RequestTTY=no",
+          "-o",
+          "ServerAliveInterval=15",
+          "-o",
+          "ServerAliveCountMax=3",
+          "--",
+          "other.example",
+          "sh",
+          "-c",
+          "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+        ]
+      },
+      {
+        "mode": "start",
+        "args": [
+          "-o",
+          "BatchMode=yes",
+          "-o",
+          "ConnectTimeout=10",
+          "-o",
+          "RemoteCommand=none",
+          "-o",
+          "RequestTTY=no",
+          "-o",
+          "ServerAliveInterval=15",
+          "-o",
+          "ServerAliveCountMax=3",
+          "--",
+          "other.example",
+          "sh",
+          "-c",
+          "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+        ]
+      },
+      {
+        "args": [
+          "-o",
+          "BatchMode=yes",
+          "-o",
+          "ConnectTimeout=10",
+          "-o",
+          "RemoteCommand=none",
+          "-o",
+          "RequestTTY=no",
+          "-o",
+          "ExitOnForwardFailure=yes",
+          "-o",
+          "ClearAllForwardings=no",
+          "-o",
+          "ControlMaster=no",
+          "-o",
+          "ControlPath=none",
+          "-o",
+          "ControlPersist=no",
+          "-o",
+          "ServerAliveInterval=10",
+          "-o",
+          "ServerAliveCountMax=3",
+          "-T",
+          "-L",
+          "127.0.0.1:{port}:127.0.0.1:41234",
+          "other.example",
+          "sh",
+          "-c",
+          "'echo t3-device-forwards-held; exec cat >/dev/null'"
+        ]
+      },
+      {
+        "mode": "stop",
+        "args": [
+          "-o",
+          "BatchMode=yes",
+          "-o",
+          "ConnectTimeout=10",
+          "-o",
+          "RemoteCommand=none",
+          "-o",
+          "RequestTTY=no",
+          "-o",
+          "ServerAliveInterval=15",
+          "-o",
+          "ServerAliveCountMax=3",
+          "--",
+          "other.example",
+          "sh",
+          "-c",
+          "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+        ]
+      }
+    ],
+    "statuses": [
+      {
+        "status": "starting"
+      },
+      {
+        "status": "ready"
+      },
+      {
+        "status": "starting"
+      },
+      {
+        "status": "ready"
+      },
+      {
+        "status": "starting"
+      },
+      {
+        "status": "ready"
+      }
+    ],
+    "phases": [
+      {
+        "phase": "starting"
+      },
+      {
+        "phase": "installing",
+        "detail": "Installing agent tools 0.22.0…"
+      }
+    ],
+    "summary": {
+      "id": "other",
+      "label": "Other",
+      "kind": "ssh",
+      "tools": {
+        "hub": {
+          "requiredVersion": "0.26.1",
+          "installedVersions": [
+            "0.26.1"
+          ],
+          "runningVersion": "0.26.1"
+        },
+        "agent": {
+          "requiredVersion": "0.22.0",
+          "installedVersions": [],
+          "runningVersion": null
+        }
+      },
+      "hubInstalled": true,
+      "agentDeviceInstalled": true,
+      "platforms": [
+        {
+          "platform": "ios",
+          "available": true
+        },
+        {
+          "platform": "android",
+          "available": false,
+          "reason": "Android SDK was not found. Install it with Android Studio or set ANDROID_HOME on the SSH host."
+        }
+      ]
+    },
+    "ran": {
+      "stdout": "ran",
+      "stderr": "",
+      "code": 0
+    }
+  },
+  "scripts": {
+    "probe": "db010cb4e0634153186261d6a3be8b0beeb64bada3576a123b5e21a44f15fe20",
+    "start": "65beecc7853ee144fec2b6e4a934aee64c1ff0b561ee65acbabca3ac7cf491f8",
+    "agent-start": "a853ddecb3e2920c422e187614a59c1ad5f43fc2909e9b5edd17023b850655d0",
+    "stop-agent": "705465011573c812a3fba5e6cea8885187e422e05602566879f8474728c89f02",
+    "stop": "de5613c66a0831df831af00efa1132618fa0b922d2c348bf99e5d5ca50ea66f3"
+  },
+  "owner": {
+    "environmentId": "environment-for-the-record",
+    "stateDir": "/tmp/tmp.s9SLuXHgVb/CR0g6G/userdata",
+    "hostId": "build-mac",
+    "owner": "769efc50d350aa9fceea8f2b"
+  },
+  "errors": [
+    {
+      "name": "host key unknown",
+      "answer": {
+        "code": 255,
+        "stderr": "Host key verification failed.\r\n"
+      },
+      "os": null,
+      "platform": null,
+      "message": "Build Mac is unavailable: SSH encountered an untrusted host key while connecting to me@mac.example from the machine running this T3 Code server. Connect once with ssh from there to identify the host and verify its key before accepting it.",
+      "wire": {
+        "_tag": "DeviceHostUnavailableError",
+        "hostId": "build-mac",
+        "hostLabel": "Build Mac",
+        "reason": "SSH encountered an untrusted host key while connecting to me@mac.example from the machine running this T3 Code server. Connect once with ssh from there to identify the host and verify its key before accepting it.",
+        "cause": {
+          "name": "DeviceHostError",
+          "message": "Device host build-mac failed while probe.",
+          "cause": {
+            "name": "SshConnectError",
+            "message": "SSH encountered an untrusted host key while connecting to me@mac.example from the machine running this T3 Code server. Connect once with ssh from there to identify the host and verify its key before accepting it.",
+            "cause": {
+              "name": "SshCommandError",
+              "message": "SSH could not verify the host key for me@mac.example. Run `ssh -p 2222 me@mac.example` in a terminal, check that the host key fingerprint is the one you expect, then try again.\n\nHost key verification failed."
+            }
+          }
+        }
+      },
+      "calls": [
+        {
+          "mode": "probe",
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "sh",
+            "-c",
+            "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "host key changed",
+      "answer": {
+        "code": 255,
+        "stderr": "@@@\n@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\n@@@\nHost key verification failed.\n"
+      },
+      "os": null,
+      "platform": null,
+      "message": "Build Mac is unavailable: SSH encountered a changed host key while connecting to me@mac.example from the machine running this T3 Code server. Connect once with ssh from there to identify the affected host. If the change is expected, remove that host's old key with `ssh-keygen -R`, then verify and accept its new key.",
+      "wire": {
+        "_tag": "DeviceHostUnavailableError",
+        "hostId": "build-mac",
+        "hostLabel": "Build Mac",
+        "reason": "SSH encountered a changed host key while connecting to me@mac.example from the machine running this T3 Code server. Connect once with ssh from there to identify the affected host. If the change is expected, remove that host's old key with `ssh-keygen -R`, then verify and accept its new key.",
+        "cause": {
+          "name": "DeviceHostError",
+          "message": "Device host build-mac failed while probe.",
+          "cause": {
+            "name": "SshConnectError",
+            "message": "SSH encountered a changed host key while connecting to me@mac.example from the machine running this T3 Code server. Connect once with ssh from there to identify the affected host. If the change is expected, remove that host's old key with `ssh-keygen -R`, then verify and accept its new key.",
+            "cause": {
+              "name": "SshCommandError",
+              "message": "The host key for me@mac.example has changed since it was trusted. Only if you expect this change, remove the old key with the `ssh-keygen -R` command in the output below, run `ssh -p 2222 me@mac.example` in a terminal, check that the new host key fingerprint is the one you expect, then try again.\n\n@@@\n@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @\n@@@\nHost key verification failed."
+            }
+          }
+        }
+      },
+      "calls": [
+        {
+          "mode": "probe",
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "sh",
+            "-c",
+            "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "auth",
+      "answer": {
+        "code": 255,
+        "stderr": "me@mac.example: Permission denied (publickey,password).\n"
+      },
+      "os": null,
+      "platform": null,
+      "message": "Build Mac is unavailable: SSH login failed while connecting to me@mac.example: me@mac.example: Permission denied (publickey,password). SSH from the machine running this T3 Code server must log in without a prompt.",
+      "wire": {
+        "_tag": "DeviceHostUnavailableError",
+        "hostId": "build-mac",
+        "hostLabel": "Build Mac",
+        "reason": "SSH login failed while connecting to me@mac.example: me@mac.example: Permission denied (publickey,password). SSH from the machine running this T3 Code server must log in without a prompt.",
+        "cause": {
+          "name": "DeviceHostError",
+          "message": "Device host build-mac failed while probe.",
+          "cause": {
+            "name": "SshConnectError",
+            "message": "SSH login failed while connecting to me@mac.example: me@mac.example: Permission denied (publickey,password). SSH from the machine running this T3 Code server must log in without a prompt.",
+            "cause": {
+              "name": "SshCommandError",
+              "message": "me@mac.example: Permission denied (publickey,password)."
+            }
+          }
+        }
+      },
+      "calls": [
+        {
+          "mode": "probe",
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "sh",
+            "-c",
+            "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "too many keys",
+      "answer": {
+        "code": 255,
+        "stderr": "Received disconnect from 10.0.0.1 port 22:2: Too many authentication failures\n"
+      },
+      "os": null,
+      "platform": null,
+      "message": "Build Mac is unavailable: SSH login failed while connecting to me@mac.example: Received disconnect from 10.0.0.1 port 22:2: Too many authentication failures. SSH from the machine running this T3 Code server must log in without a prompt.",
+      "wire": {
+        "_tag": "DeviceHostUnavailableError",
+        "hostId": "build-mac",
+        "hostLabel": "Build Mac",
+        "reason": "SSH login failed while connecting to me@mac.example: Received disconnect from 10.0.0.1 port 22:2: Too many authentication failures. SSH from the machine running this T3 Code server must log in without a prompt.",
+        "cause": {
+          "name": "DeviceHostError",
+          "message": "Device host build-mac failed while probe.",
+          "cause": {
+            "name": "SshConnectError",
+            "message": "SSH login failed while connecting to me@mac.example: Received disconnect from 10.0.0.1 port 22:2: Too many authentication failures. SSH from the machine running this T3 Code server must log in without a prompt.",
+            "cause": {
+              "name": "SshCommandError",
+              "message": "Received disconnect from 10.0.0.1 port 22:2: Too many authentication failures"
+            }
+          }
+        }
+      },
+      "calls": [
+        {
+          "mode": "probe",
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "sh",
+            "-c",
+            "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "resolve",
+      "answer": {
+        "code": 255,
+        "stderr": "ssh: Could not resolve hostname mac.example: Name or service not known\n"
+      },
+      "os": null,
+      "platform": null,
+      "message": "Build Mac is unavailable: Could not resolve the host name me@mac.example from the machine running this T3 Code server: ssh: Could not resolve hostname mac.example: Name or service not known.",
+      "wire": {
+        "_tag": "DeviceHostUnavailableError",
+        "hostId": "build-mac",
+        "hostLabel": "Build Mac",
+        "reason": "Could not resolve the host name me@mac.example from the machine running this T3 Code server: ssh: Could not resolve hostname mac.example: Name or service not known.",
+        "cause": {
+          "name": "DeviceHostError",
+          "message": "Device host build-mac failed while probe.",
+          "cause": {
+            "name": "SshConnectError",
+            "message": "Could not resolve the host name me@mac.example from the machine running this T3 Code server: ssh: Could not resolve hostname mac.example: Name or service not known.",
+            "cause": {
+              "name": "SshCommandError",
+              "message": "ssh: Could not resolve hostname mac.example: Name or service not known"
+            }
+          }
+        }
+      },
+      "calls": [
+        {
+          "mode": "probe",
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "sh",
+            "-c",
+            "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "refused",
+      "answer": {
+        "code": 255,
+        "stderr": "ssh: connect to host mac.example port 2222: Connection refused\n"
+      },
+      "os": null,
+      "platform": null,
+      "message": "Build Mac is unavailable: Could not reach me@mac.example from the machine running this T3 Code server: ssh: connect to host mac.example port 2222: Connection refused. Check that the host is on, its SSH server is running, and the address and port are right.",
+      "wire": {
+        "_tag": "DeviceHostUnavailableError",
+        "hostId": "build-mac",
+        "hostLabel": "Build Mac",
+        "reason": "Could not reach me@mac.example from the machine running this T3 Code server: ssh: connect to host mac.example port 2222: Connection refused. Check that the host is on, its SSH server is running, and the address and port are right.",
+        "cause": {
+          "name": "DeviceHostError",
+          "message": "Device host build-mac failed while probe.",
+          "cause": {
+            "name": "SshConnectError",
+            "message": "Could not reach me@mac.example from the machine running this T3 Code server: ssh: connect to host mac.example port 2222: Connection refused. Check that the host is on, its SSH server is running, and the address and port are right.",
+            "cause": {
+              "name": "SshCommandError",
+              "message": "ssh: connect to host mac.example port 2222: Connection refused"
+            }
+          }
+        }
+      },
+      "calls": [
+        {
+          "mode": "probe",
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "sh",
+            "-c",
+            "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "something else from ssh",
+      "answer": {
+        "code": 255,
+        "stderr": "kex_exchange broke\n"
+      },
+      "os": null,
+      "platform": null,
+      "message": "Build Mac is unavailable: Could not connect to this host over SSH.",
+      "wire": {
+        "_tag": "DeviceHostUnavailableError",
+        "hostId": "build-mac",
+        "hostLabel": "Build Mac",
+        "reason": "Could not connect to this host over SSH.",
+        "cause": {
+          "name": "DeviceHostError",
+          "message": "Device host build-mac failed while probe.",
+          "cause": {
+            "name": "SshCommandError",
+            "message": "kex_exchange broke"
+          }
+        }
+      },
+      "calls": [
+        {
+          "mode": "probe",
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "sh",
+            "-c",
+            "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "no node",
+      "answer": {
+        "code": 1,
+        "stderr": "Node is missing from the non-interactive SSH PATH\n"
+      },
+      "os": null,
+      "platform": null,
+      "message": "Build Mac is unavailable: Connected over SSH, but Node is not on this host's PATH for non-interactive SSH commands.",
+      "wire": {
+        "_tag": "DeviceHostUnavailableError",
+        "hostId": "build-mac",
+        "hostLabel": "Build Mac",
+        "reason": "Connected over SSH, but Node is not on this host's PATH for non-interactive SSH commands.",
+        "cause": {
+          "name": "DeviceHostError",
+          "message": "Device host build-mac failed while probe.",
+          "cause": {
+            "name": "SshCommandError",
+            "message": "Node is missing from the non-interactive SSH PATH"
+          }
+        }
+      },
+      "calls": [
+        {
+          "mode": "probe",
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "sh",
+            "-c",
+            "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+          ]
+        },
+        {
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "echo %OS% $env:OS"
+          ]
+        },
+        {
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "node",
+            "-p",
+            "process.platform"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "old node",
+      "answer": {
+        "code": 1,
+        "stderr": "Node 22.12 or newer is required on the device host.\n"
+      },
+      "os": null,
+      "platform": null,
+      "message": "Build Mac is unavailable: Connected over SSH, but this host's Node is older than 22.12. Install Node 22.12 or newer.",
+      "wire": {
+        "_tag": "DeviceHostUnavailableError",
+        "hostId": "build-mac",
+        "hostLabel": "Build Mac",
+        "reason": "Connected over SSH, but this host's Node is older than 22.12. Install Node 22.12 or newer.",
+        "cause": {
+          "name": "DeviceHostError",
+          "message": "Device host build-mac failed while probe.",
+          "cause": {
+            "name": "SshCommandError",
+            "message": "Node 22.12 or newer is required on the device host."
+          }
+        }
+      },
+      "calls": [
+        {
+          "mode": "probe",
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "sh",
+            "-c",
+            "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+          ]
+        },
+        {
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "echo %OS% $env:OS"
+          ]
+        },
+        {
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "node",
+            "-p",
+            "process.platform"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "no npm",
+      "answer": {
+        "code": 1,
+        "stderr": "npm is missing from the non-interactive SSH PATH.\n"
+      },
+      "os": null,
+      "platform": null,
+      "message": "Build Mac is unavailable: Connected over SSH, but npm is not on this host's PATH for non-interactive SSH commands.",
+      "wire": {
+        "_tag": "DeviceHostUnavailableError",
+        "hostId": "build-mac",
+        "hostLabel": "Build Mac",
+        "reason": "Connected over SSH, but npm is not on this host's PATH for non-interactive SSH commands.",
+        "cause": {
+          "name": "DeviceHostError",
+          "message": "Device host build-mac failed while probe.",
+          "cause": {
+            "name": "SshCommandError",
+            "message": "npm is missing from the non-interactive SSH PATH."
+          }
+        }
+      },
+      "calls": [
+        {
+          "mode": "probe",
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "sh",
+            "-c",
+            "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+          ]
+        },
+        {
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "echo %OS% $env:OS"
+          ]
+        },
+        {
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "node",
+            "-p",
+            "process.platform"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "script failed",
+      "answer": {
+        "code": 3,
+        "stderr": "secret words\n"
+      },
+      "os": null,
+      "platform": null,
+      "message": "Build Mac is unavailable: Connected over SSH, but the device host check failed (exit code 3).",
+      "wire": {
+        "_tag": "DeviceHostUnavailableError",
+        "hostId": "build-mac",
+        "hostLabel": "Build Mac",
+        "reason": "Connected over SSH, but the device host check failed (exit code 3).",
+        "cause": {
+          "name": "DeviceHostError",
+          "message": "Device host build-mac failed while probe.",
+          "cause": {
+            "name": "SshCommandError",
+            "message": "secret words"
+          }
+        }
+      },
+      "calls": [
+        {
+          "mode": "probe",
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "sh",
+            "-c",
+            "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+          ]
+        },
+        {
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "echo %OS% $env:OS"
+          ]
+        },
+        {
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "node",
+            "-p",
+            "process.platform"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "windows cmd",
+      "answer": {
+        "code": 1,
+        "stderr": "'sh' is not recognized\n"
+      },
+      "os": "Windows_NT",
+      "platform": null,
+      "message": "Build Mac is unavailable: Connected over SSH, but this host runs Windows, and SSH device hosts currently need macOS or Linux. To use this machine's devices, run T3 Code on it and connect to that environment.",
+      "wire": {
+        "_tag": "DeviceHostUnavailableError",
+        "hostId": "build-mac",
+        "hostLabel": "Build Mac",
+        "reason": "Connected over SSH, but this host runs Windows, and SSH device hosts currently need macOS or Linux. To use this machine's devices, run T3 Code on it and connect to that environment.",
+        "cause": {
+          "name": "DeviceHostError",
+          "message": "Device host build-mac failed while probe.",
+          "cause": {
+            "name": "SshWindowsHostError",
+            "message": "Connected over SSH, but this host runs Windows, and SSH device hosts currently need macOS or Linux. To use this machine's devices, run T3 Code on it and connect to that environment.",
+            "cause": {
+              "name": "SshCommandError",
+              "message": "'sh' is not recognized"
+            }
+          }
+        }
+      },
+      "calls": [
+        {
+          "mode": "probe",
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "sh",
+            "-c",
+            "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+          ]
+        },
+        {
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "echo %OS% $env:OS"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "windows git bash",
+      "answer": {
+        "code": 9009
+      },
+      "os": "%OS% :OS",
+      "platform": "win32\n",
+      "message": "Build Mac is unavailable: Connected over SSH, but this host runs Windows, and SSH device hosts currently need macOS or Linux. To use this machine's devices, run T3 Code on it and connect to that environment.",
+      "wire": {
+        "_tag": "DeviceHostUnavailableError",
+        "hostId": "build-mac",
+        "hostLabel": "Build Mac",
+        "reason": "Connected over SSH, but this host runs Windows, and SSH device hosts currently need macOS or Linux. To use this machine's devices, run T3 Code on it and connect to that environment.",
+        "cause": {
+          "name": "DeviceHostError",
+          "message": "Device host build-mac failed while probe.",
+          "cause": {
+            "name": "SshWindowsHostError",
+            "message": "Connected over SSH, but this host runs Windows, and SSH device hosts currently need macOS or Linux. To use this machine's devices, run T3 Code on it and connect to that environment.",
+            "cause": {
+              "name": "SshCommandError",
+              "message": "SSH command failed for me@mac.example (exit 9009)."
+            }
+          }
+        }
+      },
+      "calls": [
+        {
+          "mode": "probe",
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "sh",
+            "-c",
+            "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+          ]
+        },
+        {
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "echo %OS% $env:OS"
+          ]
+        },
+        {
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "node",
+            "-p",
+            "process.platform"
+          ]
+        }
+      ]
+    },
+    {
+      "name": "not json",
+      "answer": {
+        "stdout": "welcome to this host\n"
+      },
+      "os": null,
+      "platform": null,
+      "message": "Device probe host failed: Could not communicate with device support. Try refreshing devices.",
+      "wire": {
+        "_tag": "DeviceOperationError",
+        "operation": "probe host",
+        "reason": "request_failed",
+        "cause": {
+          "name": "DeviceHostError",
+          "message": "Device host build-mac failed while reading probe result.",
+          "cause": {
+            "name": "SchemaError",
+            "message": "Expected a valid JSON string"
+          }
+        }
+      },
+      "calls": [
+        {
+          "mode": "probe",
+          "args": [
+            "-o",
+            "BatchMode=yes",
+            "-o",
+            "ConnectTimeout=10",
+            "-o",
+            "RemoteCommand=none",
+            "-o",
+            "RequestTTY=no",
+            "-p",
+            "2222",
+            "-o",
+            "ServerAliveInterval=15",
+            "-o",
+            "ServerAliveCountMax=3",
+            "-i",
+            "/keys/id ed",
+            "--",
+            "me@mac.example",
+            "sh",
+            "-c",
+            "'export PATH=\"$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH\"\nif [ -z \"$ANDROID_HOME\" ]; then\n  if [ -n \"$ANDROID_SDK_ROOT\" ]; then export ANDROID_HOME=\"$ANDROID_SDK_ROOT\";\n  elif [ -d \"$HOME/Library/Android/sdk\" ]; then export ANDROID_HOME=\"$HOME/Library/Android/sdk\";\n  elif [ -d \"$HOME/Android/Sdk\" ]; then export ANDROID_HOME=\"$HOME/Android/Sdk\"; fi\nfi\nif [ -n \"$ANDROID_HOME\" ]; then export PATH=\"$ANDROID_HOME/platform-tools:$ANDROID_HOME/emulator:$PATH\"; fi\nif [ -z \"$JAVA_HOME\" ] && ! java -version >/dev/null 2>&1; then\n  for device_java_home in \"$HOME/.local/opt/android-studio/jbr\" /opt/android-studio/jbr /Applications/Android\\ Studio.app/Contents/jbr/Contents/Home \"$HOME/Applications/Android Studio.app/Contents/jbr/Contents/Home\"; do\n    if [ -x \"$device_java_home/bin/java\" ]; then export JAVA_HOME=\"$device_java_home\"; break; fi\n  done\nfi\nif [ -n \"$JAVA_HOME\" ]; then export PATH=\"$JAVA_HOME/bin:$PATH\"; fi\ncommand -v node >/dev/null 2>&1 || { echo \"Node is missing from the non-interactive SSH PATH\" >&2; exit 1; }; exec node'"
+          ]
+        }
+      ]
+    }
+  ],
+  "locals": [
+    {
+      "name": "itself by address",
+      "output": "hostname 192.168.1.20\nport 22\n",
+      "code": 0,
+      "local": true,
+      "args": [
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-o",
+        "RemoteCommand=none",
+        "-o",
+        "RequestTTY=no",
+        "-p",
+        "2222",
+        "-o",
+        "ServerAliveInterval=15",
+        "-o",
+        "ServerAliveCountMax=3",
+        "-G",
+        "-i",
+        "/keys/id ed",
+        "--",
+        "me@mac.example"
+      ]
+    },
+    {
+      "name": "loopback",
+      "output": "hostname 127.0.1.1\nport 22\nproxyjump none\n",
+      "code": 0,
+      "local": true,
+      "args": [
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-o",
+        "RemoteCommand=none",
+        "-o",
+        "RequestTTY=no",
+        "-p",
+        "2222",
+        "-o",
+        "ServerAliveInterval=15",
+        "-o",
+        "ServerAliveCountMax=3",
+        "-G",
+        "-i",
+        "/keys/id ed",
+        "--",
+        "me@mac.example"
+      ]
+    },
+    {
+      "name": "mapped",
+      "output": "hostname ::ffff:192.168.1.20\nport 22\n",
+      "code": 0,
+      "local": true,
+      "args": [
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-o",
+        "RemoteCommand=none",
+        "-o",
+        "RequestTTY=no",
+        "-p",
+        "2222",
+        "-o",
+        "ServerAliveInterval=15",
+        "-o",
+        "ServerAliveCountMax=3",
+        "-G",
+        "-i",
+        "/keys/id ed",
+        "--",
+        "me@mac.example"
+      ]
+    },
+    {
+      "name": "long form",
+      "output": "hostname [2001:0db8:0000::0020]\nport 22\n",
+      "code": 0,
+      "local": true,
+      "args": [
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-o",
+        "RemoteCommand=none",
+        "-o",
+        "RequestTTY=no",
+        "-p",
+        "2222",
+        "-o",
+        "ServerAliveInterval=15",
+        "-o",
+        "ServerAliveCountMax=3",
+        "-G",
+        "-i",
+        "/keys/id ed",
+        "--",
+        "me@mac.example"
+      ]
+    },
+    {
+      "name": "another port",
+      "output": "hostname 192.168.1.20\nport 2222\n",
+      "code": 0,
+      "local": false,
+      "args": [
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-o",
+        "RemoteCommand=none",
+        "-o",
+        "RequestTTY=no",
+        "-p",
+        "2222",
+        "-o",
+        "ServerAliveInterval=15",
+        "-o",
+        "ServerAliveCountMax=3",
+        "-G",
+        "-i",
+        "/keys/id ed",
+        "--",
+        "me@mac.example"
+      ]
+    },
+    {
+      "name": "a jump",
+      "output": "hostname 192.168.1.20\nport 22\nproxyjump bastion\n",
+      "code": 0,
+      "local": false,
+      "args": [
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-o",
+        "RemoteCommand=none",
+        "-o",
+        "RequestTTY=no",
+        "-p",
+        "2222",
+        "-o",
+        "ServerAliveInterval=15",
+        "-o",
+        "ServerAliveCountMax=3",
+        "-G",
+        "-i",
+        "/keys/id ed",
+        "--",
+        "me@mac.example"
+      ]
+    },
+    {
+      "name": "a proxy command",
+      "output": "hostname 192.168.1.20\nport 22\nproxycommand nc x\n",
+      "code": 0,
+      "local": false,
+      "args": [
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-o",
+        "RemoteCommand=none",
+        "-o",
+        "RequestTTY=no",
+        "-p",
+        "2222",
+        "-o",
+        "ServerAliveInterval=15",
+        "-o",
+        "ServerAliveCountMax=3",
+        "-G",
+        "-i",
+        "/keys/id ed",
+        "--",
+        "me@mac.example"
+      ]
+    },
+    {
+      "name": "another machine",
+      "output": "hostname 192.168.1.21\nport 22\n",
+      "code": 0,
+      "local": false,
+      "args": [
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-o",
+        "RemoteCommand=none",
+        "-o",
+        "RequestTTY=no",
+        "-p",
+        "2222",
+        "-o",
+        "ServerAliveInterval=15",
+        "-o",
+        "ServerAliveCountMax=3",
+        "-G",
+        "-i",
+        "/keys/id ed",
+        "--",
+        "me@mac.example"
+      ]
+    },
+    {
+      "name": "no hostname",
+      "output": "port 22\n",
+      "code": 0,
+      "local": false,
+      "args": [
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-o",
+        "RemoteCommand=none",
+        "-o",
+        "RequestTTY=no",
+        "-p",
+        "2222",
+        "-o",
+        "ServerAliveInterval=15",
+        "-o",
+        "ServerAliveCountMax=3",
+        "-G",
+        "-i",
+        "/keys/id ed",
+        "--",
+        "me@mac.example"
+      ]
+    },
+    {
+      "name": "ssh fails",
+      "output": "",
+      "code": 255,
+      "local": false,
+      "args": [
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-o",
+        "RemoteCommand=none",
+        "-o",
+        "RequestTTY=no",
+        "-p",
+        "2222",
+        "-o",
+        "ServerAliveInterval=15",
+        "-o",
+        "ServerAliveCountMax=3",
+        "-G",
+        "-i",
+        "/keys/id ed",
+        "--",
+        "me@mac.example"
+      ]
+    }
+  ]
+}

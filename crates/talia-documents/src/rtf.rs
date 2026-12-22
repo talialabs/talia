@@ -388,25 +388,35 @@ fn unicode_destination(
     start: usize,
     outer: usize,
     verified: usize,
-) -> Option<(usize, usize)> {
+    cancel: &Cancel,
+) -> Flow<Option<(usize, usize)>> {
     let ansi = newlines(source, start);
     if source.get(ansi) != Some(&b'{') {
-        return None;
+        return Ok(None);
     }
-    let ansi_end = group_end(source, ansi + 1, outer)?;
+    // A search passes over binary data of any size, again for each group.
+    cancel.check()?;
+    let Some(ansi_end) = group_end(source, ansi + 1, outer) else {
+        return Ok(None);
+    };
     let mut at = newlines(source, ansi_end);
     for expected in [&b"{"[..], b"\\*"] {
-        source.get(at..)?.strip_prefix(expected)?;
+        if !source.get(at..).is_some_and(|it| it.starts_with(expected)) {
+            return Ok(None);
+        }
         at = newlines(source, at + expected.len());
     }
-    let body = control_word(source, at, b"\\ud")?;
+    let Some(body) = control_word(source, at, b"\\ud") else {
+        return Ok(None);
+    };
     // An enclosing group checked for balance proves its nested groups close.
     let end = if body < verified {
-        verified
+        Some(verified)
     } else {
-        group_end(source, body, outer)?
+        cancel.check()?;
+        group_end(source, body, outer)
     };
-    Some((body, end))
+    Ok(end.map(|end| (body, end)))
 }
 
 /// Whether a raised or lowered run holds only a number.
@@ -676,8 +686,13 @@ impl Reader<'_, '_> {
     /// goes on from.
     fn control(&mut self, name: &[u8], value: f64, mut at: usize) -> Flow<usize> {
         if name == b"upr" {
-            let found =
-                unicode_destination(self.source, at + 1, self.stack.len(), self.verified_through);
+            let found = unicode_destination(
+                self.source,
+                at + 1,
+                self.stack.len(),
+                self.verified_through,
+                self.cancel,
+            )?;
             if let Some((body, end)) = found {
                 self.open_group()?;
                 self.verified_through = end;
