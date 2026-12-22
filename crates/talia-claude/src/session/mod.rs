@@ -12,8 +12,10 @@ mod permissions;
 mod rollback;
 mod runtime;
 mod steer;
+mod tails;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 use std::time::Duration;
 
@@ -22,12 +24,13 @@ use serde_json::{Map, Value, json};
 use talia_claude_cli::{Message, Messages, Query, Transcripts};
 use talia_claude_events::{Action, ClaudeEvents, Config, ProcessExit, ProcessId, Step};
 use talia_model::*;
-use talia_provider::{AdapterError, AdapterEvent, OpenAdapterSession, OpenSession};
+use talia_provider::{
+    AdapterError, AdapterEvent, ContinuationRequest, OpenAdapterSession, OpenSession,
+};
 use tokio::sync::{Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 
 use crate::adapter::{Adapter, DRIVER, capabilities, protocol};
-use crate::background::Background;
 use crate::catalog::Selection;
 use crate::exit::{Exit, is_conversation_not_found};
 use crate::lookup::Files;
@@ -55,13 +58,14 @@ struct Live {
     pending_selection: Option<Selection>,
     launch_settings: Option<Map<String, Value>>,
     cwd: Option<String>,
+    /// Where it keeps what running commands print.
+    output_root: PathBuf,
     prompt_suggestions: bool,
     /// The permission mode it runs in now, and the one it started in.
     mode: String,
     opened_mode: String,
     initialized: bool,
     stopping: bool,
-    background: Background,
     /// How many turns it said the result of.
     results: watch::Sender<u64>,
     /// Cancelled when it is gone and its lines are handled.
@@ -84,6 +88,8 @@ struct State {
     requests: IndexMap<RuntimeRequestId, (permissions::Card, permissions::Pending)>,
     /// Calls that are being moved to the background for a steer.
     moving: HashSet<String>,
+    /// What running commands print, by the node of the call.
+    tails: HashMap<NodeId, Arc<tails::Running>>,
 }
 
 struct Shared {
@@ -127,7 +133,7 @@ pub(crate) fn open(
     }))?;
     let files = Arc::new(Files::new(
         Arc::clone(&adapter.instance),
-        input.thread_id.as_str(),
+        &adapter.host.task_list(&input.thread_id),
     ));
     let events = ClaudeEvents::new(Config {
         instance_id: adapter.id.clone(),
@@ -163,6 +169,7 @@ pub(crate) fn open(
             availability: None,
             requests: IndexMap::new(),
             moving: HashSet::new(),
+            tails: HashMap::new(),
         }),
         turns: tokio::sync::Mutex::new(()),
         changed: Arc::new(Notify::new()),
@@ -248,6 +255,9 @@ impl Shared {
                 if let AdapterEvent::TurnTerminal { turn, .. } = &event {
                     self.adapter.turn_ended(turn);
                 }
+                if let AdapterEvent::NodeUpdated(node) = &event {
+                    state.end_tail(node);
+                }
                 state.emit(event);
             }
             (step.actions, value)
@@ -282,6 +292,38 @@ impl Shared {
                     if let Err(error) = query.stop_task(&task_id).await {
                         tracing::warn!(%error, "Claude did not stop a background task");
                     }
+                });
+            }
+            Action::TailOutput {
+                process,
+                node,
+                thread,
+                item,
+                session_id,
+                task_id,
+            } => self.tail(process, node, (thread, item), (&session_id, &task_id)),
+            Action::OfferWake {
+                native_thread_id,
+                token,
+                thread,
+                provider_thread,
+                detail,
+                notification,
+            } => {
+                let shared = Arc::downgrade(self);
+                self.adapter.host.continuations.offer(ContinuationRequest {
+                    thread_id: thread,
+                    provider_thread_id: provider_thread,
+                    driver: self.adapter.driver.clone(),
+                    detail,
+                    notification,
+                    retire: Arc::new(move || {
+                        if let Some(shared) = shared.upgrade() {
+                            shared.update(|state, now| {
+                                state.events.retire_wake(&native_thread_id, token, now)
+                            });
+                        }
+                    }),
                 });
             }
             Action::SteerWaits { process } => self.move_calls_for_steer(process),
@@ -432,7 +474,6 @@ impl Shared {
 
 impl Live {
     fn observe(&mut self, message: &Message) {
-        self.background.observe(message);
         let text = |key: &str| message.raw.get(key).and_then(Value::as_str);
         let subtype = text("subtype");
         if text("type") != Some("system") || !matches!(subtype, Some("init" | "status")) {

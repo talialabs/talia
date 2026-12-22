@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use indexmap::IndexMap;
+use talia_contracts::OrchestrationV2Notification;
 use talia_model::*;
 use talia_prims::Random;
 use talia_provider::{AdapterEvent, StartTurn};
@@ -54,6 +55,30 @@ pub enum Action {
         process: ProcessId,
         turn: ProviderTurnId,
         completed: bool,
+    },
+    /// A command runs, and prints to a file of the CLI's. Show what it prints as
+    /// [`AdapterEvent::CommandOutput`] until its node is no longer running; the
+    /// last of it comes before that.
+    TailOutput {
+        process: ProcessId,
+        node: NodeId,
+        thread: ThreadId,
+        item: TurnItemId,
+        session_id: String,
+        task_id: String,
+    },
+    /// Claude goes on by itself, because work it left in the background ended:
+    /// ask for a run whose message comes from the provider. That run's turn gets
+    /// the lines that wait. When it is refused, or ends without starting, call
+    /// [`crate::ClaudeEvents::retire_wake`].
+    OfferWake {
+        native_thread_id: String,
+        token: u64,
+        thread: ThreadId,
+        provider_thread: ProviderThreadId,
+        /// The text of the message.
+        detail: Option<String>,
+        notification: Option<Box<OrchestrationV2Notification>>,
     },
     /// A call started while a steer waits to be read. See
     /// [`crate::ClaudeEvents::calls_before_steer`].

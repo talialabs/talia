@@ -1,7 +1,5 @@
 //! How far the worktree of each new thread is, as clients follow it, and which
 //! threads have to wait for one (`project/WorktreeSetupTracker.ts`).
-//!
-//! A text that is too long is cut at a character; upstream cuts at a grapheme.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -19,11 +17,14 @@ use tokio::sync::watch;
 use tokio_util::sync::CancellationToken;
 
 use crate::rpc::encode;
+use crate::text::clamp;
 
 /// How long a finished setup stays visible.
 const RETENTION: Duration = Duration::from_secs(30);
 const DETAIL_LIMIT: usize = 200;
 const ERROR_LIMIT: usize = 1000;
+const TAIL_LINE_LIMIT: usize = 400;
+const TAIL_LINES: usize = 4;
 
 const STAGES: [StageId; 5] = [
     StageId::Fetch,
@@ -32,23 +33,6 @@ const STAGES: [StageId; 5] = [
     StageId::SetupScript,
     StageId::Agent,
 ];
-
-/// Cuts to `limit` UTF-16 units, the last of them an ellipsis.
-fn clamp(text: &str, limit: usize) -> String {
-    if text.encode_utf16().count() <= limit {
-        return text.to_owned();
-    }
-    let mut length = 0;
-    let mut kept: String = text
-        .chars()
-        .take_while(|c| {
-            length += c.len_utf16();
-            length < limit
-        })
-        .collect();
-    kept.push('…');
-    kept
-}
 
 /// Who may cancel an attempt, and when that is done.
 #[derive(Clone, Debug, Default)]
@@ -182,6 +166,15 @@ impl Setups {
     pub fn detail(&self, thread: &ThreadId, id: StageId, detail: &str) {
         self.stage(thread, id, |stage| {
             stage.detail = Some(clamp(detail, DETAIL_LIMIT));
+        });
+    }
+
+    /// Adds a line of output; the last few are kept.
+    pub fn tail(&self, thread: &ThreadId, id: StageId, line: &str) {
+        self.stage(thread, id, |stage| {
+            let too_many = (stage.tail.len() + 1).saturating_sub(TAIL_LINES);
+            stage.tail.drain(..too_many);
+            stage.tail.push(clamp(line, TAIL_LINE_LIMIT));
         });
     }
 
@@ -366,17 +359,5 @@ impl Drop for Follower<'_> {
     fn drop(&mut self) {
         self.receiver = None;
         drop_unused(&mut self.setups.state(), self.thread);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::clamp;
-
-    #[test]
-    fn a_long_text_ends_with_an_ellipsis() {
-        assert_eq!(clamp("abcd", 4), "abcd");
-        assert_eq!(clamp("abcde", 4), "abc…");
-        assert_eq!(clamp("ab😀de", 4), "ab…");
     }
 }

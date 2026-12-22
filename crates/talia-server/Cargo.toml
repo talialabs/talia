@@ -58,12 +58,15 @@ talia-mcp = { path = "../talia-mcp" }
 talia-placeholders = { path = "../talia-placeholders" }
 talia-prims = { path = "../talia-prims" }
 talia-projects = { path = "../talia-projects" }
+talia-pull-requests = { path = "../talia-pull-requests" }
 talia-providers = { path = "../talia-providers" }
 talia-reads = { path = "../talia-reads" }
 talia-recovery = { path = "../talia-recovery" }
 talia-rpc = { path = "../talia-rpc" }
 talia-run = { path = "../talia-run" }
+talia-schedules = { path = "../talia-schedules" }
 talia-schema = { path = "../talia-schema" }
+talia-search = { path = "../talia-search" }
 talia-session-effects = { path = "../talia-session-effects" }
 talia-sessions = { path = "../talia-sessions" }
 talia-settings = { path = "../talia-settings" }
@@ -86,6 +89,7 @@ url.workspace = true
 base64.workspace = true
 flate2.workspace = true
 futures-util.workspace = true
+regex.workspace = true
 rustix = { workspace = true, features = ["process"] }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-schema = { path = "../talia-schema" }

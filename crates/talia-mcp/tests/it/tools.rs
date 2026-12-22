@@ -121,14 +121,14 @@ impl Feature for Around {
     }
 }
 
-struct Server {
-    world: World,
+pub(crate) struct Server {
+    pub world: World,
     tasks: Option<Arc<Tasks>>,
-    _directory: TempDir,
+    pub directory: TempDir,
 }
 
 impl Server {
-    async fn new(tasks: bool) -> Self {
+    pub async fn new(tasks: bool) -> Self {
         let directory = tempfile::tempdir().unwrap();
         std::fs::write(directory.path().join("environment-id"), "here\n").unwrap();
         let around = Around {
@@ -138,7 +138,7 @@ impl Server {
         Self {
             world: World::with_tools(directory.path(), &around),
             tasks: around.tasks,
-            _directory: directory,
+            directory,
         }
     }
 
@@ -184,6 +184,22 @@ async fn a_message_for_the_user_is_only_from_an_agent_that_works() {
         assert!(failed);
         assert_eq!(refused["code"], code, "{thread}");
     }
+}
+
+#[tokio::test]
+async fn the_session_says_which_tools_are_not_offered() {
+    for tasks in [false, true] {
+        let server = Server::new(tasks).await;
+        let (session, _lease) = server.world.sign_in("t-running").await;
+        let missing = &session.missing_tools;
+        assert!(missing.contains("request_secret"));
+        assert!(!missing.contains("send_to_user"));
+        assert!(!missing.contains("tool_search"));
+        assert_eq!(missing.contains("delegate_task"), !tasks);
+    }
+    let world = World::new();
+    let (session, _lease) = world.sign_in("thread-claude").await;
+    assert!(session.missing_tools.is_empty());
 }
 
 #[tokio::test]

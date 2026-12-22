@@ -28,8 +28,8 @@ use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_git::{GitDriver, GitSettings};
 use talia_kernel::{
     BaselineInput, Cause, CheckpointScopes, DelegationHooks, Dispatcher, Env, EventSink,
-    OrchestrationRegistry, PolicyResolver, ProjectFolders, Reads, RootScopeInput, Sessions,
-    ThreadShells, VcsStatusRefresh,
+    ImportedWork, OrchestrationRegistry, PolicyResolver, ProjectFolders, Reads, RootScopeInput,
+    Sessions, ThreadShells, VcsStatusRefresh,
 };
 use talia_model::CheckpointScope;
 use talia_provider::AdapterCatalog;
@@ -59,7 +59,11 @@ pub struct Services {
 pub struct SharedCheckpoints(LazyLock<Checkpoints, Box<dyn FnOnce() -> Checkpoints + Send>>);
 
 impl SharedCheckpoints {
-    pub fn new(options: Need<ServerOptions>, env: Need<Env>) -> Self {
+    pub fn new(
+        options: Need<ServerOptions>,
+        env: Need<Env>,
+        imported: Want<dyn ImportedWork>,
+    ) -> Self {
         Self(LazyLock::new(Box::new(move || {
             let env = env.get();
             let mut settings = GitSettings::new(std::env::vars_os().collect());
@@ -68,6 +72,7 @@ impl SharedCheckpoints {
             settings.ceiling = Some(options.get().base_dir.clone());
             let git = GitDriver::new(settings, Arc::clone(&env.uuids));
             Checkpoints::new(git.with_clock(Arc::clone(&env.clock)), env.as_ref().clone())
+                .with_imported(imported.get().cloned())
         })))
     }
 
@@ -123,7 +128,11 @@ impl Feature for CheckpointsFeature {
             }
         });
         let options = app.needs::<ServerOptions>();
-        let checkpoints = Arc::new(SharedCheckpoints::new(options, services.env.clone()));
+        let checkpoints = Arc::new(SharedCheckpoints::new(
+            options,
+            services.env.clone(),
+            app.wants::<dyn ImportedWork>(),
+        ));
         app.provides::<dyn CheckpointScopes>(checkpoints.clone());
         let diffs = Diffs::new(services.reads.clone(), checkpoints.clone());
         let rollback = RollbackServices {

@@ -6,12 +6,15 @@
 mod credentials;
 mod errors;
 mod limits;
+mod pulls;
+mod transport;
 
 use std::sync::Arc;
 use std::time::Duration;
 
-use reqwest::Method;
-use reqwest::header::{HeaderMap, HeaderValue};
+pub use hyper::Method;
+pub use hyper::header::HeaderMap;
+use hyper::header::{HeaderName, HeaderValue};
 use serde_json::{Value, json};
 use talia_prims::Clock;
 use tokio::sync::Semaphore;
@@ -22,6 +25,7 @@ pub use credentials::{
 };
 pub use errors::{CredentialError, GitHubError, Source, credential_access_hint, retry_hint};
 pub use limits::{GraphQlProblem, LimitKind, rate_limit_kind};
+pub use pulls::{HeadPullRequest, State, Wanted};
 
 use credentials::Credentials;
 use limits::{Limits, retry_at_from_header};
@@ -282,7 +286,7 @@ struct Inner {
     endpoints: EndpointsFor,
     limits: Limits,
     slots: Semaphore,
-    http: reqwest::Client,
+    http: transport::Transport,
 }
 
 /// Clones share the credentials, the slots and the pauses.
@@ -336,23 +340,13 @@ fn rest_messages(body: &str) -> Vec<String> {
 
 impl GitHub {
     pub fn new(config: GitHubConfig) -> Self {
-        let mut headers = HeaderMap::new();
-        headers.insert(
-            "x-github-api-version",
-            HeaderValue::from_static("2022-11-28"),
-        );
-        let http = reqwest::Client::builder()
-            .user_agent("talia")
-            .default_headers(headers)
-            .build()
-            .unwrap_or_default();
         Self(Arc::new(Inner {
             credentials: Credentials::new(config.gh, Arc::clone(&config.clock), config.settings),
             clock: config.clock,
             endpoints: config.endpoints,
             limits: Limits::default(),
             slots: Semaphore::new(CONCURRENCY),
-            http,
+            http: transport::Transport::default(),
         }))
     }
 
@@ -404,58 +398,51 @@ impl GitHub {
             operation: context.operation.to_owned(),
             cause,
         };
-        let mut builder = inner
-            .http
-            .request(request.method.clone(), &url)
-            .bearer_auth(credential.token())
-            .header(
-                "accept",
-                request.accept.unwrap_or("application/vnd.github+json"),
-            );
+        let mut headers = HeaderMap::new();
+        let mut put = |name: &'static str, value: &str| -> Result<(), GitHubError> {
+            let value = HeaderValue::from_str(value).map_err(|error| failed(error.to_string()))?;
+            headers.insert(HeaderName::from_static(name), value);
+            Ok(())
+        };
+        put("user-agent", "talia")?;
+        put("x-github-api-version", "2022-11-28")?;
+        put("authorization", &format!("Bearer {}", credential.token()))?;
+        put(
+            "accept",
+            request.accept.unwrap_or("application/vnd.github+json"),
+        )?;
         if let Some(etag) = &request.if_none_match {
-            builder = builder.header("if-none-match", etag);
+            put("if-none-match", etag)?;
         }
-        if let Some(body) = &request.body {
-            builder = builder
-                .header("content-type", "application/json")
-                .body(body.to_string());
+        if request.body.is_some() {
+            put("content-type", "application/json")?;
         }
+        let body = request
+            .body
+            .as_ref()
+            .map(|body| body.to_string().into_bytes());
         let max = request.max_bytes.unwrap_or(DEFAULT_MAX_BYTES);
         // One deadline covers the headers and the body: a host that stalls
         // must not hold a shared slot.
-        let exchange = async {
-            let mut response = builder.send().await?;
-            let status = response.status().as_u16();
-            let headers = response.headers().clone();
-            let mut bytes: Vec<u8> = Vec::new();
-            let mut truncated = false;
-            while let Some(chunk) = response.chunk().await? {
-                let room = max - bytes.len();
-                if chunk.len() > room {
-                    bytes.extend_from_slice(&chunk[..room]);
-                    truncated = true;
-                    break;
-                }
-                bytes.extend_from_slice(&chunk);
-            }
-            let (body, invalid_utf8) = match String::from_utf8(bytes) {
-                Ok(body) => (body, false),
-                Err(error) => (String::from_utf8_lossy(error.as_bytes()).into_owned(), true),
-            };
-            Ok::<_, reqwest::Error>(RestResponse {
-                status,
-                headers,
-                body,
-                truncated,
-                invalid_utf8,
-            })
-        };
+        let exchange = inner
+            .http
+            .send(request.method.clone(), &url, headers, body, max);
         let limit = request.timeout.unwrap_or(DEFAULT_TIMEOUT);
-        let response = talia_prims::timeout(inner.clock.as_ref(), limit, exchange)
+        let answer = talia_prims::timeout(inner.clock.as_ref(), limit, exchange)
             .await
             .ok_or_else(|| failed("TimeoutError".to_owned()))?
-            // The address can name branches and commits.
-            .map_err(|error| failed(error.without_url().to_string()))?;
+            .map_err(failed)?;
+        let (body, invalid_utf8) = match String::from_utf8(answer.body) {
+            Ok(body) => (body, false),
+            Err(error) => (String::from_utf8_lossy(error.as_bytes()).into_owned(), true),
+        };
+        let response = RestResponse {
+            status: answer.status,
+            headers: answer.headers,
+            body,
+            truncated: answer.truncated,
+            invalid_utf8,
+        };
         Ok(Sent {
             response,
             credential,
@@ -563,7 +550,7 @@ impl GitHub {
         let url = (self.0.endpoints)(context.host).graphql;
         let request = RestRequest {
             body: Some(json!({
-                "query": with_cost(&query.query),
+                "query": query.query,
                 "operationName": query.operation_name,
                 "variables": query.variables,
             })),
@@ -628,28 +615,5 @@ impl GitHub {
             credential: Some(sent.credential.source),
             account: sent.credential.account.clone(),
         })
-    }
-}
-
-/// Adds `rateLimit{cost}` to a query, as upstream does.
-fn with_cost(query: &str) -> String {
-    let text = query.trim_start();
-    let Some(rest) = text.strip_prefix("query ") else {
-        return query.to_owned();
-    };
-    let name = rest
-        .find(|c: char| !(c.is_ascii_alphanumeric() || c == '_'))
-        .unwrap_or(rest.len());
-    let mut at = name;
-    if rest[at..].starts_with('(') {
-        match rest[at..].find(')') {
-            Some(close) if !rest[at..at + close].contains(['{', '}']) => at += close + 1,
-            _ => return query.to_owned(),
-        }
-    }
-    let after = &rest[at..];
-    match after.strip_prefix('{') {
-        Some(fields) => format!("query {}{{rateLimit{{cost}} {fields}", &rest[..at]),
-        None => query.to_owned(),
     }
 }

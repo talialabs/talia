@@ -1,5 +1,7 @@
 //! What the rest of the server asks the projects, and the bootstrap project.
 
+use std::time::Duration;
+
 use anyhow::{Result, anyhow};
 use futures_util::StreamExt as _;
 use serde_json::{Value, json};
@@ -88,6 +90,24 @@ async fn a_payload_that_is_no_mutation_is_a_defect() -> Result<()> {
     let server = Server::new("a", false).await?;
     let answer = server.mutate(json!({ "type": "project.nope" })).await;
     assert!(matches!(answer, Err(RpcError::Die(_))), "{answer:?}");
+    Ok(())
+}
+
+/// Upstream's startup reads the projects, so the first client finds their
+/// repositories looked up.
+#[tokio::test]
+async fn the_start_looks_the_repositories_up() -> Result<()> {
+    let server = Server::new("a", false).await?;
+    let mut created = server.shells.resolutions();
+    called(&server, create("c1", "p", format!("{}/a", server.root))).await?;
+    tokio::time::timeout(Duration::from_secs(10), created.next()).await?;
+
+    // What the creation found is old by now.
+    server.clock.set_millis(3_600_000).await;
+    let mut started = server.shells.resolutions();
+    server.start().await?;
+    let root = tokio::time::timeout(Duration::from_secs(10), started.next()).await?;
+    assert_eq!(root, Some(format!("{}/a", server.root)));
     Ok(())
 }
 

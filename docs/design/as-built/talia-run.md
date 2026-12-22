@@ -27,7 +27,9 @@ that close first look like agents that died.
 - `job.rs`: what does not change during a run, and the write that is repeated.
 - `finish.rs`: the last events. `work.rs`: children and commands still at work.
 - `routing.rs`: which events belong to this run. `streaming.rs`: which text is written now.
-- `ingest.rs`: one adapter event into stored events. `bounds.rs`: limits on what is stored.
+- `ingest.rs`: one adapter event into stored events. `bounds.rs`: limits on what is stored. A thread
+  is stored as upstream's decoder leaves it, with `pendingBackgroundTasks`, `goal` and the other keys
+  that have a default; the run's own copy stays as the adapter sent it, as upstream's does.
 
 ## What others have to do
 

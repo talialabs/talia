@@ -12,6 +12,7 @@ mod poll;
 mod session;
 mod settle;
 mod store;
+mod watch;
 mod write;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -20,7 +21,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use talia_contracts_rpc::{TerminalAttachStreamEvent, TerminalSessionStatus};
-use talia_kernel::{Env, KeyedLocks};
+use talia_kernel::{Env, KeyedLocks, ScriptShell};
 use talia_prims::DateTimeUtc;
 use tokio::runtime::Handle;
 use tokio_util::sync::CancellationToken;
@@ -207,6 +208,18 @@ fn is_running(session: &Session) -> bool {
 }
 
 impl Terminals {
+    /// The process and program of a terminal's running shell.
+    #[must_use]
+    pub(crate) fn shell(&self, thread_id: &str, terminal_id: &str) -> Option<ScriptShell> {
+        let state = self.0.state();
+        let key = (thread_id.to_owned(), terminal_id.to_owned());
+        let session = state.sessions.get(&key).filter(|s| is_running(s))?;
+        Some(ScriptShell {
+            pid: session.pid()?,
+            shell: session.shell.clone()?,
+        })
+    }
+
     /// # Panics
     ///
     /// Outside a tokio runtime.

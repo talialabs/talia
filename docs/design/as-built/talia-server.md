@@ -51,13 +51,23 @@ names the folder with the login, and nothing else of its owner is loaded.
 `tests/web/walk` goes through the real, unmodified web app in a headless browser,
 step by step, on talia, on upstream (`--upstream`) or with the installed `claude`
 (`--real-claude`), and ends in PASS or FAIL. Its head says what it takes and leaves.
+`--web <directory>` serves another build of the web app. The redesigned one has some
+controls elsewhere: `--look redesign` takes the second set in `LOOKS` (`steps.mjs`),
+and a step uses `LOOKS` when a control differs. `--dark` and `--size 390x844` change the
+window; a narrow one gets the steps marked `small`.
 Every step passes on upstream; a new one belongs in `steps.mjs` once it does. With
 the real agent, `real-claude.mjs` stands between server and CLI and kills the CLI if
 an MCP server, a plugin that does not ship with it, a hook, another model or another
 command turns up. It sees a command when it is asked for, so it detects and does not
 prevent.
 
-How to run talia for use: `docs/running.md`; `scripts/package.sh` builds the folder.
+How to run talia for use: `docs/running.md`; `scripts/package.sh` builds the folder and
+`scripts/acceptance` takes both walks, scripted and real, on exactly the files in it.
+
+The real agent stands behind a guard (`real-claude.mjs`), which stops it when anything of
+the user's setup turns up. It lets through the server's own MCP server and one request
+for a thread's title. That one asks for `claude-haiku-4-5`; the CLI uses the walk's model
+beside it.
 
 `TALIA_TEST_SESSION=<secret>` replaces sign-in for whoever sends
 `Authorization: Bearer <secret>` or `?wsTicket=<secret>`; loopback only.

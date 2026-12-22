@@ -5,7 +5,7 @@ use std::sync::Mutex;
 use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use talia_kernel::{ReadError, Reads, RecordFilter, SettledSubagents};
+use talia_kernel::{ItemTail, ReadError, Reads, RecordFilter, SettledSubagents};
 use talia_model::*;
 
 /// Answers a read with what upstream's store answered to the same read, and
@@ -33,6 +33,15 @@ impl Stored {
     fn effects(&self) -> &[Value] {
         let rows = &self.before["tables"]["orchestration_v2_effect_outbox"];
         rows.as_array().map_or(&[], Vec::as_slice)
+    }
+
+    /// What upstream's store answered to a read it made once per thread.
+    fn recorded(&self, method: &str, thread_id: &ThreadId) -> Value {
+        let mut reads = self.reads.iter();
+        let read =
+            reads.find(|read| read["method"] == method && read["args"][0] == json!(thread_id));
+        let read = read.unwrap_or_else(|| panic!("upstream did not ask {method} of {thread_id}"));
+        read["result"].clone()
     }
 
     fn any_unsettled(&self, column: &str, wanted: &str) -> bool {
@@ -211,10 +220,42 @@ impl Reads for Stored {
                 "turnItems" => records.turn_items = parse(&rows),
                 "checkpointScopes" => records.checkpoint_scopes = parse(&rows),
                 "contextTransfers" => records.context_transfers = parse(&rows),
+                "checkpoints" => records.checkpoints = parse(&rows),
+                "contextHandoffs" => records.context_handoffs = parse(&rows),
                 other => panic!("this crate does not read {other}"),
             }
         }
         Ok(records)
+    }
+
+    async fn fork_source_run_ids(&self, thread_id: &ThreadId) -> Result<Vec<RunId>, ReadError> {
+        Ok(parse(&self.recorded("getForkSourceRunIds", thread_id)))
+    }
+
+    async fn turn_item_tail(
+        &self,
+        thread_id: &ThreadId,
+        tail: ItemTail,
+    ) -> Result<Vec<TurnItem>, ReadError> {
+        let mut asked = json!({ "runIds": tail.run_ids, "types": tail.types, "limit": tail.limit });
+        if let Some((ordinal, id)) = tail.before {
+            asked["before"] = json!({ "ordinal": ordinal, "id": id });
+        }
+        let read = self.reads.iter().find(|read| {
+            read["method"] == "getTurnItemTail"
+                && read["args"][0] == json!(thread_id)
+                && read["args"][1] == asked
+        });
+        let read = read.unwrap_or_else(|| panic!("upstream did not ask for {asked}"));
+        Ok(parse(&read["result"]))
+    }
+
+    async fn is_run_shown_by_live_fork(
+        &self,
+        thread_id: &ThreadId,
+        _run_id: &RunId,
+    ) -> Result<bool, ReadError> {
+        Ok(self.recorded("isRunShownByLiveFork", thread_id) == true)
     }
 
     async fn turn_item(

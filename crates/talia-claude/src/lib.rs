@@ -10,7 +10,6 @@
 
 mod adapter;
 pub mod approvals;
-mod background;
 pub mod catalog;
 mod exit;
 mod feature;
@@ -25,6 +24,7 @@ pub mod query_options;
 mod session;
 pub mod settings;
 pub mod skills;
+pub mod tail;
 
 pub use adapter::{ClaudeFactory, capabilities};
 pub use feature::ClaudeFeature;

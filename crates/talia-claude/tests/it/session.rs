@@ -12,7 +12,7 @@ use talia_claude::{ClaudeFactory, Host, Spawners};
 use talia_claude_cli::fake::{Script, ScriptedSpawner, Step};
 use talia_claude_cli::transport::Connection;
 use talia_claude_cli::{Command, Error, SequentialIds, Spawner, StderrHandler};
-use talia_kernel::DriverFactory;
+use talia_kernel::{DriverFactory, ImportedWork};
 use talia_model::*;
 use talia_prims::{ManualClock, SeededRandom, Uuids};
 use talia_provider::*;
@@ -41,10 +41,9 @@ impl Scripts {
 }
 
 pub fn session_id(command: &Command) -> String {
-    let id = command.args.iter().find_map(|arg| {
-        arg.strip_prefix("--session-id=")
-            .or_else(|| arg.strip_prefix("--resume="))
-    });
+    let after = |flag| command.args.iter().find_map(|arg| arg.strip_prefix(flag));
+    // A copy of a resumed session has an id of its own.
+    let id = after("--session-id=").or_else(|| after("--resume="));
     id.unwrap().to_owned()
 }
 
@@ -56,6 +55,20 @@ impl Spawner for Scripts {
     ) -> Result<Connection, Error> {
         let mut script = self.waiting.lock().unwrap().pop_front().unwrap();
         let session = session_id(command);
+        // What commands print is there from the start.
+        let cwd = command.cwd.as_ref().map(|cwd| cwd.display().to_string());
+        let root = talia_claude::tail::root(&command.env, cwd.as_deref(), false);
+        script.steps.retain(|step| {
+            let Step::Send(line) = step else { return true };
+            let Some(output) = line["output"].as_str() else {
+                return true;
+            };
+            let folder = root.join("-work").join(&session).join("tasks");
+            std::fs::create_dir_all(&folder).unwrap();
+            let name = format!("{}.output", line["task"].as_str().unwrap());
+            std::fs::write(folder.join(name), output).unwrap();
+            false
+        });
         for step in &mut script.steps {
             if let Step::Send(line) = step
                 && !line["type"].as_str().unwrap().starts_with("control_")
@@ -77,6 +90,7 @@ pub struct Setup {
     pub title: String,
     /// The thread's MCP session, as `turns.mjs` writes it.
     pub mcp: Option<Value>,
+    pub imported: Option<Arc<dyn ImportedWork>>,
 }
 
 impl Default for Setup {
@@ -88,6 +102,7 @@ impl Default for Setup {
             policy: json!({"runtimeMode": "full-access", "interactionMode": "default"}),
             title: "A thread".to_owned(),
             mcp: None,
+            imported: None,
         }
     }
 }
@@ -114,6 +129,7 @@ fn mcp_session(config: &Value) -> McpSession {
             })
             .collect(),
         subagent: false,
+        missing_tools: Default::default(),
         tools: McpTools {
             servers: tools["servers"]
                 .as_array()
@@ -145,6 +161,7 @@ pub struct Session {
     steers: i64,
     /// Events of the sessions before a restart.
     before: Vec<Value>,
+    offers: Option<tokio::sync::mpsc::UnboundedReceiver<ContinuationRequest>>,
 }
 
 pub fn selection(part: &Value) -> ModelSelection {
@@ -206,6 +223,8 @@ impl Session {
         let clock = ManualClock::at(1_790_000_000_000);
         let random = Arc::new(SeededRandom::from_text("claude session"));
         let mcp = Arc::new(McpSessions::default());
+        let continuations = Arc::new(Continuations::default());
+        let requests = continuations.requests().unwrap();
         let mut process_env = talia_claude_cli::Env::new();
         process_env.insert("HOME".into(), dir.join("home").into());
         for (name, value) in &setup.environment {
@@ -225,6 +244,8 @@ impl Session {
             },
             attachments_dir: dir.join("attachments"),
             mcp: Arc::clone(&mcp),
+            continuations,
+            imported: setup.imported.clone(),
             spawners: spawners.unwrap_or_else(|| {
                 let scripts = scripts.clone();
                 Arc::new(move |_| Arc::new(scripts.clone()))
@@ -240,9 +261,24 @@ impl Session {
         let adapter = ClaudeFactory::new(host)
             .adapter(&read(json!("claudeAgent")), &json!({"config": config}))
             .unwrap();
-        Self::on(dir, setup, scripts, clock, adapter, mcp, None)
+        let mut session = Self::on(dir, setup, scripts, clock, adapter, mcp, None)
             .await
-            .unwrap()
+            .unwrap();
+        session.offers = Some(requests);
+        session
+    }
+
+    /// The next request for a turn that takes what Claude says by itself.
+    pub async fn request(&mut self) -> ContinuationRequest {
+        let offers = self.offers.as_mut().unwrap();
+        soon("a request", offers.recv()).await.unwrap()
+    }
+
+    pub async fn offer(&mut self) -> Value {
+        let request = self.request().await;
+        assert_eq!(request.thread_id.as_str(), "thread-1");
+        assert_eq!(request.provider_thread_id, self.thread.id);
+        json!({"detail": request.detail, "notification": request.notification})
     }
 
     pub fn set_mcp(&self, session: &Value) {
@@ -273,6 +309,7 @@ impl Session {
             thread,
         )
         .await?;
+        next.offers = self.offers;
         next.turns = self.turns;
         next.steers = self.steers;
         next.before = self.before;
@@ -410,6 +447,7 @@ impl Session {
             turns: 0,
             steers: 0,
             before: Vec::new(),
+            offers: None,
         })
     }
 
@@ -417,6 +455,7 @@ impl Session {
     pub fn turn(&mut self, options: &Value) -> StartTurn {
         self.turns += 1;
         let ordinal = self.turns;
+        let wakes = options["wakes"] == true;
         let part = |key: &str| options.get(key).cloned().unwrap_or(Value::Null);
         let selection = match options.get("selection") {
             Some(other) => selection(other),
@@ -456,8 +495,8 @@ impl Session {
                 attachments: options
                     .get("attachments")
                     .map_or(Vec::new(), |it| read(it.clone())),
-                created_by: "user".into(),
-                creation_source: "web".into(),
+                created_by: if wakes { "agent" } else { "user" }.into(),
+                creation_source: if wakes { "provider" } else { "web" }.into(),
                 scheduled_task_id: None,
                 sender_thread_id: None,
                 carried_steers: Vec::new(),
@@ -626,6 +665,7 @@ pub fn summary(event: &Value) -> String {
     if event["atPromptStart"] == true {
         words.push("at the start of an answer");
     }
+    words.extend(event["chunk"].as_str());
     words.join(" ")
 }
 

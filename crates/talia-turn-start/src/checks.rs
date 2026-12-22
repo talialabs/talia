@@ -16,6 +16,8 @@ use talia_rules::expand_assistant_citations_for_provider;
 use crate::failure::{self, Class};
 use crate::handoff::delivery;
 use crate::prompt;
+use crate::records;
+use crate::rewound::Rewound;
 use crate::settle::{Ending, at_rest};
 use crate::starter::{Halt, Start};
 
@@ -82,32 +84,21 @@ impl Start {
                 && transfer.status == TransferStatus::Pending
                 && transfer.resolution.is_none()
         });
-        let foreign = self.carried.iter().any(|handoff| !self.is_own(handoff));
-        if fork || foreign {
+        if fork {
             let text = "This turn needs the earlier conversation handed over to the agent, which this server cannot do yet. Start a new thread to continue.";
             return Err(self.refuse(text).await);
         }
         Ok(())
     }
-
-    /// Whether a start of this provider thread made it: the messages it missed
-    /// or the summary for a new session. Any other history comes from a fork, a
-    /// provider switch or a side chat.
-    fn is_own(&self, handoff: &ContextHandoff) -> bool {
-        handoff.thread_id == self.thread().id
-            && handoff.from_provider_thread_ids == [self.provider_thread.id.clone()]
-            && handoff.to_provider_thread_id == self.provider_thread.id
-    }
 }
 
-/// History that still waits for this run (`isPendingForRun`, 1070-1136). The
-/// exceptions for rewound runs concern only the history of other threads,
-/// which is refused in any case.
+/// History that still waits for this run (`isPendingForRun`, 1087-1131).
 pub(crate) fn pending_handoffs(
     records: &ThreadRecords,
     run: &Run,
     provider_thread: &ProviderThread,
     commands: &HashSet<MessageId>,
+    rewound: &Rewound,
 ) -> Vec<ContextHandoff> {
     let of_subagent = |handoff: &ContextHandoff| {
         let id = handoff.transfer_id.as_ref().and_then(Option::as_ref);
@@ -119,17 +110,36 @@ pub(crate) fn pending_handoffs(
         let mut threads = records.provider_threads.iter();
         threads.any(|thread| thread.id == *id)
     };
+    // Rewinding a fork to its start can leave an empty native session, without
+    // the turn that carried the source thread's history. Delivery skips a
+    // session that holds it already.
+    let fresh = run.fresh_context.flatten() == Some(true);
+    let boundary = records::context_boundary(&records.runs, &records.turn_items);
+    let of_undone_fork = |handoff: &ContextHandoff, target: &Run| {
+        let id = handoff.transfer_id.as_ref().and_then(Option::as_ref);
+        !fresh
+            && target.status == RunStatus::RolledBack
+            && target.ordinal >= boundary
+            && records.context_transfers.iter().any(|transfer| {
+                Some(&transfer.id) == id
+                    && transfer.r#type == TransferType::Fork
+                    && transfer.target_thread_id == records.thread.id
+            })
+    };
     let pending = records.context_handoffs.iter().filter(|handoff| {
         if handoff.status != Status::Ready || of_subagent(handoff) {
             return false;
         }
-        if handoff.target_run_id == run.id {
+        if handoff.target_run_id == run.id || rewound.waits(&handoff.id) {
             return true;
         }
         let mut runs = records.runs.iter();
         let Some(target) = runs.find(|run| run.id == handoff.target_run_id) else {
             return false;
         };
+        if of_undone_fork(handoff, target) {
+            return true;
+        }
         let from = &handoff.from_provider_thread_ids;
         let delivery = delivery(handoff);
         let settled = delivery.is_some_and(|delivery| delivery.status != Delivery::Pending)
@@ -138,7 +148,6 @@ pub(crate) fn pending_handoffs(
         handoff.to_provider_thread_id == provider_thread.id
             && match target.status {
                 RunStatus::Failed | RunStatus::Interrupted | RunStatus::Cancelled => !settled,
-                RunStatus::RolledBack => !settled && *from != [provider_thread.id.clone()],
                 RunStatus::Completed => {
                     delivery.is_none() && commands.contains(&target.user_message_id)
                 }

@@ -1,0 +1,785 @@
+[
+ null,
+ {
+  "_tag": "Success",
+  "value": {
+   "threadId": "t1",
+   "projection": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "t1",
+     "projectId": "p",
+     "title": "t1",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-4-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "t1"
+     },
+     "forkedFrom": null,
+     "createdAt": "$TIME",
+     "updatedAt": "$TIME",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "runs": [],
+    "attempts": [],
+    "nodes": [],
+    "subagents": [],
+    "providerSessions": [],
+    "providerThreads": [],
+    "providerTurns": [],
+    "runtimeRequests": [],
+    "messages": [],
+    "plans": [],
+    "turnItems": [],
+    "checkpointScopes": [],
+    "checkpoints": [],
+    "contextHandoffs": [],
+    "contextTransfers": [],
+    "visibleTurnItems": [],
+    "updatedAt": "$TIME"
+   },
+   "resumed": false
+  }
+ },
+ null,
+ {
+  "first": {
+   "threadId": "t1",
+   "phase": "running",
+   "startedAt": "$TIME",
+   "endedAt": null,
+   "branch": null,
+   "baseRef": "main",
+   "worktreePath": null,
+   "setupScript": null,
+   "stages": [
+    {
+     "id": "fetch",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "checkout",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "submodules",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "setup-script",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "agent",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    }
+   ],
+   "error": null,
+   "sequence": 0,
+   "attemptId": "$UUID"
+  },
+  "state": {
+   "threadId": "t1",
+   "phase": "done",
+   "startedAt": "$TIME",
+   "endedAt": "$TIME",
+   "branch": "t3/$HEX",
+   "baseRef": "main",
+   "worktreePath": "$BASE/worktrees/repo/t3-$HEX-$HASH",
+   "setupScript": null,
+   "stages": [
+    {
+     "id": "fetch",
+     "status": "skipped",
+     "startedAt": "$TIME",
+     "endedAt": "$TIME",
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "checkout",
+     "status": "done",
+     "startedAt": "$TIME",
+     "endedAt": "$TIME",
+     "percent": 100,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "submodules",
+     "status": "skipped",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": "none",
+     "tail": []
+    },
+    {
+     "id": "setup-script",
+     "status": "skipped",
+     "startedAt": "$TIME",
+     "endedAt": "$TIME",
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "agent",
+     "status": "done",
+     "startedAt": "$TIME",
+     "endedAt": "$TIME",
+     "percent": null,
+     "detail": null,
+     "tail": []
+    }
+   ],
+   "error": null,
+   "sequence": 13,
+   "attemptId": "$UUID"
+  }
+ },
+ "worktree $ROOT/repo\nbranch refs/heads/main\n\nworktree $BASE/worktrees/repo/t3-$HEX-$HASH\nbranch refs/heads/t3/$HEX\n\nmain \nother \nt3/$HEX \n",
+ [
+  {
+   "command": "one:",
+   "type": "thread.created",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "t1",
+    "projectId": "p",
+    "title": "t1",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": null,
+    "pullRequests": [],
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "t1"
+    },
+    "forkedFrom": null,
+    "createdAt": "$TIME",
+    "updatedAt": "$TIME",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "snoozedUntil": null,
+    "snoozedAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "command": "one::workspace",
+   "type": "thread.metadata-updated",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "t1",
+    "projectId": "p",
+    "title": "t1",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "t3/$HEX",
+    "worktreePath": "$BASE/worktrees/repo/t3-$HEX-$HASH",
+    "pullRequests": [],
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "t1"
+    },
+    "forkedFrom": null,
+    "createdAt": "$TIME",
+    "updatedAt": "$TIME",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "snoozedUntil": null,
+    "snoozedAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  }
+ ],
+ {
+  "_tag": "Success",
+  "value": {
+   "threadId": "t1",
+   "projection": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "t1",
+     "projectId": "p",
+     "title": "t1",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-4-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": "t3/$HEX",
+     "worktreePath": "$BASE/worktrees/repo/t3-$HEX-$HASH",
+     "pullRequests": [],
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "t1"
+     },
+     "forkedFrom": null,
+     "createdAt": "$TIME",
+     "updatedAt": "$TIME",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "runs": [],
+    "attempts": [],
+    "nodes": [],
+    "subagents": [],
+    "providerSessions": [],
+    "providerThreads": [],
+    "providerTurns": [],
+    "runtimeRequests": [],
+    "messages": [],
+    "plans": [],
+    "turnItems": [],
+    "checkpointScopes": [],
+    "checkpoints": [],
+    "contextHandoffs": [],
+    "contextTransfers": [],
+    "visibleTurnItems": [],
+    "updatedAt": "$TIME"
+   },
+   "resumed": true
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "threadId": "t2",
+   "projection": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "t2",
+     "projectId": "p",
+     "title": "t2",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-4-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": "feature/x",
+     "worktreePath": null,
+     "pullRequests": [],
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "t2"
+     },
+     "forkedFrom": null,
+     "createdAt": "$TIME",
+     "updatedAt": "$TIME",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "runs": [],
+    "attempts": [],
+    "nodes": [],
+    "subagents": [],
+    "providerSessions": [],
+    "providerThreads": [],
+    "providerTurns": [],
+    "runtimeRequests": [],
+    "messages": [],
+    "plans": [],
+    "turnItems": [],
+    "checkpointScopes": [],
+    "checkpoints": [],
+    "contextHandoffs": [],
+    "contextTransfers": [],
+    "visibleTurnItems": [],
+    "updatedAt": "$TIME"
+   },
+   "resumed": false
+  }
+ },
+ null,
+ {
+  "first": {
+   "threadId": "t2",
+   "phase": "running",
+   "startedAt": "$TIME",
+   "endedAt": null,
+   "branch": "feature/x",
+   "baseRef": "main",
+   "worktreePath": null,
+   "setupScript": null,
+   "stages": [
+    {
+     "id": "fetch",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "checkout",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "submodules",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "setup-script",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "agent",
+     "status": "pending",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": null,
+     "tail": []
+    }
+   ],
+   "error": null,
+   "sequence": 0,
+   "attemptId": "$UUID"
+  },
+  "state": {
+   "threadId": "t2",
+   "phase": "done",
+   "startedAt": "$TIME",
+   "endedAt": "$TIME",
+   "branch": "feature/x",
+   "baseRef": "main",
+   "worktreePath": "$BASE/worktrees/repo/feature-x-$HASH",
+   "setupScript": null,
+   "stages": [
+    {
+     "id": "fetch",
+     "status": "done",
+     "startedAt": "$TIME",
+     "endedAt": "$TIME",
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "checkout",
+     "status": "done",
+     "startedAt": "$TIME",
+     "endedAt": "$TIME",
+     "percent": 100,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "submodules",
+     "status": "skipped",
+     "startedAt": null,
+     "endedAt": null,
+     "percent": null,
+     "detail": "none",
+     "tail": []
+    },
+    {
+     "id": "setup-script",
+     "status": "skipped",
+     "startedAt": "$TIME",
+     "endedAt": "$TIME",
+     "percent": null,
+     "detail": null,
+     "tail": []
+    },
+    {
+     "id": "agent",
+     "status": "done",
+     "startedAt": "$TIME",
+     "endedAt": "$TIME",
+     "percent": null,
+     "detail": null,
+     "tail": []
+    }
+   ],
+   "error": null,
+   "sequence": 15,
+   "attemptId": "$UUID"
+  }
+ },
+ [
+  {
+   "command": "two:",
+   "type": "thread.created",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "t2",
+    "projectId": "p",
+    "title": "t2",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "feature/x",
+    "worktreePath": null,
+    "pullRequests": [],
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "t2"
+    },
+    "forkedFrom": null,
+    "createdAt": "$TIME",
+    "updatedAt": "$TIME",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "snoozedUntil": null,
+    "snoozedAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "command": "two::workspace",
+   "type": "thread.metadata-updated",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "t2",
+    "projectId": "p",
+    "title": "t2",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "feature/x",
+    "worktreePath": "$BASE/worktrees/repo/feature-x-$HASH",
+    "pullRequests": [],
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "t2"
+    },
+    "forkedFrom": null,
+    "createdAt": "$TIME",
+    "updatedAt": "$TIME",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "snoozedUntil": null,
+    "snoozedAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  }
+ ],
+ "worktree $ROOT/repo\nbranch refs/heads/main\n\nworktree $BASE/worktrees/repo/feature-x-$HASH\nbranch refs/heads/feature/x\n\nworktree $BASE/worktrees/repo/t3-$HEX-$HASH\nbranch refs/heads/t3/$HEX\n\nfeature/x \nmain \nother \nt3/$HEX \n",
+ "second\nfirst\n",
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "OrchestrationV2ThreadLaunchError",
+     "commandId": "three:",
+     "projectId": "p",
+     "message": "Base ref \"missing\" does not resolve to a commit in project \"p\" ($ROOT/repo).",
+     "cause": {
+      "name": "ThreadLaunchBaseRefError",
+      "message": "Base ref \"missing\" does not resolve to a commit in project \"p\" ($ROOT/repo)."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "OrchestrationV2ThreadLaunchError",
+     "commandId": "four:",
+     "projectId": "p",
+     "message": "Branch \"other\" already exists in project \"p\".",
+     "cause": {
+      "name": "ThreadLaunchBranchExistsError",
+      "message": "Branch \"other\" already exists in project \"p\"."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "OrchestrationV2ThreadLaunchError",
+     "commandId": "five:",
+     "projectId": "p",
+     "message": "Branch \"feature/x\" already exists in project \"p\".",
+     "cause": {
+      "name": "ThreadLaunchBranchExistsError",
+      "message": "Branch \"feature/x\" already exists in project \"p\"."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "worktree": {
+    "path": "$BASE/worktrees/repo/mine-$HASH",
+    "refName": "mine"
+   }
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "threadId": "t6",
+   "projection": {
+    "thread": {
+     "createdBy": "user",
+     "creationSource": "web",
+     "id": "t6",
+     "projectId": "p",
+     "title": "t6",
+     "providerInstanceId": "claudeAgent",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-haiku-4-5"
+     },
+     "runtimeMode": "full-access",
+     "interactionMode": "default",
+     "branch": null,
+     "worktreePath": "$BASE/worktrees/repo/mine-$HASH",
+     "pullRequests": [],
+     "activeProviderThreadId": null,
+     "lineage": {
+      "parentThreadId": null,
+      "relationshipToParent": null,
+      "rootThreadId": "t6"
+     },
+     "forkedFrom": null,
+     "createdAt": "$TIME",
+     "updatedAt": "$TIME",
+     "archivedAt": null,
+     "settledOverride": null,
+     "settledAt": null,
+     "snoozedUntil": null,
+     "snoozedAt": null,
+     "lastVisitedAt": null,
+     "deletedAt": null
+    },
+    "runs": [],
+    "attempts": [],
+    "nodes": [],
+    "subagents": [],
+    "providerSessions": [],
+    "providerThreads": [],
+    "providerTurns": [],
+    "runtimeRequests": [],
+    "messages": [],
+    "plans": [],
+    "turnItems": [],
+    "checkpointScopes": [],
+    "checkpoints": [],
+    "contextHandoffs": [],
+    "contextTransfers": [],
+    "visibleTurnItems": [],
+    "updatedAt": "$TIME"
+   },
+   "resumed": false
+  }
+ },
+ null,
+ {
+  "first": null,
+  "state": null
+ },
+ [
+  {
+   "command": "six:",
+   "type": "thread.created",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "t6",
+    "projectId": "p",
+    "title": "t6",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": null,
+    "worktreePath": "$BASE/worktrees/repo/mine-$HASH",
+    "pullRequests": [],
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "t6"
+    },
+    "forkedFrom": null,
+    "createdAt": "$TIME",
+    "updatedAt": "$TIME",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "snoozedUntil": null,
+    "snoozedAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  },
+  {
+   "command": "six::workspace",
+   "type": "thread.metadata-updated",
+   "payload": {
+    "createdBy": "user",
+    "creationSource": "web",
+    "id": "t6",
+    "projectId": "p",
+    "title": "t6",
+    "providerInstanceId": "claudeAgent",
+    "modelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-4-5"
+    },
+    "runtimeMode": "full-access",
+    "interactionMode": "default",
+    "branch": "mine",
+    "worktreePath": "$BASE/worktrees/repo/mine-$HASH",
+    "pullRequests": [],
+    "activeProviderThreadId": null,
+    "lineage": {
+     "parentThreadId": null,
+     "relationshipToParent": null,
+     "rootThreadId": "t6"
+    },
+    "forkedFrom": null,
+    "createdAt": "$TIME",
+    "updatedAt": "$TIME",
+    "archivedAt": null,
+    "settledOverride": null,
+    "settledAt": null,
+    "snoozedUntil": null,
+    "snoozedAt": null,
+    "lastVisitedAt": null,
+    "deletedAt": null
+   }
+  }
+ ],
+ "worktree $ROOT/repo\nbranch refs/heads/main\n\nworktree $BASE/worktrees/repo/feature-x-$HASH\nbranch refs/heads/feature/x\n\nworktree $BASE/worktrees/repo/mine-$HASH\nbranch refs/heads/mine\n\nworktree $BASE/worktrees/repo/t3-$HEX-$HASH\nbranch refs/heads/t3/$HEX\n\nfeature/x \nmain \nmine \nother \nt3/$HEX \n"
+]

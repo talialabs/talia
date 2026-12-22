@@ -11,12 +11,24 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-reqwest.workspace = true
+async-trait.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-rustls.workspace = true
+hyper-util = { workspace = true, features = ["client-legacy", "http1"] }
+indexmap.workspace = true
+regex.workspace = true
 rustix = { workspace = true, features = ["process"] }
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-git = { path = "../talia-git" }
+talia-kernel = { path = "../talia-kernel" }
 talia-prims = { path = "../talia-prims" }
+talia-vcs = { path = "../talia-vcs" }
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
@@ -26,6 +38,7 @@ url.workspace = true
 anyhow.workspace = true
 axum.workspace = true
 tempfile.workspace = true
+url.workspace = true
 
 [[test]]
 name = "it"

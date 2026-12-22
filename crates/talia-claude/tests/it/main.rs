@@ -5,8 +5,10 @@
 
 #[path = "../../../talia-claude-events/tests/it/encode.rs"]
 mod encode;
+mod imported;
 mod launch;
 mod selections;
 mod session;
 mod skills;
+mod tail;
 mod turns;

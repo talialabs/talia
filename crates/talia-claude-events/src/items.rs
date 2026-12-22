@@ -134,7 +134,7 @@ pub(crate) struct NodeOf<'a> {
 
 pub(crate) fn node(of: NodeOf<'_>) -> Node {
     Node {
-        id: derive::node_from_provider_item(&driver(), of.native_item_id),
+        id: node_id(of.native_item_id),
         thread_id: of.thread_id,
         run_id: of.run_id,
         parent_node_id: of.parent,
@@ -150,6 +150,10 @@ pub(crate) fn node(of: NodeOf<'_>) -> Node {
         started_at: Some(of.started_at),
         completed_at: of.completed_at,
     }
+}
+
+pub(crate) fn node_id(native_item_id: &str) -> NodeId {
+    derive::node_from_provider_item(&driver(), native_item_id)
 }
 
 pub(crate) fn item_id(native_item_id: &str) -> TurnItemId {

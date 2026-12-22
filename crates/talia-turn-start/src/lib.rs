@@ -35,6 +35,7 @@ mod load;
 mod notes;
 mod prompt;
 mod records;
+mod rewound;
 mod settle;
 mod starter;
 

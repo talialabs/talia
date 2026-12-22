@@ -61,9 +61,12 @@ fn values() -> Vec<(&'static str, Value)> {
             "orchestration.getOlderSettledThreads",
             json!({ "snapshotSequence": 0, "threads": [], "counts": [] }),
         ),
-        ("orchestration.searchThreads", json!({ "matches": [] })),
         ("orchestration.getThreadTitles", json!({})),
         ("sourceControl.starred", json!(false)),
+        // No worktree spans several repositories here, and none is made with the
+        // commands of a `t3.json`: this hides the settings to approve those.
+        ("workspace.taskFolder", json!({ "taskFolder": null })),
+        ("workspace.layoutCommands", json!({ "commands": [] })),
     ];
     // The contract decodes its own defaults, so this is always there (tested).
     if let Ok(settings) = talia_config::default_settings() {
@@ -73,7 +76,7 @@ fn values() -> Vec<(&'static str, Value)> {
 }
 
 /// What each stream says before it falls silent.
-fn streams() -> [(&'static str, Value); 6] {
+fn streams() -> [(&'static str, Value); 5] {
     [
         (
             "orchestration.subscribeShell",
@@ -96,10 +99,6 @@ fn streams() -> [(&'static str, Value); 6] {
             }]),
         ),
         ("subscribeProjectClones", json!([[]])),
-        (
-            "scheduledTasks.subscribe",
-            json!([{ "tasks": [], "timeZone": "UTC" }]),
-        ),
         ("orchestration.subscribePromptSuggestion", json!([null])),
         (
             "subscribeDiscoveredLocalServers",
