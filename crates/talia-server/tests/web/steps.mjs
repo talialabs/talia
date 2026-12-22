@@ -2790,6 +2790,9 @@ async function fx(walk) {
   await shoot("fx-settings");
 
   await page.goto(origin);
+  // The draft is drawn anew when the providers arrive, which closes an open menu.
+  await composer(page).waitFor();
+  await settle();
   await newThread(walk);
   await choose(walk, "Supervised");
   await page.getByRole("button", { name: /^(Claude|GPT|Gemini|Default)/ }).last().click();
