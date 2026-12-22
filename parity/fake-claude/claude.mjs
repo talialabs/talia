@@ -18,6 +18,7 @@
 //                  in this prompt or its transcript, and its config folder
 //   PARITY COMPACT  compact the conversation before it answers; with `PARITY
 //                  REFUSED` as well, try to and fail
+//   PARITY AGENT   have a subagent of its own look around first
 //   PARITY WORKFLOW  run a workflow of its own in the background, two agents,
 //                  which goes on after the turn until it is told to stop; with
 //                  `PARITY HOLD` the turn too goes on until then
@@ -340,7 +341,7 @@ async function turn(prompt) {
   // A result quotes the task, which may hold a word of its own.
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(prompt);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(prompt);
-  const word = /PARITY (HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|WORKFLOW)\b/.exec(prompt)?.[1];
+  const word = /PARITY (HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|WORKFLOW|AGENT)\b/.exec(prompt)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -362,6 +363,8 @@ async function turn(prompt) {
     const reply = taken ? "The task is with another thread." : "The task was not taken.";
     await text(reply);
     await finish(reply);
+  } else if (word === "AGENT") {
+    await runAgent();
   } else if (word === "WORKFLOW") {
     await runWorkflow(/PARITY HOLD\b/.test(prompt));
   } else if (word === "RECALL") {
@@ -442,6 +445,28 @@ async function turn(prompt) {
     await text("Hello from the parity CLI.\n\n", "This is the second paragraph.");
     await finish("Hello from the parity CLI.\n\nThis is the second paragraph.");
   }
+}
+
+/** A subagent the CLI runs itself: its lines name the call that started it. */
+async function runAgent() {
+  const id = nextId("toolu");
+  const task = nextId("task");
+  const input = { description: "Look around", prompt: "Look at the files", subagent_type: "Explore" };
+  await say({ type: "tool_use", id, name: "Agent", input }, [{ type: "input_json_delta", partial_json: JSON.stringify(input) }], "tool_use");
+  system("task_started", { task_id: task, tool_use_id: id, description: input.description, task_type: "local_agent", subagent_type: input.subagent_type, prompt: input.prompt });
+  await beat();
+  const found = "There is one file, a README.";
+  const message = { model, id: nextId("msg"), type: "message", role: "assistant", content: [{ type: "text", text: found }], stop_reason: "end_turn", stop_sequence: null, usage };
+  envelope({ type: "assistant", message, parent_tool_use_id: id });
+  await beat();
+  system("task_notification", { task_id: task, tool_use_id: id, status: "completed", output_file: "", summary: input.description });
+  const result = { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: [{ type: "text", text: found }] }] };
+  remember("user", result);
+  envelope({ type: "user", message: result, parent_tool_use_id: null, tool_use_result: { status: "completed", prompt: input.prompt, agentId: task, agentType: input.subagent_type, content: [{ type: "text", text: found }] } });
+  await beat();
+  const reply = "The agent found one file.";
+  await text(reply);
+  await finish(reply);
 }
 
 // Turns run one after another.

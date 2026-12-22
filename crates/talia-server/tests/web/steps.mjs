@@ -1052,6 +1052,24 @@ async function suggestion(walk) {
   await page.keyboard.press("Delete");
 }
 
+/** A subagent Claude started itself is a thread of its own, opened beside the conversation. */
+async function claudeSubagent(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "PARITY AGENT please");
+  await said(page, "The agent found one file.").waitFor({ timeout: 30_000 });
+  await settle();
+  await page.getByRole("button", { name: /Previous agents/ }).click();
+  await page.getByRole("button", { name: /Look around/ }).first().click();
+  const pane = page.getByTestId("side-thread-pane");
+  await pane.getByText("Look at the files").waitFor();
+  await pane.getByText("There is one file, a README.").waitFor();
+  await settle();
+  await shoot("subagent");
+  await pane.getByRole("button", { name: "Close", exact: true }).click();
+  await pane.waitFor({ state: "hidden" });
+}
+
 /** A workflow Claude runs itself: its card, its agents and the person's Stop. */
 async function claudeWorkflow(walk) {
   const { page, settle, shoot } = walk;
@@ -1933,6 +1951,7 @@ const STEPS = [
   { name: "a fork", run: fork, needs: ["add a project"] },
   { name: "a side chat", run: sideChat, needs: ["add a project"] },
   { name: "a suggested next message", run: suggestion, needs: ["add a project"] },
+  { name: "a subagent Claude started", run: claudeSubagent, needs: ["add a project"] },
   { name: "a workflow Claude runs", run: claudeWorkflow, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
