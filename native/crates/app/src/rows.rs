@@ -13,7 +13,7 @@ use talia_native_client::work::{self, Action as Did, Sign};
 
 use crate::app::{App, Aside};
 use crate::look::{BODY, Look, PARAGRAPH, SMALL, SMALL_MEDIUM, TINY, TITLE};
-use crate::{approval, ask, icons, printed, tables};
+use crate::{approval, ask, diff_stat, icons, printed, tables};
 
 /// What a row needs besides itself.
 pub struct Shown<'a> {
@@ -66,7 +66,12 @@ pub fn view(row: &Row, shown: &Shown) -> El {
             col().pb(room).child(step(look, &line, key, shown.open))
         }
         Row::Answer(item) => answer(item, shown),
-        Row::Fold { key, label, open } => fold(look, key, label, *open),
+        Row::Fold {
+            key,
+            label,
+            open,
+            diff,
+        } => fold(look, key, label, *open, *diff),
         Row::Working { since, paused } => {
             // Whole seconds: a tenth would ask for ten frames a second.
             let took = |from: Millis, to: Millis| {
@@ -119,7 +124,7 @@ fn earlier(look: &Look, older: Older) -> El {
     )
 }
 
-fn fold(look: &Look, key: &str, label: &str, open: bool) -> El {
+fn fold(look: &Look, key: &str, label: &str, open: bool, diff: Option<(u64, u64)>) -> El {
     let toggles = key.to_owned();
     col().pt(20.0).pb(7.0).child(
         row()
@@ -131,7 +136,13 @@ fn fold(look: &Look, key: &str, label: &str, open: bool) -> El {
             .expanded(open)
             .on_press(move |app: &mut App, tx: &mut Tx| toggle(app, tx, &toggles))
             .child(text(label).font(SMALL_MEDIUM).color(look.muted))
-            .child(chevron(look, open)),
+            .child(chevron(look, open))
+            .children(diff.map(|(added, removed)| {
+                row()
+                    .grow(1.0)
+                    .justify_end()
+                    .child(diff_stat::view(look, added, removed))
+            })),
     )
 }
 
@@ -155,7 +166,9 @@ fn toggle(app: &mut App, tx: &mut Tx, key: &str) {
 fn item_row(item: &Item, shown: &Shown) -> El {
     let look = shown.look;
     match &item.kind {
-        Kind::User { text, attachments } => user(look, text, *attachments),
+        Kind::User {
+            text, attachments, ..
+        } => user(look, text, attachments.len()),
         Kind::Assistant { text, streaming } => said(look, &item.id, text, *streaming).pb(10.0),
         Kind::Plan { text, streaming } => col().py(6.0).child(
             col()

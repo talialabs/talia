@@ -26,6 +26,8 @@ pub struct Provider {
     pub models: Vec<Model>,
     /// The access modes it takes.
     pub modes: Vec<&'static str>,
+    /// Its commands and skills.
+    pub provided: crate::places::Provided,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -99,6 +101,7 @@ impl Catalog {
                 name,
                 models,
                 modes: modes.collect(),
+                provided: crate::places::provided(provider),
             })
         });
         Self {

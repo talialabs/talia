@@ -23,6 +23,7 @@ use super::{Services, output};
 use crate::caller::Caller;
 use crate::tool::{Tool, ToolCall, ToolError, ToolOutput};
 use crate::tools::access::{Calling, id_argument, unavailable};
+use crate::tools::pull_requests;
 
 /// Narrowest first.
 const RUNTIME_MODES: [&str; 4] = [
@@ -70,14 +71,46 @@ fn unbuilt(what: &str) -> ToolError {
         "notifyOnCompletion" => {
             "Wait for the new thread with t3_thread_wait, or read it later with t3_thread_read."
         }
-        "scratch" => {
+        _ => {
             "The thread then starts in your project, or the projectId you name; pass a worktree workspaceStrategy if it must not touch the checkout."
         }
-        _ => "Name the pull request's URL in the message.",
     };
     invalid(format!(
         "{what} is not built on this server yet. No thread was created. Call again without {what}. {instead}"
     ))
+}
+
+/// The pull request `reviewPullRequest` names. Its thread only holds a link to
+/// it: nothing is checked out that the workspace does not ask for.
+fn review_target(
+    caller: &Caller,
+    arguments: &Map<String, Value>,
+) -> Result<Option<Value>, ToolError> {
+    if !arguments.contains_key("reviewPullRequest") {
+        return Ok(None);
+    }
+    if !caller.may(McpCapability::PullRequests) {
+        return Err(refused(
+            "capability_denied",
+            "A review thread requires pull request access.",
+        ));
+    }
+    let given = arguments.get("reviewPullRequest").and_then(Value::as_str);
+    let given = given.unwrap_or_default();
+    let named = Map::from_iter([("url".to_owned(), json!(given))]);
+    let target = pull_requests::resolve(&named, None)
+        .map_err(|_| invalid("Pass a recognized pull request URL in reviewPullRequest."))?;
+    // Upstream keeps the address as it was written, spaces and all.
+    let url = match target.url == js::trim(given) {
+        true => given,
+        false => &target.url,
+    };
+    Ok(Some(json!({
+        "host": target.key.host,
+        "repository": target.key.repository,
+        "number": target.key.number,
+        "url": url,
+    })))
 }
 
 fn rank(mode: &str) -> usize {
@@ -343,15 +376,7 @@ impl Launch {
             None => (services.caller(caller).await?, None),
         };
 
-        if arguments.contains_key("reviewPullRequest") {
-            if !caller.may(McpCapability::PullRequests) {
-                return Err(refused(
-                    "capability_denied",
-                    "A review thread requires pull request access.",
-                ));
-            }
-            return Err(unbuilt("reviewPullRequest"));
-        }
+        let review = review_target(caller, arguments)?;
         let key = text("clientRequestId");
         let id = match key {
             Some(key) => command_id(caller.namespace(), key),
@@ -515,6 +540,7 @@ impl Launch {
                     sender: caller.link().and_then(|link| link.sender.clone()),
                 },
                 output_schema: output_schema.cloned(),
+                review_pull_request: review,
             })
             .await
             .map_err(|error| match error {
