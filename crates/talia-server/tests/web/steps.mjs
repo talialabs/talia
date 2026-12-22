@@ -6229,6 +6229,8 @@ async function hubLimits(walk) {
     await settle();
     await shoot("hub-saved", page);
     await page.goto(`${its.origin}/usage`);
+    // A server that is new here asks before it reads the agents' own usage.
+    await page.getByRole("button", { name: "Allow", exact: true }).click();
     await page.getByRole("button", { name: "Limits", exact: true }).click();
     // Of the week's allowance 60% is used, of the session's 25%. The number and
     // what it counts are apart in the page.
