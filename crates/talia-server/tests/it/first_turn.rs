@@ -3,6 +3,7 @@
 //! project and a thread, send messages, use a tool, stop a turn, and read the
 //! same thread after a restart.
 
+use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -44,10 +45,14 @@ fn fake_claude() -> PathBuf {
 
 /// The settings that make the server run the scripted `claude`.
 fn use_fake_claude(home: &Home) {
+    use_claude(home, &fake_claude());
+}
+
+fn use_claude(home: &Home, program: &Path) {
     std::fs::create_dir_all(home.state_dir()).expect("a folder");
     let settings = json!({"providerInstances": {"claudeAgent": {
         "driver": "claudeAgent", "enabled": true,
-        "config": {"binaryPath": fake_claude().display().to_string()},
+        "config": {"binaryPath": program.display().to_string()},
     }}});
     let path = home.state_dir().join("settings.json");
     std::fs::write(path, talia_json::stringify(&settings)).expect("the settings");
@@ -177,6 +182,7 @@ struct Watch<'a> {
     home: &'a Home,
     id: String,
     items: Vec<Value>,
+    patience: Duration,
 }
 
 impl<'a> Watch<'a> {
@@ -192,6 +198,7 @@ impl<'a> Watch<'a> {
             home,
             id,
             items: Vec::new(),
+            patience: LONGEST_WAIT,
         };
         watch
             .until(client, "the marker", |items| {
@@ -218,7 +225,7 @@ impl<'a> Watch<'a> {
                 }
             }
         };
-        if tokio::time::timeout(LONGEST_WAIT, wait).await.is_err() {
+        if tokio::time::timeout(self.patience, wait).await.is_err() {
             panic!(
                 "no {what}:\n{}\n--- the server's log\n{}",
                 Stored::read(self.home).describe(),
@@ -286,6 +293,10 @@ impl Steps<'_> {
     }
 
     async fn create_project_and_thread(&mut self) {
+        self.create_with("claude-sonnet-4-6").await;
+    }
+
+    async fn create_with(&mut self, model: &str) {
         let project = self
             .client
             .call::<ProjectsMutateRpc>(json!({
@@ -304,7 +315,7 @@ impl Steps<'_> {
             "type": "thread.create", "createdBy": "user", "creationSource": "web",
             "commandId": "command-thread", "threadId": THREAD, "projectId": PROJECT,
             "title": "A thread",
-            "modelSelection": {"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"},
+            "modelSelection": {"instanceId": "claudeAgent", "model": model},
             "runtimeMode": "full-access", "interactionMode": "default",
             "branch": null, "worktreePath": null,
         }))
@@ -488,4 +499,139 @@ async fn a_queued_message_starts_when_the_turn_before_it_ends() {
         stored.run(&third),
         ["queued", "starting", "running", "completed"]
     );
+}
+
+/// A `claude` that runs the installed one with the login of whoever runs this,
+/// while talia itself keeps its temporary `HOME`. The conversations are found
+/// through a link, as talia reads them too.
+fn use_installed_claude(home: &Home) {
+    let real_home = std::env::home_dir().expect("a home");
+    let path = std::env::var_os("PATH").expect("a PATH");
+    let claude = std::env::split_paths(&path)
+        .map(|folder| folder.join("claude"))
+        .find(|file| file.is_file())
+        .expect("an installed claude");
+    let wrapper = home.path().join("claude");
+    let script = format!(
+        "#!/bin/sh\nHOME='{}' exec '{}' \"$@\"\n",
+        real_home.display(),
+        claude.display()
+    );
+    std::fs::write(&wrapper, script).expect("the wrapper");
+    std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755)).expect("a mode");
+    let config = home.path().join("home/.claude");
+    std::fs::create_dir_all(&config).expect("a folder");
+    let conversations = real_home.join(".claude/projects");
+    std::os::unix::fs::symlink(conversations, config.join("projects")).expect("a link");
+    use_claude(home, &wrapper);
+}
+
+/// What the agent said in a run, as stored.
+fn said(home: &Home, run: &str) -> String {
+    let events = Stored::read(home).events;
+    let mut texts: Vec<(String, String)> = Vec::new();
+    for (_, payload) in &events {
+        if payload["type"] == "assistant_message" && payload["runId"] == run {
+            let text = |key: &str| payload[key].as_str().unwrap_or_default().to_owned();
+            texts.retain(|(id, _)| *id != text("id"));
+            texts.push((text("id"), text("text")));
+        }
+    }
+    let texts: Vec<String> = texts.into_iter().map(|(_, text)| text).collect();
+    texts.join("\n")
+}
+
+/// The same way with the installed `claude`. It uses a real account, so it only
+/// runs by hand:
+///
+/// `cargo test -p talia-server --test it installed_claude -- --ignored --nocapture`
+#[tokio::test]
+#[ignore = "asks the real Claude, with the login of whoever runs it"]
+async fn a_thread_with_the_installed_claude() {
+    let home = Home::new();
+    use_installed_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_with("claude-haiku-4-5").await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    watch.patience = Duration::from_secs(120);
+
+    let first = path.send("first", "Reply with one word: pineapple").await;
+    let end = watch.ended(&mut path.client, &first).await;
+    println!("answer: {end}: {}", said(&home, &first));
+    assert_eq!(end, "completed", "{}", path.trouble());
+    assert!(said(&home, &first).to_lowercase().contains("pineapple"));
+
+    let tool = "Run `echo talia-$((40+2))` with the Bash tool and reply with its output only.";
+    let tool = path.send("tool", tool).await;
+    let end = watch.ended(&mut path.client, &tool).await;
+    println!("tool: {end}: {}", said(&home, &tool));
+    assert_eq!(end, "completed", "{}", path.trouble());
+    assert!(said(&home, &tool).contains("talia-42"));
+    let ran = watch.items.iter().any(|item| {
+        let payload = &item["event"]["payload"];
+        payload["type"] == "command_execution" && payload["status"] == "completed"
+    });
+    assert!(ran, "no tool call: {}", path.trouble());
+
+    let wait = "Run this with the Bash tool, in the foreground: \
+                python3 -c 'import time; time.sleep(100)'";
+    let wait = path.send("wait", wait).await;
+    watch
+        .until(&mut path.client, "running tool", |items| {
+            items.iter().any(|item| {
+                let payload = &item["event"]["payload"];
+                payload["type"] == "command_execution"
+                    && payload["status"] == "running"
+                    && payload["runId"] == wait.as_str()
+            })
+        })
+        .await;
+    path.dispatch(json!({
+        "type": "thread.stop", "commandId": "command-stop", "threadId": THREAD,
+    }))
+    .await;
+    let end = watch.ended(&mut path.client, &wait).await;
+    println!("stop: {end}");
+    assert_eq!(end, "interrupted", "{}", path.trouble());
+
+    let after = "Without running anything: what did the first command print? Only that.";
+    let after = path.send("after", after).await;
+    let end = watch.ended(&mut path.client, &after).await;
+    println!("after the Stop: {end}: {}", said(&home, &after));
+    assert_eq!(end, "completed", "{}", path.trouble());
+    assert!(said(&home, &after).contains("talia-42"));
+
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
+    println!("problems: {:#?}", Stored::read(&home).problems(&log.text()));
+
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    watch.patience = Duration::from_secs(120);
+    let shown = talia_json::stringify(&json!(watch.items));
+    assert!(shown.contains("talia-42"), "{shown}");
+    let again = "Which fruit did I ask you for at the start? One word.";
+    let again = path.send("again", again).await;
+    let end = watch.ended(&mut path.client, &again).await;
+    println!("after the restart: {end}: {}", said(&home, &again));
+    assert_eq!(end, "completed", "{}", path.trouble());
+    assert!(said(&home, &again).to_lowercase().contains("pineapple"));
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
+    let problems = Stored::read(&home).problems(&log.text());
+    assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
 }
