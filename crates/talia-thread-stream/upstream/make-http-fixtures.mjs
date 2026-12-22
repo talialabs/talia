@@ -64,6 +64,7 @@ const EnvironmentAuth = await upstreamModule("src/auth/EnvironmentAuth.ts");
 const ServerSecretStore = await upstreamModule("src/auth/ServerSecretStore.ts");
 const AuthHttp = await upstreamModule("src/auth/http.ts");
 const ManagedPolicy = await upstreamModule("src/policy/ManagedPolicy.ts");
+const Paging = await upstreamModule("src/orchestration-v2/threadHistoryPaging.ts");
 
 // A key for these recordings only.
 const SIGNING_KEY = "talia-thread-stream recordings";
@@ -299,11 +300,31 @@ const dump = (sql) =>
     // The routes read only each thread's newest sequence.
     const events = result.orchestration_events;
     if (events !== undefined) {
-      const payload = events[0].indexOf("payload_json");
-      for (const row of events.slice(1)) row[payload] = "{}";
+      const [columns, ...all] = events;
+      const [payload, stream, sequence] = ["payload_json", "stream_id", "sequence"].map((name) =>
+        columns.indexOf(name),
+      );
+      const newest = new Map();
+      for (const row of all) {
+        row[payload] = "{}";
+        const held = newest.get(row[stream]);
+        if (held === undefined || held[sequence] < row[sequence]) newest.set(row[stream], row);
+      }
+      result.orchestration_events = [columns, ...newest.values()];
     }
     return result;
   });
+
+// The bodies of the byte budget are runs of this letter, written as their
+// length so that the recordings stay small.
+const condense = (text) => text.replace(/Z{100,}/g, (run) => `~Z${run.length}~`);
+const condenseRows = (rows) =>
+  Object.fromEntries(
+    Object.entries(rows).map(([name, table]) => [
+      name,
+      table.map((row) => row.map((value) => (typeof value === "string" ? condense(value) : value))),
+    ]),
+  );
 
 /** One recorded world: its events, then the requests `ask` makes. */
 async function world(name, events, ask) {
@@ -350,14 +371,15 @@ async function world(name, events, ask) {
     // Many requests get the same body: each is written once, by number.
     const bodies = [];
     const written = requests.map(({ response: { body, ...response }, ...one }) => {
-      let number = bodies.indexOf(body);
-      if (number < 0) number = bodies.push(body) - 1;
+      const kept = condense(body);
+      let number = bodies.indexOf(kept);
+      if (number < 0) number = bodies.push(kept) - 1;
       return { ...one, response: { ...response, body: number } };
     });
     NodeFS.mkdirSync(out, { recursive: true });
     NodeFS.writeFileSync(
       NodePath.join(out, `${name}.json`),
-      `${JSON.stringify({ now, signingKey: SIGNING_KEY, environmentId: ENVIRONMENT_ID, rows, bodies, requests: written })}\n`,
+      `${JSON.stringify({ now, signingKey: SIGNING_KEY, environmentId: ENVIRONMENT_ID, rows: condenseRows(rows), bodies, requests: written })}\n`,
     );
     const statuses = requests.map((one) => one.response.status);
     const count = (status) => statuses.filter((other) => other === status).length;
@@ -507,6 +529,202 @@ await world(
   },
 );
 
+// ---- history pages ----------------------------------------------------------
+
+/** Asks for a page and then for those before it, as a client scrolling up. */
+async function pages(get, label, threadId, cursor, flags = "", limit = 8) {
+  for (let page = 1; cursor && page <= limit; page += 1) {
+    const rest = `/history?cursor=${cursor}${flags}`;
+    const response = await get(`${label} page ${page}`, route(threadId, rest));
+    cursor = response.status === 200 ? JSON.parse(response.body).nextCursor : null;
+  }
+}
+
+/** The thread as the whole route sends it, for cursors into it. */
+async function visible(get, threadId) {
+  const response = await get("rows", route(threadId));
+  if (response.status !== 200) return { rows: [], sequence: 0 };
+  const body = JSON.parse(response.body);
+  return { rows: body.projection.visibleTurnItems, sequence: body.snapshotSequence };
+}
+
+/** A cursor before the given row, with what the caller changes. */
+const before = (sequence, row, changes = {}) =>
+  Paging.encodeThreadHistoryCursor({
+    snapshotSequence: sequence,
+    sourceThreadId: row.sourceThreadId,
+    sourceItemId: row.sourceItemId,
+    position: row.position,
+    ordinal: row.visibility === "local" ? row.item.ordinal : undefined,
+    ...changes,
+  });
+
+/** Takes the turns of a thread away from the person. */
+function byAgent(thread, keep = 0) {
+  let turn = 0;
+  for (const event of thread.events) {
+    const user =
+      (event.type === "turn-item.updated" && event.payload.type === "user_message") ||
+      (event.type === "message.updated" && event.payload.role === "user");
+    if (!user) continue;
+    if (event.type === "message.updated") turn += 1;
+    if (turn > keep) event.payload.createdBy = "agent";
+  }
+  return thread;
+}
+
+const stop = (thread, type) => thread.item(type, { message: "Stop" });
+
+/** More turns than one older page holds, with work, thought and two stops. */
+function paged() {
+  const thread = builder("paged");
+  for (let turn = 1; turn <= 68; turn += 1) {
+    thread.run(`Question ${turn}`);
+    if (turn % 5 === 0) thread.item("reasoning", { text: words("think", 40), streaming: false });
+    if (turn % 20 === 3) stop(thread, "run_interrupt_request");
+    thread.command(`ls ${turn}`, words("file", 12));
+    if (turn % 20 === 3) stop(thread, "run_interrupt_result");
+    thread.answer(`Answer ${turn}`);
+  }
+  return thread;
+}
+
+/** No person's turn: pages go by rows, and one splits a stop from its result. */
+function agentic() {
+  const thread = builder("agentic");
+  for (let turn = 1; turn <= 4; turn += 1) {
+    thread.run(`Task ${turn}`);
+    thread.answer(`Done ${turn}`);
+  }
+  thread.run("A long task");
+  stop(thread, "run_interrupt_request");
+  for (let step = 1; step <= 220; step += 1) thread.command(`step ${step}`, "ok");
+  stop(thread, "run_interrupt_result");
+  thread.run("Carry on");
+  for (let step = 1; step <= 100; step += 1) thread.command(`more ${step}`, "ok");
+  thread.answer("Stopped.");
+  return byAgent(thread);
+}
+
+/** One person's turn, then more turns of agents than a page may count. */
+function handedOn() {
+  const thread = builder("handed-on");
+  for (let turn = 1; turn <= 360; turn += 1) {
+    thread.run(`Turn ${turn}`);
+    thread.answer(`Done ${turn}`);
+  }
+  return byAgent(thread, 1);
+}
+
+/** Answers that fill a page by their size. */
+function wide() {
+  const thread = builder("wide");
+  for (let turn = 1; turn <= 16; turn += 1) {
+    thread.run(`Write ${turn}`);
+    thread.answer(`${turn} ${"Z".repeat(300000 + turn)}`);
+  }
+  return thread;
+}
+
+/** A person steering one long turn that another of theirs came before. */
+function steered() {
+  const thread = builder("steered");
+  thread.run("The first question");
+  thread.answer("The first answer");
+  thread.run("Do a lot");
+  for (let step = 1; step <= 1150; step += 1) {
+    thread.command(`step ${step}`, "ok");
+    if (step === 400) {
+      thread.item("user_message", {
+        createdBy: "user",
+        creationSource: "web",
+        messageId: "message:steered:steer",
+        inputIntent: "steer",
+        text: "Also this",
+        attachments: [],
+      });
+    }
+  }
+  return thread;
+}
+
+const FLAGS = "&dedupeBodies=1&compactIds=1&compactItemBodies=1";
+const WEB_HISTORY = `${FLAGS}&deferWork=1&deferTurns=1`;
+
+const long = [paged(), agentic(), handedOn(), wide(), steered(), chat(), deleted()];
+const [pagedId, agenticId, handedId, wideId, steeredId, chatId, goneId] = long.map(
+  (thread) => thread.threadId,
+);
+
+await world(
+  "history",
+  long.flatMap((thread) => thread.events),
+  async (get) => {
+    const start = async (threadId) => {
+      const response = await get("bounded", route(threadId, `/bounded?${WEB}`));
+      return JSON.parse(response.body).historyCursor;
+    };
+    const first = await start(pagedId);
+    await pages(get, "paged", pagedId, first);
+    await pages(get, "paged compact", pagedId, first, FLAGS);
+    await pages(get, "paged messages", pagedId, first, "&view=conversation");
+    await pages(get, "paged activity", pagedId, first, "&view=activity", 1);
+    for (const flag of ["dedupeBodies", "compactIds", "compactItemBodies"]) {
+      await pages(get, `paged only ${flag}`, pagedId, first, `&${flag}=1`, 1);
+    }
+    await pages(get, "paged spaced", pagedId, `%20${first}%20`, "", 1);
+    await pages(get, "agentic", agenticId, await start(agenticId));
+    await pages(get, "agentic messages", agenticId, await start(agenticId), "&view=conversation");
+    await pages(get, "handed on", handedId, await start(handedId), FLAGS);
+    await pages(get, "wide", wideId, await start(wideId));
+    await pages(get, "wide compact", wideId, await start(wideId), FLAGS);
+    await pages(get, "steered", steeredId, await start(steeredId), "", 12);
+    await pages(get, "chat", chatId, await start(chatId), WEB_HISTORY);
+
+    // Jumps: to a message, to a row, to the start and to what is not there.
+    const paged = await visible(get, pagedId);
+    const at = (id) => paged.rows.find((row) => row.sourceItemId === id);
+    const user = paged.rows.filter((row) => row.item.type === "user_message");
+    const command = paged.rows.find((row) => row.item.type === "command_execution");
+    for (const [label, rest] of [
+      ["to a message", `&throughEntryId=${encodeURIComponent(user[2].item.messageId)}`],
+      ["to a row", `&throughEntryId=${encodeURIComponent(command.sourceItemId)}`],
+      ["to nowhere", "&throughEntryId=item%3Anowhere"],
+      ["to a later message", `&throughEntryId=${encodeURIComponent(user.at(-1).item.messageId)}`],
+      ["to the start", "&throughStart=1"],
+      ["to the first message", "&throughStart=1&view=conversation"],
+      ["messages to a message", `&view=conversation&throughEntryId=${encodeURIComponent(user[1].item.messageId)}`],
+    ]) {
+      await pages(get, `paged ${label}`, pagedId, first, rest, 2);
+    }
+
+    // Cursors a client would not be given.
+    const middle = paged.rows[150];
+    const made = (changes) => before(paged.sequence, middle, changes);
+    for (const [label, cursor] of [
+      ["inclusive", made({ inclusive: true })],
+      ["of a row gone", made({ sourceItemId: "item:gone" })],
+      ["of a row gone, inclusive", made({ sourceItemId: "item:gone", inclusive: true })],
+      ["of a row gone, no ordinal", made({ sourceItemId: "item:gone", ordinal: undefined })],
+      ["of a row gone, inclusive, no ordinal", made({ sourceItemId: "item:gone", ordinal: undefined, inclusive: true, position: middle.item.ordinal })],
+      ["of another thread", made({ sourceThreadId: chatId, sourceItemId: "item:gone" })],
+      ["past the end", made({ sourceItemId: "item:gone", ordinal: 10 ** 9 })],
+      ["before the start", before(paged.sequence, paged.rows[0])],
+      ["at the end", before(paged.sequence, paged.rows.at(-1), { inclusive: true })],
+    ]) {
+      await pages(get, `paged ${label}`, pagedId, cursor, "", 1);
+    }
+    await get("an encoded page", route(pagedId, `/history?cursor=${first}`), {
+      headers: { "accept-encoding": "gzip" },
+    });
+    await get("a page of an unknown thread", route("thread:nowhere", `/history?cursor=${first}`));
+    await get("a page of a deleted thread", route(goneId, `/history?cursor=${first}`));
+    await get("a page without a session", route(pagedId, `/history?cursor=${first}`), {
+      session: null,
+    });
+  },
+);
+
 // Recorded conversations of the pinned upstream.
 for (const name of [
   "claudeAgent/multi_turn",
@@ -523,6 +741,14 @@ for (const name of [
   await world(name.replace("/", "-"), events, async (get) => {
     for (const [index, threadId] of threadIds.entries()) {
       await snapshots(get, `thread ${index}`, threadId);
+      const { rows, sequence } = await visible(get, threadId);
+      if (rows.length === 0) continue;
+      const last = before(sequence, rows.at(-1), { inclusive: true });
+      const half = before(sequence, rows[rows.length >> 1]);
+      await pages(get, `thread ${index} history`, threadId, last);
+      await pages(get, `thread ${index} history compact`, threadId, last, FLAGS);
+      await pages(get, `thread ${index} history messages`, threadId, last, "&view=conversation");
+      await pages(get, `thread ${index} history half`, threadId, half);
     }
   });
 }
