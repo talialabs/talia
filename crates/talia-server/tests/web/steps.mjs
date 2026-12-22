@@ -4543,6 +4543,13 @@ async function secretProvider(walk) {
     prepare: (its) => symlinkSync(FAKE_OP, join(its.bin, "op")),
   });
   const page = await walk.open(undefined, other.origin);
+  // Whatever goes over the sockets, each way in one piece: a large message
+  // comes in several frames.
+  const spoken = { sent: "", received: "" };
+  page.on("websocket", (socket) => {
+    socket.on("framesent", ({ payload }) => (spoken.sent += String(payload)));
+    socket.on("framereceived", ({ payload }) => (spoken.received += String(payload)));
+  });
   const { settle } = walk;
   const shoot = (name) => walk.shoot(name, page);
   await signIn({ page, origin: other.origin, token: other.token, settle, shoot });
@@ -4596,6 +4603,10 @@ async function secretProvider(walk) {
     assert.ok(!readFileSync(file).includes("walk-secret-quince"), `the secret is not in ${basename(file)}`);
   }
   assert.ok(readFileSync(join(userdata, "settings.json"), "utf8").includes("op://walk/item/field"));
+  for (const [way, said] of Object.entries(spoken)) {
+    assert.ok(said.includes("op://walk/item/field"), `the reference was ${way} over the socket`);
+    assert.ok(!said.includes("walk-secret-quince"), `the secret was never ${way} over the socket`);
+  }
   await page.context().close();
 }
 
