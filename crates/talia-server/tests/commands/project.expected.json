@@ -1,0 +1,304 @@
+[
+ {
+  "args": [
+   "project",
+   "add",
+   "one"
+  ],
+  "code": 0,
+  "stdout": "Added project <uuid> (one) at <TOP>/project/one.\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "project",
+   "add",
+   "one"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "An active project already exists for '<TOP>/project/one'.\n"
+ },
+ {
+  "args": [
+   "project",
+   "add",
+   "one/"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "An active project already exists for '<TOP>/project/one'.\n"
+ },
+ {
+  "args": [
+   "project",
+   "add",
+   "nowhere"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Workspace root does not exist: <TOP>/project/nowhere\n"
+ },
+ {
+  "args": [
+   "project",
+   "add",
+   "file.txt"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Workspace root is not a directory: <TOP>/project/file.txt\n"
+ },
+ {
+  "args": [
+   "project",
+   "add",
+   "  "
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Project path cannot be empty.\n"
+ },
+ {
+  "args": [
+   "project",
+   "add",
+   "two",
+   "--title",
+   "  "
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Project title cannot be empty.\n"
+ },
+ {
+  "args": [
+   "project",
+   "add",
+   "two",
+   "--track",
+   ""
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "--track folder path cannot be empty.\n"
+ },
+ {
+  "args": [
+   "project",
+   "add",
+   "repos"
+  ],
+  "code": 0,
+  "stdout": "Added project <uuid> (repos) at <TOP>/project/repos. It also covers 1 other folder.\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "project",
+   "add",
+   "box"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Server request failed (invalid_request, trace <id>).\n"
+ },
+ {
+  "args": [
+   "project",
+   "add",
+   "two",
+   "--title",
+   " Two ",
+   "--track",
+   "one/a",
+   "--track",
+   "one/a/",
+   "--track",
+   "repos/inner"
+  ],
+  "code": 0,
+  "stdout": "Added project <uuid> (Two) at <TOP>/project/two. It also covers 2 other folders.\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "project",
+   "rename",
+   "one",
+   "First"
+  ],
+  "code": 0,
+  "stdout": "Renamed project <uuid> to First.\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "project",
+   "rename",
+   "one",
+   "First"
+  ],
+  "code": 0,
+  "stdout": "Project <uuid> is already named First.\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "project",
+   "rename",
+   "nobody",
+   "x"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "No active project found for 'nobody'.\n"
+ },
+ {
+  "args": [
+   "project",
+   "rename",
+   "one",
+   "  "
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Project title cannot be empty.\n"
+ },
+ {
+  "args": [
+   "project",
+   "remove",
+   "  "
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Project identifier cannot be empty.\n"
+ },
+ {
+  "args": [
+   "project",
+   "remove",
+   "nobody"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "No active project found for 'nobody'.\n"
+ },
+ {
+  "args": [
+   "project",
+   "remove",
+   "link"
+  ],
+  "code": 0,
+  "stdout": "Removed project <uuid> (First).\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "project",
+   "add",
+   "one",
+   "--title",
+   "Again"
+  ],
+  "code": 0,
+  "stdout": "Added project <uuid> (Again) at <TOP>/project/one.\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "project",
+   "remove",
+   "gone"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "No active project found for 'gone'.\n"
+ },
+ {
+  "args": [
+   "project",
+   "remove",
+   "one"
+  ],
+  "code": 0,
+  "stdout": "Removed project <uuid> (Again).\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "thread",
+   "start",
+   "two",
+   "keep me",
+   "--provider",
+   "claudeAgent",
+   "--model",
+   "claude-haiku-4-5",
+   "--wait"
+  ],
+  "code": 0,
+  "stdout": "It said hi.\n",
+  "stderr": "Thread mcp:<uuid>\n"
+ },
+ {
+  "args": [
+   "project",
+   "remove",
+   "two"
+  ],
+  "code": 1,
+  "stdout": "",
+  "stderr": "Project <uuid> (Two) is not empty. Pass --force to remove it and its threads.\n"
+ },
+ {
+  "args": [
+   "project",
+   "remove",
+   "two",
+   "--force"
+  ],
+  "code": 0,
+  "stdout": "Removed project <uuid> (Two).\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "project",
+   "add",
+   "two"
+  ],
+  "code": 0,
+  "stdout": "Added project <uuid> (two) at <TOP>/project/two.\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "project",
+   "add",
+   "two",
+   "--title",
+   "Back",
+   "--track",
+   "one/a",
+   "--track",
+   "src"
+  ],
+  "code": 0,
+  "stdout": "Unarchived project <uuid> (Back) at <TOP>/project/two. It now also covers 2 more folders.\n",
+  "stderr": ""
+ },
+ {
+  "args": [
+   "project",
+   "remove",
+   "repos",
+   "--no-force"
+  ],
+  "code": 0,
+  "stdout": "Removed project <uuid> (repos).\n",
+  "stderr": ""
+ }
+]
