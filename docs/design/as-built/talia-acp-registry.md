@@ -18,13 +18,15 @@ command of their own (`source: "local"`). The protocol and the sessions are
   folder reads models, options, modes, commands, skills and abilities, is deleted
   if the agent can, and the process ends. It never signs in. A success stands for
   15 minutes, 30 s to 5 min if it listed at most one model.
+- `live.rs`: what a running session says of its models, options and commands, laid
+  over the entry in the provider list, as upstream's
+  `applyAcpRegistryLiveConfiguration` does. A new test session clears it.
 - `feature.rs`: the driver. A turn with another model is refused by a session that
-  cannot switch, as upstream does, where `talia-acp` would start anew.
+  cannot switch, as upstream does, where `talia-acp` would start anew. A model the
+  agent refuses fails the turn with upstream's words.
 
 ## What differs from upstream
 
-- A change of mode or option by the agent, and what a running session learns about
-  models, do not change the provider list.
 - `setup.canAuthenticate` is always false: there is no sign-in terminal or button.
 
 ## What is missing

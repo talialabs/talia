@@ -9,6 +9,7 @@ mod emit;
 mod history;
 mod open;
 mod requests;
+mod selection;
 mod subagents;
 mod text;
 mod turn;
@@ -151,6 +152,8 @@ struct State {
     /// the thread's next resume of it fails with that, once.
     lost: Option<(String, AcpError)>,
     configured: Option<Configured>,
+    /// What the modes stood at when the session was last set, or last reported.
+    configured_modes: HashMap<String, String>,
     policy: crate::policy::Policy,
     turn: Option<Turn>,
     /// Cancelled when the running turn is over.

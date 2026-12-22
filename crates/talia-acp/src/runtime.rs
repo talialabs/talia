@@ -7,6 +7,7 @@ use std::time::Duration;
 use serde_json::{Value, json};
 use talia_claude_cli::{Command, Spawner};
 use talia_prims::Clock;
+use talia_prims::js::{trim, utf16_len};
 use tokio::sync::watch;
 
 use crate::error::{AUTH_REQUIRED, AcpError, INVALID_PARAMS};
@@ -128,6 +129,20 @@ pub fn offers(option: &Value, value: &str) -> bool {
     choices(option)
         .iter()
         .any(|choice| choice["value"] == value)
+}
+
+/// The id a choice of a select option has in the app (`acpChoiceId`): an empty
+/// value has an id of its own, and a value that reads as that id another one.
+/// `None` when the value cannot be offered.
+#[must_use]
+pub fn choice_id(value: &str) -> Option<String> {
+    const EMPTY: &str = "_t3/empty";
+    let opaque = !value.is_empty() && value == trim(value) && utf16_len(value) <= 256;
+    match value {
+        "" => Some(EMPTY.to_owned()),
+        EMPTY => Some(format!("{:_<257}", format!("{EMPTY}/"))),
+        value => opaque.then(|| value.to_owned()),
+    }
 }
 
 /// The first option that picks the model.

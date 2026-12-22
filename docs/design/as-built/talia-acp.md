@@ -21,7 +21,8 @@ and what it stands on. What is special about one agent is a `Flavor`:
 - `session/`: the adapter. One lock around the state (`mod.rs`), opening and
   configuring (`open.rs`), turns, steering, Stop, fork (`turns.rs`), one turn's
   record (`turn.rs`), text streams (`text.rs`), requests (`requests.rs`), the
-  agent's repeated history (`history.rs`).
+  agent's repeated history (`history.rs`). A mode or model the agent changed by
+  the end of a turn is taken over by the thread's selection (`selection.rs`).
 - Subagents (`session/subagents.rs`): a call that the flavor reads as one is a thread
   and a task of its own instead of a tool row. They are idle when the reply ends
   (for a flavor whose replies end with a usage report) or the turn does, and
@@ -55,8 +56,7 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 - `terminal/*` is not offered. Prompt suggestions are not asked for. A question that
   opens a web page is declined.
 - `acp-mcp-call` (tools for agents without MCP over HTTP) and the text about it.
-- Audio in the general prompt; a change of mode or option by the agent is not shown;
-  `/compact` has no item of its own.
+- Audio in the general prompt; `/compact` has no item of its own.
 
 ## What surprised us
 

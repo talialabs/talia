@@ -7,6 +7,7 @@
 use std::collections::HashSet;
 
 use serde_json::{Map, Value, json};
+use talia_acp::runtime::choice_id;
 use talia_prims::js::{encode_uri_component, slice, to_lower_case, trim, utf16_len};
 
 const MAX_ID: i64 = 128;
@@ -20,8 +21,6 @@ const MAX_TEXT: i64 = 256;
 
 /// The id of the option that lists an agent's session modes.
 pub const SESSION_MODE_OPTION: &str = "_t3/session-mode";
-/// The id of a choice whose value is empty.
-const EMPTY_VALUE: &str = "_t3/empty";
 
 /// `value.trim().slice(0, max)`
 pub(crate) fn bounded(value: &str, max: i64) -> String {
@@ -111,16 +110,6 @@ fn choices(option: &Value) -> impl Iterator<Item = &Value> {
         Some(group) if entry.get("value").is_none() => group.iter().collect::<Vec<_>>(),
         _ => vec![entry],
     })
-}
-
-/// `acpChoiceId`
-fn choice_id(value: &str) -> Option<String> {
-    let literal = format!("{:_<257}", format!("{EMPTY_VALUE}/"));
-    match value {
-        "" => Some(EMPTY_VALUE.to_owned()),
-        EMPTY_VALUE => Some(literal),
-        value => opaque(value, MAX_TEXT).map(str::to_owned),
-    }
 }
 
 fn is_thought_level(option: &Value) -> bool {

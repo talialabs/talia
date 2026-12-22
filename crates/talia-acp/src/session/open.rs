@@ -15,6 +15,7 @@ use tokio_util::sync::CancellationToken;
 
 use super::emit::{Names, record};
 use super::requests::Grants;
+use super::selection::read_modes;
 use super::{AcpAdapter, Configured, Ear, Shared, State, Undo, timer, turns};
 use crate::error::{AcpError, INVALID_PARAMS};
 use crate::flavor::Flavor;
@@ -75,6 +76,7 @@ pub(super) async fn open(
         unprompted: None,
         lost: None,
         configured: None,
+        configured_modes: HashMap::new(),
         policy: policy_of(&input.runtime_policy),
         turn: None,
         turn_over: CancellationToken::new(),
@@ -414,7 +416,10 @@ impl Shared {
         {
             runtime.set_mode(mode).await?;
         }
-        self.lock().configured = Some(Configured {
+        let modes = read_modes(&runtime);
+        let mut state = self.lock();
+        state.configured_modes = modes;
+        state.configured = Some(Configured {
             selection: selection.clone(),
             interaction: policy.interaction_mode,
             runtime_mode: policy.runtime_mode,
@@ -425,7 +430,7 @@ impl Shared {
 
 /// The id of the option that lists an agent's session modes
 /// (`ACP_SESSION_MODE_OPTION_ID`).
-const SESSION_MODE_OPTION: &str = "_t3/session-mode";
+pub(super) const SESSION_MODE_OPTION: &str = "_t3/session-mode";
 
 /// The value the agent means by the id the app has for it: an empty value has
 /// an id of its own (`ACP_EMPTY_OPTION_VALUE`).
