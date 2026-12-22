@@ -31,7 +31,15 @@ commands; `cargo test` replays all of it. The walk has `the issues page`, `the i
 ## Missing, against upstream
 
 - Forgejo, Azure DevOps, GitCafe and TanStack Source have their own tracker in their host's
-  package; a project there is listed as one whose issues cannot be browsed yet.
+  package; a project there is listed as one whose issues cannot be browsed yet. Each would sit
+  beside `gitlab/`; `IssueTracker` already gets the project's checkout and can read several issues
+  at once.
+  - Azure DevOps: `az` alone, so no keys here. Upstream passes `--detect false`, sends request
+    bodies through a temporary file and text that starts with `@` on stdin, and caches which states
+    are closed for 10 minutes.
+  - Forgejo: `gt`, or `fj`'s stored login, which upstream reads from `fj`'s `keys.json` and uses
+    in requests of its own. That is another tool's secret, so it needs review.
+  - GitCafe and TanStack Source read a stored login too (their `*Credentials.ts`).
 - The agent's issue tools (`mcp/toolkits/issues`), and so the service calls only they make.
 - Nothing refreshes a link's title after it is made. Upstream does not either.
 - Jira has no walk step: it is only reached over https. The replay covers it.
