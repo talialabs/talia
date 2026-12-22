@@ -386,8 +386,11 @@ impl Shared {
             let answer =
                 talia_prims::clock::timeout(&**clock, TEN_SECONDS, query.interrupt(false)).await;
             let heard = matches!(answer, Some(Ok(_)));
-            // It can end between the check and the request.
+            // It can end between the check and the request, or be killed
+            // while it is asked.
+            use talia_claude_cli::Error;
             if let Some(Err(error)) = answer
+                && !matches!(error, Error::Closed | Error::Exited { .. })
                 && !closed.is_cancelled()
             {
                 return Err(error);

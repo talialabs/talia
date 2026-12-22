@@ -75,7 +75,7 @@ export async function sendMessage(t, threadId, name, text, more = {}) {
     messageId: t.id(`message-${name}`),
     text,
     attachments: [],
-    deliveryIntent: "auto",
+    ...(more.explicitQueue ? {} : { deliveryIntent: "auto" }),
     dispatchMode: { type: "start_immediately" },
     ...more,
   });
