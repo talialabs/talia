@@ -136,3 +136,15 @@ async fn a_change_while_a_process_starts_ends_it() {
     assert!(!live(&world).await);
     assert_eq!(world.agent(0).closes(), 1);
 }
+
+#[tokio::test]
+async fn a_new_program_ends_a_process_that_waited_for_its_turn() {
+    let world = World::new();
+    working(&world).await;
+    configure(&world, with_models());
+    world.manager.release_reconfigured().await;
+    assert!(live(&world).await);
+    configure(&world, entry("new", json!({})));
+    world.manager.release_reconfigured().await;
+    assert!(!live(&world).await);
+}
