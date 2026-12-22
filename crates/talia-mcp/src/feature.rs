@@ -5,7 +5,10 @@ use std::sync::Arc;
 use axum::extract::Request;
 use axum::http::Method;
 use axum::routing::any;
-use talia_app::{ConfigParts, Feature, FixedConfig, Phase, Registry, RpcRequest, ServerOptions};
+use futures_util::StreamExt;
+use talia_app::{
+    ConfigParts, Feature, FixedConfig, Phase, Registry, RpcRequest, ServerOptions, Want,
+};
 use talia_kernel::{
     Dispatcher, Env, McpCredentials, OrchestrationRegistry as _, ProjectFolders, Reads,
     SettingsReader,
@@ -15,6 +18,7 @@ use talia_provider::{AdapterCatalog, McpSessions};
 use tokio::sync::broadcast;
 use tokio_util::sync::CancellationToken;
 
+use crate::agent_tools;
 use crate::credentials::{Credentials, Deps};
 use crate::exposure::Loaded;
 use crate::http::Endpoint;
@@ -66,6 +70,7 @@ impl Feature for McpFeature {
             },
             Arc::clone(&sessions),
         ));
+        watch_settings(app, settings.clone(), Arc::clone(&sessions));
         app.provides::<McpSessions>(sessions);
         app.provides::<dyn McpCredentials>(credentials.clone());
         register_secrets(app, &self.random);
@@ -93,6 +98,31 @@ impl Feature for McpFeature {
             async { Ok(()) }
         });
     }
+}
+
+/// Forgets which servers did not start when the user changes them.
+fn watch_settings(
+    app: &mut Registry,
+    settings: Want<dyn SettingsReader>,
+    sessions: Arc<McpSessions>,
+) {
+    app.on_start(Phase::Background, move |stop: CancellationToken| {
+        let sessions = Arc::clone(&sessions);
+        if let Some(reader) = settings.get().cloned() {
+            let mut changes = reader.changes();
+            let mut before = reader.current();
+            tokio::spawn(stop.run_until_cancelled_owned(async move {
+                while changes.next().await.is_some() {
+                    let now = reader.current();
+                    sessions.clear_startup_failures(|failure| {
+                        agent_tools::settles(&before, &now, failure)
+                    });
+                    before = now;
+                }
+            }));
+        }
+        async { Ok(()) }
+    });
 }
 
 /// The values of `request_secret`: the card's command, what the web app sends

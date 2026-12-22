@@ -71,7 +71,56 @@ const snooze = {
   }),
 };
 
+// A delegated thread whose turn a usage limit stopped.
+const limit = emit("turnFailed", {
+  message: "Usage limit reached.",
+  class: "usage_limit",
+  resetInMs: 60 * minute,
+});
+const delegated = {
+  sql: `UPDATE orchestration_v2_projection_threads SET payload_json = json_set(payload_json,
+    '$.lineage.relationshipToParent', 'subagent', '$.lineage.parentThreadId', 'thread:parent')
+    WHERE thread_id = 'thread:example'`,
+};
+const limited = [...running, limit, work, { advance: minute }];
+// The turn fails at 1 s.
+const arm = {
+  dispatch: command("thread.metadata.update", {
+    commandId: "command:arm",
+    limitRecovery: {
+      runId: "run:thread:thread%3Aexample:ordinal:1",
+      resetAt: "1970-01-01T01:00:01.000Z",
+      autoResume: true,
+    },
+  }),
+};
+const resumes = { autoResumeLimitedThreads: true };
+const rows = [
+  "orchestration_v2_projection_threads",
+  "orchestration_v2_projection_runs",
+  "orchestration_v2_projection_turn_items",
+  "orchestration_v2_projection_runtime_requests",
+  "orchestration_v2_projection_provider_sessions",
+  "orchestration_v2_projection_provider_session_bindings",
+];
+const limitCase = (name, prepare, more = {}) => ({
+  name,
+  prepare,
+  command: auto(),
+  tables: rows,
+  ...more,
+});
+
 export default [
+  limitCase("limit-delegated-armed", [...limited, delegated, arm]),
+  limitCase("limit-delegated-to-be-armed", [...limited, delegated], { settings: resumes }),
+  limitCase("limit-delegated-not-resumed", [...limited, delegated], {
+    settings: { autoResumeLimitedThreads: false },
+  }),
+  limitCase("limit-delegated-long-over", [...limited, delegated, { advance: 27 * 60 * minute }], {
+    settings: resumes,
+  }),
+  limitCase("limit-own-thread", [...limited, arm]),
   { name: "idle", prepare: finished, command: auto() },
   { name: "idle-without-time", prepare: finished, command: untimed() },
   {

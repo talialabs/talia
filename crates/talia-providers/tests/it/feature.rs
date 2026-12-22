@@ -7,7 +7,7 @@ use futures_util::stream::BoxStream;
 use serde_json::{Value, json};
 use talia_app::{
     ClientSession, ConfigPart, ConfigParts, Feature, Need, Registry, RpcRequest, ServerOptions,
-    assemble,
+    Want, assemble,
 };
 use talia_contracts::ServerSettings;
 use talia_kernel::{Env, SettingsReader};
@@ -128,7 +128,7 @@ async fn the_task_checks_at_the_start_and_when_the_settings_change() {
         changed: watch::Sender::new(()),
     });
     let shared = Arc::clone(&providers);
-    let mut events = Config(Arc::new(move || Arc::clone(&shared)))
+    let mut events = Config(Arc::new(move || Arc::clone(&shared)), Want::absent())
         .events(&ClientSession::default(), &Value::Null);
     let stop = CancellationToken::new();
     let task = tokio::spawn(Arc::clone(&providers).run(Some(reader.clone()), stop.clone()));

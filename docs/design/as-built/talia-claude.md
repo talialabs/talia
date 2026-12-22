@@ -90,8 +90,8 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
 - Answered with a plain error: snapshots.
   Elicitations are cancelled.
 - The CLI gets this server's MCP server and the user's (`mcp.rs`). The gateway, the
-  report of servers that failed to start and the Stop hook for delegated tasks are
-  missing (`talia-mcp.md`).
+  sign-in to a server and the Stop hook for delegated tasks are missing
+  (`talia-mcp.md`).
 - Not there at all: agent feedback and the hook for
   subagents, compaction of an idle thread and beside a running one
   (`prepareCompaction`, `applyPreparedCompaction`), the list of wakes Claude
@@ -109,6 +109,15 @@ prompt is never sent (`talia-run.md`). `servers_that_do_not_register` and
 `dies_before_it_is_ready` in `tests/it/turns.rs`, and
 `parity/scenarios/12-slow-start.mjs`, cover it. Upstream kills the CLI that
 hangs with SIGKILL at once; here it is closed, and killed when it stays.
+
+## MCP servers that do not start
+
+When `init` lists a server that is not ready, the end of the turn asks the CLI
+for the state of all of them (2 s at most) and reports the ones that failed or
+need a sign-in to `McpSessions`. While one is still starting, the next turn's end
+asks again. Servers left out on the third start are reported too. Upstream waits
+for the answer before it ends the turn; here the turn does not wait.
+Proof: `parity/scenarios/15-mcp-servers.mjs`.
 
 ## A CLI that answers nothing
 

@@ -1443,6 +1443,7 @@ impl ClaudeEvents {
             self.act(Action::CheckMcpStartup {
                 process,
                 thread: turn.input().thread_id.clone(),
+                provider_thread: turn.input().provider_thread.id.clone(),
             });
         }
         if let Some(usage) = turn.measured_context().filter(|_| frame.new_window) {

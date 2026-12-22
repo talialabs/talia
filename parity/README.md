@@ -112,7 +112,7 @@ rows by themselves; settings keys and MCP tools need `covers`.
 | ------------------------------------------ | --------------------------------------------------- |
 | `connect(label?)`                          | sign in if needed, open the socket                  |
 | `call(label, method, payload)`             | a unary RPC; the payload is the wire JSON           |
-| `subscribe(label, method, payload)`        | then `waitFor(item => ..., what)` and `close()`     |
+| `subscribe(label, method, payload)`        | then `waitFor(item => ..., what)` and `close()`; with `{ recorded: false }` it is only watched |
 | `dispatch(label, command)`                 | `orchestration.dispatchCommand`                     |
 | `mutateProject(label, mutation)`           | `projects.mutate`                                   |
 | `http(label, {method, path, body, headers, auth})` | with the session cookie unless `auth: false` |

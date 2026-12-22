@@ -135,6 +135,11 @@ pub trait SettingsReader: Send + Sync {
 pub trait ImportedWork: Send + Sync {
     /// The thread was imported; the other server has it too.
     fn has_thread(&self, thread_id: &ThreadId) -> bool;
+    /// When the import was made. What a thread did before then the other
+    /// server did too; `None` when that is not known.
+    fn imported_at(&self) -> Option<talia_model::Timestamp> {
+        None
+    }
     /// The other server resumes this session of an agent's program, so nothing
     /// may be added to it.
     fn has_native_session(&self, native_id: &str) -> bool;

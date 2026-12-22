@@ -24,9 +24,10 @@ use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 use talia_claude_cli::{Message, Messages, Query, Transcripts};
 use talia_claude_events::{Action, ClaudeEvents, Config, ProcessExit, ProcessId, Step};
+use talia_contracts::McpStartupFailureSignIn;
 use talia_model::*;
 use talia_provider::{
-    AdapterError, AdapterEvent, ContinuationRequest, OpenAdapterSession, OpenSession,
+    AdapterError, AdapterEvent, ContinuationRequest, MCP_SERVER, OpenAdapterSession, OpenSession,
 };
 use tokio::sync::{Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
@@ -44,6 +45,9 @@ const TEN_SECONDS: Duration = Duration::from_secs(10);
 /// after it answered the interrupt; upstream hears it because it lists the
 /// processes of the machine before it closes a CLI (`trackDescendants`).
 const LAST_RESULT: Duration = Duration::from_millis(500);
+
+/// How long a turn's end asks after the MCP servers.
+const MCP_STATUS: Duration = Duration::from_secs(2);
 
 /// The running CLI (`ClaudeLiveQueryContext`).
 struct Live {
@@ -356,11 +360,71 @@ impl Shared {
                     reports.rate_limit(&self.adapter.id, &info);
                 }
             }
-            // What talia has no use for yet: MCP servers.
-            Action::McpConnected { .. }
-            | Action::CheckMcpStartup { .. }
-            | Action::SteerDropped { .. }
-            | Action::Compacted { .. } => {}
+            Action::McpConnected { process, server } => {
+                let thread = {
+                    let state = self.lock();
+                    let live = state.live.as_ref().filter(|live| live.process == process);
+                    live.map(|live| live.thread.clone())
+                };
+                if let Some(thread) = thread {
+                    let adapter = &self.adapter;
+                    adapter.host.mcp.started(&thread, &adapter.id, &server);
+                }
+            }
+            Action::CheckMcpStartup {
+                process,
+                thread,
+                provider_thread,
+            } => {
+                let shared = Arc::clone(self);
+                tokio::spawn(async move {
+                    shared.check_mcp(process, thread, provider_thread).await;
+                });
+            }
+            Action::SteerDropped { .. } | Action::Compacted { .. } => {}
+        }
+    }
+
+    /// Asks Claude which MCP servers it could not use
+    /// (`reportMcpStartupFailures`). A server that needs a sign-in says so
+    /// only here, some time after the start.
+    async fn check_mcp(
+        self: Arc<Self>,
+        process: ProcessId,
+        thread_id: ThreadId,
+        provider_thread_id: ProviderThreadId,
+    ) {
+        let Some(query) = self.lock().query_of(process) else {
+            return;
+        };
+        let Adapter { id, host, .. } = &*self.adapter;
+        let asked = query.mcp_server_status();
+        let answer = talia_prims::clock::timeout(&*host.env.clock, MCP_STATUS, asked).await;
+        let servers = answer.and_then(Result::ok).unwrap_or_default();
+        if servers.iter().any(|server| server["status"] == "pending") {
+            self.lock().events.check_mcp_again(process);
+        }
+        for server in &servers {
+            let Some(name) = server["name"].as_str() else {
+                continue;
+            };
+            // Connectors of the account are not this server's to report.
+            if server["scope"] == "claudeai" || name == MCP_SERVER {
+                continue;
+            }
+            let sign_in = match server["status"].as_str() {
+                Some("connected") => {
+                    host.mcp.started(&thread_id, id, name);
+                    continue;
+                }
+                Some("needs-auth") => Some(McpStartupFailureSignIn {
+                    thread_id: thread_id.clone(),
+                    provider_thread_id: provider_thread_id.clone(),
+                }),
+                Some("failed") => None,
+                _ => continue,
+            };
+            host.mcp.failed_to_start(&thread_id, id, name, sign_in);
         }
     }
 

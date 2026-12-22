@@ -13,7 +13,9 @@ use talia_kernel::{
 };
 use talia_model::{ProviderInstanceId, ServerSettings, Thread, ThreadId};
 use talia_prims::Random;
-use talia_provider::{AdapterCatalog, McpCapability, McpSession, McpSessions, McpTools, Secret};
+use talia_provider::{
+    AdapterCatalog, McpCapability, McpProject, McpSession, McpSessions, McpTools, Secret,
+};
 
 use crate::agent_tools;
 use crate::registry::{Grant, Registry};
@@ -49,6 +51,7 @@ struct Access {
     browser: bool,
     device: bool,
     tools: McpTools,
+    project: Option<McpProject>,
 }
 
 /// The address an agent on this machine reaches the endpoint at.
@@ -128,6 +131,7 @@ impl Inner {
                 browser: true,
                 device: false,
                 tools: McpTools::default(),
+                project: None,
             };
         };
         let Some(thread) = thread else {
@@ -172,6 +176,10 @@ impl Inner {
             browser,
             device: settings.enable_device_support && device,
             tools,
+            project: Some(McpProject {
+                id: thread.project_id.clone(),
+                servers: agent_tools::project_servers(&settings, project),
+            }),
         }
     }
 
@@ -198,6 +206,7 @@ impl Inner {
                     .unwrap_or_default(),
                 disabled_agent_servers: machine.disabled_agent_servers,
             },
+            project: None,
         }
     }
 
@@ -256,6 +265,7 @@ impl Inner {
                 // Read again, so that a reopened process sees an edit.
                 self.sessions.set(McpSession {
                     tools: access.tools,
+                    project: access.project,
                     ..existing.as_ref().clone()
                 });
                 return lease;
@@ -267,12 +277,11 @@ impl Inner {
             .registry()
             .issue(thread_id, instance, &capabilities, subagent);
         let lease = self.first_lease(thread_id, &grant.credential_id);
-        self.sessions
-            .set(self.session(&grant, &token, access.tools));
+        self.sessions.set(self.session(&grant, &token, access));
         lease
     }
 
-    fn session(&self, grant: &Grant, token: &Secret, tools: McpTools) -> McpSession {
+    fn session(&self, grant: &Grant, token: &Secret, access: Access) -> McpSession {
         McpSession {
             thread_id: grant.thread_id.clone(),
             instance_id: grant.instance_id.clone(),
@@ -281,7 +290,8 @@ impl Inner {
             authorization: Secret::new(format!("Bearer {}", token.reveal())),
             capabilities: grant.capabilities.clone(),
             subagent: grant.subagent,
-            tools,
+            tools: access.tools,
+            project: access.project,
             missing_tools: self.deps.tools.get().missing(),
         }
     }

@@ -181,7 +181,10 @@ impl Launcher {
 
     /// The branch checked out in `folder`.
     pub(crate) async fn current_branch(&self, folder: &str) -> Option<String> {
-        self.git().current_branch(folder.as_ref()).await.unwrap_or(None)
+        self.git()
+            .current_branch(folder.as_ref())
+            .await
+            .unwrap_or(None)
     }
 
     pub(crate) async fn dispatch(&self, command: Value) -> Result<Dispatched, Underlying> {
