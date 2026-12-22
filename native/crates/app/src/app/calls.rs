@@ -54,7 +54,7 @@ impl Main {
     }
 
     /// Gets a file of the server's by the path it gave for it.
-    pub fn fetch(
+    pub fn get_file(
         &mut self,
         path: String,
         then: impl FnOnce(&mut Self, Result<Vec<u8>, String>) + 'static,
