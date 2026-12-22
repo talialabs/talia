@@ -8,7 +8,7 @@
 
 use async_trait::async_trait;
 use serde::Deserialize as _;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 use talia_contracts::SecretReference;
 use talia_provider::Secret;
 
@@ -120,6 +120,38 @@ fn config_fields(driver: &str) -> &'static [&'static str] {
         "antigravity" => &["apiKey"],
         "opencode" => &["serverPassword"],
         _ => &[],
+    }
+}
+
+/// Decoded settings and payloads hold a variable's reference as its value; the
+/// contract's types hold it as the wire does, under `secret` beside an empty
+/// `value`. Writes one provider instance's variables that way.
+pub fn encode_variable_secrets(instance: &mut Value) {
+    let variables = instance
+        .get_mut("environment")
+        .and_then(Value::as_array_mut);
+    let variables = variables.into_iter().flatten();
+    for variable in variables.filter_map(Value::as_object_mut) {
+        if variable
+            .get("value")
+            .is_some_and(|value| !value.is_string())
+            && let Some(reference) = variable.insert("value".to_owned(), json!(""))
+        {
+            variable.insert("secret".to_owned(), reference);
+        }
+    }
+}
+
+/// [`encode_variable_secrets`] over the payload of `server.updateSettings`,
+/// which the server hands to a method decoded.
+pub fn encode_update_secrets(payload: &mut Value) {
+    let patched = payload.pointer_mut("/patch/providerInstances");
+    let patched = patched.and_then(Value::as_object_mut);
+    for instance in patched.into_iter().flat_map(Map::values_mut) {
+        encode_variable_secrets(instance);
+    }
+    if let Some(instance) = payload.pointer_mut("/providerInstanceMutation/instance") {
+        encode_variable_secrets(instance);
     }
 }
 

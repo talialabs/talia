@@ -11,7 +11,9 @@ use futures_util::stream::{self, BoxStream};
 use serde_json::{Value, json};
 use talia_app::RpcError;
 use talia_contracts::ServerSettings;
-use talia_kernel::{ProjectSettingsChange, SettingsReader};
+use talia_kernel::{
+    ProjectSettingsChange, SettingsReader, encode_update_secrets, encode_variable_secrets,
+};
 use talia_store::Store;
 use tokio::sync::broadcast::{self, error::RecvError};
 
@@ -31,7 +33,7 @@ use crate::schema;
 use crate::secret_store::{SecretError, SecretFiles};
 use crate::slots::{self, Mapped, SecretSlot, map_secrets};
 use crate::sparse;
-use crate::value::{Object, object, str_at};
+use crate::value::{Object, object, object_mut, str_at};
 use crate::write::persist;
 
 #[derive(Debug, thiserror::Error)]
@@ -252,8 +254,12 @@ pub(crate) fn materialize(settings: &Value, secrets: &SecretFiles) -> Result<Val
 }
 
 pub(crate) fn typed(settings: &Value) -> Result<ServerSettings, SettingsError> {
-    serde_json::from_value(settings.clone())
-        .map_err(|error| SettingsError::Schema(error.to_string()))
+    let mut settings = settings.clone();
+    let instances = object_mut(&mut settings, "providerInstances");
+    for instance in instances.into_iter().flat_map(Object::values_mut) {
+        encode_variable_secrets(instance);
+    }
+    serde_json::from_value(settings).map_err(|error| SettingsError::Schema(error.to_string()))
 }
 
 /// What a reader sees.
@@ -445,7 +451,11 @@ impl SettingsService {
         payload: &Value,
         client: SettingsClient,
     ) -> Result<Value, RpcError> {
-        let payload = schema::decode("rpc:server.updateSettings:payload", payload)
+        // The server hands it over decoded, and a decoded variable that names a
+        // secret does not decode again.
+        let mut payload = payload.clone();
+        encode_update_secrets(&mut payload);
+        let payload = schema::decode("rpc:server.updateSettings:payload", &payload)
             .map_err(|error| RpcError::Die(error.to_string()))?;
         let change = payload.get("patch").cloned().unwrap_or_else(|| json!({}));
         let mutation = payload.get("providerInstanceMutation").cloned();

@@ -52,8 +52,9 @@ pub use reads::{
     RoutableSubagent, SettledSubagents, StoredEffect, TurnStartContext,
 };
 pub use secrets::{
-    SecretReader, SecretUnresolved, drop_instance_secrets, instance_references, read_secret,
-    require_secret, resolve_instance, secret_label, secret_reference, unreadable_instance,
+    SecretReader, SecretUnresolved, drop_instance_secrets, encode_update_secrets,
+    encode_variable_secrets, instance_references, read_secret, require_secret, resolve_instance,
+    secret_label, secret_reference, unreadable_instance,
 };
 pub use sink::{
     CancelEffects, CommandCommit, CommandReceipt, Committed, EventSink, EventStream, Guard,

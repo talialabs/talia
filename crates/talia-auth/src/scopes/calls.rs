@@ -11,6 +11,7 @@ use talia_app::{ClientSession, RpcError};
 use talia_contracts::{
     AuthEnvironmentScope as Scope, ClientServerSettingsPatch, ProviderInstanceMutation,
 };
+use talia_kernel::encode_update_secrets;
 use talia_prims::js;
 
 use super::{Required, table};
@@ -204,6 +205,9 @@ fn names_a_secret(value: &Value) -> bool {
 /// Settings are of three kinds. Decoded first, because a key that no setting
 /// has does not count.
 fn settings_update(payload: &Value) -> Option<Vec<Scope>> {
+    // The contract's types read the wire's form, not the decoded one.
+    let mut payload = payload.clone();
+    encode_update_secrets(&mut payload);
     let patch = ClientServerSettingsPatch::deserialize(payload.get("patch")?).ok()?;
     let Value::Object(patch) = serde_json::to_value(patch).ok()? else {
         return None;
@@ -440,6 +444,31 @@ mod tests {
                 authorize(&holding([]), method, &payload).is_err(),
                 "{method}"
             );
+        }
+    }
+
+    /// The server authorizes the decoded payload, where a variable that names a
+    /// secret holds the reference as its value.
+    #[test]
+    fn a_variable_that_names_a_secret_takes_managing_providers() {
+        let reference = json!({ "provider": "vault", "reference": "op://a/b/c" });
+        let variable = json!({ "name": "K", "value": reference, "sensitive": true });
+        let instance = json!({ "driver": "claudeAgent", "environment": [variable] });
+        let mutation = json!({
+            "patch": {},
+            "providerInstanceMutation": {
+                "operation": "upsert",
+                "instanceId": "claudeAgent",
+                "instance": instance,
+            },
+        });
+        let patch = json!({ "patch": { "providerInstances": { "claudeAgent": instance } } });
+        for payload in [mutation, patch] {
+            let answer =
+                |scope: Scope| authorize(&holding([&scope]), "server.updateSettings", &payload);
+            assert_eq!(answer(Scope::ProvidersManage), Ok(()), "{payload}");
+            let refused = Err(missing(Scope::ProvidersManage));
+            assert_eq!(answer(Scope::SettingsWrite), refused, "{payload}");
         }
     }
 
