@@ -60,6 +60,12 @@ pub const ALL: &[(&str, Scene)] = &[
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
+    ("diff-scopes", |app| diff(app, false, diff_scenes::scopes)),
+    ("diff-scopes-dark", |app| {
+        diff(app, true, diff_scenes::scopes)
+    }),
+    ("diff-more", |app| diff(app, false, diff_scenes::more)),
+    ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(

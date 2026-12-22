@@ -454,3 +454,32 @@ fn the_card_opens_the_diff_at_the_last_general_scope() {
     settle(&mut runtime);
     assert_eq!(main_of(&runtime).diff_scope(), Scope::Uncommitted);
 }
+
+#[test]
+fn the_panel_is_dragged_wider_and_narrower() {
+    let mut runtime = scene("panel");
+    let width = |runtime: &Runtime<App>| {
+        let elements = runtime.elements();
+        let panel = elements
+            .iter()
+            .find(|one| one.path.ends_with("/right-panel"));
+        panel.expect("the panel").rect[2]
+    };
+    let drag = |runtime: &mut Runtime<App>, by: f32| {
+        let (x, y) = runtime.find("panel-resize").expect("the bar");
+        runtime.pointer_down(x, y);
+        runtime.pointer_move(x + by, y);
+        runtime.pointer_up(x + by, y);
+        settle(runtime);
+    };
+    let before = width(&runtime);
+    drag(&mut runtime, -100.0);
+    assert!((width(&runtime) - before - 100.0).abs() < 1.0);
+    // Neither column gets narrower than can be read.
+    drag(&mut runtime, 900.0);
+    assert!((width(&runtime) - 420.0).abs() < 1.0, "{}", width(&runtime));
+    drag(&mut runtime, -900.0);
+    let widest = width(&runtime);
+    drag(&mut runtime, -100.0);
+    assert!(widest > before && (width(&runtime) - widest).abs() < 1.0);
+}

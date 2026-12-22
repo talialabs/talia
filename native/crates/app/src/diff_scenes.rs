@@ -1,9 +1,13 @@
 //! Made-up diffs for pictures and tests of the Diff tab.
 
+use std::sync::Arc;
+
 use serde_json::{Value, json};
 use talia_native_client::Action;
 use talia_native_client::Event;
+use talia_native_client::changes::{Totals, Turn};
 
+use crate::app::changes::Menu;
 use crate::app::right::Surface;
 use crate::app::{App, Main, Server};
 
@@ -109,5 +113,34 @@ pub fn split(app: &mut App) {
     opened(app);
     if let Some(main) = app.main_mut() {
         main.toggle_split();
+    }
+}
+
+/// The list of scopes, over a thread with two finished turns.
+pub fn scopes(app: &mut App) {
+    opened(app);
+    let now = app.now;
+    let Some(main) = app.main_mut() else { return };
+    let mut view = main.view.clone();
+    let Some(thread) = view.thread.as_mut() else {
+        return;
+    };
+    let turn = |ordinal, ago| Turn {
+        run: format!("r{ordinal}"),
+        ordinal,
+        ready: true,
+        totals: Totals::default(),
+        completed: Some(now - ago),
+    };
+    Arc::make_mut(thread).turns = vec![turn(1, 3_600_000), turn(2, 60_000)].into();
+    main.show_at_once(view);
+    main.open_diff_menu(Menu::Scope);
+}
+
+/// The other list of the header.
+pub fn more(app: &mut App) {
+    opened(app);
+    if let Some(main) = app.main_mut() {
+        main.open_diff_menu(Menu::More);
     }
 }
