@@ -3,6 +3,7 @@
 mod attachments;
 mod configure;
 mod create;
+mod force_stop;
 mod group;
 mod grouping;
 mod interrupt;
@@ -156,6 +157,11 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         Check::Writes,
         interrupt,
     );
+    let force = force_stop::ForceStop {
+        services: Arc::clone(services),
+        stops: app.wants(),
+    };
+    add_routed(app, services, "t3_thread_force_stop", Check::Writes, force);
     let stop = workflow_stop::WorkflowStop {
         services: Arc::clone(services),
         workflows: app.wants(),
