@@ -44,9 +44,12 @@ impl Delegation {
         let found = { records.of(child_id, &fields, RecordFilter::default()) }.await?;
         for session in &found.provider_sessions {
             // Shared processes unload their threads themselves.
-            let is_shared = { &session.capabilities.sessions }
-                .supports_multiple_provider_threads_per_session;
-            let is_over = matches!(session.status, SessionStatus::Stopped | SessionStatus::Error);
+            let is_shared =
+                { &session.capabilities.sessions }.supports_multiple_provider_threads_per_session;
+            let is_over = matches!(
+                session.status,
+                SessionStatus::Stopped | SessionStatus::Error
+            );
             if is_shared || is_over || self.is_busy(session).await {
                 continue;
             }
@@ -76,7 +79,10 @@ impl Delegation {
     ) -> Result<(), DispatchError> {
         let env = self.services().env.get();
         let now = env.now();
-        let id = format!("command:system:delegated-task-release:{result_run}:{}", session.id);
+        let id = format!(
+            "command:system:delegated-task-release:{result_run}:{}",
+            session.id
+        );
         let command_id = CommandId::new(id).expect("the id has a prefix");
         let mut scope = Scope::new(child_id, now);
         scope.driver = Some(session.driver.clone());

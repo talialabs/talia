@@ -64,7 +64,13 @@ fn result_of_run(child: &ThreadRecords, run: &Run) -> TaskResult {
             _ => None,
         })
         .filter(|item| of_run(item.run_id.as_ref()) && !js::trim(&item.text).is_empty())
-        .reduce(|last, item| if item.ordinal > last.ordinal { item } else { last });
+        .reduce(|last, item| {
+            if item.ordinal > last.ordinal {
+                item
+            } else {
+                last
+            }
+        });
     let messages = child.messages.iter().filter(|message| {
         of_run(message.run_id.as_ref())
             && message.role == Role::Assistant
@@ -77,7 +83,11 @@ fn result_of_run(child: &ThreadRecords, run: &Run) -> TaskResult {
         .or_else(|| {
             messages.reduce(|last, message| {
                 let times = |message: &Message| (message.updated_at, message.created_at);
-                if times(message) > times(last) { message } else { last }
+                if times(message) > times(last) {
+                    message
+                } else {
+                    last
+                }
             })
         });
     let failure = { child.turn_items.iter() }
@@ -86,7 +96,13 @@ fn result_of_run(child: &ThreadRecords, run: &Run) -> TaskResult {
             _ => None,
         })
         .filter(|item| run.status == RunStatus::Failed && of_run(item.run_id.as_ref()))
-        .reduce(|last, item| if item.ordinal > last.ordinal { item } else { last });
+        .reduce(|last, item| {
+            if item.ordinal > last.ordinal {
+                item
+            } else {
+                last
+            }
+        });
     let report = { message.map(|message| message.text.as_str()) }
         .or_else(|| item.map(|item| item.text.as_str()));
 
@@ -95,9 +111,9 @@ fn result_of_run(child: &ThreadRecords, run: &Run) -> TaskResult {
             let said_before = item.is_some_and(|item| item.ordinal < failure.ordinal);
             let why = failure.failure.message.as_str();
             match report.filter(|_| said_before) {
-                Some(report) => format!(
-                    "{why}\n\nLast assistant message before the run failed:\n\n{report}"
-                ),
+                Some(report) => {
+                    format!("{why}\n\nLast assistant message before the run failed:\n\n{report}")
+                }
                 None => why.to_owned(),
             }
         }
@@ -154,7 +170,8 @@ pub(crate) fn with_model_note(text: String, requested: &str, executed: Option<&s
     let is_requested = |executed: &str| {
         let level = executed.strip_prefix(requested);
         level.is_some_and(|rest| {
-            rest.is_empty() || { rest.strip_prefix('-') }.is_some_and(|rest| THINKING_LEVELS.contains(&rest))
+            rest.is_empty() || { rest.strip_prefix('-') }
+                .is_some_and(|rest| THINKING_LEVELS.contains(&rest))
         })
     };
     match executed {

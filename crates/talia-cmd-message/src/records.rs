@@ -4,6 +4,7 @@
 use talia_contracts::{
     OrchestrationV2CheckpointScopeKind as ScopeKind,
     OrchestrationV2CommandMessageDispatch as MessageCommand,
+    OrchestrationV2ConversationMessageDelegatedCompletion as MessageWake,
     OrchestrationV2ConversationMessageRole as Role, OrchestrationV2ExecutionNodeKind as NodeKind,
     OrchestrationV2ExecutionNodeStatus as NodeStatus, OrchestrationV2Notification as Notification,
     OrchestrationV2ProviderThreadStatus as ProviderThreadStatus,
@@ -21,6 +22,7 @@ pub(crate) struct NewRun<'a> {
     /// The text to store. Empty for a resumed run.
     pub text: String,
     pub notification: Option<Notification>,
+    pub wake: Option<MessageWake>,
     pub selection: ModelSelection,
     pub follows_thread_selection: bool,
     pub ordinal: u64,
@@ -132,6 +134,7 @@ impl NewRun<'_> {
     pub fn message(&self) -> Message {
         Message {
             notification: self.notification.clone().map(Some),
+            delegated_completion: self.wake.clone().map(Some),
             follows_thread_selection: { self.follows_thread_selection }
                 .then_some(Some(Default::default())),
             run_id: Some(self.run_id.clone()),

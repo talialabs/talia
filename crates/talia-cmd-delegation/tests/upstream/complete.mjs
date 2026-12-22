@@ -1,6 +1,6 @@
 // A child's run ends: its parent's task gets the result, and the parent is
 // woken or not. The orchestrator does this by itself, so the cases are watched.
-import { cases, child, delegate, finish, finished, message, parent, running, task } from "./threads.mjs";
+import { cases, child, delegate, finish, message, parent, running } from "./threads.mjs";
 
 const later = { advance: 1000 };
 /** The child's agent ends its turn, having said this. */
@@ -10,15 +10,8 @@ const worker = (name, status) => ({
   emit: ["nativeChild", child(name), { child: "thread:native-child", status, nativeTaskId: "native:1" }],
 });
 const parentEnds = finish(parent, "Waiting for the task");
-const policy = (name, completionWake) => ({
-  dispatch: {
-    type: "delegated_task.wake-policy",
-    commandId: `command:policy:${name}`,
-    parentThreadId: parent,
-    taskId: task(name),
-    completionWake,
-  },
-});
+/** The parent works on something else, so a wake waits in the queue. */
+const parentBusy = [...parentEnds, { dispatch: message(2) }, { work: true }, { emit: ["turnRunning", parent] }];
 
 export default cases([
   // The parent's turn still runs: its end will send the wake.
@@ -37,12 +30,33 @@ export default cases([
   {
     name: "complete-failed",
     prepare: [...running, ...delegate("a"), ...parentEnds, says("a"), later],
-    watch: [{ emit: ["turnFailed", child("a"), "It broke"] }],
+    watch: [{ emit: ["turnFailed", child("a"), { message: "It broke" }] }],
   },
   {
-    // The wake for the first is out, and names both from now on.
+    // The wake for the first has started, so the second waits for its end.
     name: "complete-second",
     prepare: [...running, ...delegate("a"), ...delegate("b"), ...parentEnds, says("a"), ...ends("a"), says("b"), later],
+    watch: ends("b"),
+  },
+  {
+    name: "complete-behind-run",
+    prepare: [...running, ...delegate("a"), ...parentBusy, says("a"), later],
+    watch: ends("a"),
+  },
+  {
+    // The wake for the first is still queued and names both from now on.
+    name: "complete-joins-wake",
+    prepare: [
+      ...running,
+      ...delegate("a"),
+      ...delegate("b", { title: "Second" }),
+      ...parentBusy,
+      says("a"),
+      ...ends("a"),
+      { work: true },
+      says("b"),
+      later,
+    ],
     watch: ends("b"),
   },
   {
@@ -71,4 +85,3 @@ export default cases([
     watch: ends("a"),
   },
 ]);
-void finished; void message; void policy;

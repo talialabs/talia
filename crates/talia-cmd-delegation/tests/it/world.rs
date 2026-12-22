@@ -3,16 +3,17 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_app::{App, Feature, Need, Registry, Want, assemble};
 use talia_cmd_control::CmdControl;
-use talia_cmd_delegation::CmdDelegation;
+use talia_cmd_delegation::{CmdDelegation, Delegation};
 use talia_cmd_message::CmdMessage;
 use talia_cmd_queue::CmdQueue;
 use talia_engine::EngineFeature;
 use talia_fold::Fold;
-use talia_kernel::{DelegationHooks, DispatchError, Dispatched, Dispatcher, Env, EventSink, Reads};
+use talia_kernel::{DelegationHooks, DispatchError, Dispatched, Dispatcher, Env, EventSink};
 use talia_kernel::{PolicyResolver, Sessions};
 use talia_log::LogFeature;
 use talia_model::*;
@@ -53,8 +54,9 @@ impl UuidSource for Numbered {
 pub struct Services {
     pub dispatcher: Need<dyn Dispatcher>,
     pub delegation: Want<dyn DelegationHooks>,
-    pub reads: Need<dyn Reads>,
     pub sink: Need<dyn EventSink>,
+    /// The same handler again, for the events it reacts to.
+    pub reactor: Delegation,
 }
 
 /// What the rest of the server provides.
@@ -82,17 +84,24 @@ impl Feature for Rest {
         *self.services.lock().unwrap() = Some(Services {
             dispatcher: app.needs(),
             delegation: app.wants(),
-            reads: app.needs(),
             sink: app.needs(),
+            reactor: Delegation::new(talia_cmd_delegation::Services {
+                env: app.needs(),
+                reads: app.needs(),
+                sink: app.needs(),
+                dispatcher: app.needs(),
+                adapters: app.wants(),
+                sessions: app.wants(),
+                settings: app.wants(),
+            }),
         });
     }
 }
 
 pub struct World {
     pub services: Services,
-    pub clock: ManualClock,
     store: Arc<Store>,
-    _app: App,
+    app: App,
     _home: TempDir,
 }
 
@@ -125,9 +134,8 @@ impl World {
         let app = app.unwrap_or_else(|problems| panic!("{problems:?}"));
         Self {
             services: rest.services.lock().unwrap().take().unwrap(),
-            clock,
             store,
-            _app: app,
+            app,
             _home: home,
         }
     }
@@ -137,14 +145,38 @@ impl World {
         dispatcher.dispatch(command, Default::default()).await
     }
 
+    /// Starts what sends wakes, and nothing else that starts with the server.
+    pub async fn send_wakes(&self) {
+        for (_, feature, hook) in &self.app.start {
+            if *feature == "cmd-delegation" {
+                hook(Default::default()).await.unwrap();
+            }
+        }
+    }
+
+    pub async fn last_sequence(&self) -> i64 {
+        let rows = self.rows("SELECT max(sequence) AS last FROM orchestration_events");
+        rows.await[0]["last"].as_i64().unwrap()
+    }
+
+    /// Waits until this many events have followed. What does not come fails the
+    /// comparison after it.
+    pub async fn wait_for(&self, from: i64, events: usize) {
+        let all = async {
+            while self.last_sequence().await < from + i64::try_from(events).unwrap() {
+                tokio::task::yield_now().await;
+            }
+        };
+        let _ = tokio::time::timeout(Duration::from_secs(5), all).await;
+    }
+
     /// The rows of a table, as upstream's tool writes them.
     pub async fn rows(&self, query: &str) -> Vec<Value> {
         let query = query.to_owned();
         let rows = self.store.read(move |connection| {
             let mut statement = connection.prepare(&query)?;
-            let names: Vec<String> = { statement.column_names().into_iter() }
-                .map(str::to_owned)
-                .collect();
+            let names = statement.column_names();
+            let names: Vec<String> = names.map(str::to_owned).collect();
             let rows = statement.query_map([], |row| read_row(&names, row))?;
             Ok::<_, talia_store::Error>(rows.collect::<Result<Vec<_>, _>>()?)
         });
