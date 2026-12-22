@@ -63,6 +63,8 @@ export function createSandbox(root, side, { settings = {}, agent, codex = false 
   writeFileSync(join(paths.base, "userdata", "settings.json"), JSON.stringify({ ...SETTINGS, ...settings }));
 
   symlinkSync(process.execPath, join(paths.bin, "node"));
+  // Both servers look for tailscale; the machine's own is never asked.
+  writeFileSync(join(paths.bin, "tailscale"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
   addAgent(paths, "claude");
   if (codex) addCodex(paths);
   if (agent) addAgent(paths, agent);

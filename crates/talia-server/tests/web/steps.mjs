@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { connect, createServer } from "node:net";
+import { networkInterfaces } from "node:os";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
@@ -109,6 +110,7 @@ const LOOKS = {
     expandAbove: (page) => page.locator("[data-expand-button]").first().click(),
     /** The folder, in the editor of the server's machine. */
     openInEditor: (page) => page.getByRole("button", { name: "Open in VS Code" }).first().click(),
+    chooseEditor: (page) => page.getByRole("button", { name: "Choose editor" }).first().click(),
     /** What a settings page shows: the settings are a page of their own. */
     settingsShown: (page) => page.locator("body"),
     /** An issue's page has the box for a comment at its end. */
@@ -4688,6 +4690,78 @@ async function textGenerator(walk) {
   }
 }
 
+/** An address of this machine that another on its network would use, or nothing. */
+function lanAddress() {
+  const virtual = /^(docker|br-|veth|virbr|vmnet|vboxnet|podman|cni|flannel|cali|tunl|kube-ipvs|lxcbr|lxdbr|ve-|vb-|vz-|tailscale)/;
+  return Object.entries(networkInterfaces())
+    .filter(([name]) => !virtual.test(name))
+    .flatMap(([, entries]) => entries)
+    .find(({ family, internal, address }) => {
+      return family === "IPv4" && !internal && /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./.test(address);
+    })?.address;
+}
+
+/** What the server has said, whole, over the socket of `page`. */
+function heard(page) {
+  const messages = [];
+  page.on("websocket", (socket) => {
+    let parts = "";
+    socket.on("framereceived", ({ payload }) => {
+      const frame = String(payload);
+      // A frame that starts with this character is a part of a longer one.
+      if (frame.startsWith("\u001e")) parts += frame.slice(1);
+      else {
+        messages.push(parts + frame);
+        parts = "";
+      }
+    });
+  });
+  return (text) => messages.some((message) => message.includes(text));
+}
+
+/**
+ * The app on another device of a machine: it offers to open folders over SSH.
+ * Under CI the machine also listens on its network, and tells the address it is
+ * reached at; elsewhere the walk opens nothing to the network.
+ */
+async function otherDevices(walk) {
+  const lan = process.env.GITHUB_ACTIONS ? lanAddress() : undefined;
+  if (process.env.GITHUB_ACTIONS) assert.ok(lan, "the runner has an address on a private network");
+  const tailnet = "walk-box.tail0000.ts.net";
+  const other = await walk.another("network machine", {
+    ...(lan ? { host: "0.0.0.0" } : {}),
+    prepare: ({ bin }) => {
+      const status = JSON.stringify({ BackendState: "Running", Self: { DNSName: `${tailnet}.`, TailscaleIPs: [] } });
+      const prefs = JSON.stringify({ RunSSH: true, WantRunning: true });
+      const script = `#!/bin/sh\nif [ "$1" = debug ]; then echo '${prefs}'; else echo '${status}'; fi\n`;
+      writeFileSync(join(bin, "tailscale"), script, { mode: 0o755 });
+    },
+  });
+  // A name of this machine that the app does not take for the one it runs on.
+  const { port } = new URL(other.origin);
+  const origin = `http://network-machine.localhost:${port}`;
+  const page = await walk.open(undefined, origin);
+  const said = heard(page);
+  const there = { ...walk, page, origin, token: other.token, sandbox: other.sandbox };
+  there.shoot = (name) => walk.shoot(`there-${name}`, page);
+  await signIn(there);
+  await addProject({ ...there, sandbox: { project: other.sandbox.project } });
+  await composer(page).waitFor();
+  await there.settle();
+  await waitUntil(() => said(tailnet), "the name to reach it over SSH is told");
+  if (lan) await waitUntil(() => said(`"httpBaseUrl":"http://${lan}:${port}/"`), "the address on the network is told");
+  await LOOKS[walk.look].chooseEditor(page);
+  await page.getByText("Opens over SSH. Needs your key on network machine").waitFor();
+  await there.shoot("open-in-editor-from-another-device");
+  await page.keyboard.press("Escape");
+  if (lan) {
+    await openSettings(there, "Sharing & access");
+    await page.getByText("Remote access is already configured.", { exact: false }).waitFor();
+    await there.shoot("access-of-a-network-machine");
+  }
+  await page.context().close();
+}
+
 const STEPS = [
   { name: "sign in", run: signIn, real: true, small: true },
   { name: "add a project", run: addProject, needs: ["sign in"], real: true, small: true },
@@ -4738,6 +4812,8 @@ const STEPS = [
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
+  // Upstream's server runs from its sources, which hold no built web app for a second page.
+  { name: "a machine that other devices reach", run: otherDevices, ours: true },
   { name: "a thread moved to another machine", run: moveThread, needs: ["add a project"] },
   { name: "a workflow file", run: workflows, needs: ["add a project"] },
   { name: "a workflow run", run: workflowRuns, needs: ["add a project"] },

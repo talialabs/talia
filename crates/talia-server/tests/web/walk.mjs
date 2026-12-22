@@ -311,15 +311,16 @@ try {
     kept: [], sharded: Boolean(values.shard), real, isUpstream, look: values.look, sandbox, origin, port, token: server.token,
     headlessShell: installedBrowser(),
     page: await open(), open, calls, settle, shoot: (...args) => shoot(...args), detail, running, commandRuns,
-    /** Another machine: the same program with a home of its own. */
-    another: async (name, { env = {}, settings = {}, prepare = () => {} } = {}) => {
+    /** Another machine: the same program with a home of its own, listening on `host`. */
+    another: async (name, { env = {}, settings = {}, prepare = () => {}, host = "127.0.0.1" } = {}) => {
       const its = createSandbox(root, name.replaceAll(" ", "-"));
       Object.assign(its.env, env);
       const file = join(its.base, "userdata", "settings.json");
       const before = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
       writeFileSync(file, JSON.stringify({ ...before, ...settings, environmentName: name }));
       prepare(its);
-      const other = await startServer({ command, upstream, sandbox: its, port: await freePort() });
+      const listening = command.replace("--host 127.0.0.1", `--host ${host}`);
+      const other = await startServer({ command: listening, upstream, sandbox: its, port: await freePort() });
       others.push(other);
       return { ...other, sandbox: its };
     },
