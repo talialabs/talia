@@ -31,12 +31,7 @@ async fn check(name: &str) {
     let decided = decide(&answer, services(&answer)).await;
     let mut wrong = Vec::new();
     match (&decided.outcome, answer["result"].get("error")) {
-        (Ok(plan), None) => differences(
-            "plan",
-            &plan_json(plan),
-            &answer["plan"],
-            &mut wrong,
-        ),
+        (Ok(plan), None) => differences("plan", &plan_json(plan), &answer["plan"], &mut wrong),
         (Err(error), Some(theirs)) => {
             let cause = &theirs["cause"];
             let cause = cause.get("message").unwrap_or(cause);

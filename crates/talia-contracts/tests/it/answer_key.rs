@@ -199,11 +199,7 @@ fn the_answer_key_survives_a_round_trip() {
             let expected = changed.get(&key).unwrap_or(input);
             failures.extend(compare(&format!("{name}{pointer}"), expected, got));
             let kept = stored::as_written(|| read(kind, input));
-            failures.extend(compare(
-                &format!("{name}{pointer} as written"),
-                input,
-                kept,
-            ));
+            failures.extend(compare(&format!("{name}{pointer} as written"), input, kept));
         }
     }
     assert!(
