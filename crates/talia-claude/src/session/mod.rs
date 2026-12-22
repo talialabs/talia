@@ -11,6 +11,7 @@ mod open;
 mod permissions;
 mod rollback;
 mod runtime;
+mod steer;
 
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -81,6 +82,8 @@ struct State {
     availability: Option<(Option<String>, Availability)>,
     /// Who waits for a person, in the order in which they asked.
     requests: IndexMap<RuntimeRequestId, (permissions::Card, permissions::Pending)>,
+    /// Calls that are being moved to the background for a steer.
+    moving: HashSet<String>,
 }
 
 struct Shared {
@@ -159,6 +162,7 @@ pub(crate) fn open(
             missing: HashSet::new(),
             availability: None,
             requests: IndexMap::new(),
+            moving: HashSet::new(),
         }),
         turns: tokio::sync::Mutex::new(()),
         changed: Arc::new(Notify::new()),
@@ -275,6 +279,7 @@ impl Shared {
                     }
                 });
             }
+            Action::SteerWaits { process } => self.move_calls_for_steer(process),
             Action::TurnSettled { process, .. } => {
                 let waits = self.lock().live.as_ref().is_some_and(|live| {
                     live.process == process && live.pending_selection.is_some()
@@ -299,7 +304,7 @@ impl Shared {
                 }
             }
             // What talia has no use for yet: MCP servers, the account's usage
-            // limits, and steers and notes to send again.
+            // limits.
             Action::McpConnected { .. }
             | Action::CheckMcpStartup { .. }
             | Action::UsageLimits(_)

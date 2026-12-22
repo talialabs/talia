@@ -2,6 +2,7 @@
 
 use std::sync::Arc;
 
+use indexmap::IndexMap;
 use talia_model::*;
 use talia_prims::Random;
 use talia_provider::{AdapterEvent, StartTurn};
@@ -54,9 +55,11 @@ pub enum Action {
         turn: ProviderTurnId,
         completed: bool,
     },
+    /// A call started while a steer waits to be read. See
+    /// [`crate::ClaudeEvents::calls_before_steer`].
+    SteerWaits { process: ProcessId },
     /// Claude dropped this steer unread, and it is sent again as the next turn.
-    /// Its attachments no longer count; if notes went with it, offer what was
-    /// offered before it once more ([`crate::ClaudeEvents::app_context_offered`]).
+    /// Its attachments and notes no longer count.
     SteerDropped { prompt_uuid: String },
     /// The conversation was compacted: notes sent earlier are gone from it.
     Compacted { native_thread_id: String },
@@ -103,6 +106,10 @@ pub struct Steer {
     pub message_id: MessageId,
     pub text: String,
     pub requeued_if_unread: bool,
+    /// Bytes and PDF pages it adds to [`crate::ClaudeEvents::attachments_used`].
+    pub attachments: (u64, u64),
+    /// The notes it carries, as for [`crate::ClaudeEvents::app_context_offered`].
+    pub app_context: Option<IndexMap<String, String>>,
 }
 
 /// Why a CLI ended.

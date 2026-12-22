@@ -24,6 +24,7 @@ mod output;
 mod plans;
 mod present;
 mod session;
+mod steers;
 mod subagents;
 mod text;
 mod tools;

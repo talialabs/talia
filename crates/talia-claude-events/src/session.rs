@@ -77,7 +77,7 @@ pub struct ClaudeEvents {
     pub(crate) process: Option<Process>,
     /// Processes that were replaced or given up and have not exited.
     old_processes: Vec<Process>,
-    active: Option<Box<TurnState>>,
+    pub(crate) active: Option<Box<TurnState>>,
     /// The last turn of each native thread, once it ended, and whether it
     /// completed: late lines of its subagents belong to it.
     ended: HashMap<String, (Box<TurnState>, bool)>,
@@ -361,6 +361,47 @@ impl ClaudeEvents {
         Ok(self.take())
     }
 
+    /// The steer was written to the CLI: what it carries counts from here on.
+    pub fn steer_sent(&mut self, prompt_uuid: &str, now: Timestamp) -> Step {
+        self.now = now;
+        let Some(turn) = &mut self.active else {
+            return Step::default();
+        };
+        let native = turn.native_thread_id.clone();
+        if let Some(steer) = turn.pending_steers.get(prompt_uuid) {
+            let (bytes, pages) = steer.attachments;
+            let used = &mut self.budgets.entry(native.clone()).or_default().used;
+            *used = (used.0 + bytes, used.1 + pages);
+            if let Some(notes) = steer.app_context.clone() {
+                let before = turn.app_context.replace(notes);
+                turn.notes_before_steer
+                    .insert(prompt_uuid.to_owned(), before);
+            }
+        }
+        self.publish_thread(&native);
+        self.take()
+    }
+
+    /// Claude dropped a steer unread: the next turn carries its files and notes.
+    pub(crate) fn forget_steer(&mut self, turn: &mut TurnState, steer: &Steer) {
+        if let Some(before) = turn.notes_before_steer.remove(&steer.prompt_uuid)
+            && turn.app_context == steer.app_context
+        {
+            turn.app_context = before;
+        }
+        let native = turn.native_thread_id.clone();
+        let used = &mut self.budgets.entry(native.clone()).or_default().used;
+        used.0 = used.0.saturating_sub(steer.attachments.0);
+        used.1 = used.1.saturating_sub(steer.attachments.1);
+        // The caller holds the turn, so it is not in `self.active` now.
+        self.publish_thread_of(&native, true);
+    }
+
+    /// The notes this turn's prompt and steers carried, if any did.
+    pub fn app_context_of_turn(&self) -> Option<&IndexMap<String, String>> {
+        self.active.as_ref()?.app_context.as_ref()
+    }
+
     /// The steer could not be written to the CLI.
     pub fn steer_failed(&mut self, prompt_uuid: &str, now: Timestamp) -> Step {
         self.now = now;
@@ -369,6 +410,7 @@ impl ClaudeEvents {
             .as_mut()
             .and_then(|turn| turn.pending_steers.shift_remove(prompt_uuid));
         if let (Some(turn), Some(steer)) = (&self.active, steer) {
+            let native = turn.native_thread_id.clone();
             // Nobody read it; a person's steer shows the failure instead.
             let status = if steer.requeued_if_unread {
                 SteerStatus::Cancelled
@@ -377,6 +419,7 @@ impl ClaudeEvents {
             };
             let event = steer_event(turn, &steer.message_id, status, false);
             self.emit(event);
+            self.publish_thread(&native);
         }
         self.take()
     }
