@@ -49,7 +49,7 @@ pub use naming::{
 /// A path of a patch without its quotes and escapes (`unquoteGitPatchPath`).
 pub use patch_path::unquote as unquote_patch_path;
 pub use process::{ChunkSink, Env, OutputMode, OutputStream};
-pub use project_file::{SubmoduleMode, project_icon_path};
+pub use project_file::{SubmoduleMode, project_icon_path, project_submodules};
 pub use refs::refs_digest;
 pub use status::{
     LocalStatusOptions, RemoteStatusDetails, RemoteStatusOptions, StatusDetails, StatusPoll,
