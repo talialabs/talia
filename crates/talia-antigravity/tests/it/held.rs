@@ -1,12 +1,14 @@
 //! A turn that stays open while `agy` works, and the turns it asks for by
 //! itself.
 
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_acp::testing::{Agent, Heard, Session};
 use talia_provider::{AdapterEvent, TerminalStatus};
 
+use crate::at_work::lay;
 use crate::session::{agy, flavor, opening, turn};
 
 const SECOND: Duration = Duration::from_secs(1);
@@ -224,4 +226,190 @@ async fn a_turn_nobody_will_take_drops_what_it_held() {
     woken(&mut session).await;
     let status = session.terminal().await;
     assert!(completed(&status), "{status:?}");
+}
+
+/// A session whose `agy` has these files about its subagents from the start.
+async fn open_with(files: Value) -> (tempfile::TempDir, PathBuf, Agent, Session) {
+    let folder = tempfile::tempdir().unwrap();
+    let flavor = flavor(folder.path());
+    let profile = flavor.instance.profile.clone();
+    write(&profile, files);
+    let agent = Agent::new(agy());
+    let session = Session::open(&agent, flavor, opening(None)).await.unwrap();
+    (folder, profile, agent, session)
+}
+
+fn write(profile: &Path, files: Value) {
+    lay(profile, &json!({ "files": files }));
+}
+
+const SUBAGENT: &str = "native-1/.system_generated/subagents/child-1.json";
+const LAUNCH: &str = "child-1/.system_generated/messages/launch.json";
+const REPORT: &str = "native-1/.system_generated/messages/report.json";
+const MEMBERS: &str = "native-1/.system_generated/swarm/members.json";
+
+/// The records of one child that `tool` launched.
+fn child(tool: &str, arguments: Value) -> Value {
+    let record = json!({
+        "conversationId": "child-1",
+        "subagentDescriptor": {"typeName": "self", "role": "Watcher"},
+        "state": "SUBAGENT_STATE_ALIVE",
+    });
+    let call = json!({"id": "call-9", "name": tool, "argumentsJson": arguments.to_string()});
+    let launch = json!({
+        "id": "launch", "sender": "native-1", "timestamp": "2026-01-01T00:00:00Z",
+        "content": "Watch.",
+        "sourceMetadata": {"tool": {"conversationId": "native-1", "toolCall": call}},
+    });
+    json!({ SUBAGENT: record.to_string(), LAUNCH: launch.to_string() })
+}
+
+/// The roster of a swarm whose one worker is that child.
+fn members(wake_mode: &str, phase: &str) -> Value {
+    let worker = json!({"conversation_id": "child-1", "phase": phase, "wake_mode": wake_mode});
+    json!({ MEMBERS: json!({"members": {"monitor": worker}}).to_string() })
+}
+
+/// What is said of the subagent: its state, whether it sleeps, and whether that
+/// belongs to no turn.
+fn subagent_states(events: &[AdapterEvent]) -> Vec<(String, bool, bool)> {
+    let said = events.iter().filter_map(|event| match event {
+        AdapterEvent::SubagentUpdated {
+            subagent,
+            session_scoped,
+        } => {
+            let subagent = serde_json::to_value(subagent).unwrap();
+            let status = subagent["status"].as_str().unwrap().to_owned();
+            Some((status, subagent["parked"] == true, *session_scoped))
+        }
+        _ => None,
+    });
+    said.collect()
+}
+
+async fn until_subagent(session: &mut Session) -> Vec<(String, bool, bool)> {
+    let events = session
+        .until(|event| matches!(event, AdapterEvent::SubagentUpdated { .. }))
+        .await;
+    subagent_states(&events)
+}
+
+fn state(status: &str, parked: bool, session_scoped: bool) -> Vec<(String, bool, bool)> {
+    vec![(status.to_owned(), parked, session_scoped)]
+}
+
+#[tokio::test]
+async fn a_child_the_records_show_holds_the_turn_until_it_reports() {
+    let files = child(
+        "invoke_subagent",
+        json!({"Role": "Watcher", "Prompt": "Watch."}),
+    );
+    let (_folder, profile, agent, mut session) = open_with(files).await;
+    let prompt = begin(&mut session).await;
+    say(&agent, words("Running it."));
+    say(&agent, reply_over());
+    assert_eq!(
+        until_subagent(&mut session).await,
+        state("running", false, false)
+    );
+    // The text was closed when the subagent was shown.
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    is_open(&mut session, "with the child at work").await;
+    let report = json!({
+        "id": "report", "sender": "child-1", "timestamp": "2026-01-01T00:01:00Z",
+        "content": "Watched.",
+    });
+    write(&profile, json!({ REPORT: report.to_string() }));
+    // The records are looked at by and by.
+    pass(&mut session, 1).await;
+    assert_eq!(
+        until_subagent(&mut session).await,
+        state("idle", false, false)
+    );
+    pass(&mut session, 3).await;
+    let status = session.terminal().await;
+    assert!(completed(&status), "{status:?}");
+}
+
+/// A turn that is over, with a swarm worker asleep.
+async fn with_a_sleeping_worker() -> (tempfile::TempDir, PathBuf, Agent, Session) {
+    let mut files = child(
+        "swarm",
+        json!({"action": "add", "name": "monitor", "brief": "Watch."}),
+    );
+    let roster = members("mentions", "RUNNING");
+    files[MEMBERS] = roster[MEMBERS].clone();
+    let (folder, profile, agent, mut session) = open_with(files).await;
+    let prompt = begin(&mut session).await;
+    say(&agent, reply_over());
+    assert_eq!(
+        until_subagent(&mut session).await,
+        state("idle", true, false)
+    );
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    let status = session.terminal().await;
+    assert!(completed(&status), "{status:?}");
+    (folder, profile, agent, session)
+}
+
+#[tokio::test]
+async fn a_sleeping_worker_that_wakes_gets_a_turn() {
+    let (_folder, profile, agent, mut session) = with_a_sleeping_worker().await;
+    pass(&mut session, 3).await;
+    assert!(!session.was_woken().await, "it still sleeps");
+    write(&profile, members("working", "RUNNING"));
+    pass(&mut session, 3).await;
+    session.wake().await;
+    woken(&mut session).await;
+    assert_eq!(
+        until_subagent(&mut session).await,
+        state("running", false, false)
+    );
+    is_open(&mut session, "with the worker at work").await;
+    write(&profile, members("working", "KILLED"));
+    pass(&mut session, 1).await;
+    assert_eq!(
+        until_subagent(&mut session).await,
+        state("idle", false, false)
+    );
+    pass(&mut session, 3).await;
+    let status = session.terminal().await;
+    assert!(completed(&status), "{status:?}");
+    assert_eq!(agent.count("session/prompt"), 1);
+}
+
+#[tokio::test]
+async fn a_sleeping_worker_that_is_killed_is_no_longer_watched() {
+    let (_folder, profile, _agent, mut session) = with_a_sleeping_worker().await;
+    write(&profile, members("mentions", "KILLED"));
+    pass(&mut session, 3).await;
+    assert_eq!(
+        until_subagent(&mut session).await,
+        state("idle", false, true)
+    );
+    assert!(!session.was_woken().await);
+}
+
+#[tokio::test]
+async fn a_question_with_no_turn_waits_for_one() {
+    let (_folder, agent, mut session) = open().await;
+    let prompt = begin(&mut session).await;
+    agent.reply(&prompt, json!({"stopReason": "end_turn"}));
+    session.terminal().await;
+    let asking = agent.clone();
+    let answer = tokio::spawn(async move {
+        let params = json!({
+            "sessionId": "native-1",
+            "toolCall": {"toolCallId": "cmd-2", "title": "Run run_command?", "kind": "execute"},
+            "options": [{"optionId": "yes", "kind": "allow_once", "name": "Allow"}],
+        });
+        asking.ask(0, "session/request_permission", params).await
+    });
+    session.wake().await;
+    assert!(!answer.is_finished(), "it is not answered without a turn");
+    woken(&mut session).await;
+    let answer = talia_acp::testing::soon("the answer", answer)
+        .await
+        .unwrap();
+    assert_eq!(answer["result"]["outcome"]["optionId"], "yes", "{answer}");
 }
