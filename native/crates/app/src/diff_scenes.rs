@@ -137,6 +137,32 @@ pub fn scopes(app: &mut App) {
     main.open_diff_menu(Menu::Scope);
 }
 
+/// The branch's commits, behind "Commits".
+pub fn commits(app: &mut App) {
+    opened(app);
+    if let Some(main) = app.main_mut() {
+        main.open_diff_menu(Menu::Commits);
+        answer_commits(main);
+    }
+}
+
+pub fn answer_commits(main: &mut Main) {
+    // Five minutes and two hours before the time the scenes are at.
+    let commit = |sha: &str, subject: &str, at: &str| json!({"sha": sha, "subject": subject, "committedAt": at});
+    answer(
+        main,
+        "review.getBranchCommits",
+        json!({"truncated": false, "commits": [
+            commit("4f1c2a9b77d0e1", "Sound the signal at once", "2026-12-21T11:55:00Z"),
+            commit(
+                "9b30e7c1aa52f4",
+                "Keep sounding through a short gap in the fog",
+                "2026-12-21T10:00:00Z",
+            ),
+        ]}),
+    );
+}
+
 /// The other list of the header.
 pub fn more(app: &mut App) {
     opened(app);
