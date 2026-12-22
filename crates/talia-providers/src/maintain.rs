@@ -18,31 +18,36 @@ use crate::rpc::Source;
 
 pub const UPDATE: &str = "server.updateProvider";
 const ANTIGRAVITY: &str = "antigravity";
+const CODEX: &str = "codex";
 /// The drivers whose programs talia knows how to update.
-const UPDATABLE: [&str; 6] = [CLAUDE, "codex", "opencode", "fx", "pi", ANTIGRAVITY];
+const UPDATABLE: [&str; 6] = [CLAUDE, CODEX, "opencode", "fx", "pi", ANTIGRAVITY];
 
 /// The server's downloads as `talia-maintenance` asks for them.
 pub(crate) struct Downloaded(pub Want<dyn AgentDownloads>);
 
 #[async_trait]
 impl Downloads for Downloaded {
-    async fn releases(&self) -> (Option<String>, Option<String>) {
+    async fn releases(&self, driver: &str) -> (Option<String>, Option<String>) {
         match self.0.get() {
-            Some(downloads) => downloads.releases().await,
+            Some(downloads) => downloads.releases(driver).await,
             None => (None, None),
         }
     }
 
-    async fn channel_release(&self) -> Option<String> {
+    async fn channel_release(&self, driver: &str) -> Option<String> {
         match self.0.get() {
-            Some(downloads) => downloads.channel_release().await,
+            Some(downloads) => downloads.channel_release(driver).await,
             None => None,
         }
     }
 
-    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String> {
+    async fn install(
+        &self,
+        driver: &str,
+        told: &(dyn Fn(String) + Send + Sync),
+    ) -> Result<(), String> {
         match self.0.get() {
-            Some(downloads) => downloads.install(told).await,
+            Some(downloads) => downloads.install(driver, told).await,
             None => Err("This provider does not support one-click updates.".to_owned()),
         }
     }
@@ -59,16 +64,14 @@ pub(crate) fn program(
     if !UPDATABLE.contains(&instance.driver()) {
         return None;
     }
-    // An account whose login the server keeps runs the server's own Codex, or
-    // borrows the person's: the button is not to update the person's.
-    let setup_mode = instance.config("setupMode").and_then(Value::as_str);
-    if instance.driver() == "codex" && setup_mode == Some("managed") {
-        return None;
-    }
     // Antigravity with a program named in the settings is updated by hand, as
-    // upstream; which `agy` runs otherwise only its driver knows.
+    // upstream; which `agy` runs otherwise only its driver knows. So it is with
+    // the Codex of an account whose login the server keeps: only the server's
+    // own download is updated, never one of the person's.
+    let setup_mode = instance.config("setupMode").and_then(Value::as_str);
     let running = match instance.driver() {
         ANTIGRAVITY => Some(running?),
+        CODEX if setup_mode == Some("managed") => Some(running.filter(|it| it.downloaded)?),
         _ => None,
     };
     let variables: Vec<Variable> = serde_json::to_value(&instance.entry.environment)
@@ -239,8 +242,11 @@ mod tests {
 
     use super::*;
 
+    /// The Codex of an account whose login the server keeps is updated only
+    /// when the server installed it: never one of the person's own, neither
+    /// the one it was started from nor one that the settings or `PATH` name.
     #[test]
-    fn the_persons_codex_is_not_updated_for_an_account_the_server_keeps() {
+    fn of_a_kept_account_only_the_server_s_own_codex_can_be_updated() {
         let host = crate::Host::current("/nowhere".into());
         let settings = serde_json::from_value(json!({
             "providerInstances": {
@@ -249,19 +255,26 @@ mod tests {
             },
         }))
         .expect("settings read");
-        let updated = |id: &str| {
-            let instances = crate::config::instances(&settings);
+        let instances = crate::config::instances(&settings);
+        let named = |id: &str| {
             let found = instances.iter().find(|one| one.id.as_str() == id);
-            program(
-                &host,
-                found.expect("the instance is configured"),
-                None,
-                None,
-            )
-            .is_some()
+            found.expect("the instance is configured")
         };
-        assert!(!updated("kept"));
-        assert!(updated("mine"));
+        let ran = |downloaded| {
+            Some(RunningProgram {
+                path: "/somewhere/bin/codex".into(),
+                downloaded,
+            })
+        };
+        let taken = |id: &str, running| {
+            program(&host, named(id), None, running)
+                .map(|program| (program.binary, program.downloaded))
+        };
+        let downloaded = ("/somewhere/bin/codex".to_owned(), true);
+        assert_eq!(taken("kept", ran(true)), Some(downloaded));
+        assert_eq!(taken("kept", ran(false)), None);
+        assert_eq!(taken("kept", None), None);
+        assert_eq!(taken("mine", None), Some(("codex".to_owned(), false)));
     }
 
     /// `providerMaintenanceRunner.test.ts`: "runs without AppImage runtime".

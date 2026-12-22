@@ -71,6 +71,8 @@ const LOOKS = {
       await page.getByRole("option", { name: "New worktree" }).click();
     },
     openTerminal: (page) => page.getByRole("button", { name: "Toggle terminal drawer" }).click(),
+    /** A page opened for the thread shows at once, in a window of its own. */
+    showOpenedPage: async () => {},
     /** The panel beside the conversation offers a browser. */
     openBrowser: async (page) => {
       await page.getByRole("button", { name: "Toggle right panel" }).click();
@@ -249,6 +251,8 @@ const LOOKS = {
       await page.getByRole("button", { name: "New tab" }).last().click();
       await page.getByRole("listitem").getByRole("button", { name: /^Terminal/ }).click();
     },
+    /** A page opened for the thread waits in a tab. */
+    showOpenedPage: (page, title) => page.getByText(title, { exact: true }).filter({ visible: true }).click(),
     openBrowser: async (page) => {
       await page.getByRole("button", { name: "New tab" }).last().click();
       await page.getByRole("listitem").getByRole("button", { name: /^Browser/ }).click();
@@ -753,6 +757,29 @@ async function changes(walk) {
   await panel.getByText(/^\s*parity\s*$/).first().waitFor();
   await shoot("changed-file");
   await LOOKS[walk.look].closePanel(page);
+}
+
+/**
+ * The app asks about the folder while a message is typed, and the server makes the turn's first
+ * checkpoint ready then. What changes after that and before the message is sent is not the turn's.
+ */
+async function changedWhileTyping(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const [written, byHand] = ["parity.txt", "by-hand.txt"].map((name) => join(sandbox.project, name));
+  rmSync(written, { force: true });
+  await newThread(walk);
+  await composer(page).click();
+  await composer(page).pressSequentially("PARITY ");
+  await delay(1_000);
+  writeFileSync(byHand, "by hand\n");
+  await composer(page).pressSequentially("WRITE a file");
+  await page.getByRole("button", { name: "Submit message" }).click();
+  await said(page, "Wrote parity.txt.").waitFor();
+  await settle();
+  await page.getByRole("button", { name: /^Worked for/ }).last().click();
+  await page.getByRole("button", { name: "Changed 1 file" }).click();
+  await shoot("its-own-change");
+  rmSync(byHand);
 }
 
 async function openSettings(walk, name) {
@@ -2196,8 +2223,9 @@ async function codexLogin(walk) {
 /**
  * A ChatGPT account whose login the server keeps, on a machine that has no
  * `codex`: it is added, the server downloads a Codex of its own, the person
- * signs in, and a thread is answered. The release and OpenAI are servers on
- * this machine.
+ * signs in, and a thread is answered. A newer release comes out, and the
+ * account's page updates to it. The releases and OpenAI are servers on this
+ * machine.
  */
 async function keptChatGptAccount(walk) {
   const releases = await codexReleases();
@@ -2211,7 +2239,11 @@ async function keptChatGptAccount(walk) {
         TALIA_CODEX_RELEASES: releases.base,
         TALIA_CODEX_PIN: releases.pin,
         TALIA_CHATGPT_SIGN_IN: openai.base,
+        // With update checks on, neither Claude's model list nor npm is asked.
+        TALIA_MODEL_MANIFEST_URL: "",
       },
+      settings: { enableProviderUpdateChecks: true },
+      prepare: ({ bin }) => writeFileSync(join(bin, "npm"), "#!/bin/sh\nexit 1\n", { mode: 0o755 }),
     });
     const page = await walk.open(undefined, its.origin);
     const mine = { ...walk, page, origin: its.origin, token: its.token, sandbox: its.sandbox };
@@ -2248,6 +2280,22 @@ async function keptChatGptAccount(walk) {
     await said(page, "Parity says hello.").waitFor({ timeout: 60_000 });
     await settle();
     await shoot("kept-account-answer");
+
+    // A newer release is out: the account says so, and its button installs it.
+    releases.publish("0.167.0");
+    await its.restart();
+    await page.goto(`${its.origin}/settings/providers`);
+    await LOOKS[walk.look].chooseProvider(page, "ChatGPT - Personal");
+    const offered = page.getByRole("button", { name: "Update now" }).first();
+    await offered.waitFor({ timeout: 60_000 });
+    await shoot("kept-account-update-offered");
+    await offered.click();
+    await page.getByText(/v?0\.167\.0/).first().waitFor({ timeout: 90_000 });
+    await offered.waitFor({ state: "detached", timeout: 60_000 });
+    const next = join(its.sandbox.base, "tools", "codex", "0.167.0", "bin", "codex");
+    assert.ok(existsSync(next), "the server downloaded the newer Codex");
+    await settle();
+    await shoot("kept-account-updated");
   } finally {
     releases.close();
     openai.close();
@@ -5685,15 +5733,52 @@ const PREVIEWED = `<!doctype html><title>a page to preview</title>
  * A page of a local server in the panel beside the conversation: the server's
  * own browser draws it, and what is done in the panel happens on the page.
  */
-async function preview(walk) {
-  const { page, sandbox, shoot } = walk;
-  // The server looks for its browser in its home, at the version it pins
-  // (`talia-preview/src/chrome`).
+/** Puts a browser where the server looks for its own, at the version it pins (`talia-preview/src/chrome`). */
+function installServerBrowser({ sandbox, headlessShell }) {
   const system = process.arch === "arm64" ? "linux-arm64" : "linux64";
   const installed = join(sandbox.base, "tools", "chrome-headless-shell", system, "159.0.8154.112");
   mkdirSync(installed, { recursive: true });
   const link = join(installed, "chrome-headless-shell");
-  if (!existsSync(link)) symlinkSync(walk.headlessShell, link);
+  if (!existsSync(link)) symlinkSync(headlessShell, link);
+}
+
+/**
+ * A link that a program in the terminal hands to `BROWSER`, as `gh auth login`
+ * does on a server, shows in the thread's browser.
+ */
+async function terminalLink(walk) {
+  const { page, shoot } = walk;
+  installServerBrowser(walk);
+  const heard = [];
+  const site = createHttpServer((request, response) => {
+    heard.push(request.url);
+    response.writeHead(200, { "content-type": "text/html" });
+    response.end(PREVIEWED);
+  });
+  await new Promise((resolve) => site.listen(0, "127.0.0.1", resolve));
+  try {
+    await newThread(walk);
+    await send(page, "A thread that opens a link");
+    await said(page, HELLO).waitFor();
+    await LOOKS[walk.look].openTerminal(page);
+    await prompt(page);
+    await page.getByRole("textbox", { name: "Terminal input" }).focus();
+    await page.keyboard.type(`"$BROWSER" http://127.0.0.1:${site.address().port}/sign-in`);
+    await page.keyboard.press("Enter");
+    await waitUntil(() => heard.includes("/sign-in"), "the server's browser asks for the page", 30_000);
+    await LOOKS[walk.look].showOpenedPage(page, "a page to preview");
+    await page.getByLabel("Browser page").locator("..").locator("canvas").waitFor();
+    await delay(500);
+    await shoot("link-from-terminal");
+  } finally {
+    site.closeAllConnections();
+    site.close();
+  }
+}
+
+async function preview(walk) {
+  const { page, shoot } = walk;
+  installServerBrowser(walk);
 
   const heard = [];
   const site = createHttpServer((request, response) => {
@@ -6201,6 +6286,7 @@ const STEPS = [
   { name: "the background of a published theme", run: themeBackground, needs: ["add a project"] },
   { name: "a file by name", run: mention, needs: ["add a project"] },
   { name: "changed files of a turn", run: changes, needs: ["add a project"] },
+  { name: "a file changed while a message is typed", run: changedWhileTyping, needs: ["add a project"] },
   { name: "two threads at once", run: twoThreads, needs: ["add a project"] },
   { name: "a message into a running turn", run: steer, needs: ["add a project"] },
   { name: "a queued message", run: queue, needs: ["add a project"] },
@@ -6222,6 +6308,7 @@ const STEPS = [
   { name: "worktrees that a rule cleans up", run: storageCleanup, needs: ["add a project"] },
   { name: "a terminal", run: terminal, needs: ["add a project"] },
   { name: "a page in the preview panel", run: preview, needs: ["add a project"] },
+  { name: "a link from a terminal", run: terminalLink, needs: ["add a project"] },
   { name: "the panel for phones and simulators", run: devices, needs: ["add a project"] },
   { name: "a phone opened in the panel", run: phone, needs: ["sign in"] },
   { name: "device hosts saved in the settings", run: savedHosts, needs: ["sign in"] },
