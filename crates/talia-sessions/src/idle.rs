@@ -213,10 +213,15 @@ impl Inner {
                 (id.clone(), thread_id, idle.generation)
             });
             let attached = entry.attached.iter().cloned().collect::<Vec<_>>();
-            let found = (entry.pinned_since, threads.collect::<Vec<_>>(), attached);
+            let found = (
+                entry.pinned_since,
+                threads.collect::<Vec<_>>(),
+                attached,
+                entry.holds_compaction(),
+            );
             entry.is_idle(timer).then_some(found)
         });
-        let Some((pinned_since, threads, attached)) = idle.flatten() else {
+        let Some((pinned_since, threads, attached, compacting)) = idle.flatten() else {
             return Checked::Done;
         };
         let works = live.runtime.has_background_work(None).await;
@@ -224,7 +229,8 @@ impl Inner {
         let tied = works && live.runtime.features().background_tasks_end_with_process;
         // Nor is a server the agent started, which closing the process kills.
         let serves = !tied && self.serves(&attached).await;
-        let mut pending = works || serves;
+        // Releasing the session would drop its copies, made or being made.
+        let mut pending = works || serves || compacting;
         for (_, thread_id, _) in &threads {
             // Closed now, the thread of a finished task would never be archived.
             pending = pending || self.awaits_delivery(thread_id).await;

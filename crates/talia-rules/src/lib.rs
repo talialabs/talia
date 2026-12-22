@@ -7,6 +7,7 @@
 
 mod assistant_citations;
 mod background;
+mod background_compaction;
 mod commands;
 mod compaction;
 mod composer_context;
@@ -40,6 +41,7 @@ mod usage_windows;
 
 pub use assistant_citations::*;
 pub use background::*;
+pub use background_compaction::*;
 pub use commands::*;
 pub use compaction::*;
 pub use composer_context::*;
