@@ -3102,6 +3102,7 @@ dependencies = [
  "talia-auth",
  "talia-contracts",
  "talia-contracts-rpc",
+ "talia-fold",
  "talia-git",
  "talia-json",
  "talia-kernel",
