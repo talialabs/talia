@@ -57,3 +57,6 @@ A person downloads the newer one and puts it in the old one's place; the README 
 - A workflow that is not on the default branch can be started by hand only after GitHub has run it
   once.
 - Upstream's build puts `third-party-licenses.json` into the web app.
+- Upstream's web app holds a list of common passwords, which a scan of a package for a person's
+  name or a machine's can hit (`ElectronManagedAuthShell-*.js`): a false hit.
+- The server built on ubuntu-22.04 needs only glibc 2.34, so it also runs on RHEL 9.
