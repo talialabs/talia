@@ -24,12 +24,20 @@ struct Texts {
     browser: String,
     device: String,
     read_only_tools: Vec<String>,
+    /// By the setting for feedback; empty where it is off.
+    feedback: std::collections::BTreeMap<String, String>,
 }
 
 static TEXTS: LazyLock<Texts> = LazyLock::new(|| {
     serde_json::from_str(include_str!("../data/mcp-instructions.json"))
         .expect("the embedded texts are generated and tested")
 });
+
+/// What a CLI with the server's tools is told about sending feedback.
+pub fn feedback_line(mode: &str) -> Option<&'static str> {
+    let line = TEXTS.feedback.get(mode)?;
+    (!line.is_empty()).then_some(line.as_str())
+}
 
 /// What a CLI with an MCP session is started with.
 #[derive(Clone, PartialEq)]

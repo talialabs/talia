@@ -308,7 +308,7 @@ try {
     await delay(1_500);
   };
   const walk = {
-    kept: [], real, isUpstream, look: values.look, sandbox, origin, port, token: server.token,
+    kept: [], sharded: Boolean(values.shard), real, isUpstream, look: values.look, sandbox, origin, port, token: server.token,
     headlessShell: installedBrowser(),
     page: await open(), open, calls, settle, shoot: (...args) => shoot(...args), detail, running, commandRuns,
     /** Another machine: the same program with a home of its own. */
