@@ -11,6 +11,7 @@ pub mod binaries;
 pub mod catalog;
 pub mod command;
 pub mod configuration;
+mod failures;
 pub mod feature;
 pub mod fetch;
 pub mod flavor;

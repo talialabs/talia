@@ -387,6 +387,16 @@ pub trait Flavor: Send + Sync {
     fn tool_exposure(&self) -> Option<&'static str> {
         None
     }
+    /// A notification of the agent's own that says it is making a request
+    /// again (`reportProviderRetry`): the native session and what went wrong.
+    fn retry_notice(&self, _method: &str, _params: &Value) -> Option<(String, ProviderFailure)> {
+        None
+    }
+    /// The row of a turn whose prompt the agent refused, when it says more
+    /// than that the turn failed (`promptFailure`).
+    fn prompt_failure(&self, _error: &AcpError) -> Option<ProviderFailure> {
+        None
+    }
     /// Names of the MCP servers the agent loads from its own configuration,
     /// which a session is therefore not given.
     async fn loaded_mcp_servers(&self) -> BTreeSet<String> {

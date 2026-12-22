@@ -17,6 +17,7 @@ use talia_provider::{OpenSession, RuntimePolicy};
 
 use crate::agents::Shared;
 use crate::configuration;
+use crate::failures;
 use crate::launch::{self, client_capabilities, client_info};
 use crate::live;
 use crate::settings::Instance;
@@ -226,6 +227,14 @@ impl Flavor for Registry {
 
     fn tool_exposure(&self) -> Option<&'static str> {
         self.instance.tool_exposure()
+    }
+
+    fn prompt_failure(&self, error: &AcpError) -> Option<ProviderFailure> {
+        failures::refused(&self.instance, error)
+    }
+
+    fn retry_notice(&self, method: &str, params: &Value) -> Option<(String, ProviderFailure)> {
+        failures::retrying(&self.instance, method, params)
     }
 
     fn failure(&self, error: &AcpError) -> Option<String> {

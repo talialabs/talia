@@ -150,6 +150,21 @@ impl Instance {
         (!claude).then_some("deferred-proxy")
     }
 
+    /// Mistral Vibe, under one of the names of its command.
+    #[must_use]
+    pub(crate) fn is_vibe(&self) -> bool {
+        let names = ["vibe", "vibe-acp", "mistral-vibe", "mistral-vibe-acp"];
+        let program = self.local_program().map(str::to_ascii_lowercase);
+        match &program {
+            Some(program) => {
+                let bare = program.strip_suffix(".exe");
+                let bare = bare.or_else(|| program.strip_suffix(".cmd"));
+                names.contains(&bare.unwrap_or(program))
+            }
+            None => self.is_agent("mistral-vibe", &[]),
+        }
+    }
+
     fn is_copilot(&self) -> bool {
         let programs = ["copilot", "copilot.exe", "copilot.cmd"];
         self.is_agent("github-copilot-cli", &programs)

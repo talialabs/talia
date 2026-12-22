@@ -32,6 +32,8 @@ pub trait Listener: Send + Sync {
     fn update(&self, runtime: &Arc<Runtime>, params: Object) -> Option<Later>;
     /// A request of the agent, to be answered through [`Runtime::respond`].
     fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object);
+    /// A notification the protocol does not name.
+    fn notification(&self, _runtime: &Arc<Runtime>, _method: &str, _params: &Value) {}
     /// The process is gone.
     fn closed(&self, runtime: &Arc<Runtime>, error: &AcpError);
 }
@@ -98,9 +100,12 @@ impl Ears {
 
 impl Peer for Ears {
     fn notification(&self, method: &str, params: Value) -> Option<Later> {
-        let (Some(runtime), "session/update", Value::Object(mut params)) =
-            (self.runtime(), method, params)
-        else {
+        let runtime = self.runtime()?;
+        if method != "session/update" {
+            self.listener.notification(&runtime, method, &params);
+            return None;
+        }
+        let Value::Object(mut params) = params else {
             return None;
         };
         let v2 = runtime.settings().v2;

@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 use talia_claude::prompt::{is_slash_command, text_with_attachments, trim_message_text};
 use talia_contracts::OrchestrationV2ProviderFailureClass as FailureClass;
 use talia_contracts::OrchestrationV2ProviderThreadStatus as ProviderThreadStatus;
+use talia_contracts::OrchestrationV2TurnItemStatus as ItemStatus;
 use talia_model::*;
 use talia_provider::failure::{FailureInput, UserFacing, provider_failure};
 use talia_provider::{
@@ -20,10 +21,10 @@ use tokio_util::sync::CancellationToken;
 use super::background::{Follow, Waker};
 use super::emit::{Emit, record};
 use super::open::policy_of;
-use super::turn::{Ending, PendingSteer, Turn, native_turn};
+use super::turn::{Ending, PendingSteer, Retry, Turn, native_turn};
 use super::updates::amended;
 use super::{Configured, Shared, State, Told, Undo, native_id};
-use crate::error::AcpError;
+use crate::error::{AcpError, INTERNAL_ERROR};
 use crate::flavor::Queued;
 use crate::prompt::{self, FileError, Harness, Instructions, images, note, runtime_instructions};
 use crate::runtime::Runtime;
@@ -92,6 +93,35 @@ enum Started<A> {
 
 impl State {
     /// `finalizeTurn`
+    /// `reportProviderRetry`
+    pub(super) fn retrying(
+        &mut self,
+        session: &str,
+        failure: ProviderFailure,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+    ) {
+        if self.background.stopped {
+            return;
+        }
+        self.with_turn(out, now, |_, turn, emit| {
+            if turn.session != session || turn.interrupted {
+                return;
+            }
+            let before = turn.retry.as_ref();
+            turn.retry = Some(Retry {
+                retry: ProviderRetry {
+                    attempt: before.map_or(0, |it| it.retry.attempt) + 1,
+                    max_attempts: None,
+                    retry_delay_ms: None,
+                },
+                started: before.map_or(emit.now, |it| it.started),
+                failure,
+            });
+            turn.show_retry(emit, ItemStatus::Running);
+        });
+    }
+
     pub(super) fn finish(
         &mut self,
         shared: &Shared,
@@ -130,6 +160,16 @@ impl State {
         if ending == Ending::Completed {
             turn.mark_closing_replies(&mut emit);
         }
+        // The row of a failed turn says itself what was tried.
+        let settled = match ending {
+            Ending::Completed => Some(ItemStatus::Completed),
+            Ending::Interrupted => Some(ItemStatus::Interrupted),
+            Ending::Cancelled => Some(ItemStatus::Cancelled),
+            Ending::Failed => None,
+        };
+        if let Some(status) = settled {
+            turn.show_retry(&mut emit, status);
+        }
         if let Some(change) = self.selection_changes(&turn.input.thread_id) {
             emit.out.push(change);
         }
@@ -166,8 +206,8 @@ impl State {
                 item_id: None,
                 rate_limited: None,
                 model_cooldown: None,
-                retry: None,
-                retry_started_at: None,
+                retry: turn.retry.as_ref().map(|it| it.retry.clone()),
+                retry_started_at: turn.retry.as_ref().map(|it| it.started),
                 child_turns_continue: false,
             })),
         };
@@ -768,11 +808,22 @@ impl Shared {
                 state.with_turn(out, now, |_, turn, emit| {
                     turn.end_tools(emit, "failed", false)
                 });
-                let failure = provider_failure(FailureInput {
-                    message,
-                    code,
-                    class: Some(FailureClass::ProviderError),
-                    ..FailureInput::default()
+                // `idleErrorFailure`
+                let said = (reason == "error").then(|| {
+                    let code = answer["error"]["code"].as_i64();
+                    let code = code.unwrap_or(INTERNAL_ERROR);
+                    let message = message.unwrap_or("Provider turn failed.");
+                    self.adapter
+                        .flavor
+                        .prompt_failure(&AcpError::request(code, message))
+                });
+                let failure = said.flatten().unwrap_or_else(|| {
+                    provider_failure(FailureInput {
+                        message,
+                        code,
+                        class: Some(FailureClass::ProviderError),
+                        ..FailureInput::default()
+                    })
                 });
                 state.finish(self, Ending::Failed, Some(failure), out, now);
             } else if works && !interrupted {
@@ -869,7 +920,9 @@ impl Shared {
                     turn.end_tools(emit, "failed", answered)
                 });
             }
-            state.finish(self, Ending::Failed, Some(self.failure(error)), out, now);
+            let said = self.adapter.flavor.prompt_failure(error);
+            let failure = said.unwrap_or_else(|| self.failure(error));
+            state.finish(self, Ending::Failed, Some(failure), out, now);
         });
     }
 

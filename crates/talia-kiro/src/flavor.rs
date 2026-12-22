@@ -17,9 +17,11 @@ use talia_acp::policy::{Disposition, Policy};
 use talia_acp::runtime::{Runtime, choices};
 use talia_claude::settings::set;
 use talia_claude_cli::{Command, Env};
+use talia_contracts::OrchestrationV2ProviderFailureClass as FailureClass;
 use talia_model::*;
 use talia_prims::Clock;
 use talia_prims::js::trim;
+use talia_provider::failure::{FailureInput, provider_failure};
 use talia_provider::{OpenSession, RuntimePolicy};
 
 use crate::models::{AGENT_OPTION, DEFAULT};
@@ -509,6 +511,19 @@ impl Flavor for Kiro {
 
     /// Kiro's prompt errors are written for the user, such as the one about a
     /// model that is not available.
+    /// `kiroPromptFailure`
+    fn prompt_failure(&self, error: &AcpError) -> Option<ProviderFailure> {
+        let AcpError::Request { code, message, .. } = error else {
+            return None;
+        };
+        Some(provider_failure(FailureInput {
+            message: Some(message),
+            code: Some(&code.to_string()),
+            class: Some(FailureClass::ProviderError),
+            ..FailureInput::default()
+        }))
+    }
+
     fn failure(&self, error: &AcpError) -> Option<String> {
         match error {
             AcpError::Request { message, .. } => Some(message.clone()),
