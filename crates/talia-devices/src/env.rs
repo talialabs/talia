@@ -50,6 +50,9 @@ pub struct RunOptions {
     pub timeout: Duration,
     pub stdin: Option<Vec<u8>>,
     pub max_output_bytes: usize,
+    /// Ends the program's whole group and waits for it, which dropping the
+    /// call does not.
+    pub cancel: CancellationToken,
 }
 
 impl Default for RunOptions {
@@ -58,6 +61,7 @@ impl Default for RunOptions {
             timeout: Duration::from_secs(20),
             stdin: None,
             max_output_bytes: 8 * 1024 * 1024,
+            cancel: CancellationToken::new(),
         }
     }
 }
@@ -147,8 +151,6 @@ impl HostEnv {
             })?
         };
         let args: Vec<OsString> = args.iter().map(OsString::from).collect();
-        let cancel = CancellationToken::new();
-        let _guard = cancel.clone().drop_guard();
         talia_git::run(Spec {
             program: &program,
             args: &args,
@@ -160,7 +162,7 @@ impl HostEnv {
             output_mode: OutputMode::Error,
             truncated_marker: "",
             stop_at_limit: false,
-            cancel: &cancel,
+            cancel: &options.cancel,
             on_stdout: None,
             on_stderr: None,
             on_spawn: None,

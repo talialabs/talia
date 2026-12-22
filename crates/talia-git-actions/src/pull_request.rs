@@ -17,6 +17,8 @@ use crate::writing::{Change, Writing};
 
 /// What the pull request of one checkout is made with.
 pub(crate) struct PullRequests<'a> {
+    /// `github` or `gitlab`, as errors name it.
+    pub provider: &'static str,
     pub git: &'a GitDriver,
     pub cwd: &'a Path,
     pub creation: &'a dyn PullRequestCreation,
@@ -69,7 +71,7 @@ impl PullRequests<'_> {
     ) -> Result<Option<OpenPullRequest>, Failed> {
         let cwd = self.cwd.to_string_lossy();
         let found = self.creation.open_pull_request(&cwd, head, base).await;
-        found.map_err(|failure| forge_failed(self.cwd, failure))
+        found.map_err(|failure| forge_failed(self.cwd, self.provider, failure))
     }
 
     /// `resolvePrBase`
@@ -175,7 +177,7 @@ impl PullRequests<'_> {
                 .create_pull_request(&cwd, &head, &base.branch, &title, &body)
                 .await
         };
-        opened.map_err(|failure| forge_failed(self.cwd, failure))?;
+        opened.map_err(|failure| forge_failed(self.cwd, self.provider, failure))?;
         // It exists now, so a lookup that fails only loses what it would add.
         let created = match self.open_of(&head, Some(&base.branch)).await {
             Ok(created) => created,

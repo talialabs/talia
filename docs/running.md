@@ -225,7 +225,8 @@ installs of the development tools.)
 - **MCP apps** show as the tool's text, not as a widget.
 - **From the app** you cannot sign in to GitHub or another host (run `gh auth login` in a
   terminal), publish a repository, or update talia or an agent.
-- **Usage** and the limits beside threads show Claude only.
+- **Usage** counts Claude's, Codex's and Pi's transcripts, no other agent's. The limits beside
+  threads show Claude only.
 - **Workflows** (Settings → Labs, Node 22.18 or newer) start only by a webhook or `t3_workflow`,
   and one that waits, asks or runs an agent fails with "not built".
 - **Pull requests and the git menu** are GitHub's only; issues also come from GitLab, Jira and

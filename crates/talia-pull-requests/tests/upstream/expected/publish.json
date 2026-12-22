@@ -1,0 +1,896 @@
+[
+ {
+  "name": "a name of its own",
+  "method": "sourceControl.publishRepository",
+  "input": {
+   "provider": "github",
+   "repository": "new-tool",
+   "visibility": "private"
+  },
+  "answer": {
+   "ok": {
+    "repository": {
+     "provider": "github",
+     "nameWithOwner": "octo/new-tool",
+     "url": "{dir}/remotes/new-tool.git",
+     "sshUrl": "{dir}/remotes/new-tool.git"
+    },
+    "remoteName": "origin",
+    "remoteUrl": "{dir}/remotes/new-tool.git",
+    "branch": "main",
+    "status": "pushed"
+   }
+  },
+  "requests": [
+   {
+    "method": "POST",
+    "path": "/user/repos",
+    "body": {
+     "name": "new-tool",
+     "private": true
+    },
+    "status": 201,
+    "reply": {
+     "full_name": "octo/new-tool",
+     "html_url": "{dir}/remotes/new-tool.git",
+     "ssh_url": "{dir}/remotes/new-tool.git"
+    }
+   }
+  ],
+  "after": {
+   "remotes": [
+    "origin\t{dir}/remotes/new-tool.git (fetch)",
+    "origin\t{dir}/remotes/new-tool.git (push)"
+   ],
+   "tracked": [
+    "branch.main.merge refs/heads/main",
+    "branch.main.remote origin"
+   ]
+  }
+ },
+ {
+  "name": "the viewer's by owner, over https",
+  "method": "sourceControl.publishRepository",
+  "input": {
+   "provider": "github",
+   "repository": "Octo/named",
+   "visibility": "public",
+   "protocol": "https"
+  },
+  "answer": {
+   "ok": {
+    "repository": {
+     "provider": "github",
+     "nameWithOwner": "octo/named",
+     "url": "{dir}/remotes/named.git",
+     "sshUrl": "{dir}/remotes/named.git"
+    },
+    "remoteName": "origin",
+    "remoteUrl": "{dir}/remotes/named.git",
+    "branch": "main",
+    "status": "pushed"
+   }
+  },
+  "requests": [
+   {
+    "method": "GET",
+    "path": "/user",
+    "body": null,
+    "status": 200,
+    "reply": {
+     "login": "octo"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/user/repos",
+    "body": {
+     "name": "named",
+     "private": false
+    },
+    "status": 201,
+    "reply": {
+     "full_name": "octo/named",
+     "html_url": "{dir}/remotes/named.git",
+     "ssh_url": "{dir}/remotes/named.git"
+    }
+   }
+  ],
+  "after": {
+   "remotes": [
+    "origin\t{dir}/remotes/named.git (fetch)",
+    "origin\t{dir}/remotes/named.git (push)"
+   ],
+   "tracked": [
+    "branch.main.merge refs/heads/main",
+    "branch.main.remote origin"
+   ]
+  }
+ },
+ {
+  "name": "an organization's, with a remote name",
+  "method": "sourceControl.publishRepository",
+  "input": {
+   "provider": "github",
+   "repository": "acme/org-tool",
+   "visibility": "private",
+   "remoteName": "mine"
+  },
+  "answer": {
+   "ok": {
+    "repository": {
+     "provider": "github",
+     "nameWithOwner": "acme/org-tool",
+     "url": "{dir}/remotes/org-tool.git",
+     "sshUrl": "{dir}/remotes/org-tool.git"
+    },
+    "remoteName": "mine",
+    "remoteUrl": "{dir}/remotes/org-tool.git",
+    "branch": "main",
+    "status": "pushed"
+   }
+  },
+  "requests": [
+   {
+    "method": "GET",
+    "path": "/user",
+    "body": null,
+    "status": 200,
+    "reply": {
+     "login": "octo"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/orgs/acme/repos",
+    "body": {
+     "name": "org-tool",
+     "private": true
+    },
+    "status": 201,
+    "reply": {
+     "full_name": "acme/org-tool",
+     "html_url": "{dir}/remotes/org-tool.git",
+     "ssh_url": "{dir}/remotes/org-tool.git"
+    }
+   }
+  ],
+  "after": {
+   "remotes": [
+    "mine\t{dir}/remotes/org-tool.git (fetch)",
+    "mine\t{dir}/remotes/org-tool.git (push)"
+   ],
+   "tracked": [
+    "branch.main.merge refs/heads/main",
+    "branch.main.remote mine"
+   ]
+  }
+ },
+ {
+  "name": "nothing committed yet",
+  "setup": [
+   "rm -rf .git",
+   "git init -q"
+  ],
+  "method": "sourceControl.publishRepository",
+  "input": {
+   "provider": "github",
+   "repository": "empty",
+   "visibility": "private"
+  },
+  "answer": {
+   "ok": {
+    "repository": {
+     "provider": "github",
+     "nameWithOwner": "octo/empty",
+     "url": "{dir}/remotes/empty.git",
+     "sshUrl": "{dir}/remotes/empty.git"
+    },
+    "remoteName": "origin",
+    "remoteUrl": "{dir}/remotes/empty.git",
+    "branch": "main",
+    "status": "remote_added"
+   }
+  },
+  "requests": [
+   {
+    "method": "POST",
+    "path": "/user/repos",
+    "body": {
+     "name": "empty",
+     "private": true
+    },
+    "status": 201,
+    "reply": {
+     "full_name": "octo/empty",
+     "html_url": "{dir}/remotes/empty.git",
+     "ssh_url": "{dir}/remotes/empty.git"
+    }
+   }
+  ],
+  "after": {
+   "remotes": [
+    "origin\t{dir}/remotes/empty.git (fetch)",
+    "origin\t{dir}/remotes/empty.git (push)"
+   ],
+   "tracked": []
+  }
+ },
+ {
+  "name": "ssh refused, then https",
+  "method": "sourceControl.publishRepository",
+  "input": {
+   "provider": "github",
+   "repository": "octo/ssh-refused",
+   "visibility": "private"
+  },
+  "answer": {
+   "ok": {
+    "repository": {
+     "provider": "github",
+     "nameWithOwner": "octo/ssh-refused",
+     "url": "{dir}/remotes/ssh-refused.git",
+     "sshUrl": "git@github.com:octo/ssh-refused.git"
+    },
+    "remoteName": "origin",
+    "remoteUrl": "{dir}/remotes/ssh-refused.git",
+    "branch": "main",
+    "status": "pushed"
+   }
+  },
+  "requests": [
+   {
+    "method": "GET",
+    "path": "/user",
+    "body": null,
+    "status": 200,
+    "reply": {
+     "login": "octo"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/user/repos",
+    "body": {
+     "name": "ssh-refused",
+     "private": true
+    },
+    "status": 201,
+    "reply": {
+     "full_name": "octo/ssh-refused",
+     "html_url": "{dir}/remotes/ssh-refused.git",
+     "ssh_url": "git@github.com:octo/ssh-refused.git"
+    }
+   }
+  ],
+  "after": {
+   "remotes": [
+    "origin\t{dir}/remotes/ssh-refused.git (fetch)",
+    "origin\t{dir}/remotes/ssh-refused.git (push)"
+   ],
+   "tracked": [
+    "branch.main.merge refs/heads/main",
+    "branch.main.remote origin"
+   ]
+  }
+ },
+ {
+  "name": "ssh asked for and refused",
+  "method": "sourceControl.publishRepository",
+  "input": {
+   "provider": "github",
+   "repository": "octo/ssh-refused-only",
+   "visibility": "private",
+   "protocol": "ssh"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "github",
+    "operation": "publishRepository",
+    "detail": "Created octo/ssh-refused-only and added it as remote \"origin\", but the push failed because SSH authentication was rejected. Add an SSH key to your account, or switch the remote to HTTPS with \"git remote set-url origin {dir}/remotes/ssh-refused-only.git\", then push again."
+   }
+  },
+  "requests": [
+   {
+    "method": "GET",
+    "path": "/user",
+    "body": null,
+    "status": 200,
+    "reply": {
+     "login": "octo"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/user/repos",
+    "body": {
+     "name": "ssh-refused-only",
+     "private": true
+    },
+    "status": 201,
+    "reply": {
+     "full_name": "octo/ssh-refused-only",
+     "html_url": "{dir}/remotes/ssh-refused-only.git",
+     "ssh_url": "git@github.com:octo/ssh-refused-only.git"
+    }
+   }
+  ],
+  "after": {
+   "remotes": [
+    "origin\tgit@github.com:octo/ssh-refused-only.git (fetch)",
+    "origin\tgit@github.com:octo/ssh-refused-only.git (push)"
+   ],
+   "tracked": []
+  }
+ },
+ {
+  "name": "a push that fails",
+  "method": "sourceControl.publishRepository",
+  "input": {
+   "provider": "github",
+   "repository": "octo/gone",
+   "visibility": "private",
+   "protocol": "https"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "github",
+    "operation": "publishRepository",
+    "detail": "Created octo/gone and added it as remote \"origin\", but the push failed. Fix the problem, then push again."
+   }
+  },
+  "requests": [
+   {
+    "method": "GET",
+    "path": "/user",
+    "body": null,
+    "status": 200,
+    "reply": {
+     "login": "octo"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/user/repos",
+    "body": {
+     "name": "gone",
+     "private": true
+    },
+    "status": 201,
+    "reply": {
+     "full_name": "octo/gone",
+     "html_url": "{dir}/remotes/nowhere.git",
+     "ssh_url": "{dir}/remotes/nowhere.git"
+    }
+   }
+  ],
+  "after": {
+   "remotes": [
+    "origin\t{dir}/remotes/nowhere.git (fetch)",
+    "origin\t{dir}/remotes/nowhere.git (push)"
+   ],
+   "tracked": []
+  }
+ },
+ {
+  "name": "a detached head",
+  "setup": [
+   "git checkout -q --detach"
+  ],
+  "method": "sourceControl.publishRepository",
+  "input": {
+   "provider": "github",
+   "repository": "octo/detached",
+   "visibility": "private"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "github",
+    "operation": "publishRepository",
+    "detail": "Created octo/detached and added it as remote \"origin\", but the push failed. Fix the problem, then push again."
+   }
+  },
+  "requests": [
+   {
+    "method": "GET",
+    "path": "/user",
+    "body": null,
+    "status": 200,
+    "reply": {
+     "login": "octo"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/user/repos",
+    "body": {
+     "name": "detached",
+     "private": true
+    },
+    "status": 201,
+    "reply": {
+     "full_name": "octo/detached",
+     "html_url": "{dir}/remotes/detached.git",
+     "ssh_url": "{dir}/remotes/detached.git"
+    }
+   }
+  ],
+  "after": {
+   "remotes": [
+    "origin\t{dir}/remotes/detached.git (fetch)",
+    "origin\t{dir}/remotes/detached.git (push)"
+   ],
+   "tracked": []
+  }
+ },
+ {
+  "name": "origin is taken",
+  "setup": [
+   "git remote add origin https://example.test/other.git"
+  ],
+  "method": "sourceControl.publishRepository",
+  "input": {
+   "provider": "github",
+   "repository": "octo/second",
+   "visibility": "private"
+  },
+  "answer": {
+   "ok": {
+    "repository": {
+     "provider": "github",
+     "nameWithOwner": "octo/second",
+     "url": "{dir}/remotes/second.git",
+     "sshUrl": "{dir}/remotes/second.git"
+    },
+    "remoteName": "origin-1",
+    "remoteUrl": "{dir}/remotes/second.git",
+    "branch": "main",
+    "status": "pushed"
+   }
+  },
+  "requests": [
+   {
+    "method": "GET",
+    "path": "/user",
+    "body": null,
+    "status": 200,
+    "reply": {
+     "login": "octo"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/user/repos",
+    "body": {
+     "name": "second",
+     "private": true
+    },
+    "status": 201,
+    "reply": {
+     "full_name": "octo/second",
+     "html_url": "{dir}/remotes/second.git",
+     "ssh_url": "{dir}/remotes/second.git"
+    }
+   }
+  ],
+  "after": {
+   "remotes": [
+    "origin\thttps://example.test/other.git (fetch)",
+    "origin\thttps://example.test/other.git (push)",
+    "origin-1\t{dir}/remotes/second.git (fetch)",
+    "origin-1\t{dir}/remotes/second.git (push)"
+   ],
+   "tracked": [
+    "branch.main.merge refs/heads/main",
+    "branch.main.remote origin-1"
+   ]
+  }
+ },
+ {
+  "name": "the remote is there",
+  "setup": [
+   "git remote add already {dir}/remotes/kept.git"
+  ],
+  "method": "sourceControl.publishRepository",
+  "input": {
+   "provider": "github",
+   "repository": "octo/kept",
+   "visibility": "private"
+  },
+  "answer": {
+   "ok": {
+    "repository": {
+     "provider": "github",
+     "nameWithOwner": "octo/kept",
+     "url": "{dir}/remotes/kept.git",
+     "sshUrl": "{dir}/remotes/kept.git"
+    },
+    "remoteName": "already",
+    "remoteUrl": "{dir}/remotes/kept.git",
+    "branch": "main",
+    "status": "pushed"
+   }
+  },
+  "requests": [
+   {
+    "method": "GET",
+    "path": "/user",
+    "body": null,
+    "status": 200,
+    "reply": {
+     "login": "octo"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/user/repos",
+    "body": {
+     "name": "kept",
+     "private": true
+    },
+    "status": 201,
+    "reply": {
+     "full_name": "octo/kept",
+     "html_url": "{dir}/remotes/kept.git",
+     "ssh_url": "{dir}/remotes/kept.git"
+    }
+   }
+  ],
+  "after": {
+   "remotes": [
+    "already\t{dir}/remotes/kept.git (fetch)",
+    "already\t{dir}/remotes/kept.git (push)"
+   ],
+   "tracked": [
+    "branch.main.merge refs/heads/main",
+    "branch.main.remote already"
+   ]
+  }
+ },
+ {
+  "name": "a taken name",
+  "method": "sourceControl.publishRepository",
+  "input": {
+   "provider": "github",
+   "repository": "octo/taken",
+   "visibility": "private"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "github",
+    "operation": "publishRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "requests": [
+   {
+    "method": "GET",
+    "path": "/user",
+    "body": null,
+    "status": 200,
+    "reply": {
+     "login": "octo"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/user/repos",
+    "body": {
+     "name": "taken",
+     "private": true
+    },
+    "status": 422,
+    "reply": {
+     "message": "Repository creation failed.",
+     "errors": [
+      {
+       "resource": "Repository",
+       "code": "custom",
+       "field": "name",
+       "message": "name already exists on this account"
+      }
+     ]
+    }
+   }
+  ],
+  "after": {
+   "remotes": [],
+   "tracked": []
+  }
+ },
+ {
+  "name": "an organization not there",
+  "method": "sourceControl.publishRepository",
+  "input": {
+   "provider": "github",
+   "repository": "nowhere/tool",
+   "visibility": "private"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "github",
+    "operation": "publishRepository",
+    "detail": "The source control operation could not be completed."
+   }
+  },
+  "requests": [
+   {
+    "method": "GET",
+    "path": "/user",
+    "body": null,
+    "status": 200,
+    "reply": {
+     "login": "octo"
+    }
+   },
+   {
+    "method": "POST",
+    "path": "/orgs/nowhere/repos",
+    "body": {
+     "name": "tool",
+     "private": true
+    },
+    "status": 404,
+    "reply": {
+     "message": "Not Found"
+    }
+   }
+  ],
+  "after": {
+   "remotes": [],
+   "tracked": []
+  }
+ },
+ {
+  "name": "no provider chosen",
+  "method": "sourceControl.publishRepository",
+  "input": {
+   "provider": "unknown",
+   "repository": "octo/x",
+   "visibility": "private"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlRepositoryError",
+    "provider": "unknown",
+    "operation": "publishRepository",
+    "detail": "Choose a source control provider before continuing."
+   }
+  },
+  "requests": [],
+  "after": {
+   "remotes": [],
+   "tracked": []
+  }
+ },
+ {
+  "name": "where github publishes",
+  "method": "sourceControl.publishHost",
+  "input": {
+   "provider": "github"
+  },
+  "answer": {
+   "ok": {
+    "host": null
+   }
+  },
+  "requests": [],
+  "after": {
+   "remotes": [],
+   "tracked": []
+  }
+ },
+ {
+  "name": "app access",
+  "method": "sourceControl.appAccess",
+  "input": {
+   "provider": "github",
+   "host": "github.com",
+   "repository": "octo/named"
+  },
+  "answer": {
+   "ok": {
+    "status": "signed-out"
+   }
+  },
+  "requests": []
+ },
+ {
+  "name": "starred",
+  "method": "sourceControl.starred",
+  "input": {
+   "provider": "github",
+   "host": "github.com",
+   "repository": "octo/named"
+  },
+  "answer": {
+   "ok": true
+  },
+  "requests": [
+   {
+    "method": "GET",
+    "path": "/user/starred/octo/named",
+    "body": null,
+    "status": 204,
+    "reply": null
+   }
+  ]
+ },
+ {
+  "name": "not starred",
+  "method": "sourceControl.starred",
+  "input": {
+   "provider": "github",
+   "host": "github.com",
+   "repository": "octo/plain"
+  },
+  "answer": {
+   "ok": false
+  },
+  "requests": [
+   {
+    "method": "GET",
+    "path": "/user/starred/octo/plain",
+    "body": null,
+    "status": 404,
+    "reply": {
+     "message": "Not Found"
+    }
+   }
+  ]
+ },
+ {
+  "name": "starred, no such repository path",
+  "method": "sourceControl.starred",
+  "input": {
+   "provider": "github",
+   "host": "github.com",
+   "repository": "octo"
+  },
+  "answer": {
+   "ok": false
+  },
+  "requests": []
+ },
+ {
+  "name": "star",
+  "method": "sourceControl.star",
+  "input": {
+   "provider": "github",
+   "host": "github.com",
+   "repository": "octo/plain"
+  },
+  "answer": {
+   "ok": true
+  },
+  "requests": [
+   {
+    "method": "PUT",
+    "path": "/user/starred/octo/plain",
+    "body": null,
+    "status": 204,
+    "reply": null
+   }
+  ]
+ },
+ {
+  "name": "star refused",
+  "method": "sourceControl.star",
+  "input": {
+   "provider": "github",
+   "host": "github.com",
+   "repository": "octo/forbidden"
+  },
+  "answer": {
+   "ok": false
+  },
+  "requests": [
+   {
+    "method": "PUT",
+    "path": "/user/starred/octo/forbidden",
+    "body": null,
+    "status": 403,
+    "reply": {
+     "message": "Forbidden"
+    }
+   }
+  ]
+ },
+ {
+  "name": "star of a path out",
+  "method": "sourceControl.star",
+  "input": {
+   "provider": "github",
+   "host": "github.com",
+   "repository": "../x"
+  },
+  "answer": {
+   "ok": false
+  },
+  "requests": []
+ },
+ {
+  "name": "starred on gitlab",
+  "method": "sourceControl.starred",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com",
+   "repository": "a/b"
+  },
+  "answer": {
+   "ok": false
+  },
+  "requests": []
+ },
+ {
+  "name": "sign-in without the app",
+  "method": "sourceControl.signInStart",
+  "input": {
+   "provider": "github",
+   "host": "github.com"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlSignInError",
+    "provider": "github",
+    "host": "github.com",
+    "reason": "unsupported",
+    "detail": "This server is not set up to sign in with T3 Code for GitHub."
+   }
+  },
+  "requests": []
+ },
+ {
+  "name": "waiting for no sign-in",
+  "method": "sourceControl.signInWait",
+  "input": {
+   "provider": "github",
+   "host": "github.com"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlSignInError",
+    "provider": "github",
+    "host": "github.com",
+    "reason": "not-started",
+    "detail": "No sign-in is in progress. Start again."
+   }
+  },
+  "requests": []
+ },
+ {
+  "name": "cancelling no sign-in",
+  "method": "sourceControl.signInCancel",
+  "input": {
+   "provider": "github",
+   "host": "github.com"
+  },
+  "answer": {
+   "ok": null
+  },
+  "requests": []
+ },
+ {
+  "name": "sign-in to gitlab",
+  "method": "sourceControl.signInStart",
+  "input": {
+   "provider": "gitlab",
+   "host": "gitlab.com"
+  },
+  "answer": {
+   "error": {
+    "_tag": "SourceControlSignInError",
+    "provider": "gitlab",
+    "host": "gitlab.com",
+    "reason": "unsupported",
+    "detail": "This server cannot sign in to gitlab. Use a token or the host's CLI."
+   }
+  },
+  "requests": []
+ }
+]

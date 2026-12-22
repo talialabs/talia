@@ -396,6 +396,9 @@ pub(crate) fn allowed_actions(
 impl Listing {
     /// Upstream's `pullRequests.detail`, or its error.
     pub async fn detail(&self, input: &Value) -> Result<Value, Value> {
+        if let Some((glab, repository)) = self.on_gitlab(input).await {
+            return self.gitlab_detail(glab, &repository, input).await;
+        }
         let repository = self.addressed(input).await?;
         let number = input["number"].as_u64().unwrap_or_default();
         let key = ref_key("detail", &repository, number);

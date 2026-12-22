@@ -1,0 +1,38 @@
+{
+  "version": "159.0.8154.112",
+  "releases": {
+    "linux64": {
+      "bytes": 131970436,
+      "sha256": "698e182d4e1144476a76e1453057a7cd8b4a5532270ff8813942df620b02a802"
+    },
+    "linux-arm64": {
+      "bytes": 130065932,
+      "sha256": "c9133d3f2ab193c266b6b5611e65d30813c8168896e15d00440df4030757bd00"
+    },
+    "mac-arm64": {
+      "bytes": 105866992,
+      "sha256": "8f64b835cbc04ab0a6f6cf014fcf5b1acd97bc386045e96d5e3d8fddc9714a54"
+    },
+    "mac-x64": {
+      "bytes": 112225692,
+      "sha256": "07deeee4d25bd2e561f7c5c215dd777e0d691f2088956f73d473323a8d3075a8"
+    },
+    "win32": {
+      "bytes": 119836995,
+      "sha256": "05114b94562f38218fcf7fc85ff58f88228f123c73680366206074f2b13dad92"
+    },
+    "win64": {
+      "bytes": 130120919,
+      "sha256": "7ad3b156ffc0c19e6cb6ecb2767c00b4d97496425d1792688e1a98bed58e8ccd"
+    }
+  },
+  "downloadFailed": "T3 could not install its headless browser: The download from storage.googleapis.com failed. Check this machine's network access. Try again.",
+  "badSize": "T3 could not install its headless browser: The download size did not match the pinned release. Try again.",
+  "tooLarge": "T3 could not install its headless browser: The download was larger than the pinned release. Try again.",
+  "badHash": "T3 could not install its headless browser: The download failed its size or SHA-256 check. Nothing was installed. Try again.",
+  "unsafeEntry": "T3 could not install its headless browser: The archive contains an unexpected or unsafe entry. Try again.",
+  "noProgram": "T3 could not install its headless browser: The archive does not contain chrome-headless-shell. Try again.",
+  "started": "T3 is installing its headless browser (0 of 132 MB downloaded). Try again in a minute.",
+  "halfway": "T3 is installing its headless browser (66 of 132 MB downloaded). Try again in a minute.",
+  "unpacking": "T3 is installing its headless browser (unpacking). Try again in a minute."
+}

@@ -2622,20 +2622,29 @@
    ]
   },
   {
-   "method": "device.detail",
+   "method": "device.open",
    "input": {
-    "deviceId": "missing"
+    "threadId": "thread-1",
+    "deviceId": "Tablet",
+    "platform": "android"
    },
-   "error": {
-    "_tag": "DeviceNotFoundError",
+   "ok": {
+    "threadId": "thread-1",
     "hostId": "local",
-    "deviceId": "missing"
+    "deviceId": "Tablet",
+    "platform": "android",
+    "openedAt": "<time>"
    },
    "commands": [
+    "adb -s emulator-5556 shell getprop sys.boot_completed",
+    "emulator -list-avds",
     "emulator -list-avds"
    ],
    "requests": [
-    "GET /api/devices"
+    "GET /api/devices",
+    "GET /api/devices",
+    "GET /vendor/serve-emu/health?device=emulator-5556",
+    "POST /api/devices/boot {\"platform\":\"android\",\"id\":\"Tablet\",\"name\":\"Tablet\"}"
    ],
    "published": [
     {
@@ -2731,6 +2740,848 @@
      ],
      "easHosts": [],
      "simlockHosts": []
+    },
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "emulator-5554",
+       "platform": "android",
+       "name": "Pixel_9",
+       "version": "Android 16",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "R58M123",
+       "platform": "android",
+       "name": "Galaxy",
+       "version": "Android 15",
+       "booted": true,
+       "physical": true
+      },
+      {
+       "hostId": "local",
+       "id": "Tablet",
+       "platform": "android",
+       "name": "Tablet",
+       "version": "Android",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [
+      {
+       "threadId": "thread-2",
+       "hostId": "local",
+       "deviceId": "R58M123",
+       "platform": "android",
+       "openedAt": "<time>"
+      }
+     ],
+     "bootingDevices": [
+      {
+       "hostId": "local",
+       "id": "Tablet",
+       "platform": "android",
+       "name": "Tablet",
+       "version": "Android",
+       "booted": false,
+       "physical": false,
+       "threadId": "thread-1"
+      }
+     ],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 16,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": false,
+         "reason": "iOS Simulators need macOS with Xcode."
+        },
+        {
+         "platform": "android",
+         "available": true
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    },
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "emulator-5554",
+       "platform": "android",
+       "name": "Pixel_9",
+       "version": "Android 16",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "R58M123",
+       "platform": "android",
+       "name": "Galaxy",
+       "version": "Android 15",
+       "booted": true,
+       "physical": true
+      },
+      {
+       "hostId": "local",
+       "id": "Tablet",
+       "platform": "android",
+       "name": "Tablet",
+       "version": "Android",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [
+      {
+       "threadId": "thread-2",
+       "hostId": "local",
+       "deviceId": "R58M123",
+       "platform": "android",
+       "openedAt": "<time>"
+      }
+     ],
+     "bootingDevices": [],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 17,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": false,
+         "reason": "iOS Simulators need macOS with Xcode."
+        },
+        {
+         "platform": "android",
+         "available": true
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    },
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "emulator-5554",
+       "platform": "android",
+       "name": "Pixel_9",
+       "version": "Android 16",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "R58M123",
+       "platform": "android",
+       "name": "Galaxy",
+       "version": "Android 15",
+       "booted": true,
+       "physical": true
+      },
+      {
+       "hostId": "local",
+       "id": "Tablet",
+       "platform": "android",
+       "name": "Tablet",
+       "version": "Android",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [
+      {
+       "threadId": "thread-2",
+       "hostId": "local",
+       "deviceId": "R58M123",
+       "platform": "android",
+       "openedAt": "<time>"
+      }
+     ],
+     "bootingDevices": [],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 18,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": false,
+         "reason": "iOS Simulators need macOS with Xcode."
+        },
+        {
+         "platform": "android",
+         "available": true
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    },
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "emulator-5554",
+       "platform": "android",
+       "name": "Pixel_9",
+       "version": "Android 16",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "R58M123",
+       "platform": "android",
+       "name": "Galaxy",
+       "version": "Android 15",
+       "booted": true,
+       "physical": true
+      },
+      {
+       "hostId": "local",
+       "id": "Tablet",
+       "platform": "android",
+       "name": "Tablet",
+       "version": "Android",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [
+      {
+       "threadId": "thread-2",
+       "hostId": "local",
+       "deviceId": "R58M123",
+       "platform": "android",
+       "openedAt": "<time>"
+      },
+      {
+       "threadId": "thread-1",
+       "hostId": "local",
+       "deviceId": "Tablet",
+       "platform": "android",
+       "openedAt": "<time>"
+      }
+     ],
+     "bootingDevices": [],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 19,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": false,
+         "reason": "iOS Simulators need macOS with Xcode."
+        },
+        {
+         "platform": "android",
+         "available": true
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    }
+   ]
+  },
+  {
+   "method": "device.shutdown",
+   "input": {
+    "deviceId": "emulator-5554",
+    "platform": "android"
+   },
+   "ok": null,
+   "commands": [
+    "emulator -list-avds"
+   ],
+   "requests": [
+    "GET /api/devices",
+    "POST /api/devices/shutdown {\"platform\":\"android\",\"id\":\"emulator-5554\"}"
+   ],
+   "published": [
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "emulator-5554",
+       "platform": "android",
+       "name": "Pixel_9",
+       "version": "Android 16",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "R58M123",
+       "platform": "android",
+       "name": "Galaxy",
+       "version": "Android 15",
+       "booted": true,
+       "physical": true
+      },
+      {
+       "hostId": "local",
+       "id": "Tablet",
+       "platform": "android",
+       "name": "Tablet",
+       "version": "Android",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [
+      {
+       "threadId": "thread-2",
+       "hostId": "local",
+       "deviceId": "R58M123",
+       "platform": "android",
+       "openedAt": "<time>"
+      },
+      {
+       "threadId": "thread-1",
+       "hostId": "local",
+       "deviceId": "Tablet",
+       "platform": "android",
+       "openedAt": "<time>"
+      }
+     ],
+     "bootingDevices": [],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 20,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": false,
+         "reason": "iOS Simulators need macOS with Xcode."
+        },
+        {
+         "platform": "android",
+         "available": true
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    },
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "emulator-5554",
+       "platform": "android",
+       "name": "Pixel_9",
+       "version": "Android 16",
+       "booted": false,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "R58M123",
+       "platform": "android",
+       "name": "Galaxy",
+       "version": "Android 15",
+       "booted": true,
+       "physical": true
+      },
+      {
+       "hostId": "local",
+       "id": "Tablet",
+       "platform": "android",
+       "name": "Tablet",
+       "version": "Android",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [
+      {
+       "threadId": "thread-2",
+       "hostId": "local",
+       "deviceId": "R58M123",
+       "platform": "android",
+       "openedAt": "<time>"
+      },
+      {
+       "threadId": "thread-1",
+       "hostId": "local",
+       "deviceId": "Tablet",
+       "platform": "android",
+       "openedAt": "<time>"
+      }
+     ],
+     "bootingDevices": [],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 21,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": false,
+         "reason": "iOS Simulators need macOS with Xcode."
+        },
+        {
+         "platform": "android",
+         "available": true
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    },
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "emulator-5554",
+       "platform": "android",
+       "name": "Pixel_9",
+       "version": "Android 16",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "R58M123",
+       "platform": "android",
+       "name": "Galaxy",
+       "version": "Android 15",
+       "booted": true,
+       "physical": true
+      },
+      {
+       "hostId": "local",
+       "id": "Tablet",
+       "platform": "android",
+       "name": "Tablet",
+       "version": "Android",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [
+      {
+       "threadId": "thread-2",
+       "hostId": "local",
+       "deviceId": "R58M123",
+       "platform": "android",
+       "openedAt": "<time>"
+      },
+      {
+       "threadId": "thread-1",
+       "hostId": "local",
+       "deviceId": "Tablet",
+       "platform": "android",
+       "openedAt": "<time>"
+      }
+     ],
+     "bootingDevices": [],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 22,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": false,
+         "reason": "iOS Simulators need macOS with Xcode."
+        },
+        {
+         "platform": "android",
+         "available": true
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    }
+   ]
+  },
+  {
+   "method": "device.detail",
+   "input": {
+    "deviceId": "missing"
+   },
+   "error": {
+    "_tag": "DeviceNotFoundError",
+    "hostId": "local",
+    "deviceId": "missing"
+   },
+   "commands": [
+    "emulator -list-avds"
+   ],
+   "requests": [
+    "GET /api/devices"
+   ],
+   "published": [
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "emulator-5554",
+       "platform": "android",
+       "name": "Pixel_9",
+       "version": "Android 16",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "R58M123",
+       "platform": "android",
+       "name": "Galaxy",
+       "version": "Android 15",
+       "booted": true,
+       "physical": true
+      },
+      {
+       "hostId": "local",
+       "id": "Tablet",
+       "platform": "android",
+       "name": "Tablet",
+       "version": "Android",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [
+      {
+       "threadId": "thread-2",
+       "hostId": "local",
+       "deviceId": "R58M123",
+       "platform": "android",
+       "openedAt": "<time>"
+      },
+      {
+       "threadId": "thread-1",
+       "hostId": "local",
+       "deviceId": "Tablet",
+       "platform": "android",
+       "openedAt": "<time>"
+      }
+     ],
+     "bootingDevices": [],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 23,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": false,
+         "reason": "iOS Simulators need macOS with Xcode."
+        },
+        {
+         "platform": "android",
+         "available": true
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
     }
    ]
   },
@@ -2788,12 +3639,20 @@
       "deviceId": "R58M123",
       "platform": "android",
       "openedAt": "<time>"
+     },
+     {
+      "threadId": "thread-1",
+      "hostId": "local",
+      "deviceId": "Tablet",
+      "platform": "android",
+      "openedAt": "<time>"
      }
     ],
+    "bootingDevices": [],
     "onboardingCompleted": false,
     "agentAccessEnabled": false,
     "hubBasePath": "/api/device-hub",
-    "revision": 16,
+    "revision": 24,
     "hosts": [
      {
       "id": "local",
@@ -2885,12 +3744,20 @@
        "deviceId": "R58M123",
        "platform": "android",
        "openedAt": "<time>"
+      },
+      {
+       "threadId": "thread-1",
+       "hostId": "local",
+       "deviceId": "Tablet",
+       "platform": "android",
+       "openedAt": "<time>"
       }
      ],
+     "bootingDevices": [],
      "onboardingCompleted": false,
      "agentAccessEnabled": false,
      "hubBasePath": "/api/device-hub",
-     "revision": 16,
+     "revision": 24,
      "hosts": [
       {
        "id": "local",
@@ -2952,7 +3819,7 @@
     "onboardingCompleted": false,
     "agentAccessEnabled": false,
     "hubBasePath": "/api/device-hub",
-    "revision": 17,
+    "revision": 25,
     "hosts": [
      {
       "id": "local",
@@ -3010,7 +3877,7 @@
      "onboardingCompleted": false,
      "agentAccessEnabled": false,
      "hubBasePath": "/api/device-hub",
-     "revision": 17,
+     "revision": 25,
      "hosts": [
       {
        "id": "local",
@@ -3104,7 +3971,7 @@
     "onboardingCompleted": false,
     "agentAccessEnabled": false,
     "hubBasePath": "/api/device-hub",
-    "revision": 21,
+    "revision": 29,
     "hosts": [
      {
       "id": "local",
@@ -3168,7 +4035,7 @@
      "onboardingCompleted": false,
      "agentAccessEnabled": false,
      "hubBasePath": "/api/device-hub",
-     "revision": 18,
+     "revision": 26,
      "hosts": [
       {
        "id": "local",
@@ -3228,7 +4095,7 @@
      "onboardingCompleted": false,
      "agentAccessEnabled": false,
      "hubBasePath": "/api/device-hub",
-     "revision": 19,
+     "revision": 27,
      "hosts": [
       {
        "id": "local",
@@ -3287,7 +4154,7 @@
      "onboardingCompleted": false,
      "agentAccessEnabled": false,
      "hubBasePath": "/api/device-hub",
-     "revision": 20,
+     "revision": 28,
      "hosts": [
       {
        "id": "local",
@@ -3374,7 +4241,7 @@
      "onboardingCompleted": false,
      "agentAccessEnabled": false,
      "hubBasePath": "/api/device-hub",
-     "revision": 21,
+     "revision": 29,
      "hosts": [
       {
        "id": "local",
@@ -4328,6 +5195,1045 @@
      "agentAccessEnabled": false,
      "hubBasePath": "/api/device-hub",
      "revision": 9,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": true
+        },
+        {
+         "platform": "android",
+         "available": false,
+         "reason": "Android SDK was not found. Install it with Android Studio or set ANDROID_HOME to your SDK directory."
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    }
+   ]
+  },
+  {
+   "method": "device.open",
+   "input": {
+    "threadId": "thread-1",
+    "deviceId": "B2",
+    "platform": "ios"
+   },
+   "ok": {
+    "threadId": "thread-1",
+    "hostId": "local",
+    "deviceId": "B2",
+    "platform": "ios",
+    "openedAt": "<time>"
+   },
+   "commands": [],
+   "requests": [
+    "GET /api/devices",
+    "GET /api/devices",
+    "POST /api/devices/boot {\"platform\":\"ios\",\"id\":\"B2\",\"name\":\"iPad\"}",
+    "POST /vendor/serve-sim/grid/api/start {\"udid\":\"B2\"}"
+   ],
+   "published": [
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "A1",
+       "platform": "ios",
+       "name": "iPhone 17",
+       "version": "iOS 26.0",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "B2",
+       "platform": "ios",
+       "name": "iPad",
+       "version": "iOS 26.0",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 10,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": true
+        },
+        {
+         "platform": "android",
+         "available": false,
+         "reason": "Android SDK was not found. Install it with Android Studio or set ANDROID_HOME to your SDK directory."
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    },
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "A1",
+       "platform": "ios",
+       "name": "iPhone 17",
+       "version": "iOS 26.0",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "B2",
+       "platform": "ios",
+       "name": "iPad",
+       "version": "iOS 26.0",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [],
+     "bootingDevices": [
+      {
+       "hostId": "local",
+       "id": "B2",
+       "platform": "ios",
+       "name": "iPad",
+       "version": "iOS 26.0",
+       "booted": false,
+       "physical": false,
+       "threadId": "thread-1"
+      }
+     ],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 11,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": true
+        },
+        {
+         "platform": "android",
+         "available": false,
+         "reason": "Android SDK was not found. Install it with Android Studio or set ANDROID_HOME to your SDK directory."
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    },
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "A1",
+       "platform": "ios",
+       "name": "iPhone 17",
+       "version": "iOS 26.0",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "B2",
+       "platform": "ios",
+       "name": "iPad",
+       "version": "iOS 26.0",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [],
+     "bootingDevices": [],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 12,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": true
+        },
+        {
+         "platform": "android",
+         "available": false,
+         "reason": "Android SDK was not found. Install it with Android Studio or set ANDROID_HOME to your SDK directory."
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    },
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "A1",
+       "platform": "ios",
+       "name": "iPhone 17",
+       "version": "iOS 26.0",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "B2",
+       "platform": "ios",
+       "name": "iPad",
+       "version": "iOS 26.0",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [],
+     "bootingDevices": [],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 13,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": true
+        },
+        {
+         "platform": "android",
+         "available": false,
+         "reason": "Android SDK was not found. Install it with Android Studio or set ANDROID_HOME to your SDK directory."
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    },
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "A1",
+       "platform": "ios",
+       "name": "iPhone 17",
+       "version": "iOS 26.0",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "B2",
+       "platform": "ios",
+       "name": "iPad",
+       "version": "iOS 26.0",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [
+      {
+       "threadId": "thread-1",
+       "hostId": "local",
+       "deviceId": "B2",
+       "platform": "ios",
+       "openedAt": "<time>"
+      }
+     ],
+     "bootingDevices": [],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 14,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": true
+        },
+        {
+         "platform": "android",
+         "available": false,
+         "reason": "Android SDK was not found. Install it with Android Studio or set ANDROID_HOME to your SDK directory."
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    }
+   ]
+  },
+  {
+   "method": "device.shutdown",
+   "input": {
+    "deviceId": "B2",
+    "platform": "ios"
+   },
+   "ok": null,
+   "commands": [],
+   "requests": [
+    "GET /api/devices",
+    "POST /vendor/serve-sim/grid/api/shutdown {\"udid\":\"B2\"}"
+   ],
+   "published": [
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "A1",
+       "platform": "ios",
+       "name": "iPhone 17",
+       "version": "iOS 26.0",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "B2",
+       "platform": "ios",
+       "name": "iPad",
+       "version": "iOS 26.0",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [],
+     "bootingDevices": [],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 15,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": true
+        },
+        {
+         "platform": "android",
+         "available": false,
+         "reason": "Android SDK was not found. Install it with Android Studio or set ANDROID_HOME to your SDK directory."
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    },
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "A1",
+       "platform": "ios",
+       "name": "iPhone 17",
+       "version": "iOS 26.0",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "B2",
+       "platform": "ios",
+       "name": "iPad",
+       "version": "iOS 26.0",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [],
+     "bootingDevices": [],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 16,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": true
+        },
+        {
+         "platform": "android",
+         "available": false,
+         "reason": "Android SDK was not found. Install it with Android Studio or set ANDROID_HOME to your SDK directory."
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    },
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "A1",
+       "platform": "ios",
+       "name": "iPhone 17",
+       "version": "iOS 26.0",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "B2",
+       "platform": "ios",
+       "name": "iPad",
+       "version": "iOS 26.0",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [],
+     "bootingDevices": [],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 17,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": true
+        },
+        {
+         "platform": "android",
+         "available": false,
+         "reason": "Android SDK was not found. Install it with Android Studio or set ANDROID_HOME to your SDK directory."
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    }
+   ]
+  },
+  {
+   "method": "device.open",
+   "input": {
+    "threadId": "thread-1",
+    "deviceId": "A1",
+    "platform": "ios"
+   },
+   "ok": {
+    "threadId": "thread-1",
+    "hostId": "local",
+    "deviceId": "A1",
+    "platform": "ios",
+    "openedAt": "<time>"
+   },
+   "commands": [],
+   "requests": [
+    "GET /api/devices",
+    "POST /vendor/serve-sim/grid/api/start {\"udid\":\"A1\"}"
+   ],
+   "published": [
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "A1",
+       "platform": "ios",
+       "name": "iPhone 17",
+       "version": "iOS 26.0",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "B2",
+       "platform": "ios",
+       "name": "iPad",
+       "version": "iOS 26.0",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [],
+     "bootingDevices": [],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 18,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": true
+        },
+        {
+         "platform": "android",
+         "available": false,
+         "reason": "Android SDK was not found. Install it with Android Studio or set ANDROID_HOME to your SDK directory."
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    },
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "A1",
+       "platform": "ios",
+       "name": "iPhone 17",
+       "version": "iOS 26.0",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "B2",
+       "platform": "ios",
+       "name": "iPad",
+       "version": "iOS 26.0",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [
+      {
+       "threadId": "thread-1",
+       "hostId": "local",
+       "deviceId": "A1",
+       "platform": "ios",
+       "openedAt": "<time>"
+      }
+     ],
+     "bootingDevices": [],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 19,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": true
+        },
+        {
+         "platform": "android",
+         "available": false,
+         "reason": "Android SDK was not found. Install it with Android Studio or set ANDROID_HOME to your SDK directory."
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    }
+   ]
+  },
+  {
+   "method": "device.close",
+   "input": {
+    "threadId": "thread-1",
+    "deviceId": "A1",
+    "shutdown": true
+   },
+   "ok": null,
+   "commands": [],
+   "requests": [
+    "GET /api/devices",
+    "POST /vendor/serve-sim/grid/api/shutdown {\"udid\":\"A1\"}"
+   ],
+   "published": [
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "A1",
+       "platform": "ios",
+       "name": "iPhone 17",
+       "version": "iOS 26.0",
+       "booted": false,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "B2",
+       "platform": "ios",
+       "name": "iPad",
+       "version": "iOS 26.0",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [],
+     "bootingDevices": [],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 20,
+     "hosts": [
+      {
+       "id": "local",
+       "label": "This machine",
+       "platforms": [
+        {
+         "platform": "ios",
+         "available": true
+        },
+        {
+         "platform": "android",
+         "available": false,
+         "reason": "Android SDK was not found. Install it with Android Studio or set ANDROID_HOME to your SDK directory."
+        }
+       ],
+       "tools": {
+        "hub": {
+         "requiredVersion": "0.26.1",
+         "installedVersions": [
+          "0.26.1"
+         ],
+         "runningVersion": "0.26.1"
+        },
+        "agent": {
+         "requiredVersion": "0.22.0",
+         "installedVersions": [
+          "0.22.0"
+         ],
+         "runningVersion": null
+        }
+       },
+       "hubInstalled": true,
+       "agentDeviceInstalled": true,
+       "kind": "local"
+      }
+     ],
+     "easHosts": [],
+     "simlockHosts": []
+    },
+    {
+     "supportsHostRetry": true,
+     "supportsToolUpdate": true,
+     "supportsToolInspection": true,
+     "supportsEasHosts": true,
+     "supportsSimlockHosts": true,
+     "hostStatus": "ready",
+     "hostStatusDetail": null,
+     "hostStatuses": {
+      "local": {
+       "status": "ready"
+      }
+     },
+     "devices": [
+      {
+       "hostId": "local",
+       "id": "A1",
+       "platform": "ios",
+       "name": "iPhone 17",
+       "version": "iOS 26.0",
+       "booted": true,
+       "physical": false
+      },
+      {
+       "hostId": "local",
+       "id": "B2",
+       "platform": "ios",
+       "name": "iPad",
+       "version": "iOS 26.0",
+       "booted": false,
+       "physical": false
+      }
+     ],
+     "sessions": [],
+     "bootingDevices": [],
+     "onboardingCompleted": false,
+     "agentAccessEnabled": false,
+     "hubBasePath": "/api/device-hub",
+     "revision": 21,
      "hosts": [
       {
        "id": "local",

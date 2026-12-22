@@ -9,6 +9,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use tokio::sync::Mutex;
+use tokio_util::sync::CancellationToken;
 
 use crate::env::{HostEnv, RunOptions};
 use crate::model::{ToolVersion, ToolVersions};
@@ -141,7 +142,26 @@ impl InstallError {
 
 /// Installs the pinned version unless it is there already, and says where.
 pub async fn ensure(env: &HostEnv, base_dir: &Path, tool: Tool) -> Result<ToolPaths, InstallError> {
-    let _one = INSTALLING.lock().await;
+    // A task of its own: who stops waiting cancels it, and it removes what it
+    // has unpacked only once `npm` and what `npm` started are gone.
+    let cancel = CancellationToken::new();
+    let _stop = cancel.clone().drop_guard();
+    let installing = install(env.clone(), base_dir.to_owned(), tool, cancel);
+    let installed = tokio::spawn(installing).await;
+    installed.unwrap_or_else(|_| Err(InstallError::new(tool, "running npm install")))
+}
+
+async fn install(
+    env: HostEnv,
+    base_dir: PathBuf,
+    tool: Tool,
+    cancel: CancellationToken,
+) -> Result<ToolPaths, InstallError> {
+    let base_dir = base_dir.as_path();
+    let _one = tokio::select! {
+        one = INSTALLING.lock() => one,
+        () = cancel.cancelled() => return Err(InstallError::new(tool, "running npm install")),
+    };
     let target = paths(base_dir, tool, tool.version());
     if is_installed_at(&target, tool.version()) {
         return Ok(target);
@@ -176,6 +196,7 @@ pub async fn ensure(env: &HostEnv, base_dir: &Path, tool: Tool) -> Result<ToolPa
     ];
     let options = || RunOptions {
         timeout: INSTALL_TIMEOUT,
+        cancel: cancel.clone(),
         ..RunOptions::default()
     };
     let not_found = |error: &talia_git::RunError| {
@@ -309,7 +330,7 @@ mod tests {
     use std::fs;
     use std::os::unix::fs::PermissionsExt as _;
 
-    use super::{HUB_VERSION, Tool, ensure, is_installed, versions};
+    use super::{HUB_VERSION, INSTALLING, Tool, ensure, is_installed, versions};
     use crate::env::{HostEnv, Os};
 
     #[tokio::test]
@@ -336,6 +357,38 @@ mod tests {
         assert!(!is_installed(base.path(), Tool::Hub));
         let left = fs::read_dir(base.path().join("tools/expo-device-hub"))?;
         assert_eq!(left.count(), 0);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn a_cancelled_install_ends_npm_before_it_cleans_up() -> anyhow::Result<()> {
+        let base = tempfile::tempdir()?;
+        let npm = base.path().join("npm");
+        // Keeps unpacking, as npm does, until it is ended.
+        fs::write(
+            &npm,
+            "#!/bin/sh\nd=$3\n: > \"${0%/*}/started\"\ni=0\nwhile /bin/sleep 0.01; do i=$((i+1)); : > \"$d/$i\" \\\n\
+             || exit; done\n",
+        )?;
+        fs::set_permissions(&npm, fs::Permissions::from_mode(0o755))?;
+        let env = HostEnv {
+            os: Os::current(),
+            vars: [("PATH".into(), base.path().into())].into(),
+            cwd: base.path().to_owned(),
+        };
+        let folder = base.path().join("tools/expo-device-hub");
+        let installing = tokio::spawn({
+            let (env, base) = (env.clone(), base.path().to_owned());
+            async move { ensure(&env, &base, Tool::Hub).await }
+        });
+        while !base.path().join("started").exists() {
+            tokio::task::yield_now().await;
+        }
+        installing.abort();
+        let _ = installing.await;
+        // The next install waits for the cancelled one to let go.
+        let _ = INSTALLING.lock().await;
+        assert_eq!(fs::read_dir(folder)?.count(), 0);
         Ok(())
     }
 

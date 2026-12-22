@@ -19,7 +19,7 @@ use serde_json::json;
 use talia_app::{ClientSession, Need, Registry, ServerOptions, Want};
 use talia_auth::SessionCheck;
 use talia_contracts::AuthEnvironmentScope as Scope;
-use talia_kernel::{Env, SettingsReader, SettingsWriter};
+use talia_kernel::{Env, SettingsReader, SettingsWriter, TranscriptCleanup};
 
 use crate::cloud::catalog::Catalogs;
 use crate::cloud::net::Net;
@@ -40,6 +40,7 @@ pub(crate) struct Speech {
     pub catalogs: Catalogs,
     /// Whether an engine here writes speech down. None does yet.
     pub engine: bool,
+    pub cleanup: Want<dyn TranscriptCleanup>,
 }
 
 /// Why a request is not answered with what it asked for.
@@ -57,6 +58,8 @@ pub(crate) enum Refusal {
     Synthesis(&'static str, &'static str),
     /// Something of this server's own failed. It goes to the log, not the wire.
     Internal(String),
+    /// A model that could not write, with what it says for the user.
+    Generation(String),
 }
 
 impl Refusal {
@@ -220,6 +223,17 @@ impl Speech {
                     "reason": reason,
                 });
                 (StatusCode::UNPROCESSABLE_ENTITY, body)
+            }
+            Refusal::Generation(detail) => {
+                tracing::error!(%detail, "a transcript was not cleaned up");
+                let body = json!({
+                    "_tag": "EnvironmentInternalError",
+                    "code": "internal_error",
+                    "reason": "internal_error",
+                    "detail": detail,
+                    "traceId": self.trace_id(),
+                });
+                (StatusCode::INTERNAL_SERVER_ERROR, body)
             }
             Refusal::Internal(error) => {
                 tracing::error!(%error, "a speech request failed");
