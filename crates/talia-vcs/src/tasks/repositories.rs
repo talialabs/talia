@@ -1,0 +1,115 @@
+//! The repositories of a project: those found inside its folder and those
+//! someone added (`WorkspaceFolders.projectFolders`).
+
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
+
+use talia_contracts::ProjectTrackedFolder;
+
+use crate::scan;
+
+/// `PROJECT_TRACKED_FOLDERS_MAX`.
+const MOST_FOLDERS: usize = 128;
+
+/// Git needs a gitfile or a `.git` folder with `HEAD`; tools can leave just
+/// `.git/info/exclude`.
+pub(crate) fn is_repository(folder: &Path) -> bool {
+    let entry = folder.join(".git");
+    match std::fs::metadata(&entry) {
+        Ok(found) => !found.is_dir() || entry.join("HEAD").exists(),
+        Err(_) => false,
+    }
+}
+
+/// Something is there that a worktree may not be put over.
+pub(crate) fn occupied(target: &Path) -> bool {
+    // A link counts even to an empty folder: git would write through it.
+    let Ok(found) = std::fs::symlink_metadata(target) else {
+        return false;
+    };
+    !found.is_dir()
+        || std::fs::read_dir(target).map_or(true, |mut entries| entries.next().is_some())
+}
+
+/// The repository that pins a submodule owns its checkout, so it never gets a
+/// worktree of its own.
+pub(crate) fn is_submodule(folder: &Path) -> bool {
+    let owner = folder.ancestors().skip(1).find(|it| is_repository(it));
+    owner.is_some_and(|owner| {
+        let relative = folder.strip_prefix(owner).unwrap_or(folder);
+        scan::declared_submodules(owner).contains(&relative.to_string_lossy().into_owned())
+    })
+}
+
+/// What `t3.json` in the project folder says, when it can be read.
+pub(crate) fn project_file(project_root: &Path) -> Option<talia_git::ProjectRepositories> {
+    let text = std::fs::read_to_string(project_root.join("t3.json")).ok()?;
+    talia_git::project_repositories(&text)
+}
+
+/// The repositories inside the project folder now.
+fn discovered(root: &Path) -> Vec<(PathBuf, String)> {
+    let ignored: Vec<PathBuf> = project_file(root)
+        .map(|file| file.ignored)
+        .unwrap_or_default()
+        .iter()
+        .map(|entry| talia_git::resolve_path(root, entry))
+        .collect();
+    let is_ignored = |folder: &Path| ignored.iter().any(|it| folder.starts_with(it));
+    // Everything the scan could find would be dropped.
+    if is_ignored(root) {
+        return Vec::new();
+    }
+    let Ok(found) = scan::scan(root) else {
+        return Vec::new();
+    };
+    let real_root = scan::real(root);
+    found
+        .folders
+        .into_iter()
+        .filter(|folder| folder.is_repository && !is_ignored(&folder.path))
+        // A link to a repository elsewhere is not inside the project, and a
+        // worktree that a workspace file lists follows another repository.
+        .filter(|folder| {
+            let real = scan::real(&folder.path);
+            let git = std::fs::metadata(folder.path.join(".git"));
+            real != real_root
+                && real.starts_with(&real_root)
+                && git.is_ok_and(|git| scan::owns_history(&folder.path, &git))
+        })
+        .map(|folder| (folder.path, folder.name))
+        .collect()
+}
+
+fn tracked(path: String, name: String, found: bool) -> Option<ProjectTrackedFolder> {
+    Some(ProjectTrackedFolder {
+        path: path.try_into().ok()?,
+        name: name.try_into().ok()?,
+        discovered: found.then_some(Some(true)),
+    })
+}
+
+/// Every folder a project works in besides its own: what is found inside it
+/// now, then what someone added. Read from disk each time.
+pub async fn project_folders(
+    project_root: &str,
+    stored: Vec<ProjectTrackedFolder>,
+) -> Vec<ProjectTrackedFolder> {
+    let root = PathBuf::from(project_root);
+    let found = tokio::task::spawn_blocking(move || discovered(&root));
+    let found: Vec<ProjectTrackedFolder> = found
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|(path, name)| tracked(path.to_string_lossy().into_owned(), name, true))
+        .collect();
+    let paths: HashSet<&str> = found.iter().map(|folder| folder.path.as_str()).collect();
+    let added: Vec<ProjectTrackedFolder> = stored
+        .into_iter()
+        .filter(|folder| folder.discovered != Some(Some(true)))
+        .filter(|folder| !paths.contains(folder.path.as_str()))
+        .take(MOST_FOLDERS)
+        .collect();
+    let room = MOST_FOLDERS.saturating_sub(added.len());
+    found.into_iter().take(room).chain(added).collect()
+}

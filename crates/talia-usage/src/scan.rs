@@ -8,18 +8,25 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::UNIX_EPOCH;
 
-use crate::records::{self, Names, Record};
+use crate::records::{Format, Names, Provider, Record};
 
 struct Saved {
     size: u64,
     modified: i64,
-    records: Arc<Vec<Record>>,
+    read: Arc<Transcript>,
+}
+
+/// What one transcript held.
+pub(crate) struct Transcript {
+    pub records: Vec<Record>,
+    /// When the lines that could not be counted were written.
+    pub malformed: Vec<i64>,
 }
 
 /// The transcripts read since the server started.
 #[derive(Default)]
 pub(crate) struct Library {
-    files: HashMap<PathBuf, Saved>,
+    files: HashMap<(Provider, PathBuf), Saved>,
     names: Names,
 }
 
@@ -28,7 +35,9 @@ pub(crate) struct Library {
 pub(crate) struct Folder {
     /// No such folder.
     pub missing: bool,
-    pub files: Vec<Arc<Vec<Record>>>,
+    /// The first of its roots, where transcripts in use are, is not there.
+    pub primary_missing: bool,
+    pub files: Vec<Arc<Transcript>>,
     /// Files and folders that could not be read.
     pub unread: usize,
 }
@@ -93,7 +102,7 @@ impl Walk {
     }
 }
 
-fn read(path: &Path, names: &mut Names) -> io::Result<Vec<Record>> {
+fn read(path: &Path, provider: Provider, names: &mut Names) -> io::Result<Transcript> {
     let file = BufReader::new(File::open(path)?);
     let source: Box<dyn Read> = match path.to_string_lossy().ends_with(".zst") {
         true => Box::new(zstd::Decoder::with_buffer(file)?),
@@ -101,34 +110,41 @@ fn read(path: &Path, names: &mut Names) -> io::Result<Vec<Record>> {
     };
     let mut source = BufReader::with_capacity(256 * 1024, source);
     let (mut line, mut records) = (Vec::new(), Vec::new());
+    let mut format = Format::of(provider);
     while source.read_until(b'\n', &mut line)? > 0 {
-        if records::may_hold(&line) {
-            records::parse(&line, names, &mut records);
+        if format.may_hold(&line) {
+            format.feed(&line, names, &mut records);
         }
         line.clear();
     }
     records.shrink_to_fit();
-    Ok(records)
+    Ok(Transcript {
+        records,
+        malformed: format.malformed(),
+    })
 }
 
 impl Library {
     /// The records of the transcripts below `folder` written to since `since`.
     /// Blocks.
-    pub(crate) fn folder(&mut self, folder: &Path, since: i64) -> Folder {
-        if !folder.try_exists().unwrap_or(true) {
-            return Folder {
-                missing: true,
-                files: self.gone(folder, since, &HashSet::new()),
-                unread: 0,
-            };
-        }
-        let walk = Walk::of(folder);
+    ///
+    /// `roots` are the folders one account keeps transcripts in; it has none
+    /// only when all are missing.
+    pub(crate) fn folder(&mut self, provider: Provider, roots: &[PathBuf], since: i64) -> Folder {
+        let exists = |root: &&PathBuf| root.try_exists().unwrap_or(true);
         let mut found = Folder {
-            unread: walk.failed,
+            missing: !roots.iter().any(|root| exists(&root)),
+            primary_missing: roots.first().is_some_and(|root| !exists(&root)),
             ..Folder::default()
         };
         let mut there = HashSet::new();
-        for path in walk.files {
+        let mut walked = Vec::new();
+        for root in roots.iter().filter(exists) {
+            let walk = Walk::of(root);
+            found.unread += walk.failed;
+            walked.extend(walk.files);
+        }
+        for path in walked {
             let metadata = match fs::metadata(&path) {
                 Ok(metadata) => metadata,
                 Err(error) if error.kind() == io::ErrorKind::NotFound => continue,
@@ -142,45 +158,57 @@ impl Library {
             if !metadata.is_file() || modified < since {
                 continue;
             }
+            let key = (provider, path);
             let known = self
                 .files
-                .get(&path)
+                .get(&key)
                 .filter(|saved| saved.size == size && saved.modified == modified);
             if let Some(saved) = known {
-                found.files.push(Arc::clone(&saved.records));
+                found.files.push(Arc::clone(&saved.read));
                 continue;
             }
-            match read(&path, &mut self.names) {
-                Ok(records) => {
-                    let records = Arc::new(records);
-                    found.files.push(Arc::clone(&records));
+            match read(&key.1, provider, &mut self.names) {
+                Ok(transcript) => {
+                    let transcript = Arc::new(transcript);
+                    found.files.push(Arc::clone(&transcript));
                     let saved = Saved {
                         size,
                         modified,
-                        records,
+                        read: transcript,
                     };
-                    self.files.insert(path, saved);
+                    self.files.insert(key, saved);
                 }
                 Err(_) => found.unread += 1,
             }
         }
-        found.files.extend(self.gone(folder, since, &there));
+        for root in roots {
+            found.files.extend(self.gone(provider, root, since, &there));
+        }
         found
     }
 
     /// Transcripts that were there before: Claude deletes old ones, and what
     /// they used was used.
-    fn gone(&self, folder: &Path, since: i64, there: &HashSet<PathBuf>) -> Vec<Arc<Vec<Record>>> {
+    fn gone(
+        &self,
+        provider: Provider,
+        folder: &Path,
+        since: i64,
+        there: &HashSet<PathBuf>,
+    ) -> Vec<Arc<Transcript>> {
         let mut gone: Vec<_> = self
             .files
             .iter()
-            .filter(|(path, saved)| {
-                saved.modified >= since && path.starts_with(folder) && !there.contains(*path)
+            .filter(|((of, path), saved)| {
+                *of == provider
+                    && saved.modified >= since
+                    && path.starts_with(folder)
+                    && !there.contains(path)
             })
             .collect();
-        gone.sort_unstable_by_key(|(path, _)| *path);
+        gone.sort_unstable_by_key(|((_, path), _)| path);
         gone.into_iter()
-            .map(|(_, saved)| Arc::clone(&saved.records))
+            .map(|(_, saved)| Arc::clone(&saved.read))
             .collect()
     }
 }

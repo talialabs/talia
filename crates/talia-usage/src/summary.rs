@@ -12,10 +12,9 @@ use talia_prims::collate::locale_compare;
 use talia_prims::{DateTimeUtc, Zone, js};
 
 use crate::rates::{self, Model, Split, Table};
-use crate::records::{Record, Totals};
+use crate::records::{Provider, Record, Totals};
 
 const HOUR: i64 = 60 * 60 * 1000;
-const PROVIDER: &str = "claude";
 
 /// What is asked for.
 pub(crate) struct Window {
@@ -84,7 +83,7 @@ impl Rules {
         let matches = |selector: &UsageModelSelector| {
             let provider = selector.provider.as_ref().and_then(Option::as_ref);
             selector.model.as_str() == model
-                && provider.is_none_or(|provider| provider.as_str() == PROVIDER)
+                && provider.is_none_or(|provider| provider.as_str() == record.provider.name())
         };
         let any = |list: &Option<Option<Vec<_>>>| {
             let list = list.as_ref().and_then(Option::as_ref)?;
@@ -143,7 +142,10 @@ fn dollars(value: f64) -> f64 {
 impl Bucket {
     fn add(&mut self, record: &Record, rules: &Rules, table: &Table) {
         let model = js::trim(&record.model);
-        let price = rates::price(record, rules.overrides.get(model), table.find(model));
+        // The list may know the model by another name; the user's own price is
+        // under the one that is shown.
+        let listed = record.priced_as.as_deref().map_or(model, js::trim);
+        let price = rates::price(record, rules.overrides.get(model), table.find(listed));
         self.totals.add(&record.totals);
         self.cost += price.cost;
         if let Some(split) = price.split {
@@ -175,7 +177,7 @@ impl Bucket {
         if !key.hour.is_empty() {
             set("hourStart", json!(key.hour));
         }
-        set("provider", json!(PROVIDER));
+        set("provider", json!(key.provider.name()));
         set("model", json!(&*key.model));
         set("sourcePath", json!(key.folder));
         set(
@@ -234,6 +236,7 @@ struct Key {
     day: String,
     /// When the hour starts; empty for a whole day.
     hour: String,
+    provider: Provider,
     model: Arc<str>,
     folder: String,
 }
@@ -275,6 +278,11 @@ impl<'a> Sum<'a> {
         let mut record = record.clone();
         if let Some(name) = self.rules.aliases.get(&*record.model) {
             record.model = name.as_str().into();
+            // Priced as the name it now goes by, else as Pi names that one.
+            record.priced_as = match (record.provider, self.table.find(name)) {
+                (Provider::Pi, None) => name.split_once('/').map(|(_, rate)| rate.into()),
+                _ => None,
+            };
         }
         let bucket = self.window.place(record.at).map(|(day, hour)| {
             let hour = self.window.hours.zip(hour).and_then(|((since, _), hour)| {
@@ -283,6 +291,7 @@ impl<'a> Sum<'a> {
             let entry = self.buckets.entry(Key {
                 day,
                 hour: hour.unwrap_or_default(),
+                provider: record.provider,
                 model: Arc::clone(&record.model),
                 folder: folder.to_owned(),
             });
@@ -313,6 +322,7 @@ impl<'a> Sum<'a> {
         self.buckets.sort_by(|left, _, right, _| {
             (&left.day, &left.hour)
                 .cmp(&(&right.day, &right.hour))
+                .then_with(|| locale_compare(left.provider.name(), right.provider.name()))
                 .then_with(|| locale_compare(&left.model, &right.model))
         });
         self.buckets
