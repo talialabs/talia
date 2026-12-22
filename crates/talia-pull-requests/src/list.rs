@@ -7,14 +7,17 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use futures_util::future::{BoxFuture, FutureExt, join_all};
+use indexmap::IndexMap;
 use serde_json::{Map, Value, json};
 use talia_app::Want;
 use talia_git::{GitDriver, Invoke};
 use talia_prims::Clock;
 use talia_shell::ProjectShells;
 
+use crate::detail::Refusals;
 use crate::github::rows::{self, ListRow, Slice};
 use crate::github::{Context, GitHub, GitHubError, GraphQlRequest, RestRequest};
+use crate::routing::Identity;
 use crate::summary::{ReadFailure, Reason};
 use crate::{remote, repository};
 
@@ -100,11 +103,18 @@ pub struct Listing {
     git: GitDriver,
     projects: Want<dyn ProjectShells>,
     pub(crate) clock: Arc<dyn Clock>,
-    cache: Mutex<HashMap<String, (i64, Value)>>,
+    pub(crate) cache: Mutex<HashMap<String, (i64, Value)>>,
+    /// The last detail read of each pull request, kept past its time.
+    pub(crate) seen: Mutex<IndexMap<String, Value>>,
+    /// The reads under way that others wait for instead of asking again.
+    flights: Mutex<HashMap<String, Arc<tokio::sync::Mutex<()>>>>,
     /// The line counts of listed rows, by pull request.
     pub(crate) counts: Mutex<HashMap<String, (i64, Value)>>,
     viewers: Mutex<HashMap<String, (i64, String)>>,
     coverage: Mutex<HashMap<String, (i64, bool)>>,
+    pub(crate) refused: Refusals,
+    /// Whose each credential is, by its fingerprint.
+    pub(crate) identities: Mutex<IndexMap<String, (i64, Identity)>>,
 }
 
 pub(crate) fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -425,6 +435,10 @@ impl Listing {
             counts: Mutex::default(),
             viewers: Mutex::default(),
             coverage: Mutex::default(),
+            refused: Refusals::default(),
+            identities: Mutex::default(),
+            flights: Mutex::default(),
+            seen: Mutex::default(),
         }
     }
 
@@ -458,6 +472,16 @@ impl Listing {
             cache.clear();
         }
         cache.insert(key, (self.clock.now_millis(), answer));
+    }
+
+    /// Held while one caller reads what `key` names, so that those who ask
+    /// meanwhile find its answer (`Cache.get` upstream).
+    pub(crate) fn flight(&self, key: String) -> Arc<tokio::sync::Mutex<()>> {
+        let mut flights = lock(&self.flights);
+        if flights.len() >= CACHE_CAPACITY {
+            flights.retain(|_, held| Arc::strong_count(held) > 1);
+        }
+        Arc::clone(flights.entry(key).or_default())
     }
 
     /// Upstream's `pullRequests.list`, or its error.
@@ -679,30 +703,7 @@ impl Listing {
             {
                 continue;
             }
-            let identity = &shell["repositoryIdentity"];
-            let found = if identity.is_object() {
-                let name = text(identity, "displayName")
-                    .map(str::to_owned)
-                    .or_else(|| {
-                        let owner = text(identity, "owner")?;
-                        Some(format!("{owner}/{}", text(identity, "name")?))
-                    });
-                let host = text(identity, "canonicalKey")
-                    .and_then(|key| key.split('/').next())
-                    .map(str::to_lowercase);
-                match (text(identity, "provider"), host, name) {
-                    (Some(kind), Some(host), Some(name)) => Some((kind.to_owned(), host, name)),
-                    _ => None,
-                }
-            } else {
-                match text(&shell, "workspaceRoot") {
-                    Some(root) => self
-                        .remote_of(Path::new(root))
-                        .await
-                        .map(|(host, name)| ("github".to_owned(), host, name)),
-                    None => None,
-                }
-            };
+            let found = self.repository_of(&shell).await;
             let Some((kind, host, name)) = found else {
                 continue;
             };
@@ -734,6 +735,56 @@ impl Listing {
             }
         }
         Ok((supported, unimplemented))
+    }
+
+    /// The kind of forge, the host and the name of a project's repository.
+    async fn repository_of(&self, shell: &Value) -> Option<(String, String, String)> {
+        let identity = &shell["repositoryIdentity"];
+        if !identity.is_object() {
+            let root = text(shell, "workspaceRoot")?;
+            let (host, name) = self.remote_of(Path::new(root)).await?;
+            return Some(("github".to_owned(), host, name));
+        }
+        let name = text(identity, "displayName")
+            .map(str::to_owned)
+            .or_else(|| {
+                let owner = text(identity, "owner")?;
+                Some(format!("{owner}/{}", text(identity, "name")?))
+            });
+        let host = text(identity, "canonicalKey")
+            .and_then(|key| key.split('/').next())
+            .map(str::to_lowercase);
+        match (text(identity, "provider"), host, name) {
+            (Some(kind), Some(host), Some(name)) => Some((kind.to_owned(), host, name)),
+            _ => None,
+        }
+    }
+
+    /// Every project's repository, those of several projects each time.
+    pub(crate) async fn checkouts(&self) -> Vec<Repository> {
+        let Some(projects) = self.projects.get() else {
+            return Vec::new();
+        };
+        let mut found = Vec::new();
+        for shell in projects.list().await.unwrap_or_default() {
+            let Ok(shell) = serde_json::to_value(&shell) else {
+                continue;
+            };
+            let Some(id) = text(&shell, "id") else {
+                continue;
+            };
+            let Some((_, host, name)) = self.repository_of(&shell).await else {
+                continue;
+            };
+            found.push(Repository {
+                project_id: id.to_owned(),
+                title: text(&shell, "title").unwrap_or_default().to_owned(),
+                root: text(&shell, "workspaceRoot").unwrap_or_default().to_owned(),
+                host,
+                name,
+            });
+        }
+        found
     }
 
     /// The GitHub repository of a folder whose identity is not looked up yet.
@@ -769,7 +820,7 @@ impl Listing {
         Ok(login)
     }
 
-    async fn graphql(
+    pub(crate) async fn graphql(
         &self,
         host: &str,
         operation: &str,

@@ -1,0 +1,372 @@
+//! What the agent reports about its session: `handleSessionUpdate`.
+
+use serde_json::{Value, json};
+use talia_contracts::OrchestrationV2ProviderThreadStatus as ProviderThreadStatus;
+use talia_model::*;
+use talia_prims::{Random, uuid};
+use talia_provider::{AdapterEvent, SteerStatus};
+
+use super::State;
+use super::emit::{Emit, record};
+use super::text::Kind;
+use super::turn::{PendingSteer, Turn};
+use crate::flavor::{Boundary, BoundaryState, SharedFlavor};
+use crate::js::{Object, object, text as text_of};
+use crate::model::{CallStatus, ToolCall};
+use crate::update::{Update, parse};
+
+/// A record with some of its fields replaced.
+pub(super) fn amended(
+    driver: &ProviderDriverKind,
+    thread: &ProviderThread,
+    changes: Value,
+) -> ProviderThread {
+    let mut value = serde_json::to_value(thread).unwrap_or_default();
+    if let (Value::Object(value), Value::Object(changes)) = (&mut value, changes) {
+        value.extend(changes);
+    }
+    match record(driver, value) {
+        Ok(thread) => thread,
+        Err(error) => {
+            tracing::error!(%error, "kept the older record of a provider thread");
+            thread.clone()
+        }
+    }
+}
+
+impl State {
+    pub(super) fn update(
+        &mut self,
+        flavor: &SharedFlavor,
+        session: &str,
+        params: &Object,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+        random: &dyn Random,
+    ) {
+        let updates = parse(params);
+        let state = updates
+            .iter()
+            .any(|it| matches!(it, Update::Usage(_) | Update::SessionInfo(_)));
+        let active = self.active.as_deref() == Some(session);
+        if self
+            .turn
+            .as_ref()
+            .is_some_and(|turn| turn.session == session)
+        {
+            self.boundary_update(params, &updates, out, now);
+        }
+        if state {
+            self.session_state(session, updates, out, now);
+            return;
+        }
+        // The sessions of subagents report here too.
+        if !active {
+            return;
+        }
+        if self.turn.is_none() {
+            self.remember_history(params, &updates, now);
+            return;
+        }
+        for update in updates {
+            self.turn_update(flavor, session, update, out, now, random);
+        }
+    }
+
+    fn turn_update(
+        &mut self,
+        flavor: &SharedFlavor,
+        session: &str,
+        update: Update,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+        random: &dyn Random,
+    ) {
+        self.with_turn(out, now, |state, turn, emit| match update {
+            Update::Text { message_id, text } => {
+                turn.append_text(emit, Kind::Assistant, &text, message_id.as_deref());
+            }
+            Update::Thought(text) => turn.append_text(emit, Kind::Reasoning, &text, None),
+            Update::ToolCall(call) => {
+                let mut usage = state.usage.remove(session);
+                let compacted = call.id.starts_with("acp-compaction:")
+                    && call.status == Some(CallStatus::Completed);
+                turn.tool(
+                    emit,
+                    &call,
+                    None,
+                    |call| flavor.normalize_call(call),
+                    &mut usage,
+                );
+                state
+                    .usage
+                    .extend(usage.map(|usage| (session.to_owned(), usage)));
+                if compacted {
+                    // A summary does not hold the instructions.
+                    state.told.remove(session);
+                }
+            }
+            Update::Plan { id, plan } => {
+                let known = state
+                    .plans
+                    .entry(session.to_owned())
+                    .or_default()
+                    .remove(&id);
+                let new_id = || {
+                    let turn = &turn.input;
+                    let uuid = uuid::v4(random);
+                    let driver = state.names.driver.as_str();
+                    let id = talia_prims::ids::plan(
+                        turn.thread_id.as_str(),
+                        driver,
+                        Some(turn.run_id.as_str()),
+                        &uuid,
+                    );
+                    PlanId::try_from(id).expect("a made id is not blank")
+                };
+                let made = new_id();
+                let plan = turn.plan(emit, &id, &plan, known, || made);
+                state
+                    .plans
+                    .entry(session.to_owned())
+                    .or_default()
+                    .extend(plan.map(|plan| (id, plan)));
+            }
+            Update::Notice {
+                severity,
+                title,
+                description,
+            } => {
+                turn.notice(emit, &severity, &title, description.as_deref());
+            }
+            Update::Unknown(kind) => {
+                let mut data = Object::new();
+                data.insert("updateType".to_owned(), json!(kind));
+                let call = ToolCall {
+                    id: format!("{}:unsupported:{kind}", turn.native),
+                    kind: Some("other".to_owned()),
+                    title: Some(format!("Unsupported ACP update: {kind}")),
+                    status: Some(CallStatus::Completed),
+                    command: None,
+                    detail: None,
+                    data,
+                    changed_paths: None,
+                    approval_command: None,
+                };
+                turn.tool(
+                    emit,
+                    &call,
+                    None,
+                    |call| flavor.normalize_call(call),
+                    &mut None,
+                );
+            }
+            Update::ModeChanged(_)
+            | Update::ConfigOptions(_)
+            | Update::Commands(_)
+            | Update::Usage(_)
+            | Update::SessionInfo(_) => {}
+        });
+    }
+
+    /// Usage and title belong to the thread, not to a turn
+    /// (`publishProviderThreadState`).
+    fn session_state(
+        &mut self,
+        session: &str,
+        updates: Vec<Update>,
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+    ) {
+        for update in updates {
+            match update {
+                Update::Usage(usage) => {
+                    self.usage.insert(session.to_owned(), Value::Object(usage));
+                }
+                Update::SessionInfo(info) => {
+                    self.metadata
+                        .entry(session.to_owned())
+                        .or_default()
+                        .extend(info);
+                }
+                _ => {}
+            }
+        }
+        let Some(known) = self.threads.get(session) else {
+            return;
+        };
+        let running = self.turn.is_some();
+        let mut changes = Object::new();
+        if !running && known.status == ProviderThreadStatus::Active {
+            changes.insert("status".to_owned(), json!("idle"));
+        }
+        if let Some(usage) = self.usage.get(session) {
+            changes.insert("contextUsage".to_owned(), usage.clone());
+        }
+        if let Some(metadata) = self.metadata.get(session) {
+            changes.insert("nativeMetadata".to_owned(), json!(metadata));
+        }
+        // A late report has to sort after the record that closed the turn.
+        let least = known.updated_at.epoch_millis() + i64::from(!running);
+        let at = if running {
+            now.epoch_millis()
+        } else {
+            now.epoch_millis().max(least)
+        };
+        let at = Timestamp::from_epoch_millis(at).unwrap_or(now);
+        changes.insert("updatedAt".to_owned(), json!(at));
+        let thread = amended(&self.names.driver, known, Value::Object(changes));
+        self.threads.insert(session.to_owned(), thread.clone());
+        Emit {
+            names: &self.names,
+            now,
+            out,
+        }
+        .thread(thread, !running);
+    }
+
+    /// Finds out whether the agent has come to a message sent into the turn
+    /// (`applySteerBoundaryUpdate`).
+    fn boundary_update(
+        &mut self,
+        params: &Object,
+        updates: &[Update],
+        out: &mut Vec<AdapterEvent>,
+        now: Timestamp,
+    ) {
+        self.with_turn(out, now, |_, turn, emit| {
+            let known_call = object(params.get("update"))
+                .and_then(|update| text_of(update, "toolCallId"))
+                .is_some_and(|id| turn.tools.contains_key(id));
+            let state = BoundaryState {
+                is_output: updates.iter().any(|update| {
+                    matches!(
+                        update,
+                        Update::Text { .. }
+                            | Update::Thought(_)
+                            | Update::ToolCall(_)
+                            | Update::Plan { .. }
+                    )
+                }),
+                pending_steers: !turn.steers.is_empty(),
+                reply_complete: turn.completed_step.is_some(),
+                known_call,
+            };
+            let action = turn
+                .boundary
+                .as_mut()
+                .map(|boundary| boundary.update(params, state));
+            match action {
+                Some(Boundary::ReplyComplete) => turn.completed_step = Some(turn.last_reply()),
+                Some(Boundary::Release) => turn.release_steers(emit),
+                Some(Boundary::FinishReply) => {
+                    if let Some(reply) = turn.last_reply() {
+                        turn.finish_reply(emit, &reply);
+                    }
+                }
+                Some(Boundary::Ignore) | None => {}
+            }
+        });
+    }
+}
+
+fn steer(
+    turn: &Turn,
+    message: &MessageId,
+    status: SteerStatus,
+    at_prompt_start: bool,
+) -> AdapterEvent {
+    AdapterEvent::SteerUpdated {
+        thread: turn.input.thread_id.clone(),
+        run: turn.input.run_id.clone(),
+        message: message.clone(),
+        status,
+        at_prompt_start,
+    }
+}
+
+impl Turn {
+    pub(super) fn announce_steer(&mut self, emit: &mut Emit<'_>, message: &MessageId) {
+        let steer_of = |it: &&mut PendingSteer| &it.message == message && !it.announced;
+        if let Some(pending) = self.steers.iter_mut().find(steer_of) {
+            pending.announced = true;
+            emit.out
+                .push(steer(self, message, SteerStatus::Pending, false));
+        }
+    }
+
+    /// The agent has come to what was sent into the turn
+    /// (`releaseDeferredPromptSteers`).
+    pub(super) fn release_steers(&mut self, emit: &mut Emit<'_>) {
+        let Some(reply) = self.completed_step.take() else {
+            return;
+        };
+        let (ready, waiting) = std::mem::take(&mut self.steers)
+            .into_iter()
+            .partition(|it| it.sent);
+        self.steers = waiting;
+        let ready: Vec<PendingSteer> = ready;
+        if ready.is_empty() {
+            return;
+        }
+        match reply {
+            Some(reply) => self.finish_reply(emit, &reply),
+            None => self.close_texts(emit),
+        }
+        for pending in ready {
+            if !pending.announced {
+                emit.out
+                    .push(steer(self, &pending.message, SteerStatus::Pending, false));
+            }
+            emit.out
+                .push(steer(self, &pending.message, SteerStatus::Completed, true));
+        }
+    }
+
+    /// The turn is over with messages the agent may not have come to
+    /// (`settlePendingPromptSteers`).
+    pub(super) fn settle_steers(&mut self, emit: &mut Emit<'_>, completed: bool) {
+        self.completed_step = None;
+        for pending in std::mem::take(&mut self.steers) {
+            if completed && pending.sent {
+                if pending.announced {
+                    emit.out
+                        .push(steer(self, &pending.message, SteerStatus::Completed, false));
+                }
+            } else if pending.sent && !pending.announced {
+                // Left pending: the message is sent again in a turn of its own.
+                emit.out
+                    .push(steer(self, &pending.message, SteerStatus::Pending, false));
+            }
+        }
+    }
+}
+
+impl State {
+    /// Texts an agent repeats when it loads an old session
+    /// (`rememberSnapshotText`).
+    fn remember_history(&mut self, params: &Object, updates: &[Update], now: Timestamp) {
+        let update = object(params.get("update"));
+        let kind = update
+            .and_then(|update| text_of(update, "sessionUpdate"))
+            .unwrap_or("");
+        let id = update
+            .and_then(|update| text_of(update, "messageId"))
+            .filter(|id| !id.is_empty());
+        let content = || {
+            let content = update.and_then(|update| update.get("content"))?;
+            crate::model::content_text(content).filter(|text| !text.is_empty())
+        };
+        let (role, text) = match (kind, updates) {
+            ("user_message_chunk", _) => ("user", content()),
+            (_, [Update::Text { text, .. }]) => ("assistant", Some(text.clone())),
+            _ => {
+                self.history.pause();
+                return;
+            }
+        };
+        if let Some(text) = text {
+            self.history.append(role, id, &text, now);
+        }
+    }
+}

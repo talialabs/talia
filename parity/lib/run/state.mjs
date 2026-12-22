@@ -141,14 +141,18 @@ function claudeRecords(sandbox) {
   }
   const conversations = [];
   const oneShots = [];
+  const agents = [];
   for (const entries of processes.values()) {
     const args = entries.find((entry) => entry.args)?.args ?? [];
-    if (args.includes("--json-schema")) oneShots.push({ args });
+    if (entries[0].agy) {
+      if (entries.some((entry) => entry.prompt !== undefined)) agents.push(entries);
+    } else if (args.includes("--json-schema")) oneShots.push({ args });
     else if (entries.some((entry) => entry.prompt !== undefined)) conversations.push(entries);
   }
   return [
     { label: "claude conversations", kind: "claude", scope: "claude", value: conversations },
     { label: "claude one-shot calls", kind: "claude", scope: "claude", value: oneShots, unordered: true },
+    ...(agents.length > 0 ? [{ label: "agy conversations", kind: "claude", scope: "claude", value: agents }] : []),
   ];
 }
 

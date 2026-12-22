@@ -1,0 +1,1 @@
+query RoutingIdentityViewer{rateLimit{cost} viewer{databaseId login}}

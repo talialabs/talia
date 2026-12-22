@@ -1,11 +1,15 @@
 //! `pullRequests.detail` on GitHub (`PullRequestService.detail`,
 //! `GitHubPullRequestApi.getPullRequestDetail`, `toPullRequestCore`).
 
+use std::collections::HashMap;
+use std::sync::{Mutex, PoisonError};
+
 use futures_util::future::join;
 use serde_json::{Map, Value, json};
 
-use crate::github::{Context, GitHubError, GraphQlRequest, RestRequest, rows};
-use crate::list::{Listing, Repository};
+use crate::activity::next_cursor;
+use crate::github::{Context, GitHubError, GraphQlRequest, Problem, RestRequest, rows};
+use crate::list::{Listing, Repository, lock};
 use crate::summary::{ReadFailure, Reason};
 
 const DETAIL_TTL_MS: i64 = 60_000;
@@ -13,6 +17,95 @@ const MERGED_DETAIL_TTL_MS: i64 = 10 * 60_000;
 /// Runs a person could approve before the list of them is not to be trusted.
 const APPROVAL_LIMIT: usize = 1_000;
 const UNFINISHED: [&str; 5] = ["requested", "queued", "pending", "waiting", "in_progress"];
+/// How long a refusal is not asked about again.
+const REFUSED_MS: i64 = 10 * 60_000;
+const REFUSALS: usize = 512;
+/// Pages of 100 read of a head's checks.
+/// How many pull requests are remembered for a read that fails.
+const SEEN_CAPACITY: usize = 64;
+const CHECK_PAGES: usize = 10;
+const UNREADABLE: &str = "GitHub returned an unreadable getPullRequestDetail response.";
+
+/// What GitHub refused a login, so that it is not asked for twice every time.
+#[derive(Default)]
+pub(crate) struct Refusals(Mutex<HashMap<String, i64>>);
+
+impl Refusals {
+    fn known(&self, key: &str, now: i64) -> bool {
+        let held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        held.get(key).is_some_and(|at| now - at < REFUSED_MS)
+    }
+
+    fn remember(&self, key: &str, now: i64) {
+        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        if held.len() >= REFUSALS {
+            held.clear();
+        }
+        held.insert(key.to_owned(), now);
+    }
+}
+
+/// The key of what is held about one pull request, however it was named.
+pub(crate) fn ref_key(kind: &str, repository: &Repository, number: u64) -> String {
+    format!(
+        "{kind} {} {} {} {number}",
+        repository.project_id,
+        repository.host,
+        repository.name.to_lowercase()
+    )
+}
+
+/// The head's checks, as far as they can be told.
+pub(crate) struct Observed {
+    pub state: &'static str,
+    pub checks: Vec<Value>,
+    /// Runs waiting for approval, or `None` when that cannot be told.
+    pub approvals: Option<usize>,
+}
+
+fn state_of(pr: &Value) -> &'static str {
+    let state = pr["state"].as_str().unwrap_or_default();
+    match state {
+        _ if trimmed(&pr["mergedAt"]).is_some() || state == "MERGED" => "merged",
+        "CLOSED" => "closed",
+        _ => "open",
+    }
+}
+
+/// A GraphQL path as dotted words, indices as `#`.
+fn path_of(problem: &Problem) -> String {
+    let steps = problem.path.iter().flatten().map(|step| match step {
+        Value::String(name) => name.as_str(),
+        _ => "#",
+    });
+    steps.collect::<Vec<_>>().join(".")
+}
+
+/// GitHub can lack `refs/pull/<number>/head` for a pull request it answers.
+fn missing_pull_ref(problem: &Problem) -> bool {
+    problem.kind.as_deref() == Some("NOT_FOUND")
+        && path_of(problem) == "repository.pullRequest.baseRef.compare"
+}
+
+/// A requested team the viewer cannot see.
+fn refused_reviewer(problem: &Problem) -> bool {
+    problem.kind.as_deref() == Some("FORBIDDEN")
+        && path_of(problem) == "repository.pullRequest.reviewRequests.nodes.#.requestedReviewer"
+}
+
+/// A login that may not read the checks, only how they stand together.
+fn refused_check(problem: &Problem) -> bool {
+    const CONTEXTS: &str =
+        "repository.pullRequest.commits.nodes.#.commit.statusCheckRollup.contexts";
+    let path = path_of(problem);
+    problem.kind.as_deref() == Some("FORBIDDEN")
+        && [
+            "Resource not accessible by personal access token",
+            "Resource not accessible by integration",
+        ]
+        .contains(&problem.message.as_str())
+        && (path == CONTEXTS || path.strip_prefix(CONTEXTS) == Some(".nodes.#"))
+}
 
 /// What this server can do with a pull request on GitHub.
 fn capabilities() -> Value {
@@ -239,7 +332,7 @@ fn run_of(check: &Value) -> Option<u64> {
     rest.split('/').next()?.parse().ok()
 }
 
-fn encoded(text: &str) -> String {
+pub(crate) fn encoded(text: &str) -> String {
     let keep = |byte: u8| byte.is_ascii_alphanumeric() || b"-_.!~*'()".contains(&byte);
     text.bytes()
         .map(|byte| match keep(byte) {
@@ -269,6 +362,7 @@ pub(crate) struct Pull<'a> {
     pub head_branch: &'a str,
     pub head_owner: Option<&'a str>,
     pub cross_repository: bool,
+    pub interactive: bool,
 }
 
 /// The actions the viewer's access allows, in the order upstream names them.
@@ -302,32 +396,56 @@ pub(crate) fn allowed_actions(
 impl Listing {
     /// Upstream's `pullRequests.detail`, or its error.
     pub async fn detail(&self, input: &Value) -> Result<Value, Value> {
-        let key = format!("detail {input}");
+        let repository = self.addressed(input).await?;
+        let number = input["number"].as_u64().unwrap_or_default();
+        let key = ref_key("detail", &repository, number);
         if let Some(held) = self.held(&key, DETAIL_TTL_MS, MERGED_DETAIL_TTL_MS) {
             return Ok(held);
         }
-        let repository = self.addressed(input).await?;
-        let number = input["number"].as_u64().unwrap_or_default();
+        let flight = self.flight(ref_key("core", &repository, number));
+        let _flight = flight.lock().await;
+        if let Some(held) = self.held(&key, DETAIL_TTL_MS, MERGED_DETAIL_TTL_MS) {
+            return Ok(held);
+        }
         let read = join(
-            self.core(&repository, number),
+            self.core(&repository, number, true),
             self.viewer(&repository.host),
         )
         .await;
         let (core, viewer) = read;
-        let failed = |failure: ReadFailure| {
-            let mut error = failure.wire();
-            if error["_tag"] == "PullRequestOperationError" {
-                error["operation"] = json!("detail");
-            }
-            error
+        let detail = match core {
+            Ok(core) => self.shape(&repository, number, &core, viewer.ok()).await,
+            Err(failure) => Err(failure),
         };
-        let core = core.map_err(failed)?;
-        let detail = self
-            .shape(&repository, number, &core, viewer.ok())
-            .await
-            .map_err(failed)?;
+        let detail = match detail {
+            Ok(detail) => detail,
+            Err(failure) => return self.last_seen(&key, input, failure),
+        };
+        lock(&self.seen).shift_remove(&key);
+        if lock(&self.seen).len() >= SEEN_CAPACITY {
+            lock(&self.seen).shift_remove_index(0);
+        }
+        lock(&self.seen).insert(key.clone(), detail.clone());
         self.hold(key, detail.clone());
+        self.seed_checks(&repository, number, &detail);
         Ok(detail)
+    }
+
+    /// What was last read of a pull request, for a read that failed or met a
+    /// rate limit: a reader who did not ask for what is true now gets that.
+    fn last_seen(&self, key: &str, input: &Value, failure: ReadFailure) -> Result<Value, Value> {
+        let passing = matches!(failure.reason, Reason::Failed | Reason::RateLimited(_));
+        if passing
+            && input["allowStale"] != false
+            && let Some(seen) = lock(&self.seen).get(key)
+        {
+            return Ok(seen.clone());
+        }
+        let mut error = failure.wire();
+        if error["_tag"] == "PullRequestOperationError" {
+            error["operation"] = json!("detail");
+        }
+        Err(error)
     }
 
     /// The repository a reference made from a project names
@@ -375,11 +493,14 @@ impl Listing {
         Err(unsupported)
     }
 
-    /// The pull request and what its repository allows, as GitHub has them.
+    /// The pull request and what its repository allows, as GitHub has them:
+    /// every check of its head, and the rules of the branch it merges into.
+    /// `interactive` for a person who waits, so the quota's reserve is theirs.
     pub(crate) async fn core(
         &self,
         repository: &Repository,
         number: u64,
+        interactive: bool,
     ) -> Result<Value, ReadFailure> {
         let invalid = || ReadFailure {
             reason: Reason::Unsupported,
@@ -391,7 +512,7 @@ impl Listing {
         if repository.host != "github.com" {
             return Err(invalid());
         }
-        let ask = |detailed: bool| {
+        let ask = async |detailed: bool, reviewers: u32| {
             let request = GraphQlRequest {
                 query: include_str!("github/queries/core.graphql")
                     .trim_end()
@@ -403,7 +524,7 @@ impl Listing {
                     "number": number,
                     "headRef": format!("refs/pull/{number}/head"),
                     "required": true,
-                    "requestedReviewers": 100,
+                    "requestedReviewers": reviewers,
                     "detailedChecks": detailed,
                     "mergeQueue": true,
                     "branchRules": true,
@@ -411,30 +532,53 @@ impl Listing {
                 max_bytes: None,
                 timeout: None,
             };
-            let context = Context::new(&repository.host, "getPullRequestDetail").interactive(true);
-            async move { self.github.graphql(&context, request).await }
+            let context =
+                Context::new(&repository.host, "getPullRequestDetail").interactive(interactive);
+            self.github.graphql(&context, request).await
         };
-        let mut answer = ask(true).await?;
-        let on = |part: &str| {
-            answer.problems.iter().any(|problem| {
-                let path = problem.path.iter().flatten();
-                path.into_iter().any(|step| step == part)
-            })
+        let scope = self
+            .github
+            .credential_scope(&repository.host, &repository.name)
+            .await;
+        let refused_checks = format!("{scope} {} {}", repository.host, repository.name);
+        let refused_reviewers = format!("{refused_checks} {number}");
+        let now = || self.clock.now_millis();
+        let read = async |detailed: bool| {
+            if self.refused.known(&refused_reviewers, now()) {
+                return ask(detailed, 0).await;
+            }
+            let answer = ask(detailed, 100).await?;
+            let only_reviewers = answer.problems.iter().any(refused_reviewer)
+                && answer
+                    .problems
+                    .iter()
+                    .all(|problem| refused_reviewer(problem) || missing_pull_ref(problem));
+            if !only_reviewers {
+                return Ok(answer);
+            }
+            self.refused.remember(&refused_reviewers, now());
+            ask(detailed, 0).await
         };
-        // A credential that may not read the checks still reads the rest.
-        if on("contexts") {
-            answer = ask(false).await?;
+        let detailed = !self.refused.known(&refused_checks, now());
+        let mut answer = read(detailed).await?;
+        let unreadable_checks = detailed
+            && answer.problems.iter().any(refused_check)
+            && answer.problems.iter().all(|problem| {
+                refused_check(problem) || refused_reviewer(problem) || missing_pull_ref(problem)
+            });
+        if unreadable_checks {
+            self.refused.remember(&refused_checks, now());
+            if answer.problems.iter().any(refused_reviewer) {
+                self.refused.remember(&refused_reviewers, now());
+            }
+            answer = read(false).await?;
         }
         // A head GitHub has no ref for cannot be compared with the base.
-        let tolerated = !answer.problems.is_empty()
-            && answer.problems.iter().all(|problem| {
-                let path = problem.path.iter().flatten();
-                path.into_iter().any(|step| step == "compare")
-            });
+        let tolerated = answer.problems.iter().all(missing_pull_ref);
         if !tolerated && let Some(error) = answer.error() {
             return Err(error.into());
         }
-        let found = answer.data["repository"].clone();
+        let mut found = answer.data["repository"].clone();
         if found["pullRequest"].is_null() {
             // Upstream names no credential here, also for a repository it sees.
             return Err(GitHubError::NotFound {
@@ -447,13 +591,164 @@ impl Listing {
             }
             .into());
         }
+        self.rest_of_checks(repository, number, &mut found, interactive)
+            .await?;
+        found["mergeRules"] = self.merge_rules(repository, &found, interactive).await?;
         Ok(found)
     }
 
-    async fn runs(&self, host: &str, operation: &str, path: &str) -> Result<Value, GitHubError> {
-        let context = Context::new(host, operation).interactive(true);
-        let response = self.github.rest(&context, RestRequest::get(path)).await?;
-        Ok(response.json().unwrap_or_default())
+    /// The checks past the first hundred, page by page. Each page names the
+    /// head it read, so a push between two does not mix their checks.
+    async fn rest_of_checks(
+        &self,
+        repository: &Repository,
+        number: u64,
+        found: &mut Value,
+        interactive: bool,
+    ) -> Result<(), ReadFailure> {
+        let Some((owner, name)) = repository.name.split_once('/') else {
+            return Ok(());
+        };
+        let head = found["pullRequest"]["headRefOid"].clone();
+        let at = "/pullRequest/commits/nodes/0/commit/statusCheckRollup/contexts";
+        let Some(contexts) = found.pointer(at) else {
+            return Ok(());
+        };
+        let mut after = next_cursor(contexts);
+        for _ in 1..CHECK_PAGES {
+            let Some(cursor) = after.take() else {
+                break;
+            };
+            let variables = json!({
+                "owner": owner,
+                "name": name,
+                "number": number,
+                "required": true,
+                "after": cursor,
+            });
+            let data = self
+                .detail_page(
+                    repository,
+                    "PullRequestCheckContexts",
+                    include_str!("github/queries/check_contexts.graphql"),
+                    variables,
+                    interactive,
+                )
+                .await?;
+            let pr = &data["repository"]["pullRequest"];
+            if pr.is_null() || pr["headRefOid"] != head {
+                return Err(ReadFailure {
+                    reason: Reason::Failed,
+                    detail: UNREADABLE.to_owned(),
+                    operation: "detail",
+                });
+            }
+            let page = &pr["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"];
+            let next = next_cursor(page);
+            // A page that names itself as the next would be read for ever.
+            if next.as_deref() == Some(&cursor) {
+                break;
+            }
+            let more: Vec<Value> = nodes(page).cloned().collect();
+            if let Some(held) = found
+                .pointer_mut(at)
+                .and_then(|contexts| contexts["nodes"].as_array_mut())
+            {
+                held.extend(more);
+            }
+            after = next;
+        }
+        Ok(())
+    }
+
+    /// Every rule of the branch a merge lands on, which for a stack is the one
+    /// under all of it: `{refUpdateRule, rules: [..]}` and what the
+    /// repository allows.
+    async fn merge_rules(
+        &self,
+        repository: &Repository,
+        found: &Value,
+        interactive: bool,
+    ) -> Result<Value, ReadFailure> {
+        let Some((owner, name)) = repository.name.split_once('/') else {
+            return Ok(Value::Null);
+        };
+        let pr = &found["pullRequest"];
+        let base = pr["baseRefName"].as_str().unwrap_or_default();
+        let branch = pr["stack"]["baseRefName"].as_str().unwrap_or(base);
+        let page = async |after: Value| {
+            let variables = json!({
+                "owner": owner,
+                "name": name,
+                "ref": format!("refs/heads/{branch}"),
+                "after": after,
+            });
+            let data = self
+                .detail_page(
+                    repository,
+                    "PullRequestBaseMergeRules",
+                    include_str!("github/queries/base_merge_rules.graphql"),
+                    variables,
+                    interactive,
+                )
+                .await?;
+            Ok::<_, ReadFailure>(data["repository"].clone())
+        };
+        let (methods, mut branch_ref) = match branch == base {
+            true => (found.clone(), pr["baseRef"].clone()),
+            false => {
+                let read = page(Value::Null).await?;
+                let branch_ref = read["ref"].clone();
+                (read, branch_ref)
+            }
+        };
+        let linear = branch_ref["refUpdateRule"]["requiresLinearHistory"].clone();
+        let mut rules: Vec<Value> = Vec::new();
+        let mut seen = Vec::new();
+        loop {
+            let held = &branch_ref["rules"];
+            rules.extend(nodes(held).cloned());
+            if held["pageInfo"]["hasNextPage"] != true {
+                break;
+            }
+            let next = held["pageInfo"]["endCursor"].clone();
+            if next.is_null() || seen.contains(&next) {
+                return Err(ReadFailure {
+                    reason: Reason::Failed,
+                    detail: UNREADABLE.to_owned(),
+                    operation: "detail",
+                });
+            }
+            seen.push(next.clone());
+            branch_ref = page(next).await?["ref"].clone();
+        }
+        Ok(json!({
+            "mergeCommitAllowed": methods["mergeCommitAllowed"],
+            "squashMergeAllowed": methods["squashMergeAllowed"],
+            "rebaseMergeAllowed": methods["rebaseMergeAllowed"],
+            "requiresLinearHistory": linear,
+            "rules": rules,
+        }))
+    }
+
+    async fn detail_page(
+        &self,
+        repository: &Repository,
+        operation_name: &str,
+        document: &str,
+        variables: Value,
+        interactive: bool,
+    ) -> Result<Value, ReadFailure> {
+        let request = GraphQlRequest {
+            query: document.to_owned(),
+            operation_name: operation_name.to_owned(),
+            variables,
+            max_bytes: None,
+            timeout: None,
+        };
+        let context =
+            Context::new(&repository.host, "getPullRequestDetail").interactive(interactive);
+        Ok(self.github.graphql(&context, request).await?.strict()?)
     }
 
     /// The runs waiting for approval. An answer is refused when the head is
@@ -472,9 +767,10 @@ impl Listing {
                 encoded(pull.head_sha),
                 encoded(pull.head_branch),
             );
-            let found = self
-                .runs(host, "listWorkflowRunsRequiringApproval", &path)
-                .await?;
+            let context = Context::new(host, "listWorkflowRunsRequiringApproval")
+                .interactive(pull.interactive);
+            let response = self.github.rest(&context, RestRequest::get(path)).await?;
+            let found = response.json().unwrap_or_default();
             let runs = found["workflow_runs"].as_array();
             waiting.extend(
                 runs.into_iter()
@@ -525,7 +821,8 @@ impl Listing {
                 max_bytes: None,
                 timeout: None,
             };
-            let context = Context::new(host, "listWorkflowRunsRequiringApproval");
+            let context = Context::new(host, "listWorkflowRunsRequiringApproval")
+                .interactive(pull.interactive);
             let data = self.github.graphql(&context, request).await?.strict()?;
             let found = &data["repository"]["pullRequests"];
             for head in nodes(found) {
@@ -556,7 +853,9 @@ impl Listing {
             pull.repository.name,
             encoded(pull.head_sha)
         );
-        let unfinished = self.runs(&pull.repository.host, "listUnfinishedWorkflowRuns", &path);
+        let context = Context::new(&pull.repository.host, "listUnfinishedWorkflowRuns")
+            .interactive(pull.interactive);
+        let unfinished = self.github.revalidated(&context, &path);
         let (waiting, unfinished) = join(self.waiting(pull), unfinished).await;
         let waiting = match waiting {
             Err(error) if limited(&error) => return Err(error),
@@ -564,7 +863,7 @@ impl Listing {
         };
         let unfinished = match unfinished {
             Err(error) if limited(&error) => return Err(error),
-            found => found.unwrap_or_default(),
+            found => found.ok().flatten().unwrap_or_default(),
         };
         let unfinished = unfinished["workflow_runs"]
             .as_array()
@@ -579,20 +878,16 @@ impl Listing {
         })
     }
 
-    async fn shape(
+    /// The checks of the head, with the runs that have not reported one.
+    pub(crate) async fn observed(
         &self,
         repository: &Repository,
         number: u64,
         found: &Value,
-        viewer: Option<String>,
-    ) -> Result<Value, ReadFailure> {
+        interactive: bool,
+    ) -> Result<Observed, ReadFailure> {
         let pr = &found["pullRequest"];
-        let state = pr["state"].as_str().unwrap_or_default();
-        let state = match state {
-            _ if trimmed(&pr["mergedAt"]).is_some() || state == "MERGED" => "merged",
-            "CLOSED" => "closed",
-            _ => "open",
-        };
+        let state = state_of(pr);
         let rollup = &pr["commits"]["nodes"][0]["commit"]["statusCheckRollup"];
         let overall;
         let contexts: Vec<&Value> = match rollup.get("contexts") {
@@ -623,6 +918,7 @@ impl Listing {
                     head_branch,
                     head_owner,
                     cross_repository,
+                    interactive,
                 };
                 let found = self.workflows(&pull).await?;
                 (found.waiting, found.unfinished)
@@ -667,7 +963,26 @@ impl Listing {
                 "placeholder": true,
             }));
         }
+        Ok(Observed {
+            state,
+            checks: shown,
+            approvals: waiting.map(|runs| runs.len()),
+        })
+    }
 
+    async fn shape(
+        &self,
+        repository: &Repository,
+        number: u64,
+        found: &Value,
+        viewer: Option<String>,
+    ) -> Result<Value, ReadFailure> {
+        let pr = &found["pullRequest"];
+        let observed = self.observed(repository, number, found, true).await?;
+        let state = observed.state;
+        let head_sha = trimmed(&pr["headRefOid"]);
+        let head_branch = pr["headRefName"].as_str().unwrap_or_default();
+        let cross_repository = pr["isCrossRepository"] == true;
         let host = repository.host.as_str();
         let author = crate::github::actor(pr.get("author"), host);
         let mut reviewers = Vec::new();
@@ -702,14 +1017,15 @@ impl Listing {
             .then(|| base["compare"]["behindBy"].as_u64());
         let behind = comparison.flatten();
 
-        let method = |key: &str| found[key] == true;
+        let landed = &found["mergeRules"];
+        let method = |key: &str| landed[key] == true;
         let mut merge = method("mergeCommitAllowed");
         let mut squash = method("squashMergeAllowed");
         let mut rebase = method("rebaseMergeAllowed");
-        if base["refUpdateRule"]["requiresLinearHistory"] == true {
+        if landed["requiresLinearHistory"] == true {
             merge = false;
         }
-        for rule in nodes(&base["rules"]) {
+        for rule in landed["rules"].as_array().into_iter().flatten() {
             if rule["type"] == "REQUIRED_LINEAR_HISTORY" {
                 merge = false;
             }
@@ -838,7 +1154,7 @@ impl Listing {
         put("closedAt", json!(trimmed(&pr["closedAt"])));
         put("reviewers", json!(reviewers));
         put("labels", json!(labels));
-        put("checks", json!(shown));
+        put("checks", json!(observed.checks));
         put(
             "mergeCapabilities",
             json!({ "merge": merge, "squash": squash, "rebase": rebase }),
@@ -886,8 +1202,8 @@ impl Listing {
             "maintainerCanModify",
             json!(pr["maintainerCanModify"] == true),
         );
-        if let Some(waiting) = &waiting {
-            put("workflowApprovalsRequired", json!(waiting.len()));
+        if let Some(waiting) = observed.approvals {
+            put("workflowApprovalsRequired", json!(waiting));
         }
         if let Some(removal) = nodes(&pr["mergeQueueRemovals"]).last()
             && removal.get("id").is_some()

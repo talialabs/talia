@@ -1,0 +1,321 @@
+// A scripted stand-in for `agy`, Google's Antigravity CLI, as an ACP agent. Its
+// answer to `initialize` is what release 1.6.1 says with an empty profile; what
+// a turn sends has the shapes upstream's tests use. What a turn does is decided
+// by a word in the prompt, as for the fake `claude`:
+//
+//   PARITY HOLD   say something, then wait to be cancelled
+//   PARITY STEER  say something, wait for another prompt, and answer that one
+//   PARITY TOOL   ask permission to run a command, then report the answer
+//   PARITY WRITE  write parity.txt in the working directory
+//   PARITY PLAN   go through a two-step checklist
+//   PARITY ASK    ask the user a question with two answers
+//   PARITY RECALL say how many prompts the session has had
+//   anything else answer in two paragraphs
+//
+// A session is a file in the profile, so that it can be resumed after a restart.
+import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { createInterface } from "node:readline";
+import { setTimeout as delay } from "node:timers/promises";
+
+const VERSION = "1.6.1";
+const args = process.argv.slice(2);
+const logFile = process.env.PARITY_CLAUDE_LOG;
+const log = (entry) => {
+  if (logFile) appendFileSync(logFile, `${JSON.stringify({ pid: process.pid, agy: true, ...entry })}\n`);
+};
+if (args[0] === "--version") {
+  console.log(VERSION);
+  process.exit(0);
+}
+if (args[0] === "acp" && args.includes("--help")) {
+  console.log("Usage: agy acp");
+  process.exit(0);
+}
+const flag = (name) => args[args.indexOf(name) + 1];
+if (args[0] !== "acp" || !args.includes("--gemini-dir")) {
+  console.error(`fake agy: unsupported arguments: ${args.join(" ")}`);
+  process.exit(1);
+}
+const kept = [
+  "AGY_ACP_FORCE_FILE_STORAGE",
+  "AGY_CLI_DISABLE_AUTO_UPDATE",
+  "AGY_CLI_FORCE_FILE_TOKEN_STORAGE",
+  "GEMINI_API_KEY",
+  "GEMINI_HOME",
+  "GOOGLE_API_KEY",
+  "SSH_CONNECTION",
+  "SSL_CERT_FILE",
+  "T3CODE_THREAD_ID",
+];
+log({ args, cwd: process.cwd(), env: Object.fromEntries(kept.map((name) => [name, process.env[name]])) });
+
+const sessions = join(flag("--gemini-dir"), flag("--app-data-dir"), "parity-sessions");
+mkdirSync(sessions, { recursive: true });
+const file = (id) => join(sessions, `${id}.json`);
+
+// Ids end up in the server's own, so they count up from a file beside the log:
+// the same on both servers, and unique across restarts. talia opens a session
+// more, to learn the models, so sessions have a count of their own.
+const counts = {};
+function next(what = "ids") {
+  const counter = logFile && `${logFile}.${what}`;
+  if (counter && existsSync(counter)) counts[what] = Number(readFileSync(counter, "utf8"));
+  counts[what] = (counts[what] ?? 0) + 1;
+  if (counter) writeFileSync(counter, String(counts[what]));
+  return counts[what];
+}
+
+const send = (message) => process.stdout.write(`${JSON.stringify({ jsonrpc: "2.0", ...message })}\n`);
+const waiting = new Map();
+let requests = 0;
+const ask = (method, params) =>
+  new Promise((resolve) => {
+    const id = `agy-${++requests}`;
+    waiting.set(id, resolve);
+    send({ id, method, params });
+  });
+
+const select = (id, name, category, currentValue, values) => ({
+  type: "select",
+  id,
+  name,
+  category,
+  currentValue,
+  options: values.map(([value, name]) => ({ value, name })),
+});
+let model = "gemini-parity-pro";
+let level = "high";
+const configOptions = () => [
+  select("model", "Model", "model", model, [["gemini-parity-pro", "Gemini Parity Pro"], ["gemini-parity-flash", "Gemini Parity Flash"]]),
+  select("thinking", "Thinking", "thought_level", level, [["low", "Low"], ["high", "High"]]),
+];
+let mode = "default";
+const setup = () => ({
+  configOptions: configOptions(),
+  modes: { currentModeId: mode, availableModes: [{ id: "default", name: "Default" }, { id: "auto", name: "Auto" }] },
+});
+
+let session;
+let cancelled = false;
+let onCancel = () => {};
+let onSteer;
+const update = (fields) => send({ method: "session/update", params: { sessionId: session, update: fields } });
+const say = (text) => update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
+const usage = () => update({ sessionUpdate: "usage_update", used: 1200, size: 1000000 });
+const ended = (stopReason = "end_turn") => ({
+  stopReason,
+  usage: { totalTokens: 30, inputTokens: 20, outputTokens: 10, cachedReadTokens: 0, thoughtTokens: 0 },
+});
+
+async function permitted(call, question) {
+  const answer = await ask("session/request_permission", {
+    sessionId: session,
+    toolCall: { ...call, title: question },
+    options: [
+      { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+      { optionId: "allow_always", name: "Always allow", kind: "allow_always" },
+      { optionId: "reject_once", name: "Deny", kind: "reject_once" },
+    ],
+  });
+  return answer.outcome?.optionId ?? answer.outcome?.outcome;
+}
+
+async function turn(text) {
+  const has = (word) => text.includes(`PARITY ${word}`);
+  if (has("WAIT")) while (!existsSync(`${logFile}.go`)) await delay(10);
+  if (has("HOLD")) {
+    say("Holding until interrupted.");
+    await new Promise((resolve) => {
+      onCancel = resolve;
+      if (cancelled) resolve();
+    });
+    return ended("cancelled");
+  }
+  if (has("STEER")) {
+    const steered = new Promise((resolve) => (onSteer = resolve));
+    say("First I look around.");
+    usage();
+    const more = await steered;
+    say(`Then I was told: ${more}`);
+    usage();
+    return ended();
+  }
+  if (has("TOOL")) {
+    const command = "printf 'one\\ntwo\\n'";
+    const call = {
+      toolCallId: `call-${next()}`,
+      title: "Running run_command",
+      kind: "execute",
+      rawInput: { CommandLine: command, Cwd: process.cwd() },
+    };
+    say("I run a command.");
+    update({ sessionUpdate: "tool_call", ...call, status: "pending" });
+    const answer = await permitted({ ...call, status: "pending" }, "Run run_command?");
+    if (answer?.startsWith("allow")) {
+      update({ sessionUpdate: "tool_call_update", toolCallId: call.toolCallId, status: "in_progress" });
+      update({
+        sessionUpdate: "tool_call_update",
+        toolCallId: call.toolCallId,
+        status: "completed",
+        rawOutput: { combinedOutput: "one\ntwo\n", exitCode: 0 },
+      });
+      say("It printed two lines.");
+    } else {
+      update({ sessionUpdate: "tool_call_update", toolCallId: call.toolCallId, status: "failed" });
+      say(`I may not: ${answer}.`);
+    }
+  } else if (has("WRITE")) {
+    const path = join(process.cwd(), "parity.txt");
+    const call = {
+      toolCallId: `call-${next()}`,
+      title: "Running write_to_file",
+      kind: "edit",
+      rawInput: { TargetFile: path, CodeContent: "written\n" },
+      locations: [{ path }],
+      content: [{ type: "diff", path, oldText: null, newText: "written\n" }],
+    };
+    update({ sessionUpdate: "tool_call", ...call, status: "pending" });
+    const answer = await permitted({ ...call, status: "pending" }, "Run write_to_file?");
+    if (answer?.startsWith("allow")) writeFileSync(path, "written\n");
+    update({
+      sessionUpdate: "tool_call_update",
+      toolCallId: call.toolCallId,
+      status: answer?.startsWith("allow") ? "completed" : "failed",
+    });
+    say("The file is written.");
+  } else if (has("PLAN")) {
+    const step = async (id, first, second) => {
+      const rawInput = { steps: [{ title: "Look", status: first }, { title: "Leap", status: second }] };
+      const call = { toolCallId: id, title: "Run update_steps", kind: "other" };
+      update({ sessionUpdate: "tool_call", ...call, status: "in_progress", rawInput });
+      update({ sessionUpdate: "tool_call_update", toolCallId: id, status: "completed" });
+      await delay(20);
+    };
+    await step(`call-${next()}`, "in_progress", "pending");
+    await step(`call-${next()}`, "done", "done");
+    say("Both steps are done.");
+  } else if (has("ASK")) {
+    const answer = await ask("session/request_permission", {
+      sessionId: session,
+      toolCall: { toolCallId: `interaction_${next()}`, title: "Which colour?", kind: "other" },
+      options: [
+        { optionId: "red", name: "Red", kind: "allow_once" },
+        { optionId: "blue", name: "Blue", kind: "allow_once" },
+      ],
+    });
+    say(`You chose ${answer.outcome?.optionId ?? "nothing"}.`);
+  } else if (has("RECALL")) {
+    say(`This is prompt ${JSON.parse(readFileSync(file(session), "utf8")).prompts}.`);
+  } else {
+    update({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "I think. " } });
+    // Items of the same millisecond would be sorted by their id.
+    await delay(20);
+    say("The first paragraph.\n\n");
+    say("The second one.");
+  }
+  if (cancelled) return ended("cancelled");
+  usage();
+  return ended();
+}
+
+const running = new Set();
+const methods = {
+  initialize: () => ({
+    protocolVersion: 1,
+    agentCapabilities: {
+      loadSession: true,
+      promptCapabilities: { image: true, audio: true, embeddedContext: true },
+      sessionCapabilities: { resume: {}, close: {}, load: {}, list: {}, additionalDirectories: {}, fork: {} },
+      mcpCapabilities: { http: true },
+      auth: { logout: {} },
+      _meta: { antigravity: { tier: true, systemPrompt: { append: true }, autoReview: true, turnUsage: true } },
+    },
+    agentInfo: { name: "Antigravity ACP Server", version: VERSION },
+    authMethods: [
+      { id: "oauth-personal", name: "Continue with Google", description: "Log in with your Google account" },
+      { id: "gemini-api-key", name: "Gemini API key", description: "Use an API key with Gemini Developer API" },
+    ],
+  }),
+  authenticate: () => ({}),
+  "session/new": () => {
+    session = `00000000-0000-4000-8000-${String(next("sessions")).padStart(12, "0")}`;
+    writeFileSync(file(session), JSON.stringify({ prompts: 0 }));
+    return { sessionId: session, ...setup() };
+  },
+  "session/resume": ({ sessionId }) => {
+    if (!existsSync(file(sessionId))) throw { code: -32602, message: `Session not found: ${sessionId}` };
+    session = sessionId;
+    return setup();
+  },
+  "session/set_config_option": ({ configId, value }) => {
+    if (configId === "model") model = value;
+    else level = value;
+    return { configOptions: configOptions() };
+  },
+  "session/set_mode": ({ modeId }) => {
+    if (!["default", "auto"].includes(modeId)) throw { code: -32602, message: `Unknown mode: ${modeId}` };
+    mode = modeId;
+    return {};
+  },
+  "session/prompt": async ({ prompt }) => {
+    const text = prompt.flatMap((block) => (block.type === "text" ? [block.text] : [])).join("\n");
+    const known = JSON.parse(readFileSync(file(session), "utf8"));
+    writeFileSync(file(session), JSON.stringify({ prompts: known.prompts + 1 }));
+    // A prompt sent into a running one is read there, and ends with it.
+    const before = [...running].at(-1);
+    let answer;
+    if (before) {
+      onSteer?.(text);
+      answer = before;
+    } else {
+      cancelled = false;
+      answer = turn(text);
+    }
+    running.add(answer);
+    try {
+      return await answer;
+    } finally {
+      running.delete(answer);
+    }
+  },
+};
+methods["session/load"] = methods["session/resume"];
+
+for await (const line of createInterface({ input: process.stdin })) {
+  if (line.trim() === "") continue;
+  const { id, method, params, result, error } = JSON.parse(line);
+  if (method === undefined) {
+    log({ answer: result ?? error });
+    waiting.get(id)?.(result ?? {});
+    waiting.delete(id);
+  } else if (method === "session/prompt") {
+    // What the instructions say depends on the tools a server has.
+    const known = /<(t3_code_\w+)>[^]*<\/\1>/g;
+    const blocks = params.prompt.map((block) => (block.text ? { ...block, text: block.text.replace(known, "<$1>") } : block));
+    log({ prompt: blocks.map((block) => block.text ?? "").join("\n"), blocks });
+  } else if (method === "initialize") {
+    // Upstream also offers the protocol's second generation and prompt
+    // suggestions. talia has neither.
+    const { promptSuggestions, ...sessionCapabilities } = params.clientCapabilities.session;
+    log({ method, clientInfo: params.clientInfo, clientCapabilities: { ...params.clientCapabilities, session: sessionCapabilities } });
+  } else {
+    // Each server makes its own token.
+    const secret = (key, value) => (typeof value === "string" ? value.replace(/^Bearer .+/, "Bearer ...") : value);
+    log({ method, params: JSON.parse(JSON.stringify(params ?? null), secret) });
+  }
+  if (method === "session/cancel") {
+    cancelled = true;
+    onCancel();
+  } else if (method !== undefined && id !== undefined) {
+    const answer = (async () => {
+      const run = methods[method];
+      if (run === undefined) throw { code: -32601, message: `Method not found: ${method}` };
+      return run(params);
+    })();
+    answer.then(
+      (result) => send({ id, result }),
+      ({ code = -32603, message }) => send({ id, error: { code, message } }),
+    );
+  }
+}

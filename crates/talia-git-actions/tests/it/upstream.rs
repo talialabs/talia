@@ -62,6 +62,19 @@ fn without_place(text: &str) -> String {
     whole
 }
 
+/// `git worktree list` pads its paths into a column, by one space more or less
+/// from one git to another.
+fn unpadded(text: &str) -> String {
+    text.split_inclusive('\n')
+        .map(|line| match line.split_once("  ") {
+            Some((path, rest)) if path.starts_with('$') && !path.contains(' ') => {
+                format!("{path} {}", rest.trim_start_matches(' '))
+            }
+            _ => line.to_owned(),
+        })
+        .collect()
+}
+
 /// Without what differs for good reasons: times and tokens differ each time,
 /// the length of git's messages depends on the temporary paths, and causes hold
 /// what each server says of its own insides.
@@ -95,7 +108,7 @@ fn comparable(value: &mut Value) {
         // A newer git writes a `%cI` time in UTC with `Z`, an older one with
         // `+00:00`; upstream and talia both pass on what theirs says.
         Value::String(text) => {
-            *text = without_place(text);
+            *text = unpadded(&without_place(text));
             let time = text.strip_suffix("+00:00").filter(|time| {
                 time.len() == "2026-01-01T00:00:00".len() && time.as_bytes()[10] == b'T'
             });

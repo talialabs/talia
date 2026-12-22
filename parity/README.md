@@ -141,6 +141,11 @@ Such a scenario names the event types and the reason in `racing`; their place
 among the other events is then not compared (`lib/run/racing.mjs`), everything
 else about them is.
 
+A scenario on another agent spreads `scenarios/shared/antigravity.mjs`: `agent` puts
+`fake-<agent>` on the `PATH`, `settings` are added to the server's first settings, and
+`model` is what its threads use. `fake-agy/agy.mjs` lists the words it knows; it writes to
+the same log as the fake `claude`.
+
 ## Showing that a difference is caught
 
 `proof/altered-server.mjs` is upstream behind a proxy that replaces one text:
@@ -153,4 +158,4 @@ scripts/heavy parity/run 06-threads --against \
 ## Not covered
 
 - `GET *`, the web app's files: upstream run from source has no built web app.
-- Other providers than Claude, and whatever needs the network.
+- Other providers than Claude and Antigravity, and whatever needs the network.

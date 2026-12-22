@@ -202,6 +202,12 @@ impl Summaries {
         }
     }
 
+    /// The next read of every pull request of these projects asks the host.
+    pub fn invalidate_projects(&self, projects: &[String]) {
+        let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        held.retain(|key, _| !projects.contains(&key.project));
+    }
+
     fn slot(&self, reference: &PullRequestRef) -> Slot {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         if held.len() >= HELD {

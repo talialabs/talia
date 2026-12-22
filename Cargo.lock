@@ -2302,6 +2302,59 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-acp"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64",
+ "indexmap",
+ "regex",
+ "rustix",
+ "serde",
+ "serde_json",
+ "talia-claude",
+ "talia-claude-cli",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "url",
+]
+
+[[package]]
+name = "talia-antigravity"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "base64",
+ "indexmap",
+ "serde",
+ "serde_json",
+ "sha2",
+ "talia-acp",
+ "talia-app",
+ "talia-claude",
+ "talia-claude-cli",
+ "talia-contracts",
+ "talia-json",
+ "talia-kernel",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "url",
+]
+
+[[package]]
 name = "talia-app"
 version = "0.0.0"
 dependencies = [
@@ -3119,6 +3172,8 @@ dependencies = [
  "hyper",
  "hyper-rustls",
  "hyper-util",
+ "icu_normalizer",
+ "icu_properties",
  "indexmap",
  "regex",
  "rusqlite",
@@ -3339,6 +3394,7 @@ dependencies = [
  "serde",
  "serde_json",
  "subtle",
+ "talia-antigravity",
  "talia-app",
  "talia-auth",
  "talia-checkpoints",

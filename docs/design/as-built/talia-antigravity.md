@@ -1,0 +1,50 @@
+# talia-antigravity
+
+Google's Antigravity (`agy acp`) on top of `talia-acp` (T49). Upstream:
+`AntigravityAdapter.ts`, `provider/Drivers/Antigravity*.ts`.
+
+## What exists
+
+- `launch.rs`: the profile of an instance
+  (`<state>/providers/antigravity/<sha256 of the instance id>`), its environment and
+  the command. Never the user's own `~/.gemini`.
+- `flavor.rs`: sign-in, model and thinking level, modes for a policy, errors in words.
+  `steer.rs`, `questions.rs`, `prompt.rs`: a message into a turn, the agent's questions,
+  files with a message.
+- `normalize.rs`, `edit.rs`, `bounds.rs`, `files.rs`: the agent's reports in the general
+  form: titles of its tools, edits as diffs, `update_steps` as the plan, long output cut.
+- `status.rs`: its place in the provider list. `catalog.rs`: models, modes and commands
+  learnt from sessions, kept in `<profile>/talia-catalog.json`.
+
+## What differs from upstream
+
+- **Signing in is not possible in the app**, and neither is installing `agy`. The profile
+  is talia's own, so a login made in T3 Code or in a terminal is not in it. Until there is
+  a dialog, sign in with the profile's environment:
+  `agy acp --login --gemini-dir <profile> --app-data-dir antigravity-acp`.
+- To know the models without a sign-in dialog, talia opens one session in
+  `<profile>/talia-probe` when it knows none. Upstream learns them when the user signs in.
+- Only an `agy` on the `PATH` or named in the settings is used, not upstream's managed one.
+- A version that is too old is refused in the provider list, not when a session starts.
+- MCP servers of the profile: no filter by name, and the first prompt does not wait for them.
+
+## What is missing
+
+Usage limits, account name, the list of skills, titles written by Antigravity, the text for
+a full disk, titles of its swarm tools, a business login that falls back to a personal one.
+An imported thread and undo have not been tried.
+
+## What only a real session can confirm
+
+Real `agy` 1.6.1 was asked for `--version`, `--help` and one `initialize` with an empty home;
+the shapes of the rest come from upstream's code and tests, and `parity/fake-agy` repeats them.
+
+- The answer to `authenticate` without a login, and that it does not wait for a browser.
+- The titles and inputs of 1.6.1's tools, its modes and options.
+- When `usage_update` comes, and how both prompts are answered after a message into a turn.
+- `session/resume` of an old conversation, and `session/cancel` during a command.
+
+## Checked by
+
+`tests/it` against upstream's own functions (`tests/oracle/regenerate.sh`), `parity/run`
+19 to 22, and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.

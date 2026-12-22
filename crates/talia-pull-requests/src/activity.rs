@@ -97,6 +97,68 @@ impl Listing {
         Ok(activity)
     }
 
+    /// Upstream's `pullRequests.threadComments`: the next comments of one
+    /// review thread, or its error.
+    pub async fn thread_comments(&self, input: &Value) -> Result<Value, Value> {
+        const OPERATION: &str = "getReviewThreadComments";
+        let repository = self.addressed(input).await?;
+        let told = |detail: &str| {
+            json!({
+                "_tag": "PullRequestOperationError",
+                "operation": "threadComments",
+                "detail": detail,
+            })
+        };
+        let Some((owner, name)) = repository.name.split_once('/') else {
+            return Err(told("The repository name is not valid."));
+        };
+        let request = GraphQlRequest {
+            query: include_str!("github/queries/thread_comments.graphql").to_owned(),
+            operation_name: "ReviewThreadComments".to_owned(),
+            variables: json!({
+                "owner": owner,
+                "name": name,
+                "number": input["number"],
+                "threadId": input["threadId"],
+                "after": input["cursor"],
+            }),
+            max_bytes: None,
+            timeout: None,
+        };
+        let context = Context::new(&repository.host, OPERATION);
+        let answer = self.github.graphql(&context, request).await;
+        let data = answer
+            .and_then(crate::github::GraphQlAnswer::strict)
+            .map_err(|error| {
+                let mut wire = ReadFailure::from(error).wire();
+                if wire["_tag"] == "PullRequestOperationError" {
+                    wire["operation"] = json!("threadComments");
+                }
+                wire
+            })?;
+        let thread = &data["node"];
+        let asked = &data["repository"]["pullRequest"]["id"];
+        // The thread id is the client's, so it has to be of this pull request.
+        if asked.is_null() || *asked != thread["pullRequest"]["id"] {
+            return Err(told(
+                "The named subject did not belong to the named pull request.",
+            ));
+        }
+        let viewer = trimmed(&data["viewer"]["login"]);
+        let loaded: Vec<&Value> = nodes(&thread["comments"]).collect();
+        let comments: Vec<Value> = loaded
+            .iter()
+            .filter(|comment| comment["isMinimized"] != true)
+            .map(|comment| thread_comment(comment, viewer))
+            .collect();
+        let hidden = loaded.len() - comments.len();
+        Ok(json!({
+            "comments": comments,
+            "nextCursor": next_cursor(&thread["comments"]),
+            "hiddenCount": hidden,
+        }))
+    }
+
     /// One query of this read, whose answer may have no errors.
     async fn page(
         &self,
@@ -421,7 +483,7 @@ impl Threads {
     }
 }
 
-fn next_cursor(connection: &Value) -> Option<String> {
+pub(crate) fn next_cursor(connection: &Value) -> Option<String> {
     let page = &connection["pageInfo"];
     if page["hasNextPage"] != true {
         return None;
@@ -429,7 +491,7 @@ fn next_cursor(connection: &Value) -> Option<String> {
     trimmed(&page["endCursor"]).map(str::to_owned)
 }
 
-fn actor(raw: &Value) -> Option<Value> {
+pub(crate) fn actor(raw: &Value) -> Option<Value> {
     let login = trimmed(&raw["login"])?;
     let mut actor = json!({
         "login": login,
