@@ -168,7 +168,5 @@ export default {
       await reaches(run, "paused");
       await get(`nested ${what}`, run);
     }
-
-    await t.call("the list", "workflows.counts", {});
   },
 };

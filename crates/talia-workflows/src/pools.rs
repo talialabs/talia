@@ -167,14 +167,14 @@ fn give(tx: &WriteTx<'_>) -> Result<Vec<Given>> {
 
 /// The places a crash may have swallowed the hand-out of.
 fn unwoken(conn: &talia_store::rusqlite::Connection) -> Result<Vec<Given>> {
-    Ok(conn.all(
+    conn.all(
         "SELECT p.run_id, p.name, 0 FROM workflow_pool_places p \
          JOIN workflow_waits w ON w.run_id = p.run_id AND w.name = p.name \
          WHERE p.state = 'held' AND w.signalled_at IS NULL \
          UNION ALL \
          SELECT run_id, name, 1 FROM workflow_pool_places WHERE state = 'back'",
         [],
-    )?)
+    )
 }
 
 fn has_state(conn: &talia_store::rusqlite::Connection, run_id: &str, state: &str) -> Result<bool> {
