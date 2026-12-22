@@ -5,4 +5,5 @@ mod arguments;
 mod credentials;
 mod listings;
 mod support;
+mod tools;
 mod wire;

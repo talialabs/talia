@@ -28,6 +28,7 @@ pub struct Definition {
     pub name: String,
     pub description: String,
     pub input_schema: Value,
+    pub(crate) output_schema: Option<Value>,
     pub listed_to: ListedTo,
     /// Text arguments that may not be blank, as in `["fields"][]["name"]`. The
     /// schema does not say so.
@@ -75,6 +76,7 @@ impl From<Entry> for Definition {
             name: text("name"),
             description: text("description"),
             input_schema: tool.get("inputSchema").cloned().unwrap_or_default(),
+            output_schema: tool.get("outputSchema").cloned(),
             listed_to,
             non_blank,
             not_null,
