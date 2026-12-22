@@ -9,7 +9,7 @@
 use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use rune::{App as Host, AppSpec, Cx, El, Titlebar, row};
+use rune::{App as Host, AppSpec, Cx, El, Titlebar, Tx, row};
 use talia_native_client::Store;
 use talia_native_client::time::Millis;
 
@@ -132,6 +132,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         None => thread::view(app, main, dark, details || open),
     };
     row()
+        .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
+            let now = app.time();
+            if let Some(main) = app.main_mut() {
+                main.set_viewing(focused);
+                main.visit(now);
+            }
+        })
         .w_full()
         .h_full()
         .fill(look.window)
