@@ -1,0 +1,198 @@
+//! Codex's own sign-in to an MCP server, with its callback page played by the
+//! test.
+
+use std::path::Path;
+use std::sync::Arc;
+
+use serde_json::{Value, json};
+use talia_model::ProviderThread;
+use talia_provider::{McpSignInError, SessionRuntime};
+use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::net::TcpListener;
+use tokio::task::JoinHandle;
+
+use crate::codex::{Codex, ensure, factory, native, session};
+
+async fn opened(codex: &mut Codex, factory: &talia_codex::CodexFactory) -> Opened {
+    let runtime = session(factory, "codex", &json!({}), codex).await;
+    let (thread, ()) = tokio::join!(
+        runtime.ensure_thread(ensure()),
+        codex.answers("thread/start", native()),
+    );
+    Opened(runtime, thread.unwrap())
+}
+
+struct Opened(Arc<dyn SessionRuntime>, ProviderThread);
+
+impl Opened {
+    fn start(&self) -> JoinHandle<Result<Option<String>, McpSignInError>> {
+        let (runtime, thread) = (Arc::clone(&self.0), self.1.clone());
+        tokio::spawn(async move {
+            let sign_in = runtime.mcp_sign_in().unwrap();
+            sign_in.start(&thread, "logs").await
+        })
+    }
+
+    fn complete(&self, address: &str) -> JoinHandle<Result<(), McpSignInError>> {
+        let (runtime, thread) = (Arc::clone(&self.0), self.1.clone());
+        let address = address.to_owned();
+        tokio::spawn(async move {
+            let sign_in = runtime.mcp_sign_in().unwrap();
+            sign_in.complete(&thread, "logs", &address).await
+        })
+    }
+}
+
+/// A sign-in page that sends the browser back to `redirect`.
+fn page(redirect: &str) -> String {
+    let redirect: String = url::form_urlencoded::byte_serialize(redirect.as_bytes()).collect();
+    format!("https://id.invalid/authorize?state=made-up&redirect_uri={redirect}")
+}
+
+/// The server has no sign-in yet; Codex gives `url` to approve on.
+async fn asked_to_sign_in(codex: &mut Codex, url: &str) {
+    let waiting = json!({ "data": [{ "name": "logs", "runtimeStatus": "needsAuth" }] });
+    let status = codex.takes("mcpServerStatus/list", waiting).await;
+    assert_eq!(status["serverName"], "logs");
+    assert_eq!(status["threadId"], "native");
+    assert_eq!(status["detail"], "toolsAndAuthOnly");
+    let answer = json!({ "authorizationUrl": url });
+    let login = codex.takes("mcpServer/oauth/login", answer).await;
+    assert_eq!(login, json!({ "name": "logs", "threadId": "native" }));
+}
+
+async fn completed(codex: &mut Codex, success: bool) {
+    let params = json!({ "name": "logs", "success": success });
+    let method = "mcpServer/oauthLogin/completed";
+    codex
+        .say(json!({ "method": method, "params": params }))
+        .await;
+}
+
+/// Codex's listener for one visit; gives the request line it got.
+async fn callback_page() -> (String, JoinHandle<String>) {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("127.0.0.1:{}", listener.local_addr().unwrap().port());
+    let visited = tokio::spawn(async move {
+        let (mut browser, _) = listener.accept().await.unwrap();
+        let mut reader = BufReader::new(&mut browser);
+        let mut first = String::new();
+        reader.read_line(&mut first).await.unwrap();
+        loop {
+            let mut header = String::new();
+            reader.read_line(&mut header).await.unwrap();
+            if header == "\r\n" {
+                break;
+            }
+        }
+        // It redirects on; nobody follows.
+        let answer = "HTTP/1.1 302 Found\r\nLocation: http://elsewhere.invalid/\r\n\
+                      Content-Length: 0\r\nConnection: close\r\n\r\n";
+        browser.write_all(answer.as_bytes()).await.unwrap();
+        first.trim_end().to_owned()
+    });
+    (address, visited)
+}
+
+fn detail<T: std::fmt::Debug>(result: Result<T, McpSignInError>) -> String {
+    match result {
+        Err(McpSignInError::Refused(detail)) => detail,
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+const NOT_OURS: &str = "That address isn't from this sign-in. Paste the address your browser \
+                        went to after you approved.";
+const AGAIN: &str = "Start the sign-in to logs again.";
+
+#[tokio::test]
+async fn a_pasted_address_reaches_codexs_callback_page() {
+    let (factory, mut codex) = factory(Path::new("/nowhere"), 1);
+    let codex = &mut codex[0];
+    let session = opened(codex, &factory).await;
+    assert_eq!(detail(session.complete("x").await.unwrap()), AGAIN);
+
+    let (address, visited) = callback_page().await;
+    let url = page(&format!("http://{address}/callback"));
+    let started = session.start();
+    asked_to_sign_in(codex, &url).await;
+    assert_eq!(started.await.unwrap().unwrap(), Some(url.clone()));
+
+    let other = format!("{address}/callback?code=made-up&state=other");
+    assert_eq!(detail(session.complete(&other).await.unwrap()), NOT_OURS);
+    // The browser hid the scheme.
+    let done = session.complete(&format!("{address}/callback?code=made-up&state=made-up"));
+    assert_eq!(
+        visited.await.unwrap(),
+        "GET /callback?code=made-up&state=made-up HTTP/1.1"
+    );
+    completed(codex, true).await;
+    done.await.unwrap().unwrap();
+    assert_eq!(detail(session.complete("x").await.unwrap()), AGAIN);
+}
+
+#[tokio::test]
+async fn a_sign_in_that_codex_turns_down_or_finished_by_itself() {
+    let (factory, mut codex) = factory(Path::new("/nowhere"), 1);
+    let codex = &mut codex[0];
+    let session = opened(codex, &factory).await;
+    let url = page("http://127.0.0.1:9/callback");
+    let started = session.start();
+    asked_to_sign_in(codex, &url).await;
+    started.await.unwrap().unwrap();
+    // A browser on this machine opened the page before anything was pasted.
+    completed(codex, false).await;
+    completed(codex, true).await;
+    // Once the next request is answered, both were read before it.
+    let reloading = {
+        let (runtime, thread) = (Arc::clone(&session.0), session.1.clone());
+        tokio::spawn(async move {
+            let sign_in = runtime.mcp_sign_in().unwrap();
+            sign_in.reconnect(&thread, "logs").await
+        })
+    };
+    codex.answers("config/mcpServer/reload", json!({})).await;
+    reloading.await.unwrap().unwrap();
+    assert_eq!(
+        detail(session.complete("anything").await.unwrap()),
+        "logs didn't accept the sign-in. Start again."
+    );
+}
+
+#[tokio::test]
+async fn a_redirect_to_another_machine_is_not_visited() {
+    let (factory, mut codex) = factory(Path::new("/nowhere"), 1);
+    let codex = &mut codex[0];
+    let session = opened(codex, &factory).await;
+    let url = page("http://devbox.invalid:1455/callback");
+    let started = session.start();
+    asked_to_sign_in(codex, &url).await;
+    started.await.unwrap().unwrap();
+    let pasted = "http://devbox.invalid:1455/callback?code=made-up&state=made-up";
+    assert_eq!(
+        detail(session.complete(pasted).await.unwrap()),
+        "Codex takes this sign-in at devbox.invalid:1455. Finish it in a browser that can \
+         reach that address."
+    );
+}
+
+#[tokio::test]
+async fn a_server_that_is_connected_needs_no_sign_in_and_an_unloaded_thread_is_resumed() {
+    let (factory, mut codex) = factory(Path::new("/nowhere"), 1);
+    let codex = &mut codex[0];
+    let session = opened(codex, &factory).await;
+    let started = session.start();
+    let id = codex.asked("mcpServerStatus/list").await;
+    let error = json!({ "code": -32600, "message": "thread not found: native" });
+    codex.say(json!({ "id": id, "error": error })).await;
+    codex
+        .answers("thread/read", json!({ "thread": { "cwd": "/" } }))
+        .await;
+    let resumed: Value = codex.takes("thread/resume", native()).await;
+    assert_eq!(resumed["threadId"], "native");
+    assert_eq!(resumed["excludeTurns"], true);
+    assert!(resumed.get("model").is_none(), "{resumed}");
+    let connected = json!({ "data": [{ "name": "logs", "runtimeStatus": "connected" }] });
+    codex.answers("mcpServerStatus/list", connected).await;
+    assert_eq!(started.await.unwrap().unwrap(), None);
+}

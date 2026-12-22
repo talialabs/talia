@@ -10,6 +10,7 @@ mod imported;
 mod launch;
 mod selections;
 mod session;
+mod sign_in;
 mod skills;
 mod tail;
 mod turns;

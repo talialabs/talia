@@ -6,6 +6,7 @@
 
 mod codex;
 mod history;
+mod sign_in;
 mod status;
 mod unload;
 
