@@ -1,0 +1,70 @@
+//! `tools/list` for every kind of caller upstream was asked as.
+
+use axum::body::Body;
+use axum::http::Request;
+use serde_json::{Value, json};
+use talia_mcp::DEFINITIONS;
+
+use crate::support::{World, fixture};
+
+/// Tool definitions as one caller is sent them.
+async fn listed(world: &World, caller: &str, headers: &[(&str, &str)]) -> Vec<Value> {
+    let (session, _lease) = world.sign_in(caller).await;
+    let body = json!({
+        "jsonrpc": "2.0", "id": 1, "method": "tools/list",
+        "params": { "_meta": {
+            "io.modelcontextprotocol/protocolVersion": "2026-07-28",
+            "io.modelcontextprotocol/clientCapabilities": {},
+        } },
+    });
+    let mut request = Request::post("/mcp")
+        .header("authorization", session.authorization.reveal())
+        .header("accept", "application/json, text/event-stream")
+        .header("content-type", "application/json")
+        .header("mcp-protocol-version", "2026-07-28")
+        .header("mcp-method", "tools/list");
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    let request = request.body(Body::from(body.to_string())).unwrap();
+    let text = world.send(request).await.text().await;
+    let mut answer: Value = serde_json::from_str(&text).unwrap();
+    let tools = answer["result"]["tools"].take();
+    serde_json::from_value(tools).unwrap()
+}
+
+#[tokio::test]
+async fn every_caller_sees_what_upstream_lists() {
+    let world = World::new();
+    let recorded = fixture("listings.json");
+    for caller in [
+        "thread-claude",
+        "thread-claude-browser-device",
+        "thread-codex",
+        "thread-claude-subagent",
+    ] {
+        let tools = listed(&world, caller, &[]).await;
+        let names: Vec<&Value> = tools.iter().map(|tool| &tool["name"]).collect();
+        assert_eq!(json!(names), recorded["listings"][caller], "{caller}");
+        for tool in &tools {
+            let name = tool["name"].as_str().unwrap();
+            let definition = DEFINITIONS.iter().find(|it| it.name == name).unwrap();
+            assert_eq!(tool["description"], definition.description);
+            assert_eq!(tool["inputSchema"], definition.input_schema);
+        }
+    }
+}
+
+#[tokio::test]
+async fn settings_show_and_hide_tools() {
+    let world = World::new();
+    let has = async |name: &str| {
+        let tools = listed(&world, "thread-claude", &[]).await;
+        tools.iter().any(|tool| tool["name"] == name)
+    };
+    assert!(!has("t3_thread_group").await);
+    assert!(has("t3_feedback").await);
+    world.set(json!({ "threadGroupsEnabled": true, "agentFeedback": { "mode": "off" } }));
+    assert!(has("t3_thread_group").await);
+    assert!(!has("t3_feedback").await);
+}

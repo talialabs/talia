@@ -1,0 +1,578 @@
+//! The `/mcp` endpoint: who may ask, and MCP's HTTP transport in both protocol
+//! versions (`McpHttpServer.ts` and Effect's `mcpRuntime.ts`). The order of the
+//! checks is upstream's, since only the first that fails is answered.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::body::Body;
+use axum::extract::Request;
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header, request};
+use axum::response::Response;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD;
+use futures_util::{StreamExt as _, stream};
+use serde_json::{Map, Value, json};
+use talia_app::{Need, Want};
+use talia_kernel::{Env, SettingsReader};
+use tokio_util::sync::CancellationToken;
+
+use crate::caller::Caller;
+use crate::credentials::Credentials;
+use crate::methods::{self, Methods, Protocol, VERSIONS};
+use crate::rpc::{self, HEADER_MISMATCH, INVALID_PARAMS, RpcFailure};
+use crate::sessions::Sessions;
+use crate::tool::Tools;
+
+/// Keeps proxies from closing a silent stream.
+const KEEPALIVE: Duration = Duration::from_secs(15);
+const SESSION_HEADER: &str = "mcp-session-id";
+const VERSION_HEADER: &str = "mcp-protocol-version";
+const VERSION_META: &str = "io.modelcontextprotocol/protocolVersion";
+const CAPABILITIES_META: &str = "io.modelcontextprotocol/clientCapabilities";
+const CANCELLED: &str = "notifications/cancelled";
+
+pub struct Endpoint {
+    pub env: Need<Env>,
+    pub settings: Want<dyn SettingsReader>,
+    pub tools: Need<Tools>,
+    pub credentials: Arc<Credentials>,
+    pub sessions: Arc<Sessions>,
+    pub server_version: &'static str,
+    /// Ends the open streams.
+    pub stop: CancellationToken,
+}
+
+/// An answer given before a method is run.
+struct Refused(Box<Response>);
+
+impl From<Response> for Refused {
+    fn from(response: Response) -> Self {
+        Self(Box::new(response))
+    }
+}
+
+fn refuse(status: StatusCode, id: &Value, error: &RpcFailure) -> Refused {
+    rpc::json(status, rpc::failure(id, error)).into()
+}
+
+fn bad_request(id: &Value, error: &RpcFailure) -> Refused {
+    refuse(StatusCode::BAD_REQUEST, id, error)
+}
+
+fn text<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
+    headers.get(name).and_then(|value| value.to_str().ok())
+}
+
+fn session_header(headers: &HeaderMap) -> Option<&str> {
+    text(headers, SESSION_HEADER).filter(|id| !id.is_empty())
+}
+
+fn version_header(headers: &HeaderMap) -> Option<&str> {
+    text(headers, VERSION_HEADER).filter(|version| !version.is_empty())
+}
+
+fn is_supported(version: &str) -> bool {
+    VERSIONS.contains(&version)
+}
+
+fn unsupported_version(version: &str) -> RpcFailure {
+    let message = format!(
+        "Unsupported protocol version '{version}'; supported versions: {}",
+        VERSIONS.join(", ")
+    );
+    RpcFailure::new(rpc::UNSUPPORTED_PROTOCOL_VERSION, message)
+        .with_data(json!({ "supported": VERSIONS, "requested": version }))
+}
+
+/// The token of an `Authorization: Bearer` header; empty without one.
+fn bearer(headers: &HeaderMap) -> &str {
+    let value = text(headers, "authorization").unwrap_or_default();
+    match value.split_at_checked(7) {
+        Some((scheme, token)) if scheme.eq_ignore_ascii_case("bearer ") => token.trim(),
+        _ => "",
+    }
+}
+
+/// The origin the client reached the server at.
+fn origin(headers: &HeaderMap) -> Option<String> {
+    let host = text(headers, "host").filter(|host| !host.is_empty())?;
+    let https = text(headers, "x-forwarded-proto").is_some_and(|proto| {
+        let first = proto.split(',').next().unwrap_or_default();
+        first.trim().eq_ignore_ascii_case("https")
+    });
+    let scheme = if https { "https" } else { "http" };
+    Some(format!("{scheme}://{host}"))
+}
+
+/// Where a client learns to sign in is only told to one that has no token, or
+/// one of the kind signed-in clients have.
+fn unauthorized(headers: &HeaderMap, token: &str) -> Response {
+    let mut challenge = Vec::new();
+    if (token.is_empty() || token.contains('.'))
+        && let Some(origin) = origin(headers)
+    {
+        challenge.push(format!(
+            r#"resource_metadata="{origin}/.well-known/oauth-protected-resource/mcp""#
+        ));
+    }
+    if !token.is_empty() {
+        challenge.push(r#"error="invalid_token""#.to_owned());
+    }
+    let challenge = format!("Bearer {}", challenge.join(", "));
+    let body = json!({
+        "error": "invalid_mcp_credential",
+        "message": "A valid T3 Code MCP credential is required.",
+    });
+    let mut response = rpc::json(StatusCode::UNAUTHORIZED, talia_json::stringify(&body));
+    let headers = response.headers_mut();
+    headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    if let Ok(challenge) = HeaderValue::from_str(challenge.trim_end()) {
+        headers.insert(header::WWW_AUTHENTICATE, challenge);
+    }
+    response
+}
+
+fn is_json(headers: &HeaderMap) -> bool {
+    let value = text(headers, "content-type").unwrap_or_default();
+    let media_type = value.split(';').next().unwrap_or_default();
+    media_type.trim().eq_ignore_ascii_case("application/json")
+}
+
+/// Both types have to be named; a wildcard does not do.
+fn accepts_both(headers: &HeaderMap) -> bool {
+    let accept = text(headers, "accept").unwrap_or_default();
+    let accepts = |wanted: &str| {
+        accept.split(',').any(|entry| {
+            let mut parts = entry.split(';').map(str::trim);
+            parts
+                .next()
+                .is_some_and(|it| it.eq_ignore_ascii_case(wanted))
+                && parts.all(|parameter| match parameter.split_once('=') {
+                    Some((name, weight)) if name.trim().eq_ignore_ascii_case("q") => weight
+                        .trim()
+                        .parse::<f64>()
+                        .is_ok_and(|weight| weight > 0.0 && weight <= 1.0),
+                    _ => true,
+                })
+        })
+    };
+    accepts("application/json") && accepts("text/event-stream")
+}
+
+/// A header the client may have written as `=?base64?…?=`.
+fn decoded(value: &str) -> Option<String> {
+    let encoded = value
+        .strip_prefix("=?base64?")
+        .and_then(|rest| rest.strip_suffix("?="));
+    match encoded {
+        None => Some(value.to_owned()),
+        Some(encoded) => String::from_utf8(STANDARD.decode(encoded).ok()?).ok(),
+    }
+}
+
+/// One JSON-RPC message of a client.
+struct Message {
+    /// `None` for a notification.
+    id: Option<Value>,
+    /// `None` for an answer to a request the server never sends.
+    method: Option<String>,
+    params: Value,
+}
+
+impl Message {
+    fn read(body: &Value) -> Option<Self> {
+        let body = body.as_object()?;
+        if body.get("jsonrpc") != Some(&json!("2.0")) {
+            return None;
+        }
+        let id = body.get("id").cloned();
+        if id
+            .as_ref()
+            .is_some_and(|id| !id.is_string() && !id.is_number())
+        {
+            return None;
+        }
+        let method = match body.get("method") {
+            Some(Value::String(method)) => Some(method.clone()),
+            Some(_) => return None,
+            None => {
+                let answers = body.contains_key("result") != body.contains_key("error");
+                if id.is_none() || !answers {
+                    return None;
+                }
+                None
+            }
+        };
+        Some(Self {
+            id,
+            method,
+            params: body.get("params").cloned().unwrap_or_default(),
+        })
+    }
+}
+
+/// The checks of a stateless request's envelope.
+fn check_stateless(headers: &HeaderMap, body: &Value, id: &Value) -> Result<(), Refused> {
+    let mismatch = |message: &str| bad_request(id, &RpcFailure::new(HEADER_MISMATCH, message));
+    let missing = |message: &str| bad_request(id, &RpcFailure::new(INVALID_PARAMS, message));
+    let method = body["method"].as_str().unwrap_or_default();
+    let Some(version) = version_header(headers) else {
+        return Err(mismatch("MCP-Protocol-Version header is required"));
+    };
+    if method != CANCELLED || body.get("id").is_some() {
+        let meta = &body["params"]["_meta"];
+        let Some(named) = meta[VERSION_META].as_str() else {
+            return Err(missing("Required request metadata is missing"));
+        };
+        if named != version {
+            return Err(mismatch(
+                "MCP-Protocol-Version header does not match request metadata",
+            ));
+        }
+        if !meta[CAPABILITIES_META].is_object() {
+            return Err(missing(
+                "io.modelcontextprotocol/clientCapabilities request metadata is required",
+            ));
+        }
+    }
+    if version != Protocol::Stateless.version() {
+        return Err(bad_request(id, &unsupported_version(version)));
+    }
+    if text(headers, "mcp-method") != Some(method) {
+        return Err(mismatch("Mcp-Method header does not match request method"));
+    }
+    let params = &body["params"];
+    let target = match method {
+        "tools/call" | "prompts/get" => Some(&params["name"]),
+        _ if method.starts_with("events/") && method != "events/list" => Some(&params["name"]),
+        "resources/read" => Some(&params["uri"]),
+        _ => None,
+    };
+    if let Some(target) = target {
+        let named = text(headers, "mcp-name");
+        let optional = matches!(method, "events/subscribe" | "events/unsubscribe");
+        let matches = match named {
+            None => optional,
+            Some(named) => decoded(named).as_deref() == target.as_str(),
+        };
+        if !matches {
+            return Err(mismatch(
+                "Mcp-Name header does not match request parameters",
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn with_header(mut response: Response, name: &'static str, value: &str) -> Response {
+    if let Ok(value) = HeaderValue::from_str(value) {
+        response.headers_mut().insert(name, value);
+    }
+    response
+}
+
+fn in_session(response: Response) -> Response {
+    with_header(response, VERSION_HEADER, Protocol::Sessions.version())
+}
+
+impl Endpoint {
+    pub async fn handle(&self, request: Request) -> Response {
+        let (parts, body) = request.into_parts();
+        let answer = match self.caller(&parts.headers) {
+            Err(refused) => Err(refused),
+            Ok(caller) => self.transport(&parts, body, &caller).await,
+        };
+        answer.unwrap_or_else(|Refused(response)| *response)
+    }
+
+    fn caller(&self, headers: &HeaderMap) -> Result<Arc<Caller>, Refused> {
+        // A browser page is never a client; this ends DNS rebinding.
+        if headers.contains_key(header::ORIGIN) {
+            return Err(rpc::empty(StatusCode::FORBIDDEN).into());
+        }
+        let token = bearer(headers);
+        let grant = self.credentials.registry().resolve(token);
+        let grant = grant.ok_or_else(|| unauthorized(headers, token))?;
+        let settings = self.settings.get().map(|reader| reader.current());
+        Ok(Arc::new(Caller {
+            grant,
+            thread_groups: settings
+                .as_ref()
+                .is_some_and(|settings| settings.thread_groups_enabled),
+            agent_feedback: settings
+                .as_ref()
+                .is_some_and(|settings| settings.agent_feedback.mode.as_str() != "off"),
+            origin: origin(headers),
+        }))
+    }
+
+    /// The session a request names, if it is one it may use.
+    fn session<'a>(
+        &self,
+        headers: &'a HeaderMap,
+        id: &Value,
+        initializes: bool,
+    ) -> Result<Option<&'a str>, Refused> {
+        let session = session_header(headers);
+        if session.is_some_and(|session| !self.sessions.exists(session)) {
+            let error = RpcFailure::new(
+                rpc::INVALID_REQUEST,
+                "Unknown or expired MCP-Session-Id; send initialize without an MCP-Session-Id \
+                 header to start a new session",
+            );
+            return Err(refuse(StatusCode::NOT_FOUND, id, &error));
+        }
+        if !initializes && let Some(version) = version_header(headers) {
+            if !is_supported(version) {
+                return Err(bad_request(id, &unsupported_version(version)));
+            }
+            let negotiated = Protocol::Sessions.version();
+            if session.is_some() && version != negotiated {
+                let message = format!(
+                    "MCP-Protocol-Version header '{version}' does not match negotiated protocol \
+                     version '{negotiated}'"
+                );
+                let error = RpcFailure::new(HEADER_MISMATCH, message);
+                return Err(bad_request(id, &error));
+            }
+        }
+        Ok(session)
+    }
+
+    async fn transport(
+        &self,
+        parts: &request::Parts,
+        body: Body,
+        caller: &Arc<Caller>,
+    ) -> Result<Response, Refused> {
+        let headers = &parts.headers;
+        if parts.method == Method::DELETE {
+            let Some(session) = self.session(headers, &Value::Null, false)? else {
+                return Ok(rpc::empty(StatusCode::BAD_REQUEST));
+            };
+            self.sessions.end(session);
+            return Ok(rpc::empty(StatusCode::NO_CONTENT));
+        }
+        if parts.method != Method::POST {
+            let response = rpc::empty(StatusCode::METHOD_NOT_ALLOWED);
+            return Ok(with_header(response, "allow", "POST, DELETE"));
+        }
+        let body = axum::body::to_bytes(body, usize::MAX).await;
+        let body = body.map_err(|_gone| rpc::empty(StatusCode::BAD_REQUEST))?;
+        let body = talia_json::parse(&String::from_utf8_lossy(&body)).ok();
+        let stateless_header = version_header(headers) == Some(Protocol::Stateless.version());
+
+        // Upstream answers these before the transport, which would refuse them.
+        let named = text(headers, "mcp-method").unwrap_or_default();
+        if stateless_header
+            && named.starts_with("notifications/")
+            && named != CANCELLED
+            && body.as_ref().is_some_and(|body| {
+                body["jsonrpc"] == "2.0" && body["method"] == named && body.get("id").is_none()
+            })
+        {
+            return Ok(rpc::empty(StatusCode::ACCEPTED));
+        }
+
+        let unnamed = &Value::Null;
+        if !is_json(headers) {
+            let message = "Content-Type must be application/json";
+            let error = RpcFailure::new(rpc::INVALID_REQUEST, message);
+            let status = StatusCode::UNSUPPORTED_MEDIA_TYPE;
+            return Err(refuse(status, unnamed, &error));
+        }
+        if !accepts_both(headers) {
+            let message = "Accept header must include both application/json and text/event-stream";
+            let error = RpcFailure::new(rpc::INVALID_REQUEST, message);
+            return Err(refuse(StatusCode::NOT_ACCEPTABLE, unnamed, &error));
+        }
+        let Some(body) = body else {
+            if !stateless_header {
+                if let Some(version) = version_header(headers).filter(|it| !is_supported(it)) {
+                    return Err(bad_request(unnamed, &unsupported_version(version)));
+                }
+                self.session(headers, unnamed, false)?;
+            }
+            let error = RpcFailure::new(rpc::PARSE_ERROR, "Parse error").tagged("ParseError");
+            return Err(refuse(StatusCode::OK, unnamed, &error));
+        };
+        if let Some(batch) = body.as_array() {
+            if batch.is_empty() {
+                let error = RpcFailure::invalid_request("Invalid Request");
+                return Err(bad_request(unnamed, &error));
+            }
+            if !stateless_header {
+                self.session(headers, unnamed, false)?;
+            }
+            let error = RpcFailure::invalid_request(
+                "JSON-RPC batches are not supported; send each message in its own POST request",
+            );
+            return Err(bad_request(unnamed, &error));
+        }
+
+        let id = body.get("id").filter(|id| id.is_string() || id.is_number());
+        let id = id.unwrap_or(unnamed);
+        let initializes = body["method"] == "initialize";
+        let stateless = body["params"]["_meta"].get(VERSION_META).is_some()
+            || (!initializes && stateless_header);
+        let session = if stateless {
+            check_stateless(headers, &body, id)?;
+            None
+        } else {
+            self.session(headers, id, initializes)?
+        };
+        let Some(message) = Message::read(&body) else {
+            let error = RpcFailure::invalid_request("Invalid Request");
+            return Err(refuse(StatusCode::OK, id, &error));
+        };
+        if stateless {
+            return self.stateless(message, caller).await;
+        }
+        match session {
+            Some(_) if initializes => Err(bad_request(
+                id,
+                &RpcFailure::invalid_request(
+                    "initialize must not include an MCP-Session-Id header",
+                ),
+            )),
+            None if initializes => Ok(self.initialize(&message)),
+            None => Err(bad_request(
+                id,
+                &RpcFailure::invalid_request(
+                    "MCP-Session-Id header is required; send initialize to start a session",
+                ),
+            )),
+            Some(session) => Ok(self.in_session(session, message, caller).await),
+        }
+    }
+
+    fn initialize(&self, message: &Message) -> Response {
+        let result = methods::initialize(&message.params, self.server_version);
+        let response = match (&message.id, &result) {
+            (None, _) => rpc::json(StatusCode::ACCEPTED, String::new()),
+            (Some(id), Ok(result)) => rpc::json(StatusCode::OK, rpc::success(id, result)),
+            (Some(id), Err(error)) => rpc::json(StatusCode::OK, rpc::failure(id, error)),
+        };
+        if result.is_err() {
+            return response;
+        }
+        let session = self.env.get().uuids.v4();
+        self.sessions.add(session.clone());
+        in_session(with_header(response, SESSION_HEADER, &session))
+    }
+
+    fn methods<'a>(&'a self, protocol: Protocol, caller: &'a Arc<Caller>) -> Methods<'a> {
+        Methods {
+            protocol,
+            tools: self.tools.get(),
+            caller,
+            server_version: self.server_version,
+        }
+    }
+
+    async fn in_session(&self, session: &str, message: Message, caller: &Arc<Caller>) -> Response {
+        let Some(method) = &message.method else {
+            return rpc::json(StatusCode::ACCEPTED, String::new());
+        };
+        let Some(post) = self.sessions.post(session, message.id.as_ref()) else {
+            return rpc::empty(StatusCode::NOT_FOUND);
+        };
+        if message.id.is_none() && method == CANCELLED {
+            self.sessions.cancel(session, &message.params["requestId"]);
+        }
+        let methods = self.methods(Protocol::Sessions, caller);
+        let answer = tokio::select! {
+            biased;
+            () = post.cancelled.cancelled() => None,
+            answer = methods.answer(method, &message.params) => Some(answer),
+        };
+        let response = match (message.id, answer) {
+            (None, _) => rpc::json(StatusCode::ACCEPTED, String::new()),
+            (Some(_), None) => rpc::events(&[]),
+            (Some(id), Some(Ok(result))) => rpc::json(StatusCode::OK, rpc::success(&id, &result)),
+            (Some(id), Some(Err(error))) => rpc::json(StatusCode::OK, rpc::failure(&id, &error)),
+        };
+        if !self.sessions.exists(session) {
+            return rpc::empty(StatusCode::NOT_FOUND);
+        }
+        in_session(response)
+    }
+
+    async fn stateless(&self, message: Message, caller: &Arc<Caller>) -> Result<Response, Refused> {
+        let method = message.method.as_deref().unwrap_or_default();
+        let Some(id) = message.id.clone() else {
+            // A cancellation ends the connection it is about, so one that comes
+            // on its own is about nothing.
+            return Ok(rpc::empty(if method == CANCELLED {
+                StatusCode::BAD_REQUEST
+            } else {
+                StatusCode::ACCEPTED
+            }));
+        };
+        if !methods::is_stateless_method(method) {
+            let error = RpcFailure::method_not_found(method).tagged("MethodNotFound");
+            return Err(refuse(StatusCode::NOT_FOUND, &id, &error));
+        }
+        if method == "subscriptions/listen" {
+            return Ok(self.listen(&id, &message.params));
+        }
+        let methods = self.methods(Protocol::Stateless, caller);
+        Ok(match methods.answer(method, &message.params).await {
+            Ok(result) => rpc::json(StatusCode::OK, rpc::success(&id, &result)),
+            Err(error) => {
+                let status = match error.code {
+                    rpc::METHOD_NOT_FOUND => StatusCode::NOT_FOUND,
+                    _ => StatusCode::OK,
+                };
+                rpc::json(status, rpc::failure(&id, &error))
+            }
+        })
+    }
+
+    /// `subscriptions/listen`: a stream that stays open. The tools a caller has
+    /// only change while it searches for them, which 2026-07-28 clients cannot
+    /// do yet, so after the first event it only shows that it lives.
+    fn listen(&self, id: &Value, params: &Value) -> Response {
+        let wanted = &params["notifications"];
+        let flag = |name: &str| match wanted.get(name) {
+            None => Some(false),
+            Some(value) => value.as_bool(),
+        };
+        let tools = flag("toolsListChanged");
+        let uris = match wanted.get("resourceSubscriptions") {
+            None => true,
+            Some(Value::Array(uris)) => uris.iter().all(Value::is_string),
+            Some(_) => false,
+        };
+        let well_formed = wanted.is_object()
+            && uris
+            && flag("promptsListChanged").is_some()
+            && flag("resourcesListChanged").is_some();
+        let Some(tools) = tools.filter(|_| well_formed) else {
+            return rpc::events(&[rpc::failure(id, &RpcFailure::invalid_params())]);
+        };
+        let mut honored = Map::new();
+        if tools {
+            honored.insert("toolsListChanged".to_owned(), Value::Bool(true));
+        }
+        let acknowledged = json!({
+            "jsonrpc": "2.0",
+            "method": "notifications/subscriptions/acknowledged",
+            "params": {
+                "_meta": { "io.modelcontextprotocol/subscriptionId": id },
+                "notifications": honored,
+            },
+        });
+        let first = rpc::event(&talia_json::stringify(&acknowledged));
+        let clock = Arc::clone(&self.env.get().clock);
+        let silence = stream::unfold(clock, |clock| async move {
+            clock.sleep(KEEPALIVE).await;
+            Some((": keepalive\n\n".to_owned(), clock))
+        });
+        let events = stream::once(async { first }).chain(silence);
+        let events = events.take_until(self.stop.clone().cancelled_owned());
+        let body = Body::from_stream(events.map(Ok::<_, std::convert::Infallible>));
+        rpc::with_type(StatusCode::OK, rpc::EVENT_STREAM, body)
+    }
+}

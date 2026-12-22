@@ -1,0 +1,86 @@
+//! Connects the crate to the server.
+
+use std::sync::Arc;
+
+use axum::extract::Request;
+use axum::http::Method;
+use axum::routing::any;
+use talia_app::{Feature, Registry, ServerOptions};
+use talia_kernel::{Env, McpCredentials, ProjectFolders, Reads, SettingsReader};
+use talia_prims::{Random, SystemRandom};
+use talia_provider::{AdapterCatalog, McpSessions};
+use tokio_util::sync::CancellationToken;
+
+use crate::credentials::{Credentials, Deps};
+use crate::http::Endpoint;
+use crate::tool::Tools;
+
+/// The version upstream's MCP server says it has: the server's own.
+const SERVER_VERSION: &str = "0.1.17";
+
+/// Agents' credentials and the endpoint they use.
+pub struct McpFeature {
+    /// Where tokens come from.
+    pub random: Arc<dyn Random>,
+    /// The server's environment variables, for `${NAME}` in the user's MCP
+    /// servers.
+    pub variables: fn(&str) -> Option<String>,
+}
+
+impl Default for McpFeature {
+    fn default() -> Self {
+        Self {
+            random: Arc::new(SystemRandom),
+            variables: |name| std::env::var(name).ok(),
+        }
+    }
+}
+
+impl Feature for McpFeature {
+    fn name(&self) -> &'static str {
+        "mcp"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let env = app.needs::<Env>();
+        let settings = app.wants::<dyn SettingsReader>();
+        let sessions = Arc::new(McpSessions::default());
+        let credentials = Arc::new(Credentials::new(
+            Deps {
+                env: env.clone(),
+                options: app.needs::<ServerOptions>(),
+                reads: app.needs::<dyn Reads>(),
+                catalog: app.needs::<dyn AdapterCatalog>(),
+                settings: settings.clone(),
+                projects: app.wants::<dyn ProjectFolders>(),
+                random: Arc::clone(&self.random),
+                variables: self.variables,
+            },
+            Arc::clone(&sessions),
+        ));
+        app.provides::<McpSessions>(sessions);
+        app.provides::<dyn McpCredentials>(credentials.clone());
+
+        app.slot::<Tools>();
+        let stop = CancellationToken::new();
+        let endpoint = Arc::new(Endpoint {
+            env,
+            settings,
+            tools: app.needs::<Tools>(),
+            credentials,
+            sessions: Arc::default(),
+            server_version: SERVER_VERSION,
+            stop: stop.clone(),
+        });
+        // Any method: the endpoint answers the ones it does not have itself.
+        let handler = any(move |request: Request| {
+            let endpoint = Arc::clone(&endpoint);
+            async move { endpoint.handle(request).await }
+        });
+        app.http(Method::POST, "/mcp", handler);
+        app.on_stop(move || {
+            stop.cancel();
+            async { Ok(()) }
+        });
+    }
+}
