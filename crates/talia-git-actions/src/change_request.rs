@@ -3,16 +3,53 @@
 //! on a server without a login for that forge.
 
 use std::path::Path;
+use std::sync::LazyLock;
 
+use regex::Regex;
 use serde_json::json;
 use talia_app::RpcError;
 use talia_contracts_rpc::GitManagerFailureReason;
 use talia_git::{GitDriver, StatusDetails};
 use talia_kernel::{ForgeFailure, PullRequestCreation};
 use talia_vcs::recognize_remote;
+use url::Url;
 
 use crate::failed::{Failed, manager};
 use crate::pull_request::PullRequests;
+
+/// The public hosts of the forges, and where each has its change requests.
+static ROUTES: LazyLock<[(&str, &str, Option<Regex>); 7]> = LazyLock::new(|| {
+    [
+        ("github.com", "github", r"^/[^/]+/[^/]+/pull/(\d+)(?:/|$)"),
+        (
+            "gitlab.com",
+            "gitlab",
+            r"^/[^/]+(?:/[^/]+)+/-/merge_requests/(\d+)(?:/|$)",
+        ),
+        (
+            "bitbucket.org",
+            "bitbucket",
+            r"^/[^/]+/[^/]+/pull-requests/(\d+)(?:/|$)",
+        ),
+        (
+            "codeberg.org",
+            "forgejo",
+            r"^/[^/]+(?:/[^/]+)+/pulls/(\d+)(?:/|$)",
+        ),
+        ("git.cafe", "gitcafe", r"^/[^/]+/[^/]+/pulls?/(\d+)(?:/|$)"),
+        (
+            "origin.cursor.com",
+            "cursor-origin",
+            r"^/codebase/[^/]+/[^/]+/pull/(\d+)(?:/|$)",
+        ),
+        (
+            "source.tanstack.com",
+            "tanstack-source",
+            r"^/(?:@|%40)?[^/@%]+/[^/]+/pull/(\d+)(?:/|$)",
+        ),
+    ]
+    .map(|(host, kind, route)| (host, kind, Regex::new(route).ok()))
+});
 
 /// What a forge calls its change requests.
 #[derive(Clone, Copy, Debug)]
@@ -37,6 +74,27 @@ impl Forge {
         }
     }
 
+    /// The forge a change request's URL is on, when that is a forge's own
+    /// public host.
+    fn of_url(url: &str) -> Option<Self> {
+        let parsed = Url::parse(url).ok()?;
+        if !matches!(parsed.scheme(), "http" | "https") {
+            return None;
+        }
+        let host = parsed.host_str()?.to_lowercase();
+        let (_, kind, route) = ROUTES.iter().find(|(known, _, _)| *known == host)?;
+        let number = route.as_ref()?.captures(parsed.path())?.get(1)?;
+        number.as_str().parse::<u64>().ok().filter(|n| *n > 0)?;
+        Some(Self {
+            kind: (*kind).to_owned(),
+            host,
+        })
+    }
+
+    pub fn is_same_kind(&self, other: &Self) -> bool {
+        self.kind == other.kind
+    }
+
     pub fn is_github(&self) -> bool {
         self.kind == "github"
     }
@@ -55,7 +113,7 @@ impl Forge {
     }
 
     /// The answer to anything that needs the forge's API.
-    fn no_login(&self, cwd: &Path, operation: &str, reference: &str, gh: bool) -> Failed {
+    pub fn no_login(&self, cwd: &Path, operation: &str, reference: &str, gh: bool) -> Failed {
         let host = &self.host;
         let (reason, detail, cause) = match (self.kind.as_str(), gh) {
             ("github", false) => (
@@ -99,7 +157,7 @@ impl Forge {
             "provider": kind,
             "operation": operation,
             "cwd": cwd.to_string_lossy(),
-            "reference": reference,
+            "reference": transport_safe(reference),
             "detail": detail,
         });
         if let Some(reason) = reason {
@@ -133,7 +191,7 @@ pub(crate) fn forge_failed(cwd: &Path, failure: ForgeFailure) -> Failed {
         "detail": detail,
     });
     if let Some(reference) = reference {
-        error["reference"] = reference.into();
+        error["reference"] = transport_safe(&reference).into();
     }
     if let Some(reason) = reason {
         error["reason"] = reason.into();
@@ -145,6 +203,36 @@ pub(crate) fn forge_failed(cwd: &Path, failure: ForgeFailure) -> Failed {
         message,
         error: RpcError::Fail(error),
     }
+}
+
+/// What somebody typed, fit to be sent in an error: no control characters, and
+/// no secrets of a URL (`transportSafeSourceControlErrorValue`).
+fn transport_safe(value: &str) -> String {
+    const LIMIT: usize = 256;
+    let printable = value.replace(|c: char| c < ' ' || c == '\x7f', " ");
+    let words = printable.split(is_js_space).filter(|word| !word.is_empty());
+    let mut safe = words.collect::<Vec<_>>().join(" ");
+    if let Ok(mut url) = Url::parse(&safe) {
+        // Both fail only for a URL that has no place for them.
+        let _ = url.set_username("");
+        let _ = url.set_password(None);
+        url.set_query(None);
+        url.set_fragment(None);
+        safe = url.into();
+    }
+    let mut units = 0;
+    let end = safe.char_indices().find(|(_, c)| {
+        units += c.len_utf16();
+        units > LIMIT
+    });
+    if let Some((end, _)) = end {
+        safe.truncate(end);
+    }
+    safe
+}
+
+fn is_js_space(c: char) -> bool {
+    talia_prims::js::trim(c.encode_utf8(&mut [0; 4])).is_empty()
 }
 
 /// The path of a repository on a host, as two remotes of one repository share
@@ -218,6 +306,16 @@ impl<'a> ChangeRequests<'a> {
             .or_else(|| known.iter().find(|(_, forge)| forge.kind != "unknown"))
             .or_else(|| known.first());
         Ok(chosen.map_or_else(Forge::unknown, |(_, forge)| forge.clone()))
+    }
+
+    /// The forge that knows `reference`: the checkout's, unless it is a URL on
+    /// the public host of another (`changeRequestProvider`).
+    pub async fn forge_of(&self, reference: &str) -> Result<Forge, Failed> {
+        let own = self.forge().await?;
+        Ok(match Forge::of_url(reference) {
+            Some(named) if !named.is_same_kind(&own) => named,
+            _ => own,
+        })
     }
 
     /// Whether pushing to `remote` makes a branch of another repository than
@@ -346,7 +444,39 @@ impl<'a> ChangeRequests<'a> {
 
 #[cfg(test)]
 mod tests {
-    use super::repository_path;
+    use super::{Forge, repository_path, transport_safe};
+
+    #[test]
+    fn forges_of_urls() {
+        let kind = |url: &str| Forge::of_url(url).map(|forge| forge.kind);
+        for (url, forge) in [
+            ("https://github.com/acme/site/pull/7/files", Some("github")),
+            (
+                "https://gitlab.com/a/b/c/-/merge_requests/3",
+                Some("gitlab"),
+            ),
+            ("https://github.com/acme/site/issues/7", None),
+            ("https://github.com/acme/site/pull/0", None),
+            ("https://git.example.com/acme/site/pull/7", None),
+            ("7", None),
+        ] {
+            assert_eq!(kind(url).as_deref(), forge, "{url}");
+        }
+    }
+
+    #[test]
+    fn typed_references() {
+        for (typed, sent) in [
+            ("a\n b", "a b"),
+            (
+                "https://me:secret@github.com/a/b/pull/1?token=x#y",
+                "https://github.com/a/b/pull/1",
+            ),
+        ] {
+            assert_eq!(transport_safe(typed), sent);
+        }
+        assert_eq!(transport_safe(&"x".repeat(300)).len(), 256);
+    }
 
     #[test]
     fn paths() {

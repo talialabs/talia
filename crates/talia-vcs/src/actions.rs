@@ -2,13 +2,18 @@
 //! crate looks after.
 
 use std::path::Path;
+use std::sync::Mutex;
 
 use async_trait::async_trait;
 use talia_app::RpcError;
+use talia_git::WorktreeSettings;
+use talia_model::{ProjectId, ThreadId};
 
 use crate::feature::Shared;
 use crate::guard;
+use crate::launches::SetupOf;
 use crate::leases::CheckoutLease;
+use crate::records;
 
 #[async_trait]
 pub trait GitActionHost: Send + Sync {
@@ -21,6 +26,18 @@ pub trait GitActionHost: Send + Sync {
 
     /// `refreshStatus`: reads the folder's status again and tells its followers.
     async fn refresh_status(&self, cwd: &str);
+
+    /// `invalidateStatus`: what is remembered about the folder's status is read
+    /// again when it is next asked for.
+    async fn invalidate_status(&self, cwd: &str);
+
+    /// How a new worktree of the project in `folder` is made.
+    async fn worktree_settings(&self, folder: &str) -> WorktreeSettings;
+
+    /// Starts the setup script of the project in `folder`, if it has one, for a
+    /// thread that will work in `worktree` (`runForThread`). A failure is only
+    /// logged: the worktree is there.
+    async fn set_up_worktree(&self, thread: &ThreadId, folder: &str, worktree: &str);
 }
 
 #[async_trait]
@@ -42,6 +59,47 @@ impl GitActionHost for Shared {
         services.workflow.git.invalidate_refs(Path::new(cwd)).await;
         if let Err(error) = services.broadcaster.refresh_status(cwd, false).await {
             tracing::warn!(%error, "could not read the status again");
+        }
+    }
+    async fn invalidate_status(&self, cwd: &str) {
+        let workflow = &self.get().workflow;
+        let folder = Path::new(cwd);
+        workflow.git.invalidate_refs(folder).await;
+        if let Err(error) = workflow.git.invalidate_status(folder).await {
+            tracing::warn!(%error, "could not forget a status");
+        }
+        workflow.forget_pull_request(cwd);
+    }
+
+    async fn worktree_settings(&self, folder: &str) -> WorktreeSettings {
+        self.get().worktree_settings(folder).await
+    }
+
+    async fn set_up_worktree(&self, thread: &ThreadId, folder: &str, worktree: &str) {
+        let project = match records::project_at(&self.get().store, folder).await {
+            Ok(Some(project)) => project,
+            Ok(None) => {
+                tracing::warn!("no project to set a worktree up for");
+                return;
+            }
+            Err(error) => {
+                tracing::warn!(%error, "could not read the project of a worktree");
+                return;
+            }
+        };
+        let Ok(project) = ProjectId::new(project.project_id) else {
+            return;
+        };
+        let setup = SetupOf {
+            services: self,
+            thread,
+            project: &project,
+            worktree,
+            asked_by: None,
+            terminal: &Mutex::default(),
+        };
+        if let Err(error) = setup.start(None).await {
+            tracing::warn!(%error, "the setup script of a worktree did not start");
         }
     }
 }
