@@ -63,16 +63,22 @@ the pinned one.
 
 ## Where Codex differs from upstream
 
-- A download that breaks off is taken up where it stopped, not begun again.
+- A download that breaks off is taken up where it stopped, not begun again. One
+  of which nothing has arrived fails at once, as upstream's does.
+- Install, cancel and remove wait until the disk has been read as the server
+  starts (upstream has read it before it serves).
+- What a crash left of a removal (`tools/.remove-codex-*`) goes at the next
+  start.
 - Nothing is pruned in a `tools/codex` that is itself a link.
 - What was found of the person's own `codex` is not kept from one start of the
   server to the next.
 
 ## What is missing
 
-- `server.updateProvider` is not built, so the update button of a provider's
-  card does nothing for a managed Codex; the setup page's own update works.
-  Upstream's installation gate is not built either.
+- `server.updateProvider` does not install the server's own Codex, so its update
+  notice says `canUpdate: false` and points at the setup page's update, which
+  works. Upstream says `true` and runs the same install for both. Upstream's
+  installation gate is not built either.
 - The real Codex download has never been tried, and no real Codex has been
   installed by talia.
 - Upstream does not offer a release that its model manifest has withdrawn.
