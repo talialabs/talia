@@ -332,7 +332,23 @@ impl Start {
         if !running.map_err(|error| fails(cause(error)))? {
             return Ok(());
         }
+        let side_chat = earlier.side_chat.as_ref().map(|handoff| {
+            let mut pending = handoff.clone();
+            pending.delivery = None;
+            pending.target_run_id = self.run().id.clone();
+            pending.to_provider_thread_id = turn.provider_thread.id.clone();
+            pending
+        });
+        // An earlier session took it: it waits again until this one does.
+        let again = side_chat.iter().filter(|_| {
+            let mut earlier = earlier.side_chat.iter();
+            earlier.any(|handoff| handoff.delivery.is_some())
+        });
+        let again: Vec<ContextHandoff> = again.cloned().collect();
+        let native = crate::records::native_id(&turn.provider_thread).map(str::to_owned);
+        let target = turn.provider_thread.id.clone();
         let mut context = Vec::new();
+        let mut sending = Vec::new();
         if let Some(parcel) = &parcel {
             let handoffs = parcel.pending.iter().cloned().map(|mut handoff| {
                 if Some(&handoff.id) == earlier.retry.as_ref() {
@@ -340,10 +356,15 @@ impl Start {
                 }
                 handoff
             });
-            // Noted before the prompt goes out: the agent can drop it at once.
-            inline.0.lock().await.handoffs = handoffs.collect();
+            sending.extend(handoffs);
             context.push(parcel.context());
         }
+        sending.extend(side_chat.iter().cloned());
+        // Noted before the prompt goes out: the agent can drop it at once.
+        inline.0.lock().await.handoffs = sending;
+        let digest = side_chat.as_ref().filter(|_| !command);
+        let digest = digest.map(|handoff| handoff.summary_text.clone());
+        context.extend(digest.clone());
         context.push(prompt.context.clone());
         context.retain(|part| !part.is_empty());
         let files = if command {
@@ -369,19 +390,38 @@ impl Start {
         };
         let run = self.run().id.as_str();
         if let Err(error) = sent {
-            if let Some(parcel) = parcel.filter(|_| refused(&error))
-                && let Err(error) = self.store_handoffs(parcel.pending).await
-            {
-                tracing::warn!(run, %error, "cannot store that the agent got no history");
+            if refused(&error) {
+                let unsent = parcel.map(|parcel| parcel.pending).unwrap_or_default();
+                let unsent = unsent.into_iter().chain(again).collect();
+                if let Err(error) = self.store_handoffs(unsent).await {
+                    tracing::warn!(run, %error, "cannot store that the agent got no history");
+                }
             }
             return Err(self.as_turn_start(session, error));
         }
-        if let Some(parcel) = parcel {
-            let state = inline.0.lock().await;
-            if !state.dropped {
-                // The agent has it: a turn that runs does not fail for a note.
-                let marked = parcel.marked(DeliveryStatus::Inline);
-                if let Err(error) = self.store_handoffs(marked).await {
+        let taken = parcel.map(|parcel| parcel.marked(DeliveryStatus::Inline));
+        let digest = digest.is_some_and(|digest| !digest.is_empty());
+        let side_chat = match (&earlier.side_chat, native) {
+            _ if command => again,
+            (Some(handoff), Some(native)) if digest => {
+                let mut handoff = handoff.clone();
+                handoff.to_provider_thread_id = target;
+                handoff.delivery = Some(Some(Delivery {
+                    native_thread_id: native,
+                    status: DeliveryStatus::Inline,
+                    run_id: Some(Some(self.run().id.clone())),
+                    item_ids: Vec::new(),
+                    omitted_item_ids: None,
+                }));
+                vec![handoff]
+            }
+            _ => Vec::new(),
+        };
+        let state = inline.0.lock().await;
+        if !state.dropped {
+            // The agent has it: a turn that runs does not fail for a note.
+            for taken in taken.into_iter().chain([side_chat]) {
+                if let Err(error) = self.store_handoffs(taken).await {
                     tracing::warn!(run, %error, "cannot store that the agent got the history");
                 }
             }

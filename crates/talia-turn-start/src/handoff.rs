@@ -30,6 +30,8 @@ use crate::starter::Start;
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Earlier {
     pub handoffs: Vec<ContextHandoff>,
+    /// What a side chat must be told of its parent.
+    pub side_chat: Option<ContextHandoff>,
     /// The handoff of missed messages; when the prompt is dropped, the next
     /// turn makes a new one.
     pub retry: Option<ContextHandoffId>,
@@ -44,7 +46,7 @@ pub(crate) struct Earlier {
 
 impl Earlier {
     pub fn is_empty(&self) -> bool {
-        self.handoffs.is_empty() && self.attachments.is_empty()
+        self.handoffs.is_empty() && self.attachments.is_empty() && self.side_chat.is_none()
     }
 }
 
@@ -153,7 +155,7 @@ impl Start {
     }
 
     /// `prepareProviderHandoff` for this provider thread's own history.
-    fn handoff(&self, order: Order<'_>, rows: &[&Row], runs: &[Run]) -> ContextHandoff {
+    fn handoff(&self, order: Order<'_>, items: &[&TurnItem], runs: &[Run]) -> ContextHandoff {
         let run = self.run();
         let thread = &self.thread().id;
         let id = ids::context_handoff(
@@ -172,8 +174,7 @@ impl Start {
             covered: order.covered,
             now: order.now,
         };
-        let items: Vec<&TurnItem> = rows.iter().map(|row| &row.item).collect();
-        handoff::provider_handoff(route, thread, order.strategy, &items, runs)
+        handoff::provider_handoff(route, thread, order.strategy, items, runs)
     }
 
     /// What `loaded` must be told besides `handoffs`: the messages that never
@@ -220,7 +221,8 @@ impl Start {
         });
         let of_missed: Vec<&Row> = of_missed.collect();
         let untold = of_missed.iter().filter(|row| !covered.contains(&row.id));
-        let untold: Vec<&Row> = untold.copied().collect();
+        let untold: Vec<&TurnItem> = untold.map(|row| &row.item).collect();
+        let side_chat = self.side_chat_for(native, &handoffs);
         let mut retry = None;
         // History from before a rewind ends at the switch, so it lacks them.
         let in_summary = summarised && self.rewound.handoff.is_none();
@@ -257,6 +259,7 @@ impl Start {
         Ok(Earlier {
             attachments,
             handoffs,
+            side_chat,
             retry,
             budget,
             told,
@@ -491,8 +494,15 @@ impl Start {
             Some(run) => kept.contains_key(run),
             None => boundary == 0,
         });
-        let rows: Vec<&Row> = rows.collect();
-        if rows.is_empty() {
+        let mut items = Vec::new();
+        if boundary == 0 && thread.forked_from.is_some() {
+            items = self
+                .handoffs()?
+                .inherited_items(self.reads(), thread)
+                .await?;
+        }
+        let items: Vec<&TurnItem> = items.iter().chain(rows.map(|row| &row.item)).collect();
+        if items.is_empty() {
             return Ok(None);
         }
         let stored = &self.provider_thread;
@@ -511,7 +521,7 @@ impl Start {
             covered: Covered { from, to },
             now,
         };
-        let handoff = self.handoff(order, &rows, runs);
+        let handoff = self.handoff(order, &items, runs);
         let transfer = ContextTransfer {
             id: transfer_id,
             r#type: OrchestrationV2ContextTransferType::ProviderHandoff,

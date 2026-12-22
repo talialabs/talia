@@ -40,7 +40,10 @@ struct Offer {
 
 enum Asked {
     Now(Offer),
-    Later(Offer, Duration),
+    /// The wake is held back for this long. Others that offer it wait too.
+    Held(Offer, Duration),
+    /// It could not be sent.
+    Again(Offer, Duration),
 }
 
 /// How long a wake that could not be sent waits, doubled each time.
@@ -195,8 +198,8 @@ impl Delegation {
     }
 
     /// Sends what is offered, for as long as the server runs. Dropping the future
-    /// ends everything it started.
-    pub(crate) async fn send_offers(self) {
+    /// ends everything it started. The feature starts it.
+    pub async fn send_offers(self) {
         let Some(mut asked) = lock(&self.offers().receive).take() else {
             return;
         };
@@ -220,17 +223,23 @@ impl Delegation {
                         tasks.spawn(self.clone().send_for(thread_id));
                     }
                 }
-                Some(Asked::Later(offer, wait)) => {
-                    let delegation = self.clone();
-                    tasks.spawn(async move {
-                        let clock = delegation.services().env.get().clock.clone();
-                        clock.sleep(wait).await;
-                        lock(&delegation.offers().delayed).remove(&offer.wake);
-                        delegation.offers().send(Asked::Now(offer));
-                    });
+                Some(Asked::Held(offer, wait)) => {
+                    tasks.spawn(self.clone().send_after(offer, wait, true));
+                }
+                Some(Asked::Again(offer, wait)) => {
+                    tasks.spawn(self.clone().send_after(offer, wait, false));
                 }
             }
         }
+    }
+
+    async fn send_after(self, offer: Offer, wait: Duration, was_held: bool) {
+        let clock = self.services().env.get().clock.clone();
+        clock.sleep(wait).await;
+        if was_held {
+            lock(&self.offers().delayed).remove(&offer.wake);
+        }
+        self.offers().send(Asked::Now(offer));
     }
 
     async fn send_for(self, thread_id: ThreadId) {
@@ -244,7 +253,7 @@ impl Delegation {
                 next
             };
             let Some(offer) = next else { return };
-            let wake = offer.wake.clone();
+            let (wake, delay) = (offer.wake.clone(), offer.delay);
             let Err(error) = self.send(offer).await else {
                 continue;
             };
@@ -260,9 +269,9 @@ impl Delegation {
                 *count - 1
             };
             let wait = FIRST_RETRY * 2u32.pow(attempt.min(6));
-            let offer = Offer { wake, delay: None };
+            let offer = Offer { wake, delay };
             self.offers()
-                .send(Asked::Later(offer, wait.min(LAST_RETRY)));
+                .send(Asked::Again(offer, wait.min(LAST_RETRY)));
         }
     }
 
@@ -279,7 +288,7 @@ impl Delegation {
         if let Some(delay) = delay {
             if lock(&self.offers().delayed).insert(wake.clone()) {
                 let offer = Offer { wake, delay: None };
-                self.offers().send(Asked::Later(offer, delay));
+                self.offers().send(Asked::Held(offer, delay));
             }
             return Ok(());
         }

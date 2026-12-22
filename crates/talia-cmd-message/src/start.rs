@@ -429,7 +429,7 @@ pub(crate) fn wake_work_started_at(send: &Send<'_, '_>) -> Option<Option<Timesta
                 && sender.is_some()
                 && subagent.child_thread_id.as_ref() == sender
         });
-    if send.wake.is_none() && !from_task {
+    if send.wake.is_none() && send.notification().is_none() && !from_task {
         return None;
     }
     let started = |run: &&Run| run.started_at.map(|at| (at.epoch_millis(), run.ordinal));

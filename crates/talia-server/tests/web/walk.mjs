@@ -296,6 +296,9 @@ const counted = new Map();
 for (const problem of problems) counted.set(problem, (counted.get(problem) ?? 0) + 1);
 detail(`\nconsole and HTTP\n${[...counted].map(([line, count]) => `  ${line}${count > 1 ? `  ×${count}` : ""}`).join("\n")}`);
 writeFileSync(join(out, "calls.json"), JSON.stringify(calls.list, null, 2));
+// What reached the scripted agent.
+const claudeLog = join(root, "web", "claude.log");
+if (existsSync(claudeLog)) copyFileSync(claudeLog, join(out, "claude.log"));
 const serverLog = join(root, "web", "server.log");
 if (existsSync(serverLog)) {
   copyFileSync(serverLog, join(out, "server.log"));

@@ -10,6 +10,8 @@ use std::path::{Path, PathBuf};
 const KNOWN: &[&str] = &[
     // talia-turn-start: background work is left out so far.
     "RunControls::inherited_background_items",
+    // talia-import: one pass over a copied home, during which no settings change.
+    "SettingsReader::changes",
 ];
 
 fn sources(folder: &Path, found: &mut Vec<PathBuf>) {

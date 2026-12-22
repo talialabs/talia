@@ -207,7 +207,7 @@
   "type": "notification.delivery.accept",
   "commandId": "command:accept",
   "threadId": "thread:parent",
-  "messageId": "message:thread:thread%3Aparent:ordinal:3:eb0c8710-ce93-4a66-a7a4-438c4bb1eece"
+  "messageId": "message:thread:thread%3Aparent:ordinal:3:8478dfa5-4dc9-4a11-8643-f5bef8200b7d"
  },
  "before": {
   "sequence": 116,
@@ -1403,53 +1403,133 @@
  },
  "result": {
   "ok": {
-   "sequence": 117,
+   "sequence": 119,
    "replayed": false
   }
  },
  "plan": {
   "events": [
    {
-    "type": "thread.metadata-updated",
+    "type": "subagent.updated",
     "threadId": "thread:parent",
+    "runId": "run:thread:thread%3Aparent:ordinal:1",
+    "nodeId": "node:delegated-task:command%3Adelegate%3Aa",
+    "driver": "claudeAgent",
+    "providerInstanceId": "claudeAgent",
     "occurredAt": "1970-01-01T00:00:01.000Z",
     "payload": {
-     "createdBy": "user",
-     "creationSource": "web",
-     "id": "thread:parent",
-     "projectId": "project:delegation",
-     "title": "Parent",
+     "id": "node:delegated-task:command%3Adelegate%3Aa",
+     "threadId": "thread:parent",
+     "runId": "run:thread:thread%3Aparent:ordinal:1",
+     "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "origin": "app_owned",
+     "createdBy": "agent",
+     "driver": "claudeAgent",
+     "providerInstanceId": "claudeAgent",
+     "providerThreadId": "provider-thread:wrkSxAB6Ei8rfcY38v5b7U",
+     "childThreadId": "thread:delegated-task:command%3Adelegate%3Aa",
+     "nativeTaskRef": null,
+     "prompt": "Do a",
+     "title": null,
+     "model": "claude-opus-5-5",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "completionDelivery": {
+      "state": "delivered",
+      "observedByRunId": null
+     },
+     "status": "completed",
+     "result": "Did a",
+     "startedAt": "1970-01-01T00:00:00.000Z",
+     "completedAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:01.000Z"
+    },
+    "id": "event:00000000-03e8-7645-b40b-68320c8531e2"
+   },
+   {
+    "type": "subagent.updated",
+    "threadId": "thread:parent",
+    "runId": "run:thread:thread%3Aparent:ordinal:1",
+    "nodeId": "node:delegated-task:command%3Adelegate%3Ab",
+    "driver": "claudeAgent",
+    "providerInstanceId": "claudeAgent",
+    "occurredAt": "1970-01-01T00:00:01.000Z",
+    "payload": {
+     "id": "node:delegated-task:command%3Adelegate%3Ab",
+     "threadId": "thread:parent",
+     "runId": "run:thread:thread%3Aparent:ordinal:1",
+     "parentNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "origin": "app_owned",
+     "createdBy": "agent",
+     "driver": "claudeAgent",
+     "providerInstanceId": "claudeAgent",
+     "providerThreadId": "provider-thread:HC7dJvKl_V82h8mul8FDE4",
+     "childThreadId": "thread:delegated-task:command%3Adelegate%3Ab",
+     "nativeTaskRef": null,
+     "prompt": "Do b",
+     "title": null,
+     "model": "claude-opus-5-5",
+     "modelSelection": {
+      "instanceId": "claudeAgent",
+      "model": "claude-opus-5-5"
+     },
+     "completionDelivery": {
+      "state": "claimed",
+      "observedByRunId": null
+     },
+     "status": "completed",
+     "result": "Did b",
+     "startedAt": "1970-01-01T00:00:00.000Z",
+     "completedAt": "1970-01-01T00:00:00.000Z",
+     "updatedAt": "1970-01-01T00:00:01.000Z"
+    },
+    "id": "event:00000000-03e8-7645-b40b-6833cf0b0eb8"
+   },
+   {
+    "type": "run.updated",
+    "threadId": "thread:parent",
+    "runId": "run:thread:thread%3Aparent:ordinal:1",
+    "providerInstanceId": "claudeAgent",
+    "occurredAt": "1970-01-01T00:00:01.000Z",
+    "payload": {
+     "id": "run:thread:thread%3Aparent:ordinal:1",
+     "threadId": "thread:parent",
+     "ordinal": 1,
      "providerInstanceId": "claudeAgent",
      "modelSelection": {
       "instanceId": "claudeAgent",
       "model": "claude-opus-5-5"
      },
-     "runtimeMode": "full-access",
-     "interactionMode": "default",
-     "branch": null,
-     "worktreePath": null,
-     "pullRequests": [],
-     "activeProviderThreadId": "provider-thread:2PUGBr1PKuUNESoSlTDYL2",
-     "lineage": {
-      "parentThreadId": null,
-      "relationshipToParent": null,
-      "rootThreadId": "thread:parent"
-     },
-     "forkedFrom": null,
-     "createdAt": "1970-01-01T00:00:00.000Z",
-     "updatedAt": "1970-01-01T00:00:00.000Z",
-     "archivedAt": null,
-     "settledOverride": null,
-     "settledAt": null,
-     "snoozedUntil": null,
-     "snoozedAt": null,
-     "lastVisitedAt": "1969-12-31T23:59:59.999Z",
-     "deletedAt": null
+     "providerThreadId": "provider-thread:2PUGBr1PKuUNESoSlTDYL2",
+     "userMessageId": "message:1",
+     "rootNodeId": "node:run:9AH0NddrnidAh_7mYmbIjR",
+     "activeAttemptId": "run-attempt:9AH0NddrnidAh_7mYmbIjR:1",
+     "status": "completed",
+     "queuePosition": null,
+     "requestedAt": "1970-01-01T00:00:00.000Z",
+     "startedAt": "1970-01-01T00:00:00.000Z",
+     "completedAt": "1970-01-01T00:00:00.000Z",
+     "checkpointId": "checkpoint:scope:checkpoint-scope%3Athread%3Athread%253Aparent%3Aname%3Aroot:name:1",
+     "contextHandoffId": null,
+     "delegatedCompletion": {
+      "disposition": "open",
+      "nextGeneration": 3,
+      "delivery": {
+       "generation": 2,
+       "messageId": "message:thread:thread%3Aparent:ordinal:4:dce9078c-dbe7-4a4c-aabe-c14cc39b54cd",
+       "taskIds": [
+        "node:delegated-task:command%3Adelegate%3Ab"
+       ]
+      }
+     }
     },
-    "id": "event:00000000-03e8-7645-b40b-68320c8531e2"
+    "id": "event:00000000-03e8-7645-b40b-683481abe05b"
    }
   ],
-  "effects": []
+  "effects": [],
+  "updateDelegatedCompletionOnlyRunId": "run:thread:thread%3Aparent:ordinal:1"
  },
  "events": [
   {
@@ -1458,14 +1538,46 @@
    "aggregate_kind": "thread",
    "stream_id": "thread:parent",
    "stream_version": 54,
-   "event_type": "thread.metadata-updated",
+   "event_type": "subagent.updated",
    "occurred_at": "1970-01-01T00:00:01.000Z",
    "command_id": "command:accept",
    "causation_event_id": null,
    "correlation_id": "command:accept",
    "actor_kind": "server",
-   "payload_json": "{\"createdBy\":\"user\",\"creationSource\":\"web\",\"id\":\"thread:parent\",\"projectId\":\"project:delegation\",\"title\":\"Parent\",\"providerInstanceId\":\"claudeAgent\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"runtimeMode\":\"full-access\",\"interactionMode\":\"default\",\"branch\":null,\"worktreePath\":null,\"pullRequests\":[],\"activeProviderThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"lineage\":{\"parentThreadId\":null,\"relationshipToParent\":null,\"rootThreadId\":\"thread:parent\"},\"forkedFrom\":null,\"createdAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:00.000Z\",\"archivedAt\":null,\"settledOverride\":null,\"settledAt\":null,\"snoozedUntil\":null,\"snoozedAt\":null,\"lastVisitedAt\":\"1969-12-31T23:59:59.999Z\",\"deletedAt\":null}",
-   "metadata_json": "{}",
+   "payload_json": "{\"id\":\"node:delegated-task:command%3Adelegate%3Aa\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"parentNodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"origin\":\"app_owned\",\"createdBy\":\"agent\",\"driver\":\"claudeAgent\",\"providerInstanceId\":\"claudeAgent\",\"providerThreadId\":\"provider-thread:wrkSxAB6Ei8rfcY38v5b7U\",\"childThreadId\":\"thread:delegated-task:command%3Adelegate%3Aa\",\"nativeTaskRef\":null,\"prompt\":\"\",\"title\":null,\"model\":\"claude-opus-5-5\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"completionDelivery\":{\"state\":\"delivered\",\"observedByRunId\":null},\"status\":\"completed\",\"result\":\"Did a\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:01.000Z\",\"promptSequence\":19}",
+   "metadata_json": "{\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:delegated-task:command%3Adelegate%3Aa\",\"driver\":\"claudeAgent\",\"providerInstanceId\":\"claudeAgent\"}",
+   "application_event_version": 2
+  },
+  {
+   "sequence": 118,
+   "event_id": "event:00000000-03e8-7645-b40b-6833cf0b0eb8",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:parent",
+   "stream_version": 55,
+   "event_type": "subagent.updated",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": "command:accept",
+   "causation_event_id": null,
+   "correlation_id": "command:accept",
+   "actor_kind": "server",
+   "payload_json": "{\"id\":\"node:delegated-task:command%3Adelegate%3Ab\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"parentNodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"origin\":\"app_owned\",\"createdBy\":\"agent\",\"driver\":\"claudeAgent\",\"providerInstanceId\":\"claudeAgent\",\"providerThreadId\":\"provider-thread:HC7dJvKl_V82h8mul8FDE4\",\"childThreadId\":\"thread:delegated-task:command%3Adelegate%3Ab\",\"nativeTaskRef\":null,\"prompt\":\"\",\"title\":null,\"model\":\"claude-opus-5-5\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"completionDelivery\":{\"state\":\"claimed\",\"observedByRunId\":null},\"status\":\"completed\",\"result\":\"Did b\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:00.000Z\",\"updatedAt\":\"1970-01-01T00:00:01.000Z\",\"promptSequence\":39}",
+   "metadata_json": "{\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"nodeId\":\"node:delegated-task:command%3Adelegate%3Ab\",\"driver\":\"claudeAgent\",\"providerInstanceId\":\"claudeAgent\"}",
+   "application_event_version": 2
+  },
+  {
+   "sequence": 119,
+   "event_id": "event:00000000-03e8-7645-b40b-683481abe05b",
+   "aggregate_kind": "thread",
+   "stream_id": "thread:parent",
+   "stream_version": 56,
+   "event_type": "run.updated",
+   "occurred_at": "1970-01-01T00:00:01.000Z",
+   "command_id": "command:accept",
+   "causation_event_id": null,
+   "correlation_id": "command:accept",
+   "actor_kind": "server",
+   "payload_json": "{\"id\":\"run:thread:thread%3Aparent:ordinal:1\",\"threadId\":\"thread:parent\",\"ordinal\":1,\"providerInstanceId\":\"claudeAgent\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"userMessageId\":\"message:1\",\"rootNodeId\":\"node:run:9AH0NddrnidAh_7mYmbIjR\",\"activeAttemptId\":\"run-attempt:9AH0NddrnidAh_7mYmbIjR:1\",\"status\":\"completed\",\"queuePosition\":null,\"requestedAt\":\"1970-01-01T00:00:00.000Z\",\"startedAt\":\"1970-01-01T00:00:00.000Z\",\"completedAt\":\"1970-01-01T00:00:00.000Z\",\"checkpointId\":\"checkpoint:scope:checkpoint-scope%3Athread%3Athread%253Aparent%3Aname%3Aroot:name:1\",\"contextHandoffId\":null,\"delegatedCompletion\":{\"disposition\":\"open\",\"nextGeneration\":3,\"delivery\":{\"generation\":2,\"messageId\":\"message:thread:thread%3Aparent:ordinal:4:dce9078c-dbe7-4a4c-aabe-c14cc39b54cd\",\"taskIds\":[\"node:delegated-task:command%3Adelegate%3Ab\"]}}}",
+   "metadata_json": "{\"runId\":\"run:thread:thread%3Aparent:ordinal:1\",\"providerInstanceId\":\"claudeAgent\"}",
    "application_event_version": 2
   }
  ],
@@ -1476,13 +1588,94 @@
   "aggregate_kind": "thread",
   "aggregate_id": "thread:parent",
   "accepted_at": "1970-01-01T00:00:01.000Z",
-  "result_sequence": 117,
+  "result_sequence": 119,
   "status": "accepted",
   "error": null,
   "command_type": "notification.delivery.accept"
  },
  "later": {
-  "events": [],
+  "events": [
+   {
+    "sequence": 120,
+    "event_id": "event:00000000-03e8-7645-b40b-6835550dcdc7",
+    "aggregate_kind": "thread",
+    "stream_id": "thread:parent",
+    "stream_version": 57,
+    "event_type": "run.created",
+    "occurred_at": "1970-01-01T00:00:01.000Z",
+    "command_id": "command:fixture:delegated-completion:dispatch:bcfc7880-7220-452f-8fe4-4e2871e0d922",
+    "causation_event_id": null,
+    "correlation_id": "command:fixture:delegated-completion:dispatch:bcfc7880-7220-452f-8fe4-4e2871e0d922",
+    "actor_kind": "server",
+    "payload_json": "{\"id\":\"run:thread:thread%3Aparent:ordinal:3\",\"threadId\":\"thread:parent\",\"ordinal\":3,\"providerInstanceId\":\"claudeAgent\",\"modelSelection\":{\"instanceId\":\"claudeAgent\",\"model\":\"claude-opus-5-5\"},\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"userMessageId\":\"message:thread:thread%3Aparent:ordinal:4:dce9078c-dbe7-4a4c-aabe-c14cc39b54cd\",\"rootNodeId\":\"node:run:4DLGdlmLsTrZk3T2ubFNcN\",\"activeAttemptId\":\"run-attempt:4DLGdlmLsTrZk3T2ubFNcN:1\",\"status\":\"queued\",\"queuePosition\":1,\"requestedAt\":\"1970-01-01T00:00:01.000Z\",\"startedAt\":null,\"completedAt\":null,\"checkpointId\":null,\"contextHandoffId\":null}",
+    "metadata_json": "{\"runId\":\"run:thread:thread%3Aparent:ordinal:3\",\"nodeId\":\"node:run:4DLGdlmLsTrZk3T2ubFNcN\",\"providerInstanceId\":\"claudeAgent\"}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 121,
+    "event_id": "event:00000000-03e8-7645-b40b-6836d8dda96e",
+    "aggregate_kind": "thread",
+    "stream_id": "thread:parent",
+    "stream_version": 58,
+    "event_type": "run-attempt.created",
+    "occurred_at": "1970-01-01T00:00:01.000Z",
+    "command_id": "command:fixture:delegated-completion:dispatch:bcfc7880-7220-452f-8fe4-4e2871e0d922",
+    "causation_event_id": null,
+    "correlation_id": "command:fixture:delegated-completion:dispatch:bcfc7880-7220-452f-8fe4-4e2871e0d922",
+    "actor_kind": "server",
+    "payload_json": "{\"id\":\"run-attempt:4DLGdlmLsTrZk3T2ubFNcN:1\",\"runId\":\"run:thread:thread%3Aparent:ordinal:3\",\"attemptOrdinal\":1,\"rootNodeId\":\"node:run:4DLGdlmLsTrZk3T2ubFNcN\",\"providerInstanceId\":\"claudeAgent\",\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"providerTurnId\":null,\"reason\":\"initial\",\"status\":\"pending\",\"startedAt\":null,\"completedAt\":null}",
+    "metadata_json": "{\"runId\":\"run:thread:thread%3Aparent:ordinal:3\",\"nodeId\":\"node:run:4DLGdlmLsTrZk3T2ubFNcN\",\"providerInstanceId\":\"claudeAgent\"}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 122,
+    "event_id": "event:00000000-03e8-7645-b40b-6837c91ae8f6",
+    "aggregate_kind": "thread",
+    "stream_id": "thread:parent",
+    "stream_version": 59,
+    "event_type": "node.updated",
+    "occurred_at": "1970-01-01T00:00:01.000Z",
+    "command_id": "command:fixture:delegated-completion:dispatch:bcfc7880-7220-452f-8fe4-4e2871e0d922",
+    "causation_event_id": null,
+    "correlation_id": "command:fixture:delegated-completion:dispatch:bcfc7880-7220-452f-8fe4-4e2871e0d922",
+    "actor_kind": "server",
+    "payload_json": "{\"id\":\"node:run:4DLGdlmLsTrZk3T2ubFNcN\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:3\",\"parentNodeId\":null,\"rootNodeId\":\"node:run:4DLGdlmLsTrZk3T2ubFNcN\",\"kind\":\"root_turn\",\"status\":\"pending\",\"countsForRun\":true,\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"providerTurnId\":null,\"nativeItemRef\":null,\"runtimeRequestId\":null,\"checkpointScopeId\":\"checkpoint-scope:thread:thread%3Aparent:name:root\",\"startedAt\":null,\"completedAt\":null}",
+    "metadata_json": "{\"runId\":\"run:thread:thread%3Aparent:ordinal:3\",\"nodeId\":\"node:run:4DLGdlmLsTrZk3T2ubFNcN\",\"providerInstanceId\":\"claudeAgent\"}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 123,
+    "event_id": "event:00000000-03e8-7645-b40b-6838a54128ea",
+    "aggregate_kind": "thread",
+    "stream_id": "thread:parent",
+    "stream_version": 60,
+    "event_type": "checkpoint-scope.created",
+    "occurred_at": "1970-01-01T00:00:01.000Z",
+    "command_id": "command:fixture:delegated-completion:dispatch:bcfc7880-7220-452f-8fe4-4e2871e0d922",
+    "causation_event_id": null,
+    "correlation_id": "command:fixture:delegated-completion:dispatch:bcfc7880-7220-452f-8fe4-4e2871e0d922",
+    "actor_kind": "server",
+    "payload_json": "{\"id\":\"checkpoint-scope:thread:thread%3Aparent:name:root\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:3\",\"nodeId\":\"node:run:4DLGdlmLsTrZk3T2ubFNcN\",\"parentScopeId\":null,\"providerThreadId\":\"provider-thread:2PUGBr1PKuUNESoSlTDYL2\",\"kind\":\"root_run\",\"ordinalWithinParent\":0,\"advancesAppRunCount\":true,\"cwd\":\"/workspace\",\"createdAt\":\"1970-01-01T00:00:01.000Z\"}",
+    "metadata_json": "{\"runId\":\"run:thread:thread%3Aparent:ordinal:3\",\"nodeId\":\"node:run:4DLGdlmLsTrZk3T2ubFNcN\",\"providerInstanceId\":\"claudeAgent\"}",
+    "application_event_version": 2
+   },
+   {
+    "sequence": 124,
+    "event_id": "event:00000000-03e8-7645-b40b-6839d1be4aa6",
+    "aggregate_kind": "thread",
+    "stream_id": "thread:parent",
+    "stream_version": 61,
+    "event_type": "message.updated",
+    "occurred_at": "1970-01-01T00:00:01.000Z",
+    "command_id": "command:fixture:delegated-completion:dispatch:bcfc7880-7220-452f-8fe4-4e2871e0d922",
+    "causation_event_id": null,
+    "correlation_id": "command:fixture:delegated-completion:dispatch:bcfc7880-7220-452f-8fe4-4e2871e0d922",
+    "actor_kind": "server",
+    "payload_json": "{\"createdBy\":\"agent\",\"creationSource\":\"server\",\"id\":\"message:thread:thread%3Aparent:ordinal:4:dce9078c-dbe7-4a4c-aabe-c14cc39b54cd\",\"threadId\":\"thread:parent\",\"runId\":\"run:thread:thread%3Aparent:ordinal:3\",\"nodeId\":\"node:run:4DLGdlmLsTrZk3T2ubFNcN\",\"role\":\"user\",\"text\":\"Delegated task [completed] in child thread thread:delegated-task:command%3Adelegate%3Ab (…%3Ab):\\nDid b\",\"attachments\":[],\"streaming\":false,\"createdAt\":\"1970-01-01T00:00:01.000Z\",\"updatedAt\":\"1970-01-01T00:00:01.000Z\",\"delegatedCompletion\":{\"parentRunId\":\"run:thread:thread%3Aparent:ordinal:1\",\"generation\":2,\"taskIds\":[\"node:delegated-task:command%3Adelegate%3Ab\"]}}",
+    "metadata_json": "{\"runId\":\"run:thread:thread%3Aparent:ordinal:3\",\"nodeId\":\"node:run:4DLGdlmLsTrZk3T2ubFNcN\",\"providerInstanceId\":\"claudeAgent\"}",
+    "application_event_version": 2
+   }
+  ],
   "effects": []
  }
 }

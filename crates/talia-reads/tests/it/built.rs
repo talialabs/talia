@@ -126,6 +126,18 @@ async fn no_read_answers_not_built() -> Result<()> {
             reads.threads_with_unread_steers().await.err(),
         ),
         (
+            "threads_with_unsent_results",
+            reads.threads_with_unsent_results().await.err(),
+        ),
+        (
+            "threads_with_open_wakes",
+            reads.threads_with_open_wakes().await.err(),
+        ),
+        (
+            "owes_delegated_result",
+            reads.owes_delegated_result(&thread).await.err(),
+        ),
+        (
             "stored_effect",
             reads.stored_effect("effect:none").await.err(),
         ),
