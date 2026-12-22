@@ -19,9 +19,14 @@ export default {
   settings: { providerInstances: { opencode: { driver: "opencode", enabled: true, config: {} } } },
   async run(t) {
     await t.connect();
+    // Read from the snapshot: the answer of the refresh lists every provider,
+    // and talia says of the others that it cannot install or sign them in.
     const look = async (label, payload = {}) => {
-      const { value } = await t.call(`${label}: asked`, "server.refreshProviders", { instanceId: "opencode", ...payload });
-      t.record(label, entry(value));
+      await t.call(`${label}: asked`, "server.refreshProviders", { instanceId: "opencode", omitProviders: true, ...payload });
+      const config = await t.subscribe(label, "subscribeServerConfig", {}, { recorded: false });
+      const { config: current } = await config.waitFor((item) => item.type === "snapshot", "the snapshot");
+      t.record(label, entry(current));
+      await config.close();
     };
     const change = async (label, config, enabled = true) => {
       await t.call(`${label}: saved`, "server.updateSettings", {
