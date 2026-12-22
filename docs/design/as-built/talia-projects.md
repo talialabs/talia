@@ -22,9 +22,13 @@ server asks about them.
   account that is on, a linked worktree counted to its checkout, the server's
   own folders and temporary ones left out. `upstream/sessions.sh` records
   upstream's server scanning a made-up home; a test plants the same home.
-- It provides `dyn ProjectFolders`, `dyn ProjectShells` (the sidebar) and
-  `Projects`. It needs `Store`, `Env` and `ServerOptions`, and takes
+- It provides `dyn ProjectFolders`, `dyn ProjectShells` (the sidebar),
+  `dyn ProjectActions` (`src/actions.rs`: what the agents' project tools read
+  and change) and `Projects`. It needs `Store`, `Env` and `ServerOptions`, and takes
   `dyn ProjectSettings` and `dyn Dispatcher` if somebody provides them.
+- The repositories inside a project's folder are listed as its tracked folders
+  (`src/discovery.rs`, `WorkspaceFolders.projectFolders` and
+  `syncFolders`), at most every 30 s for a project and its folder.
 - With `auto_bootstrap_project_from_cwd` it adds the folder the server started
   in, once, in the `Welcome` phase.
 - Deleting a project with `force` deletes its threads first, one
@@ -99,13 +103,10 @@ and the settings overrides; `tests/it/scenario.rs` compares all of them.
   (upstream's `refine`: forks and canonical names), not pushed after a turn
   that adds a first remote (the next read finds it), and a config file change
   does not end the 15 minutes a found identity is kept.
-- `discoverTrackedFolders` and folder scanning. Folders a client lists are
-  stored; the ones upstream finds inside a project folder are not.
 - Session import.
 - Upstream says in a project's favicon address whether its clone is still
   running (`projectCheckout`); there are no favicons here to say it of.
-- `isScratchProject` is not asked yet by the scheduled tasks or the MCP project
-  tools.
+- `isScratchProject` is not asked yet by the scheduled tasks.
 - If the first Git check of the T3 home fails, the config leaves No project off
   until the next subscription; upstream sends a later snapshot.
 - Upstream removes a half-made folder when the client of `createNew` leaves;

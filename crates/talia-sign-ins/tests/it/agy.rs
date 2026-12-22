@@ -13,7 +13,7 @@ use talia_antigravity::spawner::Marked;
 use talia_kernel::testing::id;
 use talia_prims::ManualClock;
 use talia_sign_ins::antigravity::{Agy, Flow};
-use talia_sign_ins::flow::{Controls, Given, Refused};
+use talia_sign_ins::flow::{Callback, Controls, Given, Refused};
 use tokio::sync::mpsc;
 
 use crate::codex::random_ids;
@@ -143,7 +143,10 @@ impl World {
 
     async fn start(&self) {
         let stop = Box::pin(std::future::ready(Ok(())));
-        self.flow.start("me", None, None, stop).await.unwrap();
+        self.flow
+            .start("me", None, Callback::default(), stop)
+            .await
+            .unwrap();
     }
 
     async fn phase(&mut self, phases: &[&str]) -> Value {

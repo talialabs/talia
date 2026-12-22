@@ -4,8 +4,10 @@
 //! manages itself (`project/ManagedProjectFolders.ts`), and what the rest of
 //! the server asks about them.
 
+mod actions;
 mod clones;
 mod delete;
+mod discovery;
 mod error;
 mod feed;
 mod folders;
@@ -36,7 +38,8 @@ use talia_app::{
 use talia_auth::SessionCheck;
 use talia_contracts::{OrchestrationProjectShell, Project, RepositoryIdentity};
 use talia_kernel::{
-    Cause, OrchestrationRegistry, ProjectClones, ProjectFolders, ScratchFolders, SettingsReader,
+    Cause, OrchestrationRegistry, ProjectActions, ProjectClones, ProjectFolders, ScratchFolders,
+    SettingsReader,
 };
 use talia_model::ProjectId;
 use talia_shell::{ProjectChange, ProjectShells};
@@ -157,7 +160,7 @@ pub struct ProjectsFeature;
 
 /// The folders the server manages: No project threads, new projects and the
 /// promotion of a thread's folder.
-fn register_managed(app: &mut Registry, projects: &Arc<Projects>) {
+fn register_managed(app: &mut Registry, projects: &Arc<Projects>) -> Arc<Managed> {
     let managed = Managed::new(
         Arc::clone(projects),
         app.needs::<ServerOptions>(),
@@ -194,13 +197,15 @@ fn register_managed(app: &mut Registry, projects: &Arc<Projects>) {
         rpc::create_from_thread(Arc::clone(&workspace), request)
     });
     // The first client's config names the folder.
+    let first = Arc::clone(&managed);
     app.on_start(Phase::Configure, move |_stop| {
-        let managed = Arc::clone(&managed);
+        let managed = Arc::clone(&first);
         async move {
             managed.scratch_root().await;
             Ok(())
         }
     });
+    managed
 }
 
 /// Projects cloned from a repository, with their progress.
@@ -253,8 +258,13 @@ impl Feature for ProjectsFeature {
         app.provides::<dyn ProjectFolders>(Arc::clone(&projects) as Arc<dyn ProjectFolders>);
         app.provides::<dyn ProjectShells>(Arc::clone(&projects) as Arc<dyn ProjectShells>);
         app.provides::<Projects>(Arc::clone(&projects));
-        register_managed(app, &projects);
+        let managed = register_managed(app, &projects);
         let clones = register_clones(app, &projects);
+        app.provides::<dyn ProjectActions>(Arc::new(actions::Actions {
+            projects: Arc::clone(&projects),
+            clones: Arc::clone(&clones),
+            managed,
+        }));
         app.slot::<EnvironmentCapabilities>().announce(&[
             "projectCloneTracking",
             "projectOrganization",

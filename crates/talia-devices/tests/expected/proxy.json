@@ -1,0 +1,393 @@
+[
+ {
+  "name": "devices",
+  "status": 200,
+  "headers": {
+   "content-type": "text/html",
+   "cache-control": "no-store, no-transform",
+   "x-content-type-options": "nosniff",
+   "content-security-policy": "default-src 'none'; sandbox",
+   "x-hub": "kept"
+  },
+  "body": "<p>hub</p>",
+  "reached": {
+   "method": "GET",
+   "url": "http://hub.test/api/devices",
+   "headers": {
+    "authorization": "Bearer hub-token"
+   },
+   "body": ""
+  }
+ },
+ {
+  "name": "query is kept but for the host",
+  "status": 200,
+  "headers": {
+   "content-type": "text/html",
+   "cache-control": "no-store, no-transform",
+   "x-content-type-options": "nosniff",
+   "content-security-policy": "default-src 'none'; sandbox",
+   "x-hub": "kept"
+  },
+  "body": "<p>hub</p>",
+  "reached": {
+   "method": "GET",
+   "url": "http://hub.test/api/devices?x=1&y=a+b+c&z=&q=%2F*%7E",
+   "headers": {
+    "authorization": "Bearer hub-token"
+   },
+   "body": ""
+  }
+ },
+ {
+  "name": "a ticket instead of a header, and not passed on",
+  "status": 200,
+  "headers": {
+   "content-type": "text/html",
+   "cache-control": "no-store, no-transform",
+   "x-content-type-options": "nosniff",
+   "content-security-policy": "default-src 'none'; sandbox",
+   "x-hub": "kept"
+  },
+  "body": "<p>hub</p>",
+  "reached": {
+   "method": "GET",
+   "url": "http://hub.test/api/devices?a=1",
+   "headers": {
+    "authorization": "Bearer hub-token"
+   },
+   "body": ""
+  }
+ },
+ {
+  "name": "no credential",
+  "status": 401,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": "{\"_tag\":\"EnvironmentAuthInvalidError\",\"code\":\"auth_invalid\",\"reason\":\"missing_credential\",\"traceId\":\"<trace>\"}",
+  "reached": null
+ },
+ {
+  "name": "path not served",
+  "status": 404,
+  "headers": {
+   "content-type": "text/plain"
+  },
+  "body": "Not Found",
+  "reached": null
+ },
+ {
+  "name": "path not served without a credential",
+  "status": 404,
+  "headers": {
+   "content-type": "text/plain"
+  },
+  "body": "Not Found",
+  "reached": null
+ },
+ {
+  "name": "the prefix alone",
+  "status": 404,
+  "headers": {
+   "content-type": "text/plain"
+  },
+  "body": "Not Found",
+  "reached": null
+ },
+ {
+  "name": "dot segments are resolved first",
+  "status": 404,
+  "headers": {
+   "content-type": "text/plain"
+  },
+  "body": "Not Found",
+  "reached": null
+ },
+ {
+  "name": "post to a read path",
+  "status": 405,
+  "headers": {
+   "content-type": "text/plain"
+  },
+  "body": "Method Not Allowed",
+  "reached": null
+ },
+ {
+  "name": "delete",
+  "status": 200,
+  "headers": {
+   "content-type": "text/plain",
+   "cache-control": "no-store, no-transform",
+   "x-content-type-options": "nosniff",
+   "content-security-policy": "default-src 'none'; sandbox"
+  },
+  "body": "frame",
+  "reached": {
+   "method": "DELETE",
+   "url": "http://hub.test/vendor/serve-emu/api/fold",
+   "headers": {
+    "authorization": "Bearer hub-token",
+    "content-type": "application/octet-stream"
+   },
+   "body": ""
+  }
+ },
+ {
+  "name": "get of a write only path",
+  "status": 405,
+  "headers": {
+   "content-type": "text/plain"
+  },
+  "body": "Method Not Allowed",
+  "reached": null
+ },
+ {
+  "name": "head",
+  "status": 200,
+  "headers": {
+   "content-type": "application/octet-stream",
+   "cache-control": "no-store, no-transform",
+   "x-content-type-options": "nosniff",
+   "content-security-policy": "default-src 'none'; sandbox"
+  },
+  "body": "",
+  "reached": {
+   "method": "HEAD",
+   "url": "http://hub.test/vendor/serve-emu/health",
+   "headers": {
+    "authorization": "Bearer hub-token"
+   },
+   "body": ""
+  }
+ },
+ {
+  "name": "read fold",
+  "status": 200,
+  "headers": {
+   "content-type": "text/html",
+   "cache-control": "no-store, no-transform",
+   "x-content-type-options": "nosniff",
+   "content-security-policy": "default-src 'none'; sandbox",
+   "x-hub": "kept"
+  },
+  "body": "<p>hub</p>",
+  "reached": {
+   "method": "GET",
+   "url": "http://hub.test/vendor/serve-emu/api/fold",
+   "headers": {
+    "authorization": "Bearer hub-token"
+   },
+   "body": ""
+  }
+ },
+ {
+  "name": "tune as a viewer",
+  "status": 403,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"orchestration:operate\",\"requiredPermission\":\"orchestration:operate\",\"traceId\":\"<trace>\"}",
+  "reached": null
+ },
+ {
+  "name": "tune as an operator",
+  "status": 200,
+  "headers": {
+   "content-type": "text/html",
+   "cache-control": "no-store, no-transform",
+   "x-content-type-options": "nosniff",
+   "content-security-policy": "default-src 'none'; sandbox",
+   "x-hub": "kept"
+  },
+  "body": "<p>hub</p>",
+  "reached": {
+   "method": "POST",
+   "url": "http://hub.test/vendor/serve-emu/api/stream-settings",
+   "headers": {
+    "content-type": "application/json",
+    "authorization": "Bearer hub-token"
+   },
+   "body": "{\"q\":1}"
+  }
+ },
+ {
+  "name": "fold as a viewer",
+  "status": 403,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"orchestration:operate\",\"requiredPermission\":\"orchestration:operate\",\"traceId\":\"<trace>\"}",
+  "reached": null
+ },
+ {
+  "name": "webrtc offer as a viewer",
+  "status": 200,
+  "headers": {
+   "content-type": "text/html",
+   "cache-control": "no-store, no-transform",
+   "x-content-type-options": "nosniff",
+   "content-security-policy": "default-src 'none'; sandbox",
+   "x-hub": "kept"
+  },
+  "body": "<p>hub</p>",
+  "reached": {
+   "method": "POST",
+   "url": "http://hub.test/vendor/serve-sim/helper/udid-1/webrtc/offer",
+   "headers": {
+    "content-type": "application/json",
+    "authorization": "Bearer hub-token"
+   },
+   "body": "{\"type\":\"offer\"}"
+  }
+ },
+ {
+  "name": "screenshot post without a device",
+  "status": 200,
+  "headers": {
+   "content-type": "text/html",
+   "cache-control": "no-store, no-transform",
+   "x-content-type-options": "nosniff",
+   "content-security-policy": "default-src 'none'; sandbox",
+   "x-hub": "kept"
+  },
+  "body": "<p>hub</p>",
+  "reached": {
+   "method": "POST",
+   "url": "http://hub.test/vendor/serve-sim/api/screenshot",
+   "headers": {
+    "content-type": "text/plain;charset=UTF-8",
+    "authorization": "Bearer hub-token"
+   },
+   "body": "x"
+  }
+ },
+ {
+  "name": "screenshot of a device",
+  "status": 200,
+  "headers": {
+   "content-type": "image/png",
+   "cache-control": "no-store, no-transform"
+  },
+  "body": "PNG\r\n\u001a\n\u0000\u0000\u0000\rIHDR\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000\u0000IEND\u0000\u0000\u0000\u0000",
+  "reached": null
+ },
+ {
+  "name": "screenshot of an unknown device",
+  "status": 500,
+  "headers": {},
+  "body": "",
+  "reached": null
+ },
+ {
+  "name": "request headers",
+  "status": 200,
+  "headers": {
+   "content-type": "text/html",
+   "cache-control": "no-store, no-transform",
+   "x-content-type-options": "nosniff",
+   "content-security-policy": "default-src 'none'; sandbox",
+   "x-hub": "kept"
+  },
+  "body": "<p>hub</p>",
+  "reached": {
+   "method": "GET",
+   "url": "http://hub.test/api/devices",
+   "headers": {
+    "accept": "*/*",
+    "origin": "http://hub.test",
+    "user-agent": "test",
+    "x-custom": "1",
+    "authorization": "Bearer hub-token"
+   },
+   "body": ""
+  }
+ },
+ {
+  "name": "hub failure is passed on",
+  "status": 500,
+  "headers": {
+   "content-type": "text/plain",
+   "cache-control": "no-store, no-transform",
+   "x-content-type-options": "nosniff",
+   "content-security-policy": "default-src 'none'; sandbox"
+  },
+  "body": "boom",
+  "reached": {
+   "method": "GET",
+   "url": "http://hub.test/vendor/serve-sim/api",
+   "headers": {
+    "authorization": "Bearer hub-token"
+   },
+   "body": ""
+  }
+ },
+ {
+  "name": "hub not reachable",
+  "status": 500,
+  "headers": {},
+  "body": "",
+  "reached": {
+   "method": "GET",
+   "url": "http://hub.test/api/devices",
+   "headers": {
+    "authorization": "Bearer hub-token"
+   },
+   "body": ""
+  }
+ },
+ {
+  "name": "unknown host",
+  "status": 503,
+  "headers": {
+   "content-type": "text/plain"
+  },
+  "body": "Device hub is not running",
+  "reached": null
+ },
+ {
+  "name": "input socket as a viewer",
+  "status": 403,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"orchestration:operate\",\"requiredPermission\":\"orchestration:operate\",\"traceId\":\"<trace>\"}",
+  "reached": null
+ },
+ {
+  "name": "emulator socket as a viewer",
+  "status": 403,
+  "headers": {
+   "content-type": "application/json"
+  },
+  "body": "{\"_tag\":\"EnvironmentScopeRequiredError\",\"code\":\"insufficient_scope\",\"requiredScope\":\"orchestration:operate\",\"requiredPermission\":\"orchestration:operate\",\"traceId\":\"<trace>\"}",
+  "reached": null
+ },
+ {
+  "name": "socket on a plain path",
+  "status": 404,
+  "headers": {
+   "content-type": "text/plain"
+  },
+  "body": "Not Found",
+  "reached": null
+ },
+ {
+  "name": "plain request on a socket path",
+  "status": 404,
+  "headers": {
+   "content-type": "text/plain"
+  },
+  "body": "Not Found",
+  "reached": null
+ },
+ {
+  "name": "not running",
+  "status": 503,
+  "headers": {
+   "content-type": "text/plain"
+  },
+  "body": "Device hub is not running",
+  "reached": null
+ }
+]
