@@ -9,6 +9,7 @@
 
 mod assets;
 pub mod claims;
+mod cleanup;
 mod compress;
 mod environment;
 mod images;
