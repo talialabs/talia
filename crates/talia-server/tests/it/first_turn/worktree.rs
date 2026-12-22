@@ -221,7 +221,7 @@ async fn an_agent_moves_its_thread_into_a_worktree() {
     let all = |kind: &'static str| stored.events.iter().filter(move |event| event.0 == kind);
     let moved = all("thread.metadata-updated")
         .filter_map(|(_, payload)| payload["worktreePath"].as_str())
-        .last()
+        .next_back()
         .unwrap_or_else(|| panic!("the thread did not move:\n{}", path.trouble()));
     assert_eq!(
         git(Path::new(moved), &["branch", "--show-current"]),
