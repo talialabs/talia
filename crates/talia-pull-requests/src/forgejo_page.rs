@@ -10,7 +10,7 @@ use talia_prims::DateTimeUtc;
 
 use crate::act::Refused;
 use crate::detail::ref_key;
-use crate::forgejo::{ForgejoError, Gt, Target, encoded};
+use crate::forgejo::{ForgejoCli, ForgejoError, Target, encoded};
 use crate::forgejo_checks::{checks, mark_required};
 use crate::github::rows::ListRow;
 use crate::gitlab_page::Listed;
@@ -32,7 +32,7 @@ const UNAUTHENTICATED: &str = "Authenticate your Forgejo or Gitea server with `f
 
 /// One repository as `gt` reaches it.
 struct Forge<'a> {
-    gt: &'a Gt,
+    gt: &'a ForgejoCli,
     cwd: &'a str,
     target: Target,
 }
@@ -59,7 +59,10 @@ fn rows(value: Value) -> Result<Vec<Value>, ForgejoError> {
 }
 
 impl<'a> Forge<'a> {
-    async fn new(gt: &'a Gt, repository: &'a Repository) -> Result<Forge<'a>, ForgejoError> {
+    async fn new(
+        gt: &'a ForgejoCli,
+        repository: &'a Repository,
+    ) -> Result<Forge<'a>, ForgejoError> {
         let (root, host) = (repository.root.as_str(), repository.host.as_str());
         let target = gt.target(root, host, &repository.name).await?;
         Ok(Forge {
@@ -138,7 +141,7 @@ impl<'a> Forge<'a> {
         let (own, cut) = own?;
         // A personal owner answers 404, a token without the scope 403.
         let (shared, shared_cut) = match shared {
-            Err(ForgejoError::NotFound | ForgejoError::Forbidden) => (Vec::new(), false),
+            Err(ForgejoError::NotFound | ForgejoError::Forbidden(_)) => (Vec::new(), false),
             other => other?,
         };
         let of_organization = shared.iter().filter_map(|l| l["id"].as_u64()).collect();
@@ -500,7 +503,7 @@ async fn slice(
 impl Listing {
     async fn forgejo_viewer(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repository: &Repository,
     ) -> Result<String, ForgejoError> {
         let key = format!("forgejo viewer {}", repository.host);
@@ -517,7 +520,7 @@ impl Listing {
     /// One slice of a repository's list, from `cursor`.
     async fn forgejo_slice(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repository: &Repository,
         viewer: &str,
         asked: &Asked<'_>,
@@ -583,7 +586,7 @@ impl Listing {
     /// Reads a repository until it has a page of rows that pass the filters.
     async fn forgejo_repository(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repository: &Repository,
         viewer: &str,
         asked: &Asked<'_>,
@@ -621,7 +624,7 @@ impl Listing {
     /// of a list that is carried on, which reads only what they name.
     pub(crate) async fn forgejo_list(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repositories: &[Repository],
         input: &Value,
         limit: usize,
@@ -691,7 +694,7 @@ impl Listing {
     /// `pullRequests.detail` of a Forgejo pull request.
     pub(crate) async fn forgejo_detail(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repository: &Repository,
         input: &Value,
     ) -> Result<Value, Value> {
@@ -708,7 +711,7 @@ impl Listing {
 
     async fn forgejo_read(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repository: &Repository,
         number: u64,
     ) -> Result<Value, ForgejoError> {
@@ -731,7 +734,7 @@ impl Listing {
         let branch = format!("{}/branches/{base}", forge.repo());
         let (statuses, branch) = join(forge.all(&statuses, LIMIT), forge.get(&branch)).await;
         let branch = match branch {
-            Err(ForgejoError::Forbidden | ForgejoError::NotFound) => Value::Null,
+            Err(ForgejoError::Forbidden(_) | ForgejoError::NotFound) => Value::Null,
             other => other?,
         };
         let checks = checks(&statuses?.0, pull["html_url"].as_str().unwrap_or_default());
@@ -854,7 +857,7 @@ impl Listing {
     /// `pullRequests.activity` of a Forgejo pull request.
     pub(crate) async fn forgejo_activity(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repository: &Repository,
         input: &Value,
     ) -> Result<Value, Value> {
@@ -869,7 +872,7 @@ impl Listing {
     /// `pullRequests.diff` of a Forgejo pull request, or of one of its commits.
     pub(crate) async fn forgejo_diff(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repository: &Repository,
         input: &Value,
     ) -> Result<Value, Value> {
@@ -895,7 +898,7 @@ impl Listing {
     /// `pullRequests.labelCandidates` of a Forgejo pull request.
     pub(crate) async fn forgejo_label_choices(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repository: &Repository,
         input: &Value,
     ) -> Result<Value, Value> {
@@ -928,7 +931,7 @@ impl Listing {
     /// `pullRequests.setLabels` of a Forgejo pull request.
     pub(crate) async fn forgejo_set_labels(
         &self,
-        gt: &Gt,
+        gt: &ForgejoCli,
         repository: &Repository,
         input: &Value,
     ) -> Result<(), Value> {

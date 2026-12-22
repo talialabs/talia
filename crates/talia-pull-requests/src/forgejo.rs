@@ -1,10 +1,10 @@
-//! Forgejo and Gitea, asked through the `gt` command line (`ForgejoCli`).
-//! `fj`'s logins are not read yet.
+//! Forgejo and Gitea (`ForgejoCli`): asked with `fj`'s stored account where it
+//! has one for the server, else through the `gt` command line.
 
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::process::Stdio;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use serde_json::Value;
@@ -13,8 +13,13 @@ use tokio::io::AsyncWriteExt as _;
 use tokio::process::Command;
 use url::Url;
 
+use crate::forgejo_fj::{self, Keys};
+use crate::github::Transport;
+
 const TIMEOUT: Duration = Duration::from_secs(30);
 const MAX_BYTES: usize = 16 * 1024 * 1024;
+/// How long a token `fj` was seen to hold is not checked again.
+const CHECKED_MS: i64 = 30_000;
 
 /// Why `gt` could not be asked or what the server answered it.
 #[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
@@ -25,10 +30,8 @@ pub(crate) enum ForgejoError {
         "Forgejo denied access. Check this server's `gt auth status` credentials and permissions."
     )]
     SignedOut,
-    #[error(
-        "Forgejo denied access. Check this server's `gt auth status` credentials and permissions."
-    )]
-    Forbidden,
+    #[error("{0}")]
+    Forbidden(String),
     #[error("Forgejo repository or pull request was not found.")]
     NotFound,
     #[error("Forgejo API rate limit exceeded.")]
@@ -53,12 +56,21 @@ impl ForgejoError {
     }
 }
 
-/// A repository as one of `gt`'s accounts reaches it.
+/// Whose account reaches a repository.
+#[derive(Clone, Debug)]
+pub(crate) enum Account {
+    /// One of `gt`'s, which sends the request.
+    Gt { user: String },
+    /// `fj`'s for this host, whose token talia sends.
+    Fj { host: String },
+}
+
+/// A repository as an account reaches it.
 #[derive(Clone, Debug)]
 pub(crate) struct Target {
     /// Where the instance is served, with no slash at the end.
     pub base_url: String,
-    pub user: String,
+    pub account: Account,
     /// `repos/owner/name`, percent-encoded.
     pub repository: String,
 }
@@ -88,23 +100,32 @@ pub(crate) struct Ran {
     stderr: String,
 }
 
-pub(crate) struct Gt {
+pub(crate) struct ForgejoCli {
     env: HashMap<String, String>,
     clock: Arc<dyn Clock>,
+    http: Transport,
+    /// The `fj` tokens checked, by server, and when.
+    checked: Mutex<HashMap<String, (i64, String)>>,
 }
 
-impl Gt {
+impl ForgejoCli {
     pub(crate) fn new(env: HashMap<String, String>, clock: Arc<dyn Clock>) -> Self {
-        Self { env, clock }
+        Self {
+            env,
+            clock,
+            http: Transport::default(),
+            checked: Mutex::default(),
+        }
     }
 
     pub(crate) async fn run(
         &self,
+        program: &str,
         cwd: &str,
         args: &[&str],
         stdin: Option<&str>,
     ) -> Result<Ran, ForgejoError> {
-        let mut command = Command::new("gt");
+        let mut command = Command::new(program);
         command
             .args(args)
             .current_dir(cwd)
@@ -148,10 +169,10 @@ impl Gt {
     /// The accounts `gt` is signed in to (`parseGtAccounts`).
     async fn logins(&self, cwd: &str) -> Result<Vec<Login>, ForgejoError> {
         let args = ["auth", "status", "--json", "host,user,active"];
-        let ran = self.run(cwd, &args, None).await?;
+        let ran = self.run("gt", cwd, &args, None).await?;
         if ran.status != Some(0) {
             // Another program of that name, such as Graphite's, rejects `version` too.
-            let version = self.run(cwd, &["version"], None).await?;
+            let version = self.run("gt", cwd, &["version"], None).await?;
             return Err(ForgejoError::failed(match version.status {
                 Some(0) => {
                     "`gt auth status` failed. Run it on the T3 Code server to see what gt reports."
@@ -176,30 +197,162 @@ impl Gt {
             .collect())
     }
 
+    /// Whether there is an `fj` to ask.
+    async fn has_fj(&self, cwd: &str) -> Result<bool, ForgejoError> {
+        match self.run("fj", cwd, &["version"], None).await {
+            Ok(_) => Ok(true),
+            Err(ForgejoError::Missing) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The token `fj` holds for `host`, after `fj` has had the chance to renew
+    /// an expired one (`authenticateFj`).
+    async fn fj_token(
+        &self,
+        cwd: &str,
+        base_url: &str,
+        host: &str,
+    ) -> Result<String, ForgejoError> {
+        let none = || {
+            ForgejoError::failed(
+                "fj has no credentials for this server. Authenticate again with fj.",
+            )
+        };
+        let keys = forgejo_fj::read_keys(&self.env).await?;
+        let held = keys.token(host).map(str::to_owned);
+        let now = self.clock.now_millis();
+        {
+            let checked = self.checked.lock().unwrap_or_else(PoisonError::into_inner);
+            if let (Some(held), Some((at, token))) = (&held, checked.get(base_url))
+                && held == token
+                && now - at < CHECKED_MS
+            {
+                return Ok(held.clone());
+            }
+        }
+        // `fj` reads the folder's repository even with `--host`, and fails on a
+        // branch with no commit.
+        let home = self.env.get("HOME").map_or(cwd, String::as_str);
+        let ran = self
+            .run("fj", home, &["--host", base_url, "whoami"], None)
+            .await?;
+        if ran.status != Some(0) {
+            return Err(ForgejoError::failed("Forgejo CLI command failed."));
+        }
+        let keys = forgejo_fj::read_keys(&self.env).await?;
+        let token = keys.token(host).ok_or_else(none)?.to_owned();
+        let mut checked = self.checked.lock().unwrap_or_else(PoisonError::into_inner);
+        checked.insert(base_url.to_owned(), (now, token.clone()));
+        Ok(token)
+    }
+
+    /// `fj`'s account for a server on `host`; `None` leaves it to `gt`.
+    async fn fj_target(
+        &self,
+        cwd: &str,
+        host: &str,
+        name: &str,
+        plain_http: bool,
+    ) -> Result<(Option<Target>, Keys), ForgejoError> {
+        let keys = match forgejo_fj::read_keys(&self.env).await {
+            Ok(keys) => keys,
+            // What an uninstalled `fj` left must not shut out `gt`.
+            Err(error) => match self.has_fj(cwd).await? {
+                true => return Err(error),
+                false => Keys::default(),
+            },
+        };
+        let served = keys.serving(host);
+        let found = match served.as_slice() {
+            [] => None,
+            [only] => Some((*only).to_owned()),
+            _ => {
+                if self.has_fj(cwd).await? {
+                    return Err(ForgejoError::failed(
+                        "Multiple fj logins match this repository. Specify its full server URL.",
+                    ));
+                }
+                None
+            }
+        };
+        let Some(server) = found else {
+            return Ok((None, keys));
+        };
+        // `fj` keeps no scheme: only a remote that is plain HTTP makes it that.
+        let scheme = if plain_http { "http" } else { "https" };
+        let base_url = format!("{scheme}://{server}");
+        match self.fj_token(cwd, &base_url, &server).await {
+            Ok(_) => {}
+            Err(ForgejoError::Missing) => return Ok((None, keys)),
+            Err(error) => return Err(error),
+        }
+        let repository = repository_path(name)?;
+        let target = Target {
+            base_url,
+            account: Account::Fj { host: server },
+            repository,
+        };
+        Ok((Some(target), keys))
+    }
+
     /// The account and address for the repository `name` on `host`
-    /// (`resolveRepository`, `matchForgejoLogin`). An instance mounted under a
-    /// path owns the repositories below it, the deepest one first.
+    /// (`resolveRepository`).
     pub(crate) async fn target(
         &self,
         cwd: &str,
         host: &str,
         name: &str,
     ) -> Result<Target, ForgejoError> {
+        self.target_over(cwd, host, name, false).await
+    }
+
+    /// As `target`, for a remote that may be plain HTTP.
+    pub(crate) async fn target_over(
+        &self,
+        cwd: &str,
+        host: &str,
+        name: &str,
+        plain_http: bool,
+    ) -> Result<Target, ForgejoError> {
+        let (found, keys) = self.fj_target(cwd, host, name, plain_http).await?;
+        if let Some(target) = found {
+            return Ok(target);
+        }
+        match self.gt_target(cwd, host, name).await {
+            // `fj` is there, and signed in elsewhere.
+            Err(ForgejoError::Missing) if !keys.is_empty() && self.has_fj(cwd).await? => {
+                Err(ForgejoError::NoLogin)
+            }
+            found => found,
+        }
+    }
+
+    /// `gt`'s account (`matchForgejoLogin`). An instance mounted under a path
+    /// owns the repositories below it, the deepest one first.
+    async fn gt_target(&self, cwd: &str, host: &str, name: &str) -> Result<Target, ForgejoError> {
         let logins = self.logins(cwd).await?;
-        let mounted = |login: &Login| {
+        let mounted = |login: &Login, ported: bool| {
             let url = Url::parse(&login.url).ok()?;
             let authority = match url.port() {
-                Some(port) => format!("{}:{port}", url.host_str()?),
-                None => url.host_str()?.to_owned(),
+                Some(port) if ported => format!("{}:{port}", url.host_str()?),
+                _ => url.host_str()?.to_owned(),
             };
             let path = url.path().trim_matches('/').to_owned();
             let below = path.is_empty() || name.starts_with(&format!("{path}/"));
             (authority.eq_ignore_ascii_case(host) && below).then_some(path)
         };
-        let matches: Vec<(String, &Login)> = logins
-            .iter()
-            .filter_map(|login| Some((mounted(login)?, login)))
-            .collect();
+        let on = |ported: bool| -> Vec<(String, &Login)> {
+            logins
+                .iter()
+                .filter_map(|login| Some((mounted(login, ported)?, login)))
+                .collect()
+        };
+        let mut matches = on(true);
+        // A remote's host as talia keeps it may have lost the port.
+        if matches.is_empty() && !host.contains(':') {
+            matches = on(false);
+        }
         let deepest = matches.iter().map(|(path, _)| path.len()).max();
         let matches: Vec<&(String, &Login)> = matches
             .iter()
@@ -217,16 +370,12 @@ impl Gt {
             true => name,
             false => &name[path.len() + 1..],
         };
-        let parts: Vec<&str> = relative.split('/').collect();
-        let [owner, repository] = parts.as_slice() else {
-            return Err(ForgejoError::failed(
-                "Specify a Forgejo repository as owner/repository or its full server URL.",
-            ));
-        };
         Ok(Target {
             base_url: login.url.clone(),
-            user: login.user.clone(),
-            repository: format!("repos/{}/{}", encoded(owner), encoded(repository)),
+            account: Account::Gt {
+                user: login.user.clone(),
+            },
+            repository: repository_path(relative)?,
         })
     }
 
@@ -239,10 +388,21 @@ impl Gt {
         path: &str,
         body: Option<&Value>,
     ) -> Result<Reply, ForgejoError> {
+        let user = match &target.account {
+            Account::Gt { user } => user,
+            Account::Fj { host } => {
+                let token = self.fj_token(cwd, &target.base_url, host).await?;
+                let sent =
+                    forgejo_fj::request(&self.http, &target.base_url, &token, method, path, body);
+                return talia_prims::timeout(self.clock.as_ref(), TIMEOUT, sent)
+                    .await
+                    .ok_or_else(|| ForgejoError::failed("Forgejo API request timed out."))?;
+            }
+        };
         let url = format!("{}/api/v1/{path}", target.base_url);
         let mut args = vec!["api", "--include", "--host", &target.base_url];
-        if !target.user.is_empty() {
-            args.extend(["--user", &target.user]);
+        if !user.is_empty() {
+            args.extend(["--user", user]);
         }
         args.extend(["--method", method]);
         let stdin = body.map(Value::to_string);
@@ -250,7 +410,7 @@ impl Gt {
             args.extend(["--input", "-"]);
         }
         args.push(&url);
-        let ran = self.run(cwd, &args, stdin.as_deref()).await?;
+        let ran = self.run("gt", cwd, &args, stdin.as_deref()).await?;
         // `gt` exits non-zero on an HTTP failure; the status line it printed
         // says which. Exit code 4 without one: no credential it can use.
         let status = ran.stderr.lines().find_map(|line| {
@@ -263,7 +423,11 @@ impl Gt {
             return Err(match status {
                 Some(401) => ForgejoError::SignedOut,
                 None if ran.status == Some(4) => ForgejoError::SignedOut,
-                Some(403) => ForgejoError::Forbidden,
+                Some(403) => ForgejoError::Forbidden(
+                    "Forgejo denied access. Check this server's `gt auth status` credentials and \
+                     permissions."
+                        .to_owned(),
+                ),
                 Some(404) => ForgejoError::NotFound,
                 Some(429) => ForgejoError::RateLimited,
                 None => ForgejoError::failed("Forgejo API request failed without an HTTP status."),
@@ -285,10 +449,7 @@ impl Gt {
         }
         let next = ran.stderr.lines().find_map(|line| {
             let (name, value) = line.split_once(':')?;
-            name.eq_ignore_ascii_case("link").then(|| {
-                let value = value.to_ascii_lowercase();
-                value.contains("rel=next") || value.contains("rel=\"next\"")
-            })
+            name.eq_ignore_ascii_case("link").then(|| next_of(value))
         });
         Ok(Reply {
             body: String::from_utf8_lossy(&ran.stdout).into_owned(),
@@ -297,7 +458,178 @@ impl Gt {
     }
 }
 
+/// Whether a `link` header names a further page.
+pub(crate) fn next_of(link: &str) -> bool {
+    let link = link.to_ascii_lowercase();
+    link.contains("rel=next") || link.contains("rel=\"next\"")
+}
+
+/// `repos/owner/name` of a repository's name.
+fn repository_path(name: &str) -> Result<String, ForgejoError> {
+    let parts: Vec<&str> = name.split('/').collect();
+    match parts.as_slice() {
+        [owner, repository] if !owner.is_empty() && !repository.is_empty() => {
+            Ok(format!("repos/{}/{}", encoded(owner), encoded(repository)))
+        }
+        _ => Err(ForgejoError::failed(
+            "Specify a Forgejo repository as owner/repository or its full server URL.",
+        )),
+    }
+}
+
 /// As `encodeURIComponent` writes a name.
 pub(crate) fn encoded(name: &str) -> String {
     crate::remote::encode_component(name)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
+    use std::path::Path;
+
+    use axum::Router;
+    use axum::extract::{Request, State};
+    use axum::http::{StatusCode, header};
+    use axum::response::{IntoResponse as _, Response};
+    use talia_prims::SystemClock;
+
+    use super::*;
+
+    const TOKEN: &str = "not-a-real-token";
+
+    #[derive(Clone, Default)]
+    struct Served {
+        /// `method path authorization` of each request.
+        seen: Arc<Mutex<Vec<String>>>,
+        elsewhere: Arc<Mutex<String>>,
+    }
+
+    async fn answer(State(served): State<Served>, request: Request) -> Response {
+        let path = request.uri().path().to_owned();
+        let held = request.headers().get(header::AUTHORIZATION);
+        let held = held.and_then(|held| held.to_str().ok()).unwrap_or("none");
+        served
+            .seen
+            .lock()
+            .unwrap()
+            .push(format!("{} {path} {held}", request.method()));
+        let moved =
+            |to: String| (StatusCode::TEMPORARY_REDIRECT, [(header::LOCATION, to)]).into_response();
+        match path.rsplit('/').next().unwrap_or_default() {
+            "moved" => moved("/api/v1/repos/acme/app".to_owned()),
+            "away" => moved(format!("{}/api/v1/user", served.elsewhere.lock().unwrap())),
+            "outside" => moved("/login".to_owned()),
+            "gone" => StatusCode::NOT_FOUND.into_response(),
+            "closed" => (StatusCode::FORBIDDEN, "no").into_response(),
+            _ => (
+                [(header::LINK, "<http://x/?page=2>; rel=\"next\"")],
+                "[]".to_owned(),
+            )
+                .into_response(),
+        }
+    }
+
+    async fn serve(served: Served) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap().to_string();
+        let app = Router::new().fallback(answer).with_state(served);
+        tokio::spawn(async move { axum::serve(listener, app).await });
+        address
+    }
+
+    fn program(home: &Path, name: &str, script: &str) {
+        let at = home.join(name);
+        std::fs::write(&at, script).unwrap();
+        std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o755)).unwrap();
+    }
+
+    /// A home where `fj` holds a token for `host`, on Linux and on macOS.
+    fn signed_in(home: &Path, host: &str) -> ForgejoCli {
+        let keys = serde_json::json!({
+            "hosts": { host: { "type": "Application", "token": TOKEN } },
+        });
+        for folder in [
+            ".local/share/forgejo-cli",
+            "Library/Application Support/forgejo-cli.forgejo-cli",
+        ] {
+            std::fs::create_dir_all(home.join(folder)).unwrap();
+            std::fs::write(home.join(folder).join("keys.json"), keys.to_string()).unwrap();
+        }
+        program(
+            home,
+            "fj",
+            "#!/bin/sh\necho \"$*\" >> \"$(dirname \"$0\")/fj-calls\"\n",
+        );
+        let env = HashMap::from([
+            ("HOME".to_owned(), home.to_string_lossy().into_owned()),
+            (
+                "PATH".to_owned(),
+                format!("{}:/usr/bin:/bin", home.display()),
+            ),
+        ]);
+        ForgejoCli::new(env, Arc::new(SystemClock::new()))
+    }
+
+    #[tokio::test]
+    async fn fj_s_token_is_sent_to_its_server_and_nowhere_else() {
+        let (served, other) = (Served::default(), Served::default());
+        let host = serve(served.clone()).await;
+        *served.elsewhere.lock().unwrap() = format!("http://{}", serve(other.clone()).await);
+        let home = tempfile::tempdir().unwrap();
+        let cli = signed_in(home.path(), &host);
+        let cwd = home.path().to_string_lossy().into_owned();
+        let target = cli.target_over(&cwd, &host, "acme/app", true).await;
+        let target = target.unwrap();
+        assert_eq!(target.base_url, format!("http://{host}"));
+        let ask = |path: &'static str| cli.api(&cwd, &target, "GET", path, None);
+
+        let reply = ask("repos/acme/app/pulls").await.unwrap();
+        assert_eq!((reply.body.as_str(), reply.next), ("[]", Some(true)));
+        assert!(ask("repos/acme/moved").await.is_ok());
+        for path in ["repos/acme/away", "repos/acme/outside"] {
+            let refused = ask(path).await.err().unwrap().to_string();
+            assert!(refused.contains("HTTP 307"), "{refused}");
+        }
+        assert_eq!(
+            ask("repos/acme/gone").await.err(),
+            Some(ForgejoError::NotFound)
+        );
+        assert!(matches!(
+            ask("repos/acme/closed").await.err(),
+            Some(ForgejoError::Forbidden(_))
+        ));
+        for path in [
+            "//other.example.test/x",
+            "http://other.example.test/x",
+            "../../x",
+        ] {
+            let refused = ask(path).await.err().unwrap().to_string();
+            assert_eq!(refused, "Invalid Forgejo API path.", "{path}");
+        }
+
+        assert!(other.seen.lock().unwrap().is_empty());
+        let seen = served.seen.lock().unwrap().clone();
+        let held = format!("token {TOKEN}");
+        assert!(seen.iter().all(|one| one.ends_with(&held)), "{seen:#?}");
+        assert!(seen.contains(&format!("GET /api/v1/repos/acme/app {held}")));
+        assert!(!seen.iter().any(|one| one.contains("/login")), "{seen:#?}");
+        // `fj` renews an expired token; it is asked once for all of these.
+        let calls = std::fs::read_to_string(home.path().join("fj-calls")).unwrap();
+        assert_eq!(calls, format!("--host http://{host} whoami\n"));
+    }
+
+    #[tokio::test]
+    async fn without_a_key_for_the_server_gt_is_left_to_answer() {
+        let home = tempfile::tempdir().unwrap();
+        let cli = signed_in(home.path(), "code.example.test");
+        let cwd = home.path().to_string_lossy().into_owned();
+        let asked = |host: &'static str| cli.target(&cwd, host, "acme/app");
+        // `fj` is there and signed in elsewhere; there is no `gt`.
+        let refused = asked("other.example.test").await.err();
+        assert_eq!(refused, Some(ForgejoError::NoLogin));
+        // What an uninstalled `fj` left behind is not used.
+        std::fs::remove_file(home.path().join("fj")).unwrap();
+        let refused = asked("code.example.test").await.err();
+        assert_eq!(refused, Some(ForgejoError::Missing));
+    }
 }

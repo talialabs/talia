@@ -17,6 +17,7 @@ use url::Url;
 use super::creation::{failure, nowhere, of_forgejo, of_gitlab, unreadable};
 use super::repo::Repo;
 use super::{BranchLookup, HeadPullRequest, Wanted};
+use crate::forgejo_branch::CheckedOut;
 use crate::github::{Context, GitHubError, RestRequest};
 use crate::remote::{self, encode_component};
 use crate::repository::{self, Locator};
@@ -338,6 +339,46 @@ impl BranchLookup {
         })
     }
 
+    /// Fetches `what` and checks it out as `branch`, which is left as it is
+    /// when it exists.
+    async fn check_out_fetched(
+        &self,
+        cwd: &str,
+        what: &[&str; 2],
+        branch: &str,
+        at: At<'_>,
+    ) -> Result<(), ForgeFailure> {
+        let folder = Path::new(cwd);
+        let failed_git = |error: talia_git::Error| at.git(&error);
+        self.checkout_git(
+            cwd,
+            "ForgejoSourceControlProvider.checkoutChangeRequest",
+            &["fetch", "--quiet", "--", what[0], what[1]],
+        )
+        .await
+        .map_err(failed_git)?;
+        let held = self.git.list_local_branch_names(folder).await;
+        if !held.map_err(failed_git)?.iter().any(|name| name == branch) {
+            let start = self.git.resolve_commit(folder, "FETCH_HEAD").await;
+            self.git
+                .create_branch(folder, branch, &start.map_err(failed_git)?)
+                .await
+                .map_err(failed_git)?;
+        }
+        let (Ok(folder_name), Ok(ref_name)) = (NonBlankString::new(cwd), GitRefName::new(branch))
+        else {
+            return Err(failed(at.operation, Some(at.reference), GIT_FAILED, None));
+        };
+        self.git
+            .switch_ref(&VcsSwitchRefInput {
+                cwd: folder_name,
+                ref_name,
+            })
+            .await
+            .map_err(failed_git)?;
+        Ok(())
+    }
+
     async fn switch_to(
         &self,
         cwd: &str,
@@ -443,7 +484,14 @@ impl PullRequestCheckout for BranchLookup {
         };
         if let Some(remote) = self.of_a_forgejo(cwd, &repo, reference).await {
             let done = self.gt.check_out(cwd, &remote, reference).await;
-            return done.map_err(|error| of_forgejo(at.operation, Some(reference), &error));
+            let done = done.map_err(|error| of_forgejo(at.operation, Some(reference), &error))?;
+            return match done {
+                CheckedOut::Done => Ok(()),
+                CheckedOut::Fetch { url, head, branch } => {
+                    self.check_out_fetched(cwd, &[&url, &head], &branch, at)
+                        .await
+                }
+            };
         }
         if self.of_a_gitlab(cwd, &repo, reference).await {
             let done = self.glab.check_out(cwd, reference).await;
