@@ -5,6 +5,7 @@
 //! The session files are another program's: they are only ever opened for
 //! reading.
 
+mod native;
 mod parse;
 mod read;
 mod record;
@@ -27,6 +28,7 @@ use talia_model::{Event, EventBody, EventDraft, ProviderThread, RecordField};
 use talia_store::rusqlite::params;
 use talia_store::{FromRow, Query as _};
 
+pub(crate) use self::native::Native;
 use self::parse::{Message, Role, Thread};
 use self::read::Identity;
 use self::select::{Outcome, Recorded, Sessions, Worktree};
@@ -107,11 +109,36 @@ fn event(
     Ok(EventDraft::new(thread, at, body).with_id(id.as_str().try_into().map_err(die)?))
 }
 
+/// The run-less turn item of the message at `index`, with its `own` fields, and
+/// the id of the event that writes it.
+fn history_item(thread: &str, index: usize, at: &str, own: Value) -> (String, Value) {
+    let id = format!("{PREFIX}:turn-item:{thread}:{index:06}");
+    let mut item = json!({
+        "id": id,
+        "threadId": thread,
+        "runId": null,
+        "nodeId": null,
+        "providerThreadId": null,
+        "providerTurnId": null,
+        "nativeItemRef": null,
+        "parentItemId": null,
+        "ordinal": index + 1,
+        "status": "completed",
+        "title": null,
+        "startedAt": at,
+        "completedAt": at,
+        "updatedAt": at,
+    });
+    if let (Some(item), Value::Object(own)) = (item.as_object_mut(), own) {
+        item.extend(own);
+    }
+    (id, item)
+}
+
 /// The run-less events of one message (`importedMessageEvents`).
 fn message_events(thread: &str, index: usize, message: &Message) -> Result<Vec<Event>, RpcError> {
     let suffix = format!("{index:06}");
     let message_id = format!("{thread}:{suffix}");
-    let item_id = format!("{PREFIX}:turn-item:{thread}:{suffix}");
     let at = &message.created_at;
     let user = message.role == Role::User;
     let stored = json!({
@@ -126,22 +153,6 @@ fn message_events(thread: &str, index: usize, message: &Message) -> Result<Vec<E
         "attachments": [],
         "streaming": false,
         "createdAt": at,
-        "updatedAt": at,
-    });
-    let mut item = json!({
-        "id": item_id,
-        "threadId": thread,
-        "runId": null,
-        "nodeId": null,
-        "providerThreadId": null,
-        "providerTurnId": null,
-        "nativeItemRef": null,
-        "parentItemId": null,
-        "ordinal": index + 1,
-        "status": "completed",
-        "title": null,
-        "startedAt": at,
-        "completedAt": at,
         "updatedAt": at,
     });
     let own = match user {
@@ -161,9 +172,7 @@ fn message_events(thread: &str, index: usize, message: &Message) -> Result<Vec<E
             "streaming": false,
         }),
     };
-    if let (Some(item), Value::Object(own)) = (item.as_object_mut(), own) {
-        item.extend(own);
-    }
+    let (item_id, item) = history_item(thread, index, at, own);
     Ok(vec![
         event(
             format!("{PREFIX}:message:{thread}:{suffix}"),

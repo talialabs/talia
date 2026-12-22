@@ -36,10 +36,11 @@ use talia_app::{
 use talia_auth::SessionCheck;
 use talia_contracts::{OrchestrationProjectShell, Project, RepositoryIdentity};
 use talia_kernel::{
-    Cause, DeletedContent, Dispatcher, EventSink, OrchestrationRegistry, ProjectClones,
-    ProjectFolders, Reads, ScratchFolders, SettingsReader,
+    Cause, DeletedContent, Dispatcher, Env, EventSink, NativeHistory, OrchestrationRegistry,
+    ProjectClones, ProjectFolders, Reads, ScratchFolders, SettingsReader, SignInGate,
 };
 use talia_model::ProjectId;
+use talia_provider::AdapterCatalog;
 use talia_shell::{ProjectChange, ProjectShells};
 use talia_store::Store;
 use tokio::sync::broadcast::error::RecvError;
@@ -294,6 +295,15 @@ impl Feature for ProjectsFeature {
             dispatcher: app.wants::<dyn Dispatcher>(),
             purge: app.wants::<dyn DeletedContent>(),
         };
+        let native = history::import::Native {
+            env: app.needs::<Env>(),
+            reads: app.wants::<dyn Reads>(),
+            sink: app.wants::<dyn EventSink>(),
+            dispatcher: app.wants::<dyn Dispatcher>(),
+            adapters: app.wants::<dyn AdapterCatalog>(),
+            sign_ins: app.wants::<dyn SignInGate>(),
+        };
+        app.provides::<dyn NativeHistory>(Arc::new(native));
         app.unary(
             "agentSessions.import",
             move |request: talia_app::RpcRequest| {

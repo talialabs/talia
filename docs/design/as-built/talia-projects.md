@@ -35,6 +35,11 @@ server asks about them.
   `upstream/make-transcripts.mjs` records upstream's parser on 51 made-up
   session files (`import/tests.rs`); `parity/scenarios/36-agent-import.mjs`
   compares the calls.
+- `dyn NativeHistory` (kernel port, `import/native.rs`, upstream's
+  `importNativeHistory`): opens the native session a thread is bound to through
+  its adapter, admitted by `dyn SignInGate`, gives it two minutes, and writes
+  what it replayed as run-less history under the thread's lock. Asked by the
+  ACP registry's session import.
 - It provides `dyn ProjectFolders`, `dyn ProjectShells` (the sidebar) and
   `Projects`. It needs `Store`, `Env` and `ServerOptions`, and takes
   `dyn ProjectSettings` and `dyn Dispatcher` if somebody provides them.

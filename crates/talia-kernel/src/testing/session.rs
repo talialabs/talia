@@ -28,6 +28,7 @@ pub struct FakeSession {
     calls: Mutex<Vec<Call>>,
     tasks: Vec<String>,
     awaited: Mutex<Vec<AwaitTasks>>,
+    snapshot: Option<ThreadSnapshot>,
 }
 
 impl FakeSession {
@@ -51,6 +52,7 @@ impl FakeSession {
             calls,
             tasks: Vec::new(),
             awaited: Mutex::default(),
+            snapshot: None,
         };
         (session, send, receive)
     }
@@ -65,6 +67,12 @@ impl FakeSession {
             background_work,
             ..self
         }
+    }
+
+    /// What `read_thread_snapshot` answers; without it the session cannot say.
+    pub fn with_snapshot(self, snapshot: ThreadSnapshot) -> Self {
+        let snapshot = Some(snapshot);
+        Self { snapshot, ..self }
     }
 
     /// The background tasks that are running and can be waited for.
@@ -149,7 +157,10 @@ impl SessionRuntime for FakeSession {
         &self,
         _thread: &ProviderThread,
     ) -> Result<ThreadSnapshot, AdapterError> {
-        Err(self.unsupported("read thread snapshot"))
+        match &self.snapshot {
+            Some(snapshot) => Ok(snapshot.clone()),
+            None => Err(self.unsupported("read thread snapshot")),
+        }
     }
     async fn rollback_thread(&self, input: RollbackThread) -> Result<ThreadSnapshot, AdapterError> {
         self.record(Call::RollbackThread(Box::new(input)));
