@@ -318,4 +318,10 @@ impl Wire {
     pub async fn gone(&self) {
         self.inner.gone.cancelled().await;
     }
+
+    /// [`Wire::gone`] for a task that does not hold the wire.
+    pub fn until_gone(&self) -> impl Future<Output = ()> + Send + 'static + use<> {
+        let gone = self.inner.gone.clone();
+        async move { gone.cancelled().await }
+    }
 }

@@ -12,9 +12,14 @@ Link each PR you create, take over, or push to: link_pull_request, or link_pull_
 If available, call link_issue for each issue you take on or file, even via CLI; skip issues you only read.
 </pull_request_linking>";
 
-/// `buildRuntimeInstructions`.
-pub fn runtime_instructions(policy: &RuntimePolicy) -> String {
+/// `buildRuntimeInstructions`. `feedback` is the line about the feedback
+/// tool, for a CLI that has it.
+pub fn runtime_instructions(policy: &RuntimePolicy, feedback: Option<&str>) -> String {
     let mut text = format!("{RUNTIME_INFO}\n\n{PULL_REQUEST_LINKING}");
+    if let Some(feedback) = feedback {
+        text.push('\n');
+        text.push_str(feedback);
+    }
     if let Some(workspace) = &policy.workspace
         && !workspace.folders.is_empty()
     {
