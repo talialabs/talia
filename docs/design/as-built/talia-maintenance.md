@@ -11,10 +11,14 @@ Antigravity. Kiro offers neither, as upstream (it updates itself).
   command for each. `tests/upstream/make-installs.mjs` records upstream's
   answers for made-up installations.
 - Antigravity: an `agy` on PATH from Google's installer runs `agy update`, any
-  other one is for its owner. The server's own download is replaced by
-  `talia-install` (`AgentDownloads`): the release lands beside the old one, so
-  nothing waits and no session is held. A `binaryPath` in the settings gets no
-  note, as upstream.
+  other one is for its owner. A `binaryPath` in the settings gets no note, as
+  upstream.
+- The server's own downloads (Antigravity, and the Codex of an account whose
+  login the server keeps) are replaced by `talia-install` (`AgentDownloads`,
+  asked by driver): the release lands beside the old one, so nothing waits and
+  no session is held. Codex's releases are compared as versions, and with update
+  checks off nothing is said of them; Antigravity takes any other release as
+  newer. The person's own `codex`, run for such an account, is offered nothing.
 - `latest.rs`: the newest release, asked of whoever installed it (`npm`,
   `pnpm`, `bun`, `brew`, Claude's, fx's or Antigravity's release channel),
   kept for an hour.

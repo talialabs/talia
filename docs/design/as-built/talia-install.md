@@ -14,6 +14,10 @@ leaves no `agy` that serves. A Codex instance with `setupMode: managed` uses a
 `codex` of the person's own that serves, and otherwise the server's own download.
 Only what the server downloaded can be removed.
 
+The one-click update of a provider's card (`server.updateProvider`) replaces the
+server's own Antigravity and Codex through `AgentDownloads`, which `service.rs`
+provides: it installs as the setup page does and tells each step.
+
 The server's own Antigravity runtime, in
 `<base>/tools/antigravity-acp/<platform>-<arch>/`, laid out as upstream's, so that
 `versions/` and `active.json` of an imported home are read as they are.
