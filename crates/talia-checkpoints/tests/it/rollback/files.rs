@@ -3,13 +3,15 @@
 
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::Want;
 use talia_contracts::stored;
 use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::testing::{FakeSession, id};
-use talia_kernel::{FolderUser, SessionError};
+use talia_kernel::{FolderLease, FolderLeases, FolderUser, SessionError};
 use talia_model::*;
+use talia_vcs::Leases;
 use tokio_util::sync::CancellationToken;
 
 use super::execute::Accepted;
@@ -135,6 +137,86 @@ async fn a_thread_that_came_to_the_folder_stops_it_before_the_agent_goes_back() 
     case.run(false).await.unwrap_err();
     assert!(case.agent.opened.lock().unwrap().is_empty());
     case.is_untouched();
+}
+
+/// The server's own leases, without its database.
+#[derive(Default)]
+struct Folders(Leases);
+
+#[async_trait]
+impl FolderLeases for Folders {
+    async fn undo(&self, worktree: &str) -> FolderLease {
+        self.0.undo(worktree).await
+    }
+    async fn start_turn(&self, _project_id: &ProjectId, worktree: Option<&str>) -> FolderLease {
+        self.0.start_turn(worktree.unwrap()).await
+    }
+}
+
+/// Another thread starts in the folder when the undo has already looked for
+/// others and the agent goes back.
+#[tokio::test]
+async fn what_another_thread_writes_while_the_agent_goes_back_stays() {
+    let folders = Arc::new(Folders::default());
+    let other = Arc::new(std::sync::Mutex::new(None));
+    let (leases, started) = (folders.clone(), other.clone());
+    let place = Arc::new(std::sync::OnceLock::<std::path::PathBuf>::new());
+    let folder = place.clone();
+    let mut case = Accepted::with(
+        "restores-files",
+        |agent| {
+            agent.on_open = Box::new(move || {
+                let (leases, folder) = (leases.clone(), folder.get().unwrap().clone());
+                let turn = tokio::spawn(async move {
+                    let path = folder.to_str().unwrap();
+                    let _lease = leases.start_turn(&id("project:p"), Some(path)).await;
+                    let found = std::fs::read_to_string(folder.join("a.txt")).unwrap();
+                    std::fs::write(folder.join("mine.txt"), "mine").unwrap();
+                    found
+                });
+                *started.lock().unwrap() = Some(turn);
+                None
+            })
+        },
+        None,
+    );
+    place.set(case.place.repo()).unwrap();
+    case.rollback.leases = Want::ready(folders as _);
+    case.run(false).await.unwrap();
+    let turn = other.lock().unwrap().take().unwrap();
+    // It began with the files as they were put back.
+    assert_ne!(turn.await.unwrap(), "hand\n");
+    assert!(case.place.repo().join("mine.txt").exists());
+}
+
+/// It touches no files, and the agent can be slow.
+#[tokio::test]
+async fn a_rewind_of_the_conversation_alone_holds_nobody_up() {
+    let folders = Arc::new(Folders::default());
+    let mut case = Accepted::new("keeps-files");
+    case.rollback.leases = Want::ready(folders.clone() as _);
+    let repo = case.place.repo();
+    let _turn = folders.0.start_turn(repo.to_str().unwrap()).await;
+    case.run(false).await.unwrap();
+}
+
+#[tokio::test]
+async fn an_undo_that_is_cancelled_while_it_waits_for_a_turn_changes_nothing() {
+    let folders = Arc::new(Folders::default());
+    let mut case = Accepted::new("restores-files");
+    case.rollback.leases = Want::ready(folders.clone() as _);
+    let repo = case.place.repo();
+    let turn = folders.0.start_turn(repo.to_str().unwrap()).await;
+    let (undone, ()) = tokio::join!(case.run(false), async {
+        tokio::task::yield_now().await;
+        case.cancel.cancel();
+    });
+    undone.unwrap_err();
+    assert_eq!(case.told(), None);
+    case.is_untouched();
+    drop(turn);
+    // It left nothing behind.
+    drop(folders.0.undo(repo.to_str().unwrap()).await);
 }
 
 /// The other server's threads are not among the users of the folder.

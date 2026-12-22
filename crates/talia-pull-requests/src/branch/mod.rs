@@ -23,7 +23,7 @@ use talia_prims::DateTimeUtc;
 use self::head::{Forge, HeadContext, Query, forge_of};
 use self::ids::RepositoryIds;
 use self::repo::Repo;
-use crate::forgejo::Gt;
+use crate::forgejo::ForgejoCli;
 use crate::github::{GitHub, GitHubError, HeadPullRequest, State, Wanted};
 use crate::gitlab::Glab;
 
@@ -95,7 +95,7 @@ pub struct BranchLookup {
     git: GitDriver,
     github: GitHub,
     glab: Glab,
-    gt: Gt,
+    gt: ForgejoCli,
     ids: RepositoryIds,
     environment: HashMap<String, String>,
     memory: Mutex<Memory>,
@@ -136,7 +136,7 @@ impl BranchLookup {
     pub fn new(git: GitDriver, github: GitHub, environment: HashMap<String, String>) -> Self {
         let clock = Arc::clone(github.clock());
         Self {
-            gt: Gt::new(environment.clone(), Arc::clone(&clock)),
+            gt: ForgejoCli::new(environment.clone(), Arc::clone(&clock)),
             glab: Glab::new(environment.clone(), git.clone(), clock),
             git,
             ids: RepositoryIds::new(github.clone()),

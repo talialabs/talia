@@ -6,6 +6,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import * as fs from "node:fs";
 import * as path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 import { zstdCompressSync } from "node:zlib";
 
 const upstream = process.env.TALIA_UPSTREAM;
@@ -166,6 +167,107 @@ Object.assign(files, {
     { type: "message", id: "m8", timestamp: at("13:00:00"), message: { role: "assistant", provider: "anthropic", model: "claude-opus-4-8", usage: { input: 2, output: 2 } } },
   ),
 });
+/** A turn of Grok, as its `updates.jsonl` writes one. */
+const turned = (time, usage, more = {}) => {
+  const { session = "g-1", prompt, agent, timestamp, kind = "turn_completed" } = more;
+  return {
+    ...(agent === undefined ? { timestamp: timestamp ?? Date.parse(at(time)) / 1000 } : {}),
+    params: {
+      sessionId: session,
+      ...(agent === undefined ? {} : { _meta: { agentTimestampMs: Date.parse(at(agent)) } }),
+      update: { sessionUpdate: kind, ...(prompt ? { prompt_id: prompt } : {}), usage },
+    },
+  };
+};
+const grok = (inputTokens, outputTokens, more = {}) => ({ inputTokens, outputTokens, ...more });
+const resumed = turned("14:00:01", grok(1000, 100, { cachedReadTokens: 400 }), { prompt: "p1" });
+Object.assign(files, {
+  "home/.grok/sessions/p/g-1/updates.jsonl": lines(
+    turned("14:00:00", grok(1, 1), { kind: "agent_message_chunk" }),
+    resumed,
+    // Two models, one of which says what it cost; the other gets the rest.
+    turned("14:01:00", grok(3000, 300, { costUsdTicks: 5e9, modelCalls: 3, modelUsage: {
+      "grok-4": grok(2000, 200, { cachedReadTokens: 100, cacheCreationTokens: 50, reasoningTokens: 999, costUsdTicks: 2e9 }),
+      "grok-mini": grok(1000, 100),
+      "": grok(5, 5),
+      "grok-idle": grok(0, 0),
+    } }), { prompt: "p2" }),
+    // Several calls share the context: each is below the tier.
+    turned("14:02:00", grok(300000, 1000, { modelCalls: 4 }), { prompt: "p3" }),
+    turned("14:02:30", grok(300000, 1000, { modelCalls: 1 }), { agent: "14:02:31", prompt: "p4" }),
+    turned("14:03:00", grok(300000, 1000, { modelUsage: { "grok-tiered": grok(300000, 1000, { modelCalls: 2 }) } }), { prompt: "p5" }),
+    // Without a prompt id two equal turns are two.
+    turned("14:04:00", grok(10, 10)),
+    turned("14:04:00", grok(10, 10)),
+    turned("14:05:00", grok(0, 0), { prompt: "p6" }),
+    '{"params":{"update":{"sessionUpdate":"turn_completed"',
+  ),
+  // Copied to a resumed session with a total added up wrongly: the smaller one counts.
+  "home/.grok/sessions/p/g-2/updates.jsonl": lines(
+    { ...resumed, params: { ...resumed.params, update: { ...resumed.params.update, usage: grok(2000, 90, { cachedReadTokens: 400 }) } } },
+    turned("15:00:00", grok(500, 50, { costUsdTicks: 1e9 }), { session: "g-2", prompt: "p1" }),
+  ),
+  "home/.grok/sessions/p/g-2/other.jsonl": lines(turned("15:00:00", grok(9000, 9000), { prompt: "x" })),
+  "home/grokwork/sessions/w/updates.jsonl": lines(turned("16:00:00", grok(70, 7), { session: "w-1", prompt: "w" })),
+  "home/grokoff/sessions/w/updates.jsonl": lines(turned("16:00:00", grok(7000, 7000), { session: "o-1", prompt: "o" })),
+  // Messages of an OpenCode before it had a database.
+  "home/.local/share/opencode/storage/message/s/old-only.json": JSON.stringify({ role: "assistant", sessionID: "old", modelID: "gpt-test", providerID: "openai", time: { created: Date.parse(at("17:00:00")) }, tokens: { input: 100, output: 10 } }),
+  "home/.local/share/opencode/storage/message/s/m-a.json": JSON.stringify({ role: "assistant", modelID: "gpt-test", time: { created: Date.parse(at("17:00:00")) }, tokens: { input: 999999, output: 10 } }),
+  "home/.local/share/opencode/storage/message/s/user.json": JSON.stringify({ role: "user", time: { created: Date.parse(at("17:00:00")) }, modelID: "gpt-test", tokens: { input: 5 } }),
+  "home/.local/share/opencode/storage/message/s/broken.json": "{",
+  "home/opencode-bad/opencode.db": "this is not a database",
+});
+
+const sql = (value) => (value === null || value === undefined ? "NULL" : typeof value === "number" ? String(value) : `'${String(value).replaceAll("'", "''")}'`);
+const row = (table, values) => `INSERT INTO ${table} (${Object.keys(values).join(", ")}) VALUES (${Object.values(values).map(sql).join(", ")})`;
+const ms = (time) => Date.parse(at(time));
+const data = (value) => JSON.stringify(value);
+const said = (model, providerID, input, output, more = {}) => ({ role: "assistant", modelID: model, providerID, tokens: { input, output }, ...more });
+const message = (id, time, value, session = "s-a") => row("message", { id, session_id: session, time_created: ms(time), time_updated: ms(time), data: typeof value === "string" ? value : data(value) });
+const second = (id, session, seq, time, value, type = "assistant") => row("session_message", { id, session_id: session, type, seq, time_created: ms(time), data: data(value) });
+const databases = {
+  "home/.local/share/opencode/opencode.db": [
+    "CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT)",
+    "CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, data TEXT)",
+    "CREATE TABLE session_v2 (id TEXT PRIMARY KEY, fork_session_id TEXT, fork_boundary TEXT, time_created INTEGER)",
+    message("m-a", "07:00:00", said("gpt-test", "openai", 1000, 100, { tokens: { input: 1000, output: 100, reasoning: 30, cache: { read: 500, write: 20 } }, time: { created: ms("07:00:01") } })),
+    message("m-user", "07:00:02", { role: "user", modelID: "gpt-test", tokens: { input: 5000 } }),
+    message("m-bad", "07:00:03", "{not json"),
+    message("m-nomodel", "07:00:04", { role: "assistant", tokens: { input: 1 } }),
+    message("m-empty", "07:00:05", said("gpt-test", "openai", 0, 0)),
+    message("m-paid", "07:00:06", said("nobody-knows", "openai", 0, 0, { cost: 0.125 })),
+    message("m-free", "07:00:07", said("deepseek-free", "opencode", 50, 5, { cost: 0 })),
+    message("m-pickle", "07:00:08", said("big-pickle", "opencode", 50, 5, { cost: 0 })),
+    message("m-zero", "07:00:09", said("claude-opus-4-8", "anthropic", 100, 10, { cost: 0 })),
+    message("m-cost", "07:00:10", said("claude-opus-4-8", "anthropic", 100, 10, { cost: 0.5 })),
+    message("m-go", "07:00:11", { model: { id: "mimo", providerID: "opencode-go" }, tokens: { input: 1000, output: 100 } }),
+    message("m-nvidia", "07:00:12", { model: { modelID: "z-ai/glm", providerID: "nvidia" }, tokens: { input: 1000, output: 100 } }),
+    message("m-old", "07:00:13", said("gpt-test", "openai", 7, 7, { time: { created: Date.parse("2026-11-01T00:00:00Z") } })),
+    message("m-badtime", "07:00:14", said("gpt-test", "openai", 7, 7, { time: { created: "soon" } })),
+    second("n-1", "root", 1, "08:00:00", said("gpt-test", "openai", 10, 1)),
+    second("n-2", "root", 2, "08:00:01", said("gpt-test", "openai", 20, 2)),
+    second("n-3", "root", 3, "08:00:02", said("gpt-test", "openai", 40, 4)),
+    second("n-compact", "root", 4, "08:00:03", said("gpt-test", "openai", 80, 8), "compaction"),
+    second("n-other", "root", 5, "08:00:04", said("gpt-test", "openai", 160, 16), "user"),
+    row("session_v2", { id: "fork", fork_session_id: "root", fork_boundary: data({ type: "through", messageID: "n-2" }), time_created: ms("09:00:00") }),
+    second("f-1", "fork", 1, "08:00:00", said("gpt-test", "openai", 10, 1)),
+    second("f-2", "fork", 2, "08:00:01", said("gpt-test", "openai", 20, 2)),
+    second("f-3", "fork", 3, "09:00:01", said("gpt-test", "openai", 320, 32)),
+    row("session_v2", { id: "before", fork_session_id: "root", fork_boundary: data({ type: "before", messageID: "n-2" }), time_created: ms("09:30:00") }),
+    second("b-1", "before", 1, "08:00:00", said("gpt-test", "openai", 10, 1)),
+    second("b-2", "before", 2, "09:31:00", said("gpt-test", "openai", 640, 64)),
+  ],
+  "home/.local/share/opencode/opencode-work.db": [
+    "CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, data TEXT)",
+    // Already counted from the first database.
+    row("message", { id: "m-a", session_id: "s-a", data: data(said("gpt-test", "openai", 77, 7, { time: { created: ms("10:00:00") } })) }),
+    row("message", { id: "w-1", session_id: "s-w", data: data(said("gpt-test", "openai", 77, 7, { time: { created: ms("10:00:00") } })) }),
+    row("message", { id: "w-2", session_id: "s-w", data: data(said("gpt-test", "openai", 77, 7)) }),
+  ],
+  "home/.local/share/opencode/not-opencode.db": ["CREATE TABLE message (id TEXT, data TEXT)"],
+  "home/opencode-empty/opencode.db": ["CREATE TABLE unrelated (id TEXT)"],
+};
+
 const million = (input, output, more = {}) => ({ input_cost_per_token: input / 1e6, output_cost_per_token: output / 1e6, ...more });
 const prices = {
   sample_spec: { input_cost_per_token: "a number" },
@@ -183,6 +285,13 @@ const prices = {
   "one/claude-agreed": million(1, 1),
   "two/claude-agreed": million(1, 1, { cache_read_input_token_cost: 1e-6 }),
   "no-output": { input_cost_per_token: 1 },
+  "grok-4": million(3, 15, { cache_read_input_token_cost: 7.5e-7 }),
+  "xai/grok-mini": million(1, 2),
+  "grok-tiered": million(1, 2, { input_cost_per_token_above_200k_tokens: 1e-5, output_cost_per_token_above_200k_tokens: 2e-5 }),
+  grok: million(2, 10),
+  "opencode_go/mimo": million(0.5, 1.5),
+  mimo: million(50, 50),
+  "zai/glm": million(1, 3),
   "gpt-test": million(2, 8, { cache_read_input_token_cost: 2e-7, input_cost_per_token_priority: 4e-6, output_cost_per_token_priority: 1.6e-5, cache_read_input_token_cost_priority: 4e-7 }),
 };
 
@@ -196,6 +305,12 @@ const accounts = {
   off: { driver: "claudeAgent", usageAccess: "allowed", enabled: false, config: { homePath: "~/denied" } },
   codex: { driver: "codex", usageAccess: "allowed", config: { homePath: "~/codex" } },
   "codex-unasked": { driver: "codex", config: { homePath: "~/codex-new" } },
+  opencode: { driver: "opencode", enabled: true, usageAccess: "allowed" },
+  "opencode-bad": { driver: "opencode", enabled: true, usageAccess: "allowed", environment: [{ name: "OPENCODE_DATA_DIR", value: "~/opencode-bad, ~/opencode-empty,~/opencode-none", sensitive: false }] },
+  "opencode-unasked": { driver: "opencode", enabled: true, environment: [{ name: "XDG_DATA_HOME", value: "/nowhere", sensitive: false }] },
+  grok: { driver: "grok", enabled: true, usageAccess: "allowed" },
+  grokwork: { driver: "grok", usageAccess: "allowed", config: { enabled: true }, environment: [{ name: "GROK_HOME", value: "~/grokwork", sensitive: false }] },
+  grokoff: { driver: "grok", usageAccess: "allowed", environment: [{ name: "GROK_HOME", value: "~/grokoff", sensitive: false }] },
   pi: { driver: "pi", enabled: true, usageAccess: "allowed", config: { launchArgs: "--session-dir {root}/home/pi\\ launched" } },
 };
 const settings = {
@@ -241,6 +356,12 @@ const write = (name, bytes) => {
   fs.writeFileSync(file, bytes);
 };
 for (const [name, text] of Object.entries(files)) write(name, text);
+for (const [name, statements] of Object.entries(databases)) {
+  fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+  const database = new DatabaseSync(path.join(root, name));
+  for (const statement of statements) database.exec(statement);
+  database.close();
+}
 for (const [name, text] of Object.entries(compressed)) write(name, zstdCompressSync(Buffer.from(text)));
 fs.symlinkSync("second", path.join(root, "home/linked"));
 const base = path.join(root, "base");
@@ -305,7 +426,7 @@ async function main() {
     if (again.value.notModified !== true || again.value.buckets.length > 0) throw new Error(`${name}: no revision`);
   }
   socket.close();
-  const recorded = { files, compressed, prices, accounts, settings, answers };
+  const recorded = { files, compressed, databases, prices, accounts, settings, answers };
   fs.writeFileSync(path.join(import.meta.dirname, "../fixtures/usage.json"), `${JSON.stringify(recorded, null, 1)}\n`);
 }
 
