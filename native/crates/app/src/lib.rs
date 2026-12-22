@@ -46,6 +46,8 @@ pub mod settings_page;
 pub mod settings_scenes;
 mod setup_card;
 pub mod sidebar;
+pub mod sign_in_scenes;
+mod sign_in_view;
 mod tables;
 pub mod thread;
 mod threads_scenes;

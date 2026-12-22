@@ -26,8 +26,6 @@ use crate::thread::SCROLL;
 #[derive(Default)]
 pub struct State {
     drafts: Vec<Draft>,
-    /// The answer of `server.getConfig`, for what a new thread starts with.
-    config: Value,
     /// The list that is open beside the message field of a new thread.
     pub menu: Option<Menu>,
     visits: Visits,
@@ -242,14 +240,13 @@ impl Main {
             };
             draft.aim(
                 &project,
-                &self.threads.config,
+                self.server_config().value(),
                 self.has_threads(&project.id),
             );
             self.threads.drafts.push(draft);
             id
         });
         self.open_thread(&id);
-        self.ask_config();
         self.ask_refs(&id);
     }
 
@@ -272,7 +269,7 @@ impl Main {
             return;
         }
         let has_threads = self.has_threads(&project.id);
-        let config = &self.threads.config;
+        let config = self.settings.config().value();
         if let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) {
             (draft.base, draft.mode, draft.refs) = (None, None, None);
             draft.aim(&project, config, has_threads);
@@ -291,27 +288,22 @@ impl Main {
         threads.any(|row| row.project_id == project)
     }
 
-    fn ask_config(&mut self) {
-        let call = Call::read("server.getConfig", json!({}));
-        self.call(call, |main, answer| {
-            // Without it a new thread starts with the built-in values.
-            let Ok(config) = answer else { return };
-            main.threads.config = config;
-            let drafts: Vec<(String, String)> = { main.threads.drafts.iter() }
-                .filter(|draft| draft.stage == Stage::Writing)
-                .map(|draft| (draft.row.id.clone(), draft.row.project_id.clone()))
-                .collect();
-            for (id, project) in drafts {
-                let Some(project) = main.project(&project) else {
-                    continue;
-                };
-                let has_threads = main.has_threads(&project.id);
-                let config = &main.threads.config;
-                if let Some(draft) = main.threads.drafts.iter_mut().find(|one| one.row.id == id) {
-                    draft.aim(&project, config, has_threads);
-                }
+    /// What the settings say changed: the threads being written start with it.
+    pub(super) fn aim_drafts(&mut self) {
+        let drafts: Vec<(String, String)> = { self.threads.drafts.iter() }
+            .filter(|draft| draft.stage == Stage::Writing)
+            .map(|draft| (draft.row.id.clone(), draft.row.project_id.clone()))
+            .collect();
+        for (id, project) in drafts {
+            let Some(project) = self.project(&project) else {
+                continue;
+            };
+            let has_threads = self.has_threads(&project.id);
+            let config = self.settings.config().value();
+            if let Some(draft) = self.threads.drafts.iter_mut().find(|one| one.row.id == id) {
+                draft.aim(&project, config, has_threads);
             }
-        });
+        }
     }
 
     fn ask_refs(&mut self, id: &str) {
