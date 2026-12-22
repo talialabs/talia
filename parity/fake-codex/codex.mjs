@@ -198,8 +198,9 @@ class Interrupted extends Error {}
 const apart = () => delay(5);
 
 /** Codex tells whole seconds, which would come before or after what is shown beside
- * them by chance. So subagents begin long before everything else. */
-const LONG_AGO = Date.UTC(2026, 0, 1) / 1000;
+ * them by chance. So subagents begin an hour before everything else. Not days before: a thread
+ * that was quiet for days is settled on its own, at a moment that differs from run to run. */
+const LONG_AGO = Math.floor(Date.now() / 1000) - 3600;
 
 /** Who waits for the server to have read a thread. */
 const reads = new Map();
