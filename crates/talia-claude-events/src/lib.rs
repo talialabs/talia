@@ -27,6 +27,7 @@ mod plans;
 mod present;
 mod session;
 mod steers;
+mod wakeups;
 mod subagents;
 mod suggestion;
 mod text;
