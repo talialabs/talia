@@ -29,10 +29,6 @@ const LOOKS = {
       await page.getByRole("option", { name: "New worktree" }).click();
     },
     openTerminal: (page) => page.getByRole("button", { name: "Toggle terminal drawer" }).click(),
-    closeTerminal: async (page) => {
-      await page.getByRole("button", { name: /^Close Terminal/i }).first().click();
-      await page.getByRole("button", { name: "Confirm", exact: true }).click();
-    },
   },
   redesign: {
     /** The panel is a pane with tabs and goes with the last of them. */
@@ -54,12 +50,6 @@ const LOOKS = {
     openTerminal: async (page) => {
       await page.getByRole("button", { name: "New tab" }).last().click();
       await page.getByRole("listitem").getByRole("button", { name: /^Terminal/ }).click();
-    },
-    closeTerminal: async (page) => {
-      await page.getByRole("button", { name: /^Close Terminal/i }).first().click();
-      const question = page.getByRole("alertdialog", { name: /^Close / });
-      await question.getByRole("button", { name: "Confirm" }).click();
-      await question.waitFor({ state: "hidden" });
     },
   },
 };
@@ -669,7 +659,8 @@ async function terminal(walk) {
   await settle();
   await shoot("terminal-after-reload");
   // The question hides the page behind it, so it has to be answered before anything counts as gone.
-  await LOOKS[walk.look].closeTerminal(page);
+  await page.getByRole("button", { name: /^Close Terminal/i }).first().click();
+  await page.getByRole("button", { name: "Confirm", exact: true }).click();
   await input.waitFor({ state: "detached" });
   const calls = walk.calls.lines().filter((line) => /terminal/i.test(line) && /^(FAILS|missing)/.test(line));
   assert.deepEqual(calls, [], "every terminal call is answered");
