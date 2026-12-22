@@ -30,7 +30,13 @@ export default {
   priority: 2,
   agent: "pi",
   model: { instanceId: "pi", model: "anthropic/claude-parity" },
-  settings: { providerInstances: { pi: { driver: "pi", enabled: true, config: {} } } },
+  // A suggestion of the next message is asked of a copy of the session beside
+  // the turns that follow, in no fixed order.
+  settings: {
+    providerInstances: { pi: { driver: "pi", enabled: true, config: {} } },
+    promptSuggestionsEnabled: false,
+  },
+  racing: { "provider-session.updated": "written by the session as it opens while the run's start stores its own events" },
   async run(t) {
     await t.connect();
     const { threadId, thread } = await openThread(t, { runtimeMode: "approval-required" });

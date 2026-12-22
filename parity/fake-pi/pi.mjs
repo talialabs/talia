@@ -11,7 +11,11 @@
 //   PARITY QUESTION  asks the user to pick, and says what was picked
 //   PARITY FAIL      the model reports an error
 //   PARITY CRASH     the process ends in the middle of an answer
+//   PARITY RECALL    says what the user said before in this session
+//   PARITY TOOLS     lists the server's tools, as the extension it is given would
 //   anything else    one final answer
+//
+// A `pi` that keeps no session is asked for titles and commit messages.
 //
 // `PARITY WAIT` in any of them holds the turn back until the scenario creates
 // `$PARITY_SANDBOX/pi.go`. Sessions are files under HOME, as Pi keeps them.
@@ -90,12 +94,19 @@ const openSession = (file) => {
     .filter((entry) => entry.type !== "session");
   return true;
 };
+// Goes on in a new file with these entries, as a fork does.
+const branch = (entries) => {
+  newSession();
+  session.entries = entries;
+  for (const entry of entries) appendFileSync(session.file, `${JSON.stringify(entry)}\n`);
+};
 const remember = (role, content) => {
   const id = `e${String(session.entries.length + 1).padStart(4, "0")}`;
   const entry = {
     type: "message",
     id,
     parentId: session.entries.at(-1)?.id ?? null,
+    timestamp: new Date().toISOString(),
     message: { role, content, timestamp: 1_767_225_600_000 + session.entries.length * 1000 },
   };
   session.entries.push(entry);
@@ -106,6 +117,12 @@ if (!ephemeral && valueOf("--session") !== undefined) {
     console.error(`No session found at ${valueOf("--session")}`);
     process.exit(1);
   }
+} else if (valueOf("--fork") !== undefined) {
+  if (!openSession(valueOf("--fork"))) {
+    console.error(`No session found at ${valueOf("--fork")}`);
+    process.exit(1);
+  }
+  branch(session.entries);
 } else {
   newSession();
 }
@@ -176,6 +193,46 @@ const ask = (request) =>
     waiting.set(request.id, resolve);
     send({ type: "extension_ui_request", ...request });
   });
+
+// What the server gave the extension, and whether its tools answer.
+async function tools() {
+  const { T3_MCP_URL: url, T3_MCP_BEARER_TOKEN: token } = process.env;
+  const extension = valueOf("--extension");
+  const seen = [
+    `mode ${process.env.T3_PI_RUNTIME_MODE ?? "unset"}`,
+    `extension ${extension !== undefined && existsSync(extension) ? "loaded" : "missing"}`,
+    `browser ${process.env.T3_MCP_BROWSER_TOOLS ?? "unset"}`,
+  ].join(", ");
+  if (url === undefined || token === undefined) return `${seen}, no tools`;
+  let session;
+  const post = async (body) => {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {
+        accept: "application/json, text/event-stream",
+        authorization: token.startsWith("Bearer ") ? token : `Bearer ${token}`,
+        "content-type": "application/json",
+        "mcp-protocol-version": "2025-06-18",
+        ...(session === undefined ? {} : { "mcp-session-id": session }),
+      },
+      body: JSON.stringify({ jsonrpc: "2.0", ...body }),
+    });
+    session = response.headers.get("mcp-session-id") ?? session;
+    const text = await response.text();
+    const data = text.split("\n").find((line) => line.startsWith("data:"));
+    return text === "" ? undefined : JSON.parse(data === undefined ? text : data.slice(5));
+  };
+  await post({
+    id: 1,
+    method: "initialize",
+    params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "pi", version: VERSION } },
+  });
+  await post({ method: "notifications/initialized", params: {} });
+  const listed = await post({ id: 2, method: "tools/list", params: {} });
+  const names = listed.result.tools.map((tool) => tool.name);
+  const known = ["delegate_task", "preview_status", "t3_thread_read"].filter((name) => names.includes(name));
+  return `${seen}, tools ${known.join(" ")}`;
+}
 
 let turns = 0;
 async function run(text) {
@@ -277,6 +334,16 @@ async function run(text) {
     // Long enough for the piece to be shown.
     await delay(500);
     process.exit(3);
+  } else if (text.includes("PARITY RECALL")) {
+    const said = session.entries
+      .filter((entry) => entry.message.role === "user")
+      .map((entry) => entry.message.content[0].text);
+    say(`Before this: ${said.slice(0, -1).join(" | ")}`);
+  } else if (text.includes("PARITY TOOLS")) {
+    say(await tools());
+  } else if (ephemeral) {
+    // Only a title or a commit message is asked of a session that is not kept.
+    say('Here it is: {"title": "A title from Pi", "subject": "Change the files", "body": "", "branch": "pi-parity"}');
   } else {
     say(`Reply to: ${text}`);
   }
@@ -336,12 +403,25 @@ function handle(request) {
     case "switch_session":
       if (!openSession(request.sessionPath)) return reply(request, undefined, "Session not found");
       return reply(request, { cancelled: false });
+    case "fork": {
+      const byId = new Map(session.entries.map((entry) => [entry.id, entry]));
+      const target = byId.get(request.entryId);
+      if (target === undefined) return reply(request, undefined, "Invalid entry ID for forking");
+      const path = [];
+      for (let id = target.parentId; id !== null; id = byId.get(id).parentId) path.unshift(byId.get(id));
+      branch(path);
+      return reply(request, { text: target.message.content[0].text, cancelled: false });
+    }
     case "get_entries": {
       const after = session.entries.findIndex((entry) => entry.id === request.since) + 1;
       return reply(request, {
         entries: request.since === undefined ? session.entries : session.entries.slice(after),
         leafId: session.entries.at(-1)?.id ?? null,
       });
+    }
+    case "get_last_assistant_text": {
+      const last = session.entries.findLast((entry) => entry.message.role === "assistant");
+      return reply(request, { text: last?.message.content[0].text ?? null });
     }
     case "get_messages":
       return reply(request, { messages: session.entries.map((entry) => entry.message) });
