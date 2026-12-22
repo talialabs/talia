@@ -1,0 +1,186 @@
+//! Links to threads as agents write and paste them
+//! (`packages/shared/src/threadLinks.ts`), and the id a caller probably meant.
+
+use std::sync::LazyLock;
+
+use regex::{Captures, Regex};
+use talia_prims::js;
+
+const V1_PREFIX: &str = "t3-thread://v1/";
+const V2_PREFIX: &str = "t3-thread://v2/";
+const HOSTED_APP: &str = "https://app.t3.codes";
+const DELEGATED_TASK_PREFIX: &str = "thread:delegated-task:";
+/// The context id of an attached thread is its thread id behind this.
+const ATTACHED_THREAD_PREFIX: &str = "thread_";
+
+#[expect(clippy::expect_used, reason = "the patterns are constants")]
+fn pattern(text: &str) -> Regex {
+    Regex::new(text).expect("a valid pattern")
+}
+
+static MARKUP: LazyLock<Regex> = LazyLock::new(|| pattern(r"[\[\]\\*_`~<&|$]"));
+/// `UNFINISHED_DRIVE_PATH`: renderers keep escapes inside a drive path as they
+/// are, so there a character is written as a reference.
+static DRIVE_PATH: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?:^|[^A-Za-z0-9_])[A-Za-z]:(?:[\\/]\S*)?$"));
+static HOSTED_PATH: LazyLock<Regex> = LazyLock::new(|| {
+    pattern(r"^([A-Za-z0-9_%-]+(?:\.+[A-Za-z0-9_%-]+)*)/([A-Za-z0-9_%-]+(?:\.+[A-Za-z0-9_%-]+)*)$")
+});
+/// A link inside other text.
+static WRITTEN: LazyLock<Regex> =
+    LazyLock::new(|| pattern(r"(?:t3-thread://v|https://app\.t3\.codes/threads/)[^\s<>)]+"));
+
+/// `hostedSegment`.
+fn hosted_segment(id: &str) -> String {
+    let encoded = js::encode_uri_component(id).unwrap_or_else(|_| id.to_owned());
+    encoded
+        .chars()
+        .map(|c| match c {
+            '.' | '!' | '~' | '*' | '\'' | '(' | ')' => format!("%{:X}", u32::from(c)),
+            c => c.to_string(),
+        })
+        .collect()
+}
+
+fn unsafe_in_href(text: &str) -> bool {
+    text.chars()
+        .any(|c| js::is_js_whitespace(c) || c.is_control() || matches!(c, '<' | '>' | '\\'))
+}
+
+fn href(environment_id: &str, thread_id: &str) -> String {
+    if environment_id.contains('/') || unsafe_in_href(environment_id) || unsafe_in_href(thread_id) {
+        let (environment, thread) = (hosted_segment(environment_id), hosted_segment(thread_id));
+        return format!("{HOSTED_APP}/threads/{environment}/{thread}");
+    }
+    format!("{V2_PREFIX}{environment_id}/{thread_id}")
+}
+
+/// A title as link text: on one line, its markup escaped.
+fn label(title: &str) -> String {
+    let words = title
+        .split(js::is_js_whitespace)
+        .filter(|it| !it.is_empty());
+    let line = words.collect::<Vec<_>>().join(" ");
+    MARKUP
+        .replace_all(&line, |found: &Captures<'_>| {
+            let character = &found[0];
+            let start = found.get(0).map_or(0, |it| it.start());
+            let word = line[..start].rfind(' ').map_or(0, |space| space + 1);
+            if DRIVE_PATH.is_match(&line[word..start]) {
+                format!("&#{};", u32::from(character.chars().next().unwrap_or(' ')))
+            } else {
+                format!("\\{character}")
+            }
+        })
+        .into_owned()
+}
+
+/// `formatThreadLink`: a Markdown link, or an autolink for an empty title.
+pub(crate) fn thread_link(environment_id: &str, thread_id: &str, title: &str) -> String {
+    let href = href(environment_id, thread_id);
+    match label(title) {
+        label if label.is_empty() => format!("<{href}>"),
+        label if href.contains(['(', ')']) => format!("[{label}](<{href}>)"),
+        label => format!("[{label}]({href})"),
+    }
+}
+
+/// `hasThreadLinks`.
+pub(crate) fn has_thread_links(text: &str) -> bool {
+    text.contains("t3-thread://v") || text.contains(&format!("{HOSTED_APP}/threads/"))
+}
+
+fn id(text: &str) -> Option<String> {
+    let text = js::trim(text);
+    (!text.is_empty()).then(|| text.to_owned())
+}
+
+/// The threads of this environment a link names: its id as written, then
+/// decoded.
+fn linked(href: &str, environment_id: &str) -> Vec<String> {
+    let hosted = format!("{HOSTED_APP}/threads/");
+    if let Some(path) = href.strip_prefix(&hosted) {
+        let Some(found) = HOSTED_PATH.captures(path) else {
+            return Vec::new();
+        };
+        let part = |at: usize| {
+            js::decode_uri_component(&found[at])
+                .ok()
+                .and_then(|it| id(&it))
+        };
+        return match (part(1), part(2)) {
+            (Some(environment), Some(thread)) if environment == environment_id => vec![thread],
+            _ => Vec::new(),
+        };
+    }
+    let written = if let Some(path) = href.strip_prefix(V1_PREFIX) {
+        id(path)
+    } else {
+        href.strip_prefix(V2_PREFIX)
+            .and_then(|path| path.split_once('/'))
+            .filter(|(environment, _)| js::trim(environment) == environment_id)
+            .and_then(|(_, thread)| id(thread))
+    };
+    let Some(written) = written else {
+        return Vec::new();
+    };
+    let decoded = js::decode_uri_component(&written).ok();
+    let decoded = decoded.filter(|it| *it != written).and_then(|it| id(&it));
+    std::iter::once(written).chain(decoded).collect()
+}
+
+/// `encodedDelegatedTaskId`.
+fn encoded_delegated_task(thread_id: &str) -> Option<String> {
+    let rest = thread_id.strip_prefix(DELEGATED_TASK_PREFIX)?;
+    let encoded = js::encode_uri_component(rest).ok()?;
+    (encoded != rest).then(|| format!("{DELEGATED_TASK_PREFIX}{encoded}"))
+}
+
+/// The stored id a delegated task's id with raw colons names
+/// (`readableDelegatedTaskId`). For reads only: a partly encoded one stays
+/// ambiguous.
+pub(crate) fn readable_delegated_task(thread_id: &str) -> Option<String> {
+    let rest = thread_id.strip_prefix(DELEGATED_TASK_PREFIX)?;
+    (rest.contains(':') && !rest.contains('%'))
+        .then(|| encoded_delegated_task(thread_id))
+        .flatten()
+}
+
+fn suggested(thread_id: &str) -> Option<String> {
+    let is_hash = thread_id.len() == 64
+        && thread_id
+            .bytes()
+            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'));
+    if is_hash {
+        return Some(format!("mcp:launch:{thread_id}"));
+    }
+    if !thread_id.starts_with(DELEGATED_TASK_PREFIX) {
+        return Some(format!("mcp:{thread_id}"));
+    }
+    encoded_delegated_task(thread_id)
+}
+
+/// Ids the caller may have meant, likely ones first (`candidateThreadIds`).
+pub(crate) fn candidates(thread_id: &str, environment_id: &str) -> Vec<String> {
+    if has_thread_links(thread_id) {
+        let whole = linked(thread_id, environment_id);
+        if !whole.is_empty() {
+            return whole;
+        }
+        return WRITTEN
+            .find_iter(thread_id)
+            .flat_map(|found| linked(found.as_str(), environment_id))
+            .collect();
+    }
+    let behind_prefix = thread_id
+        .strip_prefix(ATTACHED_THREAD_PREFIX)
+        .filter(|rest| !rest.is_empty());
+    suggested(thread_id)
+        .into_iter()
+        .chain(
+            behind_prefix
+                .into_iter()
+                .flat_map(|id| std::iter::once(id.to_owned()).chain(suggested(id))),
+        )
+        .collect()
+}

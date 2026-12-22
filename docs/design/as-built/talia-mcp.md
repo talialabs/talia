@@ -12,13 +12,14 @@ The server's own MCP server, `t3-code`: every session of an agent gets it.
 | Tools | State |
 | --- | --- |
 | `send_to_user` | works |
+| `t3_thread_list`, `t3_thread_read` | work, on this environment |
 | `t3_background_wait` | works, for a session that can (claude) |
 | `request_secret` | works: card, one-use `secretRef`, `delivery: "file"`, `fields`, pasted `value` |
 | `html_render` | works; no `heights`, as upstream without a browser |
 | `html_preview` | checks the page, then answers as upstream does where there can be no browser |
 | `delegate_task`, `task_status`, `task_cancel` | work once something provides `talia_kernel::DelegatedTasks` (`talia-cmd-delegation`); until then not listed |
 | `tool_search`, `tool_call` | work, for agents that defer tools |
-| the other 92 | not built, not listed |
+| the other 90 | not built, not listed |
 
 ## The instructions
 
@@ -46,6 +47,10 @@ The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-
 ## Proof
 
 `tests/upstream/record.sh` runs upstream's own endpoint in a private worktree and records `tests/fixtures/`: requests and answers on the wire, the lists of six kinds of caller, and 2,593 argument sets with upstream's refusals. For the HTML tools it records what upstream makes of some 130 pages and paths (`html_pages.json`, compared by `page::tests`) and 32 calls (`wire/html-tools.json`, compared by `it::html`). For `request_secret`, `TaliaMcpSecrets.test.ts` runs upstream's real orchestrator, secret store and `SecretRequests` with a fixed salt and records 28 calls with their answers, files and stored events (`wire/secret-tools.json`); `it::secrets` does the same over the real log and engine and compares all of it, and checks that no value is in the database, an answer or the log. `it::tools` runs this crate's tools over rows that upstream wrote (`talia-shell`'s fixture) with a fake task service. The texts of its two refusals were read in `threadAccess.ts`, not recorded.
+
+## Thread tools
+
+`tools/threads/` is `OrchestratorMcpService`'s `listThreads` and `readThread`. `TaliaMcpThreads.test.ts` records upstream's answers to 27 calls over a small set of threads; `it::threads` stores the same events and compares every answer. The read asks for all of a thread's runs and keeps the newest itself, because `talia-reads` has not built the `latestRunLimit` filter.
 
 ## Missing
 

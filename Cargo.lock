@@ -2850,6 +2850,7 @@ dependencies = [
  "futures-util",
  "hmac",
  "indexmap",
+ "regex",
  "regress",
  "rustix",
  "serde",
@@ -2872,12 +2873,14 @@ dependencies = [
  "talia-settings",
  "talia-shell",
  "talia-store",
+ "talia-timeline",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
  "tracing",
  "tracing-subscriber",
+ "unicode-normalization",
  "url",
 ]
 

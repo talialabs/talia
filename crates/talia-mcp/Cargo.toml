@@ -8,6 +8,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+regex.workspace = true
 async-trait.workspace = true
 axum.workspace = true
 base64.workspace = true
@@ -32,8 +33,10 @@ talia-rules = { path = "../talia-rules" }
 talia-settings = { path = "../talia-settings" }
 talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
+talia-timeline = { path = "../talia-timeline" }
 thiserror.workspace = true
 tokio.workspace = true
+unicode-normalization.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
 url.workspace = true
