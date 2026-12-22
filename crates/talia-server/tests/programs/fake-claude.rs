@@ -2,7 +2,8 @@
 //! has no script: it answers every control request, and what a turn does
 //! depends on the prompt, so that one program serves several turns, processes
 //! and restarts. It keeps a transcript where the real one does, because a
-//! resume looks for it.
+//! resume looks for it, and notes each session it is started for in
+//! `sessions.jsonl` of its config folder.
 //!
 //! - A prompt with `tool` runs one command and then answers.
 //! - A prompt with `wait` starts a command that ends only when interrupted; the
@@ -289,6 +290,20 @@ fn main() {
             }
         })
     });
+    let home = std::env::home_dir().unwrap_or_default();
+    let config = std::env::var_os("CLAUDE_CONFIG_DIR");
+    let config = config.map_or_else(|| home.join(".claude"), PathBuf::from);
+    if session.is_some() {
+        let _ = std::fs::create_dir_all(&config);
+        let options = std::fs::File::options()
+            .create(true)
+            .append(true)
+            .open(config.join("sessions.jsonl"));
+        if let Ok(mut file) = options {
+            let line = json!({"args": args, "account": std::env::var("ACCOUNT").ok()});
+            let _ = writeln!(file, "{}", talia_json::stringify(&line));
+        }
+    }
     // A probe asks what the CLI can do and starts no session of its own.
     let session = session.unwrap_or_else(|| "00000000-0000-4000-8000-000000000000".to_owned());
     let cwd = std::env::current_dir().expect("a folder");
@@ -298,9 +313,8 @@ fn main() {
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
     let mut cli = Cli {
-        transcript: std::env::home_dir()
-            .unwrap_or_default()
-            .join(".claude/projects")
+        transcript: config
+            .join("projects")
             .join(folder)
             .join(format!("{session}.jsonl")),
         session,

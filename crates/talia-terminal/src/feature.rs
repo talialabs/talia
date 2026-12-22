@@ -1,0 +1,90 @@
+//! What this crate adds to the server.
+
+use std::ffi::OsString;
+use std::path::PathBuf;
+use std::sync::{Arc, LazyLock};
+
+use talia_app::{Feature, Need, Registry, ServerOptions};
+use talia_kernel::{Env, SettingsReader};
+
+use crate::manager::{Config, Terminals};
+use crate::rpc;
+use crate::shell::Environment;
+
+pub(crate) struct Services {
+    pub terminals: Terminals,
+    pub settings: Arc<dyn SettingsReader>,
+    pub home: PathBuf,
+}
+
+/// Made at its first use: features get their services only after all have
+/// registered.
+#[derive(Clone)]
+pub(crate) struct Shared(Arc<LazyLock<Services, Box<dyn FnOnce() -> Services + Send>>>);
+
+impl Shared {
+    pub fn get(&self) -> &Services {
+        &self.0
+    }
+}
+
+struct Needs {
+    environment: Environment,
+    options: Need<ServerOptions>,
+    env: Need<Env>,
+    settings: Need<dyn SettingsReader>,
+}
+
+impl Needs {
+    fn build(self) -> Services {
+        let logs = self.options.get().state_dir.join("logs").join("terminals");
+        let mut config = Config::new(logs, self.environment);
+        config.server_version = crate::SERVER_VERSION.into();
+        let home = config.home.clone();
+        Services {
+            terminals: Terminals::new(self.env.get().as_ref().clone(), config),
+            settings: Arc::clone(self.settings.get()),
+            home,
+        }
+    }
+}
+
+/// Terminals: shells in pseudo terminals and their scrollback.
+pub struct TerminalFeature {
+    /// The server's environment, which shells inherit.
+    pub environment: Vec<(OsString, OsString)>,
+}
+
+impl Default for TerminalFeature {
+    fn default() -> Self {
+        Self {
+            environment: std::env::vars_os().collect(),
+        }
+    }
+}
+
+impl Feature for TerminalFeature {
+    fn name(&self) -> &'static str {
+        "terminal"
+    }
+
+    fn register(&self, app: &mut Registry) {
+        let needs = Needs {
+            environment: self.environment.iter().cloned().collect(),
+            options: app.needs(),
+            env: app.needs(),
+            settings: app.needs(),
+        };
+        let build: Box<dyn FnOnce() -> Services + Send> = Box::new(move || needs.build());
+        let services = Shared(Arc::new(LazyLock::new(build)));
+        rpc::register(app, &services);
+        let stopped = services.clone();
+        app.on_stop(move || {
+            let services = stopped.clone();
+            async move {
+                services.get().terminals.shutdown().await;
+                Ok(())
+            }
+        });
+    }
+}

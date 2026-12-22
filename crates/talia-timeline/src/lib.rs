@@ -16,6 +16,7 @@ pub mod response;
 mod rows;
 mod text;
 mod tool_output;
+pub mod transcript;
 pub mod visibility;
 mod window;
 pub mod wire;
