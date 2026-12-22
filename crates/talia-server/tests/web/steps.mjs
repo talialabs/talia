@@ -4534,7 +4534,8 @@ async function textGenerator(walk) {
     await page.goto(`${origin}/settings/providers`);
     await page.getByRole("button", { name: "Add generator" }).click();
     const wizard = page.getByRole("dialog", { name: "Add a text generator" });
-    await wizard.getByRole("radio", { name: "Custom" }).click();
+    // By its words: the redesigned look draws the services as buttons, not radios.
+    await wizard.getByText("Custom", { exact: true }).click();
     await wizard.getByLabel("Base URL").fill(`http://127.0.0.1:${api.address().port}/v1`);
     await wizard.getByLabel("Name (optional)").fill("Walk API");
     await wizard.getByRole("button", { name: "Connect", exact: true }).click();
