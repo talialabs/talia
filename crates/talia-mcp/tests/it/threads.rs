@@ -329,6 +329,8 @@ struct Stack {
     dispatcher: Mutex<Option<Need<dyn Dispatcher>>>,
     /// The server also signs MCP servers in.
     signing: bool,
+    /// The server has the `home_widgets` flag.
+    widgets: bool,
 }
 
 impl Feature for Stack {
@@ -370,6 +372,10 @@ impl Feature for Stack {
         *self.dispatcher.lock().unwrap() = Some(app.needs());
         if self.signing {
             talia_mcp::McpSignInFeature::default().register(app);
+        }
+        if self.widgets {
+            talia_widgets::WidgetsFeature.register(app);
+            talia_mcp::WidgetToolsFeature::new(Some("home_widgets")).register(app);
         }
     }
 }
@@ -456,6 +462,7 @@ async fn staged(name: &str, settings: Value, signing: bool) -> Stage {
         sink: Mutex::default(),
         dispatcher: Mutex::default(),
         signing,
+        widgets: name == "wire/widget-tools.json",
     };
     let world = World::stored(directory.path(), &stack);
     world.set(settings);

@@ -2,7 +2,7 @@
 // which its server only has with the `home_widgets` flag on. Not upstream code. See record.sh.
 //
 // The orchestrator, the projections, the widget service and the MCP server are upstream's, over
-// an in-memory database. The thread is a made-up row, and no provider runs.
+// an in-memory database. The threads are made-up rows, one with a run, and no provider runs.
 //
 // Writes widget-tools.json (the tools as they are listed, for the crate's data/) and
 // wire/widget-tools.json: what it started from and each call with its result. A widget's id is
@@ -12,10 +12,14 @@ import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { it } from "@effect/vitest";
 import {
   EventId,
+  MessageId,
+  NodeId,
   OrchestrationV2DomainEvent,
   ProjectId,
   ProviderDriverKind,
   ProviderInstanceId,
+  RunAttemptId,
+  RunId,
   ThreadId,
 } from "@t3tools/contracts";
 import type * as ProviderAdapter from "@t3tools/provider-core/server/ProviderAdapter";
@@ -65,8 +69,13 @@ const thread: McpInvocationContext.McpThreadInvocationScope = {
   capabilities: new Set(["orchestration"]),
   issuedAt: 1,
 };
+const idle: McpInvocationContext.McpThreadInvocationScope = {
+  ...thread,
+  thread: { ...thread.thread, threadId: ThreadId.make("t-idle") },
+};
 const scopeOf = (token: string) => {
   if (token === "full") return thread;
+  if (token === "idle") return idle;
   const level = /^link-(.*)$/.exec(token)?.[1];
   return level === undefined ? undefined : clientScope(environmentId, level as never);
 };
@@ -79,16 +88,22 @@ const stubAdapter: ProviderAdapter.ProviderAdapter["Service"] = {
   openSession: () => Effect.die("the recorder opens no provider session"),
 };
 
-const seed: Array<OrchestrationV2DomainEvent> = [
-  {
-    id: EventId.make("seed:1"),
-    type: "thread.created",
-    threadId: ThreadId.make("t-full"),
+const seeded = (type: string, threadId: string, payload: unknown, id: number) =>
+  ({
+    id: EventId.make(`seed:${id}`),
+    type,
+    threadId: ThreadId.make(threadId),
     occurredAt: at,
-    payload: {
-      id: ThreadId.make("t-full"),
+    payload,
+  }) as OrchestrationV2DomainEvent;
+const created = (threadId: string, id: number) =>
+  seeded(
+    "thread.created",
+    threadId,
+    {
+      id: ThreadId.make(threadId),
       projectId: ProjectId.make("project:one"),
-      title: "Thread t-full",
+      title: `Thread ${threadId}`,
       providerInstanceId: instanceId,
       modelSelection,
       runtimeMode: "full-access",
@@ -99,7 +114,7 @@ const seed: Array<OrchestrationV2DomainEvent> = [
       creationSource: "web",
       activeProviderThreadId: null,
       lineage: {
-        rootThreadId: ThreadId.make("t-full"),
+        rootThreadId: ThreadId.make(threadId),
         parentThreadId: null,
         relationshipToParent: null,
       },
@@ -112,7 +127,33 @@ const seed: Array<OrchestrationV2DomainEvent> = [
       lastVisitedAt: null,
       deletedAt: null,
     },
-  } as OrchestrationV2DomainEvent,
+    id,
+  );
+const seed: Array<OrchestrationV2DomainEvent> = [
+  created("t-full", 1),
+  seeded(
+    "run.created",
+    "t-full",
+    {
+      id: RunId.make("run:t-full:1"),
+      threadId: ThreadId.make("t-full"),
+      ordinal: 1,
+      providerInstanceId: instanceId,
+      modelSelection,
+      providerThreadId: null,
+      userMessageId: MessageId.make("message:t-full:1"),
+      rootNodeId: NodeId.make("node:t-full:1"),
+      activeAttemptId: RunAttemptId.make("attempt:t-full:1"),
+      status: "running",
+      requestedAt: at,
+      startedAt: at,
+      completedAt: null,
+      checkpointId: null,
+      contextHandoffId: null,
+    },
+    2,
+  ),
+  created("t-idle", 3),
 ];
 
 interface Call {
@@ -163,7 +204,15 @@ const prompting = {
 
 const calls: ReadonlyArray<Call> = [
   list("list none"),
+  set("a thread that does not run sets one", { title: "Idle", elements: [text] }, "idle"),
+  drop("a thread that does not run deletes one", "home-widget:none", "idle"),
+  list("a thread that does not run lists", "idle"),
   set("create every element", everything),
+  set("null for what may be left out", {
+    id: null,
+    title: "Nulls",
+    elements: [{ type: "text", text: "a", style: null, tone: null }],
+  }),
   set("create a second", { title: "Second", elements: [text] }),
   list("list two"),
   set("replace the first", { id: "home-widget:$1", title: "Build 2", elements: [text] }),
@@ -343,8 +392,33 @@ it.live(
         yield* Effect.sleep("5 millis");
       }
       const encode = Schema.encodeSync(Schema.toCodecJson(OrchestrationV2DomainEvent));
+      const flags: Array<readonly [string | null, boolean]> = [];
+      for (const list of [
+        null,
+        "",
+        "home_widgets",
+        " home_widgets = on ",
+        "home_widgets=true",
+        "home_widgets=1",
+        "home_widgets=y",
+        "home_widgets=false",
+        "home_widgets=",
+        "home_widgets=maybe",
+        "home_widgets=ON",
+        "home_widgets=false,home_widgets",
+        "home_widgets,home_widgets=no",
+        "secret_providers,home_widgets",
+        "secret_providers=maybe,home_widgets",
+        "github_app_client_id=Iv23abc,home_widgets",
+        "homeWidgets",
+        "other=maybe,home_widgets",
+      ]) {
+        const values = yield* FeatureFlags.resolve(list ?? undefined);
+        flags.push([list, values.homeWidgets]);
+      }
       writeJson("wire/widget-tools.json", {
         ...header(),
+        flags,
         environmentId,
         neighbours: tools.map(({ name }) => name),
         providers: [],

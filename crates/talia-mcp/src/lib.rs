@@ -49,4 +49,4 @@ pub use secrets::{SecretError, Secrets};
 pub use sign_ins::McpSignIns;
 pub use signin::McpSignInFeature;
 pub use tool::{Tool, ToolCall, ToolError, ToolOutput, Tools, add_tool};
-pub use tools::{AgentToolsFeature, add_acting_tool};
+pub use tools::{AgentToolsFeature, WidgetToolsFeature, add_acting_tool};

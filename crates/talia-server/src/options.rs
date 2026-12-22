@@ -142,7 +142,7 @@ const UNBUILT_VARIABLES: &[&str] = &[
     "T3CODE_OTLP_PROTOCOL",
 ];
 /// The flags of `T3CODE_FEATURE_FLAGS` that turn on what is not built.
-const UNBUILT_FLAGS: &[&str] = &["secret_providers", "home_widgets"];
+const UNBUILT_FLAGS: &[&str] = &["secret_providers"];
 
 /// Where OpenTelemetry's own variables send to. Other programs set them too,
 /// so they are only mentioned.
@@ -890,8 +890,8 @@ mod tests {
             flags("github_app_client_id=x, secret_providers").unwrap_err(),
             "T3CODE_FEATURE_FLAGS: secret_providers is not available on this server yet"
         );
-        assert!(flags("home_widgets=true").is_err());
-        assert!(flags("home_widgets,home_widgets=false,github_app_client_id=x").is_ok());
+        assert!(flags("home_widgets=true").is_ok());
+        assert!(flags("secret_providers,secret_providers=false,github_app_client_id=x").is_ok());
         let telemetry = read("OTEL_EXPORTER_OTLP_ENDPOINT", "http://x").unwrap();
         assert_eq!(telemetry.unheeded, Some("OTEL_EXPORTER_OTLP_ENDPOINT"));
     }
