@@ -1311,38 +1311,46 @@ async function diagnostics(walk) {
   const stop = page.getByRole("button", { name: `Stop localhost:${port}` });
   await stop.waitFor({ timeout: 30_000 });
   await shoot("local-server");
+  // The button shows while the pointer is over the server.
+  await page.getByRole("button", { name: new RegExp(`^localhost:${port} `) }).hover();
   await stop.click();
   await waitUntil(async () => !(await reached()), "the server is stopped");
   await stop.waitFor({ state: "detached" });
 
-  await type("sleep 4321");
-  const sleeping = () =>
-    readdirSync("/proc").find((entry) => {
-      if (!/^\d+$/.test(entry)) return false;
-      try {
-        const words = readFileSync(`/proc/${entry}/cmdline`, "utf8");
-        const environment = readFileSync(`/proc/${entry}/environ`, "utf8");
-        return words === "sleep\u00004321\u0000" && environment.includes(sandbox.dir);
-      } catch {
-        return false; // ended meanwhile, or somebody else's
-      }
-    });
-  await waitUntil(sleeping, "the command runs");
-  const pid = sleeping();
+  // The page lists each process twice: in the monitor's tree and among the
+  // live processes, which another call reads. A command is ended from each.
+  for (const [seconds, list] of [["4321", "first"], ["4322", "last"]]) {
+    await type(`sleep ${seconds}`);
+    const sleeping = () =>
+      readdirSync("/proc").find((entry) => {
+        if (!/^\d+$/.test(entry)) return false;
+        try {
+          const words = readFileSync(`/proc/${entry}/cmdline`, "utf8");
+          const environment = readFileSync(`/proc/${entry}/environ`, "utf8");
+          return words === `sleep\0${seconds}\0` && environment.includes(sandbox.dir);
+        } catch {
+          return false; // ended meanwhile, or somebody else's
+        }
+      });
+    await waitUntil(sleeping, "the command runs");
+    const pid = sleeping();
 
-  await page.goto(`${origin}/settings/diagnostics`);
-  const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) });
-  const interrupt = row.getByRole("button", { name: "Send SIGINT" });
-  await interrupt.waitFor({ timeout: 30_000 });
-  // The monitor's own section: its tree has read the processes.
-  await page.getByText("Waiting for the native process monitor.").waitFor({ state: "detached" });
-  await settle();
-  await shoot("diagnostics");
-  await interrupt.click();
-  await waitUntil(() => sleeping() === undefined, "the command has ended");
-  await row.waitFor({ state: "detached", timeout: 30_000 });
-  await shoot("diagnostics-signaled");
-  await page.goto(origin);
+    const thread = page.url();
+    await page.goto(`${origin}/settings/diagnostics`);
+    const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) });
+    const interrupt = row.getByRole("button", { name: "Send SIGINT" });
+    await waitUntil(async () => (await interrupt.count()) === 2, "both lists show the command", 30_000);
+    // The monitor sends every second, so the sockets are never quiet.
+    await settle(500, 1_000);
+    await shoot(`diagnostics-${seconds}`);
+    await interrupt[list]().click();
+    await waitUntil(() => sleeping() === undefined, "the command has ended");
+    // The list that was clicked reads again; as upstream's page, the monitor's
+    // tree does not make the other list do so.
+    await waitUntil(async () => (await interrupt.count()) < 2, "the command has left the list", 30_000);
+    await page.goto(thread);
+    await input.waitFor();
+  }
   const calls = walk.calls.lines().filter((line) => /signalProcess|stopLocalServer|ResourceTelemetry|DiscoveredLocal/.test(line));
   assert.deepEqual(calls.filter((line) => /^(FAILS|missing)/.test(line)), [], "every one of the calls is answered");
   assert.ok(calls.some((line) => line.includes("server.signalProcess")), "the page signaled through the server");
@@ -1428,7 +1436,8 @@ async function everySettingsPage(walk) {
   };
   const visit = async (name) => {
     await page.goto(`${origin}/settings/${name}`);
-    await settle();
+    // The resource monitor sends every second, so that page is never quiet.
+    await settle(2_500, name === "diagnostics" ? 5_000 : 25_000);
   };
   // The redesigned app has one page more.
   for (const name of walk.look === "redesign" ? [...SETTINGS, "layout"] : SETTINGS) {
