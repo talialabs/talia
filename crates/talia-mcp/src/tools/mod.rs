@@ -6,6 +6,7 @@ mod background;
 mod capabilities;
 mod html;
 mod pending;
+mod projects;
 mod pull_requests;
 mod routed;
 mod schedules;
@@ -61,6 +62,7 @@ impl Feature for AgentToolsFeature {
         schedules::register(app, &services);
         pull_requests::register(app, &services);
         pending::register(app, &services);
+        projects::register(app, &services);
         routed::register(app, &services);
 
         let tasks = app.wants::<dyn DelegatedTasks>();

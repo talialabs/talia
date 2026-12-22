@@ -298,7 +298,7 @@ internal_commands! {
         answering_turn_item_ids: Option<Vec<TurnItemId>>,
         /// Tells the agent how the card ended, in the same commit.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        wake: Option<LinkRequestWake>,
+        wake: Option<Box<LinkRequestWake>>,
     },
 }
 

@@ -10,8 +10,10 @@ use async_trait::async_trait;
 use futures_util::future::BoxFuture;
 use futures_util::stream::BoxStream;
 use talia_app::ClientSession;
-use talia_contracts::OrchestrationV2CommandMessageDispatch;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
+use talia_contracts::{
+    OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild, Project,
+};
 use talia_model::*;
 use talia_provider::{
     AdapterError, OpenSession, ProviderAdapter, RuntimePolicy, Secret, SessionRuntime, StartTurn,
@@ -161,6 +163,20 @@ pub trait ProjectFolders: Send + Sync {
     /// Whether the project is put away (`archivedAt`): no thread moves into it.
     async fn is_archived(&self, _project_id: &ProjectId) -> Result<bool, Cause> {
         Ok(false)
+    }
+    /// The projects from `cursor` on, oldest first, each with its repository
+    /// looked up, and where the next page starts (`ProjectService.listPage`).
+    async fn page(
+        &self,
+        _cursor: usize,
+        _limit: usize,
+    ) -> Result<(Vec<Project>, Option<usize>), Cause> {
+        Ok((Vec::new(), None))
+    }
+    /// The canonical key (`host/owner/name`) of the repository a folder is a
+    /// clone of. Two environments know the same project by it.
+    async fn repository_key(&self, _folder: &str) -> Option<String> {
+        None
     }
 }
 
@@ -1131,6 +1147,29 @@ pub struct LinkedCall {
     pub request_namespace: String,
 }
 
+/// Work that a link below full access started here uses none of this
+/// environment's links (`assertNotLinked`): the other side would see this
+/// environment instead of that link, and could not hold the work to it.
+pub fn may_use_links(thread: &Thread) -> Result<(), AgentToolFailure> {
+    let Some(Some(origin)) = &thread.link_origin else {
+        return Ok(());
+    };
+    let is_full = matches!(
+        origin.access,
+        Some(Some(talia_contracts::AuthMcpClientAccess::FullAccess))
+    );
+    if is_full || matches!(origin.adopted, Some(Some(_))) {
+        return Ok(());
+    }
+    Err(AgentToolFailure {
+        code: "capability_denied",
+        message: format!(
+            "This work was started from {} through a linked environment, so it cannot use this environment's links. A link paired with full access is not limited this way.",
+            origin.label
+        ),
+    })
+}
+
 /// A link of this environment to another.
 #[derive(Clone, Debug, PartialEq)]
 pub struct LinkedEnvironment {
@@ -1170,13 +1209,13 @@ pub trait LinkedEnvironments: Send + Sync {
 /// `talia-peers`.
 #[async_trait]
 pub trait RemoteTasks: Send + Sync {
-    /// `delegate_task` with a `target.environmentId` that is not this one:
-    /// launches the thread there and records the task here.
-    async fn delegate(
-        &self,
-        caller: &AgentCaller,
-        arguments: &serde_json::Map<String, serde_json::Value>,
-    ) -> Result<NodeId, AgentToolFailure>;
+    /// Follows a task that was recorded here until its thread there ends, and
+    /// then completes it here. Goes on after a restart.
+    fn follow(&self, parent: &ThreadId, task: &NodeId);
+
+    /// Stops a thread there that was launched for a task which could not be
+    /// recorded here: nobody would follow it.
+    async fn abandon(&self, parent: &ThreadId, child: &OrchestrationV2RemoteTaskChild);
 
     /// A message to the thread of a finished task is a new task. Answers what
     /// the send answered, with the task's id if it made one.
