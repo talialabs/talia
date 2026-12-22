@@ -25,7 +25,8 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
   seconds, two files at once. Parsing runs on the blocking pool and stops when
   its time is up. Nothing from an archive is used as a path.
 - Limits of our own, because talia parses inside the server where upstream has
-  a child with a 192 MB heap: a million attributes and runs of text in a part,
+  a child with a 192 MB heap: a million attributes and runs of text among the
+  trees alive at once, a relationship target of 64 KB,
   100,000 attributes on an element, 32 MiB of note bodies, one stored copy of
   a repeated string, bounded skipped-part notes and `rtf` definitions
   (`src/bounds.rs`), and a million values in a notebook. A notebook nested
@@ -43,8 +44,8 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
   above bound what we know of; an allocation past them would end the server and
   every agent in it.
 - `epub`.
-- Formulas in `odt` and `odp` are left out: they are MathML, which is read with
-  `epub` (the two cases are named in `src/recorded.rs`).
+- Formulas in `odt` and `odp` show as `[Formula left out]`: they are MathML,
+  which is read with `epub` (the two cases are named in `src/recorded.rs`).
 - Upstream also extracts when a turn starts, and for attachments made by the MCP
   tools and guest shares. talia does so at upload and claim only, so a file
   stored before this crate, or by another route, has no text.

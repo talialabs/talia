@@ -131,7 +131,7 @@ comes from reading the code; none of it was run.
 
 1. **Documents.** A `docx`, `xlsx`, `pptx`, OpenDocument, `rtf` or `ipynb`
    attachment comes with its text beside it (`talia-documents`), an
-   OpenDocument one without its formulas. An `epub` attachment still reaches
+   OpenDocument one with `[Formula left out]` for its formulas. An `epub` attachment still reaches
    Claude as the file only.
 2. **New and cloud models.** No downloaded model manifest and no cloud model ids
    (`withClaudeCodeModelRoutes`): a model newer than the build is not offered,
