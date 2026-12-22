@@ -13,6 +13,7 @@ mod capture;
 mod diff;
 mod records;
 mod refresh;
+mod restore;
 mod service;
 
 use std::sync::{Arc, LazyLock};
@@ -29,6 +30,7 @@ use talia_model::CheckpointScope;
 pub use capture::{CaptureEffect, CaptureError};
 pub use diff::{DiffError, Diffs};
 pub use refresh::Refreshes;
+pub use restore::{RestoreError, RestoreFailure};
 pub use service::{CheckpointError, Checkpoints, SnapshotError};
 
 /// What the effects call.
