@@ -1,0 +1,60 @@
+//! `orchestration.getTurnItem` (`ws.ts`): one item with the bodies a snapshot
+//! leaves out, asked for when a row is opened.
+
+use std::sync::Arc;
+
+use async_trait::async_trait;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use talia_app::{Need, RpcError, RpcRequest, Unary};
+use talia_model::{ThreadId, TurnItemId};
+use talia_store::Store;
+use talia_store::rusqlite::Connection;
+
+use crate::StreamError;
+use crate::subscribe::failure;
+
+/// `revision` is only how a client names its cache entry.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct Input {
+    thread_id: ThreadId,
+    item_id: TurnItemId,
+}
+
+fn load(conn: &Connection, input: &Input) -> Result<Value, StreamError> {
+    let item = talia_timeline::turn_item(conn, &input.thread_id, &input.item_id)?;
+    let item = item.map(talia_timeline::detail);
+    Ok(json!({ "item": serde_json::to_value(&item)? }))
+}
+
+/// The handler of `orchestration.getTurnItem`.
+pub struct GetTurnItem {
+    pub(crate) store: Need<Store>,
+}
+
+/// The service a test or another crate builds directly.
+impl GetTurnItem {
+    pub fn new(store: Arc<Store>) -> Self {
+        Self {
+            store: Need::ready(store),
+        }
+    }
+}
+
+#[async_trait]
+impl Unary for GetTurnItem {
+    async fn call(&self, request: RpcRequest) -> Result<Value, RpcError> {
+        let input: Input = serde_json::from_value(request.payload)
+            .map_err(|error| RpcError::Die(error.to_string()))?;
+        let thread_id = input.thread_id.clone();
+        self.store
+            .get()
+            .read(move |conn| load(conn, &input))
+            .await
+            .map_err(|error| {
+                tracing::debug!(%error, %thread_id, "a turn item could not be read");
+                failure(&thread_id, "Failed to load turn item".into())
+            })
+    }
+}

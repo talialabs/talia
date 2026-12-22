@@ -294,6 +294,17 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
       found.map((row) => plain({ ...row })),
     );
 
+  /** The tables a decision may read, those without rows left out. */
+  const stateTables = Effect.gen(function* () {
+    const found = yield* sql.unsafe(`SELECT name FROM sqlite_master WHERE type = 'table'
+      AND (name GLOB 'orchestration_v2_*' AND name NOT LIKE '%_search%' OR name = 'projection_projects') ORDER BY name`);
+    const filled = [];
+    for (const { name } of found) {
+      if ((yield* sql.unsafe(`SELECT 1 FROM "${name}" LIMIT 1`)).length > 0) filled.push(name);
+    }
+    return filled;
+  });
+
   /** The server's own commands have no exported schema, but their times are still `DateTime`s. */
   const withTimes = (value, key = "") => {
     if (typeof value === "string") return key.endsWith("At") ? DateTime.makeUnsafe(value) : value;
@@ -413,7 +424,9 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
     threads[row.thread_id] = plain(records);
   }
   const tables = {};
-  for (const table of testCase.tables ?? []) tables[table] = yield* rows(table);
+  for (const table of testCase.tables === "all" ? yield* stateTables : (testCase.tables ?? [])) {
+    tables[table] = yield* rows(table);
+  }
   const sequence = yield* eventSink.latestSequence();
   const effectsBefore = new Map((yield* rows(EFFECTS)).map((row) => [row.effect_id, row]));
   const now = DateTime.formatIso(yield* DateTime.now);
@@ -438,7 +451,7 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
       ...(testCase.settings === undefined ? {} : { settings: testCase.settings }),
       providers: providersOut,
       watch: testCase.watch,
-      before: { sequence, threads, ...(testCase.tables === undefined ? {} : { tables }) },
+      before: { sequence, ...(testCase.threads === false ? {} : { threads }), ...(testCase.tables === undefined ? {} : { tables }) },
       reads: testCase.reads === false ? undefined : log,
       writes,
       ...(testCase.agentCalls === true ? { agentCalls } : {}),
@@ -482,7 +495,7 @@ const runCase = Effect.fn("runCase")(function* (testCase) {
     providers: providersOut,
     command: testCase.command,
     ...(testCase.limit === undefined ? {} : { limit: testCase.limit }),
-    before: { sequence, threads, ...(testCase.tables === undefined ? {} : { tables }) },
+    before: { sequence, ...(testCase.threads === false ? {} : { threads }), ...(testCase.tables === undefined ? {} : { tables }) },
     reads: testCase.reads === false ? undefined : reads,
     result,
     plan: plan ?? null,

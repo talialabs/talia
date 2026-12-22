@@ -135,6 +135,12 @@ const answer = Effect.fn("answer")(function* (store, outbox, call, strings) {
     }
     case "threadsToRecover":
       return yield* store.getRecoveryThreadIds("runtime");
+    case "threadsWithUnreadSteers":
+      return yield* store.getRecoveryThreadIds("unread-steers");
+    case "firstSteers":
+      return [...(yield* outbox.firstSteers(call.threadId, call.messageIds)).values()].map(
+        storedEffect,
+      );
     case "effectCreatedAt": {
       const effect = yield* outbox.get(call.effectId);
       return Option.isSome(effect) ? effect.value.createdAt : { error: "missing" };

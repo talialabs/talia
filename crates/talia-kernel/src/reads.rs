@@ -133,6 +133,23 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("command_effects"))
     }
 
+    /// The first `provider-turn.steer` of each message
+    /// (`EffectOutbox.firstSteers`): it says which runs were queued before the
+    /// message was sent.
+    async fn first_steers(
+        &self,
+        _thread_id: &ThreadId,
+        _message_ids: &[MessageId],
+    ) -> Result<Vec<StoredEffect>, ReadError> {
+        Err(ReadError::NotBuilt("first_steers"))
+    }
+
+    /// Threads with a message that an ended turn took and never read, oldest
+    /// first (`getRecoveryThreadIds("unread-steers")`).
+    async fn threads_with_unread_steers(&self) -> Result<Vec<ThreadId>, ReadError> {
+        Err(ReadError::NotBuilt("threads_with_unread_steers"))
+    }
+
     /// One stored effect (`EffectOutbox.get`).
     async fn stored_effect(&self, _effect_id: &str) -> Result<Option<StoredEffect>, ReadError> {
         Err(ReadError::NotBuilt("stored_effect"))

@@ -173,6 +173,33 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "defaultAutoPull": true,
+   "projectAutoPullOverrides": {},
+   "projectSettingsOverrides": {
+    "p": {
+     "defaultAutoPull": true,
+     "future": true
+    }
+   },
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn"
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "defaultAutoPull": true,
+    "projectAutoPullOverrides": {},
+    "projectSettingsOverrides": {
+     "p": {
+      "defaultAutoPull": true,
+      "future": true
+     }
+    },
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn"
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,

@@ -709,14 +709,40 @@ pub(crate) fn update_project(
 /// The patch that drops a deleted project's entry
 /// (`deletedProjectOverridePatch`): the cleanup of its worktrees stays.
 pub(crate) fn deleted_project(settings: &Value, project: &str) -> Value {
-    let cleanup = object(settings, "projectSettingsOverrides")
+    let entry = object(settings, "projectSettingsOverrides")
         .and_then(|projects| projects.get(project))
-        .and_then(|entry| entry.get("worktreeCleanup"));
-    let entry = cleanup.map_or(
+        .map_or(Value::Null, deleted_entry);
+    json!({ "projectSettingsOverrides": { project: entry } })
+}
+
+/// What is left of a deleted project's entry: how the worktrees of its threads
+/// are cleaned up.
+fn deleted_entry(entry: &Value) -> Value {
+    entry.get("worktreeCleanup").map_or(
         Value::Null,
         |cleanup| json!({ "worktreeCleanup": cleanup, "providerInstances": {} }),
-    );
-    json!({ "projectSettingsOverrides": { project: entry } })
+    )
+}
+
+/// The change `ProjectSettingsOverrideSweep.ts` makes: an entry without a
+/// project goes, one of a deleted project keeps what [`deleted_entry`] says.
+/// `projects` holds every project and whether it is deleted. `None` when there
+/// is nothing to change.
+pub(crate) fn sweep(settings: &Value, projects: &[(String, bool)]) -> Option<Value> {
+    let entries = object(settings, "projectSettingsOverrides")?;
+    let changed: Object = entries
+        .iter()
+        .filter_map(|(id, entry)| {
+            let project = projects.iter().find(|(project, _)| project == id);
+            let left = match project {
+                Some((_, false)) => return None,
+                Some((_, true)) => deleted_entry(entry),
+                None => Value::Null,
+            };
+            (left != *entry).then(|| (id.clone(), left))
+        })
+        .collect();
+    (!changed.is_empty()).then(|| json!({ "projectSettingsOverrides": changed }))
 }
 
 #[cfg(test)]

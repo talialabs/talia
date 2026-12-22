@@ -361,7 +361,7 @@ impl GitDriver {
 
     /// The upstream of `branch` (or of `HEAD`), and what `origin/HEAD` says,
     /// which is only known once the upstream resolved.
-    async fn upstream_and_origin_default(
+    pub(crate) async fn upstream_and_origin_default(
         &self,
         cwd: &Path,
         branch: Option<&str>,

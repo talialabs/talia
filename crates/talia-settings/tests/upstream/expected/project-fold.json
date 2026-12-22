@@ -260,6 +260,73 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "projectSettingsOverrides": {
+    "project-row": {
+     "defaultModelSelection": {
+      "instanceId": "codex",
+      "model": "gpt-6-luna"
+     },
+     "defaultThreadEnvMode": "worktree",
+     "defaultAutoPull": false
+    },
+    "project-legacy": {
+     "defaultAutoPull": false,
+     "defaultProjectScripts": [],
+     "enableAgentBrowserAccess": false
+    },
+    "project-scripts": {
+     "defaultThreadEnvMode": "local",
+     "defaultProjectScripts": [
+      {
+       "id": "b",
+       "name": "B",
+       "command": "b",
+       "icon": "test",
+       "runOnWorktreeCreate": true
+      }
+     ]
+    }
+   },
+   "projectSettingsFolded": true,
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn"
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "projectSettingsOverrides": {
+     "project-row": {
+      "defaultModelSelection": {
+       "instanceId": "codex",
+       "model": "gpt-6-luna"
+      },
+      "defaultThreadEnvMode": "worktree",
+      "defaultAutoPull": false
+     },
+     "project-legacy": {
+      "defaultAutoPull": false,
+      "defaultProjectScripts": [],
+      "enableAgentBrowserAccess": false
+     },
+     "project-scripts": {
+      "defaultThreadEnvMode": "local",
+      "defaultProjectScripts": [
+       {
+        "id": "b",
+        "name": "B",
+        "command": "b",
+        "icon": "test",
+        "runOnWorktreeCreate": true
+       }
+      ]
+     }
+    },
+    "projectSettingsFolded": true,
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn"
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,

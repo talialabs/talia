@@ -173,6 +173,34 @@ pub(crate) fn command_effects(
     effects(conn, &sql)
 }
 
+/// `EffectOutbox.firstSteers`.
+pub(crate) fn first_steers(
+    conn: &Connection,
+    thread_id: &ThreadId,
+    message_ids: &[MessageId],
+) -> Result<Vec<StoredEffect>, Failure> {
+    if message_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut sql = Sql::new(EFFECT_COLUMNS);
+    sql.push(
+        "WHERE rowid IN (
+          SELECT MIN(rowid) FROM orchestration_v2_effect_outbox
+          WHERE thread_id =",
+    )
+    .bind(thread_id.as_str())
+    .push(
+        "AND effect_type = 'provider-turn.steer'
+            AND json_extract(payload_json, '$.messageId') IN",
+    )
+    .each(message_ids)?
+    .push(
+        "GROUP BY json_extract(payload_json, '$.messageId')
+        )",
+    );
+    effects(conn, &sql)
+}
+
 fn effects(conn: &Connection, sql: &Sql) -> Result<Vec<StoredEffect>, Failure> {
     sql.rows::<EffectRow>(conn)?
         .into_iter()

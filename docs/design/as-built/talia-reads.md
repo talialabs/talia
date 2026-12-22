@@ -41,9 +41,10 @@ their SQL.
   `latest_run_limit`, `running_provider_turns_only`,
   `latest_provider_turn_usage_only`, `subagent_child_thread_ids`. Delegation,
   scheduled tasks, handoff and the mailbox will want them.
-- `threads_to_recover` is upstream's `"runtime"` kind only. `queued-runs`,
-  `unread-steers`, `subagent-results`, `delegated-completions` and
-  `restart-continuations` have no method yet.
+- `threads_to_recover` is upstream's `"runtime"` kind and
+  `threads_with_unread_steers` its `"unread-steers"`. `queued-runs`,
+  `subagent-results`, `delegated-completions` and `restart-continuations` have
+  no method yet.
 - Upstream reads with no method on the trait (handoff history, pending native
   requests, control contexts and so on): callers ask `thread_records` today.
 - Shells, history pages and snapshots belong to the crates that serve them.

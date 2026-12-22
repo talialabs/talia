@@ -28,7 +28,12 @@ pub struct SessionFeatures {
     /// Results of delegated tasks and messages of other threads arrive as
     /// references that the agent reads with a tool.
     pub prefers_message_references: bool,
-    pub can_resume_after_restart: bool,
+    /// Whether a new process can go on with a thread of this one. `None` when
+    /// the capabilities say it (`supportsNativeResume`).
+    pub can_resume_after_restart: Option<bool>,
+    /// May drop the request of a turn that was cancelled, and can say whether it
+    /// did ([`SessionRuntime::native_turn_kept`]).
+    pub native_turn_kept: bool,
 }
 
 /// The one stream of a session, in the order things happened. It ends with an
@@ -43,6 +48,11 @@ pub trait SessionRuntime: Send + Sync {
     fn instance_id(&self) -> &ProviderInstanceId;
     fn driver(&self) -> &ProviderDriverKind;
     fn provider_session(&self) -> &ProviderSession;
+    /// The session as clients should see it now, with what its start is doing
+    /// (`startupPhase`).
+    fn shown_session(&self) -> ProviderSession {
+        self.provider_session().clone()
+    }
     fn features(&self) -> SessionFeatures {
         SessionFeatures::default()
     }
@@ -68,6 +78,15 @@ pub trait SessionRuntime: Send + Sync {
         false
     }
 
+    /// False when the native session no longer holds the request of a
+    /// cancelled turn.
+    async fn native_turn_kept(
+        &self,
+        _thread: &ProviderThread,
+        _native_turn_id: &str,
+    ) -> Result<bool, AdapterError> {
+        Err(self.unsupported("native turn kept"))
+    }
     async fn compact_thread(&self, _input: StartTurn) -> Result<(), AdapterError> {
         Err(self.unsupported("compact"))
     }
@@ -113,6 +132,17 @@ pub trait SessionRuntime: Send + Sync {
         _await_closed: bool,
     ) -> Result<(), AdapterError> {
         Err(self.unsupported("unload thread"))
+    }
+    /// [`Self::unload_thread`] that also hides the thread in the agent's own
+    /// clients until it is resumed (`archive`). An agent that cannot do that
+    /// only unloads it.
+    async fn archive_thread(&self, thread: &ProviderThread) -> Result<(), AdapterError> {
+        self.unload_thread(thread, false).await
+    }
+    /// True while an archive holds: the thread is unloaded and need not be
+    /// archived again.
+    fn is_thread_archived(&self, _thread: &ProviderThread) -> bool {
+        false
     }
 
     /// Ends the process and waits for it. Upstream does this by closing the

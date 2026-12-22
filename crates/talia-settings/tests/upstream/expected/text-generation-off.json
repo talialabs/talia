@@ -167,6 +167,37 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn",
+   "textGenerationModelSelection": {
+    "instanceId": "claudeAgent",
+    "model": "claude-haiku-5-5"
+   },
+   "providerInstances": {
+    "codex": {
+     "driver": "codex",
+     "enabled": false
+    }
+   }
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn",
+    "textGenerationModelSelection": {
+     "instanceId": "claudeAgent",
+     "model": "claude-haiku-5-5"
+    },
+    "providerInstances": {
+     "codex": {
+      "driver": "codex",
+      "enabled": false
+     }
+    }
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,

@@ -1,8 +1,9 @@
 //! The main path of the server through a real socket, a real process of the
-//! scripted `claude` (`examples/fake-claude.rs`) and a real database: create a
+//! scripted `claude` (`tests/programs/fake-claude.rs`) and a real database: create a
 //! project and a thread, send messages, use a tool, stop a turn, and read the
 //! same thread after a restart.
 
+use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -10,12 +11,17 @@ use serde_json::{Value, json};
 use talia_contracts::OrchestrationV2ThreadStreamItem;
 use talia_contracts_rpc::{
     AssetsPersistChatAttachmentsRpc, OrchestrationDispatchCommandRpc,
-    OrchestrationGetFullThreadDiffRpc, OrchestrationGetTurnDiffRpc, ProjectsMutateRpc,
+    OrchestrationGetFullThreadDiffRpc, OrchestrationGetTurnDiffRpc, OrchestrationLaunchThreadRpc,
+    ProjectsMutateRpc,
 };
 use talia_store::rusqlite::{Connection, OpenFlags};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+use tokio::net::TcpStream;
 
 use crate::client::Client;
-use crate::server::{Home, Server, command};
+use crate::server::{Home, PATIENCE, SECRET, Server, command};
+
+mod installed;
 
 /// Shorter than the client's patience, to say what is stored instead.
 const LONGEST_WAIT: Duration = Duration::from_secs(15);
@@ -24,33 +30,21 @@ const LONGEST_WAIT: Duration = Duration::from_secs(15);
 const UNBUILT: &[&str] = &["not available on this server yet", "is not built yet"];
 
 /// What is allowed to go wrong until its owner has built it.
-const KNOWN_GAPS: &[&str] = &[];
+const KNOWN_GAPS: &[&str] = &["thread-title.generate"];
 
 const THREAD: &str = "thread-first-turn";
 const PROJECT: &str = "project-first-turn";
 
-/// Built here, because a run limited to this test leaves the examples out or
-/// uses old ones.
-fn fake_claude() -> PathBuf {
-    let built = std::process::Command::new(env!("CARGO"))
-        .args(["build", "--quiet", "--example", "fake-claude"])
-        .current_dir(env!("CARGO_MANIFEST_DIR"))
-        .status();
-    assert!(built.is_ok_and(|status| status.success()), "it builds");
-    let test = std::env::current_exe().expect("a path");
-    // Cargo has moved the test binaries before, so this looks upwards.
-    test.ancestors()
-        .map(|folder| folder.join("examples/fake-claude"))
-        .find(|path| path.exists())
-        .expect("the example")
-}
-
 /// The settings that make the server run the scripted `claude`.
 fn use_fake_claude(home: &Home) {
+    use_claude(home, Path::new(env!("CARGO_BIN_EXE_fake-claude")));
+}
+
+fn use_claude(home: &Home, program: &Path) {
     std::fs::create_dir_all(home.state_dir()).expect("a folder");
     let settings = json!({"providerInstances": {"claudeAgent": {
         "driver": "claudeAgent", "enabled": true,
-        "config": {"binaryPath": fake_claude().display().to_string()},
+        "config": {"binaryPath": program.display().to_string()},
     }}});
     let path = home.state_dir().join("settings.json");
     std::fs::write(path, talia_json::stringify(&settings)).expect("the settings");
@@ -185,6 +179,7 @@ struct Watch<'a> {
     home: &'a Home,
     id: String,
     items: Vec<Value>,
+    patience: Duration,
 }
 
 impl<'a> Watch<'a> {
@@ -200,6 +195,7 @@ impl<'a> Watch<'a> {
             home,
             id,
             items: Vec::new(),
+            patience: LONGEST_WAIT,
         };
         watch
             .until(client, "the marker", |items| {
@@ -226,7 +222,7 @@ impl<'a> Watch<'a> {
                 }
             }
         };
-        if tokio::time::timeout(LONGEST_WAIT, wait).await.is_err() {
+        if tokio::time::timeout(self.patience, wait).await.is_err() {
             panic!(
                 "no {what}:\n{}\n--- the server's log\n{}",
                 Stored::read(self.home).describe(),
@@ -326,6 +322,15 @@ impl Steps<'_> {
         }
     }
 
+    async fn create_project_and_thread(&mut self) {
+        self.create_with("claude-sonnet-4-6").await;
+    }
+
+    async fn create_with(&mut self, model: &str) {
+        self.create_project().await;
+        self.create_thread(model).await;
+    }
+
     async fn create_project(&mut self) {
         let project = self
             .client
@@ -343,13 +348,12 @@ impl Steps<'_> {
         );
     }
 
-    async fn create_project_and_thread(&mut self) {
-        self.create_project().await;
+    async fn create_thread(&mut self, model: &str) {
         self.dispatch(json!({
             "type": "thread.create", "createdBy": "user", "creationSource": "web",
             "commandId": "command-thread", "threadId": THREAD, "projectId": PROJECT,
             "title": "A thread",
-            "modelSelection": {"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"},
+            "modelSelection": {"instanceId": "claudeAgent", "model": model},
             "runtimeMode": "full-access", "interactionMode": "default",
             "branch": null, "worktreePath": null,
         }))
@@ -378,6 +382,36 @@ impl Steps<'_> {
             command[key] = value.clone();
         }
         self.dispatch(command).await;
+        self.run_of(name)
+    }
+
+    /// Starts the thread as the web app's new-thread page does.
+    async fn launch(&mut self, name: &str, text: &str) -> String {
+        let launched = self
+            .client
+            .call::<OrchestrationLaunchThreadRpc>(json!({
+                "commandId": format!("command-{name}"), "creationSource": "web",
+                "threadId": THREAD, "projectId": PROJECT,
+                "title": text, "generateTitle": true,
+                "modelSelection": {"instanceId": "claudeAgent", "model": "claude-sonnet-4-6"},
+                "runtimeMode": "full-access", "interactionMode": "default",
+                "workspaceStrategy": {"type": "root"},
+                "initialMessage": {
+                    "messageId": format!("message-{name}"), "text": text, "attachments": [],
+                },
+            }))
+            .await;
+        assert!(
+            launched.is_some(),
+            "{}\n{}",
+            self.client.report,
+            self.trouble()
+        );
+        self.run_of(name)
+    }
+
+    /// The run that a message started.
+    fn run_of(&self, name: &str) -> String {
         let stored = Stored::read(self.home);
         let message = format!("message-{name}");
         let run = stored
@@ -390,6 +424,40 @@ impl Steps<'_> {
         run.unwrap_or_else(|| panic!("no run for {name}:\n{}", self.trouble()))
             .to_owned()
     }
+}
+
+/// A thread page as a browser on another origin asks for it. HTTP/1.0, so that
+/// an answer without a length ends with the connection. It must have the CORS
+/// header once and be compressed once.
+async fn page(server: &Server, path: &str) -> Value {
+    let host = server.origin.strip_prefix("http://").expect("an origin");
+    let request = format!(
+        "GET {path} HTTP/1.0\r\nHost: {host}\r\nAuthorization: Bearer {SECRET}\r\n\
+         Origin: http://elsewhere.example\r\nAccept-Encoding: gzip\r\n\
+         x-t3-orchestration-protocol: 2\r\n\r\n"
+    );
+    let mut socket = TcpStream::connect(host).await.expect("it listens");
+    socket
+        .write_all(request.as_bytes())
+        .await
+        .expect("it reads");
+    let mut answer = Vec::new();
+    tokio::time::timeout(PATIENCE, socket.read_to_end(&mut answer))
+        .await
+        .expect("an answer")
+        .expect("bytes");
+    let end = answer.windows(4).position(|four| four == b"\r\n\r\n");
+    let (head, body) = answer.split_at(end.expect("a head") + 4);
+    let head = String::from_utf8_lossy(head).to_ascii_lowercase();
+    assert!(head.starts_with("http/1.0 200"), "{path}: {head}");
+    for name in ["access-control-allow-origin:", "content-encoding:", "vary:"] {
+        assert_eq!(head.matches(name).count(), 1, "{path}: {name} in {head}");
+    }
+    let mut plain = String::new();
+    flate2::read::GzDecoder::new(body)
+        .read_to_string(&mut plain)
+        .expect("gzip");
+    talia_json::parse(&plain).unwrap_or_else(|error| panic!("{path}: {error}: {plain:.80}"))
 }
 
 /// Processes that have the folder in their command line or environment.
@@ -483,6 +551,12 @@ async fn a_thread_from_the_first_message_to_a_restart() {
     for text in ["You said: Hello", "It said hi.", "You said: Are you there?"] {
         assert!(shown.contains(text), "{text} is not in {shown}");
     }
+    // The pages the web app reads over HTTP: one with a length, one without.
+    for path in ["/bounded", ""] {
+        let path = format!("/api/orchestration/threads/{THREAD}{path}");
+        let shown = talia_json::stringify(&page(&server, &path).await);
+        assert!(shown.contains("You said: Are you there?"), "{shown}");
+    }
     for run in [&hello, &tool, &wait, &after] {
         // The project is not a repository.
         let checkpoint = watch.captured(&mut path.client, run).await;
@@ -500,6 +574,45 @@ async fn a_thread_from_the_first_message_to_a_restart() {
     assert_eq!(processes_in(home.path()), Vec::<String>::new());
     let problems = Stored::read(&home).problems(&log.text());
     assert_eq!(problems, none, "{}", log.text());
+}
+
+/// The web app creates a thread together with its first message. The run waits
+/// as "preparing" until the launch has looked at the folder.
+#[tokio::test]
+async fn a_thread_launched_with_its_first_message() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project().await;
+    let hello = path.launch("hello", "Hello").await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let end = watch.ended(&mut path.client, &hello).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    let after = path.send("after", "And again").await;
+    let end = watch.ended(&mut path.client, &after).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
+    let stored = Stored::read(&home);
+    assert_eq!(
+        stored.problems(&log.text()),
+        Vec::<String>::new(),
+        "{}",
+        log.text()
+    );
+    // `prepared-run.release` took it from "preparing".
+    assert_eq!(
+        stored.run(&hello),
+        ["preparing", "starting", "running", "completed"]
+    );
 }
 
 /// A 1x1 PNG.

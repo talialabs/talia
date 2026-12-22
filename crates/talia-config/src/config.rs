@@ -6,8 +6,8 @@ use async_trait::async_trait;
 use futures_util::stream::{self, StreamExt as _};
 use serde_json::{Map, Value, json};
 use talia_app::{
-    ClientSession, ConfigParts, Environment, HookError, Need, RpcError, RpcRequest, RpcSink,
-    ServerOptions, Streaming,
+    ClientSession, ConfigCompactor, ConfigParts, Environment, HookError, Need, RpcError,
+    RpcRequest, RpcSink, ServerOptions, Streaming,
 };
 use talia_contracts::{ServerConfig, ServerSettings};
 use talia_kernel::Env;
@@ -124,6 +124,23 @@ impl Config {
     }
 }
 
+/// The config as one message, compacted where the client asked.
+fn snapshot(
+    current: &Map<String, Value>,
+    compactors: &mut [Box<dyn ConfigCompactor>],
+) -> Result<Value, RpcError> {
+    let mut config = encode(current.clone()).map_err(die)?;
+    let mut kind = "snapshot";
+    if let Some(config) = config.as_object_mut() {
+        for compactor in compactors {
+            if compactor.snapshot(config) {
+                kind = "compactSnapshot";
+            }
+        }
+    }
+    Ok(json!({ "version": 1, "type": kind, "config": config }))
+}
+
 pub(crate) struct ConfigStream(pub Arc<Config>);
 
 #[async_trait]
@@ -143,11 +160,15 @@ impl Streaming for ConfigStream {
             .current(&request.session, &request.payload)
             .await
             .map_err(die)?;
-        let snapshot = |current: &Map<String, Value>| {
-            let config = encode(current.clone()).map_err(die)?;
-            Ok::<_, RpcError>(json!({ "version": 1, "type": "snapshot", "config": config }))
-        };
-        sink.send(vec![snapshot(&current)?]).await?;
+        let mut compactors: Vec<_> = config
+            .parts
+            .get()
+            .0
+            .iter()
+            .filter_map(|part| part.compactor(&request.session, &request.payload))
+            .collect();
+        sink.send(vec![snapshot(&current, &mut compactors)?])
+            .await?;
 
         loop {
             let event = tokio::select! {
@@ -171,10 +192,14 @@ impl Streaming for ConfigStream {
                 let environment = config.environment.get().descriptor().await.map_err(die)?;
                 if environment["label"] != current["environment"]["label"] {
                     current.insert("environment".to_owned(), environment);
-                    sink.send(vec![snapshot(&current)?]).await?;
+                    sink.send(vec![snapshot(&current, &mut compactors)?])
+                        .await?;
                     continue;
                 }
             }
+            let event = compactors
+                .iter_mut()
+                .fold(event, |event, compactor| compactor.event(event));
             sink.send(vec![event]).await?;
         }
     }

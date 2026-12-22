@@ -1,0 +1,652 @@
+[
+ {
+  "_tag": "Success",
+  "value": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "main",
+     "isRemote": false,
+     "upstreamRef": "refs/remotes/origin/main",
+     "current": true,
+     "isDefault": true,
+     "worktreePath": "$ROOT/repo"
+    },
+    {
+     "name": "feature/a",
+     "isRemote": false,
+     "current": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt"
+    },
+    {
+     "name": "old",
+     "isRemote": false,
+     "current": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 3
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "main",
+     "isRemote": false,
+     "upstreamRef": "refs/remotes/origin/main",
+     "current": true,
+     "isDefault": true,
+     "worktreePath": "$ROOT/repo"
+    },
+    {
+     "name": "feature/a",
+     "isRemote": false,
+     "current": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt"
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": 2,
+   "totalCount": 3
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "old",
+     "isRemote": false,
+     "current": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 3
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "feature/a",
+     "isRemote": false,
+     "current": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt"
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 1
+  }
+ },
+ null,
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "3cea3bdb3686d81087378c6fbfce4d06bbf281f5",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "3cea3bdb3686d81087378c6fbfce4d06bbf281f5",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": true,
+    "aheadCount": 0,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 0,
+    "pr": null,
+    "refsRevision": 2
+   }
+  }
+ },
+ null,
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": false,
+    "refName": "feature/a",
+    "headSha": "3cea3bdb3686d81087378c6fbfce4d06bbf281f5",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/wt",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": false,
+    "refName": "feature/a",
+    "headSha": "3cea3bdb3686d81087378c6fbfce4d06bbf281f5",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/wt",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": false,
+    "aheadCount": 0,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 0,
+    "pr": null,
+    "refsRevision": 2
+   }
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "refName": "new"
+  }
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.createRef",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "argumentCount": 3,
+     "exitCode": 128,
+     "stdoutLength": 0,
+     "stderrLength": 43,
+     "reason": "branch_already_exists",
+     "detail": "git branch create failed"
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.createRef",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "argumentCount": 3,
+     "exitCode": 128,
+     "stdoutLength": 0,
+     "stderrLength": 45,
+     "detail": "git branch create failed"
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "refName": "switched"
+  }
+ },
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "3cea3bdb3686d81087378c6fbfce4d06bbf281f5",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": false,
+    "refName": "switched",
+    "headSha": "3cea3bdb3686d81087378c6fbfce4d06bbf281f5",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": false,
+    "aheadCount": 0,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 0,
+    "pr": null,
+    "refsRevision": 2
+   }
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "refName": "main"
+  }
+ },
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "3cea3bdb3686d81087378c6fbfce4d06bbf281f5",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "3cea3bdb3686d81087378c6fbfce4d06bbf281f5",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": true,
+    "aheadCount": 0,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 0,
+    "pr": null,
+    "refsRevision": 2
+   }
+  }
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.switchRef.checkout",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "argumentCount": 3,
+     "exitCode": 128,
+     "stdoutLength": 0,
+     "stderrLength": 86,
+     "reason": "branch_checked_out_in_worktree",
+     "detail": "git checkout failed"
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.switchRef.checkout",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "argumentCount": 3,
+     "exitCode": 128,
+     "stdoutLength": 0,
+     "stderrLength": 31,
+     "reason": "ref_not_found",
+     "detail": "git checkout failed"
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "refName": "main"
+  }
+ },
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "3cea3bdb3686d81087378c6fbfce4d06bbf281f5",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "3cea3bdb3686d81087378c6fbfce4d06bbf281f5",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": true,
+    "aheadCount": 0,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 0,
+    "pr": null,
+    "refsRevision": 2
+   }
+  }
+ },
+ null,
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.switchRef.checkout",
+     "command": "git",
+     "cwd": "$ROOT/repo",
+     "argumentCount": 3,
+     "exitCode": 1,
+     "stdoutLength": 0,
+     "stderrLength": 164,
+     "detail": "Your local changes would be overwritten by switching branches. Commit, stash, or discard them, then switch again."
+    }
+   }
+  ]
+ },
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "3cea3bdb3686d81087378c6fbfce4d06bbf281f5",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": true,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "3cea3bdb3686d81087378c6fbfce4d06bbf281f5",
+    "hasWorkingTreeChanges": true,
+    "workingTree": {
+     "rootPath": "$ROOT/repo",
+     "files": [
+      {
+       "path": "a",
+       "insertions": 1,
+       "deletions": 1
+      }
+     ],
+     "insertions": 1,
+     "deletions": 1
+    },
+    "branchChanges": {
+     "baseRef": "origin/main",
+     "insertions": 1,
+     "deletions": 1
+    }
+   },
+   "remote": {
+    "hasUpstream": true,
+    "aheadCount": 0,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 0,
+    "pr": null,
+    "refsRevision": 2
+   }
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "main",
+     "isRemote": false,
+     "upstreamRef": "refs/remotes/origin/main",
+     "current": true,
+     "isDefault": true,
+     "worktreePath": "$ROOT/repo"
+    },
+    {
+     "name": "feature/a",
+     "isRemote": false,
+     "current": false,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt"
+    },
+    {
+     "name": "new",
+     "isRemote": false,
+     "current": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "old",
+     "isRemote": false,
+     "current": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "switched",
+     "isRemote": false,
+     "current": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 5
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "isAtRepositoryRoot": true,
+   "refs": [
+    {
+     "name": "feature/a",
+     "isRemote": false,
+     "current": true,
+     "isDefault": false,
+     "worktreePath": "$ROOT/wt"
+    },
+    {
+     "name": "main",
+     "isRemote": false,
+     "upstreamRef": "refs/remotes/origin/main",
+     "current": false,
+     "isDefault": true,
+     "worktreePath": "$ROOT/repo"
+    },
+    {
+     "name": "new",
+     "isRemote": false,
+     "current": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "old",
+     "isRemote": false,
+     "current": false,
+     "isDefault": false,
+     "worktreePath": null
+    },
+    {
+     "name": "switched",
+     "isRemote": false,
+     "current": false,
+     "isDefault": false,
+     "worktreePath": null
+    }
+   ],
+   "isRepo": true,
+   "hasPrimaryRemote": true,
+   "nextCursor": null,
+   "totalCount": 5
+  }
+ }
+]

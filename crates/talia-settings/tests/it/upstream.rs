@@ -14,7 +14,7 @@ use talia_store::{Options, Query as _, StateDir, Store};
 
 const AT: &str = "2026-01-02T03:04:05.678Z";
 
-fn expected() -> Vec<(String, Value)> {
+pub(crate) fn expected() -> Vec<(String, Value)> {
     let directory = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/upstream/expected");
     let mut paths: Vec<PathBuf> = fs::read_dir(directory)
         .unwrap()
@@ -31,7 +31,7 @@ fn expected() -> Vec<(String, Value)> {
         .collect()
 }
 
-fn write_state(state: &Path, files: &Value) {
+pub(crate) fn write_state(state: &Path, files: &Value) {
     for (name, contents) in files.as_object().unwrap() {
         let path = state.join(name);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
@@ -247,6 +247,10 @@ async fn run_step(loaded: &Loaded, action: &Value) -> Value {
         service.revalidate().await.unwrap();
         return json!({ "result": {} });
     }
+    if action.get("sweep").is_some() {
+        service.sweep_project_settings().await;
+        return json!({ "result": {} });
+    }
     if let Some(project) = action.get("project") {
         let id = project["id"].as_str().unwrap();
         return finished(service.update_project(id, project_change(project)).await);
@@ -254,7 +258,14 @@ async fn run_step(loaded: &Loaded, action: &Value) -> Value {
     if let Some(id) = action.get("clearProject") {
         return finished(service.clear_project(id.as_str().unwrap()).await);
     }
-    match service.update(&action["payload"], CLIENTS[1].1).await {
+    // Asked for the sparse answer, with upstream's digest of the defaults.
+    let mut payload = action["payload"].clone();
+    if let Some(payload) = payload.as_object_mut() {
+        payload.insert("sparseResult".to_owned(), json!(true));
+        let digest = include_str!("../../src/settings-defaults-digest").trim();
+        payload.insert("settingsDefaultsDigest".to_owned(), json!(digest));
+    }
+    match service.update(&payload, CLIENTS[1].1).await {
         Ok(answer) => json!({ "result": { "answer": answer } }),
         Err(RpcError::Fail(error)) => json!({ "error": placed(error, state) }),
         Err(RpcError::Die(defect)) => json!({ "defect": defect }),
@@ -320,7 +331,7 @@ async fn loads_and_changes_state_folders_as_upstream_does() {
             }
             // What the update itself answered.
             if let Some(answer) = outcome["result"].get("answer") {
-                let theirs = &step["result"]["clients"]["current"];
+                let theirs = &step["result"]["sparseAnswer"];
                 differences.check(&case, "answer", answer, theirs);
             }
             compare_state(&mut differences, &case, &loaded, step.get("result"), step);

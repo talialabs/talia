@@ -1,0 +1,106 @@
+{
+ "setup": [
+  "git init -q repo; cd repo; git commit -q --allow-empty -m one; for n in thread inside project free; do git worktree add -q -b $n ../$n; done; mkdir ../inside/deep ../project/app; ln -s inside ../link"
+ ],
+ "steps": [
+  {
+   "project": "repo",
+   "folder": "repo"
+  },
+  {
+   "project": "App",
+   "folder": "project/app"
+  },
+  {
+   "thread": "one",
+   "project": "repo",
+   "worktree": "$ROOT/thread"
+  },
+  {
+   "thread": "two",
+   "project": "repo",
+   "worktree": "$ROOT/link/deep"
+  },
+  {
+   "thread": "three",
+   "project": "repo",
+   "worktree": null
+  },
+  {
+   "call": "orchestration.getWorktreeThreadIds",
+   "payload": {
+    "worktreePath": "$ROOT/thread"
+   }
+  },
+  {
+   "call": "orchestration.getWorktreeThreadIds",
+   "payload": {
+    "worktreePath": "$ROOT/inside"
+   }
+  },
+  {
+   "call": "orchestration.getWorktreeThreadIds",
+   "payload": {
+    "worktreePath": "$ROOT/link"
+   }
+  },
+  {
+   "call": "orchestration.getWorktreeThreadIds",
+   "payload": {
+    "worktreePath": "$ROOT/free"
+   }
+  },
+  {
+   "call": "orchestration.getWorktreeThreadIds",
+   "payload": {
+    "worktreePath": "$ROOT"
+   }
+  },
+  {
+   "call": "orchestration.getWorktreeThreadIds",
+   "payload": {
+    "worktreePath": "$ROOT/thr"
+   }
+  },
+  {
+   "call": "vcs.removeWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "path": "$ROOT/thread",
+    "force": true
+   }
+  },
+  {
+   "call": "vcs.removeWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "path": "$ROOT/inside",
+    "force": true
+   }
+  },
+  {
+   "call": "vcs.removeWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "path": "$ROOT/project",
+    "force": true
+   }
+  },
+  {
+   "call": "vcs.removeWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "path": "$ROOT/free",
+    "force": true
+   }
+  },
+  {
+   "call": "vcs.removeWorktree",
+   "payload": {
+    "cwd": "$ROOT/repo",
+    "path": "../free",
+    "force": true
+   }
+  }
+ ]
+}

@@ -1456,3 +1456,92 @@ export function recoveryScenario() {
 
   return { events, outbox, calls };
 }
+
+/** Messages that a turn took and may never have read. */
+export function unreadSteersScenario() {
+  const events = [];
+  const outbox = [];
+  const calls = [];
+  let updated = 1000;
+  const thread = (name, type, over, runStatus = "completed", threadOver = {}) => {
+    const threadId = `thread:us-${name}`;
+    // Later threads were updated earlier, two at a time.
+    updated -= 1;
+    const add = (type, payload) =>
+      events.push({
+        id: `event:${events.length + 1}`,
+        type,
+        threadId,
+        occurredAt: at(events.length),
+        payload,
+      });
+    const updatedAt = at(Math.floor(updated / 2));
+    add("thread.created", threadRecord(threadId, { updatedAt, ...threadOver }));
+    const ended = !["queued", "running", "waiting"].includes(runStatus);
+    add(
+      "run.created",
+      run(threadId, 1, {
+        id: `run:us-${name}`,
+        status: runStatus,
+        completedAt: ended ? at(2) : null,
+      }),
+    );
+    const each = { status: "pending", completedAt: null, ...over };
+    const [itemId, runId] = [`item:us-${name}`, `run:us-${name}`];
+    add(
+      "turn-item.updated",
+      type === "user_message"
+        ? userItem(threadId, itemId, runId, 1, `msg:us-${name}`, each)
+        : item(threadId, type, itemId, runId, 1, each),
+    );
+    return threadId;
+  };
+  const steer = { inputIntent: "steer" };
+  for (const status of ["completed", "interrupted", "failed", "cancelled", "rolled_back", "running", "waiting"]) {
+    thread(status, "user_message", steer, status);
+  }
+  thread("promoted", "user_message", { inputIntent: "promoted_queued_to_steer" });
+  thread("first", "user_message", { inputIntent: "turn_start" });
+  thread("read", "user_message", { ...steer, status: "completed" });
+  thread("dropped", "user_message", { ...steer, status: "cancelled" });
+  thread("deleted", "user_message", steer, "completed", { deletedAt: at(5) });
+  thread("archived", "user_message", steer, "completed", { archivedAt: at(5) });
+  const notice = (source) => ({ source, summary: "Done", outcome: "completed", detail: undefined });
+  thread("launch", "notification", notice({ kind: "system", launchedThreadId: "thread:x" }));
+  thread("system", "notification", notice({ kind: "system" }));
+  thread("command", "notification", notice({ kind: "command" }));
+  thread("todo", "todo_list", {});
+  calls.push({ read: "threadsWithUnreadSteers", threadId: "thread:us-completed" });
+
+  const effect = (threadId, name, messageId, more = {}, type = "provider-turn.steer") =>
+    outbox.push({
+      effectId: `effect:us:${name}`,
+      threadId,
+      type,
+      status: "succeeded",
+      attempts: 1,
+      // The order of storing counts, not the time.
+      createdAt: at(100 - outbox.length),
+      request: {
+        type,
+        providerSessionId: "ps:x",
+        providerThreadId: "pt:x",
+        providerTurnId: "turn:x",
+        messageId,
+        ...more,
+      },
+    });
+  const [one, other] = ["thread:us-completed", "thread:us-failed"];
+  effect(one, "b1", "msg:b", { steerFollowUpAfterRunOrdinal: 4 });
+  effect(one, "a1", "msg:a", {
+    modelSelection: { instanceId: "claudeAgent", model: "claude-sonnet-5" },
+    steerFollowUpAfterRunOrdinal: 2,
+  });
+  effect(one, "a2", "msg:a", { steerFollowUpAfterRunOrdinal: 7 });
+  effect(one, "old", "msg:old");
+  effect(other, "elsewhere", "msg:c");
+  for (const messageIds of [["msg:a", "msg:b"], ["msg:old", "msg:c"], ["msg:none"], []]) {
+    calls.push({ read: "firstSteers", threadId: one, messageIds });
+  }
+  return { events, outbox, calls };
+}
