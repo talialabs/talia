@@ -593,6 +593,18 @@ macro_rules! recordings {
 
 recordings! {
     a_long_command_ends
+    blocking_limit_allowed
+    blocking_limit_rejected
+    completed_without_starting
+    empty_wake_result_then_the_wake
+    limit_then_answer_then_api_error
+    limit_then_api_error
+    rejected_wake_limit
+    retries_go_silent
+    retries_outlast_the_budget
+    two_notices_the_second_later
+    two_notices_together
+    wakeup_that_came_early
     a_wake_with_subagents
     abandoned_attempts
     abandoned_tool
