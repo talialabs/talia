@@ -12,6 +12,7 @@
 //   PARITY FAIL      the model reports an error
 //   PARITY CRASH     the process ends in the middle of an answer
 //   PARITY RECALL    says what the user said before in this session
+//   PARITY REWIND    takes the conversation back by one exchange itself, as `/tree` does, and answers
 //   PARITY TOOLS     lists the server's tools, as the extension it is given would
 //   anything else    one final answer
 //
@@ -74,14 +75,18 @@ const queued = [];
 // The session: a header line, then one entry a line.
 const sessions = join(homedir(), ".pi", "agent", "sessions", "parity");
 const session = { file: undefined, entries: [] };
-const newSession = () => {
+// A copy is named after its source: a server starts the Pi that copies (`--fork`)
+// beside a fresh one, and which of the two is up first is chance.
+const newSession = (source) => {
   mkdirSync(sessions, { recursive: true });
   let at = 1;
-  while (existsSync(join(sessions, `${String(at).padStart(4, "0")}.jsonl`))) at += 1;
-  session.file = join(sessions, `${String(at).padStart(4, "0")}.jsonl`);
+  const stem = source === undefined ? undefined : basename(source, ".jsonl");
+  const name = () => (stem === undefined ? String(at).padStart(4, "0") : `${stem}.${at}`);
+  while (existsSync(join(sessions, `${name()}.jsonl`))) at += 1;
+  session.file = join(sessions, `${name()}.jsonl`);
   session.entries = [];
   if (ephemeral) return;
-  const header = { type: "session", version: 3, id: `parity-${at}`, cwd: process.cwd() };
+  const header = { type: "session", version: 3, id: `parity-${name()}`, cwd: process.cwd() };
   writeFileSync(session.file, `${JSON.stringify(header)}\n`);
 };
 const openSession = (file) => {
@@ -96,16 +101,16 @@ const openSession = (file) => {
 };
 // Goes on in a new file with these entries, as a fork does.
 const branch = (entries) => {
-  newSession();
+  newSession(session.file);
   session.entries = entries;
   for (const entry of entries) appendFileSync(session.file, `${JSON.stringify(entry)}\n`);
 };
-const remember = (role, content) => {
+const remember = (role, content, parentId = session.entries.at(-1)?.id ?? null) => {
   const id = `e${String(session.entries.length + 1).padStart(4, "0")}`;
   const entry = {
     type: "message",
     id,
-    parentId: session.entries.at(-1)?.id ?? null,
+    parentId,
     timestamp: new Date().toISOString(),
     message: { role, content, timestamp: 1_767_225_600_000 + session.entries.length * 1000 },
   };
@@ -258,7 +263,10 @@ async function run(text) {
   });
   send({ type: "agent_start" });
   send({ type: "message_start", message: { role: "user", content: [{ type: "text", text }] } });
-  remember("user", [{ type: "text", text }]);
+  // A rewound conversation goes on from before the last thing the user said.
+  const asked = session.entries.findLast((entry) => entry.message.role === "user");
+  const from = text.includes("PARITY REWIND") ? (asked?.parentId ?? null) : undefined;
+  remember("user", [{ type: "text", text }], from);
   if (text.includes("PARITY WAIT")) {
     while (!existsSync(join(sandbox, "pi.go"))) await delay(20);
   }

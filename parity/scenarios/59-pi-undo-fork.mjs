@@ -1,6 +1,6 @@
 // Messages of a Pi thread are taken back, also after a restart, when a new Pi
 // has to load the session first, and copies of the thread are made up to an
-// earlier answer and to the last one.
+// earlier answer and to the last one. At the end Pi goes back by itself.
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { eventOf, openThread, runIs, sendMessage, turnEnds, watchThread } from "./shared/flows.mjs";
@@ -9,14 +9,18 @@ import { eventOf, openThread, runIs, sendMessage, turnEnds, watchThread } from "
 function asked(t) {
   const path = join(dirname(t.project), "pi.log");
   if (!existsSync(path)) return [];
-  return readFileSync(path, "utf8")
+  const entries = readFileSync(path, "utf8")
     .split("\n")
     .filter(Boolean)
     .map((line) => JSON.parse(line))
-    .filter((entry) =>
-      entry.start ? !entry.ephemeral : ["switch_session", "new_session", "fork"].includes(entry.command),
-    )
     .map(({ pid: _pid, ...entry }) => entry);
+  return {
+    // Pis started at once come up in either order, also beside what another is asked.
+    started: entries
+      .filter((entry) => entry.start && !entry.ephemeral)
+      .sort((a, b) => String(a.file).localeCompare(String(b.file))),
+    commands: entries.map((entry) => entry.command).filter((it) => ["switch_session", "new_session", "fork"].includes(it)),
+  };
 }
 
 /** A turn and the checkpoint after it. */
@@ -88,6 +92,12 @@ export default {
     const again = await watchThread(t, threadId, "thread after restart");
     await undo(t, again, threadId, "the rest", first.checkpoint, 2);
     await say(t, again, threadId, "recall-again", "PARITY RECALL", 5);
+    // Pi goes back by itself: the run before this one is no longer part of the conversation.
+    const gone = again.waitFor(runIs("rolled_back", 5), "the run Pi went back over");
+    await sendMessage(t, threadId, "rewind", "PARITY REWIND");
+    await gone;
+    await turnEnds(again, "completed", 6);
+    await t.settle();
     await again.close();
     t.record("what pi was asked of its sessions", asked(t));
   },
