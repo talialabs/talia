@@ -7,6 +7,7 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::changes::{self, Checkpoint};
+use crate::forks;
 use crate::output::arguments;
 use crate::requests::{Approval, Asked, Decision, File, Reply, Waiting, given};
 use crate::time::{Millis, optional};
@@ -33,6 +34,8 @@ pub struct ThreadView {
     pub context: Option<ContextUsage>,
     /// What the turns changed.
     pub turns: Arc<[changes::Turn]>,
+    /// What a fork from an answer needs to know beside it. See [`crate::forks::point`].
+    pub origins: Arc<forks::Origins>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -121,6 +124,11 @@ pub enum Kind {
     Stopped(String),
     Error(String),
     Notice(String),
+    /// Where a fork was made: the other thread, and whether this one comes from it.
+    Fork {
+        thread: String,
+        from: bool,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -343,6 +351,21 @@ fn kind(item: &mut TurnItem) -> Option<Kind> {
                 .map_or_else(String::new, |it| it.message),
         )),
         "system_notice" => Some(Kind::Notice(text(&mut item.message))),
+        // Upstream's `V2LifecycleRow`: a turn of another thread began this one, or else this is
+        // the thread a fork of the agent's conversation went to.
+        "fork" => {
+            let source = item.source.take()?;
+            let from = source.kind == "run";
+            let other = if from {
+                Some(source.thread_id)
+            } else {
+                item.target_thread_id.take()
+            };
+            Some(Kind::Fork {
+                thread: other?,
+                from,
+            })
+        }
         "compaction" => Some(Kind::Notice("The context was compacted.".to_owned())),
         "approval_request" => Some(Kind::Approval(Approval {
             request: text(&mut item.request_id),
@@ -374,6 +397,8 @@ struct Entry {
     ordinal: i64,
     /// False for a row that a fork has from its source.
     local: bool,
+    /// The thread such a row is of.
+    source: Option<String>,
     wire: Wire,
     item: Option<Arc<Item>>,
 }
@@ -387,6 +412,8 @@ struct Wire {
     run: Option<String>,
     node: Option<String>,
     queued: bool,
+    /// The agent's thread that wrote it.
+    agent: Option<String>,
     /// The provider's own item, which an approval and its file changes share.
     native: Option<Native>,
     /// What a file change changes.
@@ -451,12 +478,14 @@ impl Entry {
             run: item.run_id,
             node: item.node_id,
             queued: item.input_intent.as_deref() == Some("queued_turn"),
+            agent: item.provider_thread_id,
             native,
             files,
         };
         Self {
             ordinal: item.ordinal,
             local,
+            source: None,
             item: kind.map(|kind| {
                 Arc::new(Item {
                     id: item.id,
@@ -493,6 +522,8 @@ pub struct ThreadFold {
     runs: Vec<Run>,
     attempts: Vec<Attempt>,
     agents: Vec<ProviderThread>,
+    /// Whether the agent of a session can be forked from, by session.
+    sessions: HashMap<String, bool>,
     turns: Vec<ProviderTurn>,
     checkpoints: Vec<Checkpoint>,
     requests: HashMap<String, RuntimeRequest>,
@@ -514,6 +545,7 @@ impl ThreadFold {
             said: HashMap::new(),
             attempts: Vec::new(),
             agents: Vec::new(),
+            sessions: HashMap::new(),
             turns: Vec::new(),
             checkpoints: Vec::new(),
             requests: HashMap::new(),
@@ -609,6 +641,10 @@ impl ThreadFold {
         }
         self.attempts = projection.attempts;
         self.agents = projection.provider_threads;
+        self.sessions.clear();
+        for session in projection.provider_sessions {
+            self.learn(session);
+        }
         self.turns = projection.provider_turns;
         self.checkpoints = projection.checkpoints;
         self.requests = projection
@@ -776,6 +812,14 @@ impl ThreadFold {
                 }
                 Ok(true)
             }
+            "provider-session.attached" | "provider-session.updated" => {
+                self.learn(read::<forks::Session>(payload)?);
+                Ok(true)
+            }
+            "provider-session.detached" => {
+                let id = payload["providerSessionId"].as_str().unwrap_or_default();
+                Ok(self.sessions.remove(id).is_some())
+            }
             "provider-turn.updated" => {
                 let turn = read::<ProviderTurn>(payload)?;
                 match self.turns.iter().rposition(|old| old.id == turn.id) {
@@ -892,7 +936,7 @@ impl ThreadFold {
     }
 
     /// Upstream's `shared/orchestrationV2Timeline.ts`.
-    fn is_visible(&self, entry: &Entry) -> bool {
+    fn is_visible(&self, entry: &Entry, starting: Option<&str>) -> bool {
         if !entry.local {
             return true;
         }
@@ -902,7 +946,7 @@ impl ThreadFold {
         let run = self.runs.iter().rfind(|run| run.id == *run_id);
         match run.map(run_status) {
             Some(RunStatus::RolledBack) => return false,
-            Some(RunStatus::Held) if entry.wire.queued => return false,
+            Some(RunStatus::Held) if entry.wire.queued && starting != Some(run_id) => return false,
             _ => {}
         }
         if entry.wire.kind != "run_interrupt_result" {
@@ -922,9 +966,28 @@ impl ThreadFold {
             })
     }
 
+    /// A run sent while nothing ran, which the server queues for the moment the turn before
+    /// takes to store its checkpoint. It is about to start, so for the user it does not wait.
+    /// (The web lists it in the queue for that moment.)
+    fn starting(&self) -> Option<&str> {
+        let mut waiting = self.runs.iter().filter(|run| run.status == "queued");
+        let run = waiting.next().filter(|_| waiting.next().is_none())?;
+        let asked = run.requested_at.as_ref()?;
+        let after_the_others = self.runs.iter().all(|other| {
+            run_status(other) != RunStatus::Running
+                && (other.started_at.is_none()
+                    || other
+                        .completed_at
+                        .as_ref()
+                        .is_some_and(|done| done <= asked))
+        });
+        (run.queue_held != Some(true) && after_the_others).then_some(run.id.as_str())
+    }
+
     /// What the user wrote for the runs that wait, as the web lists them.
-    fn queued(&self) -> Arc<[Queued]> {
-        let waiting = self.runs.iter().filter(|run| run.status == "queued");
+    fn queued(&self, starting: Option<&str>) -> Arc<[Queued]> {
+        let waiting = { self.runs.iter() }
+            .filter(|run| run.status == "queued" && starting != Some(run.id.as_str()));
         let listed = waiting.filter_map(|run| {
             let id = run.user_message_id.as_ref()?;
             let (text, attachments) = self.said.get(id)?;
@@ -937,6 +1000,38 @@ impl ThreadFold {
         listed.collect()
     }
 
+    fn learn(&mut self, session: forks::Session) {
+        if let Some(capabilities) = &session.capabilities {
+            self.sessions.insert(session.id, capabilities.can_fork());
+        }
+    }
+
+    /// Of an answer whose session is not known, the server decides.
+    fn origins(&self) -> forks::Origins {
+        let mut origins = forks::Origins::default();
+        for entry in &self.entries {
+            if entry.wire.kind != "assistant_message" {
+                continue;
+            }
+            if !entry.local {
+                if let Some(source) = &entry.source {
+                    origins
+                        .inherited
+                        .insert(entry.wire.id.clone(), source.clone());
+                }
+                continue;
+            }
+            let session = entry.wire.agent.as_ref().and_then(|agent| {
+                let agent = self.agents.iter().find(|known| known.id == *agent)?;
+                agent.provider_session_id.as_ref()
+            });
+            if session.and_then(|session| self.sessions.get(session)) == Some(&false) {
+                origins.unforkable.insert(entry.wire.id.clone());
+            }
+        }
+        origins
+    }
+
     fn hear(&mut self, message: Sent) {
         if message.role == "user" {
             let said = (message.text, message.attachments.len());
@@ -946,20 +1041,22 @@ impl ThreadFold {
 
     #[must_use]
     pub fn view(&self) -> ThreadView {
+        let starting = self.starting();
         let items = self.entries.iter().filter_map(|entry| {
             let item = entry.item.as_ref()?;
-            self.is_visible(entry).then(|| Arc::clone(item))
+            self.is_visible(entry, starting).then(|| Arc::clone(item))
         });
         ThreadView {
             id: self.id.clone(),
             items: items.collect(),
             runs: self.runs.iter().map(run_times).collect(),
-            queued: self.queued(),
+            queued: self.queued(starting),
             older: self.older,
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
             problem: self.problem.clone(),
             context: self.context(),
             turns: changes::turns(&self.checkpoints).into(),
+            origins: Arc::new(self.origins()),
         }
     }
 
@@ -981,7 +1078,9 @@ impl ThreadFold {
 
 fn visible(row: VisibleItem) -> Entry {
     let local = row.visibility == "local";
-    Entry::new(row.item, local)
+    let mut entry = Entry::new(row.item, local);
+    entry.source = row.source_thread_id.filter(|_| !local);
+    entry
 }
 
 fn run_status(run: &Run) -> RunStatus {

@@ -1,15 +1,30 @@
-//! Keys that no control takes: the digits of a question, and Return and Escape for an approval.
+//! Keys that no control takes: the shortcuts, the digits of a question, and Return and Escape for
+//! an approval.
 
 use rune::{Key, KeyEvent, Tx};
 use talia_native_client::requests::{Decision, Reply};
 
 use crate::app::App;
-use crate::{ask, keyboard_view, right_panel, terminal_view};
+use crate::{ask, git_actions, keyboard_view, right_panel, terminal_view};
+
+/// The one character of a key, in lower case. A keyboard gives a letter typed with ⌘ or Ctrl as a
+/// command and any other as text, so whatever matches a shortcut asks here.
+#[must_use]
+pub fn letter(event: &KeyEvent) -> Option<char> {
+    let mut typed = match &event.key {
+        Key::Command(c) => return Some(c.to_ascii_lowercase()),
+        Key::Text(text) => text.chars(),
+        _ => return None,
+    };
+    let first = typed.next()?;
+    typed.next().is_none().then(|| first.to_ascii_lowercase())
+}
 
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if ask::key(app, event, tx)
         || terminal_view::toggle_key(app, event, tx)
         || right_panel::key(app, event, tx)
+        || git_actions::key(app, event)
         || keyboard_view::key(app, event, tx)
     {
         return true;

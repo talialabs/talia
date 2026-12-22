@@ -58,7 +58,7 @@ const VIDEO: &[&str] = &[
     "avi", "m2t", "m2ts", "m4v", "mkv", "mov", "mp4", "ogv", "webm",
 ];
 /// Images whose size is read for the app (`HEADER_IMAGE_EXTENSIONS`).
-const SIZED: &[&str] = &[".png", ".jpg", ".jpeg", ".gif", ".webp"];
+pub(crate) const SIZED: &[&str] = &[".png", ".jpg", ".jpeg", ".gif", ".webp"];
 /// `hostPreviewMimeTypeFromExtension`: what may be shown inline, and as what.
 const PREVIEW_TYPES: &[(&str, &str)] = &[
     ("aac", "audio/aac"),
@@ -228,7 +228,7 @@ impl Asked {
 }
 
 /// Why a file could not be looked at.
-struct Unreadable {
+pub(crate) struct Unreadable {
     method: &'static str,
     path: String,
     error: NodeError,
@@ -321,7 +321,7 @@ fn workspace_file(
 
 /// `openMediaFile`: the file at a canonical path, opened so that what is read
 /// is what was checked: a regular file, no link, and the same one.
-fn open_media(
+pub(crate) fn open_media(
     path: &str,
     identity: Option<(&str, &str)>,
 ) -> Result<Option<(File, Metadata)>, Unreadable> {

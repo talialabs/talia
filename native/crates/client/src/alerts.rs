@@ -116,8 +116,8 @@ impl Facts {
             snoozed_at: optional(thread.snoozed_at.as_ref()),
             parent: lineage.parent_thread_id.clone(),
             subagent,
-            side_chat: lineage.side_chat,
-            workflow_step: lineage.workflow_step,
+            side_chat: lineage.side_chat == Some(true),
+            workflow_step: lineage.workflow_step == Some(true),
             provider_native: subagent && thread.creation_source.as_deref() == Some("provider"),
         }
     }
