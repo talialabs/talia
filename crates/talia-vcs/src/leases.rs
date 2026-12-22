@@ -345,7 +345,8 @@ mod tests {
 
         async fn turn(&self, name: &str) -> FolderLease {
             let folder = self.at(name);
-            self.leases.start_turn(&folder, &[folder.clone()]).await
+            let checkouts = std::slice::from_ref(&folder);
+            self.leases.start_turn(&folder, checkouts).await
         }
 
         async fn turn_in(&self, names: &[&str]) -> FolderLease {

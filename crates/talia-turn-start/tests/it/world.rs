@@ -135,6 +135,8 @@ fn records(json: &Value) -> ThreadRecords {
 #[error("{0}")]
 struct Said(&'static str);
 
+type Watch = Box<dyn Fn(&str) + Send>;
+
 pub struct World {
     me: Weak<Self>,
     pub scenario: Scenario,
@@ -150,7 +152,7 @@ pub struct World {
     session: ProviderSession,
     driver: ProviderDriverKind,
     /// Hears of every write, and of the run's hand-over as "run".
-    pub watch: Mutex<Option<Box<dyn Fn(&str) + Send>>>,
+    pub watch: Mutex<Option<Watch>>,
     live_events: Mutex<Vec<tokio::sync::mpsc::UnboundedSender<Arc<StoredEvent>>>>,
 }
 

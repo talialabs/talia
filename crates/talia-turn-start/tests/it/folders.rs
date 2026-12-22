@@ -212,7 +212,11 @@ async fn a_start_that_nobody_waits_for_any_more_gives_the_folder_back() {
         tokio::task::yield_now().await;
     }
     let writes = seen.lock().unwrap();
-    assert!(writes.iter().all(|(what, leased)| (what == "write") == *leased));
+    assert!(
+        writes
+            .iter()
+            .all(|(what, leased)| (what == "write") == *leased)
+    );
 }
 
 /// Without the lease an undo could take what the turn writes.
