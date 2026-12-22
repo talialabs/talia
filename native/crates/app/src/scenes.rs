@@ -41,7 +41,7 @@ pub const ALL: &[(&str, Scene)] = &[
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
     ("stopped", stopped),
-    ("long", |app| long(app, 400)),
+    ("long", |app| long(app, 402)),
     ("very-long", |app| long(app, 5_000)),
     ("offline", |app| {
         tools(app, false);
