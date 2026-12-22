@@ -31,6 +31,7 @@ tracing.workspace = true
 serde.workspace = true
 sha2.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+talia-vcs = { path = "../talia-vcs" }
 tempfile.workspace = true
 
 [[test]]

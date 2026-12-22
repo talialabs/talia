@@ -14,9 +14,10 @@ use talia_contracts::{
 };
 use talia_git::GIT_INDEX_LOCKED_DETAIL;
 use talia_kernel::{
-    Cause, DispatchOptions, EffectError, EffectHandler, EffectRequest, ImportedWork, PendingEffect,
-    PolicyAboveCeiling, PolicyResolver, ProjectFolders, ReadError, RecordFilter, SessionError,
-    Sessions, SinkError, ThreadRepositories, ThreadShells, ThreadTaskFolder, Write, cause,
+    Cause, DispatchOptions, EffectError, EffectHandler, EffectRequest, FolderLease, FolderLeases,
+    ImportedWork, PendingEffect, PolicyAboveCeiling, PolicyResolver, ProjectFolders, ReadError,
+    RecordFilter, SessionError, Sessions, SinkError, ThreadRepositories, ThreadShells,
+    ThreadTaskFolder, Write, cause,
 };
 use talia_model::*;
 use talia_provider::{
@@ -49,6 +50,8 @@ pub struct RollbackServices {
     pub imported: Want<dyn ImportedWork>,
     /// Without it a rewind changes only the thread's own folder.
     pub repositories: Want<dyn ThreadRepositories>,
+    /// Without it nobody else changes folders.
+    pub leases: Want<dyn FolderLeases>,
 }
 
 /// `ProviderAdapterRegistryLookupError`.
@@ -289,6 +292,16 @@ impl RollbackEffect {
         Ok(rolled_back.await.map_err(Box::new)?.provider_thread)
     }
 
+    /// The thread's worktree, kept free of turns that start.
+    async fn reserve(&self, thread_id: &ThreadId) -> Result<Option<FolderLease>, ReadError> {
+        let thread = self.services.reads.get().find_thread(thread_id).await?;
+        let worktree = thread.and_then(|thread| thread.worktree_path);
+        Ok(match (self.rollback.leases.get(), worktree) {
+            (Some(leases), Some(worktree)) => Some(leases.undo(worktree.as_str()).await),
+            _ => None,
+        })
+    }
+
     async fn run(
         &self,
         thread_id: &ThreadId,
@@ -298,6 +311,16 @@ impl RollbackEffect {
         cancelled: &CancellationToken,
     ) -> Result<(), RollbackError> {
         let reads = self.services.reads.get();
+        // From before the checks, so that nobody comes to the folder between them
+        // and the last file. A rewind of only the conversation touches no files
+        // and holds nobody up.
+        let _reserved = if restores {
+            let reserving = self.reserve(thread_id);
+            let reserved = cancelled.run_until_cancelled(reserving).await;
+            reserved.ok_or(RollbackError::Cancelled)??
+        } else {
+            None
+        };
         let rewind = Rewind::read(reads.as_ref(), thread_id, target).await?;
         if rewind.thread.deleted_at.is_some() {
             return Ok(());

@@ -1,12 +1,15 @@
 //! The preview's calls, as `ws.ts` answers them.
 
+use std::sync::Arc;
+
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use serde_json::Value;
+use serde_json::{Value, json};
 use talia_app::{Registry, RpcError, RpcRequest, RpcSink, Streaming};
 use talia_contracts::TrimmedNonEmptyString as Name;
 
+use crate::browser::ServerBrowser;
 use crate::browser::reported::{Catalog, Profile};
 use crate::feature::Shared;
 use crate::model::{
@@ -186,6 +189,32 @@ impl Input for ProfilesInput {
     }
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ClearProfileInput {
+    profile_id: Name,
+}
+
+impl Input for ClearProfileInput {
+    fn valid(&self) -> bool {
+        profile_id_allowed(&self.profile_id)
+    }
+}
+
+/// `preview.clearProfile`: deletes the profile's cookies and stored data.
+async fn clear_profile(browser: &ServerBrowser, payload: Value) -> Result<Value, RpcError> {
+    let input: ClearProfileInput = decode(payload)?;
+    let profile = input.profile_id.to_string();
+    match browser.clear_profile(&profile).await {
+        Ok(()) => Ok(Value::Null),
+        Err(error) => Err(RpcError::Fail(json!({
+            "_tag": "PreviewClearProfileError",
+            "profileId": profile,
+            "cause": { "name": "Error", "message": error.to_string() },
+        }))),
+    }
+}
+
 fn report_profiles(services: &Shared, request: RpcRequest) -> Result<Value, RpcError> {
     let input: ProfilesInput = decode(request.payload)?;
     let profiles = input
@@ -313,6 +342,11 @@ pub(crate) fn register(app: &mut Registry, services: &Shared) {
             std::future::ready(answer)
         });
     }
+    let clearing = services.clone();
+    app.unary("preview.clearProfile", move |request: RpcRequest| {
+        let browser = Arc::clone(&clearing.get().browser);
+        async move { clear_profile(&browser, request.payload).await }
+    });
     let reporting = services.clone();
     app.unary("preview.reportProfiles", move |request: RpcRequest| {
         std::future::ready(report_profiles(&reporting, request))

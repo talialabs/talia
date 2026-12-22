@@ -19,6 +19,7 @@ mod places;
 mod provider;
 mod records;
 mod restore;
+mod restore_tasks;
 mod rpc;
 mod scan;
 mod scripts;

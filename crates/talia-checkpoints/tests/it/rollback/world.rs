@@ -483,5 +483,6 @@ pub fn services(
             Some(rows) => Want::ready(Arc::new(TaskFolder(rows[0].clone())) as _),
             None => Want::absent(),
         },
+        leases: Want::absent(),
     }
 }

@@ -440,6 +440,7 @@ impl ClaudeEvents {
             label: task.and_then(|task| text_field(&task, "description")),
             outcome: report_outcome(raw),
             thread: None,
+            exit_code: None,
         };
         work.wakes.report(id, report);
     }
