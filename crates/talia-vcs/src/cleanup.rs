@@ -17,9 +17,10 @@ mod task;
 use std::path::{Path, PathBuf};
 
 use async_trait::async_trait;
+use futures_util::FutureExt as _;
 use talia_git::{
-    RemoveWorktree, UnsavedWork, WorktreeState, is_home_in_worktree, is_own_worktree_name,
-    resolve_path, worktrees_directory,
+    CountToo, RemoveWorktree, Unasked, UnsavedWork, WorktreeState, is_home_in_worktree,
+    is_own_worktree_name, resolve_path, worktrees_directory,
 };
 use talia_kernel::{
     Cause, UnneededWorktree, UnusedFolder, WorktreeCleanup, WorktreePlace, WorktreeRemoval,
@@ -41,10 +42,19 @@ const OUTSIDE: &str = "outside the managed worktree folder";
 const CHANGED: &str = "repository or branch changed";
 
 /// Why a removal ends before anything is removed.
-enum Stop {
+pub(crate) enum Stop {
     Kept(String),
     Failed(String),
     NotShipped(Option<String>),
+}
+
+impl Stop {
+    pub(crate) fn into_reason(self) -> String {
+        match self {
+            Self::Kept(reason) | Self::Failed(reason) => reason,
+            Self::NotShipped(reason) => reason.unwrap_or_default(),
+        }
+    }
 }
 
 fn kept(reason: &str) -> Stop {
@@ -77,6 +87,9 @@ fn at_risk(loss: Loss) -> Stop {
             return Stop::Kept(format!("has uncommitted changes ({files} files)"));
         }
         Loss::Work(UnsavedWork::Commits(_)) => "has commits that are on no branch",
+        Loss::Work(UnsavedWork::LeftBehind(_)) => {
+            "has commits that are on no branch, only in `git reflog`"
+        }
         Loss::Work(UnsavedWork::Unchecked(file)) => {
             return Stop::Kept(format!("has files that git status does not check ({file})"));
         }
@@ -256,6 +269,31 @@ impl Services {
         Ok(head)
     }
 
+    /// git's own checks take their time, and a program may come meanwhile: it is
+    /// looked for once more right before the folder goes.
+    pub(crate) async fn remove_unasked(
+        &self,
+        removal: &RemoveWorktree,
+        submodules: Option<CountToo>,
+    ) -> Result<(), Stop> {
+        let came = std::sync::OnceLock::new();
+        let last_look = || {
+            let looked = occupied(&removal.path);
+            let looked = looked.map(|found| found.map(|it| came.get_or_init(|| it).clone()));
+            looked.boxed()
+        };
+        let unasked = Unasked {
+            submodules,
+            last_look: &last_look,
+        };
+        let removed = self.workflow.git.remove_unasked(removal, unasked).await;
+        match (removed, came.get()) {
+            (Ok(()), _) => Ok(()),
+            (Err(_), Some(reason)) => Err(Stop::Kept(reason.clone())),
+            (Err(error), None) => Err(git_failed(error)),
+        }
+    }
+
     async fn remove_unneeded(&self, request: &UnneededWorktree) -> Result<WorktreeRemoval, Stop> {
         let real = match self.place_of(&request.path).await {
             WorktreePlace::Missing => return Ok(WorktreeRemoval::Missing),
@@ -283,15 +321,17 @@ impl Services {
             return Err(Stop::Kept(reason));
         }
         let git = &self.workflow.git;
-        let ignored = request.keep_ignored_files;
-        let lost = async || what_would_be_lost_with_submodules(git, &real, ignored).await;
+        let count = CountToo {
+            ignored: request.keep_ignored_files,
+            // The undo of a thread that is still there may need them.
+            snapshots: !request.threads.is_empty(),
+        };
+        let lost = async || what_would_be_lost_with_submodules(git, &real, count).await;
         lost().await.map_err(at_risk)?;
 
         // That took its time. From here on no turn starts in it, and everything
-        // is looked at again. A turn holds the first of these when it asks for
-        // the second.
-        let _lease = self.leases.undo(&request.path).await;
-        let _one = self.restores.hold(Path::new(&request.path)).await;
+        // is looked at again.
+        let _lease = self.leases.undo(&request.path, true).await;
         if let Some(reason) = (request.kept_since)().await {
             return Err(Stop::Kept(reason));
         }
@@ -321,8 +361,7 @@ impl Services {
             force: false,
             allow_untracked: false,
         };
-        let removed = git.remove_worktree_with_submodules(&removal).await;
-        removed.map_err(git_failed)?;
+        self.remove_unasked(&removal, Some(count)).await?;
         Ok(WorktreeRemoval::Removed {
             bytes: Some(bytes),
             shipped,
@@ -350,7 +389,14 @@ impl WorktreeCleanup for Shared {
                 // on, so that the next sweep can apply the rules to it.
                 services.follow_checked_out(&worktree.path).await;
             }
-            if matches!(outcome, Ok(WorktreeRemoval::Removed { .. })) {
+            let is_gone = match &outcome {
+                Ok(WorktreeRemoval::Removed { .. }) => true,
+                Ok(WorktreeRemoval::Checkouts { removed, .. }) => {
+                    !worktree.dry_run && removed.iter().any(|it| it.path == worktree.path)
+                }
+                _ => false,
+            };
+            if is_gone {
                 let broadcaster = services.broadcaster.clone();
                 tokio::spawn(async move {
                     if let Err(error) = broadcaster.refresh_local_status(&worktree.path).await {

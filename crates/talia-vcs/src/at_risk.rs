@@ -14,7 +14,7 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
-use talia_git::{GitDriver, Submodules, UnsavedWork};
+use talia_git::{CountToo, GitDriver, SubmoduleWork, UnsavedWork};
 use talia_prims::Clock;
 
 use crate::measure::{Keep, measure_beside};
@@ -241,19 +241,19 @@ async fn in_the_folder(
 }
 
 /// [`what_would_be_lost_beside`] where submodules may go that have nothing of
-/// their own; with `ignored` the files that git ignores in them count.
+/// their own by this `count`.
 pub(crate) async fn what_would_be_lost_with_submodules(
     git: &GitDriver,
     worktree: &Path,
-    ignored: bool,
+    count: CountToo,
 ) -> Result<u64, Loss> {
     match what_would_be_lost_beside(git, worktree, &[]).await {
         Err(Loss::Work(UnsavedWork::Submodule)) => {}
         known => return known,
     }
-    match git.submodules(worktree, ignored).await {
-        Submodules::Clean(all) => in_the_folder(worktree, &[], &all).await,
-        Submodules::Keep(reason) => Err(Loss::Submodule(reason)),
+    match git.submodules(worktree, count).await {
+        SubmoduleWork::Clean(all) => in_the_folder(worktree, &[], &all).await,
+        SubmoduleWork::Keep(reason) => Err(Loss::Submodule(reason)),
     }
 }
 
@@ -322,7 +322,9 @@ pub(crate) async fn reason_to_keep_beside(
             UnsavedWork::IndexLocked => {
                 "a git command that is not finished (its `index.lock` is there)".to_owned()
             }
-            UnsavedWork::HalfDone => "a merge, rebase or bisect that is not finished".to_owned(),
+            UnsavedWork::HalfDone => {
+                "a merge, rebase, cherry-pick, revert or bisect that is not finished".to_owned()
+            }
             UnsavedWork::Changes { unreachable: 0, .. } => {
                 "changes that are not committed".to_owned()
             }
@@ -333,6 +335,9 @@ pub(crate) async fn reason_to_keep_beside(
                 )
             }
             UnsavedWork::Commits(count) => commits(count),
+            UnsavedWork::LeftBehind(count) => {
+                format!("{}, only in `git reflog`", commits(count))
+            }
             UnsavedWork::Unchecked(file) => {
                 format!("a file whose changes git was told to ignore ({file})")
             }

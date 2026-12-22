@@ -31,7 +31,7 @@ pub use actions::{
 pub use change_requests::{Refresh, Refreshed};
 pub use checkpoints::{
     CHECKPOINT_DIFF_MAX_OUTPUT_BYTES, CHECKPOINT_REFS_PREFIX, Capture, CheckpointDiff,
-    CheckpointRange, DiffFormat, Restore, checkpoint_ref, turn_start_ref,
+    CheckpointRange, DiffFormat, Restore, Submodules, checkpoint_ref, turn_start_ref,
 };
 pub use diffs::{
     DiffFile, collapse_binary_format_patches, is_binary_format, is_git_import, parse_numstat,
@@ -59,7 +59,8 @@ pub use status::{
 };
 pub use vcs::{Done, GIT_INDEX_LOCKED_DETAIL, GitSettings, Invoke};
 pub use worktrees::{
-    BaseCommit, InWorktree, NewWorktree, RemoteBranch, RemoveWorktree, ShippedRef, Submodules,
-    UnsavedWork, Worktree, WorktreeEvent, WorktreeProgress, WorktreeSettings, WorktreeStart,
-    WorktreeState, is_home_in_worktree, is_own_worktree_name, worktrees_directory,
+    BaseCommit, CountToo, InWorktree, NewWorktree, RemoteBranch, RemoveWorktree, ShippedRef,
+    SubmoduleWork, Unasked, UnsavedWork, Worktree, WorktreeEvent, WorktreeProgress,
+    WorktreeSettings, WorktreeStart, WorktreeState, is_home_in_worktree, is_own_worktree_name,
+    worktrees_directory,
 };

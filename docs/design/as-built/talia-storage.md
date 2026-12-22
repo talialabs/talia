@@ -41,7 +41,8 @@ A worktree goes only if a rule that is on says so and all of this holds, twice:
   of their repositories (branches, tags, stashes, the reflog; also of one that is no longer checked out) is on a
   remote-tracking ref. Those repositories lie in git's folder for the worktree and go with it (`submodule_work.rs` of
   `talia-git`); a restored worktree clones them again;
-- on a detached `HEAD` it stays. Commits of the branch are no reason, pushed or not: the branch is never deleted.
+- on a detached `HEAD` it stays, and with commits that were made in it and that only its own log of `HEAD` still names.
+  Commits of the branch are no reason, pushed or not: the branch and its log are never deleted.
 
 A thread without a project has a folder directly in `<home>/scratch` instead, which no git knows. It goes by the rules
 about time and deletion, never by those about commits, and only if it is empty or has nothing but `node_modules` without
@@ -96,7 +97,13 @@ enough, in a folder that is no link and really inside the home, and the setting 
   uncommitted changes where upstream already says "Not merged".
 - An undo snapshot under a name that no capture gives stays, and the rows with it; upstream deletes the rows. The kept
   capture indexes (`t3-checkpoint-indexes`) of an older server are left: talia writes none.
-- Refs of a snapshot inside submodules are left, as upstream leaves them, and go with their worktree. talia makes none.
+- Undo snapshots inside submodules (a capture makes them, `talia-git`) go with their worktree, since the repositories do.
+  The worktree of a thread that is still there stays if one of them has files that no pushed commit has: an undo passes
+  over a submodule without its snapshot and says nothing. Upstream does not look.
+- As upstream, a submodule's commit counts as pushed by the remote-tracking ref in the clone, also when the remote has
+  deleted that branch since; nothing is fetched there.
+- As upstream, a tag in a submodule that names no commit (a file, a folder) is not looked at and goes with it.
+- As upstream, nobody looks whether another clone borrows a submodule's objects (`git clone --shared`); it breaks.
 - Upstream reports unused folders also in the folders that the settings name and in `scratch`; talia only those in
   `<home>/worktrees`.
 - Not built: git metadata left over by a failed removal, correcting a thread's stored branch, provider logs
@@ -108,7 +115,7 @@ enough, in a folder that is no link and really inside the home, and the setting 
 `tests/upstream/record.sh` runs upstream's cleanup of undo snapshots on 70 made-up threads and real refs;
 `tests/it/snapshots.rs` compares every ref and row that is left. It also runs upstream's cleanup of worktrees and of folders
 without a project on some 90 made-up ones, and by the rules about commits on 27 branches (landed by merge, rebase and
-squash, pull requests, subagents) with a remote, without one and with one that does not answer, and on 38 worktrees with
+squash, pull requests, subagents) with a remote, without one and with one that does not answer, and on 42 worktrees with
 submodules and 26 folders of tasks under each of the three rules about local files; `tests/it/folders.rs`
 compares each reason and what is left, and names where talia keeps more. `tests/it/recorded.rs` cleans up a copy of a database and repository that upstream's server wrote (turns of
 parity's scripted `claude`, a fork, three deletions): the dry run counts what goes, the real run removes just that, and what

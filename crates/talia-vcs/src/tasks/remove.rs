@@ -17,7 +17,7 @@ use talia_git::{GitDriver, Invoke, RemoveWorktree};
 use super::layout::{Asker, Cleared, Commands, LayoutRun};
 use super::{Folder, Operation, TaskError, by_depth, store};
 use crate::at_risk::{program_to_wait_for, reason_to_keep_beside, what_would_be_lost_beside};
-use crate::cleanup::Unneeded;
+use crate::cleanup::{Stop, Unneeded};
 use crate::error::VcsError;
 use crate::feature::Services;
 use crate::places::threads_in;
@@ -473,7 +473,19 @@ impl Services {
                 Some(looked.await?)
             }
         };
-        git_remove(git, folder, repository, worktree, force).await?;
+        match who {
+            Who::Asked => git_remove(git, folder, repository, worktree, force).await?,
+            Who::Unneeded(_) => {
+                let request = RemoveWorktree {
+                    cwd: repository.into(),
+                    path: real,
+                    force,
+                    allow_untracked: false,
+                };
+                let removed = self.remove_unasked(&request, None).await;
+                removed.map_err(Stop::into_reason)?;
+            }
+        }
         Ok(bytes)
     }
 

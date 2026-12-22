@@ -6,7 +6,9 @@
 use std::path::{Path, PathBuf};
 
 use talia_git::{Invoke, UnsavedWork, WorktreeState};
-use talia_kernel::{RemovedCheckout, UnneededWorktree, WorktreePlace, WorktreeRemoval};
+use talia_kernel::{
+    FolderLease, RemovedCheckout, UnneededWorktree, WorktreePlace, WorktreeRemoval,
+};
 
 use super::{OUTSIDE, Stop, at_risk, failed, git_failed, kept};
 use crate::at_risk::{Loss, occupied, what_would_be_lost_beside};
@@ -39,10 +41,7 @@ impl Services {
         unneeded: Unneeded<'_>,
     ) -> Result<u64, String> {
         let looked = self.checkout_state(folder, (repository, worktree), nested, unneeded);
-        looked.await.map_err(|stop| match stop {
-            Stop::Kept(reason) | Stop::Failed(reason) => reason,
-            Stop::NotShipped(reason) => reason.unwrap_or_default(),
-        })
+        looked.await.map_err(Stop::into_reason)
     }
 
     async fn checkout_state(
@@ -171,6 +170,26 @@ impl Services {
         found
     }
 
+    /// A turn, a terminal and a git action each hold the checkouts they use, not
+    /// the folder around them. In the order of a turn (`leases.rs`).
+    async fn hold_task(&self, folder: &Folder) -> Vec<FolderLease> {
+        let root = real_location(Path::new(&folder.root)).await;
+        let mut inside = vec![real_location(Path::new(&folder.project_path)).await];
+        for (_, worktree) in checkouts(folder) {
+            inside.push(real_location(Path::new(&worktree)).await);
+        }
+        // One that a link leads out of the folder stays anyway. Two names of one
+        // would wait for each other.
+        inside.retain(|it| *it != root && it.starts_with(&root));
+        inside.sort();
+        inside.dedup();
+        let mut held = vec![self.leases.undo(&folder.root, true).await];
+        for checkout in inside {
+            held.push(self.leases.folder(&checkout).await);
+        }
+        held
+    }
+
     async fn task_at(&self, path: &str) -> Result<Folder, Stop> {
         let found = store::find_containing(&self.store, path).await;
         let found = found.map_err(|error| failed(error.detail))?;
@@ -233,8 +252,7 @@ impl Services {
 
         // From here on no turn starts anywhere in it, and everything is looked
         // at again.
-        let _lease = self.leases.undo(&folder.root).await;
-        let _one = self.restores.hold(Path::new(&folder.project_path)).await;
+        let _leases = self.hold_task(&folder).await;
         if let Some(reason) = (request.kept_since)().await {
             return Err(Stop::Kept(reason));
         }

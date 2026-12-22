@@ -282,7 +282,7 @@ async fn a_turn_does_not_start_in_a_folder_that_goes() -> Result<()> {
     Ok(())
 }
 
-/// Removes, and starts a turn in `folder` in the middle of it.
+/// Removes, and in the middle of it starts a turn and opens a terminal in `folder`.
 pub async fn while_a_turn_waits(
     server: &Server,
     mut request: UnneededWorktree,
@@ -312,14 +312,19 @@ pub async fn while_a_turn_waits(
         folder.to_owned(),
     );
     let turn = tokio::spawn(async move { leases.start_turn(&id, Some(&inside)).await });
+    let (leases, inside) = (Arc::clone(&server.leases), folder.to_owned());
+    let terminal = tokio::spawn(async move { leases.open_terminal(&inside).await });
     // As long as others take, who start in other folders.
     for other in 0..20 {
         let other = format!("{}/scratch/other-{other}", server.base);
-        drop(server.leases.start_turn(&project, Some(&other)).await);
+        let lease = server.leases.start_turn(&project, Some(&other)).await;
+        drop(lease.map_err(|error| anyhow::anyhow!("{error}"))?);
+        drop(server.leases.open_terminal(&other).await);
     }
-    assert!(!turn.is_finished(), "{folder}");
+    assert!(!turn.is_finished() && !terminal.is_finished(), "{folder}");
     go.send(()).ok();
     let outcome = removal.await?;
-    drop(turn.await?);
+    drop({ turn.await? }.map_err(|error| anyhow::anyhow!("{error}"))?);
+    drop(terminal.await?);
     Ok(outcome)
 }

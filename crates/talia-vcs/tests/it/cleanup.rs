@@ -680,3 +680,59 @@ async fn submodules_go_and_come_back_with_their_worktree() -> Result<()> {
     restored.map_err(|error| anyhow::anyhow!("{error}"))?;
     server.sh(&format!("test -e {path}/sub/s"))
 }
+
+/// The branch and its own log have all that they made.
+#[tokio::test]
+async fn an_amend_and_a_rebase_on_the_branch_keep_nothing() -> Result<()> {
+    let server = server().await?;
+    let path = own(&server, "wt");
+    server.sh(&format!(
+        "cd {path}; for it in b c d; do echo $it > $it; git add $it; git commit -q -m $it; done; \
+         git commit -q --amend -m d2; \
+         GIT_SEQUENCE_EDITOR='sed -i 1s/pick/edit/' git rebase -q -i HEAD~2 2> /dev/null; \
+         git commit -q --amend -m c2; git rebase --continue > /dev/null 2>&1;"
+    ))?;
+    server.sh(&format!(
+        "cd repo; echo main > b; git add b; git commit -q -m main; cd {path}; \
+         git rebase main > /dev/null 2>&1 || true; echo both > b; git add b; \
+         git commit -q -m b2; git rebase --continue > /dev/null 2>&1; \
+         git reflog HEAD | grep -q 'commit (amend)'; test $(git rev-list --count main..) = 3"
+    ))?;
+    let outcome = server.cleanup.remove(due(&server, &path)).await;
+    assert!(
+        matches!(outcome, WorktreeRemoval::Removed { .. }),
+        "{outcome:?}"
+    );
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_commit_that_comes_and_goes_in_a_submodule_keeps_it() -> Result<()> {
+    let server = server().await?;
+    let path = own(&server, "wt");
+    server.sh(&format!(
+        "git config --global protocol.file.allow always; git init -q ../sub; \
+         git -C ../sub commit -q --allow-empty -m 1; cd {path}; \
+         git submodule --quiet add $OLDPWD/../sub sub; git commit -q -m sub"
+    ))?;
+    let mut request = due(&server, &path);
+    let sub = format!("{path}/sub");
+    request.kept_since = Arc::new(move || {
+        for args in [
+            &["commit", "-q", "--allow-empty", "-m", "late"][..],
+            &["reset", "-q", "--hard", "HEAD~1"],
+        ] {
+            let mut git = std::process::Command::new("git");
+            let made = git.current_dir(&sub).args(args).output();
+            assert!(made.expect("git").status.success(), "{args:?}");
+        }
+        Box::pin(async { None })
+    });
+    let outcome = server.cleanup.remove(request).await;
+    assert_eq!(
+        kept(outcome),
+        "submodule has commits not on a remote-tracking ref"
+    );
+    assert!(is_there(&path));
+    Ok(())
+}

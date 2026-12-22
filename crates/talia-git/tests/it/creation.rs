@@ -4,7 +4,11 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use talia_git::{Error, NewWorktree, WorktreeEvent, WorktreeProgress, WorktreeSettings};
+use futures_util::future::BoxFuture;
+use talia_git::{
+    CountToo, Error, NewWorktree, RemoveWorktree, Unasked, WorktreeEvent, WorktreeProgress,
+    WorktreeSettings,
+};
 use tokio_util::sync::CancellationToken;
 
 use crate::support::{driver, env};
@@ -112,4 +116,35 @@ async fn cancel_removes_what_was_half_made() {
         .map(|entries| entries.count())
         .unwrap_or(0);
     assert_eq!(left, 0);
+}
+
+/// Who removes what nobody asked for looks once more when git's checks are done.
+#[tokio::test]
+async fn a_last_look_keeps_the_folder() {
+    let top = tempfile::tempdir().unwrap();
+    let root = top.path().canonicalize().unwrap();
+    let env = repository(&root);
+    let git = driver(env);
+    let made = git.create_worktree(&request(&root, "mine"), &settings(&root), None);
+    let path = std::path::PathBuf::from(made.await.unwrap().path);
+    let removal = RemoveWorktree {
+        cwd: root.join("repo"),
+        path: path.clone(),
+        ..RemoveWorktree::default()
+    };
+    for (reason, stays) in [(Some("a program came"), true), (None, false)] {
+        let last_look = || -> BoxFuture<'_, Option<String>> {
+            Box::pin(async move { reason.map(str::to_owned) })
+        };
+        let unasked = Unasked {
+            submodules: Some(CountToo {
+                ignored: false,
+                snapshots: true,
+            }),
+            last_look: &last_look,
+        };
+        let removed = git.remove_unasked(&removal, unasked).await;
+        assert_eq!(removed.is_err(), stays, "{removed:?}");
+        assert_eq!(path.join("a.txt").exists(), stays);
+    }
 }

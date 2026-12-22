@@ -2484,6 +2484,21 @@
     "setup": "git -C repo worktree add -q -b checkpoint $BASE/worktrees/repo/checkpoint main\ncd $BASE/worktrees/repo/checkpoint\ncd $BASE/worktrees/repo/checkpoint\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; git update-ref refs/t3/x HEAD; git reset -q --hard HEAD~1; git reflog expire --expire=now --all"
    },
    {
+    "id": "checkpoint-deleted",
+    "path": "$BASE/worktrees/repo/checkpoint-deleted",
+    "days": 9,
+    "branch": "checkpoint-deleted",
+    "deleted": true,
+    "setup": "git -C repo worktree add -q -b checkpoint-deleted $BASE/worktrees/repo/checkpoint-deleted main\ncd $BASE/worktrees/repo/checkpoint-deleted\ncd $BASE/worktrees/repo/checkpoint-deleted\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; git update-ref refs/t3/x HEAD; git reset -q --hard HEAD~1; git reflog expire --expire=now --all"
+   },
+   {
+    "id": "checkpoint-pushed",
+    "path": "$BASE/worktrees/repo/checkpoint-pushed",
+    "days": 9,
+    "branch": "checkpoint-pushed",
+    "setup": "git -C repo worktree add -q -b checkpoint-pushed $BASE/worktrees/repo/checkpoint-pushed main\ncd $BASE/worktrees/repo/checkpoint-pushed\ncd $BASE/worktrees/repo/checkpoint-pushed\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; git update-ref refs/t3/x $(git commit-tree -p HEAD -m snapshot HEAD^{tree})"
+   },
+   {
     "id": "changed",
     "path": "$BASE/worktrees/repo/changed",
     "days": 9,
@@ -2559,6 +2574,21 @@
     "days": 9,
     "branch": "deinit-file",
     "setup": "git -C repo worktree add -q -b deinit-file $BASE/worktrees/repo/deinit-file main\ncd $BASE/worktrees/repo/deinit-file\ncd $BASE/worktrees/repo/deinit-file\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit submodule --quiet deinit sub; mkdir -p sub; echo new > sub/new"
+   },
+   {
+    "id": "deinit-half-done",
+    "path": "$BASE/worktrees/repo/deinit-half-done",
+    "days": 9,
+    "branch": "deinit-half-done",
+    "setup": "git -C repo worktree add -q -b deinit-half-done $BASE/worktrees/repo/deinit-half-done main\ncd $BASE/worktrees/repo/deinit-half-done\ncd $BASE/worktrees/repo/deinit-half-done\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho x > $(git -C sub rev-parse --absolute-git-dir)/MERGE_HEAD; git submodule --quiet deinit sub"
+   },
+   {
+    "id": "by-link",
+    "path": "$BASE/worktrees/repo/by-link",
+    "days": 9,
+    "branch": "by-link",
+    "sub": "deep/sub",
+    "setup": "git -C repo worktree add -q -b by-link $BASE/worktrees/repo/by-link main\ncd $BASE/worktrees/repo/by-link\ncd $BASE/worktrees/repo/by-link\ngit submodule --quiet add $ROOT/library deep/sub; git commit -q -m sub\nmv deep $ROOT/deep-of-by-link; ln -s $ROOT/deep-of-by-link deep"
    },
    {
     "id": "removed",
@@ -2676,16 +2706,19 @@
    "deep-name": "removed: Inactive for 9 days",
    "pushed": "removed: Inactive for 9 days",
    "checkpoint": "removed: Inactive for 9 days",
+   "checkpoint-pushed": "removed: Inactive for 9 days",
    "dependencies": "removed: Inactive for 9 days",
    "half-done": "removed: Inactive for 9 days",
    "with-worktree": "removed: Inactive for 9 days",
    "deinit": "removed: Inactive for 9 days",
+   "deinit-half-done": "removed: Inactive for 9 days",
    "removed": "removed: Inactive for 9 days",
    "inside": "removed: Inactive for 9 days",
    "inside-not-filled": "removed: Inactive for 9 days",
    "embedded": "removed: Inactive for 9 days",
    "never-filled": "removed: Inactive for 9 days",
    "deleted": "removed: Thread was deleted",
+   "checkpoint-deleted": "removed: Thread was deleted",
    "deep-name-commit": "kept: Submodule has commits not on a remote-tracking ref",
    "own-commit": "kept: Submodule has commits not on a remote-tracking ref",
    "own-commit-not-in-parent": "kept: Has uncommitted changes (1 file)",
@@ -2700,6 +2733,7 @@
    "unchecked": "kept: Submodule has uncommitted changes hidden from git status (l)",
    "deinit-commit": "kept: Submodule has commits not on a remote-tracking ref",
    "deinit-file": "kept: Submodule has local files",
+   "by-link": "kept: Has uncommitted changes (2 files)",
    "removed-commit": "kept: Submodule has commits not on a remote-tracking ref",
    "inside-commit": "kept: Submodule has commits not on a remote-tracking ref",
    "inside-file": "kept: Has uncommitted changes (1 file)",
@@ -2725,6 +2759,7 @@
    "unchecked",
    "deinit-commit",
    "deinit-file",
+   "by-link",
    "removed-commit",
    "inside-commit",
    "inside-file",
@@ -2832,6 +2867,21 @@
     "setup": "git -C repo worktree add -q -b checkpoint $BASE/worktrees/repo/checkpoint main\ncd $BASE/worktrees/repo/checkpoint\ncd $BASE/worktrees/repo/checkpoint\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; git update-ref refs/t3/x HEAD; git reset -q --hard HEAD~1; git reflog expire --expire=now --all"
    },
    {
+    "id": "checkpoint-deleted",
+    "path": "$BASE/worktrees/repo/checkpoint-deleted",
+    "days": 9,
+    "branch": "checkpoint-deleted",
+    "deleted": true,
+    "setup": "git -C repo worktree add -q -b checkpoint-deleted $BASE/worktrees/repo/checkpoint-deleted main\ncd $BASE/worktrees/repo/checkpoint-deleted\ncd $BASE/worktrees/repo/checkpoint-deleted\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; git update-ref refs/t3/x HEAD; git reset -q --hard HEAD~1; git reflog expire --expire=now --all"
+   },
+   {
+    "id": "checkpoint-pushed",
+    "path": "$BASE/worktrees/repo/checkpoint-pushed",
+    "days": 9,
+    "branch": "checkpoint-pushed",
+    "setup": "git -C repo worktree add -q -b checkpoint-pushed $BASE/worktrees/repo/checkpoint-pushed main\ncd $BASE/worktrees/repo/checkpoint-pushed\ncd $BASE/worktrees/repo/checkpoint-pushed\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; git update-ref refs/t3/x $(git commit-tree -p HEAD -m snapshot HEAD^{tree})"
+   },
+   {
     "id": "changed",
     "path": "$BASE/worktrees/repo/changed",
     "days": 9,
@@ -2907,6 +2957,21 @@
     "days": 9,
     "branch": "deinit-file",
     "setup": "git -C repo worktree add -q -b deinit-file $BASE/worktrees/repo/deinit-file main\ncd $BASE/worktrees/repo/deinit-file\ncd $BASE/worktrees/repo/deinit-file\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit submodule --quiet deinit sub; mkdir -p sub; echo new > sub/new"
+   },
+   {
+    "id": "deinit-half-done",
+    "path": "$BASE/worktrees/repo/deinit-half-done",
+    "days": 9,
+    "branch": "deinit-half-done",
+    "setup": "git -C repo worktree add -q -b deinit-half-done $BASE/worktrees/repo/deinit-half-done main\ncd $BASE/worktrees/repo/deinit-half-done\ncd $BASE/worktrees/repo/deinit-half-done\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho x > $(git -C sub rev-parse --absolute-git-dir)/MERGE_HEAD; git submodule --quiet deinit sub"
+   },
+   {
+    "id": "by-link",
+    "path": "$BASE/worktrees/repo/by-link",
+    "days": 9,
+    "branch": "by-link",
+    "sub": "deep/sub",
+    "setup": "git -C repo worktree add -q -b by-link $BASE/worktrees/repo/by-link main\ncd $BASE/worktrees/repo/by-link\ncd $BASE/worktrees/repo/by-link\ngit submodule --quiet add $ROOT/library deep/sub; git commit -q -m sub\nmv deep $ROOT/deep-of-by-link; ln -s $ROOT/deep-of-by-link deep"
    },
    {
     "id": "removed",
@@ -3024,17 +3089,20 @@
    "deep-name": "removed: Inactive for 9 days",
    "pushed": "removed: Inactive for 9 days",
    "checkpoint": "removed: Inactive for 9 days",
+   "checkpoint-pushed": "removed: Inactive for 9 days",
    "ignored-file": "removed: Inactive for 9 days",
    "dependencies": "removed: Inactive for 9 days",
    "half-done": "removed: Inactive for 9 days",
    "with-worktree": "removed: Inactive for 9 days",
    "deinit": "removed: Inactive for 9 days",
+   "deinit-half-done": "removed: Inactive for 9 days",
    "removed": "removed: Inactive for 9 days",
    "inside": "removed: Inactive for 9 days",
    "inside-not-filled": "removed: Inactive for 9 days",
    "embedded": "removed: Inactive for 9 days",
    "never-filled": "removed: Inactive for 9 days",
    "deleted": "removed: Thread was deleted",
+   "checkpoint-deleted": "removed: Thread was deleted",
    "deep-name-commit": "kept: Submodule has commits not on a remote-tracking ref",
    "own-commit": "kept: Submodule has commits not on a remote-tracking ref",
    "own-commit-not-in-parent": "kept: Has uncommitted changes (1 file)",
@@ -3048,6 +3116,7 @@
    "unchecked": "kept: Submodule has uncommitted changes hidden from git status (l)",
    "deinit-commit": "kept: Submodule has commits not on a remote-tracking ref",
    "deinit-file": "kept: Submodule has local files",
+   "by-link": "kept: Has uncommitted changes (2 files)",
    "removed-commit": "kept: Submodule has commits not on a remote-tracking ref",
    "inside-commit": "kept: Submodule has commits not on a remote-tracking ref",
    "inside-file": "kept: Has uncommitted changes (1 file)",
@@ -3072,6 +3141,7 @@
    "unchecked",
    "deinit-commit",
    "deinit-file",
+   "by-link",
    "removed-commit",
    "inside-commit",
    "inside-file",
@@ -3179,6 +3249,21 @@
     "setup": "git -C repo worktree add -q -b checkpoint $BASE/worktrees/repo/checkpoint main\ncd $BASE/worktrees/repo/checkpoint\ncd $BASE/worktrees/repo/checkpoint\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; git update-ref refs/t3/x HEAD; git reset -q --hard HEAD~1; git reflog expire --expire=now --all"
    },
    {
+    "id": "checkpoint-deleted",
+    "path": "$BASE/worktrees/repo/checkpoint-deleted",
+    "days": 9,
+    "branch": "checkpoint-deleted",
+    "deleted": true,
+    "setup": "git -C repo worktree add -q -b checkpoint-deleted $BASE/worktrees/repo/checkpoint-deleted main\ncd $BASE/worktrees/repo/checkpoint-deleted\ncd $BASE/worktrees/repo/checkpoint-deleted\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; pwd > b; git add .; git commit -q -m own; git update-ref refs/t3/x HEAD; git reset -q --hard HEAD~1; git reflog expire --expire=now --all"
+   },
+   {
+    "id": "checkpoint-pushed",
+    "path": "$BASE/worktrees/repo/checkpoint-pushed",
+    "days": 9,
+    "branch": "checkpoint-pushed",
+    "setup": "git -C repo worktree add -q -b checkpoint-pushed $BASE/worktrees/repo/checkpoint-pushed main\ncd $BASE/worktrees/repo/checkpoint-pushed\ncd $BASE/worktrees/repo/checkpoint-pushed\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ncd sub; git update-ref refs/t3/x $(git commit-tree -p HEAD -m snapshot HEAD^{tree})"
+   },
+   {
     "id": "changed",
     "path": "$BASE/worktrees/repo/changed",
     "days": 9,
@@ -3254,6 +3339,21 @@
     "days": 9,
     "branch": "deinit-file",
     "setup": "git -C repo worktree add -q -b deinit-file $BASE/worktrees/repo/deinit-file main\ncd $BASE/worktrees/repo/deinit-file\ncd $BASE/worktrees/repo/deinit-file\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\ngit submodule --quiet deinit sub; mkdir -p sub; echo new > sub/new"
+   },
+   {
+    "id": "deinit-half-done",
+    "path": "$BASE/worktrees/repo/deinit-half-done",
+    "days": 9,
+    "branch": "deinit-half-done",
+    "setup": "git -C repo worktree add -q -b deinit-half-done $BASE/worktrees/repo/deinit-half-done main\ncd $BASE/worktrees/repo/deinit-half-done\ncd $BASE/worktrees/repo/deinit-half-done\ngit submodule --quiet add $ROOT/library sub; git commit -q -m sub\necho x > $(git -C sub rev-parse --absolute-git-dir)/MERGE_HEAD; git submodule --quiet deinit sub"
+   },
+   {
+    "id": "by-link",
+    "path": "$BASE/worktrees/repo/by-link",
+    "days": 9,
+    "branch": "by-link",
+    "sub": "deep/sub",
+    "setup": "git -C repo worktree add -q -b by-link $BASE/worktrees/repo/by-link main\ncd $BASE/worktrees/repo/by-link\ncd $BASE/worktrees/repo/by-link\ngit submodule --quiet add $ROOT/library deep/sub; git commit -q -m sub\nmv deep $ROOT/deep-of-by-link; ln -s $ROOT/deep-of-by-link deep"
    },
    {
     "id": "removed",
@@ -3371,12 +3471,14 @@
    "deep-name": "removed: Inactive for 9 days",
    "pushed": "removed: Inactive for 9 days",
    "checkpoint": "removed: Inactive for 9 days",
+   "checkpoint-pushed": "removed: Inactive for 9 days",
    "ignored-file": "removed: Inactive for 9 days",
    "dependencies": "removed: Inactive for 9 days",
    "half-done": "removed: Inactive for 9 days",
    "with-worktree": "removed: Inactive for 9 days",
    "deinit": "removed: Inactive for 9 days",
    "deinit-file": "removed: Inactive for 9 days",
+   "deinit-half-done": "removed: Inactive for 9 days",
    "removed": "removed: Inactive for 9 days",
    "inside": "removed: Inactive for 9 days",
    "inside-not-filled": "removed: Inactive for 9 days",
@@ -3384,6 +3486,7 @@
    "never-filled": "removed: Inactive for 9 days",
    "never-filled-file": "removed: Inactive for 9 days",
    "deleted": "removed: Thread was deleted",
+   "checkpoint-deleted": "removed: Thread was deleted",
    "deep-name-commit": "kept: Submodule has commits not on a remote-tracking ref",
    "own-commit": "kept: Submodule has commits not on a remote-tracking ref",
    "own-commit-not-in-parent": "kept: Has uncommitted changes (1 file)",
@@ -3396,6 +3499,7 @@
    "new-file": "kept: Has uncommitted changes (1 file)",
    "unchecked": "kept: Submodule has uncommitted changes hidden from git status (l)",
    "deinit-commit": "kept: Submodule has commits not on a remote-tracking ref",
+   "by-link": "kept: Has uncommitted changes (1 file)",
    "removed-commit": "kept: Submodule has commits not on a remote-tracking ref",
    "inside-commit": "kept: Submodule has commits not on a remote-tracking ref",
    "inside-file": "kept: Has uncommitted changes (1 file)",
@@ -3418,6 +3522,7 @@
    "new-file",
    "unchecked",
    "deinit-commit",
+   "by-link",
    "removed-commit",
    "inside-commit",
    "inside-file",

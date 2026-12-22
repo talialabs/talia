@@ -105,7 +105,13 @@ fn stricter(group: &str, thread: &str) -> Option<&'static str> {
     }
     if group.starts_with("submodules, ") {
         return match thread {
-            "half-done" => Some("kept: Submodule has a merge or rebase that is not finished"),
+            "half-done" | "deinit-half-done" => {
+                Some("kept: Submodule has a merge or rebase that is not finished")
+            }
+            // An undo of the thread would pass over the submodule.
+            "checkpoint" => {
+                Some("kept: Submodule has undo snapshots of files that were not pushed")
+            }
             // Its folder would be left without a repository.
             "with-worktree" => Some("kept: Submodule has worktrees of its own"),
             "deinit-file" | "never-filled-file" if group.contains("tracked") => {
@@ -129,6 +135,12 @@ fn other_words<'a>(thread: &str, upstream: &'a str, talia: &str) -> &'a str {
         // The first of two reasons.
         ("kept: Contains a nested Git repository", "kept: Has local files (.git)") => {
             "kept: Has local files (.git)"
+        }
+        // Under "tracked files" upstream does not count the link itself.
+        ("kept: Has uncommitted changes (1 file)", "kept: Has uncommitted changes (2 files)")
+            if thread == "by-link" =>
+        {
+            "kept: Has uncommitted changes (2 files)"
         }
         ("kept: Not merged", "kept: Has uncommitted changes (1 file)") => {
             "kept: Has uncommitted changes (1 file)"
@@ -229,7 +241,10 @@ async fn compare(group: &Group) -> Result<()> {
             schedule(&server, &thread.id, is_enabled).await?;
         }
     }
+    let branches = "git -C repo for-each-ref refs/heads";
+    let had = server.output(branches)?;
     let outcomes = server.outcomes().await?;
+    assert_eq!(server.output(branches)?, had, "{}", group.name);
     let mut compared: Vec<(String, String)> = Vec::new();
     let mut differ = Vec::new();
     for thread in &group.threads {

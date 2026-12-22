@@ -9,12 +9,14 @@ use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use futures_util::future::BoxFuture;
+
 use crate::core::{Exec, Ran};
 use crate::driver::{GitDriver, resolve_path, strip_newline};
 use crate::error::{Error, GitCommandError, Result};
 use crate::naming::is_creation_lock_reason;
 use crate::process::Env;
-use crate::worktrees::submodule_work::Submodules;
+use crate::worktrees::submodule_work::{CountToo, SubmoduleWork};
 use crate::worktrees::unsaved::{NO_MONITOR, UnsavedWork, submodule_work};
 use talia_prims::js::trim as js_trim;
 
@@ -31,6 +33,16 @@ pub struct RemoveWorktree {
     pub force: bool,
     /// Untracked files do not refuse an unforced removal.
     pub allow_untracked: bool,
+}
+
+/// A removal that nobody asked for.
+#[derive(Clone, Copy)]
+pub struct Unasked<'a> {
+    /// Submodules with nothing of their own go too, by this count. Without one
+    /// a submodule keeps the worktree.
+    pub submodules: Option<CountToo>,
+    /// Asked right before the folder moves, after every check. A reason keeps it.
+    pub last_look: &'a (dyn Fn() -> BoxFuture<'a, Option<String>> + Send + Sync),
 }
 
 /// A refusal worded as git prints it.
@@ -122,14 +134,18 @@ fn remove_leftovers(target: &Path) -> io::Result<bool> {
 
 impl GitDriver {
     pub async fn remove_worktree(&self, request: &RemoveWorktree) -> Result<()> {
-        let done = self.remove_worktree_inner(request, false).await;
+        let done = self.remove_worktree_inner(request, None).await;
         self.invalidate_refs(request.cwd.as_path()).await;
         done
     }
 
-    /// [`Self::remove_worktree`] with submodules that have nothing of their own.
-    pub async fn remove_worktree_with_submodules(&self, request: &RemoveWorktree) -> Result<()> {
-        let done = self.remove_worktree_inner(request, true).await;
+    /// [`Self::remove_worktree`] for a cleanup.
+    pub async fn remove_unasked(
+        &self,
+        request: &RemoveWorktree,
+        unasked: Unasked<'_>,
+    ) -> Result<()> {
+        let done = self.remove_worktree_inner(request, Some(unasked)).await;
         self.invalidate_refs(request.cwd.as_path()).await;
         done
     }
@@ -137,14 +153,12 @@ impl GitDriver {
     async fn remove_worktree_inner(
         &self,
         request: &RemoveWorktree,
-        with_submodules: bool,
+        unasked: Option<Unasked<'_>>,
     ) -> Result<()> {
         let cwd = request.cwd.as_path();
         // Git also matches a short name, so resolve the path once.
         let target = resolve_path(cwd, &request.path.to_string_lossy());
-        let (ran, argument_count) = self
-            .remove_linked(request, &target, with_submodules)
-            .await?;
+        let (ran, argument_count) = self.remove_linked(request, &target, unasked).await?;
         let exists = tokio::fs::try_exists(&target).await.unwrap_or(false);
         if ran.exit_code == 0 {
             if exists {
@@ -204,7 +218,7 @@ impl GitDriver {
         &self,
         request: &RemoveWorktree,
         target: &Path,
-        with_submodules: bool,
+        unasked: Option<Unasked<'_>>,
     ) -> Result<(Ran, usize)> {
         let cwd = request.cwd.as_path();
         // Deleting through a symlink would only unlink the alias.
@@ -284,8 +298,17 @@ impl GitDriver {
         }
         self.refuse_locked(cwd, &worktree, &admin).await?;
         if !request.force {
-            self.refuse_unclean(request, &worktree, &admin, with_submodules)
+            let submodules = unasked.and_then(|it| it.submodules);
+            self.refuse_unclean(request, &worktree, &admin, submodules)
                 .await?;
+        }
+        if let Some(unasked) = unasked
+            && let Some(reason) = (unasked.last_look)().await
+        {
+            return Err(refuse(
+                cwd,
+                format_args!("'{}' stays: {reason}", worktree.display()),
+            ));
         }
 
         let aside = {
@@ -356,7 +379,7 @@ impl GitDriver {
         request: &RemoveWorktree,
         worktree: &Path,
         admin: &Path,
-        with_submodules: bool,
+        submodules: Option<CountToo>,
     ) -> Result<()> {
         let cwd = request.cwd.as_path();
         // Bound, so `core.worktree` cannot point the checks elsewhere.
@@ -380,19 +403,19 @@ impl GitDriver {
             None => {}
             // Git itself does not look there and removes them.
             Some(UnsavedWork::InSubmodule(_)) => return Err(unclean()),
-            Some(UnsavedWork::Submodule) if with_submodules => {
-                if let Submodules::Keep(reason) = self.submodules(worktree, false).await {
+            Some(_) => {
+                let Some(count) = submodules else {
+                    return Err(refuse(
+                        cwd,
+                        "working trees containing submodules cannot be moved or removed",
+                    ));
+                };
+                if let SubmoduleWork::Keep(reason) = self.submodules(worktree, count).await {
                     return Err(refuse(
                         cwd,
                         format_args!("'{}' stays: {reason}", worktree.display()),
                     ));
                 }
-            }
-            Some(_) => {
-                return Err(refuse(
-                    cwd,
-                    "working trees containing submodules cannot be moved or removed",
-                ));
             }
         }
         let untracked = if request.allow_untracked {
