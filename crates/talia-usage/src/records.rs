@@ -65,6 +65,15 @@ impl Totals {
     }
 }
 
+/// How fast the request was served, which sets its price.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum Speed {
+    #[default]
+    Standard,
+    Fast,
+    Ultrafast,
+}
+
 /// Whose transcripts these are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Provider {
@@ -182,7 +191,7 @@ pub(crate) struct Record {
     pub totals: Totals,
     /// What the CLI itself says it cost.
     pub cost: Option<f64>,
-    pub fast: bool,
+    pub speed: Speed,
     /// How many requests of the model are summed in it, where that is known.
     pub calls: u64,
     /// The same for every copy of one message.
@@ -318,7 +327,10 @@ pub(crate) fn parse(line: &[u8], names: &mut Names, records: &mut Vec<Record>) {
         session: names.of(line.session.as_str().unwrap_or_default()),
         totals: totals(usage),
         cost: line.cost.as_f64(),
-        fast: usage["speed"] == "fast",
+        speed: match usage["speed"] == "fast" {
+            true => Speed::Fast,
+            false => Speed::Standard,
+        },
         calls: 0,
         key: key.as_deref().map(Into::into),
     };

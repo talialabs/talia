@@ -12,11 +12,11 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_claude::launch;
-use talia_prims::js;
+use talia_prims::{Clock, js, timeout};
 use tokio::io::{AsyncBufReadExt as _, AsyncWriteExt as _, BufReader};
 use tokio::process::Command;
 
-use crate::records::{Names, Provider, Record, Totals};
+use crate::records::{Names, Provider, Record, Speed, Totals};
 
 /// How long Muse has to say where its home is.
 const STARTUP: Duration = Duration::from_secs(5);
@@ -110,7 +110,7 @@ pub(crate) fn parse(line: &[u8], names: &mut Names, records: &mut Vec<Record>) {
         session: names.of(session),
         totals,
         cost: None,
-        fast: false,
+        speed: Speed::Standard,
         calls: 0,
         key: Some(format!("muse\0{source}").into()),
     });
@@ -153,7 +153,12 @@ pub(crate) fn binary(config: &Value, home: &Path) -> String {
 }
 
 /// The `museHome` a Muse host answers `initialize` with.
-async fn ask(program: &Path, env: &BTreeMap<OsString, OsString>, cwd: &Path) -> Option<PathBuf> {
+async fn ask(
+    program: &Path,
+    env: &BTreeMap<OsString, OsString>,
+    cwd: &Path,
+    clock: &dyn Clock,
+) -> Option<PathBuf> {
     let mut child = Command::new(program)
         .args([
             "serve",
@@ -203,12 +208,12 @@ async fn ask(program: &Path, env: &BTreeMap<OsString, OsString>, cwd: &Path) -> 
         }
         None
     };
-    let home = tokio::time::timeout(STARTUP, answered).await.ok().flatten();
+    let home = timeout(clock, STARTUP, answered).await.flatten();
     // The host ends when its input does.
     drop(input);
-    if tokio::time::timeout(Duration::from_secs(1), child.wait())
+    if timeout(clock, Duration::from_secs(1), child.wait())
         .await
-        .is_err()
+        .is_none()
     {
         let _ = child.kill().await;
     }
@@ -229,8 +234,9 @@ impl Homes {
         command: &str,
         env: &BTreeMap<OsString, OsString>,
         cwd: &Path,
-        now: i64,
+        clock: &dyn Clock,
     ) -> Option<PathBuf> {
+        let now = clock.now_millis();
         let env = environment(env);
         let program = find(command, &env)?;
         let key: Command_ = (
@@ -243,7 +249,7 @@ impl Homes {
             Some(Err(until)) if now < *until => return None,
             _ => {}
         }
-        let home = ask(&program, &env, cwd).await;
+        let home = ask(&program, &env, cwd, clock).await;
         homes.insert(key, home.clone().ok_or(now + RETRY));
         home
     }
