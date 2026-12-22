@@ -33,6 +33,9 @@ does a method the contract does not have, or has as the other kind.
   address printed for other devices is the first such one of the interfaces that
   are not virtual, the tailnet's last. A test of the whole only comes from this
   machine. Upstream's service launcher, which turns it on by itself, is not built.
+  Still to call, once `talia-config` has it (T98):
+  `ConfigFeature::new().private_network_only(true)` for `--lan` without a named
+  host, so a cloud machine's private network is not offered to other devices.
 - **Stop** on SIGTERM (exit 0) and SIGINT (130): sockets close with 1001, stop
   hooks run, the hooks' token is cancelled, the store closes. A second signal
   ends the process at once. Exit 78 when another server has the folder.
