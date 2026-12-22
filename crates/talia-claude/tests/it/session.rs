@@ -318,12 +318,16 @@ impl Session {
         Ok(next)
     }
 
+    fn transcripts(&self) -> std::path::PathBuf {
+        let work = self.dir.join("work").display().to_string();
+        let project = work.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+        self.dir.join("home/.claude/projects").join(project)
+    }
+
     /// Saves the conversation as Claude Code does.
     fn write_transcript(&self, rows: &[Value]) {
         let native = self.native_thread();
-        let work = self.dir.join("work").display().to_string();
-        let project = work.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
-        let folder = self.dir.join("home/.claude/projects").join(project);
+        let folder = self.transcripts();
         std::fs::create_dir_all(&folder).unwrap();
         let rows = rows.iter().map(|row| {
             let mut row = row.clone();
@@ -335,11 +339,7 @@ impl Session {
         std::fs::write(folder.join(format!("{native}.jsonl")), text).unwrap();
     }
 
-    /// Goes back to the turn `to`, or to the start.
-    pub async fn roll_back(&mut self, options: &Value) -> Result<(), AdapterError> {
-        if let Some(rows) = options["transcript"].as_array() {
-            self.write_transcript(rows);
-        }
+    fn turns(&self) -> Vec<ProviderTurn> {
         let mut latest: indexmap::IndexMap<String, ProviderTurn> = indexmap::IndexMap::new();
         for event in self.before.iter().chain(&self.events) {
             let turn = &event["providerTurn"];
@@ -347,7 +347,75 @@ impl Session {
                 latest.insert(id.to_owned(), read(turn.clone()));
             }
         }
-        let turns: Vec<ProviderTurn> = latest.into_values().collect();
+        latest.into_values().collect()
+    }
+
+    /// Copies the conversation for another thread and goes on with the copy.
+    pub async fn fork(&mut self, options: &Value) -> Result<(), AdapterError> {
+        if let Some(rows) = options["transcript"].as_array() {
+            self.write_transcript(rows);
+        }
+        let mut turns = self.turns();
+        for ordinal in options["unnamed"].as_array().into_iter().flatten() {
+            let mut turns = turns.iter_mut();
+            let turn = turns.find(|turn| json!(turn.ordinal) == *ordinal);
+            turn.unwrap().native_turn_ref = None;
+        }
+        let mut source = json!(self.thread);
+        if let Some(head) = options.get("head") {
+            source["nativeConversationHeadRef"] =
+                json!({ "driver": "claudeAgent", "nativeId": head, "strength": "weak" });
+        }
+        if let Some(budget) = options.get("budget") {
+            source["nativeMetadata"]["claudeAttachmentBudget"] = budget.clone();
+        }
+        let of = options.get("of").map(|of| {
+            let turn = turns.iter().find(|turn| json!(turn.ordinal) == *of);
+            turn.map_or_else(|| read(json!("provider-turn:none")), |turn| turn.id.clone())
+        });
+        let input = ForkThread {
+            source: read(source),
+            source_turns: if of.is_some() { turns } else { Vec::new() },
+            turn: of,
+            message: options
+                .get("message")
+                .map(|part| self.message_of_turn(part)),
+            target_thread: read(json!("thread-2")),
+            owner_node: None,
+            model_selection: None,
+            runtime_policy: None,
+        };
+        self.thread = soon("the copy", self.runtime.fork_thread(input)).await?;
+        Ok(())
+    }
+
+    /// How many messages the transcript of the thread has.
+    pub fn messages_written(&self) -> usize {
+        let file = format!("{}.jsonl", self.native_thread());
+        let text = std::fs::read_to_string(self.transcripts().join(file)).unwrap();
+        let rows = text.lines().map(|row| serde_json::from_str(row).unwrap());
+        rows.filter(|row: &Value| row["type"] == "user" || row["type"] == "assistant")
+            .count()
+    }
+
+    fn message_of_turn(&self, part: &Value) -> Message {
+        let mut whole = json!({
+            "id": "message-of-turn", "threadId": "thread-1", "runId": null, "nodeId": null,
+            "createdBy": "user", "creationSource": "web", "streaming": false,
+            "createdAt": self.thread.created_at, "updatedAt": self.thread.created_at,
+        });
+        for (key, value) in part.as_object().unwrap() {
+            whole[key] = value.clone();
+        }
+        read(whole)
+    }
+
+    /// Goes back to the turn `to`, or to the start.
+    pub async fn roll_back(&mut self, options: &Value) -> Result<(), AdapterError> {
+        if let Some(rows) = options["transcript"].as_array() {
+            self.write_transcript(rows);
+        }
+        let turns = self.turns();
         let to = options["to"].as_u64().unwrap();
         let checkpoint = read(json!(format!("checkpoint-{to}")));
         let target = if to == 0 {
@@ -361,17 +429,8 @@ impl Session {
             if let Some(thread) = options.get("ofThread") {
                 turn.provider_thread_id = read(thread.clone());
             }
-            let message = options.get("message").map(|part| {
-                let mut whole = json!({
-                    "id": "message-of-turn", "threadId": "thread-1", "runId": null, "nodeId": null,
-                    "createdBy": "user", "creationSource": "web", "streaming": false,
-                    "createdAt": self.thread.created_at, "updatedAt": self.thread.created_at,
-                });
-                for (key, value) in part.as_object().unwrap() {
-                    whole[key] = value.clone();
-                }
-                Box::new(read(whole))
-            });
+            let message = options.get("message");
+            let message = message.map(|part| Box::new(self.message_of_turn(part)));
             RollbackTarget::Turn {
                 checkpoint,
                 run_ordinal: to as i64,
@@ -526,7 +585,10 @@ impl Session {
 
     pub async fn try_start(&mut self, options: &Value) -> Result<(), AdapterError> {
         let turn = self.turn(options);
-        soon("the start of a turn", self.runtime.start_turn(turn)).await
+        match options["compact"] == true {
+            true => soon("the compaction", self.runtime.compact_thread(turn)).await,
+            false => soon("the start of a turn", self.runtime.start_turn(turn)).await,
+        }
     }
 
     /// The last turn that an event was about.
