@@ -1,0 +1,43 @@
+[package]
+name = "talia-workflows"
+version = "0.0.0"
+description = "Upstream's workflows: definition files run in Node, their state and runs here"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+axum.workspace = true
+futures-util.workspace = true
+indexmap.workspace = true
+notify.workspace = true
+rustix.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+subtle.workspace = true
+talia-app = { path = "../talia-app" }
+talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-fold = { path = "../talia-fold" }
+talia-json = { path = "../talia-json" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+talia-store = { path = "../talia-store" }
+talia-timeline = { path = "../talia-timeline" }
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

@@ -1,0 +1,80 @@
+# talia-workflows
+
+Upstream's own workflows (`apps/server/src/workflows/`, `docs/user/workflows.md`).
+Not Claude's `Workflow` tool (`orchestration.getWorkflowScript`, `stopWorkflow`).
+
+## What a user has upstream
+
+A switch (Settings → Labs → Workflows, off by default); definition files in `<base
+dir>/workflows/` that call `T3.workflow(name, {version, payload, …}, body)`; a page to read and
+edit them and to watch, resume and cancel runs (it cannot start one). Runs are started by
+schedules, webhooks, issues, pull requests, other runs, `t3 workflow start` and an MCP tool.
+
+## Running code (security)
+
+A definition is a program. The server runs it with its own user's rights, outside any agent's
+permissions: a `step` may start any command, and `workflows.saveDefinition` (scope
+`terminal:operate`) writes a file the server then runs. Upstream does the same, in its own
+process. talia runs the files in a `node` child process (Node 22.18 or newer on `PATH`, or
+`TALIA_NODE`). Without one, or with an older one, only workflows do not run: the page says which
+in one sentence, and it is looked for again every 15 seconds. For a review before a merge:
+
+- `src/exec.rs` and the script it starts, `host/host.mjs`: runs and writes code.
+- `src/hooks.rs`: a route without sign-in; the URL's token is the key.
+- `src/runs.rs`: deletes a run's waits, preview, pool places and journal when it ends.
+
+## What works
+
+- The switch, the folder (watched; `TALIA_WORKFLOWS` names another folder or one file),
+  `workflows.subscribe`, `.counts`, `.get`, `.about`, `.getDefinition`, `.saveDefinition`,
+  `.deleteDefinition`, `.resume`, `.cancel`.
+- `POST /api/hooks/wf-<workflow>.<name>/<token>`: upstream's ids, answers, delivery keys,
+  60 runs a minute, 1 MiB.
+- Runs: `step` (retries) and `step.try`, `title`, `tags`, `subject` (a URL), `stop`, `skip`,
+  `onEnd` (retried), a failed step pauses the run, resume by hand or after 5, 20, 80 minutes,
+  cancel, replay after a restart.
+
+The host asks before anything that must happen once, and the server answers from the tables and
+`talia_workflow_journal` (upstream replays from Effect's `cluster_*` tables, which talia cannot
+read). A run another server began is held, not replayed.
+
+## The host's process
+
+Upstream has bodies in its own process; a second process adds ways for a step to run twice.
+
+- A late answer refuses its caller only. Nothing ends the host for being late: a step that
+  never returns holds it until the switch is turned off.
+- Requests go on descriptor 3 (`/bin/sh` moves them there); a step's program has no stdin.
+- A new server ends the process group its predecessor's host left, when a process of it carries
+  that host's mark (`workflow-host/group` in the state folder). It needs `/proc`, so on macOS
+  nothing does this yet.
+- Turning the switch off closes the host for good; a later request starts no other.
+- After a host dies the files are loaded once, and a pass is stale only when its text changed.
+
+The tests of these run a real Node.js and pass without one, except where `CI` is set.
+
+## What surprised
+
+Cancel ends the run at once but does not interrupt the step under way: the cleanup waits for it.
+Agent steps have no events of their own: they are ordinary threads and turns.
+
+## Missing
+
+- Left for later (decided 2026-12-22): triggers, waits and signals; and `workflow start` with
+  the session it would make, so only a webhook starts a run.
+- `workflows.answer` is registered and only refuses: no run can ask yet.
+- In a definition: `sleep`, `wait`, `signal`, `signalAll`, `ask`, `agent`, `invoke`, `start`,
+  `cancel`, `runs`, `withdraw`, `within`, `concurrency`, `store`; subjects other than a URL;
+  the Issue and PullRequest payload schemas. Each fails with "not built".
+- Triggers `every`, `daily`, `issues.opened`, `pullRequests.opened`.
+- The `t3_workflow` tool and the `workflow` CLI.
+- No 403 for upstream's managed policy `webhookTasks`: talia has no managed policy.
+- For the rest: `talia-schedules` (next times; its webhooks will share `/api/hooks/…`),
+  `ServerLaunches` and `CommandIntake` for an agent step's thread, `run.output.submit`.
+
+## Compared with upstream
+
+Parity scenarios `23-workflows` (lists, definitions) and `24-workflow-runs` (webhook, ends,
+pause, resume, cancel, restart in a step; answers and tables). Walk steps "a workflow file"
+and "a workflow run". Not compared: the route's 405, 413 and 429 answers.
+Not tried: a Node.js other than 26 and this machine's 22.21; macOS.
