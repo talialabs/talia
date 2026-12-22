@@ -10,6 +10,7 @@ mod runtime;
 mod stop;
 mod threads;
 mod turns;
+mod unload;
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
@@ -47,6 +48,8 @@ enum Failed {
     Codex(#[from] talia_codex_client::Error),
     #[error(transparent)]
     Adapter(Box<AdapterError>),
+    #[error(transparent)]
+    Home(#[from] crate::home::HomeError),
     #[error("Codex app-server was retired and accepts no new work.")]
     Retired,
     #[error("Codex app-server did not answer {0} within 2 minutes.")]
@@ -97,6 +100,8 @@ struct State {
     /// What a person allowed for the rest of the session, by native thread and
     /// for the mode it was allowed in.
     allowed: HashMap<String, (RuntimeMode, Vec<&'static str>)>,
+    /// Native threads Codex is unloading; cancelled when it has.
+    closings: HashMap<String, CancellationToken>,
 }
 
 struct Shared {
@@ -145,8 +150,10 @@ pub(crate) async fn open(
         "updatedAt": now,
         "lastError": null,
     }))?;
+    let instance = &adapter.instance;
+    instance.prepare().await.map_err(|it| failed(it.into()))?;
     let marker = adapter.host.env.uuids.v4();
-    let command = adapter.instance.app_server(cwd.into(), marker);
+    let command = instance.app_server(cwd.into(), marker);
     let connection = (adapter.host.spawn)(&command).map_err(|error| failed(error.into()))?;
 
     let (out, mut waiting) = mpsc::unbounded_channel();
@@ -179,6 +186,7 @@ pub(crate) async fn open(
             context: HashMap::new(),
             requests: HashMap::new(),
             allowed: HashMap::new(),
+            closings: HashMap::new(),
         }),
         changed: Arc::new(Notify::new()),
         revision: watch::Sender::new(0),
@@ -250,7 +258,13 @@ struct Listener(Weak<Shared>);
 impl Handler for Listener {
     async fn notification(&self, method: &str, params: Value) {
         if let Some(shared) = self.0.upgrade() {
-            shared.update(|state, now| state.events.notification(method, &params, now));
+            shared.update(|state, now| {
+                let step = state.events.notification(method, &params, now);
+                if method == "thread/closed" {
+                    state.closed(params["threadId"].as_str().unwrap_or_default());
+                }
+                step
+            });
         }
     }
 

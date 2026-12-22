@@ -814,7 +814,12 @@ impl SessionManager {
             let _attaching = inner.attach_locks.lock(key).await;
             if inner.is_current(&live) {
                 let unload = live.runtime.unload_thread(handoff, true);
-                inner.in_time(unload).await.map_err(release_failed)?;
+                if let Err(error) = inner.in_time(unload).await {
+                    // The agent may have dropped it all the same, so the next
+                    // turn here loads it again. Upstream would not.
+                    inner.forget_loaded(&live, thread_id);
+                    return Err(release_failed(error));
+                }
             }
         }
         let left = inner.entry(&live, |entry| {

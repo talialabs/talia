@@ -1,7 +1,9 @@
 //! What the user can do to a thread, as commands of the contract. The tests read each of them with
 //! the contract's own types.
 
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
+
+use crate::requests::Decision;
 
 /// Ids of new things, from random bytes the caller brings.
 #[must_use]
@@ -29,6 +31,51 @@ pub fn message(command: &str, thread: &str, text: &str, running: bool) -> Value 
     })
 }
 
+/// Answers an approval, with a text for the agent if the request takes one.
+#[must_use]
+pub fn decide(
+    command: &str,
+    thread: &str,
+    request: &str,
+    decision: Decision,
+    feedback: Option<&str>,
+) -> Value {
+    let mut value = respond(command, thread, request);
+    value["decision"] = decision.wire().into();
+    if let Some(feedback) = feedback {
+        value["feedback"] = feedback.into();
+    }
+    value
+}
+
+/// Answers the questions of a request.
+#[must_use]
+pub fn answer(command: &str, thread: &str, request: &str, answers: Map<String, Value>) -> Value {
+    let mut value = respond(command, thread, request);
+    value["answers"] = answers.into();
+    value
+}
+
+fn respond(command: &str, thread: &str, request: &str) -> Value {
+    json!({
+        "type": "runtime-request.respond",
+        "commandId": command,
+        "threadId": thread,
+        "requestId": request,
+    })
+}
+
+/// Takes a question away without answering it.
+#[must_use]
+pub fn dismiss(command: &str, thread: &str, request: &str) -> Value {
+    json!({
+        "type": "thread.user-input.dismiss",
+        "commandId": command,
+        "threadId": thread,
+        "requestId": request,
+    })
+}
+
 /// Stops whatever runs in a thread.
 #[must_use]
 pub fn stop(command: &str, thread: &str) -> Value {
@@ -53,5 +100,23 @@ mod tests {
         assert!(read.delivery_intent.is_some());
         let read: Command = serde_json::from_value(stop(&id, "thread")).unwrap();
         assert!(matches!(read, Command::ThreadStop(_)), "{read:?}");
+        let declined = decide(&id, "thread", "request", Decision::Decline, Some("No."));
+        let read: Command = serde_json::from_value(declined).unwrap();
+        let Command::RuntimeRequestRespond(read) = read else {
+            panic!("{read:?}");
+        };
+        assert!(read.decision.is_some() && read.feedback.is_some());
+        let answers = [("q".to_owned(), json!(["a"]))].into_iter().collect();
+        let read: Command =
+            serde_json::from_value(answer(&id, "thread", "request", answers)).unwrap();
+        assert!(
+            matches!(read, Command::RuntimeRequestRespond(_)),
+            "{read:?}"
+        );
+        let read: Command = serde_json::from_value(dismiss(&id, "thread", "request")).unwrap();
+        assert!(
+            matches!(read, Command::ThreadUserInputDismiss(_)),
+            "{read:?}"
+        );
     }
 }

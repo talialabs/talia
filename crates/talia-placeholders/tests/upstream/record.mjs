@@ -18,7 +18,6 @@ const calls = {
   "server.getSettings": {},
   "preview.reportProfiles": { profiles: [], defaultProfileId: "default", recordingFrameRate: 30 },
   "preview.list": { threadId: "thread:none" },
-  "issueTrackers.list": {},
   "orchestration.getArchivedShellSnapshot": {},
   "orchestration.getOlderSettledThreads": {
     before: { settledAt: "2026-01-02T03:04:05.000Z" },

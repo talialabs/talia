@@ -1,0 +1,1 @@
+query T3IssueReactions($id:String!){issue(id:$id){reactions{...LinearReaction}}}fragment LinearReaction on Reaction{id emoji user{...LinearUser}}fragment LinearUser on User{id name displayName email avatarUrl}
