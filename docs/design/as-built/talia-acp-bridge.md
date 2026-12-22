@@ -1,8 +1,7 @@
 # talia-acp-bridge
 
 `talia acp-mcp-bridge` and `talia acp-mcp-call`: how an ACP agent that takes no MCP
-over HTTP reaches the server's tools (`apps/server/src/mcp/AcpMcpStdioBridge.ts`,
-`AcpMcpCall.ts`).
+over HTTP reaches the server's tools (`apps/server/src/mcp/AcpMcpStdioBridge.ts`).
 
 ## What exists
 
