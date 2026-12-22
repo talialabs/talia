@@ -88,6 +88,21 @@ exec sleep 30
     await t.dispatch("stop the preparation", { type: "thread.stop", commandId: t.id("stop"), threadId: stoppedId });
     await t.settle(2000);
     const stopped = await watchThread(t, stoppedId, "stopped thread");
+    // Resume while the worktree is still missing: the thread goes on only after
+    // its folder is there, so the continuation waits in the queue, held.
+    await t.dispatch("resume what was stopped", {
+      type: "message.dispatch",
+      commandId: t.id("resume"),
+      createdBy: "user",
+      creationSource: "web",
+      threadId: stoppedId,
+      messageId: t.id("message-3"),
+      manualContinuationOfRunId: `run:thread:${encodeURIComponent(stoppedId)}:ordinal:1`,
+      text: "Continue where you left off.",
+      attachments: [],
+      dispatchMode: { type: "start_immediately" },
+    });
+    await t.settle();
     await t.dispatch("retry what was stopped", {
       type: "prepared-run.retry",
       commandId: t.id("retry-stopped"),
@@ -96,6 +111,9 @@ exec sleep 30
     });
     await turnEnds(stopped, "completed", 1);
     await stopped.waitFor(eventOf("checkpoint.captured"), "the checkpoint of the run that was stopped");
+    await t.settle();
+    await t.dispatch("release what waited", { type: "queue.resume", commandId: t.id("release"), threadId: stoppedId });
+    await turnEnds(stopped, "completed", 2);
     await t.settle();
     await stopped.close();
   },
