@@ -720,6 +720,11 @@ pub trait WorktreeRestore: Send + Sync {
     /// is for the user. It opens a terminal there, so the caller must not have
     /// the folder.
     async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
+    /// The folder to scan for what `cwd` offers: the project's own for a
+    /// worktree of a thread that is gone (`workspaceScanDirectory`).
+    async fn scan_directory(&self, cwd: &str) -> String {
+        cwd.to_owned()
+    }
 }
 
 /// Keeps those who use a folder apart (`workspaceLease.ts`): what one of them

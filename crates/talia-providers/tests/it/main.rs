@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod adapters;
+mod cache;
 mod feature;
 mod machine;
 mod refresh;
