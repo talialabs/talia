@@ -14,6 +14,7 @@ mod server;
 mod spec;
 mod thread;
 mod trace;
+mod workflow;
 
 use std::io::Write as _;
 use std::path::PathBuf;
@@ -96,6 +97,7 @@ pub async fn run(arguments: &[String], around: Around) -> u8 {
 async fn command(line: &Line, around: &Around) -> Result<(), Failure> {
     match line.path.first().copied() {
         Some("thread") => thread::run(line, around).await,
+        Some("workflow") => workflow::run(line, around).await,
         Some("project") => project::run(line, around).await,
         Some("browser") => browser::run(line, around).await,
         Some("trace") => trace::run(line, around),
