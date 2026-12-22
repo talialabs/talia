@@ -212,6 +212,48 @@ const answered = (ordinal, patch = {}) => ({
   turnItems: [userItem(ordinal)],
 });
 
+// A message with chips, as the web app stores one, and a quoted answer.
+const record = (kind, contextId, label, fields) => ({
+  version: 1,
+  contextId,
+  label,
+  kind,
+  ...fields,
+});
+const chips = {
+  text: [
+    "Look at ![shot.png](t3-context://v1/image/img_1), then fix",
+    "[queue.rs](t3-context://v1/mention/mention_1) and [design/](t3-context://v1/mention/mention_2).",
+    "[Terminal 1 lines 4-5](t3-context://v1/terminal/term_1)",
+    "[gone](t3-context://v1/skill/skill_gone)",
+  ].join("\n"),
+  attachments: [
+    { type: "image", id: "thread-1-img-1", name: "shot.png", mimeType: "image/png", sizeBytes: 68 },
+  ],
+  context: {
+    version: 1,
+    records: [
+      record("image", "img_1", "shot.png", {
+        attachmentId: "thread-1-img-1",
+        name: "shot.png",
+        mimeType: "image/png",
+        sizeBytes: 68,
+      }),
+      record("mention", "mention_1", "queue.rs", { path: "src/queue.rs" }),
+      record("mention", "mention_2", "design/", { path: "docs/design/" }),
+      record("terminal", "term_1", "Terminal 1 lines 4-5", {
+        terminalId: "t1",
+        terminalLabel: "Terminal 1",
+        lineStart: 4,
+        lineEnd: 5,
+        text: "$ cargo test\nfailed",
+      }),
+    ],
+  },
+};
+const quote =
+  "[Assistant quote](t3-citation://v1/env-1/thread%3A1/message%3Aanswer?text=Use+the+%3Cqueue%3E.&start=0&end=15&prefix=&suffix=+Then&comment=Why%3F)";
+
 export function scenarios(capabilities) {
   const providerSession = {
     id: session,
@@ -499,6 +541,38 @@ export function scenarios(capabilities) {
     scenario("moved-then-lost", 2, rewound(), {
       agent: { resume: "resume", start: ["session-lost"] },
     }),
+
+    // Context chips and quoted answers become text for the agent.
+    scenario("context-new-thread", 1, first({ message: chips })),
+    scenario("context-second-turn", 2, second({ message: chips }), { live: true }),
+    scenario("context-agent-message", 1, first({
+      message: { ...chips, createdBy: "agent", creationSource: "mcp", senderThreadId: "thread:2" },
+    })),
+    scenario("context-output-schema", 1, first({
+      run: { outputSchema: { type: "object" } },
+      message: chips,
+    })),
+    scenario("context-slash-command", 2, second({
+      message: {
+        text: "/review [queue.rs](t3-context://v1/mention/mention_1)",
+        context: chips.context,
+      },
+    })),
+    scenario("context-with-notes", 2, cut({ message: chips }, { restartCancelledBackgroundWork: work })),
+    scenario("context-lost-on-start", 1, first({ message: chips }), {
+      agent: { start: ["session-lost"] },
+    }),
+    scenario("context-carried-from-failed-start", 2, [
+      threads(loaded()),
+      turn(1, { run: { status: "failed" }, message: chips }),
+      turn(2, { run: { manualContinuationOfRunId: runId(1) }, message: { text: "" } }),
+      items(userItem(2)),
+    ]),
+    scenario("quoted-answer", 1, first({ message: { text: `About ${quote} and ${quote}: why?` } })),
+    scenario("quoted-answer-with-chips", 2, second({
+      message: { ...chips, text: `${quote}\n${chips.text}` },
+    })),
+    scenario("quoted-too-long", 1, first({ message: { text: "x".repeat(119_700) + quote } })),
 
     // The effect gave up on the run.
     scenario("give-up", 1, first(), { fail: gaveUp }),

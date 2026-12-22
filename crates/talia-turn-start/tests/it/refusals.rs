@@ -74,18 +74,6 @@ async fn a_message_the_agent_never_got_stops_the_next_one() {
 }
 
 #[tokio::test]
-async fn references_are_not_sent_as_links() {
-    let with = |text: &str| {
-        let text = json!(text);
-        scenario(|s| s.records["messages"][1]["text"] = text)
-    };
-    let link = with("See [Image](t3-context://v1/image/1)");
-    let (message, calls) = refused(link).await;
-    assert!(message.contains("plain text"), "{message}");
-    assert_eq!(calls, [""; 0]);
-}
-
-#[tokio::test]
 async fn a_lost_conversation_is_not_continued_in_an_empty_session() {
     let lost = |will_retry| {
         scenario(|s| {

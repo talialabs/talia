@@ -18,7 +18,10 @@ Turns a stored run in status `starting` into a running turn. Upstream:
 - `controls.rs`: `RunControls`, with the move to a new native session when the
   loss only shows when the prompt is sent.
 - `prompt.rs`, `notes.rs`, `delivery.rs`: the text the agent gets, and the
-  session wrapper that puts the server's notes before the user's words.
+  session wrapper that puts the server's notes before the user's words. Chips and
+  quoted answers in a message are written out by
+  `talia_rules::project_composer_context_for_provider`; only the expanded quotes
+  count against the length limit, as upstream counts.
 - `settle.rs`, `failure.rs`: the error item and the ended run; redaction.
 
 `tests/upstream/record.sh` runs upstream's service over the scenarios in
@@ -38,9 +41,6 @@ where possible. Upstream does these with handoffs (T28).
 - A native session that is lost while earlier turns are kept. With attempts left
   it is loaded again first. A thread whose earlier runs were all taken back
   moves to a new session as upstream does.
-- Links to composer context and quoted answers (`t3-context://`,
-  `t3-citation://`). The web app writes these for chips (images too) and
-  quotes; upstream's `projectComposerContextForProvider` turns them into text.
 
 ## What is missing without an error
 

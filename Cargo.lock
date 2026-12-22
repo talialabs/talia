@@ -2167,6 +2167,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "talia-rules",
  "thiserror",
  "tokio",
  "tokio-util",

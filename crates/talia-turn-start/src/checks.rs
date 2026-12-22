@@ -8,6 +8,7 @@ use talia_contracts::{
 use talia_kernel::RecordFilter;
 use talia_model::*;
 use talia_prims::js;
+use talia_rules::expand_assistant_citations_for_provider;
 
 use crate::failure::{self, Class};
 use crate::settle::{Ending, at_rest};
@@ -17,7 +18,8 @@ use crate::{prompt, records};
 impl Start {
     /// Messages that cannot be sent at all.
     pub async fn check_message(&self, message: &Message) -> Result<(), Halt> {
-        if js::utf16_len(&message.text) > prompt::MAX_INPUT {
+        let expanded = expand_assistant_citations_for_provider(&message.text);
+        if js::utf16_len(&expanded) > prompt::MAX_INPUT {
             let text = "Message exceeds 120,000 characters after expanding quotes. Shorten it and try again.";
             let mut ending = Ending::message(
                 "expanded-input-too-long",
@@ -69,10 +71,6 @@ impl Start {
     /// Turns that need a part of upstream that is not built.
     pub async fn check_supported(&self, message: &Message) -> Result<(), Halt> {
         let (records, run) = (self.records(), self.run());
-        if prompt::has_references(&message.text) {
-            let text = "This message quotes or attaches something that this server cannot pass to the agent yet. Send it as plain text.";
-            return Err(self.refuse(text).await);
-        }
         let fork = records.context_transfers.iter().any(|transfer| {
             transfer.r#type == TransferType::Fork
                 && transfer.target_thread_id == self.thread().id
