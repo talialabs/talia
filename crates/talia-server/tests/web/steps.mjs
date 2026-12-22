@@ -170,6 +170,11 @@ const LOOKS = {
     signedIn: (page) => LOOKS.redesign.signInPart(page).getByRole("button", { name: "Done" }).click({ timeout: 30_000 }),
     /** The panel does not show the button for a new thread; the shortcut works there. */
     openInEditor: (page) => page.keyboard.press("ControlOrMeta+o"),
+    /** The editors of another machine are in the menu of its row in the thread's card. */
+    chooseEditor: async (page) => {
+      await page.getByRole("button", { name: "network machine" }).first().click();
+      await page.getByRole("menuitem", { name: "Open in…" }).click();
+    },
     /** The settings are a dialog over the thread, whose card may still be loading behind it. */
     settingsShown: (page) => page.locator('[role="dialog"], [role="alertdialog"]'),
     /** The box for a comment on an issue opens from a button that floats over its page. */
@@ -4753,6 +4758,8 @@ async function otherDevices(walk) {
   await LOOKS[walk.look].chooseEditor(page);
   await page.getByText("Opens over SSH. Needs your key on network machine").waitFor();
   await there.shoot("open-in-editor-from-another-device");
+  // The redesigned look has a menu in a menu.
+  await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   if (lan) {
     await openSettings(there, "Sharing & access");
