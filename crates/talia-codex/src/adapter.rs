@@ -178,6 +178,7 @@ mod tests {
             mcp: Default::default(),
             continuations: Default::default(),
             rate_limits: None,
+            imported: None,
             spawn,
         })
     }
