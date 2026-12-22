@@ -226,6 +226,13 @@ impl Gateway {
         binding.candidates.get(name).cloned()
     }
 
+    /// Whether the thread's agent was pointed here for the server.
+    pub(crate) fn routes(&self, thread_id: &ThreadId, name: &str) -> bool {
+        let state = lock(&self.state);
+        let binding = state.bindings.get(thread_id);
+        binding.is_some_and(|binding| binding.routed.contains(name))
+    }
+
     /// Threads whose current route offers this server, routed or not yet.
     pub(crate) fn threads_offering(&self, name: &str) -> Vec<ThreadId> {
         let state = lock(&self.state);

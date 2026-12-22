@@ -35,11 +35,15 @@ pub fn login_shell() -> Option<PathBuf> {
     let set = set
         .map(|shell| shell.trim().to_owned())
         .filter(|it| !it.is_empty());
-    let found = set.or_else(|| {
-        let passwd = std::fs::read_to_string("/etc/passwd").ok()?;
-        shell_of(&passwd, rustix::process::getuid().as_raw())
-    });
+    let found = set.or_else(account_shell);
     Some(found.map_or_else(|| PathBuf::from("/bin/bash"), PathBuf::from))
+}
+
+/// The shell the password file names for the person the server runs as.
+#[must_use]
+pub fn account_shell() -> Option<String> {
+    let passwd = std::fs::read_to_string("/etc/passwd").ok()?;
+    shell_of(&passwd, rustix::process::getuid().as_raw())
 }
 
 fn shell_of(passwd: &str, user: u32) -> Option<String> {
@@ -215,13 +219,25 @@ pub async fn read_variables(
     names: &[String],
     clock: &dyn Clock,
 ) -> HashMap<String, String> {
+    let read = read_variables_within(shell, names, clock, TIMEOUT).await;
+    read.unwrap_or_default()
+}
+
+/// [`read_variables`] with a limit of the caller's. `None` when the shell took
+/// longer than that, which a profile can while the machine boots.
+pub async fn read_variables_within(
+    shell: &Path,
+    names: &[String],
+    clock: &dyn Clock,
+    limit: Duration,
+) -> Option<HashMap<String, String>> {
     if names.is_empty() {
-        return HashMap::new();
+        return Some(HashMap::new());
     }
     let shell_name = shell.display();
     if !names.iter().all(|name| capturable(name)) {
         tracing::warn!(shell = %shell_name, "a variable name cannot be asked of a shell");
-        return HashMap::new();
+        return Some(HashMap::new());
     }
     let path = std::env::var("PATH").unwrap_or_default();
     let mut command = Command::new(shell);
@@ -240,7 +256,7 @@ pub async fn read_variables(
         Ok(child) => child,
         Err(error) => {
             tracing::warn!(shell = %shell_name, %error, "could not run the login shell");
-            return HashMap::new();
+            return Some(HashMap::new());
         }
     };
     // Declared after the child, so dropped before it: the group's id is still
@@ -262,19 +278,26 @@ pub async fn read_variables(
         unfinished.0 = None;
         Ok::<_, std::io::Error>((status, output))
     };
-    let Some(Ok((status, output))) = timeout(clock, TIMEOUT, read).await else {
-        tracing::warn!(shell = %shell_name, "could not read the login shell's variables in time");
-        return HashMap::new();
+    let (status, output) = match timeout(clock, limit, read).await {
+        Some(Ok(done)) => done,
+        Some(Err(error)) => {
+            tracing::warn!(shell = %shell_name, %error, "could not read from the login shell");
+            return Some(HashMap::new());
+        }
+        None => {
+            tracing::warn!(shell = %shell_name, "could not read the login shell's variables in time");
+            return None;
+        }
     };
     if !status.success() {
         tracing::warn!(shell = %shell_name, code = status.code(), "the login shell failed");
-        return HashMap::new();
+        return Some(HashMap::new());
     }
     let output = String::from_utf8_lossy(&output);
-    names
+    let values = names
         .iter()
-        .filter_map(|name| value_of(&output, name).map(|value| (name.clone(), value)))
-        .collect()
+        .filter_map(|name| value_of(&output, name).map(|value| (name.clone(), value)));
+    Some(values.collect())
 }
 
 #[cfg(test)]

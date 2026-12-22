@@ -20,7 +20,7 @@ pub const UPDATE: &str = "server.updateProvider";
 const ANTIGRAVITY: &str = "antigravity";
 const CODEX: &str = "codex";
 /// The drivers whose programs talia knows how to update.
-const UPDATABLE: [&str; 5] = [CLAUDE, CODEX, "opencode", "fx", ANTIGRAVITY];
+const UPDATABLE: [&str; 6] = [CLAUDE, CODEX, "opencode", "fx", "pi", ANTIGRAVITY];
 
 /// The server's downloads as `talia-maintenance` asks for them.
 pub(crate) struct Downloaded(pub Want<dyn AgentDownloads>);

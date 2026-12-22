@@ -70,9 +70,20 @@ pub(crate) fn register(app: &mut Registry, service: &Arc<Service>) {
             Err(error) => Err(wire(&error)),
         }
     });
-    // Questions are not built: with the switch on there is no run that asks one.
     unary!(app, service, "workflows.answer", |service, request| {
-        not_built(&service, &request).await
+        let (run_id, name, choice) = (
+            text(&request, "runId"),
+            text(&request, "name"),
+            text(&request, "choice"),
+        );
+        let reason = request.payload["reason"].as_str();
+        match service
+            .answer(&run_id, &name, &choice, reason, &request.session)
+            .await
+        {
+            Ok(()) => Ok(Value::Null),
+            Err(error) => Err(wire(&error)),
+        }
     });
     unary!(app, service, "workflows.resume", |service, request| {
         match service.resume(&text(&request, "runId")).await {
@@ -109,11 +120,4 @@ pub(crate) fn register(app: &mut Registry, service: &Arc<Service>) {
         "workflows.deleteDefinition",
         |service, request| { answer(service.delete_definition(&text(&request, "name")).await) }
     );
-}
-
-async fn not_built(service: &Service, request: &RpcRequest) -> Result<Value, RpcError> {
-    match service.runnable().await {
-        Ok(_) => Err(wire(&Error::RunNotFound(text(request, "runId")))),
-        Err(error) => Err(wire(&error)),
-    }
 }

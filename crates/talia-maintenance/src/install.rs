@@ -15,6 +15,7 @@ pub(crate) const CODEX: &str = "codex";
 const OPENCODE: &str = "opencode";
 const FX: &str = "fx";
 pub(crate) const ANTIGRAVITY: &str = "antigravity";
+const PI: &str = "pi";
 /// Every Homebrew installation shares one lock.
 const HOMEBREW_LOCK: &str = "homebrew";
 const CLAUDE_RELEASES: &str = "https://downloads.claude.ai/claude-code-releases";
@@ -139,6 +140,7 @@ fn package(driver: &str, version: Option<&str>) -> Option<&'static str> {
         // 2.x is another package, and an update stays within its own.
         OPENCODE if major.is_some_and(|major| major >= 2) => Some("@opencode/cli"),
         OPENCODE => Some("opencode-ai"),
+        PI => Some("@earendil-works/pi-coding-agent"),
         _ => None,
     }
 }
@@ -331,12 +333,16 @@ fn located(program: &Program) -> Option<(String, String)> {
     Some((resolved.to_str()?.to_owned(), real.to_str()?.to_owned()))
 }
 
+/// What a file short enough to be a wrapper says (`readWrapperScript`).
+fn wrapper_script(path: &str) -> String {
+    let short = std::fs::metadata(path).is_ok_and(|file| file.len() <= WRAPPER_BYTES);
+    let text = short.then(|| std::fs::read_to_string(path).ok()).flatten();
+    text.unwrap_or_default()
+}
+
 /// Whether the file is a script that runs mise (`isMiseWrapperScript`).
 fn mise_wrapper(path: &str) -> bool {
-    let short = std::fs::metadata(path).is_ok_and(|file| file.len() <= WRAPPER_BYTES);
-    let Some(text) = short.then(|| std::fs::read_to_string(path).ok()).flatten() else {
-        return false;
-    };
+    let text = wrapper_script(path);
     let word = |c: char| c.is_ascii_alphanumeric() || c == '_';
     text.starts_with("#!")
         && text.match_indices("mise").any(|(at, _)| {
@@ -543,6 +549,77 @@ fn antigravity(program: &Program) -> Option<Install> {
     install(Action::Run(update), Source::Antigravity)
 }
 
+/// Whether the program is Pi's own binary release, which has `export-html`
+/// beside it, or a distribution's script that execs it (`isBunBinaryRelease`).
+fn pi_binary_release(path: &str) -> bool {
+    let beside = |binary: &str| {
+        std::fs::canonicalize(binary).is_ok_and(|real| {
+            let folder = real.parent();
+            folder.is_some_and(|folder| folder.join("export-html").exists())
+        })
+    };
+    if beside(path) {
+        return true;
+    }
+    let script = wrapper_script(path);
+    let blank = [' ', '\t'];
+    let target = script.lines().find_map(|line| {
+        let rest = line.trim_start_matches(blank).strip_prefix("exec")?;
+        let after = rest.trim_start_matches(blank);
+        if after.len() == rest.len() {
+            return None;
+        }
+        let word = match after.chars().next()? {
+            quote @ ('"' | '\'') => after[1..].split_once(quote)?.0,
+            _ => after.split_whitespace().next()?,
+        };
+        (word.starts_with('/') && word.len() > 1).then_some(word)
+    });
+    script.starts_with("#!") && target.is_some_and(beside)
+}
+
+/// Whether Pi was told how to update itself, which it then does for any install.
+fn pi_updater_configured(program: &Program) -> bool {
+    let var = |name: &str| {
+        let value = program.env.get(OsStr::new(name))?.to_str()?;
+        (!value.is_empty()).then_some(value)
+    };
+    if var("PI_SELF_UPDATE_COMMAND").is_some_and(|command| !command.trim().is_empty()) {
+        return true;
+    }
+    let home = var("HOME").map_or_else(|| program.home.clone(), PathBuf::from);
+    let agent = match var("PI_CODING_AGENT_DIR") {
+        Some("~") => home,
+        Some(folder) => match folder.strip_prefix("~/") {
+            Some(rest) => home.join(rest),
+            None => PathBuf::from(folder),
+        },
+        None => home.join(".pi/agent"),
+    };
+    let text = std::fs::read_to_string(agent.join("settings.json")).unwrap_or_default();
+    let settings = serde_json::from_str::<serde_json::Value>(&text).unwrap_or_default();
+    settings["selfUpdateCommand"]
+        .as_array()
+        .is_some_and(|words| !words.is_empty() && words.iter().all(serde_json::Value::is_string))
+}
+
+/// Where upstream's chain ends for Pi: its own updater, unless a package holds
+/// it or it is the binary release, which `pi update --self` always refuses.
+fn pi_fallback(program: &Program, resolved: &str, real: &str) -> Action {
+    let packaged = [resolved, real]
+        .iter()
+        .any(|path| lower(path).contains("/node_modules/"));
+    if packaged || pi_binary_release(resolved) && !pi_updater_configured(program) {
+        Action::Manual {
+            path: Some(real.to_owned()),
+            command: None,
+        }
+    } else {
+        let args = ["update", "--self"];
+        Action::Run(update(resolved, &args, "pi-native", program.server.clone()))
+    }
+}
+
 /// `brew upgrade` of the keg that holds the program.
 fn homebrew(
     package: Option<&'static str>,
@@ -585,18 +662,41 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
     let (resolved, real) = located(program)?;
     let paths = [lower(&resolved), lower(&real)];
     let any = |test: &dyn Fn(&str) -> bool| paths.iter().any(|path| test(path));
-    // Read-only, or owned by a manager that is not ported.
+    let pi = program.driver == PI;
+    // What upstream has Pi's owner update, and only says so.
+    let manual = |command: Option<String>| {
+        Some(Install {
+            package: Some(package),
+            action: Action::Manual {
+                path: Some(real.clone()),
+                command,
+            },
+            source: Source::Registry,
+            env: env.clone(),
+        })
+    };
+    // Owned by a manager that is not ported.
     if any(&|path| {
-        path.starts_with("/nix/store/")
-            || path.starts_with("/opt/local/")
-            || path.contains("/mise/") && !path.contains("/mise/installs/node/")
+        path.contains("/mise/") && !path.contains("/mise/installs/node/")
             || under_mise(path, env)
             // A shim or wrapper is a link to mise itself.
             || path == "mise"
             || path.ends_with("/mise")
             || path.contains("/.vite-plus/bin/")
             || path.contains("/.local/share/vite-plus/bin/")
+            // Volta's Pi would take `pi update --self` for its own.
+            || pi && (path.contains("/.volta/") || path.ends_with("/volta-shim"))
     }) {
+        return None;
+    }
+    // Read-only, or MacPorts'.
+    if any(&|path| path.starts_with("/nix/store/")) {
+        return if pi { manual(None) } else { None };
+    }
+    if pi && let Some(port) = macports([&resolved, &real], env, probe).await {
+        return manual(port.map(|name| format!("sudo port upgrade {name}")));
+    }
+    if any(&|path| path.starts_with("/opt/local/")) {
         return None;
     }
     let found = |update: Update, source: Source| {
@@ -699,9 +799,17 @@ pub(crate) async fn resolve(program: &Program, probe: Probe<'_>) -> Option<Insta
         };
         return found(update("npm", &args, &lock, env.clone()), source);
     }
-    let (cask, name, keg_prefix) = keg(&real)?;
-    let brew = brew_of(keg_prefix, env, probe).await?;
-    homebrew(Some(package), brew, name, cask, env)
+    if let Some((cask, name, keg_prefix)) = keg(&real)
+        && let Some(brew) = brew_of(keg_prefix, env, probe).await
+    {
+        return homebrew(Some(package), brew, name, cask, env);
+    }
+    pi.then(|| Install {
+        package: Some(package),
+        action: pi_fallback(program, &resolved, &real),
+        source: Source::Registry,
+        env: env.clone(),
+    })
 }
 
 /// The release channel Claude's settings ask `claude update` for. It reads the

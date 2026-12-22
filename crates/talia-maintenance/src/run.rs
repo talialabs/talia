@@ -18,10 +18,12 @@ use tokio::sync::mpsc;
 
 use crate::install::behind;
 use crate::{
-    Action, Install, Maintenance, Program, Source, Update, latest, machine_lock, runs, semver,
-    update_to,
+    Action, Install, Maintenance, Program, Source, Update, installed_version, latest, machine_lock,
+    runs, semver, update_to,
 };
 
+const RESTART: &str =
+    "OpenCode CLI updated. Restart the configured local OpenCode server to use the new version.";
 const MOST_OUTPUT: usize = 10_000;
 const PROGRESS_EVERY: Duration = Duration::from_secs(1);
 const PROGRESS_LENGTH: usize = 200;
@@ -295,11 +297,15 @@ impl Runner {
         if let (Some(snapshot), Some(latest)) = (&before, &latest)
             && snapshot["installed"] == true
             && snapshot["status"] != "error"
-            && snapshot["version"]
-                .as_str()
+            && installed_version(snapshot)
                 .is_some_and(|version| semver::compare(version, latest).is_ge())
         {
-            return self.state(run, "succeeded", "Already up to date.", None);
+            let message = if server_is_older(run, snapshot) {
+                RESTART
+            } else {
+                "Already up to date."
+            };
+            return self.state(run, "succeeded", message, None);
         }
         self.state(
             run,
@@ -423,8 +429,7 @@ impl Runner {
         });
         let outdated = behind_its_download
             || snapshot.as_ref().is_some_and(|snapshot| {
-                snapshot["version"]
-                    .as_str()
+                installed_version(snapshot)
                     .zip(latest.as_deref())
                     .is_some_and(|(version, latest)| semver::compare(version, latest).is_lt())
             });
@@ -452,7 +457,13 @@ impl Runner {
                     .to_owned(),
             )
         } else {
-            ("succeeded", "Provider updated.".to_owned())
+            let restart = snapshot.as_ref().is_some_and(|it| server_is_older(run, it));
+            let message = if restart {
+                RESTART
+            } else {
+                "Provider updated."
+            };
+            ("succeeded", message.to_owned())
         };
         self.state(run, status, &message, output);
     }
@@ -544,6 +555,14 @@ fn brew_curl_limits(temporary: &std::path::Path) -> std::io::Result<tempfile::Na
         .tempfile_in(temporary)?;
     std::io::Write::write_all(&mut limits, BREW_CURL_LIMITS.as_bytes())?;
     Ok(limits)
+}
+
+/// Whether the OpenCode server that somebody runs on this machine is another
+/// release than the program (`needsOpenCodeServerRestart`).
+fn server_is_older(run: &Run, snapshot: &Value) -> bool {
+    let installed = snapshot["installedVersion"].as_str();
+    let server = snapshot["version"].as_str();
+    run.driver == "opencode" && installed.zip(server).is_some_and(|(a, b)| a != b)
 }
 
 /// Whether talia runs this provider's releases only up to some one.

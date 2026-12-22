@@ -19,6 +19,23 @@ pub(super) fn make_repository(home: &Home) {
     assert!(made.success());
 }
 
+/// `count` repositories of their own inside the project's folder.
+pub(super) fn nested_repositories(home: &Home, count: usize) {
+    let script = format!(
+        "for n in $(seq 1 {count}); do git init -q -b main r$n \
+           && git -C r$n -c user.name=Test -c user.email=test@localhost \
+                commit -qm One --allow-empty; done"
+    );
+    let made = Command::new("/bin/sh")
+        .args(["-euc", &script])
+        .current_dir(home.project())
+        .env("HOME", home.path())
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .status()
+        .expect("a shell");
+    assert!(made.success());
+}
+
 pub(super) fn git(folder: &Path, args: &[&str]) -> String {
     let done = Command::new("git")
         .args(args)

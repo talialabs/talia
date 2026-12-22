@@ -72,6 +72,8 @@ struct Machine {
     bin: &'static str,
     /// The version before an update.
     before: &'static str,
+    /// The release of a server that somebody runs beside the program.
+    server: Option<&'static str>,
     /// Instances that are on beside the driver's own.
     also: Vec<&'static str>,
     /// Instances that are off.
@@ -211,7 +213,12 @@ impl Instances for Machine {
             !self.fault.swap(false, Ordering::Relaxed),
             "a made-up fault"
         );
-        Some(json!({"installed": true, "status": "ready", "version": self.version()}))
+        let mut found = json!({"installed": true, "status": "ready", "version": self.version()});
+        if let Some(server) = self.server {
+            found["installedVersion"] = self.version().into();
+            found["version"] = server.into();
+        }
+        Some(found)
     }
 
     async fn working(&self, instances: &[String]) -> bool {
@@ -428,6 +435,37 @@ async fn a_release_that_talia_cannot_run_is_neither_offered_nor_installed() {
     assert_eq!(advisory["canUpdate"], true);
 }
 
+/// The program counts, not the server that somebody still runs with the old one.
+#[tokio::test]
+async fn an_older_server_beside_the_program_is_to_be_restarted() {
+    let (_folder, root) = folder();
+    folders(&root);
+    let package = "node/lib/node_modules/opencode-ai/bin/opencode";
+    link(&root, package, "node/bin/opencode");
+    executable(&root.join("node/bin/npm"), NPM);
+    let latest = r#"{"opencode-ai":{"latest":"1.15.0"}}"#;
+    std::fs::write(root.join("outdated"), latest).unwrap();
+    let opencode = |before| {
+        Arc::new(Machine {
+            root: root.clone(),
+            driver: "opencode",
+            bin: "node/bin",
+            before,
+            server: Some("1.14.20"),
+            ..Machine::default()
+        })
+    };
+    let restart = "OpenCode CLI updated. Restart the configured local OpenCode server to use the new version.";
+    // The program is the newest one already.
+    let states = update(&opencode("1.15.0")).await;
+    assert_eq!(last(&states), ("succeeded", restart));
+    assert!(!root.join("updated").exists());
+
+    let states = update(&opencode("1.14.20")).await;
+    assert_eq!(last(&states), ("succeeded", restart));
+    assert!(root.join("updated").exists());
+}
+
 #[tokio::test]
 async fn a_fault_does_not_block_the_next_update() {
     let (_folder, root) = folder();
@@ -596,8 +634,10 @@ async fn codex_s_own_installer_is_behind_its_channel() {
         before: "1.0.0",
         ..Machine::default()
     };
-    let channel = "https://releases.openai.com/codex/channels/latest";
-    let fetch = Arc::new(Answers(channel, r#"{"tag_name":"rust-v1.0.1"}"#));
+    let fetch = Arc::new(Answers(&[(
+        "https://releases.openai.com/codex/channels/latest",
+        r#"{"tag_name":"rust-v1.0.1"}"#,
+    )]));
     let maintenance = Maintenance::new(fetch, Arc::new(ManualClock::at(0)));
     let program = machine.program("codex").unwrap();
     let advisory = maintenance.advise(&program, true, AT).await;

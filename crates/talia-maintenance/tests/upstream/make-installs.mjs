@@ -25,6 +25,7 @@ const Resolver = await load(
 );
 const Claude = await load(NodePath.join(server, "src/provider/Drivers/ClaudeMaintenance.ts"));
 const Fx = await load(NodePath.join(upstream, "packages/provider-fx/src/server/maintenance.ts"));
+const Pi = await load(NodePath.join(upstream, "packages/provider-pi/src/server/maintenance.ts"));
 
 // The drivers' definitions that upstream does not export, as their files have them.
 const codexHome = (path) => {
@@ -120,6 +121,7 @@ for (const layout of cases) {
     codex: codex(NodePath.join(env.HOME, ".codex")),
     opencode,
     fx: Fx.makeFxMaintenance(Effect.succeed("2.0.0")),
+    pi: Pi.PiMaintenanceResolver,
   });
   const agy = Effect.gen(function* () {
     return yield* Antigravity.resolveAntigravityPathMaintenance({
@@ -166,11 +168,14 @@ for (const layout of cases) {
     NodeFS.rmSync(root, { recursive: true, force: true });
     continue;
   }
-  if (layout.driver === "fx") {
+  if (layout.driver === "fx" || layout.driver === "pi") {
     // The whole note, as it reads when the newest release is 2.0.0.
-    const asked = update !== null || capabilities.lookupLatestVersion !== undefined;
+    const asked =
+      update !== null ||
+      capabilities.lookupLatestVersion !== undefined ||
+      capabilities.packageName !== null;
     const advisory = Resolver.createProviderVersionAdvisory({
-      driver: "fx",
+      driver: layout.driver,
       currentVersion: "1.0.0",
       latestVersion: asked ? "2.0.0" : null,
       checkedAt: "1970-01-01T00:00:00.000Z",
