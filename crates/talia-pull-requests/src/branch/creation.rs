@@ -117,17 +117,23 @@ pub(super) fn of_gitlab(
     reference: Option<&str>,
     error: GlabError,
 ) -> ForgeFailure {
+    let detail = match (error, reference) {
+        (GlabError::NotFound, Some(named)) => format!(
+            "Merge request {named} was not found. Check the MR number or URL and try again."
+        ),
+        _ => error.to_string(),
+    };
     ForgeFailure {
         operation,
         reference: reference.map(str::to_owned),
-        detail: error.to_string(),
+        detail: detail.clone(),
         reason: match error {
             GlabError::Missing => Some("missing-tool"),
             GlabError::SignedOut => Some("unauthenticated"),
             GlabError::NotFound => Some("not-found"),
             GlabError::Failed | GlabError::Unreadable => None,
         },
-        cause: Some((error.tag(), error.to_string())),
+        cause: Some((error.tag(), detail)),
     }
 }
 

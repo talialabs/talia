@@ -117,6 +117,12 @@ impl Startup {
         }
     }
 
+    /// The servers of a subagent are nothing to wait for, nor to tell of.
+    pub(super) fn is_a_subagent(&mut self, native: &str, now: Timestamp, step: &mut Step) {
+        self.outcomes.remove(native);
+        self.turn_opened(native, now, step);
+    }
+
     /// `reportMcpStartup`.
     pub(super) fn report(&mut self, native: &str, step: &mut Step) {
         let root = self.roots.get(native);

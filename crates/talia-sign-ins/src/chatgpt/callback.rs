@@ -27,6 +27,12 @@ pub const PATH: &str = "/auth/callback";
 /// For the browser to read the page.
 const PAGE_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_CONNECTIONS: usize = 32;
+/// For a connection to ask for something, so that silent ones do not keep the
+/// browser out.
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+/// Between two tries when no connection can be taken, such as without a free
+/// file descriptor.
+const ACCEPT_PAUSE: Duration = Duration::from_millis(100);
 
 /// `codexCallbackUrl`: the address the browser was sent back to, if it answers
 /// this sign-in: the redirect's own address, its one state, and one code or one
@@ -102,7 +108,11 @@ pub struct Listener {
 
 impl Listener {
     /// `used` says that the answer has been given, here or by hand.
-    pub async fn open(state: String, used: Arc<AtomicBool>) -> std::io::Result<Self> {
+    pub async fn open(
+        state: String,
+        used: Arc<AtomicBool>,
+        clock: Arc<dyn Clock>,
+    ) -> std::io::Result<Self> {
         let socket = TcpListener::bind(("127.0.0.1", 0)).await?;
         let port = socket.local_addr()?.port();
         let (sender, returned) = mpsc::channel(1);
@@ -122,10 +132,14 @@ impl Listener {
                 };
                 while connections.try_join_next().is_some() {}
                 let Ok((connection, _)) = accepted else {
-                    continue;
+                    tokio::select! {
+                        () = clock.sleep(ACCEPT_PAUSE) => continue,
+                        () = closed.cancelled() => return,
+                    }
                 };
                 if connections.len() < MAX_CONNECTIONS {
-                    connections.spawn(serve(connection, Arc::clone(&asked)));
+                    let (asked, clock) = (Arc::clone(&asked), Arc::clone(&clock));
+                    connections.spawn(serve(connection, asked, clock));
                 }
             }
         });
@@ -151,17 +165,29 @@ struct Asked {
     returned: mpsc::Sender<Returned>,
 }
 
-async fn serve(connection: TcpStream, asked: Arc<Asked>) {
+async fn serve(connection: TcpStream, asked: Arc<Asked>, clock: Arc<dyn Clock>) {
     let read = CancellationToken::new();
     let _over = read.clone().drop_guard();
+    let requested = CancellationToken::new();
+    let has_request = requested.clone();
     let service = service_fn(move |request| {
+        requested.cancel();
         let (asked, read) = (Arc::clone(&asked), read.clone());
         async move { Ok::<_, Infallible>(asked.answer(&request, read).await) }
     });
     let connection = hyper::server::conn::http1::Builder::new()
         .keep_alive(false)
         .serve_connection(TokioIo::new(connection), service);
-    let _ = connection.await;
+    let is_silent = async {
+        clock.sleep(REQUEST_TIMEOUT).await;
+        if has_request.is_cancelled() {
+            std::future::pending::<()>().await;
+        }
+    };
+    tokio::select! {
+        _ = connection => {}
+        () = is_silent => {}
+    }
 }
 
 fn plain(status: StatusCode, text: &'static str) -> Response<Full<Bytes>> {

@@ -157,6 +157,10 @@ impl Instance {
             args.extend(["-c", "thread_unload_delay_secs=0"].map(str::to_owned));
         }
         args.extend(own);
+        self.command(args, cwd, marker)
+    }
+
+    pub fn command(&self, args: Vec<String>, cwd: PathBuf, marker: String) -> Command {
         Command {
             program: self.settings.binary_path.clone(),
             args,

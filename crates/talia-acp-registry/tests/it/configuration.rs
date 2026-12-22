@@ -110,6 +110,7 @@ fn shows_an_instance_as_upstream_does() {
                 can_delete: false,
                 can_logout: true,
                 configurable_providers: true,
+                can_sign_in: false,
             }
         });
         let failure = case["failure"].as_object().map(|failure| Failure {
@@ -136,8 +137,6 @@ fn shows_an_instance_as_upstream_does() {
         let mut expected = case["expected"].clone();
         // Upstream adds this to every entry, outside the builder.
         expected["investigatesCheckout"] = json!(false);
-        // Signing in from the settings page is not built.
-        expected["setup"]["canAuthenticate"] = json!(false);
         assert_eq!(found, expected, "{name}");
     }
 }

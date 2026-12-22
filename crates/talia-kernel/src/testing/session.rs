@@ -1,4 +1,4 @@
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use talia_model::*;
@@ -28,6 +28,8 @@ pub struct FakeSession {
     calls: Mutex<Vec<Call>>,
     tasks: Vec<String>,
     awaited: Mutex<Vec<AwaitTasks>>,
+    apps: Option<Arc<dyn McpApps>>,
+    snapshot: Option<ThreadSnapshot>,
 }
 
 impl FakeSession {
@@ -51,6 +53,8 @@ impl FakeSession {
             calls,
             tasks: Vec::new(),
             awaited: Mutex::default(),
+            apps: None,
+            snapshot: None,
         };
         (session, send, receive)
     }
@@ -59,12 +63,26 @@ impl FakeSession {
         Self { features, ..self }
     }
 
+    /// The session serves MCP apps.
+    pub fn with_apps(self, apps: Arc<dyn McpApps>) -> Self {
+        Self {
+            apps: Some(apps),
+            ..self
+        }
+    }
+
     /// The session has background work, whichever thread is asked about.
     pub fn with_background_work(self, background_work: bool) -> Self {
         Self {
             background_work,
             ..self
         }
+    }
+
+    /// What `read_thread_snapshot` answers; without it the session cannot say.
+    pub fn with_snapshot(self, snapshot: ThreadSnapshot) -> Self {
+        let snapshot = Some(snapshot);
+        Self { snapshot, ..self }
     }
 
     /// The background tasks that are running and can be waited for.
@@ -118,6 +136,9 @@ impl SessionRuntime for FakeSession {
     fn features(&self) -> SessionFeatures {
         self.features
     }
+    fn mcp_apps(&self) -> Option<&dyn McpApps> {
+        self.apps.as_deref()
+    }
     async fn has_background_work(&self, _thread: Option<&ProviderThread>) -> bool {
         self.background_work
     }
@@ -149,7 +170,10 @@ impl SessionRuntime for FakeSession {
         &self,
         _thread: &ProviderThread,
     ) -> Result<ThreadSnapshot, AdapterError> {
-        Err(self.unsupported("read thread snapshot"))
+        match &self.snapshot {
+            Some(snapshot) => Ok(snapshot.clone()),
+            None => Err(self.unsupported("read thread snapshot")),
+        }
     }
     async fn rollback_thread(&self, input: RollbackThread) -> Result<ThreadSnapshot, AdapterError> {
         self.record(Call::RollbackThread(Box::new(input)));

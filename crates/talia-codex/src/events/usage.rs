@@ -118,6 +118,11 @@ impl Usage {
             .map(|(sum, grown)| sum + grown);
     }
 
+    /// `markSubagentUsage`: what its subagents used is not in its count.
+    pub fn has_subagents(&mut self, turn: &str) {
+        self.turns.entry(turn.to_owned()).or_default().has_subagents = true;
+    }
+
     /// `completeCodexTurnTokenUsage`: `turnTokenUsage` of a finished turn.
     pub fn finish(&mut self, turn: &str, completed: bool, model: Option<&str>) -> Value {
         let used = self.turns.remove(turn);

@@ -2,10 +2,11 @@
 //! list their devices, clients open and close them per thread, and every change
 //! is one snapshot to whoever watches.
 
+pub mod agent;
 pub mod operations;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use async_trait::async_trait;
 use futures_util::stream::{self, StreamExt as _};
@@ -15,7 +16,9 @@ use tokio::sync::mpsc;
 
 use crate::env::HostEnv;
 use crate::error::{DeviceError, OperationReason, defect};
-use crate::host::{DeviceHost, HostError, Listing, OnPhase, Phase, Ready, node_unavailable};
+use crate::host::{
+    AgentBinding, DeviceHost, HostError, Listing, OnPhase, Phase, Ready, node_unavailable,
+};
 use crate::model::{
     Device, HostKind, HostStatus, HostStatuses, LOCAL_HOST_ID, Platform, Session, State, Status,
 };
@@ -34,6 +37,14 @@ pub struct ReadyHost {
 /// Where the newer agent-device launchers live (`AgentDeviceLaunchers`).
 #[async_trait]
 pub trait Launchers: Send + Sync {
+    /// Writes what `--config` names for a host's daemon, or for the daemon of
+    /// one of its devices, and returns its path.
+    async fn configure(
+        &self,
+        host_id: &str,
+        device_id: Option<&str>,
+        daemon: &AgentBinding,
+    ) -> Result<String, DeviceError>;
     async fn bind(&self, session: &str, target_args: &[String]) -> Result<String, DeviceError>;
     /// Removes every launcher whose session is not in `live`.
     async fn prune(&self, live: &HashSet<String>);
@@ -114,6 +125,8 @@ pub(crate) struct Bound {
 }
 
 pub struct DeviceService {
+    /// Itself, for work that must finish when its caller is dropped.
+    me: Weak<Self>,
     settings: Arc<dyn Settings>,
     clock: Arc<dyn Clock>,
     installer: Option<Arc<dyn ToolInstaller>>,
@@ -183,7 +196,8 @@ impl DeviceService {
             revision: 0,
             hosts: summaries,
         };
-        let service = Arc::new(Self {
+        let service = Arc::new_cyclic(|me| Self {
+            me: me.clone(),
             settings: deps.settings,
             clock: deps.clock,
             installer: deps.installer,
@@ -245,8 +259,13 @@ impl DeviceService {
     /// [`change`](Self::change), pruning the launchers of ended sessions.
     pub(crate) async fn publish(&self, update: impl FnOnce(&mut State)) -> State {
         let (state, retired) = self.change(update);
-        if retired {
-            self.prune_launchers().await;
+        if retired && let Some(service) = self.me.upgrade() {
+            // A task of its own: a call that is cancelled must not leave a
+            // launcher behind with its session unreleased.
+            let pruned = tokio::spawn(async move { service.prune_launchers().await });
+            if let Err(error) = pruned.await {
+                tracing::warn!(%error, "could not prune the agent-device launchers");
+            }
         }
         state
     }

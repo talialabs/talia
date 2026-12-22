@@ -29,7 +29,10 @@ fn not_sendable(message: impl Into<String>) -> ToolError {
 }
 
 /// `latestSteerableRun`.
-fn steerable<'a>(runs: &'a [Run], turns: &[talia_model::ProviderTurn]) -> Option<&'a Run> {
+pub(super) fn steerable<'a>(
+    runs: &'a [Run],
+    turns: &[talia_model::ProviderTurn],
+) -> Option<&'a Run> {
     let running = |run: &&Run| {
         let attempt = run.active_attempt_id.as_ref();
         run.status == RunStatus::Running

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use talia_model::{ProviderApprovalDecision, ProviderInteractionMode};
 use talia_provider::{RuntimePolicy, Workspace};
 
-use crate::{approvals, params};
+use crate::{approvals, elicitation, params};
 
 fn fixture() -> Value {
     serde_json::from_str(include_str!("../tests/fixtures/requests.json")).unwrap()
@@ -88,5 +88,29 @@ fn a_model_without_a_choice_gets_upstreams_effort() {
         selection["instanceId"] = json!("codex");
         let selection = serde_json::from_value(selection).unwrap();
         json!(params::effort(models, &selection))
+    });
+}
+
+#[test]
+fn a_question_of_an_mcp_server_looks_and_ends_as_upstreams_does() {
+    let cases = include_str!("../tests/fixtures/elicitation.json");
+    compare(&serde_json::from_str(cases).unwrap(), |it| {
+        let (app, options) = elicitation::describe(it);
+        let decisions = [
+            "accept",
+            "acceptForSession",
+            "acceptAlways",
+            "decline",
+            "cancel",
+        ];
+        let answers = decisions.map(|decision| {
+            elicitation::response(it, serde_json::from_value(json!(decision)).unwrap())
+        });
+        json!({
+            "appName": app,
+            "options": options,
+            "tool": elicitation::lasting_tool(it),
+            "answers": answers,
+        })
     });
 }

@@ -171,6 +171,7 @@ impl World {
             settings: Need::ready(self.clone()),
             turns: Need::ready(self.clone()),
             credentials: Want::ready(self.clone()),
+            app_notes: Want::absent(),
         }
     }
 

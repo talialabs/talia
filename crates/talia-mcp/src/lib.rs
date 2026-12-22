@@ -6,6 +6,7 @@
 //! which tools are missing.
 
 mod agent_tools;
+mod apps;
 mod arguments;
 mod caller;
 mod catalogue;

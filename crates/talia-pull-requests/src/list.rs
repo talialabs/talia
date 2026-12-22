@@ -552,6 +552,10 @@ impl Listing {
         &self,
         input: &Value,
     ) -> Result<Option<Fingerprint>, ReadFailure> {
+        // GitLab has no cheap read of what changed.
+        if self.on_gitlab(input).await.is_some() {
+            return Ok(None);
+        }
         let repository = self.addressed(input).await;
         let repository = repository.map_err(|error| ReadFailure::of_wire(&error))?;
         let Some((owner, name)) = repository.name.split_once('/') else {

@@ -23,8 +23,8 @@ async fn a_lock_that_is_not_shared_is_told() {
             ] {
                 codex.answers(method, result).await;
             }
-            // These three are asked at once.
-            for _ in 0..3 {
+            // These four are asked at once.
+            for _ in 0..4 {
                 let id = codex.request().await["id"].clone();
                 codex
                     .say(json!({ "id": id, "result": { "data": [] } }))

@@ -80,6 +80,9 @@ pub struct DispatchOptions {
     /// Stored behind the command's own events, in the same commit. For whoever
     /// also holds the lock of the thread it is about.
     pub also: Option<Box<EventDraft>>,
+    /// `CanRememberProjectApproval`: the caller may change settings, so an
+    /// answer of theirs may allow a tool for the whole project.
+    pub can_remember_project_approval: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -88,6 +91,13 @@ pub struct Dispatched {
     pub events: Vec<Arc<StoredEvent>>,
     /// The command id had been accepted before.
     pub replayed: bool,
+}
+
+/// Removes what is left of a deleted thread, so that it can be made anew
+/// (`purgeDeletedThread`). `talia-log`.
+#[async_trait]
+pub trait DeletedContent: Send + Sync {
+    async fn purge_deleted_thread(&self, thread_id: &ThreadId) -> Result<(), Cause>;
 }
 
 /// Copies the history of a thread's native session into it
@@ -746,6 +756,9 @@ pub struct WantedWorktree {
     /// The chosen ones were picked for an agent that could not name them, so a
     /// found one that fails is left out.
     pub discovered_optional: bool,
+    /// The default repositories are all of them, past the usual number: a
+    /// scheduled run has nobody to choose.
+    pub uncapped: bool,
     /// When the launch began to look for the base the client did not name.
     pub project_check_started_at: Option<Timestamp>,
     /// The thread of the agent that asked for it, if one did. The project's own
@@ -1608,7 +1621,8 @@ pub trait ProviderStatus: Send + Sync {
     /// Asks the agent. With `usageLimits` when the account's are known.
     async fn check(&self, now: i64) -> serde_json::Value;
     /// The limits alone (`ServerProviderUsageLimits`), for when somebody asks
-    /// again. `None`: this driver has none.
+    /// again. `None`: this driver has none. `auth` beside them names what the
+    /// reading said about the account: `email`, `workspaceId`, `label`.
     async fn limits(&self, _now: i64) -> Option<serde_json::Value> {
         None
     }
@@ -1950,6 +1964,9 @@ pub struct BranchPullRequest {
     /// The checked-out commit is what that pull request merged into the default
     /// branch, so nothing of it is left to ship.
     pub shipped: bool,
+    /// The forge could not be asked: the two above are at best what was seen
+    /// last, and nothing may be removed on their word.
+    pub failed: bool,
 }
 
 /// Where a project's icon is, as a signed asset URL names it.
@@ -2612,4 +2629,77 @@ pub trait PullRequestActions: Send + Sync {
         method: &str,
         input: serde_json::Value,
     ) -> Result<serde_json::Value, serde_json::Value>;
+}
+
+/// The `issues.*` calls by name, and what only the agents' tools ask besides:
+/// `projectScope`, `resolveUrl` and `linkMetadata`. A failure is the error as
+/// a client reads it. `talia-issues`.
+#[async_trait]
+pub trait IssueActions: Send + Sync {
+    async fn issues(
+        &self,
+        method: &str,
+        input: serde_json::Value,
+    ) -> Result<serde_json::Value, serde_json::Value>;
+}
+
+/// Stopping an agent that ignored Stop (`ThreadManagementService.forceStopThread`),
+/// for `t3_thread_force_stop`. Implemented by `talia-cmd-control`.
+#[async_trait]
+pub trait ThreadForceStop: Send + Sync {
+    /// Upstream's `{outcome, sharedWithThreadIds}`, unless a newer run than
+    /// `run_id` has started.
+    async fn force_stop(
+        &self,
+        thread_id: ThreadId,
+        run_id: RunId,
+    ) -> Result<serde_json::Value, ForceStopRefusal>;
+}
+
+/// Why [`ThreadForceStop`] did not, in upstream's words.
+#[derive(Debug, thiserror::Error)]
+pub enum ForceStopRefusal {
+    #[error("{0}")]
+    Superseded(String),
+    #[error("{0}")]
+    Failed(String),
+}
+
+/// Reports about the app that an agent writes (`FeedbackService.submit`), for
+/// `t3_feedback`. Implemented by `talia-feedback`.
+#[async_trait]
+pub trait AgentFeedback: Send + Sync {
+    /// Upstream's answer: a stored report, or that a card waits for the user.
+    async fn submit(&self, draft: FeedbackDraft) -> Result<serde_json::Value, FeedbackRefusal>;
+}
+
+/// One call of [`AgentFeedback::submit`].
+#[derive(Debug, Clone)]
+pub struct FeedbackDraft {
+    /// The tool's arguments.
+    pub input: serde_json::Value,
+    /// The thread of the calling agent.
+    pub thread: Option<FeedbackThread>,
+    /// `t3 feedback` asks.
+    pub from_cli: bool,
+    /// Every tool this server has, which a report may name.
+    pub tool_names: Vec<String>,
+}
+
+/// What a report needs to know of its thread.
+#[derive(Debug, Clone)]
+pub struct FeedbackThread {
+    pub id: ThreadId,
+    pub active_run_id: Option<RunId>,
+    /// Words that no report may hold: the project's and thread's names and places.
+    pub private: Vec<String>,
+}
+
+/// Why no report was made, in upstream's words.
+#[derive(Debug, thiserror::Error)]
+pub enum FeedbackRefusal {
+    #[error("{0}")]
+    Invalid(String),
+    #[error("{0}")]
+    Failed(String),
 }

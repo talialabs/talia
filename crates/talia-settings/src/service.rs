@@ -449,22 +449,8 @@ impl SettingsService {
             .map_err(|error| RpcError::Die(error.to_string()))?;
         let change = payload.get("patch").cloned().unwrap_or_else(|| json!({}));
         let mutation = payload.get("providerInstanceMutation").cloned();
-        let path = self.path.clone();
         let changed = self
-            .change(move |current| {
-                refuse_unkept_secrets(&change, &path)?;
-                if let Some(mutation) = &mutation {
-                    refuse_taken_instance(current, mutation, &path)?;
-                }
-                let mut next = patch::apply(current, &change);
-                if let Some(mutation) = &mutation {
-                    let defaults = schema::default_settings().map_err(|error| {
-                        ServerSettingsError::new("normalize", &path).because("Error", error)
-                    })?;
-                    patch::mutate_provider_instance(&mut next, mutation, &defaults);
-                }
-                Ok(next)
-            })
+            .patched(change, mutation)
             .await
             .map_err(|error| RpcError::Fail(error.wire()))?;
         let answer =
@@ -474,6 +460,45 @@ impl SettingsService {
         } else {
             answer
         })
+    }
+
+    /// `updateSettings` of the service: a patch of the server itself may also
+    /// remember a tool that is always allowed, which no client can send.
+    ///
+    /// # Errors
+    ///
+    /// As [`Self::update`].
+    pub(crate) async fn patch(
+        self: &Arc<Self>,
+        patch: &Value,
+    ) -> Result<Value, ServerSettingsError> {
+        let patch = schema::decode("ServerSettingsPatch", patch).map_err(|error| {
+            ServerSettingsError::new("normalize", &self.path).because("SchemaError", error)
+        })?;
+        self.patched(patch, None).await
+    }
+
+    async fn patched(
+        self: &Arc<Self>,
+        change: Value,
+        mutation: Option<Value>,
+    ) -> Result<Value, ServerSettingsError> {
+        let path = self.path.clone();
+        self.change(move |current| {
+            refuse_unkept_secrets(&change, &path)?;
+            if let Some(mutation) = &mutation {
+                refuse_taken_instance(current, mutation, &path)?;
+            }
+            let mut next = patch::apply(current, &change);
+            if let Some(mutation) = &mutation {
+                let defaults = schema::default_settings().map_err(|error| {
+                    ServerSettingsError::new("normalize", &path).because("Error", error)
+                })?;
+                patch::mutate_provider_instance(&mut next, mutation, &defaults);
+            }
+            Ok(next)
+        })
+        .await
     }
 
     /// [`talia_kernel::SignInStore::save_sign_in`].

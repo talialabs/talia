@@ -587,6 +587,63 @@ async fn a_login_that_is_being_saved_does_not_outlive_signing_out() {
     }
 }
 
+/// Asks as the browser does, and reads until the connection ends.
+async fn asks(port: u16, target: &str) -> String {
+    let mut browser = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    let request = format!("GET {target} HTTP/1.1\r\nhost: 127.0.0.1\r\n\r\n");
+    browser.write_all(request.as_bytes()).await.unwrap();
+    let mut page = String::new();
+    browser.read_to_string(&mut page).await.unwrap();
+    page
+}
+
+/// Whoever gives a sign-in up while it is checked still sees a page.
+#[tokio::test]
+async fn the_browser_hears_that_a_sign_in_was_given_up() {
+    let mut world = World::new().await;
+    let start = json!(["start", null, "server"]);
+    world.step(start.as_array().unwrap()).await.unwrap();
+    let _held = world.server.hold();
+    let url = Url::parse(&world.returned(&Map::new())).unwrap();
+    let target = url[url::Position::BeforePath..].to_owned();
+    let browser = tokio::spawn(async move { asks(url.port().unwrap(), &target).await });
+    while world.server.times("/token") == 0 {
+        tokio::task::yield_now().await;
+    }
+    let id = world.attempt.clone();
+    world.flow.cancel("own", &id).await.unwrap();
+    let page = browser.await.unwrap();
+    assert!(page.starts_with("HTTP/1.1 200"), "{page}");
+    assert!(page.contains("Sign-in couldn"), "{page}");
+    assert_eq!(world.records(), json!({}));
+}
+
+/// Connections that ask for nothing do not keep the browser out for long.
+#[tokio::test]
+async fn silent_connections_end() {
+    let mut world = World::new().await;
+    let start = json!(["start", null, "server"]);
+    world.step(start.as_array().unwrap()).await.unwrap();
+    let before = world.clock.sleepers();
+    let url = Url::parse(&world.returned(&Map::new())).unwrap();
+    let port = url.port().unwrap();
+    let mut silent = Vec::new();
+    for _ in 0..32 {
+        silent.push(TcpStream::connect(("127.0.0.1", port)).await.unwrap());
+    }
+    while world.clock.sleepers() < before + 32 {
+        tokio::task::yield_now().await;
+    }
+    // One too many is closed at once.
+    let mut late = TcpStream::connect(("127.0.0.1", port)).await.unwrap();
+    assert_eq!(late.read(&mut [0]).await.unwrap(), 0);
+    world.clock.advance(Duration::from_secs(10)).await;
+    for connection in &mut silent {
+        assert_eq!(connection.read(&mut [0]).await.unwrap(), 0);
+    }
+    assert!(asks(port, "/elsewhere").await.starts_with("HTTP/1.1 404"));
+}
+
 /// Its tokens are about to end.
 async fn signed_in() -> World {
     let mut world = World::new().await;
@@ -675,9 +732,17 @@ fn only_the_user_can_read_what_is_kept() {
     let file = files[0].as_ref().unwrap().path();
     assert_eq!(file, folder.path.join(format!("{name}.bin")));
     assert_eq!(mode(&file), 0o600);
+    // What a crash left of a write, and another account's.
+    let other = format!("{}.bin", name_of("codex-chatgpt", "other"));
+    for left in [format!("{name}.bin.one.tmp"), other.clone()] {
+        std::fs::write(folder.path.join(left), "tokens").unwrap();
+    }
     folder.remove(&name).unwrap();
     folder.remove(&name).unwrap();
     assert_eq!(folder.get(&name).unwrap(), None);
+    let left = std::fs::read_dir(&folder.path).unwrap();
+    let left: Vec<_> = left.map(|file| file.unwrap().file_name()).collect();
+    assert_eq!(left, [other.as_str()]);
 }
 
 #[test]
