@@ -1,0 +1,4366 @@
+[
+ null,
+ null,
+ null,
+ null,
+ {
+  "items": [
+   {
+    "actionId": "own",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "own",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Generating commit message..."
+   },
+   {
+    "actionId": "own",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "own",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main 377e1df] Parity subject"
+   },
+   {
+    "actionId": "own",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "2 files changed, 2 insertions(+)"
+   },
+   {
+    "actionId": "own",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 n"
+   },
+   {
+    "actionId": "own",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "377e1df22f98ae8b62a6e02b91842cbbb5551551",
+      "subject": "Parity subject"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 377e1df",
+      "description": "Parity subject",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- capture the primary user-visible or developer-visible change\n\nAdditional instructions:\nFollow the repository's established commit message style when examples are available.\n\nRecent commit subjects from this repository:\nAdd notes\nFeature: two\nSide work\nFeature: one\n\nLocal AGENTS.md:\nUse short subjects.\n\nLocal CLAUDE.md:\nClaude notes.\n\nBranch: main\n\nStaged files:\nM\ta\nA\tn\n\nStaged patch:\ndiff --git a/a b/a\nindex 814f4a4..de7b749 100644\n--- a/a\n+++ b/a\n@@ -1,2 +1,3 @@\n one\n two\n+more\ndiff --git a/n b/n\nnew file mode 100644\nindex 0000000..3e75765\n--- /dev/null\n+++ b/n\n@@ -0,0 +1 @@\n+new\n\n---\n",
+ "377e1df22f98ae8b62a6e02b91842cbbb5551551\nParity subject\n\nParity body\n--\neda8f9367b78840c95238df2e7637ef1760c76cd\nAdd notes\n--\nmain\n",
+ {
+  "items": [
+   {
+    "actionId": "same",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "same",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Generating commit message..."
+   },
+   {
+    "actionId": "same",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "same",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main 2548061] Parity subject"
+   },
+   {
+    "actionId": "same",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "same",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 b"
+   },
+   {
+    "actionId": "same",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "25480617d5248f386014f649d3ecab53fd3807b6",
+      "subject": "Parity subject"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 2548061",
+      "description": "Parity subject",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- capture the primary user-visible or developer-visible change\n\nAdditional instructions:\nFollow the repository's established commit message style when examples are available.\n\nRecent commit subjects from this repository:\nStart\n\nLocal AGENTS.md:\nOne file.\n\nBranch: main\n\nStaged files:\nA\tb\n\nStaged patch:\ndiff --git a/b b/b\nnew file mode 100644\nindex 0000000..6178079\n--- /dev/null\n+++ b/b\n@@ -0,0 +1 @@\n+b\n\n---\n",
+ "25480617d5248f386014f649d3ecab53fd3807b6\nParity subject\n\nParity body\n--\nef7b9614170b901b4af9c99c6fe7f947445a0a4f\nStart\n--\nmain\n",
+ {
+  "items": [
+   {
+    "actionId": "apart",
+    "cwd": "$ROOT/apart",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "apart",
+    "cwd": "$ROOT/apart",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Generating commit message..."
+   },
+   {
+    "actionId": "apart",
+    "cwd": "$ROOT/apart",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "apart",
+    "cwd": "$ROOT/apart",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main 233c036] Parity subject"
+   },
+   {
+    "actionId": "apart",
+    "cwd": "$ROOT/apart",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "apart",
+    "cwd": "$ROOT/apart",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 b"
+   },
+   {
+    "actionId": "apart",
+    "cwd": "$ROOT/apart",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "233c0360bf25e5a64d2b06d732859be8a0ffcdd5",
+      "subject": "Parity subject"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 233c036",
+      "description": "Parity subject",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- capture the primary user-visible or developer-visible change\n\nAdditional instructions:\nFollow the repository's established commit message style when examples are available.\n\nRecent commit subjects from this repository:\nStart\n\nBranch: main\n\nStaged files:\nA\tb\n\nStaged patch:\ndiff --git a/b b/b\nnew file mode 100644\nindex 0000000..6178079\n--- /dev/null\n+++ b/b\n@@ -0,0 +1 @@\n+b\n\n---\n",
+ "233c0360bf25e5a64d2b06d732859be8a0ffcdd5\nParity subject\n\nParity body\n--\n3390dd71d20021e58e161bb7231327029188a1fe\nStart\n--\nmain\n",
+ {
+  "items": [
+   {
+    "actionId": "unborn",
+    "cwd": "$ROOT/unborn",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "unborn",
+    "cwd": "$ROOT/unborn",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Generating commit message..."
+   },
+   {
+    "actionId": "unborn",
+    "cwd": "$ROOT/unborn",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "unborn",
+    "cwd": "$ROOT/unborn",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main (root-commit) 7b2853f] Parity subject"
+   },
+   {
+    "actionId": "unborn",
+    "cwd": "$ROOT/unborn",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "unborn",
+    "cwd": "$ROOT/unborn",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a"
+   },
+   {
+    "actionId": "unborn",
+    "cwd": "$ROOT/unborn",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "7b2853fc0e19f13887f26bd23de0b85a13d8922d",
+      "subject": "Parity subject"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 7b2853f",
+      "description": "Parity subject",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- capture the primary user-visible or developer-visible change\n\nAdditional instructions:\nFollow the repository's established commit message style when examples are available.\n\nBranch: main\n\nStaged files:\nA\ta\n\nStaged patch:\ndiff --git a/a b/a\nnew file mode 100644\nindex 0000000..7898192\n--- /dev/null\n+++ b/a\n@@ -0,0 +1 @@\n+a\n\n---\n",
+ "7b2853fc0e19f13887f26bd23de0b85a13d8922d\nParity subject\n\nParity body\n--\nmain\n",
+ {
+  "items": [
+   {
+    "actionId": "detached",
+    "cwd": "$ROOT/detached",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "detached",
+    "cwd": "$ROOT/detached",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Generating commit message..."
+   },
+   {
+    "actionId": "detached",
+    "cwd": "$ROOT/detached",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "detached",
+    "cwd": "$ROOT/detached",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[detached HEAD 76275d2] Parity subject"
+   },
+   {
+    "actionId": "detached",
+    "cwd": "$ROOT/detached",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "detached",
+    "cwd": "$ROOT/detached",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "76275d2eac060d46563d912cd1db485fc23665fd",
+      "subject": "Parity subject"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 76275d2",
+      "description": "Parity subject",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- capture the primary user-visible or developer-visible change\n\nAdditional instructions:\nFollow the repository's established commit message style when examples are available.\n\nRecent commit subjects from this repository:\nStart\n\nBranch: (detached)\n\nStaged files:\nM\ta\n\nStaged patch:\ndiff --git a/a b/a\nindex 7898192..422c2b7 100644\n--- a/a\n+++ b/a\n@@ -1 +1,2 @@\n a\n+b\n\n---\n",
+ "76275d2eac060d46563d912cd1db485fc23665fd\nParity subject\n\nParity body\n--\n43b44c5c56487fe6214865304aac226c31f8ea1e\nStart\n--\n",
+ {
+  "items": [
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Generating commit message..."
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main dc2769a] Parity subject"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "301 files changed, 12040 insertions(+)"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-100"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-101"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-102"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-103"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-104"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-105"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-106"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-107"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-108"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-109"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-110"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-111"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-112"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-113"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-114"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-115"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-116"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-117"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-118"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-119"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-120"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-121"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-122"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-123"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-124"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-125"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-126"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-127"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-128"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-129"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-130"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-131"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-132"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-133"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-134"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-135"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-136"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-137"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-138"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-139"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-140"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-141"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-142"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-143"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-144"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-145"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-146"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-147"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-148"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-149"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-150"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-151"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-152"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-153"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-154"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-155"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-156"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-157"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-158"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-159"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-160"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-161"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-162"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-163"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-164"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-165"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-166"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-167"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-168"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-169"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-170"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-171"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-172"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-173"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-174"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-175"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-176"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-177"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-178"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-179"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-180"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-181"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-182"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-183"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-184"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-185"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-186"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-187"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-188"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-189"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-190"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-191"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-192"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-193"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-194"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-195"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-196"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-197"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-198"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-199"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-200"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-201"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-202"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-203"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-204"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-205"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-206"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-207"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-208"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-209"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-210"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-211"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-212"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-213"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-214"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-215"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-216"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-217"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-218"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-219"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-220"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-221"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-222"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-223"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-224"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-225"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-226"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-227"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-228"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-229"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-230"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-231"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-232"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-233"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-234"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-235"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-236"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-237"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-238"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-239"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-240"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-241"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-242"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-243"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-244"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-245"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-246"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-247"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-248"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-249"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-250"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-251"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-252"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-253"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-254"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-255"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-256"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-257"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-258"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-259"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-260"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-261"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-262"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-263"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-264"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-265"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-266"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-267"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-268"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-269"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-270"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-271"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-272"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-273"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-274"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-275"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-276"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-277"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-278"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-279"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-280"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-281"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-282"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-283"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-284"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-285"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-286"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-287"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-288"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-289"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-290"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-291"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-292"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-293"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-294"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-295"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-296"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-297"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-298"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-299"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-300"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-301"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-302"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-303"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-304"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-305"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-306"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-307"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-308"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-309"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-310"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-311"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-312"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-313"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-314"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-315"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-316"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-317"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-318"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-319"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-320"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-321"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-322"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-323"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-324"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-325"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-326"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-327"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-328"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-329"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-330"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-331"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-332"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-333"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-334"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-335"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-336"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-337"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-338"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-339"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-340"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-341"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-342"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-343"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-344"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-345"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-346"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-347"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-348"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-349"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-350"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-351"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-352"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-353"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-354"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-355"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-356"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-357"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-358"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-359"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-360"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-361"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-362"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-363"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-364"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-365"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-366"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-367"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-368"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-369"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-370"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-371"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-372"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-373"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-374"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-375"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-376"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-377"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-378"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-379"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-380"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-381"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-382"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-383"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-384"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-385"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-386"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-387"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-388"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-389"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-390"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-391"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-392"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-393"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-394"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-395"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-396"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-397"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-398"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-399"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "create mode 100644 a-file-with-a-rather-long-name-400"
+   },
+   {
+    "actionId": "large",
+    "cwd": "$ROOT/large",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "dc2769a90f2c7fd13946a05a97f3ab2792123a28",
+      "subject": "Parity subject"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed dc2769a",
+      "description": "Parity subject",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "46657 units, sha256 31a127958cc68f5bf156532c160f0a5ebdbd04c3db078a6310205d0a7bfd8c75",
+ "Parity subject\n\nParity body\n\n",
+ null,
+ {
+  "items": [
+   {
+    "actionId": "conventional",
+    "cwd": "$ROOT/conventional",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "conventional",
+    "cwd": "$ROOT/conventional",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Generating commit message..."
+   },
+   {
+    "actionId": "conventional",
+    "cwd": "$ROOT/conventional",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "conventional",
+    "cwd": "$ROOT/conventional",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main 1d1b5ce] feat(ui): add IT"
+   },
+   {
+    "actionId": "conventional",
+    "cwd": "$ROOT/conventional",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "conventional",
+    "cwd": "$ROOT/conventional",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "1d1b5cecbabc96fed7f946ea7eb32df4ee4582ec",
+      "subject": "feat(ui): add IT"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 1d1b5ce",
+      "description": "feat(ui): add IT",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- capture the primary user-visible or developer-visible change\n\nAdditional instructions:\nUse Conventional Commits when generating commit subjects. Prefer the narrowest accurate type and include a scope only when it is obvious from the diff. Start the description after the colon with a lowercase word, never a proper noun or acronym, because commitlint rejects a capitalized description.\n\nBranch: main\n\nStaged files:\nM\ta\n\nStaged patch:\ndiff --git a/a b/a\nindex 7898192..422c2b7 100644\n--- a/a\n+++ b/a\n@@ -1 +1,2 @@\n a\n+b\n\n---\n",
+ "1d1b5cecbabc96fed7f946ea7eb32df4ee4582ec\nfeat(ui): add IT\n\n- why\n--\n43b44c5c56487fe6214865304aac226c31f8ea1e\nStart\n--\nmain\n",
+ null,
+ {
+  "items": [
+   {
+    "actionId": "named",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "named",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Generating commit message..."
+   },
+   {
+    "actionId": "named",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "named",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main 43141ea] Parity subject"
+   },
+   {
+    "actionId": "named",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "named",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "43141eac23d42b4501439c154894aa519b254cf0",
+      "subject": "Parity subject"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 43141ea",
+      "description": "Parity subject",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- capture the primary user-visible or developer-visible change\n\nAdditional instructions:\nWrite in rhyme.\n\nBranch: main\n\nStaged files:\nM\ta\n\nStaged patch:\ndiff --git a/a b/a\nindex de7b749..2c8b6da 100644\n--- a/a\n+++ b/a\n@@ -1,3 +1,4 @@\n one\n two\n more\n+c\n\n---\n",
+ null,
+ null,
+ {
+  "items": [
+   {
+    "actionId": "threads",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "threads",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Generating commit message..."
+   },
+   {
+    "actionId": "threads",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "threads",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main 71b796a] Parity subject"
+   },
+   {
+    "actionId": "threads",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "threads",
+    "cwd": "$ROOT/same",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "71b796a1704aff35e0f529a4459d782daa77f452",
+      "subject": "Parity subject"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 71b796a",
+      "description": "Parity subject",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- capture the primary user-visible or developer-visible change\n\nBranch: main\n\nStaged files:\nM\tb\n\nStaged patch:\ndiff --git a/b b/b\nindex 6178079..9ddeb5c 100644\n--- a/b\n+++ b/b\n@@ -1 +1,2 @@\n b\n+c\n\n---\n",
+ {
+  "items": [
+   {
+    "actionId": "custom",
+    "cwd": "$ROOT/custom",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "custom",
+    "cwd": "$ROOT/custom",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Generating commit message..."
+   },
+   {
+    "actionId": "custom",
+    "cwd": "$ROOT/custom",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "custom",
+    "cwd": "$ROOT/custom",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main 76275d2] Parity subject"
+   },
+   {
+    "actionId": "custom",
+    "cwd": "$ROOT/custom",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "custom",
+    "cwd": "$ROOT/custom",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "76275d2eac060d46563d912cd1db485fc23665fd",
+      "subject": "Parity subject"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 76275d2",
+      "description": "Parity subject",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- capture the primary user-visible or developer-visible change\n\nAdditional instructions:\nWrite in rhyme.\n\nBranch: main\n\nStaged files:\nM\ta\n\nStaged patch:\ndiff --git a/a b/a\nindex 7898192..422c2b7 100644\n--- a/a\n+++ b/a\n@@ -1 +1,2 @@\n a\n+b\n\n---\n",
+ {
+  "items": [
+   {
+    "actionId": "unsaid",
+    "cwd": "$ROOT/unsaid",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "unsaid",
+    "cwd": "$ROOT/unsaid",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Generating commit message..."
+   },
+   {
+    "actionId": "unsaid",
+    "cwd": "$ROOT/unsaid",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "unsaid",
+    "cwd": "$ROOT/unsaid",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main 76275d2] Parity subject"
+   },
+   {
+    "actionId": "unsaid",
+    "cwd": "$ROOT/unsaid",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "unsaid",
+    "cwd": "$ROOT/unsaid",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "76275d2eac060d46563d912cd1db485fc23665fd",
+      "subject": "Parity subject"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 76275d2",
+      "description": "Parity subject",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- capture the primary user-visible or developer-visible change\n\nBranch: main\n\nStaged files:\nM\ta\n\nStaged patch:\ndiff --git a/a b/a\nindex 7898192..422c2b7 100644\n--- a/a\n+++ b/a\n@@ -1 +1,2 @@\n a\n+b\n\n---\n",
+ null,
+ null,
+ {
+  "items": [
+   {
+    "actionId": "odd-0",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "odd-0",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Generating commit message..."
+   },
+   {
+    "actionId": "odd-0",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "odd-0",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main 5d9b7a1] Update project files"
+   },
+   {
+    "actionId": "odd-0",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "odd-0",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "5d9b7a195f231a8f4eb648598b5ec84ef4f6cf20",
+      "subject": "Update project files"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 5d9b7a1",
+      "description": "Update project files",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- capture the primary user-visible or developer-visible change\n\nAdditional instructions:\nFollow the repository's established commit message style when examples are available.\n\nRecent commit subjects from this repository:\nParity subject\nParity subject\nAdd notes\nFeature: two\nSide work\nFeature: one\n\nLocal AGENTS.md:\nUse short subjects.\n\nLocal CLAUDE.md:\nClaude notes.\n\nBranch: main\n\nStaged files:\nM\ta\n\nStaged patch:\ndiff --git a/a b/a\nindex 2c8b6da..66b5188 100644\n--- a/a\n+++ b/a\n@@ -2,3 +2,4 @@ one\n two\n more\n c\n+0\n\n---\n",
+ "5d9b7a195f231a8f4eb648598b5ec84ef4f6cf20\nUpdate project files\n--\n43141eac23d42b4501439c154894aa519b254cf0\nParity subject\n\nParity body\n--\nmain\n",
+ null,
+ null,
+ {
+  "items": [
+   {
+    "actionId": "odd-1",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "odd-1",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Generating commit message..."
+   },
+   {
+    "actionId": "odd-1",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing..."
+   },
+   {
+    "actionId": "odd-1",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[main efbcec6] aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+   },
+   {
+    "actionId": "odd-1",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "odd-1",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "efbcec6e9fa4491da09dd93bd2c7ae5c0755ebd9",
+      "subject": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed efbcec6",
+      "description": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- capture the primary user-visible or developer-visible change\n\nAdditional instructions:\nFollow the repository's established commit message style when examples are available.\n\nRecent commit subjects from this repository:\nUpdate project files\nParity subject\nParity subject\nAdd notes\nFeature: two\nSide work\nFeature: one\n\nLocal AGENTS.md:\nUse short subjects.\n\nLocal CLAUDE.md:\nClaude notes.\n\nBranch: main\n\nStaged files:\nM\ta\n\nStaged patch:\ndiff --git a/a b/a\nindex 66b5188..2e766c2 100644\n--- a/a\n+++ b/a\n@@ -3,3 +3,4 @@ two\n more\n c\n 0\n+1\n\n---\n",
+ "efbcec6e9fa4491da09dd93bd2c7ae5c0755ebd9\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\nKept.\n--\n5d9b7a195f231a8f4eb648598b5ec84ef4f6cf20\nUpdate project files\n--\nmain\n",
+ null,
+ null,
+ {
+  "items": [
+   {
+    "actionId": "odd-2",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "odd-2",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Generating commit message..."
+   },
+   {
+    "actionId": "odd-2",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_failed",
+    "phase": "commit",
+    "message": "Text generation failed in generateCommitMessage: Claude returned invalid structured output."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "TextGenerationError",
+      "operation": "generateCommitMessage",
+      "detail": "Claude returned invalid structured output.",
+      "cause": {
+       "name": "SchemaError",
+       "message": "Missing key\n  at [\"body\"]"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- capture the primary user-visible or developer-visible change\n\nAdditional instructions:\nFollow the repository's established commit message style when examples are available.\n\nRecent commit subjects from this repository:\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nUpdate project files\nParity subject\nParity subject\nAdd notes\nFeature: two\nSide work\nFeature: one\n\nLocal AGENTS.md:\nUse short subjects.\n\nLocal CLAUDE.md:\nClaude notes.\n\nBranch: main\n\nStaged files:\nM\ta\n\nStaged patch:\ndiff --git a/a b/a\nindex 2e766c2..8f88ab8 100644\n--- a/a\n+++ b/a\n@@ -4,3 +4,4 @@ more\n c\n 0\n 1\n+2\n\n---\n",
+ "efbcec6e9fa4491da09dd93bd2c7ae5c0755ebd9\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\nKept.\n--\n5d9b7a195f231a8f4eb648598b5ec84ef4f6cf20\nUpdate project files\n--\n M a\nmain\n",
+ null,
+ null,
+ {
+  "items": [
+   {
+    "actionId": "odd-3",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "odd-3",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Generating commit message..."
+   },
+   {
+    "actionId": "odd-3",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_failed",
+    "phase": "commit",
+    "message": "Text generation failed in generateCommitMessage: Claude returned invalid structured output."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "TextGenerationError",
+      "operation": "generateCommitMessage",
+      "detail": "Claude returned invalid structured output.",
+      "cause": {
+       "name": "SchemaError",
+       "message": "Expected string\n  at [\"subject\"]"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- capture the primary user-visible or developer-visible change\n\nAdditional instructions:\nFollow the repository's established commit message style when examples are available.\n\nRecent commit subjects from this repository:\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nUpdate project files\nParity subject\nParity subject\nAdd notes\nFeature: two\nSide work\nFeature: one\n\nLocal AGENTS.md:\nUse short subjects.\n\nLocal CLAUDE.md:\nClaude notes.\n\nBranch: main\n\nStaged files:\nM\ta\n\nStaged patch:\ndiff --git a/a b/a\nindex 2e766c2..405c301 100644\n--- a/a\n+++ b/a\n@@ -4,3 +4,5 @@ more\n c\n 0\n 1\n+2\n+3\n\n---\n",
+ "efbcec6e9fa4491da09dd93bd2c7ae5c0755ebd9\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\nKept.\n--\n5d9b7a195f231a8f4eb648598b5ec84ef4f6cf20\nUpdate project files\n--\n M a\nmain\n",
+ null,
+ {
+  "items": [
+   {
+    "actionId": "branch",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "branch",
+     "commit"
+    ]
+   },
+   {
+    "actionId": "branch",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "branch",
+    "label": "Preparing feature branch..."
+   },
+   {
+    "actionId": "branch",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing...",
+    "createdBranch": "feature/parity-branch"
+   },
+   {
+    "actionId": "branch",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[feature/parity-branch 9bf1a9e] Parity subject"
+   },
+   {
+    "actionId": "branch",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 3 insertions(+)"
+   },
+   {
+    "actionId": "branch",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "created",
+      "name": "feature/parity-branch"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "9bf1a9ec8570832b31a04fda2e025a3459779ab7",
+      "subject": "Parity subject"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 9bf1a9e",
+      "description": "Parity subject",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"},\"branch\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\",\"branch\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body, branch.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- branch must be a short semantic git branch fragment for this change\n- capture the primary user-visible or developer-visible change\n\nAdditional instructions:\nFollow the repository's established commit message style when examples are available.\n\nRecent commit subjects from this repository:\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nUpdate project files\nParity subject\nParity subject\nAdd notes\nFeature: two\nSide work\nFeature: one\n\nLocal AGENTS.md:\nUse short subjects.\n\nLocal CLAUDE.md:\nClaude notes.\n\nBranch: main\n\nStaged files:\nM\ta\n\nStaged patch:\ndiff --git a/a b/a\nindex 2e766c2..b172be8 100644\n--- a/a\n+++ b/a\n@@ -4,3 +4,6 @@ more\n c\n 0\n 1\n+2\n+3\n+d\n\n---\n",
+ "9bf1a9ec8570832b31a04fda2e025a3459779ab7\nParity subject\n\nParity body\n--\nefbcec6e9fa4491da09dd93bd2c7ae5c0755ebd9\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n\nKept.\n--\nfeature/parity-branch\n",
+ null,
+ null,
+ {
+  "items": [
+   {
+    "actionId": "branch-again",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "branch",
+     "commit"
+    ]
+   },
+   {
+    "actionId": "branch-again",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "branch",
+    "label": "Preparing feature branch..."
+   },
+   {
+    "actionId": "branch-again",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing...",
+    "createdBranch": "fix/the-thing"
+   },
+   {
+    "actionId": "branch-again",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[fix/the-thing e6edc06] Fix: Do It"
+   },
+   {
+    "actionId": "branch-again",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "branch-again",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "created",
+      "name": "fix/the-thing"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "e6edc06d7dacd106fc5b2cdf72c4e1716a0daa9f",
+      "subject": "Fix: Do It"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed e6edc06",
+      "description": "Fix: Do It",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"},\"branch\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\",\"branch\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body, branch.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- branch must be a short semantic git branch fragment for this change\n- capture the primary user-visible or developer-visible change\n\nAdditional instructions:\nFollow the repository's established commit message style when examples are available.\n\nRecent commit subjects from this repository:\nParity subject\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nUpdate project files\nParity subject\nParity subject\nAdd notes\nFeature: two\nSide work\nFeature: one\n\nLocal AGENTS.md:\nUse short subjects.\n\nLocal CLAUDE.md:\nClaude notes.\n\nBranch: feature/parity-branch\n\nStaged files:\nM\ta\n\nStaged patch:\ndiff --git a/a b/a\nindex b172be8..2c60860 100644\n--- a/a\n+++ b/a\n@@ -7,3 +7,4 @@ c\n 2\n 3\n d\n+e\n\n---\n",
+ "e6edc06d7dacd106fc5b2cdf72c4e1716a0daa9f\nFix: Do It\n\nb\n--\n9bf1a9ec8570832b31a04fda2e025a3459779ab7\nParity subject\n\nParity body\n--\nfix/the-thing\n",
+ null,
+ null,
+ {
+  "items": [
+   {
+    "actionId": "branch-taken",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "branch",
+     "commit"
+    ]
+   },
+   {
+    "actionId": "branch-taken",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "branch",
+    "label": "Preparing feature branch..."
+   },
+   {
+    "actionId": "branch-taken",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Committing...",
+    "createdBranch": "fix/the-thing-2"
+   },
+   {
+    "actionId": "branch-taken",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "[fix/the-thing-2 295dbac] Same name"
+   },
+   {
+    "actionId": "branch-taken",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "hook_output",
+    "hookName": null,
+    "stream": "stdout",
+    "text": "1 file changed, 1 insertion(+)"
+   },
+   {
+    "actionId": "branch-taken",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "created",
+      "name": "fix/the-thing-2"
+     },
+     "commit": {
+      "status": "created",
+      "commitSha": "295dbac3189cb5f98fcac6dbd877b611c14bfafc",
+      "subject": "Same name"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Committed 295dbac",
+      "description": "Same name",
+      "cta": {
+       "kind": "run_action",
+       "label": "Push",
+       "action": {
+        "kind": "push"
+       }
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"},\"branch\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\",\"branch\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body, branch.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- branch must be a short semantic git branch fragment for this change\n- capture the primary user-visible or developer-visible change\n\nAdditional instructions:\nFollow the repository's established commit message style when examples are available.\n\nRecent commit subjects from this repository:\nFix: Do It\nParity subject\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nUpdate project files\nParity subject\nParity subject\nAdd notes\nFeature: two\nSide work\nFeature: one\n\nLocal AGENTS.md:\nUse short subjects.\n\nLocal CLAUDE.md:\nClaude notes.\n\nBranch: fix/the-thing\n\nStaged files:\nM\ta\n\nStaged patch:\ndiff --git a/a b/a\nindex 2c60860..b04cfd4 100644\n--- a/a\n+++ b/a\n@@ -8,3 +8,4 @@ c\n 3\n d\n e\n+f\n\n---\n",
+ "295dbac3189cb5f98fcac6dbd877b611c14bfafc\nSame name\n--\ne6edc06d7dacd106fc5b2cdf72c4e1716a0daa9f\nFix: Do It\n\nb\n--\nfix/the-thing-2\n",
+ null,
+ null,
+ {
+  "items": [
+   {
+    "actionId": "branch-missing",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "branch",
+     "commit"
+    ]
+   },
+   {
+    "actionId": "branch-missing",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "branch",
+    "label": "Preparing feature branch..."
+   },
+   {
+    "actionId": "branch-missing",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_failed",
+    "phase": "branch",
+    "message": "Text generation failed in generateCommitMessage: Claude returned invalid structured output."
+   }
+  ],
+  "exit": {
+   "_tag": "Failure",
+   "cause": [
+    {
+     "_tag": "Fail",
+     "error": {
+      "_tag": "TextGenerationError",
+      "operation": "generateCommitMessage",
+      "detail": "Claude returned invalid structured output.",
+      "cause": {
+       "name": "SchemaError",
+       "message": "Missing key\n  at [\"branch\"]"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "{\"type\":\"object\",\"properties\":{\"subject\":{\"type\":\"string\"},\"body\":{\"type\":\"string\"},\"branch\":{\"type\":\"string\"}},\"required\":[\"subject\",\"body\",\"branch\"],\"additionalProperties\":false}\nYou write concise git commit messages.\nReturn a JSON object with keys: subject, body, branch.\nRules:\n- subject must be imperative, <= 72 chars, and no trailing period\n- body can be empty string or short bullet points\n- branch must be a short semantic git branch fragment for this change\n- capture the primary user-visible or developer-visible change\n\nAdditional instructions:\nFollow the repository's established commit message style when examples are available.\n\nRecent commit subjects from this repository:\nSame name\nFix: Do It\nParity subject\naaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nUpdate project files\nParity subject\nParity subject\nAdd notes\nFeature: two\nSide work\nFeature: one\n\nLocal AGENTS.md:\nUse short subjects.\n\nLocal CLAUDE.md:\nClaude notes.\n\nBranch: fix/the-thing-2\n\nStaged files:\nM\ta\n\nStaged patch:\ndiff --git a/a b/a\nindex b04cfd4..d49700a 100644\n--- a/a\n+++ b/a\n@@ -9,3 +9,4 @@ c\n d\n e\n f\n+g\n\n---\n",
+ "295dbac3189cb5f98fcac6dbd877b611c14bfafc\nSame name\n--\ne6edc06d7dacd106fc5b2cdf72c4e1716a0daa9f\nFix: Do It\n\nb\n--\n M a\nfix/the-thing-2\n",
+ null,
+ {
+  "items": [
+   {
+    "actionId": "nothing",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_started",
+    "phases": [
+     "commit"
+    ]
+   },
+   {
+    "actionId": "nothing",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "phase_started",
+    "phase": "commit",
+    "label": "Generating commit message..."
+   },
+   {
+    "actionId": "nothing",
+    "cwd": "$ROOT/own",
+    "action": "commit",
+    "kind": "action_finished",
+    "result": {
+     "action": "commit",
+     "branch": {
+      "status": "skipped_not_requested"
+     },
+     "commit": {
+      "status": "skipped_no_changes"
+     },
+     "push": {
+      "status": "skipped_not_requested"
+     },
+     "pr": {
+      "status": "skipped_not_requested"
+     },
+     "toast": {
+      "title": "Done",
+      "cta": {
+       "kind": "none"
+      }
+     }
+    }
+   }
+  ],
+  "exit": {
+   "_tag": "Success",
+   "value": null
+  }
+ },
+ "unasked\n"
+]

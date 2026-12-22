@@ -13,13 +13,16 @@
 //                                         output is kept
 //   {"project": id, "folder", "tracked"}  a project in $ROOT/folder
 //   {"thread": id, "project", "worktree"} an idle thread, titled by its id
+//   {"set": patch}                        server.updateSettings
+// What a model is asked is kept in $ROOT/asked, the schema and then the prompt;
+// it answers with $ROOT/answer when there is one.
 // `$ROOT` stands for the case's folder everywhere and `$BASE` for the server's
 // base directory. `generatedAt` and `completionToken` read `some`, as they
 // differ each time, and a long string is its length and digest. How long a hook
 // took reads `some` too.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { openClient } from "../../../../parity/lib/run/client.mjs";
@@ -63,6 +66,32 @@ async function signIn(server) {
   return { origin: server.origin, cookie, descriptor };
 }
 
+/** `claude` as the sandbox has it, noting the questions for one answer. */
+function noting(sandbox, root) {
+  const claude = join(sandbox.bin, "claude");
+  renameSync(claude, `${claude}.scripted`);
+  writeFileSync(
+    claude,
+    `#!/bin/bash
+schema=
+previous=
+for argument in "$@"; do
+  [ "$previous" = --json-schema ] && schema=$argument
+  previous=$argument
+done
+[ -z "$schema" ] && exec '${claude}.scripted' "$@"
+cat > '${root}/prompt'
+{ printf '%s\\n' "$schema"; cat '${root}/prompt'; printf '\\n---\\n'; } >> '${root}/asked'
+if [ -f '${root}/answer' ]; then
+  printf '{"type":"result","subtype":"success","is_error":false,"structured_output":%s}\\n' "$(cat '${root}/answer')"
+else
+  exec '${claude}.scripted' "$@" < '${root}/prompt'
+fi
+`,
+  );
+  chmodSync(claude, 0o755);
+}
+
 async function record(name) {
   const text = readFileSync(join(here, "cases", `${name}.json`), "utf8");
   const top = createRoot();
@@ -75,6 +104,7 @@ async function record(name) {
   let server;
   let client;
   try {
+    noting(sandbox, root);
     setup.forEach(sh);
     server = await startServer({ command, upstream: process.env.TALIA_UPSTREAM, sandbox, port: await freePort() });
     client = await openClient(await signIn(server));
@@ -97,6 +127,10 @@ async function record(name) {
         answers.push(null);
       } else if (step.show) {
         answers.push(sh(step.show));
+      } else if (step.set) {
+        const answer = await client.call("server.updateSettings", { patch: step.set });
+        if (answer.clientError || answer.exit._tag !== "Success") throw new Error(JSON.stringify(answer));
+        answers.push(null);
       } else if (step.run) {
         const stream = await client.subscribe("git.runStackedAction", step.run);
         await stream.waitFor(() => false, 60_000);
