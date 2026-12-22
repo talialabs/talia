@@ -14,12 +14,14 @@ mod output;
 mod package;
 mod parse;
 mod paths;
+mod pptx;
 #[cfg(test)]
 mod recorded;
 mod service;
 mod stop;
 mod walk;
 mod word;
+mod xlsx;
 mod xml;
 mod zip;
 
@@ -70,7 +72,7 @@ impl Format {
     /// Whether this build reads the format.
     #[must_use]
     pub fn supported(self) -> bool {
-        matches!(self, Self::Docx)
+        matches!(self, Self::Docx | Self::Xlsx | Self::Pptx)
     }
 }
 
@@ -89,11 +91,14 @@ fn read(data: &[u8], format: Format, cancel: &Cancel, out: &mut output::Writer) 
     if data.len() as u64 > MAX_INPUT {
         return Err(Stop::Truncated);
     }
-    if !format.supported() {
-        return Err(Stop::Invalid("Unsupported document"));
-    }
+    let parts = match format {
+        Format::Docx => docx::read,
+        Format::Xlsx => xlsx::read,
+        Format::Pptx => pptx::read,
+        _ => return Err(Stop::Invalid("Unsupported document")),
+    };
     let mut package = package::Package::open(data, format, cancel)?;
-    docx::read(&mut package, out)?;
+    parts(&mut package, out)?;
     for note in std::mem::take(&mut package.notes) {
         out.push(walk::Part::Text(note.into()))?;
     }

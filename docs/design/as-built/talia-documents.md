@@ -7,6 +7,10 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
 
 - `docx`: paragraphs, tables, headings, footnotes, Office Math, symbol fonts,
   hidden text, and upstream's note when parts were left out.
+- `xlsx`: sheets in workbook order, tab-separated cells, shared and inline
+  strings, a number's format and date system beside it.
+- `pptx`: slides in presentation order, tables, picture descriptions, speaker
+  notes.
 - A ZIP reader and an XML parser of our own, so that entry checks and XML errors
   are the ones `yauzl` and `saxes` give; no DTD is processed.
 - Upstream's limits: 16 MiB a file, 2048 entries, compression ratio, 32 MiB
@@ -16,13 +20,13 @@ read, as upstream's `documentTextWorker.ts` and `DocumentText.ts` do.
 - Wired at upload, claim and the answer to a question (`talia-web`), and in the
   `text extracted to:` of the prompt line (`talia-claude`, which the ACP and
   Codex prompts share).
-- `tests/it/cases/docx.zip`: the 36 `docx` inputs of upstream's test and of our
+- `tests/it/cases/<kind>.zip`: the inputs of upstream's test and of our
   `tests/upstream/samples.py`, with what upstream's worker says of each.
   `tests/upstream/record.sh <private upstream copy>` records them again.
 
 ## What is missing
 
-- `xlsx`, `pptx`, `odt`, `ods`, `odp`, `rtf`, `epub`, `ipynb`.
+- `odt`, `ods`, `odp`, `rtf`, `epub`, `ipynb`.
 - Upstream also extracts when a turn starts, and for attachments made by the MCP
   tools and guest shares. talia does so at upload and claim only, so a file
   stored before this crate, or by another route, has no text.

@@ -67,3 +67,13 @@ fn check(extension: &str, cases: &[u8]) {
 fn word_documents_read_as_upstream_reads_them() {
     check("docx", include_bytes!("../tests/it/cases/docx.zip"));
 }
+
+#[test]
+fn workbooks_read_as_upstream_reads_them() {
+    check("xlsx", include_bytes!("../tests/it/cases/xlsx.zip"));
+}
+
+#[test]
+fn presentations_read_as_upstream_reads_them() {
+    check("pptx", include_bytes!("../tests/it/cases/pptx.zip"));
+}

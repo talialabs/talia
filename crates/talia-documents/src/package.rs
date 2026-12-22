@@ -101,9 +101,22 @@ pub(crate) mod posix {
 /// The attributes of a `Relationship` element.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Relationship {
+    pub id: Option<String>,
     pub kind: Option<String>,
     pub target: Option<String>,
     pub external: bool,
+}
+
+impl Relationship {
+    /// The target of the relationship with this id, if it names one.
+    pub fn target_of<'r>(relations: &'r [Self], id: Option<&str>) -> Option<&'r str> {
+        relations
+            .iter()
+            .find(|rel| rel.id.as_deref() == id)?
+            .target
+            .as_deref()
+            .filter(|target| !target.is_empty())
+    }
 }
 
 pub(crate) struct Package<'a> {
@@ -254,12 +267,33 @@ impl<'a> Package<'a> {
             .map(|it| {
                 let attr = |key| tree.attr(it, key).map(str::to_owned);
                 Relationship {
+                    id: attr("Id"),
                     kind: attr("Type"),
                     target: attr("Target"),
                     external: tree.attr(it, "TargetMode") == Some("External"),
                 }
             })
             .collect())
+    }
+
+    /// The internal relationships of a part by their id, the last of an id
+    /// winning, as a `Map` of them holds them.
+    pub fn relations(&mut self, name: &str) -> Flow<Vec<Relationship>> {
+        let mut found: Vec<Relationship> = Vec::new();
+        let mut places: HashMap<Option<String>, usize> = HashMap::new();
+        for rel in self.relationships(name)? {
+            if rel.external {
+                continue;
+            }
+            match places.get(&rel.id) {
+                Some(&at) => found[at] = rel,
+                None => {
+                    places.insert(rel.id.clone(), found.len());
+                    found.push(rel);
+                }
+            }
+        }
+        Ok(found)
     }
 
     /// The part the package relationship names as main.

@@ -90,3 +90,45 @@ pub(crate) use re;
 pub(crate) fn is(pattern: &Regex, c: char) -> bool {
     pattern.is_match(c.encode_utf8(&mut [0; 4]))
 }
+
+/// `Number(value)` of a string.
+pub(crate) fn number(value: &str) -> f64 {
+    let value = trim(value);
+    if value.is_empty() {
+        return 0.0;
+    }
+    let radix = match value.get(..2) {
+        Some("0x" | "0X") => Some(16),
+        Some("0o" | "0O") => Some(8),
+        Some("0b" | "0B") => Some(2),
+        _ => None,
+    };
+    if let Some(radix) = radix {
+        let digits = &value[2..];
+        return if digits.is_empty() || !digits.chars().all(|c| c.is_digit(radix)) {
+            f64::NAN
+        } else {
+            digits.chars().fold(0.0, |sum, c| {
+                sum * f64::from(radix) + f64::from(c.to_digit(radix).unwrap_or(0))
+            })
+        };
+    }
+    match value {
+        "Infinity" | "+Infinity" => f64::INFINITY,
+        "-Infinity" => f64::NEG_INFINITY,
+        _ if value
+            .bytes()
+            .all(|b| b.is_ascii_digit() || b"+-.eE".contains(&b)) =>
+        {
+            value.parse().unwrap_or(f64::NAN)
+        }
+        _ => f64::NAN,
+    }
+}
+
+/// The array index a string names once it is a number.
+pub(crate) fn index(value: &str) -> Option<usize> {
+    let number = number(value);
+    // Whole, not negative and below 2^32.
+    (number.fract() == 0.0 && (0.0..4_294_967_295.0).contains(&number)).then_some(number as usize)
+}
