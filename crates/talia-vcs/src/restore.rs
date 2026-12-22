@@ -10,10 +10,13 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use sha2::{Digest, Sha256};
-use talia_git::{NewWorktree, WorktreeEvent, WorktreeProgress, resolve_path, worktrees_directory};
+use talia_git::{
+    GitDriver, NewWorktree, WorktreeEvent, WorktreeProgress, resolve_path, worktrees_directory,
+};
 use talia_kernel::{Cause, WorktreeRestore, cause};
 use talia_model::Thread;
 use tokio::sync::OwnedMutexGuard;
+use tokio_util::sync::CancellationToken;
 
 use crate::broadcaster::real_folder;
 use crate::feature::{Services, Shared};
@@ -290,6 +293,7 @@ impl Services {
         project: &ProjectPlace,
         worktree: &Path,
         request: &NewWorktree,
+        git: &GitDriver,
     ) -> Result<(), Cause> {
         let settings = self.worktree_settings(&project.workspace_root).await;
         let claimed = Arc::new(Mutex::new(false));
@@ -302,7 +306,6 @@ impl Services {
                 }
             }
         });
-        let git = &self.workflow.git;
         let made = git.create_worktree(request, &settings, Some(&progress));
         if let Err(error) = made.await {
             // A hook that fails leaves the worktree, without its submodules.
@@ -318,7 +321,11 @@ impl Services {
     }
 
     /// Checks the branch out again. False when nothing was missing.
-    async fn restore_missing(&self, thread: &Thread) -> Result<bool, RestoreError> {
+    async fn restore_missing(
+        &self,
+        thread: &Thread,
+        git: &GitDriver,
+    ) -> Result<bool, RestoreError> {
         let Some(path) = &thread.worktree_path else {
             return Ok(false);
         };
@@ -350,7 +357,6 @@ impl Services {
             source,
         };
         tracing::warn!(thread = %thread.id, worktree = path, branch, "recreating a missing worktree");
-        let git = &self.workflow.git;
         if let Some(mark) = unfinished {
             let settings = self.worktree_settings(&project.workspace_root).await;
             let filled = git.update_worktree_submodules(worktree, &settings).await;
@@ -373,7 +379,7 @@ impl Services {
                 branch: branch.clone(),
                 path: path.clone(),
             })?;
-            let made = self.recreate(&project, worktree, &request).await;
+            let made = self.recreate(&project, worktree, &request, git).await;
             made.map_err(failed)
         };
         let recreated = recreated.await;
@@ -402,12 +408,19 @@ impl WorktreeRestore for Shared {
         };
         let key = resolve_path(Path::new(path.as_str()), "");
         let (services, thread) = (self.clone(), thread.clone());
-        // Goes on when the turn is stopped: dropped halfway, git leaves pieces.
+        // A stop drops this call. It ends git, and the hooks git runs, while the
+        // task goes on to note what git did not finish.
+        let stop = CancellationToken::new();
+        let _stopping = stop.clone().drop_guard();
         let restored = tokio::spawn(async move {
             let services = services.get();
             let restores = &services.restores;
             let _one = restores.hold(&key).await;
-            if services.restore_missing(&thread).await? {
+            if stop.is_cancelled() {
+                return Ok(());
+            }
+            let git = services.workflow.git.with_cancel(stop);
+            if services.restore_missing(&thread, &git).await? {
                 restores.mark_pending(&key).await;
             }
             Ok::<_, RestoreError>(())

@@ -5,11 +5,11 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use serde_json::Value;
-use talia_claude_events::{ListedTask, Lookup};
+use talia_claude_events::{ListedTask, Lookup, TranscriptCursor, TranscriptRead};
 use talia_prims::js;
 
-use crate::launch;
 use crate::settings::{Instance, var};
+use crate::{launch, workflow_files};
 
 /// For one session. Upstream passes the turn's folder and thread along; here
 /// the session sets the folder and the name of the thread's task list when a turn
@@ -126,6 +126,36 @@ impl Lookup for Files {
     }
 
     /// `readClaudeTaskList`.
+    fn subagent_transcripts(
+        &self,
+        cwd: Option<&str>,
+        native_thread_id: &str,
+        agent: &str,
+    ) -> Option<String> {
+        let root = self.instance.config_dir_in(cwd).join("projects");
+        let found = workflow_files::find_subagent_transcripts(&root, native_thread_id, agent);
+        found.map(|folder| folder.to_string_lossy().into_owned())
+    }
+
+    fn agent_transcript(
+        &self,
+        cwd: Option<&str>,
+        folder: &str,
+        agent: &str,
+        from: TranscriptCursor,
+    ) -> Option<TranscriptRead> {
+        let root = self.instance.config_dir_in(cwd).join("projects");
+        let read = workflow_files::read_agent_transcript(folder, agent, from, &root);
+        read.inspect_err(|refused| {
+            tracing::debug!(
+                reason = ?refused.reason,
+                path = %refused.path,
+                "Could not read an agent's transcript"
+            );
+        })
+        .ok()
+    }
+
     fn task_list(&self, cwd: Option<&str>, _native_thread_id: &str) -> Option<Vec<ListedTask>> {
         let own = {
             let turn = self.turn.lock().unwrap_or_else(PoisonError::into_inner);

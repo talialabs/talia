@@ -4,6 +4,7 @@
 //! do with a grant.
 
 use std::fmt::Write as _;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
@@ -23,8 +24,10 @@ const NOW: i64 = 1_800_000_000_000;
 struct Fake {
     served: Mutex<Value>,
     requests: Mutex<Vec<Value>>,
+    /// The `accept` header of each `GET` of the server's own address.
+    probes: Mutex<Vec<Option<String>>>,
     base: Mutex<(String, String)>,
-    /// When set, a refresh says it arrived and waits to be let through.
+    /// When set, a token request says it arrived and waits to be let through.
     held: Mutex<Option<Arc<(Semaphore, Semaphore)>>>,
 }
 
@@ -91,6 +94,9 @@ async fn answer(State(fake): State<Arc<Fake>>, request: Request) -> Response {
     {
         return json_answer(200, document);
     }
+    if method == "GET" && path == "/mcp" {
+        Fake::lock(&fake.probes).push(header("accept"));
+    }
     if method == "GET"
         && path == "/mcp"
         && let Some(challenge) = served["challenge"].as_str()
@@ -110,9 +116,7 @@ async fn answer(State(fake): State<Arc<Fake>>, request: Request) -> Response {
         let grant = form.iter().find(|(name, _)| name == "grant_type");
         let grant = grant.map(|(_, value)| value.as_str()).unwrap_or_default();
         let held = Fake::lock(&fake.held).clone();
-        if grant == "refresh_token"
-            && let Some(held) = held
-        {
+        if let Some(held) = held {
             held.0.add_permits(1);
             held.1.acquire().await.unwrap().forget();
         }
@@ -252,7 +256,7 @@ async fn play(scenario: &Value) -> Value {
                 let token = oauth.access_token(&server, refused.as_ref()).await;
                 results.push(json!(token.as_ref().map(Secret::reveal)));
             }
-            "signOut" => results.push(match oauth.sign_out(&server).await {
+            "signOut" => results.push(match oauth.sign_out(&server, || {}).await {
                 Ok(()) => json!("ok"),
                 Err(failure) => failed(failure),
             }),
@@ -454,7 +458,7 @@ async fn a_grant_is_a_file_only_its_owner_can_read() {
     for file in &files {
         assert_eq!(mode(file) & 0o777, 0o600, "{file:?}");
     }
-    assert_eq!(world.oauth.sign_out(&server).await, Ok(()));
+    assert_eq!(world.oauth.sign_out(&server, || {}).await, Ok(()));
     assert!(!world.oauth.holds_token(&server).await);
     assert!(world.oauth.holds_token(&world.plain("mail")).await);
     world.oauth.stop().await;
@@ -515,7 +519,7 @@ async fn a_sign_out_during_a_slow_exchange_wins() {
     held.0.acquire().await.unwrap().forget();
     let leaving = {
         let (oauth, server) = (Arc::clone(&world.oauth), server.clone());
-        tokio::spawn(async move { oauth.sign_out(&server).await })
+        tokio::spawn(async move { oauth.sign_out(&server, || {}).await })
     };
     held.1.add_permits(1);
     refreshing.await.unwrap().unwrap();
@@ -523,6 +527,85 @@ async fn a_sign_out_during_a_slow_exchange_wins() {
     assert!(!world.oauth.holds_token(&server).await);
     assert!(world.oauth.access_token(&server, None).await.is_none());
     world.oauth.stop().await;
+}
+
+#[tokio::test]
+async fn two_refreshes_at_once_ask_the_server_once() {
+    let world = world(served(SHORT)).await;
+    let server = world.plain("logs");
+    world.sign_in(&server).await;
+    let before = Fake::lock(&world.fake.requests).len();
+    let held = hold(&world.fake);
+    let ask = || {
+        let (oauth, server) = (Arc::clone(&world.oauth), server.clone());
+        tokio::spawn(async move { oauth.access_token(&server, None).await })
+    };
+    let (one, other) = (ask(), ask());
+    held.0.acquire().await.unwrap().forget();
+    // Two are let through: a second request would be answered, and counted.
+    held.1.add_permits(2);
+    for asked in [one, other] {
+        assert_eq!(asked.await.unwrap().unwrap().reveal(), "second");
+    }
+    assert_eq!(Fake::lock(&world.fake.requests).len(), before + 1);
+    world.oauth.stop().await;
+}
+
+#[tokio::test]
+async fn a_sign_out_during_a_code_exchange_wins() {
+    let world = world(served(LONG_LIVED)).await;
+    let server = world.plain("logs");
+    let pasted = approved(&world.oauth.start(&server).await.unwrap());
+    let held = hold(&world.fake);
+    let finishing = {
+        let (oauth, server) = (Arc::clone(&world.oauth), server.clone());
+        tokio::spawn(async move { oauth.complete(&server, &pasted).await })
+    };
+    held.0.acquire().await.unwrap().forget();
+    world.oauth.sign_out(&server, || {}).await.unwrap();
+    held.1.add_permits(1);
+    let refused = finishing.await.unwrap().unwrap_err();
+    assert_eq!(refused.detail, "Start the sign-in to logs again.");
+    assert!(!world.oauth.holds_token(&server).await);
+    world.oauth.stop().await;
+}
+
+#[tokio::test]
+async fn a_sign_out_goes_on_though_whoever_asked_has_gone() {
+    let world = world(served(LONG_LIVED)).await;
+    let server = world.plain("logs");
+    world.sign_in(&server).await;
+    let done = Arc::new(AtomicBool::new(false));
+    {
+        let done = Arc::clone(&done);
+        let leaving = world
+            .oauth
+            .sign_out(&server, move || done.store(true, Ordering::Relaxed));
+        tokio::pin!(leaving);
+        assert!(futures_util::poll!(&mut leaving).is_pending());
+    }
+    world.oauth.stop().await;
+    assert!(done.load(Ordering::Relaxed));
+    assert!(!world.oauth.holds_token(&server).await);
+}
+
+#[tokio::test]
+async fn the_challenge_is_asked_for_as_anything() {
+    let mut served = served(LONG_LIVED);
+    served["documents"] = json!({});
+    let world = world(served).await;
+    assert!(!world.oauth.offers_sign_in(&world.plain("logs")).await);
+    assert_eq!(*Fake::lock(&world.fake.probes), [Some("*/*".to_owned())]);
+}
+
+#[test]
+fn any_lifetime_makes_a_wait_of_a_day_at_most() {
+    let day = Duration::from_secs(86_400);
+    for due in [1e300, f64::INFINITY, f64::MAX] {
+        assert_eq!(background_wait(due), day);
+    }
+    assert_eq!(background_wait(-1.0), Duration::from_secs(60));
+    assert_eq!(background_wait(f64::NAN), Duration::from_secs(60));
 }
 
 #[tokio::test]

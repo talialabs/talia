@@ -4,12 +4,14 @@
 mod access;
 mod background;
 mod capabilities;
+mod environment;
 mod forge;
 mod handoff;
 mod html;
 mod pending;
 mod projects;
 mod pull_requests;
+mod review_position;
 mod routed;
 mod schedules;
 mod secret;
@@ -23,8 +25,8 @@ use std::sync::Arc;
 use serde_json::{Map, Value, json};
 use talia_app::{Feature, Registry};
 use talia_kernel::{
-    DelegatedTasks, Dispatcher, LinkedEnvironments, Reads, Sessions, SettingsReader,
-    ThreadWorktrees, WorkflowRuns,
+    DelegatedTasks, Dispatcher, EventSink, LinkedEnvironments, Reads, Sessions, SettingsReader,
+    ThreadWorktrees, WorkflowRuns, WorktreeRestore,
 };
 use talia_shell::ProjectShells;
 use tokio::sync::OnceCell;
@@ -54,6 +56,8 @@ impl Feature for AgentToolsFeature {
             options: app.needs(),
             reads: app.wants::<dyn Reads>(),
             dispatcher: app.wants::<dyn Dispatcher>(),
+            sink: app.wants::<dyn EventSink>(),
+            restore: app.wants::<dyn WorktreeRestore>(),
             settings: app.wants::<dyn SettingsReader>(),
             projects: app.wants::<dyn ProjectShells>(),
             linked: app.wants::<dyn LinkedEnvironments>(),
@@ -68,6 +72,7 @@ impl Feature for AgentToolsFeature {
         pending::register(app, &services);
         projects::register(app, &services);
         handoff::register(app, &services);
+        environment::register(app, &services);
         routed::register(app, &services);
 
         let tasks = app.wants::<dyn DelegatedTasks>();

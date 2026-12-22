@@ -24,6 +24,10 @@
 // carries on after a restart finds it done and has it report.
 //
 // A session is a file in the profile, so that it can be resumed after a restart.
+//
+// `agy acp --login` prints Google's link and reads the code: `4/good` signs in,
+// any other fails. It is signed in until somebody signs out, unless
+// `.parity-agy-signed-out` in the home says that nobody ever was.
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
@@ -60,6 +64,28 @@ const kept = [
   "T3CODE_THREAD_ID",
 ];
 log({ args, cwd: process.cwd(), env: Object.fromEntries(kept.map((name) => [name, process.env[name]])) });
+
+const login = join(flag("--gemini-dir"), "parity-login");
+const isSignedIn = () =>
+  existsSync(login) ? readFileSync(login, "utf8") === "in" : !existsSync(join(process.env.HOME, ".parity-agy-signed-out"));
+if (args.includes("--login")) {
+  const link = new URL("https://accounts.google.com/o/oauth2/auth");
+  link.search = new URLSearchParams({
+    response_type: "code",
+    redirect_uri: "https://antigravity.google/oauth-callback",
+    state: "parity-state",
+  });
+  console.log(`Open this link to sign in:\n  ${link}\nThen paste the code.`);
+  for await (const code of createInterface({ input: process.stdin })) {
+    log({ code });
+    // The address of the page with the code will do too.
+    const pasted = URL.canParse(code) ? new URL(code).searchParams.get("code") : code;
+    if (pasted !== "4/good") process.exit(1);
+    writeFileSync(login, "in");
+    process.exit(0);
+  }
+  process.exit(1);
+}
 
 const sessions = join(flag("--gemini-dir"), flag("--app-data-dir"), "parity-sessions");
 mkdirSync(sessions, { recursive: true });
@@ -344,7 +370,14 @@ const methods = {
       { id: "gemini-api-key", name: "Gemini API key", description: "Use an API key with Gemini Developer API" },
     ],
   }),
-  authenticate: () => ({}),
+  authenticate: () => {
+    if (!isSignedIn()) throw { code: -32000, message: "Authentication required" };
+    return {};
+  },
+  logout: () => {
+    writeFileSync(login, "out");
+    return {};
+  },
   "session/new": ({ cwd }) => {
     const [group, what] = cwd?.endsWith("/talia-probe") ? ["9000", "probes"] : ["8000", "sessions"];
     session = `00000000-0000-4000-${group}-${String(next(what)).padStart(12, "0")}`;

@@ -1,8 +1,11 @@
-//! The sign-ins Settings → Tools and the gateway ask for: `mcpGateway.signIn.*`
-//! and `mcpGateway.signOut` (`McpSignIn.ts`, its gateway calls), and what the
+//! The sign-ins Settings → Tools, a thread's card and the gateway ask for
+//! (`McpSignIn.ts`): `mcpGateway.signIn.*`, `mcpGateway.signOut`,
+//! `provider.mcpSignIn.*` for the servers this one signs in itself, and what the
 //! gateway asks of them. No token passes through here (`oauth/` holds them).
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use async_trait::async_trait;
 use serde::Serialize;
@@ -15,24 +18,31 @@ use talia_contracts::{
 };
 use talia_contracts_rpc::{
     McpGatewayServerInput, McpGatewaySignInCompleteInput, McpGatewaySignInStartResult,
-    McpGatewaySignOutInput, McpGatewayUnavailableReason, ProviderMcpSignInCompleteResult,
-    ProviderMcpSignInError,
+    McpGatewaySignOutInput, McpGatewayUnavailableReason, ProviderMcpSignInCompleteInput,
+    ProviderMcpSignInCompleteResult, ProviderMcpSignInError, ProviderMcpSignInStartInput,
+    ProviderMcpSignInStartResult, SignInUrl,
 };
 use talia_kernel::{
-    Dispatcher, Env, KeepIf, OrchestrationRegistry as _, OwnTurns, Reads, RecordFilter,
-    ReleaseReason, Sessions, SettingsReader,
+    Dispatcher, Env, KeepIf, KeyedLocks, OrchestrationRegistry as _, OwnTurns, Reads, RecordFilter,
+    ReleaseReason, Sessions, SettingsReader, SettingsWriter,
 };
-use talia_model::{ProjectId, ProviderSessionId, RecordField, ServerSettings, ThreadId};
+use talia_model::{
+    ProjectId, ProviderSessionId, ProviderThread, ProviderThreadId, RecordField, ServerSettings,
+    ThreadId,
+};
 use talia_prims::{Random, SystemRandom};
 use talia_provider::{McpServer, McpSessions, Secret};
-use talia_settings::SettingsWriter;
 
 use crate::agent_tools;
-use crate::gateway::{Gateway, McpGatewayRoutes as _};
+use crate::gateway::{self, Gateway, McpGatewayRoutes as _};
 use crate::gateway_list::{self, GatewayList};
 use crate::notices::{self, Notices};
 use crate::oauth::{Failure, Host, OAuth};
+use crate::outbound;
 use crate::sign_ins::McpSignIns;
+
+/// One server of one thread's agent, as a thread's card names it.
+type Asked = (ThreadId, ProviderThreadId, String);
 
 /// Signing in to the user's MCP servers, beside [`crate::McpFeature`]: the
 /// calls of Settings → Tools, what the gateway asks, and the card in a thread.
@@ -76,6 +86,9 @@ impl Feature for McpSignInFeature {
             writer: app.wants::<dyn SettingsWriter>(),
             sessions: app.wants::<dyn Sessions>(),
             reads: app.needs::<dyn Reads>(),
+            starting: KeyedLocks::default(),
+            started: Mutex::default(),
+            starts: AtomicU64::new(0),
         });
         app.command(notices::COMMAND, Arc::new(notices::Record));
         let own = Arc::clone(&sign_ins);
@@ -89,6 +102,14 @@ impl Feature for McpSignInFeature {
         let own = Arc::clone(&sign_ins);
         app.unary("mcpGateway.signOut", move |request: RpcRequest| {
             sign_out_rpc(Arc::clone(&own), request)
+        });
+        let own = Arc::clone(&sign_ins);
+        app.unary("provider.mcpSignIn.start", move |request: RpcRequest| {
+            thread_start_rpc(Arc::clone(&own), request)
+        });
+        let own = Arc::clone(&sign_ins);
+        app.unary("provider.mcpSignIn.complete", move |request: RpcRequest| {
+            thread_complete_rpc(Arc::clone(&own), request)
         });
         app.provides::<dyn McpSignIns>(sign_ins);
         app.on_stop(move || {
@@ -112,6 +133,12 @@ struct SignIns {
     writer: Want<dyn SettingsWriter>,
     sessions: Want<dyn Sessions>,
     reads: Need<dyn Reads>,
+    /// One start at a time for a server of a thread.
+    starting: KeyedLocks<Asked>,
+    /// The sign-ins a thread's card started. Each start has a new number, so a
+    /// completion clears only its own, never a newer one's.
+    started: Mutex<HashMap<Asked, u64>>,
+    starts: AtomicU64,
 }
 
 #[async_trait]
@@ -196,6 +223,39 @@ async fn complete_rpc(sign_ins: Arc<SignIns>, request: RpcRequest) -> Result<Val
     })
 }
 
+async fn thread_start_rpc(sign_ins: Arc<SignIns>, request: RpcRequest) -> Result<Value, RpcError> {
+    let input: ProviderMcpSignInStartInput = payload(request)?;
+    let asked = (
+        input.thread_id,
+        input.provider_thread_id,
+        input.server.to_string(),
+    );
+    let authorization_url = sign_ins.start_for(asked).await?;
+    answer(ProviderMcpSignInStartResult {
+        authorization_url: Some(authorization_url),
+        signed_in_at: None,
+    })
+}
+
+async fn thread_complete_rpc(
+    sign_ins: Arc<SignIns>,
+    request: RpcRequest,
+) -> Result<Value, RpcError> {
+    let input: ProviderMcpSignInCompleteInput = payload(request)?;
+    if input.callback_url.encode_utf16().count() > 16_384 {
+        return Err(RpcError::Die("Invalid MCP sign-in request.".to_owned()));
+    }
+    let asked = (
+        input.thread_id,
+        input.provider_thread_id,
+        input.server.to_string(),
+    );
+    sign_ins.complete_for(asked, &input.callback_url).await?;
+    answer(ProviderMcpSignInCompleteResult {
+        signed_in_at: sign_ins.env.get().now().to_string(),
+    })
+}
+
 async fn sign_out_rpc(sign_ins: Arc<SignIns>, request: RpcRequest) -> Result<Value, RpcError> {
     let input: McpGatewaySignOutInput = payload(request)?;
     sign_ins.sign_out(&input).await?;
@@ -223,6 +283,126 @@ fn configured_transport<'a>(
 }
 
 impl SignIns {
+    fn started(&self) -> MutexGuard<'_, HashMap<Asked, u64>> {
+        self.started.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    async fn provider_thread(&self, asked: &Asked) -> Option<ProviderThread> {
+        let fields = [RecordField::ProviderThreads];
+        let reads = self.reads.get();
+        let records = reads.thread_records(&asked.0, &fields, RecordFilter::default());
+        let threads = records.await.ok()?.provider_threads;
+        threads.into_iter().find(|thread| thread.id == asked.1)
+    }
+
+    /// The server, when this one signs it in for the gateway rather than the
+    /// agent (`gatewayTarget`): Labs on now, and the card's provider thread on
+    /// the provider instance the gateway routed for.
+    async fn gateway_target(&self, asked: &Asked) -> Option<McpServer> {
+        let settings = self.settings.get()?.current();
+        if !settings.mcp_gateway_enabled {
+            return None;
+        }
+        let provider_thread = self.provider_thread(asked).await?;
+        let (thread_id, name) = (&asked.0, asked.2.as_str());
+        let instance = &provider_thread.provider_instance_id;
+        let routed = self.gateway.get().sign_in_target(thread_id, instance, name);
+        let thread = self.reads.get().find_thread(thread_id).await.ok()??;
+        let switches = thread.tool_overrides.as_ref().and_then(Option::as_ref);
+        let project = thread.project_id.as_str();
+        let allows =
+            |server: &McpServer| gateway::still_allows(&settings, project, switches, server);
+        // A route holds the server as it was configured when the session was
+        // prepared. One added since has none yet, and one configured
+        // differently since gives way to the server as it is now.
+        let server = match routed.filter(|routed| allows(routed)) {
+            Some(routed) => routed,
+            None => {
+                let now = gateway::candidate(&settings, project, switches, name)?;
+                if !allows(&now) {
+                    return None;
+                }
+                let now = self.list.get().expanded(vec![now]).await.pop()?;
+                now.expanded
+            }
+        };
+        let McpServerTransport::McpHttpTransport(http) = &server.transport else {
+            return None;
+        };
+        outbound::destination(&http.url)?;
+        Some(server)
+    }
+
+    /// Why a server this one does not sign in cannot be signed in from a
+    /// thread: no agent here has a sign-in of its own yet (upstream's
+    /// `resolve`).
+    async fn not_by_the_agent(&self, asked: &Asked) -> RpcError {
+        let session = self.provider_thread(asked).await;
+        let session = session.and_then(|thread| thread.provider_session_id);
+        let live = match (session, self.sessions.get()) {
+            (Some(session), Some(sessions)) => sessions.get(&session).await.is_some(),
+            _ => false,
+        };
+        let detail = match live {
+            true => "This agent can't sign MCP servers in from T3 Code.",
+            false => "The agent session has ended. Send a message, then sign in again.",
+        };
+        refused(&asked.2, detail)
+    }
+
+    /// `provider.mcpSignIn.start`: the page to approve on.
+    async fn start_for(&self, asked: Asked) -> Result<SignInUrl, RpcError> {
+        let _one = self.starting.lock(asked.clone()).await;
+        let Some(server) = self.gateway_target(&asked).await else {
+            return Err(self.not_by_the_agent(&asked).await);
+        };
+        let name = asked.2.clone();
+        let url =
+            (self.oauth.start(&server).await).map_err(|failure| refused(&name, failure.detail))?;
+        let url = url
+            .try_into()
+            .map_err(|_| refused(&name, format!("Couldn't start the sign-in to {name}.")))?;
+        let number = self.starts.fetch_add(1, Ordering::Relaxed);
+        self.started().insert(asked, number);
+        Ok(url)
+    }
+
+    /// `provider.mcpSignIn.complete`.
+    async fn complete_for(&self, asked: Asked, callback_url: &str) -> Result<(), RpcError> {
+        let name = asked.2.as_str();
+        let again = || refused(name, format!("Start the sign-in to {name} again."));
+        let attempt = self.started().get(&asked).copied().ok_or_else(again)?;
+        let forget = || {
+            let mut started = self.started();
+            if started.get(&asked) == Some(&attempt) {
+                started.remove(&asked);
+            }
+        };
+        // Labs, the provider instance and the server must all still route
+        // through here.
+        let Some(server) = self.gateway_target(&asked).await else {
+            forget();
+            return Err(again());
+        };
+        (self.oauth.complete(&server, callback_url).await)
+            .map_err(|failure| refused(name, failure.detail))?;
+        forget();
+        self.mcp.get().clear_startup_failures(|failure| {
+            failure.name == name
+                && failure.sign_in.as_ref().is_some_and(|sign_in| {
+                    sign_in.thread_id == asked.0 && sign_in.provider_thread_id == asked.1
+                })
+        });
+        self.shown_again(name).await;
+        // The agent has no way to connect it in the running session, so an idle
+        // one reopens.
+        let session = self.provider_thread(&asked).await;
+        if let Some(session) = session.and_then(|thread| thread.provider_session_id) {
+            self.reopen(&asked.0, session, name).await;
+        }
+        Ok(())
+    }
+
     /// A server that may be signed in to right now (`gatewayServer`).
     async fn signable(
         &self,
@@ -276,6 +456,11 @@ impl SignIns {
                     }
                 }
         });
+        self.shown_again(name).await;
+    }
+
+    /// A server signed in to shows its card again the next time.
+    async fn shown_again(&self, name: &str) {
         let (Some(reader), Some(writer)) = (self.settings.get(), self.writer.get()) else {
             return;
         };
@@ -283,7 +468,7 @@ impl SignIns {
         if dismissed.iter().any(|other| other == name) {
             let kept: Vec<&String> = dismissed.iter().filter(|other| *other != name).collect();
             let patch = json!({ "dismissedMcpSignIns": kept });
-            if let Err(error) = writer.patch(patch).await {
+            if let Err(error) = writer.update(patch).await {
                 tracing::warn!(%error, "could not show an MCP server's sign-in card again");
             }
         }
@@ -389,11 +574,13 @@ impl SignIns {
             return Err(refused(name, format!("Couldn't resolve {name}.")));
         };
         let server = server.expanded;
-        (self.oauth.sign_out(&server).await).map_err(|failure| refused(name, failure.detail))?;
         // Open relays end, so each routed agent's next call finds no sign-in
         // and asks for one.
-        self.gateway.get().server_changed(name);
-        Ok(())
+        let (gateway, changed) = (Arc::clone(self.gateway.get()), name.to_owned());
+        (self.oauth)
+            .sign_out(&server, move || gateway.server_changed(&changed))
+            .await
+            .map_err(|failure| refused(name, failure.detail))
     }
 
     /// Whether another config of this name uses the grant of the one being

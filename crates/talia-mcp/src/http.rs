@@ -237,6 +237,14 @@ impl Message {
     }
 }
 
+/// Whether a client with these capabilities takes a form to put to a person: one
+/// that names no mode does, one that names only URLs does not.
+fn asks_people(capabilities: &Value) -> bool {
+    let elicitation = &capabilities["elicitation"];
+    elicitation.is_object()
+        && (elicitation.get("form").is_some() || elicitation.get("url").is_none())
+}
+
 /// The checks of a stateless request's envelope.
 fn check_stateless(headers: &HeaderMap, body: &Value, id: &Value) -> Result<(), Refused> {
     let mismatch = |message: &str| bad_request(id, &RpcFailure::new(HEADER_MISMATCH, message));
@@ -369,6 +377,8 @@ impl Endpoint {
                 .is_some_and(|settings| settings.agent_feedback.mode.as_str() != "off"),
             origin: origin(headers),
             exposure: Exposure::read(headers),
+            // Told by the session or the request, which are read later.
+            asks_people: false,
         });
         Ok((caller, expires_at))
     }
@@ -500,6 +510,18 @@ impl Endpoint {
             let error = RpcFailure::invalid_request("Invalid Request");
             return Err(refuse(StatusCode::OK, id, &error));
         };
+        let asks_people = match session {
+            Some(session) => self.sessions.asks_people(session),
+            None => stateless && asks_people(&body["params"]["_meta"][CAPABILITIES_META]),
+        };
+        let caller = &if asks_people {
+            Arc::new(Caller {
+                asks_people,
+                ..Caller::clone(caller)
+            })
+        } else {
+            Arc::clone(caller)
+        };
         if stateless {
             return self.stateless(message, caller).await;
         }
@@ -532,7 +554,10 @@ impl Endpoint {
             return response;
         }
         let session = self.env.get().uuids.v4();
-        self.sessions.add(session.clone());
+        self.sessions.add(
+            session.clone(),
+            asks_people(&message.params["capabilities"]),
+        );
         in_session(with_header(response, SESSION_HEADER, &session))
     }
 

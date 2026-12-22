@@ -249,6 +249,37 @@ impl VcsProcess {
         self
     }
 
+    /// Turns off configured hooks by name. Git reads these from the
+    /// environment since 2.31, well before it had configured hooks.
+    pub(crate) fn without_configured_hooks<'a>(
+        mut self,
+        names: impl Iterator<Item = &'a str>,
+    ) -> Self {
+        let keys: Vec<String> = names.map(|name| format!("hook.{name}.enabled")).collect();
+        if keys.is_empty() {
+            return self;
+        }
+        let off: Vec<(&str, OsString)> = keys
+            .iter()
+            .map(|key| (key.as_str(), OsString::from("false")))
+            .collect();
+        let mut settings = (*self.settings).clone();
+        let entries = git_config_entries(&settings.env, &off);
+        let entries = entries.into_iter();
+        settings
+            .env
+            .extend(entries.map(|(key, value)| (key.into(), value)));
+        self.settings = Arc::new(settings);
+        self
+    }
+
+    pub(crate) fn without_variable(mut self, name: &str) -> Self {
+        let mut settings = (*self.settings).clone();
+        settings.env.remove(OsStr::new(name));
+        self.settings = Arc::new(settings);
+        self
+    }
+
     /// The environment of a command: the server's without repository
     /// selectors, then the command's own, then the server's git config.
     pub fn environment(&self, own: &Env) -> Env {
