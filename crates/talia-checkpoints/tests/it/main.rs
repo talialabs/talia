@@ -2,6 +2,7 @@
 #![allow(clippy::unwrap_used)]
 
 mod imported;
+mod late;
 mod races;
 mod refresh;
 mod restore;
