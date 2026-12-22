@@ -403,7 +403,7 @@ async fn a_folder_with_a_file_that_git_cannot_read_is_not_restored() {
     let RestoreFailure::NotSaved(why) = done.unwrap_err().source else {
         panic!("it was saved")
     };
-    let talia_git::Error::Exit(why) = why else {
+    let talia_git::Error::Exit(why) = *why else {
         panic!("{why}")
     };
     assert!(why.said.contains("locked.txt"), "{why:?}");
