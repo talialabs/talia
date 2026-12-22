@@ -25,7 +25,13 @@ note() { echo "$*" | tee -a "$out/summary.txt"; }
 stop() {
   pkill -f "$program" 2>/dev/null
   exec 9>&-
-  [ -z "$world" ] || wait "$world" 2>/dev/null
+  # Its input may never end: any process started here can still hold the pipe open. So it is told to
+  # stop, and nothing waits for it without an end.
+  if [ -n "$world" ]; then
+    kill "$world" 2>/dev/null
+    for _ in $(seq 60); do kill -0 "$world" 2>/dev/null || break; sleep 0.5; done
+    kill -9 "$world" 2>/dev/null
+  fi
   rm -rf "$dir"
 }
 trap stop EXIT

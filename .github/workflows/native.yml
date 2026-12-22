@@ -84,6 +84,8 @@ jobs:
         with:
           node-version: 24
       - name: The app with a server
+        # A step that hangs must not take the pictures with it.
+        timeout-minutes: 15
         run: native/scripts/mac-run out/talia.app target/debug/talia pictures
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
