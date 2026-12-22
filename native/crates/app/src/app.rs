@@ -22,6 +22,7 @@ pub mod threads;
 pub mod turns;
 
 use std::collections::{HashMap, HashSet};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use rune::{Latest, TextEdit, Tx, WakeKey, Waker};
@@ -62,6 +63,8 @@ pub struct App {
     clock: fn() -> Millis,
     /// The clipboard's picture, for a paste. Tests give their own.
     pub clipboard: fn() -> Option<Picture>,
+    /// Where a file that is downloaded goes. Without one there is nothing to download with.
+    pub downloads: Option<PathBuf>,
     store: Store,
     waker: Option<Waker>,
 }
@@ -200,6 +203,8 @@ pub struct Aside {
     pub card: Card,
     /// All of a long command is shown.
     pub whole: bool,
+    /// What the last action on a proposed plan did, and whether it failed.
+    pub said: Option<(String, bool)>,
 }
 
 impl PartialEq for Aside {
@@ -211,6 +216,7 @@ impl PartialEq for Aside {
         };
         self.card == other.card
             && self.whole == other.whole
+            && self.said == other.said
             && self.details.len() == other.details.len()
             && { self.details.iter().zip(&other.details) }.all(|(one, other)| same(one, other))
     }
@@ -234,6 +240,7 @@ impl App {
         Self {
             screen: Screen::Pairing(Box::default()),
             clipboard: crate::clipboard::picture,
+            downloads: None,
             looks: [Look::new(false), Look::new(true)],
             dark: store.appearance().dark(),
             nowhere: TextEdit::new(""),
@@ -349,7 +356,8 @@ impl App {
                 None => next(row.at),
             })
             .min();
-        let second = { main.works_since() }.map(|_| self.now - self.now % 1_000 + 1_000);
+        let second = { main.works_since().or_else(|| main.setup_since()) }
+            .map(|_| self.now - self.now % 1_000 + 1_000);
         ages.into_iter().chain(second).chain(main.advance_at).min()
     }
 
@@ -511,6 +519,7 @@ impl Main {
         self.view = view;
         self.forget_started();
         self.launch_again();
+        self.watch_setup();
         self.settle_requests();
         self.load_pictures();
         self.load_shown_file();

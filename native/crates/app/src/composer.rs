@@ -290,6 +290,7 @@ fn round(look: &Look, key: &str, name: &str, sign: &'static rune::Icon, on: bool
     el().key(key)
         .role("button")
         .label(name)
+        .aria_disabled(!on)
         .size(32.0, 32.0)
         .radius(10.0)
         .center()

@@ -29,6 +29,9 @@ use crate::diff_scenes;
 use crate::field::Menu;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
+use crate::terminal_scenes;
+use crate::threads_scenes;
+use crate::turns_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -64,11 +67,27 @@ pub const ALL: &[(&str, Scene)] = &[
     ("limits-low-dark", |app| {
         settings_scenes::limits(app, true, 86)
     }),
+    ("plan", |app| turns_scenes::plan(app, false)),
+    ("plan-dark", |app| turns_scenes::plan(app, true)),
+    ("plan-menu", turns_scenes::plan_menu),
+    ("plan-save", turns_scenes::plan_save),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
+    ("terminal", |app| terminal_scenes::terminal(app, false)),
+    ("terminal-dark", |app| terminal_scenes::terminal(app, true)),
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
+    ("diff-tree", |app| diff(app, false, diff_scenes::tree)),
+    ("diff-base", |app| diff(app, false, diff_scenes::base)),
+    ("diff-base-dark", |app| diff(app, true, diff_scenes::base)),
+    ("diff-tree-dark", |app| diff(app, true, diff_scenes::tree)),
+    ("diff-scopes", |app| diff(app, false, diff_scenes::scopes)),
+    ("diff-scopes-dark", |app| {
+        diff(app, true, diff_scenes::scopes)
+    }),
+    ("diff-more", |app| diff(app, false, diff_scenes::more)),
+    ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(
@@ -88,6 +107,13 @@ pub const ALL: &[(&str, Scene)] = &[
     }),
     ("new-thread", |app| new_thread(app, false)),
     ("new-thread-dark", |app| new_thread(app, true)),
+    ("row-menu", |app| threads_scenes::row_menu(app, false)),
+    ("row-menu-dark", |app| threads_scenes::row_menu(app, true)),
+    ("setup", |app| threads_scenes::setup(app, false, false)),
+    ("setup-dark", |app| threads_scenes::setup(app, true, false)),
+    ("setup-failed", |app| {
+        threads_scenes::setup(app, false, true)
+    }),
     ("field", |app| field(app, false)),
     ("field-dark", |app| field(app, true)),
     ("files", |app| mentions(app, false, "Look at @sig")),
@@ -175,7 +201,7 @@ fn live(app: &mut App) {
     }
 }
 
-fn show(app: &mut App, dark: bool, thread: ThreadView) {
+pub(crate) fn show(app: &mut App, dark: bool, thread: ThreadView) {
     app.dark = Some(dark);
     app.now = NOW;
     let running = { thread.runs.last() }.is_some_and(|run| run.status == RunStatus::Running);
@@ -290,7 +316,7 @@ fn shell(first: ThreadState) -> ShellView {
     }
 }
 
-fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
+pub(crate) fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
     ThreadView {
         context: Some(ContextUsage {
             used_tokens: 61_000,
@@ -315,7 +341,7 @@ fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
     }
 }
 
-fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item> {
+pub(crate) fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item> {
     Arc::new(Item {
         id: id.into(),
         run: Some(run.into()),
@@ -326,7 +352,7 @@ fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item> {
     })
 }
 
-fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
+pub(crate) fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
     let kind = Kind::User {
         text: text.into(),
         attachments: Vec::new(),
@@ -336,7 +362,7 @@ fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
     item(id, run, Status::Done, kind)
 }
 
-fn answer(id: &str, run: &str, text: &str) -> Arc<Item> {
+pub(crate) fn answer(id: &str, run: &str, text: &str) -> Arc<Item> {
     let kind = Kind::Assistant {
         text: text.into(),
         streaming: false,
