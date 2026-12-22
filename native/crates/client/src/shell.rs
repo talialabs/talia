@@ -119,6 +119,16 @@ pub struct ThreadRow {
     /// When the running turn began.
     pub since: Option<Millis>,
     pub marks: Watermarks,
+    /// Listed first, apart from how it is doing.
+    pub pinned: bool,
+    /// The user has it settled (`settledOverride`), so that it offers "Un-settle".
+    pub settled: bool,
+    /// No turn is being started or run (`threadRuntimeCanArchive`).
+    pub can_archive: bool,
+    /// Its newest run ended with something to see (`canMarkLatestRunUnread`).
+    pub can_mark_unread: bool,
+    /// Its place among the pinned ones; those without one come after, newest first.
+    pin_key: Option<String>,
     /// What its section is sorted by, newest first.
     order: Millis,
 }
@@ -148,10 +158,15 @@ impl ThreadRow {
             actions: Arc::default(),
             state,
             error: None,
-            section: Section::of(state, false),
+            section: Section::of(state, false, false),
             at,
             since: (state == ThreadState::Working).then_some(at),
             marks: Watermarks::default(),
+            pinned: false,
+            settled: false,
+            can_archive: !matches!(state, ThreadState::Working | ThreadState::Starting),
+            can_mark_unread: matches!(state, ThreadState::Completed | ThreadState::Failed),
+            pin_key: None,
             order: at,
         }
     }
@@ -159,6 +174,7 @@ impl ThreadRow {
     #[must_use]
     pub fn settled(mut self) -> Self {
         self.section = Section::Settled;
+        self.settled = true;
         self
     }
 }
@@ -181,9 +197,10 @@ pub enum Section {
 }
 
 impl Section {
-    fn of(state: ThreadState, settled: bool) -> Self {
+    fn of(state: ThreadState, settled: bool, pinned: bool) -> Self {
         match state {
             _ if settled => Self::Settled,
+            _ if pinned => Self::Active,
             ThreadState::Working | ThreadState::Starting => Self::Working,
             _ => Self::Active,
         }
@@ -251,7 +268,8 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
     let state = state(thread);
     let settled = thread.settled_override.as_deref() == Some("settled")
         || (thread.settled_at.is_some() && thread.settled_override.is_none());
-    let section = Section::of(state, settled);
+    let pinned = thread.pinned_at.is_some() && !settled;
+    let section = Section::of(state, settled, pinned);
     let created = crate::time::millis(&thread.created_at);
     let requested = optional(thread.latest_run_requested_at.as_ref());
     let started = optional(thread.latest_run_started_at.as_ref());
@@ -266,6 +284,7 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
         .unwrap_or_default();
     // `sortInboxThreadsByReturn`, `sortWorkingThreadsBySend` and `sortSettledThreads`.
     let order = match section {
+        _ if pinned => created.unwrap_or_default(),
         Section::Active => [
             created,
             optional(thread.unsettled_at.as_ref()),
@@ -321,6 +340,19 @@ fn row(thread: &Thread, projects: &[Arc<Project>]) -> ThreadRow {
             visited: thread.last_visited_at.clone(),
             completed: thread.latest_run_completed_at.clone(),
         },
+        pinned,
+        settled: thread.settled_override.as_deref() == Some("settled"),
+        can_archive: match thread.status.as_str() {
+            "queued" => thread.active_run_id.is_none(),
+            status => !matches!(status, "preparing" | "starting" | "running"),
+        },
+        can_mark_unread: thread.latest_run_completed_at.is_some()
+            && !matches!(
+                thread.status.as_str(),
+                "preparing" | "starting" | "running" | "waiting" | "queued"
+            )
+            && !matches!(thread.status.as_str(), "interrupted" | "cancelled"),
+        pin_key: thread.pin_order_key.clone().filter(|_| pinned),
         order,
     }
 }
@@ -469,8 +501,13 @@ impl ShellFold {
     #[must_use]
     pub fn view(&self) -> ShellView {
         let mut threads: Vec<Arc<ThreadRow>> = self.rows.values().cloned().collect();
-        threads
-            .sort_unstable_by(|a, b| (a.section, b.order, &a.id).cmp(&(b.section, a.order, &b.id)));
+        threads.sort_unstable_by(|a, b| {
+            let place = |row: &ThreadRow| {
+                let pin = row.pin_key.clone();
+                (row.section, !row.pinned, pin.is_none(), pin)
+            };
+            (place(a), b.order, &a.id).cmp(&(place(b), a.order, &b.id))
+        });
         ShellView {
             projects: self.projects.clone(),
             threads,
@@ -554,5 +591,31 @@ mod tests {
         assert!(fold.apply(item(removed)));
         assert_eq!(ids(&fold.view()), ["one"]);
         assert!(!fold.apply(item(json!({"kind": "from the future"}))));
+    }
+
+    #[test]
+    fn pinned_threads_come_first_in_their_own_order() {
+        let thread = |id: &str, created: &str, pinned: bool, key: Option<&str>| {
+            let mut thread = json!({"id": id, "projectId": "p", "title": id, "status": "idle",
+                "createdAt": created, "updatedAt": created});
+            if pinned {
+                thread["pinnedAt"] = created.into();
+                thread["pinOrderKey"] = json!(key);
+            }
+            serde_json::from_value::<Thread>(thread).expect("a thread")
+        };
+        let mut fold = ShellFold::default();
+        for one in [
+            thread("new", "2026-12-20T10:00:00.000Z", false, None),
+            thread("loose-old", "2026-12-01T10:00:00.000Z", true, None),
+            thread("second", "2026-12-02T10:00:00.000Z", true, Some("b")),
+            thread("loose-new", "2026-12-03T10:00:00.000Z", true, None),
+            thread("first", "2026-12-01T09:00:00.000Z", true, Some("a")),
+        ] {
+            fold.keep(one);
+        }
+        let view = fold.view();
+        let order: Vec<&str> = view.threads.iter().map(|row| row.id.as_str()).collect();
+        assert_eq!(order, ["first", "second", "loose-new", "loose-old", "new"]);
     }
 }

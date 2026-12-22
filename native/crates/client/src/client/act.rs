@@ -131,9 +131,10 @@ impl Worker {
                 };
                 if let Some(cursor) = thread.load_older() {
                     let (session, pages) = (self.session.clone(), link.pages.clone());
+                    let trust = self.trust.clone();
                     let thread = thread.id().to_owned();
                     tokio::spawn(async move {
-                        let page = http::history(&session, &thread, &cursor).await;
+                        let page = http::history(&session, &trust, &thread, &cursor).await;
                         // The socket ended meanwhile.
                         let _ = pages.send(Page {
                             thread,

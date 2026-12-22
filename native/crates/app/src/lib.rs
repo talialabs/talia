@@ -14,6 +14,7 @@ use talia_native_client::Store;
 use talia_native_client::time::Millis;
 
 pub mod actions;
+pub mod add_project;
 pub mod app;
 pub mod approval;
 pub mod ask;
@@ -21,9 +22,11 @@ pub mod attachments;
 pub mod choose;
 pub mod clipboard;
 pub mod composer;
+mod diff_base;
 mod diff_panel;
 pub mod diff_scenes;
 mod diff_stat;
+mod diff_tree;
 pub mod failed;
 pub mod field;
 mod file_view;
@@ -40,13 +43,18 @@ pub mod panel;
 pub mod plan;
 pub mod printed;
 pub mod right_panel;
+mod row_menu;
 pub mod rows;
 pub mod scenes;
 pub mod settings_page;
 pub mod settings_scenes;
+mod setup_card;
 pub mod sidebar;
+pub mod sign_in_scenes;
+mod sign_in_view;
 mod tables;
 pub mod thread;
+mod threads_scenes;
 pub mod turns_scenes;
 
 use app::{App, Screen};
@@ -145,6 +153,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Some(draft) => new_thread::view(app, main, draft, dark),
         None => thread::view(app, main, dark, details || open),
     };
+    let mut menus = Vec::new();
+    row_menu::view(app, main, dark, &mut menus);
     row()
         .on_window_focus(|app: &mut App, focused, _: &mut Tx| {
             let now = app.time();
@@ -169,5 +179,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(offered.then(|| panel::toggle(look, width, details)))
         .children(plan::overlays(app, main, dark))
         .children(media::preview(look, main))
+        .children(add_project::overlay(look, main))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
+        .children(menus)
 }

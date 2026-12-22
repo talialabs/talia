@@ -7,7 +7,7 @@ use crate::app::App;
 use crate::{ask, composer, right_panel};
 
 pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if ask::key(app, event, tx) || right_panel::key(app, event) {
+    if ask::key(app, event, tx) || right_panel::key(app, event, tx) {
         return true;
     }
     let mods = event.mods;
@@ -23,6 +23,16 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     {
         main.new_thread();
         composer::focus(tx);
+        return true;
+    }
+    // `thread.settle` and `thread.pin`, on the open thread.
+    if mods.cmd
+        && mods.shift
+        && !mods.alt
+        && let Key::Text(typed) = &event.key
+        && let Some(main) = app.main_mut()
+        && main.thread_key(typed)
+    {
         return true;
     }
     // Only while nothing has the keyboard: in the field and on a button they mean something else.

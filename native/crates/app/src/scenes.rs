@@ -3,8 +3,9 @@
 
 use std::sync::Arc;
 
-use rune::TextEdit;
+use rune::{Key, KeyEvent, TextEdit};
 use talia_native_client::Refusal;
+use talia_native_client::attached::{self, Source};
 use talia_native_client::catalog::{Branch, Catalog};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
@@ -20,11 +21,15 @@ use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
 use talia_native_client::{Action, Event, RunView, View, wire};
 
+use crate::app::places::Step;
 use crate::app::right::Surface;
 use crate::app::settings::Page;
 use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::diff_scenes;
-use crate::{settings_scenes, turns_scenes};
+use crate::settings_scenes;
+use crate::sign_in_scenes;
+use crate::threads_scenes;
+use crate::turns_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -37,6 +42,10 @@ pub const ALL: &[(&str, Scene)] = &[
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
     ("limits", |app| settings_scenes::limits(app, false, 46)),
+    ("signed-out", |app| sign_in_scenes::signed_out(app, false)),
+    ("account", |app| sign_in_scenes::account(app, false, true)),
+    ("sign-in", |app| sign_in_scenes::dialog(app, false)),
+    ("sign-in-dark", |app| sign_in_scenes::dialog(app, true)),
     ("settings", |app| {
         settings_scenes::page(app, false, Page::Appearance)
     }),
@@ -65,6 +74,16 @@ pub const ALL: &[(&str, Scene)] = &[
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
+    ("diff-tree", |app| diff(app, false, diff_scenes::tree)),
+    ("diff-base", |app| diff(app, false, diff_scenes::base)),
+    ("diff-base-dark", |app| diff(app, true, diff_scenes::base)),
+    ("diff-tree-dark", |app| diff(app, true, diff_scenes::tree)),
+    ("diff-scopes", |app| diff(app, false, diff_scenes::scopes)),
+    ("diff-scopes-dark", |app| {
+        diff(app, true, diff_scenes::scopes)
+    }),
+    ("diff-more", |app| diff(app, false, diff_scenes::more)),
+    ("diff-more-dark", |app| diff(app, true, diff_scenes::more)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(
@@ -84,6 +103,13 @@ pub const ALL: &[(&str, Scene)] = &[
     }),
     ("new-thread", |app| new_thread(app, false)),
     ("new-thread-dark", |app| new_thread(app, true)),
+    ("row-menu", |app| threads_scenes::row_menu(app, false)),
+    ("row-menu-dark", |app| threads_scenes::row_menu(app, true)),
+    ("setup", |app| threads_scenes::setup(app, false, false)),
+    ("setup-dark", |app| threads_scenes::setup(app, true, false)),
+    ("setup-failed", |app| {
+        threads_scenes::setup(app, false, true)
+    }),
     ("field", |app| field(app, false)),
     ("field-dark", |app| field(app, true)),
     ("files", |app| mentions(app, false, "Look at @sig")),
@@ -92,6 +118,13 @@ pub const ALL: &[(&str, Scene)] = &[
     ("skills", |app| mentions(app, false, "$")),
     ("attached", |app| attached(app, false)),
     ("attached-dark", |app| attached(app, true)),
+    ("add-project", |app| adding_project(app, false, None)),
+    ("add-folder", |app| {
+        adding_project(app, false, Some(Step::Folder));
+    }),
+    ("add-folder-dark", |app| {
+        adding_project(app, true, Some(Step::Folder));
+    }),
     ("actions", |app| actions(app, false)),
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
@@ -445,7 +478,7 @@ fn new_thread(app: &mut App, dark: bool) {
     main.view.shell = Arc::new(shell);
     main.new_thread();
     let config = serde_json::json!({"settings": {"defaultThreadEnvMode": "worktree"}});
-    answer_call(main, "server.getConfig", config);
+    main.set_config(&config);
     let refs = serde_json::json!({"isRepo": true, "refs": [
         {"name": "feat/fog-signal", "current": true},
         {"name": "main", "isDefault": true},
@@ -495,6 +528,49 @@ fn mentions(app: &mut App, dark: bool, written: &str) {
     }
 }
 
+/// The dialog that adds a project: where from, or a folder being browsed.
+fn adding_project(app: &mut App, dark: bool, source: Option<Step>) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.open_add_project();
+    let Some(source) = source else {
+        return;
+    };
+    main.choose_source(source);
+    let entry =
+        |name: &str| serde_json::json!({"name": name, "fullPath": format!("/home/k/{name}")});
+    let names = ["lighthouse", "lantern", "notes", "tide-tables", "work"];
+    let entries: Vec<_> = names.into_iter().map(entry).collect();
+    answer_call(
+        main,
+        "filesystem.browse",
+        serde_json::json!({"parentPath": "/home/k", "entries": entries}),
+    );
+    main.add_project_key(&KeyEvent::from(Key::Down), NOW);
+}
+
+/// Makes the pixels that were asked for, as the thread beside the window would.
+fn answer_pictures(main: &mut Main) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let wanted = actions.iter().filter_map(|action| match action {
+        Action::Fetch {
+            number,
+            source: Source::File(bytes),
+            decode,
+        } => Some((*number, Arc::clone(bytes), *decode)),
+        _ => None,
+    });
+    for (number, bytes, decode) in wanted.collect::<Vec<_>>() {
+        let decoded = decode(&bytes);
+        let file = Ok(attached::File { bytes, decoded });
+        main.heard(Event::Fetched { number, file });
+    }
+}
+
 /// Two pictures and three files: one stored, one under way, one the server refused.
 fn attached(app: &mut App, dark: bool) {
     tools(app, dark);
@@ -506,6 +582,7 @@ fn attached(app: &mut App, dark: bool) {
             main.attach(picture);
         }
     }
+    answer_pictures(main);
     main.attach_file("signal-log.csv", vec![b'x'; 18_432]);
     answer_call(
         main,
