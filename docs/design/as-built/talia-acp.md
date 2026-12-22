@@ -81,8 +81,7 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 - `terminal/*` is not offered. Prompt suggestions are not asked for. A question that
   opens a web page is declined.
 - MCP over the protocol itself (`mcpCapabilities.acp`): such an agent gets the
-  bridge. Of the ways a call of the server's tools is named, not Kiro's
-  `_meta.kiro`, Hermes' `editor_…` or an `mcp__…` program run in the shell.
+  bridge.
 - Audio in the general prompt.
 
 ## What surprised us
