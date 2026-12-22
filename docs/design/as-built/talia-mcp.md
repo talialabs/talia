@@ -76,6 +76,8 @@ The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-
 
 `tools/threads/` is `OrchestratorMcpService`'s thread calls and `toolkits/thread`. `TaliaMcpThreads.test.ts` records upstream's answers to 103 calls over a small set of threads, and three more sets with their own threads or settings: groups, `create_threads` and a project's own settings (46), a wait that gives up on the caller's own task (8), and the queue (30). `it::threads` stores the same events and compares every answer, and for a launch also what the launch service is asked for. The read asks for all of a thread's runs and keeps the newest itself, because `talia-reads` has not built the `latestRunLimit` filter.
 
+A send that will start a turn first brings the thread's missing worktree back (`WorktreeRestore`) and is refused as `thread_not_sendable` when that fails, so that `thread send --wait` does not report a send whose turn cannot start. `ScheduledTaskService`'s sends do not do that here: their turn start restores.
+
 Not built, and said so or left out:
 
 - A wait does not follow a restart's continuation.
