@@ -10,17 +10,17 @@
 //! asks about it in the next one, leaves a third one behind as a server that
 //! restarts does, and lets a new session resume it.
 //!
-//! Not to be run as it is: it uses whatever Claude configuration the
-//! environment names, with its hooks, plugins and MCP servers. A run needs a
-//! `CLAUDE_CONFIG_DIR` that holds a login only, `--strict-mcp-config
-//! --setting-sources project` as launch arguments, and a check that `init` lists
-//! no MCP servers and no plugins. The last two are not built.
+//! `CLAUDE_CONFIG_DIR` has to name the Claude configuration with the login. Of
+//! that configuration only the login is used: see `guard.rs`, which also checks
+//! it before the first prompt. The transcripts are deleted at the end.
 //!
 //! The model is `claude-haiku-5-5`, or `TALIA_LIVE_MODEL`.
 
-use std::path::{Path, PathBuf};
+mod guard;
+
 use std::sync::Arc;
 
+use guard::Bare;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
 use talia_claude::settings::Places;
@@ -59,12 +59,12 @@ enum Until {
 }
 
 impl Live {
-    fn new(folder: &Path) -> Result<Self, Failure> {
-        let model = std::env::var("TALIA_LIVE_MODEL");
-        let model = model.unwrap_or_else(|_| "claude-haiku-5-5".to_owned());
-        let home = PathBuf::from(std::env::var_os("HOME").ok_or("HOME is not set")?);
+    fn new(bare: &Bare, model: &str) -> Result<Self, Failure> {
+        let env = bare.env();
+        let home = env.get("HOME".as_ref() as &std::ffi::OsStr);
+        let home = home.ok_or("no HOME")?.into();
         let clock = Arc::new(SystemClock::new());
-        let env = talia_kernel::Env {
+        let ids = talia_kernel::Env {
             clock: clock.clone(),
             uuids: Arc::new(Uuids::new(Arc::new(SystemRandom), clock)),
         };
@@ -72,15 +72,22 @@ impl Live {
             home,
             managed: "/etc/claude-code".into(),
         };
-        let attachments = folder.join("attachments");
-        let host = Host::new(env, Arc::new(SystemRandom), places, attachments);
+        let attachments = bare.work.join("attachments");
+        let host = Host {
+            process_env: bare.env(),
+            spawners: {
+                let bare = bare.clone();
+                Arc::new(move |_| Arc::new(bare.clone()))
+            },
+            ..Host::new(ids, Arc::new(SystemRandom), places, attachments)
+        };
         Ok(Self {
             adapter: ClaudeFactory::new(host).adapter(&read(json!("claudeAgent"))?, &json!({}))?,
             selection: read(json!({"instanceId": "claudeAgent", "model": model}))?,
             policy: RuntimePolicy {
                 runtime_mode: read(json!("full-access"))?,
                 interaction_mode: read(json!("default"))?,
-                cwd: Some(folder.display().to_string()),
+                cwd: Some(bare.work.display().to_string()),
                 approval_policy: None,
                 sandbox_policy: None,
                 max_runtime_mode: None,
@@ -220,20 +227,35 @@ impl Open {
 #[tokio::main]
 async fn main() -> Result<(), Failure> {
     let mut args = std::env::args().skip(1);
-    let folder = PathBuf::from(args.next().ok_or("name an empty folder")?).canonicalize()?;
-    let prompt = args.next();
-    let prompt = prompt
+    let bare = Bare::new(args.next().ok_or("name an empty folder")?.as_ref())?;
+    let what = args.next();
+    let what = what
         .as_deref()
         .unwrap_or("Say hello in one short sentence.");
-    let mut live = Live::new(&folder)?;
-    let mut open = live.open(None).await?;
-    if prompt != "--stop" {
-        live.start(&open, prompt, false).await?;
-        open.follow(Until::End).await?;
-        open.runtime.close().await;
-        return Ok(());
-    }
+    let model = std::env::var("TALIA_LIVE_MODEL");
+    let model = model.unwrap_or_else(|_| "claude-haiku-5-5".to_owned());
+    let result = run(&bare, &model, what).await;
+    bare.clean()?;
+    result
+}
 
+async fn run(bare: &Bare, model: &str, what: &str) -> Result<(), Failure> {
+    bare.check(model).await?;
+    let mut live = Live::new(bare, model)?;
+    match what {
+        "--stop" => stop(&mut live).await,
+        prompt => {
+            let mut open = live.open(None).await?;
+            live.start(&open, prompt, false).await?;
+            open.follow(Until::End).await?;
+            open.runtime.close().await;
+            Ok(())
+        }
+    }
+}
+
+async fn stop(live: &mut Live) -> Result<(), Failure> {
+    let mut open = live.open(None).await?;
     let sleep =
         "Run `sleep 45 && echo pear` in the foreground with your shell tool, then say done.";
     live.start(&open, sleep, false).await?;

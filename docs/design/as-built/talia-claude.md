@@ -34,6 +34,12 @@ process and its protocol) and `talia-claude-events` (lines in, events out).
   the installed `claude`: one, or with `--stop` an interrupt during a command, a
   next turn, and a turn left behind and resumed by a new session. All of it works
   with 2.1.353; it costs money, so it is not a test.
+  It needs `CLAUDE_CONFIG_DIR` and uses only the login of it: `guard.rs` starts
+  every `claude` with `--strict-mcp-config --setting-sources=project`, and a first
+  one is sent `/cost` (no request to the API) to check that `init` lists no MCP
+  server and no plugin but the CLI's own (`…@builtin`). `init` only comes after a
+  message. The driver sees an empty configuration directory with a link to the
+  transcripts of the run, which are deleted at the end.
 - `session/history.rs`: where a cut-off turn is taken up (`claudeResumeSessionAt`)
   and when the CLI must not repeat the last request by itself.
 - `tests/oracle/regenerate.sh` makes all expectations again. `upstream.mjs` can
