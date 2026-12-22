@@ -119,8 +119,10 @@ pub async fn print_details(
     pairing: &dyn StartupPairing,
     reach: Reach<'_>,
     port: u16,
+    // The https address of `--tailscale-serve`, when it answers.
+    served: Option<String>,
 ) -> Result<(), HookError> {
-    let address = connection_string(reach, port);
+    let address = served.unwrap_or_else(|| connection_string(reach, port));
     let url = pairing.pairing_url(&address).await?;
     let text = headless_text(reach, &address, &url).ok_or("the pairing address has no token")?;
     print(&text);
