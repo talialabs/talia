@@ -1564,4 +1564,18 @@ export const scenarios = [
     steps: [{ turn: { text: "Hello", leave: pending } }],
     play: [[[...ticket(), { ask: serverWants(), wait: false }]]],
   },
+  {
+    ...base,
+    name: "another model after claude was updated",
+    installed: true,
+    steps: [hello, { update: true }, again({ selection: { model: "claude-opus-4-6" } })],
+    play: [[answer(10, "Hi.")], [answer(11, "Hi again.")]],
+  },
+  {
+    ...base,
+    name: "the same model after claude was updated",
+    installed: true,
+    steps: [hello, { update: true }, again()],
+    play: twice,
+  },
 ];

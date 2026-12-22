@@ -103,6 +103,7 @@ impl Feature for McpFeature {
         app.provides::<McpSessions>(sessions);
         app.provides::<dyn McpCredentials>(credentials.clone());
         register_secrets(app, &self.random);
+        crate::preview_themes::register(app);
 
         let stop = CancellationToken::new();
         let endpoint = Arc::new(Endpoint {
@@ -128,6 +129,8 @@ impl Feature for McpFeature {
         // follows a task here by its run only when a wait keeps to that run.
         let kept = ["mcpModeLimitHeader", "linkFence", "runScopedThreadWait"];
         app.slot::<EnvironmentCapabilities>().announce(&kept);
+        app.slot::<EnvironmentCapabilities>()
+            .announce(&["htmlPreviewTheme"]);
         app.on_stop(move || {
             stop.cancel();
             async { Ok(()) }

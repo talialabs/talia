@@ -2907,7 +2907,11 @@ dependencies = [
  "talia-git",
  "talia-json",
  "talia-kernel",
+ "talia-mcp",
+ "talia-model",
  "talia-prims",
+ "talia-provider",
+ "talia-rules",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3378,6 +3382,7 @@ dependencies = [
  "talia-engine",
  "talia-fold",
  "talia-git",
+ "talia-issues",
  "talia-json",
  "talia-kernel",
  "talia-log",
@@ -3969,6 +3974,7 @@ dependencies = [
  "talia-terminal",
  "talia-themes",
  "talia-thread-stream",
+ "talia-triage",
  "talia-turn-start",
  "talia-usage",
  "talia-vcs",
@@ -4177,6 +4183,7 @@ dependencies = [
  "rusty_mp3",
  "serde",
  "serde_json",
+ "sha2",
  "talia-app",
  "talia-auth",
  "talia-contracts",
@@ -4364,6 +4371,22 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "unicode-segmentation",
+]
+
+[[package]]
+name = "talia-triage"
+version = "0.0.0"
+dependencies = [
+ "serde_json",
+ "talia-app",
+ "talia-contracts-rpc",
+ "talia-git",
+ "talia-kernel",
+ "talia-prims",
+ "tempfile",
+ "tokio",
+ "tokio-util",
+ "tracing",
 ]
 
 [[package]]

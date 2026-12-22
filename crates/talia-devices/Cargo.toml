@@ -30,7 +30,11 @@ talia-auth = { path = "../talia-auth" }
 talia-git = { path = "../talia-git" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
+talia-mcp = { path = "../talia-mcp" }
+talia-model = { path = "../talia-model" }
 talia-prims = { path = "../talia-prims" }
+talia-provider = { path = "../talia-provider" }
+talia-rules = { path = "../talia-rules" }
 tempfile.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
@@ -42,6 +46,7 @@ url.workspace = true
 [dev-dependencies]
 anyhow.workspace = true
 axum.workspace = true
+base64.workspace = true
 talia-contracts = { path = "../talia-contracts" }
 tokio = { workspace = true, features = ["test-util"] }
 

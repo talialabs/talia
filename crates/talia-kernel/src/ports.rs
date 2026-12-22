@@ -1950,6 +1950,9 @@ pub struct BranchPullRequest {
     /// The checked-out commit is what that pull request merged into the default
     /// branch, so nothing of it is left to ship.
     pub shipped: bool,
+    /// The forge could not be asked: the two above are at best what was seen
+    /// last, and nothing may be removed on their word.
+    pub failed: bool,
 }
 
 /// Where a project's icon is, as a signed asset URL names it.
@@ -2608,6 +2611,18 @@ pub trait ProjectClones: Send + Sync {
 #[async_trait]
 pub trait PullRequestActions: Send + Sync {
     async fn pull_requests(
+        &self,
+        method: &str,
+        input: serde_json::Value,
+    ) -> Result<serde_json::Value, serde_json::Value>;
+}
+
+/// The `issues.*` calls by name, and what only the agents' tools ask besides:
+/// `projectScope`, `resolveUrl` and `linkMetadata`. A failure is the error as
+/// a client reads it. `talia-issues`.
+#[async_trait]
+pub trait IssueActions: Send + Sync {
+    async fn issues(
         &self,
         method: &str,
         input: serde_json::Value,
