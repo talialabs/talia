@@ -26,8 +26,8 @@ given. Do not build it again before the first try: that takes ten minutes or mor
        ~/.local/share/talia-app/talia import
 
    Read what it prints: what was stopped in the copy, which secrets have to be entered again,
-   what was left out. "Stopping what goes on in the other app" means in the copy too: T3 Code
-   and its agents go on. "Nothing was imported" is followed by the reason.
+   what was left out. What it ends, it ends in the copy: T3 Code and its agents go on. "Nothing
+   was imported" is followed by the reason.
 
 4. **Start it:**
 
