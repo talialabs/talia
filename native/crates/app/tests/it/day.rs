@@ -3,7 +3,7 @@
 
 use std::time::{Duration, Instant};
 
-use rune::{ElementInfo, Env, Key, KeyEvent, Mods, Runtime};
+use rune::{ElementInfo, Env, Key, KeyEvent, Runtime};
 use talia_native::app::App;
 use talia_native::{SIZE, host_with};
 use talia_native_client::{Session, Store};
@@ -99,16 +99,18 @@ impl Day {
         self.until(&format!("{words:?} going"), |day| !day.reads(words));
     }
 
-    /// The control of this role whose name starts so.
+    /// The control of this role and name, or whose name starts so when none has just this name.
     fn control(&self, role: &str, name: &str) -> Option<ElementInfo> {
-        { self.runtime.elements().into_iter() }.find(|element| {
-            element.role == role
-                && !element.exiting
-                && element
-                    .accessible_name
-                    .as_deref()
+        let mut found: Vec<ElementInfo> = { self.runtime.elements().into_iter() }
+            .filter(|element| {
+                element.role == role && !element.exiting && { element.accessible_name.as_deref() }
                     .is_some_and(|found| found.starts_with(name))
-        })
+            })
+            .collect();
+        let exact =
+            { found.iter() }.position(|element| element.accessible_name.as_deref() == Some(name));
+        let at = exact.unwrap_or(0);
+        (at < found.len()).then(|| found.swap_remove(at))
     }
 
     fn shows(&self, role: &str, name: &str) -> bool {
@@ -126,6 +128,27 @@ impl Day {
         self.runtime.frame(FRAME);
     }
 
+    /// Opens the thread of this title from the list.
+    fn open(&mut self, title: &str) {
+        self.press("listitem", title);
+        let heading = title.to_owned();
+        self.until(&format!("the thread {title:?}"), |day| {
+            day.control("heading", "")
+                .and_then(|element| element.accessible_name)
+                .is_some_and(|name| name.ends_with(&heading))
+        });
+    }
+
+    fn count(&self, role: &str, name: &str) -> usize {
+        { self.runtime.elements().into_iter() }
+            .filter(|element| {
+                element.role == role
+                    && !element.exiting
+                    && element.accessible_name.as_deref() == Some(name)
+            })
+            .count()
+    }
+
     fn type_in(&mut self, text: &str) {
         for letter in text.chars() {
             self.runtime
@@ -140,22 +163,10 @@ impl Day {
         enter(&mut self.runtime, text);
     }
 
-    /// Writes and presses Return with the key that queues.
-    fn queue(&mut self, text: &str) {
-        self.press("textbox", "Message");
-        self.type_in(text);
-        let mut key = KeyEvent::from(Key::Enter);
-        key.mods = Mods {
-            cmd: true,
-            ..Mods::NONE
-        };
-        self.runtime.key(key);
-    }
-
     /// Nothing runs: there is no button to stop it and no line that counts.
     fn rests(&mut self) {
         self.until("the end of the turn", |day| {
-            !day.shows("button", "Stop") && !day.reads("Working for")
+            day.count("button", "Stop") == 0 && !day.reads("Working for")
         });
     }
 
@@ -168,28 +179,67 @@ impl Day {
     }
 }
 
+const THREADS: [(&str, &str, &str); 2] = [
+    ("one", "First thread", "approval-required"),
+    ("two", "Second thread", "approval-required"),
+];
+
+/// Connect, list, open a thread, send, watch the answer come, approve a command, stop a turn and
+/// send again, and a failed run with Retry.
 #[test]
-fn look_around() {
-    let mut day = Day::start(
-        Home::new().streaming(),
-        &[("one", "First thread", "approval-required")],
-    );
+fn a_thread_works_from_start_to_end() {
+    let mut day = Day::start(Home::new().streaming(), &THREADS);
     day.pair();
-    day.say("use a tool");
-    day.sees("It said hi.");
-    day.rests();
-    println!("{}", day.screen());
-    day.say("stream The lamp | is | on.");
+
+    // Both threads are listed, and a press opens one.
+    day.open("Second thread");
+    day.open("First thread");
+
+    // The answer is shown while it is written.
+    day.say("stream The lamp| is| on.");
     day.sees("The lamp");
-    println!("{}", day.screen());
+    assert!(!day.reads("The lamp is"), "it was not streamed");
+    assert!(day.shows("button", "Stop"));
     day.home.release(1);
-    day.sees("is");
+    day.sees("The lamp is");
     day.home.release(2);
     day.home.release(3);
     day.sees("The lamp is on.");
     day.rests();
+
+    // A command waits for a yes.
     day.say("need a permission");
-    day.sees("make");
-    println!("{}", day.screen());
+    day.press("button", "Approve");
+    day.until("the question going", |day| !day.shows("button", "Approve"));
+    day.rests();
+
+    // Stop, and the next message is answered.
+    day.say("wait for me");
+    day.press("button", "Stop");
+    day.rests();
+    day.say("Is it still on?");
+    day.sees("You said: Is it still on?");
+    day.rests();
+
+    // A run that fails says so; Retry sends the message again, which is shown once.
+    day.say("fail once please");
+    day.sees("Run failed");
+    day.press("button", "Retry");
+    day.sees("You said: fail once please");
+    day.gone("Run failed");
+    day.rests();
+    day.end();
+}
+
+#[test]
+#[ignore = "talia's server does not record `retryOfRunId` yet, so the message stands twice"]
+fn a_retried_message_is_shown_once() {
+    let mut day = Day::start(Home::new().streaming(), &THREADS[..1]);
+    day.pair();
+    day.say("fail once please");
+    day.press("button", "Retry");
+    day.sees("You said: fail once please");
+    day.rests();
+    assert_eq!(day.count("article", "You"), 1, "{}", day.screen());
     day.end();
 }

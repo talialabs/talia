@@ -3,7 +3,10 @@
 # scripted `claude` (FAKE) answers everything else and gets every other line as it comes.
 #
 # The prompt `stream A | B | C` says A at once, B when there is a file `1` in GATE, C when there is
-# `2`, and ends the turn when there is `3`. So a test says how fast it goes, without a clock.
+# `2`, and ends the turn when there is `3`. So a test says how fast it goes, without a clock. A file
+# is taken away when it is seen, so that the next such prompt waits again.
+#
+# The prompt `fail once X` fails the first time it is heard, and is answered the second time.
 import json
 import os
 import subprocess
@@ -70,9 +73,20 @@ def result(text, error):
 
 
 def opened(number):
-    while not os.path.exists(os.path.join(GATE, str(number))):
+    gate = os.path.join(GATE, str(number))
+    while not os.path.exists(gate):
         if stop.wait(0.01):
             return False
+    os.remove(gate)
+    return True
+
+
+def fails_now(prompt):
+    """Whether this is the first time that a `fail once` prompt is heard."""
+    mark = os.path.join(GATE, "failed-" + uuid.uuid5(uuid.NAMESPACE_OID, prompt).hex)
+    if os.path.exists(mark):
+        return False
+    open(mark, "w").close()
     return True
 
 
@@ -129,6 +143,9 @@ for line in sys.stdin:
         writing = threading.Thread(target=stream, args=(pieces,), daemon=True)
         writing.start()
         continue
+    if kind == "user" and prompt_of(frame).startswith("fail once ") and fails_now(prompt_of(frame)):
+        frame["message"]["content"] = "break down"
+        line = json.dumps(frame) + "\n"
     interrupted = kind == "control_request" and frame.get("request", {}).get("subtype") == "interrupt"
     if interrupted and writing is not None and writing.is_alive():
         stop.set()
