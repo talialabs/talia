@@ -76,7 +76,10 @@ expose(v2("CommandPolicy"), [
   "decideForkExecution",
 ]);
 
+expose(v2("ProviderSessionManager"), ["delegatedTaskWillWake"]);
+
 export const orchestrator = await upstream(v2("Orchestrator"));
+export const sessionManager = await upstream(v2("ProviderSessionManager"));
 export const policy = await upstream(v2("CommandPolicy"));
 export const queue = await upstream(v2("QueuedRunOrder"));
 export const boundary = await upstream(v2("contextBoundary"));
