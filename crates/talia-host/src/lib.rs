@@ -3,8 +3,10 @@
 mod agent_mcp;
 mod keep_awake;
 mod load;
+mod pressure;
 mod processes;
 mod resources;
+mod stalls;
 mod storage;
 mod traces;
 mod unbuilt;
@@ -15,7 +17,8 @@ use std::sync::Arc;
 
 use serde_json::json;
 use talia_app::{
-    EnvironmentCapabilities, Feature, Phase, Registry, RpcError, RpcRequest, ServerOptions,
+    ConfigParts, EnvironmentCapabilities, Feature, Phase, Registry, RpcError, RpcRequest,
+    ServerOptions,
 };
 use talia_kernel::{Env, EventSink, HostMachine, SettingsReader};
 use talia_store::Store;
@@ -125,10 +128,19 @@ impl Feature for HostFeature {
 
         let options = app.needs::<ServerOptions>();
         let resources = Arc::new(resources::Resources::new());
+        let monitor = pressure::monitor(
+            self.0.var(pressure::ROOT),
+            app.needs::<Env>(),
+            options.clone(),
+        );
+        app.slot::<ConfigParts>()
+            .0
+            .push(Arc::new(pressure::Events(monitor.clone())));
         let load = load::Load {
             resources: Arc::clone(&resources),
             options: options.clone(),
             env: app.needs::<Env>(),
+            monitor,
         };
         app.provides::<dyn HostMachine>(Arc::new(load));
         let server = options.clone();
@@ -158,7 +170,7 @@ impl Feature for HostFeature {
         });
 
         app.slot::<EnvironmentCapabilities>()
-            .announce(&["databaseStorage"]);
+            .announce(&["databaseStorage", "hostPressure"]);
         let storage = storage::DatabaseStorage::new(app.needs::<Store>(), options.clone());
         app.stream("server.getDatabaseStorage", storage.clone());
         app.unary("server.reclaimDatabaseSpace", move |_: RpcRequest| {
@@ -167,5 +179,6 @@ impl Feature for HostFeature {
         });
         unbuilt::register(app);
         self.keep_awake(app);
+        stalls::register(app);
     }
 }
