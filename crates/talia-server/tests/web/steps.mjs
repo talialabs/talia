@@ -96,6 +96,10 @@ const LOOKS = {
     showTerminal: async () => {},
     /** The rows of a process in the diagnostics page's lists. */
     processRows: (page, pid) => page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) }),
+    /** The palette's field. */
+    commandSearch: (page) => page.getByPlaceholder("Search commands, projects, and threads"),
+    /** The page of workflows is left by going elsewhere. */
+    closeWorkflows: async () => {},
     /** An account in the settings of the providers. */
     chooseProvider: (page, name) => page.getByRole("button", { name: `Select ${name}`, exact: true }).click(),
     /** Where a sign-in that runs shows its link and its fields. */
@@ -107,6 +111,13 @@ const LOOKS = {
     signedIn: (page) => accountRow(page).getByText(/^Signed in/).waitFor({ timeout: 30_000 }),
   },
   redesign: {
+    commandSearch: (page) => page.getByPlaceholder("Search threads, projects, and commands…"),
+    /** It is a tab, which stays in front of the thread until it is closed. */
+    closeWorkflows: async (page) => {
+      const close = page.getByRole("button", { name: "Close Workflows" });
+      await close.or(composer(page)).first().waitFor();
+      if (await close.isVisible()) await close.click();
+    },
     chooseProvider: (page, name) => page.getByRole("button", { name: `Configure ${name}`, exact: true }).click(),
     signInPart: (page) => page.getByRole("dialog", { name: /^(Sign in to|Connect) / }),
     /** In a dialog, which stays open when a sign-in fails. */
@@ -1252,9 +1263,12 @@ async function claudeLogin(walk) {
   mkdirSync(dirname(noDisplay), { recursive: true });
   writeFileSync(noDisplay, "");
   await page.goto(`${origin}/settings/providers`);
-  await page.getByRole("button", { name: "Select Claude", exact: true }).click();
-  const setup = page.locator('[data-slot="settings-row"]').filter({ has: page.getByText("Account", { exact: true }) });
+  const look = LOOKS[walk.look];
+  await look.chooseProvider(page, "Claude");
+  const setup = accountRow(page);
+  const signIn = look.signInPart(page);
   const button = (name) => setup.getByRole("button", { name, exact: true });
+  const inSignIn = (name) => signIn.getByRole("button", { name, exact: true });
   const signedInAs = async (email) => {
     await setup.getByText("Signed in as").waitFor({ timeout: 30_000 });
     // The list of providers follows a moment later, and another address is hidden again.
@@ -1264,24 +1278,26 @@ async function claudeLogin(walk) {
   };
   await signedInAs("parity@localhost");
 
-  await button("Change account").click();
-  await page.getByText("Finish signing in in your browser.").waitFor();
-  await button("Cancel sign-in").click();
+  await look.startSignIn(page, "Change account");
+  // The redesigned app says so in its dialog and in the row behind it.
+  await page.getByText("Finish signing in in your browser.").first().waitFor();
+  await inSignIn("Cancel sign-in").click();
+  // Its dialog closes with the sign-in; upstream's app has none.
+  await page.getByRole("dialog", { name: /^Sign in to / }).waitFor({ state: "hidden" });
   await button("Change account").waitFor();
 
-  await page.getByRole("combobox", { name: "Sign-in method" }).click();
-  await page.getByRole("option", { name: "Anthropic Console" }).click();
-  await button("Change account").click();
+  await look.startSignIn(page, "Change account", "Anthropic Console");
   await page.getByLabel("Paste the code").fill("two words");
-  await button("Continue").click();
+  await inSignIn("Continue").click();
   await page.getByText("Paste the code that claude.ai shows, then try again.").waitFor();
   await shoot("claude-login-code");
   await page.getByLabel("Paste the code").fill("bad-ada");
-  await button("Continue").click();
+  await inSignIn("Continue").click();
   await page.getByText("Claude Code could not finish sign-in. Start sign-in again.").waitFor();
-  await button("Change account").click();
+  await look.startSignIn(page, "Change account");
   await page.getByLabel("Paste the code").fill("good-ada");
-  await button("Continue").click();
+  await inSignIn("Continue").click();
+  await look.signedIn(page);
   await signedInAs("ada@localhost");
   await shoot("claude-login-changed");
 
@@ -1293,11 +1309,12 @@ async function claudeLogin(walk) {
   await shoot("claude-login-signed-out");
 
   rmSync(noDisplay);
-  await button("Sign in").click();
-  await button("Open browser").waitFor();
+  await look.startSignIn(page, "Sign in");
+  await inSignIn("Open browser").waitFor();
   assert.equal(await page.getByLabel("Paste the code").count(), 0, "the browser comes back by itself");
   await shoot("claude-login-browser");
   writeFileSync(`${sandbox.claudeLog}.go`, "");
+  await look.signedIn(page);
   await signedInAs("browser@localhost");
   await page.goto(origin);
   await settle();
@@ -1899,7 +1916,7 @@ const UNANSWERED = {
   "workspace.taskFolder": "no task folders, which is right for a plain project",
   "provider.install.subscribe": "nothing is installed from here: idle",
   "server.getTraceDiagnostics": "its error field says that no trace files are written",
-  subscribeDeviceState: "device tools are not built; the page calls their version unknown",
+  "preview.reportProfiles": "the names of a client's browser profiles, which only agents' tools read",
 };
 
 /** A text of loading, and one of an error nobody can do anything with. */
@@ -1929,6 +1946,8 @@ async function everySettingsPage(walk) {
   const before = logged().length;
   // With Codex, whether or not the step of Codex came before.
   addCodex(sandbox);
+  // Signed in with its key, also after the step of another login left a ChatGPT account.
+  rmSync(join(sandbox.home, ".codex", "auth.json"), { force: true });
   await addAccount(walk);
 
   const wrong = [];
@@ -2537,8 +2556,11 @@ async function gitlabIssues(walk) {
     const posted = "POST projects/acme%2Fgroup%2Fapp/issues/7/notes";
     await waitUntil(() => glabRuns(log).includes(posted), "the comment reaches GitLab");
     await settle();
+    // The page may read again the GitHub issue that the step before left open,
+    // which this repository no longer has.
     const failed = walk.calls.list
       .slice(before)
+      .filter(({ method, payload }) => method !== "issues.detail" || payload.tracker !== "github")
       .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
       .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
     assert.deepEqual(failed, [], "every call of the page is answered");
@@ -2605,6 +2627,8 @@ async function issueTrackers(walk) {
     await page.getByRole("button", { name: "Comment", exact: true }).last().click();
     await waitUntil(() => fake.asked.includes("T3CommentCreate"), "the comment reaches Linear");
     await settle();
+    // An open issue is read again and again, also after the key is gone.
+    await LOOKS[walk.look].closePanel(page);
     await page.goto(`${origin}/settings/source-control`);
     await details.click();
     await disconnect.click();
@@ -2901,6 +2925,35 @@ async function moveThread(walk) {
   assert.equal(arrived.length, 1, "a worktree over there");
   assert.equal(readFileSync(join(arrived[0], "parity.txt"), "utf8"), "parity\n", "with the uncommitted file");
 
+  // An agent of another thread here reads that machine through the link, may not change it,
+  // and asks to have its own thread moved there.
+  const { environmentId } = await (await fetch(`${other.origin}/.well-known/t3/environment`)).json();
+  await page.goto(origin);
+  await settle(2_000, 8_000);
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.getByRole("option", { name: /^New thread in\.\.\./ }).click();
+  await page.getByRole("option", { name: /shared/ }).first().click();
+  await composer(page).waitFor();
+  const call = (tool, input) => send(page, `PARITY CALL ${tool} ${JSON.stringify(input)}`);
+  await call("t3_environment_read", { environmentId });
+  await said(page, '"label":"second machine"').waitFor();
+  await call("t3_environment_preferences_update", { environmentId, enableProviderUpdateChecks: false });
+  await said(page, "it cannot change projects or environment settings").waitFor();
+  await call("t3_thread_handoff", { continuationPrompt: "Carry on over there." });
+  const card = page.getByRole("region", { name: "Move this thread" });
+  // It named no machine, so the person picks one.
+  await card.getByRole("combobox", { name: "Machine to continue on" }).click();
+  await page.getByRole("option", { name: "second machine" }).click();
+  await card.getByRole("button", { name: "Move", exact: true }).and(page.locator(":enabled")).waitFor();
+  await settle(800, 5_000);
+  await shoot("move-asked-by-agent");
+  await card.getByRole("button", { name: "Move", exact: true }).click();
+  await page.getByText(/^On second machine via /).waitFor({ timeout: 60_000 });
+  await shown("Carry on over there.");
+  await settle(1_000, 5_000);
+  await shoot("moved-by-agent");
+  assert.equal(worktrees(theirs).length, 2, "a second worktree over there");
+
   // The app may open on the thread that left, which has no message box. Only then is a new
   // thread asked for: with one open, the button asks for its project first.
   await page.goto(origin);
@@ -2926,10 +2979,10 @@ async function switchWorkflows(walk) {
   await closeSettings(walk);
 }
 
-async function openWorkflows({ page }) {
+async function openWorkflows({ page, look }) {
   await page.keyboard.press("ControlOrMeta+k");
   // With a thread open there are more commands than the list draws at once.
-  await page.getByPlaceholder("Search commands, projects, and threads").fill("workflows");
+  await LOOKS[look].commandSearch(page).fill("workflows");
   await page.getByRole("option", { name: "Open workflows" }).click();
 }
 
@@ -2937,6 +2990,7 @@ async function openWorkflows({ page }) {
 async function leaveWorkflows({ page, origin, look, settle }) {
   // A reload on that page keeps the sidebar put away.
   await page.goto(origin);
+  await LOOKS[look].closeWorkflows(page);
   await composer(page).waitFor();
   await settle(1_000);
   // A sidebar put away is still there, off to the side of the window.

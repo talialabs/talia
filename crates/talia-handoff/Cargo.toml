@@ -37,4 +37,5 @@ talia-rules = { path = "../talia-rules" }
 talia-store = { path = "../talia-store" }
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }

@@ -28,9 +28,11 @@ and the receiving tools in `mcp/toolkits/{project,attachment,thread}`.
   into the new worktree's own Git directory, as the receiver's
   `worktreeSubmodules` setting or `t3.json` says (`talia-git` exports
   `project_submodules` for that). A link below full access brings no new
-  address.
-- No hook, filter or `core.fsmonitor` of the receiving repository runs during an
-  import: a relative one would run a file that was sent. Upstream switches off
+  address. It clones from the Git directory, so that a relative program in the
+  receiver's own configuration (`core.sshCommand=./tool`) finds nothing that
+  was sent; upstream clones from the worktree.
+- No hook, filter or `core.fsmonitor` of the receiving repository or of a
+  submodule cloned for it runs during an import: a relative one would run a file that was sent. Upstream switches off
   hooks and the LFS filter only. So files of any other filter (git-crypt, say)
   arrive as Git stores them until the user checks them out again. Later Git
   commands in the new worktree run the receiver's own configuration, as on any
