@@ -57,6 +57,17 @@ async fn pointer_blobs(repo: &Repo, top: &Path, tree: &str) -> Result<HashSet<St
     Ok(pointers)
 }
 
+/// Refuses a submodule's tree that holds an LFS pointer: nothing there would
+/// download its file.
+pub(super) async fn require_none(repo: &Repo, top: &Path, tree: &str) -> Result<(), Refusal> {
+    if pointer_blobs(repo, top, tree).await?.is_empty() {
+        return Ok(());
+    }
+    Err(Refusal::refused(
+        "Thread moves do not support Git LFS files inside submodules.",
+    ))
+}
+
 /// Whether the trees hold LFS pointers; refused when the remote lacks what one
 /// of them points at. `checkout` is the staged and the working tree.
 pub(super) async fn require_on_remote(

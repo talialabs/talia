@@ -5,11 +5,20 @@
 //! The protocol and the sessions are `talia-acp`'s. Here is what says how such
 //! an agent starts, what it offers, and what the provider list shows of it.
 
+pub mod agents;
+pub mod binaries;
+pub mod catalog;
+pub mod command;
 pub mod configuration;
 pub mod feature;
+pub mod fetch;
 pub mod flavor;
+pub mod index;
 pub mod launch;
 pub mod live;
+pub mod packages;
+pub mod refusal;
+pub mod rpc;
 pub mod settings;
 pub mod snapshot;
 pub mod spawner;

@@ -21,6 +21,8 @@ export class Calls {
   lastChange = Date.now();
 
   follow(socket) {
+    // Calls go over `/ws`; the preview's socket carries pictures.
+    if (new URL(socket.url()).pathname !== "/ws") return;
     this.sockets += 1;
     const open = new Map();
     const read = (handle) => {
