@@ -2,4 +2,5 @@
 
 mod actions;
 mod fixture;
+mod github;
 mod upstream;
