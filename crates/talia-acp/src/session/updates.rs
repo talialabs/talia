@@ -7,14 +7,14 @@ use talia_prims::{Random, uuid};
 use talia_provider::{AdapterEvent, SteerStatus};
 
 use super::State;
-use super::background::Follow;
+use super::background::{Follow, says_something};
 use super::emit::{Emit, record};
 use super::text::Kind;
 use super::turn::{PendingSteer, Turn, status_name};
 use crate::flavor::{Boundary, BoundaryState, SharedFlavor};
 use crate::js::{Object, object, text as text_of};
 use crate::model::{CallStatus, ToolCall};
-use crate::update::{Update, parse};
+use crate::update::{Speaker, Update, parse};
 
 /// A record with some of its fields replaced.
 pub(super) fn amended(
@@ -144,8 +144,22 @@ impl State {
                 turn.append_text(emit, Kind::Assistant, &text, message_id.as_deref());
                 false
             }
-            Update::Thought(text) => {
-                turn.append_text(emit, Kind::Reasoning, &text, None);
+            Update::Thought { message_id, text } => {
+                turn.append_text(emit, Kind::Reasoning, &text, message_id.as_deref());
+                false
+            }
+            Update::Message {
+                speaker,
+                message_id,
+                text,
+            } => {
+                let kind = match speaker {
+                    Speaker::User(content) if turn.is_echo(&message_id, &content) => return false,
+                    Speaker::User(_) => Kind::User,
+                    Speaker::Agent => Kind::Assistant,
+                    Speaker::Thought => Kind::Reasoning,
+                };
+                turn.replace_text(emit, kind, &text, &message_id);
                 false
             }
             Update::ToolCall(call) => {
@@ -323,10 +337,10 @@ impl State {
                     matches!(
                         update,
                         Update::Text { .. }
-                            | Update::Thought(_)
+                            | Update::Thought { .. }
                             | Update::ToolCall(_)
                             | Update::Plan { .. }
-                    )
+                    ) || says_something(update)
                 }),
                 pending_steers: !turn.steers.is_empty(),
                 reply_complete: turn.completed_step.is_some(),
@@ -437,6 +451,27 @@ impl State {
             let content = update.and_then(|update| update.get("content"))?;
             crate::model::content_text(content).filter(|text| !text.is_empty())
         };
+        if let [
+            Update::Message {
+                speaker,
+                message_id,
+                text,
+            },
+        ] = updates
+        {
+            match speaker {
+                // Kept as written; the instructions are taken off when it is read.
+                Speaker::User(content) => {
+                    let blocks = content.as_array().into_iter().flatten();
+                    let written = blocks.filter_map(crate::model::content_text);
+                    let written = written.collect::<Vec<_>>().join("\n");
+                    self.history.replace("user", message_id, &written, now);
+                }
+                Speaker::Agent => self.history.replace("assistant", message_id, text, now),
+                Speaker::Thought => self.history.pause(),
+            }
+            return;
+        }
         let (role, text) = match (kind, updates) {
             ("user_message_chunk", _) => ("user", content()),
             (_, [Update::Text { text, .. }]) => ("assistant", Some(text.clone())),
