@@ -90,12 +90,7 @@ async fn connect(
             .map_err(&refuse)?;
         (Server::External, client, version)
     };
-    let broken = if crate::version::is_second_generation(&version) {
-        Some("OpenCode 2 is not supported by this server yet. Use OpenCode 1.x.".to_owned())
-    } else {
-        crate::version::refusal(Some(&version))
-    };
-    if let Some(broken) = broken {
+    if let Some(broken) = crate::version::unusable(&version) {
         server.close().await;
         return Err(failed(instance, input, UserFacing(broken)));
     }
@@ -234,33 +229,21 @@ pub(crate) async fn open(
             }
         }
     });
-    let state = State {
-        out: Some(out),
-        session: session.clone(),
-        threads: Default::default(),
-        requests: Default::default(),
-        answered: Default::default(),
-        lost: None,
-        closing: false,
-        connected: false,
-        catalog: Default::default(),
-        receipts: Default::default(),
-        children: Default::default(),
-        named: Default::default(),
-        text_due: None,
-        message_clock: (-1, 0),
-    };
+    let state = State::new(session.clone(), Some(out));
     let shared = Arc::new(Shared {
         thread_id: input.thread_id.clone(),
         session_id: input.provider_session_id.clone(),
         opened: session,
         cwd,
+        policy: input.runtime_policy.clone(),
         client,
         external,
         server: Mutex::new(Some(server)),
         state: std::sync::Mutex::new(state),
         orchestration,
         own_tools,
+        order: Default::default(),
+        lifecycle: Default::default(),
         changed: Notify::new(),
         ended: CancellationToken::new(),
         instance: Arc::clone(&instance),

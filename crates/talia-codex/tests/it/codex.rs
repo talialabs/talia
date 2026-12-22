@@ -12,7 +12,9 @@ use talia_kernel::testing::CountingUuids;
 use talia_kernel::{DriverFactory, Env, ImportedWork};
 use talia_model::{ModelSelection, ProviderInteractionMode, ProviderThread, RuntimeMode};
 use talia_prims::ManualClock;
-use talia_provider::{EnsureThread, OpenSession, ResumeThread, RuntimePolicy, SessionRuntime};
+use talia_provider::{
+    EnsureThread, OpenAdapterSession, OpenSession, ResumeThread, RuntimePolicy, SessionRuntime,
+};
 use tokio::io::{
     AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf, duplex,
     split,
@@ -97,6 +99,16 @@ impl Codex {
                 return message["params"].clone();
             }
         }
+    }
+
+    /// Refuses a request and gives what was asked for.
+    pub async fn refuses(&mut self, method: &str) -> Value {
+        let message = self.request().await;
+        assert_eq!(message["method"], method);
+        let error = json!({ "code": -32600, "message": "no active turn to interrupt" });
+        self.say(json!({ "id": message["id"], "error": error }))
+            .await;
+        message["params"].clone()
     }
 
     pub async fn closed(&mut self) {
@@ -191,6 +203,15 @@ pub async fn session(
     config: &Value,
     codex: &mut Codex,
 ) -> Arc<dyn SessionRuntime> {
+    opened(factory, instance, config, codex).await.runtime
+}
+
+pub async fn opened(
+    factory: &CodexFactory,
+    instance: &str,
+    config: &Value,
+    codex: &mut Codex,
+) -> OpenAdapterSession {
     let adapter = factory.adapter(&from(json!(instance)), config).unwrap();
     let input = OpenSession {
         thread_id: from(json!("thread")),
@@ -207,7 +228,7 @@ pub async fn session(
         adapter.open_session(input),
         codex.answers("initialize", json!({ "userAgent": "Codex/0.177.0 (x)" })),
     );
-    opened.unwrap().runtime
+    opened.unwrap()
 }
 
 pub fn native() -> Value {

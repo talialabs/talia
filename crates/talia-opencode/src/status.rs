@@ -1,6 +1,5 @@
 //! What the provider list says about an instance (`status.ts`,
-//! `versionProbe.ts`, and the folder's catalog of `driver.ts`). OpenCode Go's
-//! usage limits are missing.
+//! `versionProbe.ts`, and the limits and the folder's catalog of `driver.ts`).
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -17,13 +16,14 @@ use talia_provider::ProviderAdapter as _;
 use crate::adapter::{Instance, OpenCodeAdapter};
 use crate::client::Client;
 use crate::server::{probe_timeout, verify};
-use crate::{catalog, process, version};
+use crate::{catalog, go, process, version};
 
 /// `OPENCODE_VERSION_PROBE_TIMEOUT_MS`
 const CLI_TIMEOUT: Duration = Duration::from_secs(10);
 /// `OPENCODE_SERVER_PROBE_TIMEOUT_MS`
 const SERVER_TIMEOUT: Duration = Duration::from_secs(5);
 const COMMANDS_TIMEOUT: Duration = Duration::from_secs(10);
+const MODELS_TIMEOUT: Duration = Duration::from_secs(10);
 
 const NOT_V2: &str = "OpenCode 2 is not supported by this server yet. Use OpenCode 1.x.";
 
@@ -227,11 +227,11 @@ impl Instance {
         Err("The server did not identify itself as OpenCode.".to_owned())
     }
 
-    fn external(&self) -> bool {
+    pub(crate) fn external(&self) -> bool {
         !self.settings.server_url.is_empty()
     }
 
-    fn external_client(&self, folder: &str) -> Client {
+    pub(crate) fn external_client(&self, folder: &str) -> Client {
         let settings = &self.settings;
         Client::new(
             self.http.clone(),
@@ -368,7 +368,7 @@ impl Instance {
     }
 }
 
-/// `usageLimits` as far as talia reads them: OpenCode Go's are missing.
+/// `usageLimits` where no key of OpenCode Go is read.
 fn usage_limits(now: i64, allowed: bool, unprobed: bool) -> Value {
     let checked_at = iso(now);
     let mut limits = json!({ "checkedAt": checked_at, "windows": [] });
@@ -394,6 +394,19 @@ fn iso(now: i64) -> String {
 pub(crate) struct Status(pub Arc<Instance>);
 
 impl Status {
+    /// `usageLimits` of a check. OpenCode Go's key is read only once the user
+    /// allows it, and a server of somebody else keeps its credentials to itself.
+    async fn usage(&self, now: i64, unprobed: bool) -> Value {
+        let instance = &self.0;
+        let settings = &instance.settings;
+        if unprobed || !settings.usage_allowed || !settings.enabled || instance.external() {
+            return usage_limits(now, settings.usage_allowed, unprobed);
+        }
+        let clock = &*instance.host.env.clock;
+        let (env, home) = (&instance.env, &instance.host.home);
+        go::limits(&instance.http, go::USAGE_URL, env, home, clock, &iso(now)).await
+    }
+
     fn snapshot(&self, mut found: Found) -> Value {
         let instance = &self.0;
         let settings = &instance.settings;
@@ -446,7 +459,7 @@ impl ProviderStatus for Status {
         let found = self.0.find().await;
         let installed_version = self.0.installed_version(&found).await;
         let (installed, version) = (found.installed, found.version.clone());
-        let usage = usage_limits(now, self.0.settings.usage_allowed, found.unprobed);
+        let usage = self.usage(now, found.unprobed).await;
         let mut snapshot = self.snapshot(found);
         snapshot["usageLimits"] = usage;
         if let Some(installed_version) = &installed_version {
@@ -469,11 +482,10 @@ impl ProviderStatus for Status {
     }
 
     async fn limits(&self, now: i64) -> Option<Value> {
-        let allowed = self.0.settings.usage_allowed;
-        Some(usage_limits(now, allowed, false))
+        Some(self.usage(now, false).await)
     }
 
-    async fn folder(&self, cwd: &str, _machine: &Value) -> Option<FolderCatalog> {
+    async fn folder(&self, cwd: &str, machine: &Value) -> Option<FolderCatalog> {
         let instance = &self.0;
         if !instance.settings.enabled {
             return None;
@@ -495,16 +507,31 @@ impl ProviderStatus for Status {
             )
         };
         let limit = probe_timeout(COMMANDS_TIMEOUT, &instance.env);
-        let (skills, commands) = tokio::join!(
+        let clock = &*instance.host.env.clock;
+        // A project's opencode.jsonc can define providers of its own.
+        let listed = async { tokio::try_join!(client.get("/provider"), client.get("/agent")) };
+        let (skills, commands, listed) = tokio::join!(
             client.get("/skill"),
-            timeout(&*instance.host.env.clock, limit, client.get("/command")),
+            timeout(clock, limit, client.get("/command")),
+            timeout(clock, MODELS_TIMEOUT, listed),
         );
         let pending = commands.is_none();
         let commands = commands.and_then(Result::ok).unwrap_or_default();
+        let models = listed
+            .and_then(Result::ok)
+            .map(|(providers, agents)| catalog::models(&providers, &agents))
+            .filter(|models| !models.is_empty())
+            .map(|models| {
+                let custom = &instance.settings.custom_models;
+                Value::Array(catalog::with_custom(models, custom))
+            });
+        let models_pending = models.is_none();
         Some(FolderCatalog {
             skills: Value::Array(catalog::skills(&skills.unwrap_or_default())),
             slash_commands: Value::Array(catalog::commands(&commands)),
             pending,
+            models: models.filter(|models| *models != machine["models"]),
+            models_pending,
         })
     }
 }

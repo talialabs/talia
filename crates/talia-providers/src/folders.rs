@@ -48,6 +48,12 @@ impl Folders {
             .find(cwd)
             .filter(|_| scan.pending)
             .map(|folder| folder["slashCommands"].clone());
+        let models = if scan.models_pending {
+            let known = self.find(cwd).map(|folder| folder["models"].clone());
+            known.filter(|models| !models.is_null())
+        } else {
+            scan.models
+        };
         let mut folder = json!({
             "cwd": cwd,
             "checkedAt": crate::iso(started),
@@ -56,6 +62,12 @@ impl Folders {
         });
         if scan.pending {
             folder["slashCommandsPending"] = true.into();
+        }
+        if let Some(models) = models {
+            folder["models"] = models;
+        }
+        if scan.models_pending {
+            folder["modelsPending"] = true.into();
         }
         self.forget(cwd);
         self.0.push(folder);
