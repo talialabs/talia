@@ -4,6 +4,7 @@
 //! gives the row made up here, so that the message field, its pictures, its draft and its lists
 //! work for it as for every other thread.
 
+pub mod delete;
 pub mod menu;
 mod setup;
 
@@ -34,6 +35,8 @@ pub struct State {
     setup: Option<setup::Watch>,
     row_menu: Option<(String, PointerPress)>,
     rename: Option<menu::Rename>,
+    /// What a deletion is asking.
+    asking: Option<delete::Asking>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

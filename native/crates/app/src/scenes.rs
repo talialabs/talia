@@ -88,6 +88,10 @@ pub const ALL: &[(&str, Scene)] = &[
     ("new-thread-dark", |app| new_thread(app, true)),
     ("row-menu", |app| threads_scenes::row_menu(app, false)),
     ("row-menu-dark", |app| threads_scenes::row_menu(app, true)),
+    ("delete-thread", |app| threads_scenes::delete(app, false)),
+    ("delete-thread-dark", |app| {
+        threads_scenes::delete(app, true)
+    }),
     ("setup", |app| threads_scenes::setup(app, false, false)),
     ("setup-dark", |app| threads_scenes::setup(app, true, false)),
     ("setup-failed", |app| {

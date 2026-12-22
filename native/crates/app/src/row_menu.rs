@@ -33,10 +33,11 @@ pub fn view(app: &App, main: &Main, dark: bool, layer: &mut Vec<El>) {
             .on_select_tx(move |app: &mut App, tx: &mut Tx| {
                 if let Some(main) = app.main_mut() {
                     main.row_action(&id, action);
-                    if action == RowAction::Rename {
-                        tx.focus_when_shown(sidebar::RENAME, false);
-                    } else {
-                        composer::focus(tx);
+                    match action {
+                        RowAction::Rename => tx.focus_when_shown(sidebar::RENAME, false),
+                        // The question takes the keyboard itself.
+                        RowAction::Delete => {}
+                        _ => composer::focus(tx),
                     }
                 }
             });

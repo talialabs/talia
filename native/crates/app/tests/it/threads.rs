@@ -585,3 +585,203 @@ fn the_menu_of_a_row_works_on_the_real_server() {
     drop(runtime);
     tokio.block_on(server.kill());
 }
+
+/// Presses at a point of the window.
+fn press_at(runtime: &mut Runtime<App>, x: f32, y: f32) {
+    runtime.pointer_down(x, y);
+    runtime.pointer_up(x, y);
+    settle(runtime);
+}
+
+fn ask_delete(runtime: &mut Runtime<App>, thread: &str) {
+    right_click(runtime, thread);
+    choose(runtime, "Delete…");
+}
+
+#[test]
+fn nothing_is_deleted_before_the_button_that_says_so() {
+    let mut runtime = scene("tools");
+    ask_delete(&mut runtime, "t3");
+    assert!(runtime.find("delete-thread").is_some());
+    // Return presses what has the keyboard, which is Cancel.
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    assert!(runtime.find("delete-thread").is_none());
+    assert!(commands(&runtime).is_empty());
+
+    ask_delete(&mut runtime, "t3");
+    press_at(&mut runtime, 5.0, 5.0);
+    assert!(runtime.find("delete-thread").is_some(), "a press beside it");
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert!(runtime.find("delete-thread").is_none());
+    assert!(commands(&runtime).is_empty());
+
+    ask_delete(&mut runtime, "t3");
+    runtime.click("delete-confirm");
+    settle(&mut runtime);
+    assert_eq!(
+        commands(&runtime),
+        [json!({"type": "thread.delete", "threadId": "t3"})]
+    );
+    let refusal = Refusal {
+        tag: String::new(),
+        text: "It is busy.".into(),
+    };
+    answer(&mut runtime, "orchestration.dispatchCommand", Err(refusal));
+    assert_eq!(
+        main_of(&runtime).notice.as_deref(),
+        Some("Failed to delete thread. It is busy.")
+    );
+}
+
+/// A scene in which `t3` works in a worktree of its own, and its deletion is confirmed; the
+/// server answers that `users` use the folder.
+fn deleting_in_a_worktree(users: &[&str]) -> Runtime<App> {
+    let mut runtime = scene("tools");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        let mut shell = (*main.view.shell).clone();
+        for row in shell.threads.iter_mut().filter(|row| row.id == "t3") {
+            let row = Arc::make_mut(row);
+            row.worktree = true;
+            row.cwd = "/trees/lamp".into();
+            row.root = "/code/lighthouse".into();
+        }
+        main.view.shell = Arc::new(shell);
+    });
+    ask_delete(&mut runtime, "t3");
+    runtime.click("delete-confirm");
+    settle(&mut runtime);
+    // Who uses the folder is asked before anything is removed.
+    assert!(commands(&runtime).is_empty());
+    let users = json!({"threadIds": users});
+    answer(
+        &mut runtime,
+        "orchestration.getWorktreeThreadIds",
+        Ok(users),
+    );
+    runtime
+}
+
+#[test]
+fn a_worktree_is_removed_only_if_asked_and_still_nobody_elses() {
+    // Another thread uses it: nothing is asked about it.
+    let runtime = deleting_in_a_worktree(&["t3", "t9"]);
+    assert!(runtime.find("delete-worktree").is_none());
+    assert_eq!(commands(&runtime).len(), 1);
+    assert!(asked(&runtime, "vcs.removeWorktree").is_none());
+
+    // Escape keeps the folder; the thread goes, as was said.
+    let mut runtime = deleting_in_a_worktree(&["t3"]);
+    assert!(runtime.find("delete-worktree").is_some());
+    assert!(commands(&runtime).is_empty());
+    press_at(&mut runtime, 5.0, 5.0);
+    assert!(
+        runtime.find("delete-worktree").is_some(),
+        "a press beside it"
+    );
+    runtime.key(KeyEvent::from(Key::Escape));
+    settle(&mut runtime);
+    assert_eq!(commands(&runtime).len(), 1);
+    answer(&mut runtime, "orchestration.dispatchCommand", Ok(json!({})));
+    assert!(asked(&runtime, "vcs.removeWorktree").is_none());
+
+    // Return, too: Cancel has the keyboard.
+    let mut runtime = deleting_in_a_worktree(&["t3"]);
+    runtime.key(KeyEvent::from(Key::Enter));
+    settle(&mut runtime);
+    answer(&mut runtime, "orchestration.dispatchCommand", Ok(json!({})));
+    assert!(asked(&runtime, "vcs.removeWorktree").is_none());
+
+    // Somebody joined it while the question was open.
+    let mut runtime = deleting_in_a_worktree(&["t3"]);
+    runtime.click("delete-confirm");
+    settle(&mut runtime);
+    answer(&mut runtime, "orchestration.dispatchCommand", Ok(json!({})));
+    let users = json!({"threadIds": ["t9"]});
+    answer(
+        &mut runtime,
+        "orchestration.getWorktreeThreadIds",
+        Ok(users),
+    );
+    assert!(asked(&runtime, "vcs.removeWorktree").is_none());
+
+    let mut runtime = deleting_in_a_worktree(&["t3"]);
+    runtime.click("delete-confirm");
+    settle(&mut runtime);
+    answer(&mut runtime, "orchestration.dispatchCommand", Ok(json!({})));
+    let users = json!({"threadIds": []});
+    answer(
+        &mut runtime,
+        "orchestration.getWorktreeThreadIds",
+        Ok(users),
+    );
+    let (_, removal) = asked(&runtime, "vcs.removeWorktree").expect("a removal");
+    assert_eq!(
+        removal.payload,
+        json!({"cwd": "/code/lighthouse", "path": "/trees/lamp", "force": true})
+    );
+    let refusal = Refusal {
+        tag: String::new(),
+        text: "It is locked.".into(),
+    };
+    answer(&mut runtime, "vcs.removeWorktree", Err(refusal));
+    assert_eq!(
+        main_of(&runtime).notice.as_deref(),
+        Some("Failed to delete worktree. Could not remove lamp. It is locked.")
+    );
+}
+
+/// Deletes a thread of the real server that works in a new worktree, and says whether the folder
+/// is to go with it.
+fn delete_with_its_worktree(remove: bool) {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let (mut runtime, server) = in_a_new_worktree(&tokio, &home, "true");
+    until(&mut runtime, "an answer in the worktree", answered);
+    until(&mut runtime, "the thread in the list", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        main.new_draft().is_none() && row(runtime).is_some_and(|row| row.worktree)
+    });
+    settle(&mut runtime);
+    let thread = row(&runtime).expect("the thread").clone();
+    let folder = Path::new(&thread.cwd);
+    assert!(folder.is_dir());
+
+    ask_delete(&mut runtime, &thread.id);
+    runtime.click("delete-confirm");
+    until(&mut runtime, "the question about the worktree", |runtime| {
+        runtime.find("delete-worktree").is_some()
+    });
+    settle(&mut runtime);
+    runtime.click(if remove {
+        "delete-confirm"
+    } else {
+        "delete-cancel"
+    });
+    until(&mut runtime, "the thread gone", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| {
+            let listed = main.view.shell.threads.iter();
+            listed.clone().all(|row| row.id != thread.id) && main.new_draft().is_some()
+        })
+    });
+    if remove {
+        until(&mut runtime, "the folder gone", |_| !folder.exists());
+    }
+    assert_eq!(folder.is_dir(), !remove);
+    assert_eq!(main_of(&runtime).notice, None);
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn a_deleted_thread_takes_its_worktree_along_on_the_real_server() {
+    delete_with_its_worktree(true);
+}
+
+#[test]
+fn a_deleted_threads_worktree_stays_when_said_on_the_real_server() {
+    delete_with_its_worktree(false);
+}
