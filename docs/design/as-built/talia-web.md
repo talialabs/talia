@@ -23,6 +23,10 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   Over 50 MiB (to 2 GiB) only on a direct route (`talia_app::is_direct_route`):
   room for twice the file and 1 GiB must be free (`room.rs`), a quiet upload is
   given up after five minutes, and an unfinished file goes with its request.
+  A stop ends the uploads under way and waits for their files to go; what a
+  crash leaves goes with the sweep of pending uploads, an hour later. The config
+  tells a direct client the larger limit, with `tailscalePeer` when the peer
+  itself is on the tailnet.
 - Asset URLs for `media-file`, `workspace-file` and `draft-workspace-file`
   (what may be served is `talia-files`' `assets.rs`; signing and the answer are
   here), images in tool output, and upstream's headers, sandbox policies,

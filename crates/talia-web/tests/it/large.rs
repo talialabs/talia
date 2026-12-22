@@ -176,3 +176,47 @@ async fn a_large_upload_that_goes_quiet_is_given_up() {
     })
     .await;
 }
+
+/// Sends the rest of an upload and reads how it was answered.
+async fn finish(mut stream: TcpStream, byte: u8, rest: usize) -> u16 {
+    stream.write_all(&vec![byte; rest]).await.expect("sent");
+    let mut answer = [0; 12];
+    stream.read_exact(&mut answer).await.expect("an answer");
+    let status = std::str::from_utf8(&answer[9..]).expect("a status");
+    status.parse().expect("a number")
+}
+
+#[tokio::test]
+async fn two_uploads_to_one_address_publish_one_file() {
+    let server = Server::start(None).await;
+    for (second, expected) in [(7, [204, 204]), (8, [204, 409])] {
+        let (url, id) = issue(&server, 1000).await;
+        let first = started(&server, &url, 1000, 500).await;
+        let other = started(&server, &url, 1000, 500).await;
+        let answers = [
+            finish(first, 7, 500).await,
+            finish(other, second, 500).await,
+        ];
+        assert_eq!(answers, expected);
+        let stored = server.state_dir.join(format!("attachments/{id}.zip"));
+        assert_eq!(std::fs::read(stored).expect("stored"), vec![7; 1000]);
+        assert!(parts(&server).is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_stop_ends_the_uploads_under_way_and_takes_their_files() {
+    let server = Server::start(None).await;
+    let (url, _) = issue(&server, LARGE).await;
+    let large = started(&server, &url, LARGE, 1024).await;
+    let (url, _) = issue(&server, 1000).await;
+    let small = started(&server, &url, 1000, 500).await;
+    for (_, hook) in &server.app.stop {
+        hook().await.expect("stopped");
+    }
+    // Gone by the time the hook answers, not some time later.
+    assert!(attachments(&server).is_empty());
+    for stream in [large, small] {
+        assert_eq!(finish(stream, 7, 0).await, 500);
+    }
+}

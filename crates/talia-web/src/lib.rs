@@ -41,7 +41,7 @@ use axum::middleware::Next;
 use axum::response::Response;
 use serde_json::{Value, json};
 use talia_app::{
-    Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcRequest,
+    BodyDeadline, Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcRequest,
     ServerOptions, Want,
 };
 use talia_documents::DocumentText;
@@ -137,6 +137,7 @@ struct Web {
     reads: Want<dyn Reads>,
     documents: std::sync::OnceLock<DocumentText>,
     room: room::Room,
+    uploads: upload::Uploads,
 }
 
 impl Web {
@@ -229,8 +230,11 @@ impl Web {
         }
         if parts.method == Method::POST && raw.starts_with(upload::ROUTE) {
             let token = pathname.get(upload::ROUTE.len()..).unwrap_or_default();
-            let direct = talia_app::is_direct_route(parts);
-            return upload::receive(self, token, &parts.headers, direct, body).await;
+            let route = upload::Route {
+                direct: talia_app::is_direct_route(parts),
+                deadline: parts.extensions.get::<BodyDeadline>(),
+            };
+            return upload::receive(self, token, &parts.headers, route, body).await;
         }
         if !read {
             return Reply::empty(StatusCode::NOT_FOUND);
@@ -330,6 +334,16 @@ impl Feature for WebFeature {
             reads: app.wants::<dyn Reads>(),
             documents: std::sync::OnceLock::new(),
             room: room::Room::new(self.free_disk.clone()),
+            uploads: upload::Uploads::default(),
+        });
+
+        let stopping = web.clone();
+        app.on_stop(move || {
+            let web = stopping.clone();
+            async move {
+                web.uploads.stop(web.env.get().clock.as_ref()).await;
+                Ok(())
+            }
         });
 
         let handler = web.clone();

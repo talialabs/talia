@@ -49,6 +49,9 @@ fn told_to(session: &ClientSession, mut environment: Value) -> Value {
         && let Some(files) = environment["capabilities"].get_mut("fileAttachments")
     {
         *files = json!({ "maxUploadBytes": MAX_DIRECT_FILE_BYTES });
+        if session.tailscale_peer() {
+            files["tailscalePeer"] = Value::Bool(true);
+        }
     }
     environment
 }

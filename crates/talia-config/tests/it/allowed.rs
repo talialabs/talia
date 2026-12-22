@@ -44,8 +44,8 @@ fn environment(ours: &Value, theirs: &Value) {
     assert_eq!(ours, &theirs);
     for (name, value) in ours["capabilities"].as_object().expect("capabilities") {
         if name == "fileAttachments" {
-            // Upstream raises it to 2 GiB for a client that reaches it
-            // directly; talia keeps to the usual cap.
+            // A client that reaches the server directly is told 2 GiB instead;
+            // this session has no socket to say so.
             assert_eq!(value, &json!({ "maxUploadBytes": 52_428_800 }));
         } else {
             assert_eq!(value, &capabilities[name], "capability {name}");

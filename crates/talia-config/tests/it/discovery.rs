@@ -341,22 +341,34 @@ async fn the_stream_does_not_wait_for_ssh_and_sends_it_after() {
 #[tokio::test]
 async fn a_direct_connection_is_told_it_may_upload_more() {
     let server_ = server("0.0.0.0", network(), false);
-    let asked = |method: &str, direct: bool| {
+    let asked = |method: &str, direct: bool, tailnet: bool| {
         let mut request = RpcRequest::local(method, json!({}));
         let mut session = (*request.session).clone();
         session.set_direct_route(direct);
+        session.set_tailscale_peer(tailnet);
         request.session = Arc::new(session);
         request
     };
     let limit = |config: &Value| {
         config["environment"]["capabilities"]["fileAttachments"]["maxUploadBytes"].clone()
     };
-    for (direct, expected) in [(false, 52_428_800_u64), (true, 2_147_483_648)] {
-        let request = asked("server.getConfig", direct);
+    for (direct, tailnet, expected) in [
+        (false, false, json!({ "maxUploadBytes": 52_428_800 })),
+        (true, false, json!({ "maxUploadBytes": 2_147_483_648_u64 })),
+        (
+            true,
+            true,
+            json!({ "maxUploadBytes": 2_147_483_648_u64, "tailscalePeer": true }),
+        ),
+    ] {
+        let request = asked("server.getConfig", direct, tailnet);
         let config = server_.app.rpc.call(request).await.expect("a config");
-        assert_eq!(limit(&config), json!(expected));
+        assert_eq!(
+            config["environment"]["capabilities"]["fileAttachments"],
+            expected
+        );
     }
-    let request = asked("subscribeServerConfig", true);
+    let request = asked("subscribeServerConfig", true, false);
     let mut stream = server_.subscribe_request(request);
     assert_eq!(
         limit(&stream.next().await["config"]),

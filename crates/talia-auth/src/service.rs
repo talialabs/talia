@@ -213,6 +213,7 @@ fn client_session(session: Verified, parts: &Parts) -> ClientSession {
         query,
     };
     session.set_direct_route(talia_app::is_direct_route(parts));
+    session.set_tailscale_peer(talia_app::is_tailscale_peer(parts));
     session
 }
 

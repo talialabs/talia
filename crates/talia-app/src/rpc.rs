@@ -23,6 +23,7 @@ pub struct ClientSession {
 /// Where [`ClientSession::set_direct_route`] keeps its answer: no name a URL's
 /// query can hold, as the setter removes it first.
 const DIRECT_ROUTE: &str = "\0direct-route";
+const TAILSCALE_PEER: &str = "\0tailscale-peer";
 
 impl ClientSession {
     pub fn has_scope(&self, scope: &str) -> bool {
@@ -41,6 +42,19 @@ impl ClientSession {
         self.query.remove(DIRECT_ROUTE);
         if direct {
             self.query.insert(DIRECT_ROUTE.to_owned(), String::new());
+        }
+    }
+
+    /// Whether that route is the tailnet's, from the peer itself.
+    pub fn tailscale_peer(&self) -> bool {
+        self.query.contains_key(TAILSCALE_PEER)
+    }
+
+    /// Set from the upgrade request, over whatever its query says.
+    pub fn set_tailscale_peer(&mut self, peer: bool) {
+        self.query.remove(TAILSCALE_PEER);
+        if peer {
+            self.query.insert(TAILSCALE_PEER.to_owned(), String::new());
         }
     }
 }
