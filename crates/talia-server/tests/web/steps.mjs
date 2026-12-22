@@ -24,6 +24,12 @@ const LOOKS = {
   upstream: {
     openThreads: (page) => page.getByRole("button", { name: "Toggle main sidebar" }).click(),
     closePanel: (page) => page.getByRole("button", { name: "Toggle right panel" }).click(),
+    chooseNewWorktree: async (page) => {
+      await page.getByRole("combobox", { name: "Workspace" }).click();
+      await page.getByRole("option", { name: "New worktree" }).click();
+    },
+    openTerminal: (page) => page.getByRole("button", { name: "Toggle terminal drawer" }).click(),
+    closeTerminal: (page) => page.getByRole("button", { name: /^Close Terminal/i }).first().click(),
   },
   redesign: {
     /** The panel is a pane with tabs and goes with the last of them. */
@@ -36,6 +42,21 @@ const LOOKS = {
         await tabs.first().click();
         await waitUntil(async () => (await tabs.count()) < before, "the tab is closed");
       }
+    },
+    chooseNewWorktree: async (page) => {
+      await page.getByRole("button", { name: /^Workspace: / }).click();
+      await page.getByRole("menuitemradio", { name: /^New worktree/ }).click();
+    },
+    /** A terminal is a tab like the others. */
+    openTerminal: async (page) => {
+      await page.getByRole("button", { name: "New tab" }).last().click();
+      await page.getByRole("listitem").getByRole("button", { name: /^Terminal/ }).click();
+    },
+    closeTerminal: async (page) => {
+      await page.getByRole("button", { name: /^Close Terminal/i }).first().click();
+      const question = page.getByRole("alertdialog", { name: /^Close / });
+      await question.getByRole("button", { name: "Confirm" }).click();
+      await question.waitFor({ state: "hidden" });
     },
   },
 };
@@ -490,8 +511,7 @@ async function inNewWorktree(walk, text, answer) {
   const { page, settle } = walk;
   const before = worktrees(walk);
   await newThread(walk);
-  await page.getByRole("combobox", { name: "Workspace" }).click();
-  await page.getByRole("option", { name: "New worktree" }).click();
+  await LOOKS[walk.look].chooseNewWorktree(page);
   await send(page, text);
   await said(page, answer).waitFor();
   await settle();
@@ -572,7 +592,7 @@ async function review(walk) {
   await panel.getByText(/^\s*parity\s*$/).first().waitFor();
   await settle(800);
   await shoot("review");
-  await page.getByRole("button", { name: "Toggle right panel" }).click();
+  await LOOKS[walk.look].closePanel(page);
   await remember(walk, "review");
 }
 
@@ -601,7 +621,7 @@ async function terminal(walk) {
   await newThread(walk);
   await send(page, "A thread for a terminal");
   await said(page, HELLO).waitFor();
-  await page.getByRole("button", { name: "Toggle terminal drawer" }).click();
+  await LOOKS[walk.look].openTerminal(page);
   const input = page.getByRole("textbox", { name: "Terminal input" });
   // The canvas draws the screen; this element holds its text.
   const screen = page.locator("pre.sr-only");
@@ -645,7 +665,7 @@ async function terminal(walk) {
   await shows("talia-42");
   await settle();
   await shoot("terminal-after-reload");
-  await page.getByRole("button", { name: /^Close Terminal/i }).first().click();
+  await LOOKS[walk.look].closeTerminal(page);
   await input.waitFor({ state: "detached" });
   const calls = walk.calls.lines().filter((line) => /terminal/i.test(line) && /^(FAILS|missing)/.test(line));
   assert.deepEqual(calls, [], "every terminal call is answered");
