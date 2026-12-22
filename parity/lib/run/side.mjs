@@ -141,7 +141,7 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
 
   const t = {
     project: sandbox.project,
-    model: MODEL,
+    model: scenario.model ?? MODEL,
     id: (name) => `parity-${name}`,
     now: () => new Date().toISOString(),
     get descriptor() {

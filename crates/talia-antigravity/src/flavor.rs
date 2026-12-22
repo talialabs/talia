@@ -117,8 +117,12 @@ impl Flavor for Antigravity {
         "Antigravity"
     }
 
-    fn capabilities(&self) -> &ProviderCapabilities {
-        capabilities()
+    fn capabilities(&self) -> ProviderCapabilities {
+        let mut capabilities = capabilities().clone();
+        let known = self.catalog.known();
+        let goals = known.commands.iter().any(|command| command["name"] == "goal");
+        capabilities.turns.supports_native_goals = Some(Some(goals));
+        capabilities
     }
 
     fn idle_timeout_ms(&self) -> Option<u64> {

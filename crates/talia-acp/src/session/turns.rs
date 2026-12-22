@@ -15,6 +15,7 @@ use talia_provider::{
     RequestResponse, ResumeThread, RollbackThread, RuntimePolicy, SessionFeatures, SessionRuntime,
     StartTurn, SteerTurn, TerminalStatus, ThreadSnapshot, TurnFailure, TurnMessage,
 };
+use tokio_util::sync::CancellationToken;
 
 use super::emit::{Emit, record};
 use super::open::policy_of;
@@ -126,6 +127,7 @@ impl State {
             retained_requests: None,
         });
         self.cancel_requests(out, now);
+        self.report_phase(None, out, now);
         self.turn_over.cancel();
     }
 
@@ -169,10 +171,26 @@ impl Shared {
             old.kill();
             old.gone().await;
         }
-        if self.runtime().is_none() {
-            self.launch().await?;
+        if self.runtime().is_some() {
+            return Ok(());
         }
-        Ok(())
+        self.update(|state, out, now| {
+            state.restart = true;
+            state.report_phase(Some("launch"), out, now);
+        });
+        let launched = async {
+            self.launch().await?;
+            // As upstream: a new process begins with a session of its own, and
+            // the thread's is reopened in it.
+            let runtime = self.runtime().ok_or(AcpError::Ended)?;
+            let meta = self.adapter.flavor.session_meta(&runtime.initialized());
+            runtime.open(None, meta).await.map(drop)
+        };
+        let launched = launched.await;
+        if launched.is_err() {
+            self.update(|state, out, now| state.report_phase(None, out, now));
+        }
+        launched
     }
 
     /// Makes `native` the active session and sets it up as asked.
@@ -356,14 +374,16 @@ impl Shared {
 
     /// Sends a prompt and follows it to its answer (`followPrompt`).
     fn send(self: &Arc<Self>, runtime: &Arc<crate::runtime::Runtime>, turn: ProviderTurnId, prompt: Prompt) {
-        let sequence = {
+        self.rewritten(|rewrite| rewrite.prompted());
+        let handled = CancellationToken::new();
+        let (sequence, answer, earlier) = {
             let mut state = self.lock();
             let Some(running) = &mut state.turn else { return };
             running.prompts += 1;
-            running.prompts
+            let (id, answer) = runtime.prompt(prompt.blocks.clone());
+            let earlier = running.newest.replace((id, handled.clone()));
+            (running.prompts, answer, earlier)
         };
-        self.rewritten(|rewrite| rewrite.prompted());
-        let answer = runtime.prompt(prompt.blocks.clone());
         let shared = Arc::clone(self);
         let runtime = Arc::clone(runtime);
         tokio::spawn(async move {
@@ -373,8 +393,15 @@ impl Shared {
                 if !shared.is_current(&turn, sequence) {
                     break;
                 }
-                answer = runtime.prompt(prompt.blocks.clone()).await;
+                answer = runtime.prompt(prompt.blocks.clone()).1.await;
             }
+            // The agent can answer both prompts of a steered turn at once.
+            if let Some((earlier, dealt_with)) = earlier
+                && !runtime.waits_for(earlier)
+            {
+                dealt_with.cancelled().await;
+            }
+            let _handled = handled.drop_guard();
             match answer {
                 Ok(answer) => shared.answered(&runtime, &turn, sequence, prompt.told, &answer).await,
                 Err(error) => shared.failed(&turn, sequence, &error),
@@ -408,7 +435,11 @@ impl Shared {
             let current = turn.prompts == sequence;
             let interrupted = turn.interrupted;
             if kept && live && !interrupted {
-                state.told.insert(session, told);
+                // A message sent into the turn carried notes only.
+                let known = state.told.entry(session).or_default();
+                known.wrap = told.wrap.or(known.wrap.take());
+                known.runtime = told.runtime.or(known.runtime.take());
+                known.notes.extend(told.notes);
             }
             if !current {
                 return None;
@@ -537,6 +568,9 @@ impl Shared {
                 return Ok(());
             };
             turn.interrupted = true;
+            // What the agent runs on its own ends with its process.
+            state.restart |=
+                self.adapter.flavor.restarts_after_interrupt() && input.request_runtime_restart;
             (state.runtime.clone(), state.turn_over.clone())
         };
         self.update(|state, out, now| state.cancel_requests(out, now));
@@ -554,10 +588,7 @@ impl Shared {
         };
         let clock = &*self.adapter.host.env.clock;
         let stopped = talia_prims::clock::timeout(clock, STOP, stopped).await;
-        let restarts = self.adapter.flavor.restarts_after_interrupt();
         self.update(|state, out, now| {
-            // What the agent runs on its own ends with its process.
-            state.restart |= restarts && input.request_runtime_restart;
             if stopped.is_some() && state.is_running(id) {
                 state.finish(self, Ending::Interrupted, None, out, now);
             }
@@ -729,6 +760,50 @@ impl Shared {
         })
     }
 
+    /// `forkThread`: the agent copies the session as it is now.
+    async fn fork(self: &Arc<Self>, input: &ForkThread) -> Result<ProviderThread, AdapterError> {
+        let _transition = self.transitions.lock().await;
+        let source = &input.source;
+        self.lock().names.scoped = scoped(source);
+        self.revive().await.map_err(|error| self.protocol_of(error))?;
+        let runtime = self.runtime().ok_or_else(|| self.protocol_of(AcpError::Ended))?;
+        if !runtime.session_can("fork") {
+            return Err(self.adapter.protocol("ACP driver did not negotiate session/fork"));
+        }
+        if let Some(turn) = &input.turn {
+            let turns = input.source_turns.iter().filter(|it| it.provider_thread_id == source.id);
+            let turns: Vec<_> = turns.collect();
+            let target = turns.iter().find(|it| it.id == *turn);
+            if target.is_none_or(|target| turns.iter().any(|it| it.ordinal > target.ordinal)) {
+                let text = "ACP session/fork can only fork the current session head";
+                return Err(self.adapter.protocol(text));
+            }
+        }
+        let Some(native) = native_id(source) else {
+            return Err(self.adapter.protocol(no_native(source)));
+        };
+        let meta = self.adapter.flavor.session_meta(&runtime.initialized());
+        let forked = runtime.fork(native, meta).await.map_err(|error| self.protocol_of(error))?;
+        {
+            let mut state = self.lock();
+            state.active = Some(forked.clone());
+            state.configured = None;
+            state.history.clear();
+            state.names.scoped = true;
+        }
+        let thread = self.thread(&forked, &input.target_thread)?;
+        let changes = json!({
+            "ownerNodeId": input.owner_node,
+            "forkedFrom": match &input.turn {
+                Some(turn) => json!({"providerThreadId": source.id, "providerTurnId": turn}),
+                None => json!({"providerThreadId": source.id}),
+            },
+        });
+        let thread = amended(&self.adapter.driver, &thread, changes);
+        self.lock().threads.insert(forked, thread.clone());
+        Ok(thread)
+    }
+
     async fn end(&self) {
         self.update(|state, out, now| {
             if let Some(turn) = &mut state.turn {
@@ -736,13 +811,16 @@ impl Shared {
                 state.finish(self, Ending::Interrupted, None, out, now);
             }
         });
-        let runtime = {
+        let (runtime, idle) = {
             let mut state = self.lock();
             state.out = None;
-            state.restart = true;
-            state.runtime.take()
+            let idle = !std::mem::replace(&mut state.restart, true);
+            (state.runtime.take(), idle)
         };
         if let Some(runtime) = runtime {
+            if idle && !runtime.is_prompting() && runtime.session_can("close") {
+                runtime.close_session().await;
+            }
             runtime.kill();
             runtime.gone().await;
         }
@@ -877,8 +955,8 @@ impl SessionRuntime for AcpSession {
     }
 
     async fn fork_thread(&self, input: ForkThread) -> Result<ProviderThread, AdapterError> {
-        let cause = self.shared.adapter.protocol("ACP driver did not negotiate session/fork");
-        Err(AdapterError::ForkThread {
+        let forked = self.shared.fork(&input).await;
+        forked.map_err(|cause| AdapterError::ForkThread {
             driver: self.driver().clone(),
             thread: input.source.id,
             cause: Some(Arc::new(cause)),

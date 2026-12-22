@@ -101,7 +101,7 @@ pub trait Flavor: Send + Sync {
     fn driver(&self) -> &'static str;
     /// The name the agent is told it runs under.
     fn harness(&self) -> &'static str;
-    fn capabilities(&self) -> &ProviderCapabilities;
+    fn capabilities(&self) -> ProviderCapabilities;
     fn continuation_key(&self, instance: &ProviderInstanceId) -> String {
         format!("{}:instance:{instance}", self.driver())
     }

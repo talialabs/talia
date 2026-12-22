@@ -27,8 +27,12 @@ export function removeRoot(root) {
   rmSync(root, { recursive: true, force: true, maxRetries: 3 });
 }
 
-/** A fresh sandbox at `<root>/<side>`; sides of one root have paths of equal length. */
-export function createSandbox(root, side) {
+/**
+ * A fresh sandbox at `<root>/<side>`; sides of one root have paths of equal
+ * length. A scenario may add to the first `settings`, and name another agent
+ * whose stand-in is on the `PATH` beside `claude`.
+ */
+export function createSandbox(root, side, { settings = {}, agent } = {}) {
   const dir = join(root, side);
   const paths = {
     dir,
@@ -43,12 +47,14 @@ export function createSandbox(root, side) {
   for (const path of [paths.home, paths.base, paths.project, paths.bin, paths.tmp, join(paths.base, "userdata")]) {
     mkdirSync(path, { recursive: true });
   }
-  writeFileSync(join(paths.base, "userdata", "settings.json"), JSON.stringify(SETTINGS));
+  writeFileSync(join(paths.base, "userdata", "settings.json"), JSON.stringify({ ...SETTINGS, ...settings }));
 
   symlinkSync(process.execPath, join(paths.bin, "node"));
-  const claude = join(paths.bin, "claude");
-  writeFileSync(claude, `#!/bin/sh\nexec '${process.execPath}' '${join(PARITY, "fake-claude", "claude.mjs")}' "$@"\n`);
-  chmodSync(claude, 0o755);
+  for (const name of ["claude", ...(agent ? [agent] : [])]) {
+    const script = join(PARITY, `fake-${name}`, `${name}.mjs`);
+    writeFileSync(join(paths.bin, name), `#!/bin/sh\nexec '${process.execPath}' '${script}' "$@"\n`);
+    chmodSync(join(paths.bin, name), 0o755);
+  }
 
   const gitconfig = join(paths.home, ".gitconfig");
   writeFileSync(

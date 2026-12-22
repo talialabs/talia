@@ -99,7 +99,7 @@ impl ProviderAdapter for Instance {
     }
 
     async fn capabilities(&self) -> Result<ProviderCapabilities, AdapterError> {
-        Ok(self.0.flavor.capabilities().clone())
+        Ok(self.0.flavor.capabilities())
     }
 
     /// `turnScopedSelectionTransition`: a turn starts with its own selection.
@@ -135,6 +135,8 @@ struct State {
     out: Option<mpsc::UnboundedSender<Result<AdapterEvent, AdapterError>>>,
     names: Names,
     session: ProviderSession,
+    /// Whether the session is open: from then on its startup steps are shown.
+    open: bool,
     runtime: Option<Arc<Runtime>>,
     /// The next turn starts the agent anew.
     restart: bool,
@@ -211,9 +213,27 @@ impl Listener for Ear {
                     state.configured = None;
                     state.restart = true;
                     state.cancel_requests(out, now);
+                    if state.turn.is_none() && state.session.startup_phase.is_none() {
+                        state.report_phase(None, out, now);
+                    }
                 }
             });
         }
+    }
+}
+
+impl State {
+    /// `reportStartupPhase`: what the user waits for while the agent starts.
+    fn report_phase(&mut self, asked: Option<&str>, out: &mut Vec<AdapterEvent>, now: Timestamp) {
+        let launches = self.restart && self.turn.is_none();
+        let phase = asked.or(launches.then_some("launch"));
+        let shown = self.session.startup_phase.as_ref().map(|phase| phase.as_str());
+        if !self.open || shown == phase {
+            return;
+        }
+        self.session.startup_phase = phase.and_then(|phase| phase.parse().ok());
+        self.session.updated_at = now;
+        out.push(AdapterEvent::SessionUpdated(Box::new(self.session.clone())));
     }
 }
 

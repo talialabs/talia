@@ -187,6 +187,20 @@ impl Wire {
         method: &str,
         params: Value,
     ) -> impl Future<Output = Result<Value, AcpError>> + Send + use<> {
+        self.numbered(method, params).1
+    }
+
+    /// Whether the agent still has to answer this request.
+    pub fn waits_for(&self, id: i64) -> bool {
+        lock(&self.inner.pending).waiting.contains_key(&id)
+    }
+
+    /// A request, and its number.
+    pub fn numbered(
+        &self,
+        method: &str,
+        params: Value,
+    ) -> (i64, impl Future<Output = Result<Value, AcpError>> + Send + use<>) {
         let id = self.inner.next.fetch_add(1, Ordering::Relaxed);
         let (sender, answer) = oneshot::channel();
         let closed = {
@@ -199,12 +213,13 @@ impl Wire {
         if closed.is_none() {
             self.send(json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}));
         }
-        async move {
+        let answer = async move {
             match closed {
                 Some(error) => Err(error),
                 None => answer.await.unwrap_or(Err(AcpError::Ended)),
             }
-        }
+        };
+        (id, answer)
     }
 
     pub fn notify(&self, method: &str, params: Value) {

@@ -19,6 +19,9 @@ const STARTUP: Duration = Duration::from_secs(90);
 /// How long an agent has to end its prompt after it was told to.
 const CANCEL: Duration = Duration::from_secs(15);
 
+/// How long an agent has to close its session.
+const CLOSE: Duration = Duration::from_secs(10);
+
 /// Who hears what the agent does in its sessions. Called from the reading
 /// task, so in order, and none may wait.
 pub trait Listener: Send + Sync {
@@ -217,6 +220,43 @@ impl Runtime {
     }
 
     async fn open_once(&self, id: Option<&str>, meta: Option<&Value>) -> Result<String, AcpError> {
+        let method = match id {
+            None => "session/new",
+            Some(_) => self.reopen_method().ok_or_else(|| {
+                AcpError::request(INVALID_PARAMS, "This agent cannot reopen a session.")
+            })?,
+        };
+        self.activate(method, id, meta).await
+    }
+
+    /// Opens a copy of a session, which stays as it is.
+    pub async fn fork(&self, source: &str, meta: Option<Value>) -> Result<String, AcpError> {
+        let forked = self.activate("session/fork", Some(source), meta.as_ref());
+        self.within_startup("session/fork", forked).await
+    }
+
+    /// Whether the agent has this method for its sessions.
+    #[must_use]
+    pub fn session_can(&self, name: &str) -> bool {
+        let settings = self.settings();
+        let offered = &settings.initialized["agentCapabilities"]["sessionCapabilities"];
+        offered.get(name).is_some_and(|value| !value.is_null())
+    }
+
+    /// Tells the agent that its session is not used any more.
+    pub async fn close_session(&self) {
+        let closed = self.wire.request("session/close", json!({"sessionId": self.session()}));
+        let _ = talia_prims::clock::timeout(&*self.clock, CLOSE, closed).await;
+    }
+
+    async fn activate(
+        &self,
+        method: &'static str,
+        id: Option<&str>,
+        meta: Option<&Value>,
+    ) -> Result<String, AcpError> {
+        // The name of a reopened session is known before the agent answers.
+        let reopened = id.filter(|_| method != "session/fork");
         let mut params = Object::new();
         if let Some(id) = id {
             params.insert("sessionId".to_owned(), json!(id));
@@ -235,22 +275,16 @@ impl Runtime {
         if id.is_some() {
             params.insert("mcpServers".to_owned(), json!(self.launch.mcp_servers));
         }
-        let method = match id {
-            None => "session/new",
-            Some(_) => self.reopen_method().ok_or_else(|| {
-                AcpError::request(INVALID_PARAMS, "This agent cannot reopen a session.")
-            })?,
-        };
         let revision = {
             let mut settings = self.settings();
-            settings.session = id.map(str::to_owned);
+            settings.session = reopened.map(str::to_owned);
             settings.config.clear();
             settings.modes.clear();
             settings.mode = None;
             settings.revision
         };
         let answer = self.wire.request(method, Value::Object(params)).await?;
-        let session = match id {
+        let session = match reopened {
             Some(id) => id.to_owned(),
             None => answer["sessionId"].as_str().unwrap_or_default().to_owned(),
         };
@@ -398,19 +432,27 @@ impl Runtime {
     }
 
     /// Sends a prompt; the answer comes when the agent is done with it.
+    /// Sends a prompt. The number is for [`Runtime::waits_for`].
     pub fn prompt(
         self: &Arc<Self>,
         prompt: Vec<Value>,
-    ) -> impl Future<Output = Result<Value, AcpError>> + Send + use<> {
+    ) -> (i64, impl Future<Output = Result<Value, AcpError>> + Send + use<>) {
         let params = json!({"sessionId": self.session(), "prompt": prompt});
         self.prompts.send_modify(|count| *count += 1);
-        let answer = self.wire.request("session/prompt", params);
+        let (id, answer) = self.wire.numbered("session/prompt", params);
         let runtime = Arc::clone(self);
-        async move {
+        let answer = async move {
             let answer = answer.await;
             runtime.prompts.send_modify(|count| *count = count.saturating_sub(1));
             answer
-        }
+        };
+        (id, answer)
+    }
+
+    /// Whether the agent still has to answer this prompt.
+    #[must_use]
+    pub fn waits_for(&self, prompt: i64) -> bool {
+        self.wire.waits_for(prompt)
     }
 
     /// Whether the agent has a prompt it has not answered.

@@ -17,6 +17,7 @@ use super::emit::{Names, record};
 use super::requests::Grants;
 use super::{AcpAdapter, Configured, Ear, Shared, State, timer, turns};
 use crate::error::{AcpError, INVALID_PARAMS};
+use crate::flavor::Flavor;
 use crate::policy::Policy;
 use crate::runtime::{Launch, Runtime, model_option};
 
@@ -63,6 +64,7 @@ pub(super) async fn open(
             scoped: input.item_identity_v2 || input.initial_native_thread_id.is_none(),
         },
         session: session.clone(),
+        open: false,
         runtime: None,
         restart: false,
         active: None,
@@ -115,17 +117,34 @@ pub(super) async fn open(
             cause: Some(shared.cause(error)),
         });
     }
-    let opened = {
-        let options = shared.runtime().map(|runtime| runtime.config_options());
-        let mut state = shared.lock();
-        let switches = &mut state.session.capabilities.sessions.supports_model_switch_in_session;
-        *switches |= model_option(&options.unwrap_or_default()).is_some();
-        state.session.clone()
-    };
+    let runtime = shared.runtime();
+    let opened = shared.update(|state, out, now| {
+        if let Some(runtime) = &runtime {
+            negotiate(&mut state.session.capabilities, runtime, &*shared.adapter.flavor);
+        }
+        let opened = state.session.clone();
+        state.open = true;
+        // The agent may be gone again.
+        state.report_phase(None, out, now);
+        opened
+    });
     Ok(OpenAdapterSession {
         runtime: Arc::new(turns::AcpSession::new(shared, opened)),
         events: receiver,
     })
+}
+
+/// `negotiatedCapabilities`: what this agent said it can do.
+fn negotiate(can: &mut ProviderCapabilities, runtime: &Runtime, flavor: &dyn Flavor) {
+    let initialized = runtime.initialized();
+    let loads = initialized["agentCapabilities"]["loadSession"] == true;
+    can.sessions.supports_model_switch_in_session = model_option(&runtime.config_options()).is_some();
+    can.threads.can_read_thread_snapshot = loads;
+    can.threads.can_fork_thread = runtime.session_can("fork");
+    can.threads.can_fork_from_turn = false;
+    can.turns.supports_active_steering |= flavor.steers_with_prompt(&initialized);
+    can.tools.supports_mcp_tools = true;
+    can.checkpointing.provider_can_read_conversation_snapshot = loads;
 }
 
 pub(super) fn policy_of(policy: &RuntimePolicy) -> Policy {
@@ -228,8 +247,14 @@ impl Shared {
             state.active = native.map(str::to_owned);
         }
         let meta = self.adapter.flavor.session_meta(&runtime.initialized());
+        if native.is_some() {
+            self.update(|state, out, now| state.report_phase(Some("resume"), out, now));
+        }
         let opened = runtime.open(native, meta).await;
-        self.lock().active = opened.as_ref().ok().cloned();
+        self.update(|state, out, now| {
+            state.active = opened.as_ref().ok().cloned();
+            state.report_phase(None, out, now);
+        });
         if opened.is_ok() {
             self.adapter.flavor.opened(&runtime);
         }

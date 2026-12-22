@@ -3305,6 +3305,7 @@ dependencies = [
  "serde",
  "serde_json",
  "subtle",
+ "talia-antigravity",
  "talia-app",
  "talia-auth",
  "talia-checkpoints",

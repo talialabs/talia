@@ -7,6 +7,7 @@ use indexmap::IndexMap;
 use serde_json::{Value, json};
 use talia_model::*;
 use talia_provider::StartTurn;
+use tokio_util::sync::CancellationToken;
 
 use super::emit::Emit;
 use super::text::Texts;
@@ -76,6 +77,8 @@ pub(crate) struct Turn {
     /// How many prompts were sent, and how many said what they used.
     pub prompts: usize,
     pub counted_prompts: usize,
+    /// The newest prompt, and whether its answer was dealt with.
+    pub newest: Option<(i64, CancellationToken)>,
     pub steers: Vec<PendingSteer>,
     pub boundary: Option<Box<dyn SteerBoundary>>,
     /// The step before a steer is over; holds the reply it ended with.
@@ -120,6 +123,7 @@ impl Turn {
             usage: None,
             prompts: 0,
             counted_prompts: 0,
+            newest: None,
             steers: Vec::new(),
             boundary,
             completed_step: None,

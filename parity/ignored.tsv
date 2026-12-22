@@ -9,3 +9,4 @@ http:*	headers.content-length	Follows from the body, which is compared, and from
 rpc:assets.createUrl	exit.value.fileRevision	The device, inode, size and times of the file on disk, which no two copies share.
 http:GET /api/assets/*	headers.etag	A weak tag made of the size and the modification time of the file on disk.
 http:GET /api/assets/*	headers.last-modified	The modification time of the file on disk, which no two copies share.
+*	**.steps.*.durationMs	How long a step of a plan took, to the millisecond.
