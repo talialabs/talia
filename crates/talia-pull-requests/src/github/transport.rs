@@ -67,6 +67,23 @@ impl Transport {
         max_bytes: usize,
         socket: Option<&Path>,
     ) -> Result<Answer, String> {
+        self.send_following(MAX_REDIRECTS, method, url, headers, body, max_bytes, socket)
+            .await
+    }
+
+    /// As `send`, following at most `follow` redirects; a caller that must
+    /// choose which to follow asks for none.
+    #[allow(clippy::too_many_arguments, reason = "`send`'s own, and how far")]
+    pub(crate) async fn send_following(
+        &self,
+        follow: usize,
+        method: Method,
+        url: &str,
+        headers: HeaderMap,
+        body: Option<Vec<u8>>,
+        max_bytes: usize,
+        socket: Option<&Path>,
+    ) -> Result<Answer, String> {
         let mut url = url::Url::parse(url).map_err(|error| error.to_string())?;
         let (mut method, mut headers) = (method, headers);
         let mut body = body.map(Bytes::from);
@@ -99,7 +116,7 @@ impl Transport {
                     )
                 });
             if let Some(location) = location
-                && redirects < MAX_REDIRECTS
+                && redirects < follow
             {
                 let next = url.join(location).map_err(|error| error.to_string())?;
                 if next.origin() != url.origin() {
