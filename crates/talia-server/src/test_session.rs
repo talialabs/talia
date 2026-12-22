@@ -99,6 +99,11 @@ impl SessionCheck for Check {
         self.session(parts, false)
     }
 
+    /// It has every scope.
+    async fn authenticate_for(&self, parts: &Parts, _: Scope) -> Result<ClientSession, Response> {
+        self.session(parts, false)
+    }
+
     async fn authenticate_upgrade(
         &self,
         parts: &Parts,

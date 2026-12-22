@@ -2,6 +2,17 @@
 //! methods here. Nothing here waits: the server is on a thread of its own ([`talia_native_client`])
 //! and [`poll`] takes what it has published.
 
+mod asked;
+mod calls;
+pub mod changes;
+pub mod conversation;
+mod fold;
+mod going;
+mod message;
+pub mod places;
+pub mod settings;
+pub mod threads;
+
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -111,6 +122,14 @@ pub struct Main {
     asking: Option<Asking>,
     /// When a chosen answer goes on to the next question.
     advance_at: Option<Millis>,
+    /// Who waits for the answers of [`Main::call`] and [`Main::follow`].
+    waiting: calls::Waiting,
+    /// One part of the app each, so that several people can work on them.
+    pub changes: changes::State,
+    pub conversation: conversation::State,
+    pub places: places::State,
+    pub settings: settings::State,
+    pub threads: threads::State,
 }
 
 /// What was done on an approval card.
@@ -395,6 +414,12 @@ impl Main {
             asks: HashMap::new(),
             asking: None,
             advance_at: None,
+            waiting: calls::Waiting::default(),
+            changes: changes::State::default(),
+            conversation: conversation::State::default(),
+            places: places::State::default(),
+            settings: settings::State::default(),
+            threads: threads::State::default(),
         }
     }
 
@@ -466,6 +491,8 @@ impl Main {
                 self.put_back(&thread, message.text);
             }
             Event::Failed { reason } => self.notice = Some(reason),
+            Event::Answered { number, answer } => self.answered(number, answer),
+            Event::Streamed { number, news } => self.streamed(number, news),
             Event::NotAnswered {
                 thread,
                 request,
@@ -487,65 +514,6 @@ impl Main {
                 self.refold();
             }
         }
-    }
-
-    fn refold(&mut self) {
-        let asks = { self.thread_row() }.is_some_and(|row| row.state == ThreadState::NeedsInput);
-        let thread = self.thread();
-        let rows = thread.map_or_else(Vec::new, |thread| rows(thread, &self.open, asks));
-        self.revision += 1;
-        let revision = self.revision;
-        let mut before = std::mem::take(&mut self.rows);
-        // Rows are the same up to where something changed; after that, look by key.
-        let mut later: Option<HashMap<String, Entry>> = None;
-        let entries = rows.into_iter().enumerate().map(|(index, row)| {
-            let aside = self.aside(&row);
-            let same_entry = |old: &Entry| same(&old.row, &row) && old.aside == aside;
-            let old = match &mut later {
-                None if before.get(index).is_some_and(same_entry) => Some(before[index].version),
-                None => {
-                    let rest = before.split_off(index.min(before.len()));
-                    let rest = rest.into_iter().map(|old| (old.row.key().to_owned(), old));
-                    later = Some(rest.collect());
-                    None
-                }
-                Some(_) => None,
-            };
-            let old = old.or_else(|| {
-                let old = later.as_ref()?.get(row.key())?;
-                same_entry(old).then_some(old.version)
-            });
-            Entry {
-                version: old.unwrap_or(revision),
-                row,
-                aside,
-            }
-        });
-        self.rows = entries.collect();
-    }
-
-    fn aside(&self, row: &Row) -> Aside {
-        let mut aside = Aside::default();
-        let Row::Item(item) = row else { return aside };
-        let detail = |item: &str| self.view.details.get(item).cloned();
-        match &item.kind {
-            Kind::Tool(_) if self.open.contains(&item.id) => {
-                aside.details = vec![detail(&item.id)];
-                aside.whole = { self.open.iter() }
-                    .any(|key| key.strip_prefix(WHOLE) == Some(item.id.as_str()));
-            }
-            Kind::Approval(approval) if approval.waiting.pending => {
-                aside.card = { self.cards.get(&approval.request) }
-                    .cloned()
-                    .unwrap_or_default();
-                if aside.card.diff {
-                    let files = approval.files.iter();
-                    aside.details = files.map(|file| detail(&file.item)).collect();
-                }
-            }
-            _ => {}
-        }
-        aside
     }
 
     #[must_use]
@@ -576,488 +544,14 @@ impl Main {
         let working = |entry: &Entry| matches!(entry.row, Row::Working { .. });
         listed || self.rows.iter().rev().any(working)
     }
-
-    pub fn open_thread(&mut self, id: &str) {
-        if self.thread_id() == Some(id) {
-            return;
-        }
-        self.actions_open = false;
-        self.action_form = None;
-        if let Some(left) = &self.selected {
-            self.past.push(left.clone());
-            self.ahead.clear();
-        }
-        self.switch(id);
-    }
-
-    /// Whether there is a thread to go back to, or forward again.
-    #[must_use]
-    pub fn can_go(&self, back: bool) -> bool {
-        let there = if back { &self.past } else { &self.ahead };
-        there
-            .iter()
-            .any(|id| Some(id.as_str()) != self.thread_id() && self.view.shell.thread(id).is_some())
-    }
-
-    /// To the thread that was open before, or the one gone back from.
-    pub fn go(&mut self, back: bool) {
-        loop {
-            let from = if back {
-                &mut self.past
-            } else {
-                &mut self.ahead
-            };
-            let Some(id) = from.pop() else { return };
-            // Threads can have been removed since.
-            if Some(id.as_str()) == self.thread_id() || self.view.shell.thread(&id).is_none() {
-                continue;
-            }
-            if let Some(left) = self.selected.clone() {
-                let to = if back {
-                    &mut self.ahead
-                } else {
-                    &mut self.past
-                };
-                to.push(left);
-            }
-            self.switch(&id);
-            return;
-        }
-    }
-
-    fn switch(&mut self, id: &str) {
-        // The field holds an answer: keep it with its question and take the message back.
-        self.park();
-        let draft = self.draft.text.to_string();
-        if let Some(old) = self.selected.take()
-            && !draft.is_empty()
-        {
-            self.drafts.insert(old, draft);
-        }
-        self.draft
-            .replace_text(self.drafts.remove(id).unwrap_or_default());
-        self.notice = None;
-        self.open.clear();
-        self.cards.clear();
-        self.advance_at = None;
-        self.selected = Some(id.to_owned());
-        self.settle_requests();
-        self.refold();
-        self.act(Action::Open(Some(id.to_owned())));
-    }
-
-    /// What the button beside the field does: the next question, or the message.
-    /// Puts a message that did not arrive back into its thread's field.
-    fn put_back(&mut self, thread: &str, text: String) {
-        if self.thread_id() != Some(thread) {
-            self.drafts.insert(thread.to_owned(), text);
-        } else if self.draft.text.is_empty() {
-            self.draft.replace_text(text);
-        } else {
-            // What was typed since stays.
-            let both = format!("{text}\n\n{}", self.draft.text);
-            self.draft.replace_text(both);
-        }
-    }
-
-    pub fn send(&mut self, tx: &mut Tx) {
-        self.send_as(tx, false);
-    }
-
-    /// `queue` has the message wait for the running turn to end.
-    pub fn send_as(&mut self, tx: &mut Tx, queue: bool) {
-        if self.asking.is_some() {
-            self.advance();
-            return;
-        }
-        let text = self.draft.text.trim().to_owned();
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
-        if text.is_empty() && self.pictures().is_empty() {
-            return;
-        }
-        // Another `TextEdit` would lose the keyboard's focus.
-        self.draft.replace_text("");
-        self.notice = None;
-        tx.scroll_to_bottom(SCROLL);
-        // A message while approvals wait declines them, as in the web app.
-        let waiting: Vec<(String, Reply)> = self
-            .approvals()
-            .filter(|approval| approval.waiting.reply != Reply::Lost)
-            .map(|approval| (approval.request.clone(), approval.waiting.reply))
-            .collect();
-        if let Some((request, Reply::LiveFeedback)) = waiting.first()
-            && self.pictures().is_empty()
-        {
-            let request = request.clone();
-            self.decide_with(&request, Decision::Decline, Some(text));
-            return;
-        }
-        for (request, _) in waiting {
-            self.decide(&request, Decision::Decline);
-        }
-        let row = self.view.shell.thread(&thread).cloned();
-        let (model, access) = self.field.changes(row.as_deref());
-        let message = Outgoing {
-            text,
-            queue,
-            pictures: self.field.take(&thread),
-            model,
-            access,
-        };
-        self.act(Action::Send { thread, message });
-    }
-
-    /// The approvals of the open thread that wait.
-    pub fn approvals(&self) -> impl Iterator<Item = &Approval> {
-        let items = self.thread().into_iter().flat_map(|thread| &*thread.items);
-        items.filter_map(|item| match &item.kind {
-            Kind::Approval(approval) if approval.waiting.pending => Some(approval),
-            _ => None,
-        })
-    }
-
-    pub fn decide(&mut self, request: &str, decision: Decision) {
-        self.decide_with(request, decision, None);
-    }
-
-    fn decide_with(&mut self, request: &str, decision: Decision, feedback: Option<String>) {
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
-        let card = self.cards.entry(request.to_owned()).or_default();
-        if card.responding {
-            return;
-        }
-        card.responding = true;
-        card.error = None;
-        self.act(Action::Decide {
-            thread,
-            request: request.to_owned(),
-            decision,
-            feedback,
-        });
-        self.refold();
-    }
-
-    /// Changes the card of an approval.
-    pub fn card(&mut self, request: &str, change: impl FnOnce(&mut Card)) {
-        change(self.cards.entry(request.to_owned()).or_default());
-        self.refold();
-    }
-
-    /// Shows or hides what a change would do.
-    pub fn review(&mut self, request: &str) {
-        let files: Vec<String> = self
-            .approvals()
-            .filter(|approval| approval.request == request)
-            .flat_map(|approval| approval.files.iter().map(|file| file.item.clone()))
-            .collect();
-        let card = self.cards.entry(request.to_owned()).or_default();
-        card.diff = !card.diff;
-        let open = card.diff;
-        for item in files {
-            // A row of the change that is open keeps what it has.
-            if open || !self.open.contains(&item) {
-                self.act(Action::Details { item, open });
-            }
-        }
-        self.refold();
-    }
-
-    /// The question that waits, the first if there are several.
-    #[must_use]
-    pub fn question(&self) -> Option<&Asked> {
-        let items = self.thread().into_iter().flat_map(|thread| &*thread.items);
-        items
-            .filter_map(|item| match &item.kind {
-                Kind::Question(asked) if asked.waiting.pending => Some(asked),
-                _ => None,
-            })
-            .min_by_key(|asked| asked.waiting.since)
-    }
-
-    #[must_use]
-    pub fn ask(&self) -> Option<&Ask> {
-        self.asks.get(&self.asking.as_ref()?.request)
-    }
-
-    /// The answer to the current question, with what is in the field.
-    #[must_use]
-    pub fn answer(&self) -> Option<Answer> {
-        let (asked, ask) = (self.question()?, self.ask()?);
-        let question = asked.questions.get(ask.index)?;
-        let mut answer = ask.answers.get(&question.id).cloned().unwrap_or_default();
-        self.draft.text.clone_into(&mut answer.custom);
-        Some(answer)
-    }
-
-    /// The current question's answer goes from the field to the question, or back.
-    fn store_field(&mut self) {
-        let Some(answer) = self.answer() else { return };
-        let Some(id) = self.current_question() else {
-            return;
-        };
-        if let Some(ask) = self.ask_mut() {
-            ask.answers.insert(id, answer);
-        }
-    }
-
-    fn current_question(&self) -> Option<String> {
-        let (asked, ask) = (self.question()?, self.ask()?);
-        asked.questions.get(ask.index).map(|one| one.id.clone())
-    }
-
-    fn ask_mut(&mut self) -> Option<&mut Ask> {
-        self.asks.get_mut(&self.asking.as_ref()?.request)
-    }
-
-    /// The field shows what was typed for the current question.
-    fn load_field(&mut self) {
-        let id = self.current_question();
-        let typed = id.and_then(|id| self.ask()?.answers.get(&id).map(|one| one.custom.clone()));
-        self.draft.replace_text(typed.unwrap_or_default());
-    }
-
-    /// A click on a choice. One of one choice goes on by itself, at `now` and a little.
-    pub fn pick(&mut self, value: &str, now: Millis) {
-        let (Some(asked), Some(mut answer)) = (self.question(), self.answer()) else {
-            return;
-        };
-        let Some(ask) = self.ask() else { return };
-        let Some(question) = asked.questions.get(ask.index) else {
-            return;
-        };
-        if ask.responding {
-            return;
-        }
-        requests::toggle(question, &mut answer, value);
-        let id = question.id.clone();
-        let one = question.multi_select != Some(true);
-        if let Some(ask) = self.ask_mut() {
-            ask.answers.insert(id, answer);
-        }
-        self.draft.replace_text("");
-        self.advance_at = one.then_some(now + ADVANCE_AFTER);
-    }
-
-    /// To the next question, or sends the answers after the last one.
-    pub fn advance(&mut self) {
-        self.advance_at = None;
-        let (Some(asked), Some(answer), Some(ask)) = (self.question(), self.answer(), self.ask())
-        else {
-            return;
-        };
-        let Some(question) = asked.questions.get(ask.index) else {
-            return;
-        };
-        if ask.responding || requests::answer_of(question, &answer).is_none() {
-            return;
-        }
-        let (request, last) = (
-            asked.request.clone(),
-            ask.index + 1 >= asked.questions.len(),
-        );
-        self.store_field();
-        if !last {
-            if let Some(ask) = self.ask_mut() {
-                ask.index += 1;
-            }
-            self.load_field();
-            return;
-        }
-        let answers = { self.question() }.zip(self.ask());
-        let Some(answers) =
-            answers.and_then(|(asked, ask)| requests::answers(&asked.questions, &ask.answers))
-        else {
-            return;
-        };
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
-        if let Some(ask) = self.ask_mut() {
-            ask.responding = true;
-            ask.error = None;
-        }
-        self.act(Action::Answer {
-            thread,
-            request,
-            answers,
-        });
-    }
-
-    pub fn previous(&mut self) {
-        self.advance_at = None;
-        self.store_field();
-        if let Some(ask) = self.ask_mut() {
-            ask.index = ask.index.saturating_sub(1);
-        }
-        self.load_field();
-    }
-
-    /// Takes the question away without an answer.
-    pub fn dismiss(&mut self) {
-        let Some(request) = self.asking.as_ref().map(|asking| asking.request.clone()) else {
-            return;
-        };
-        let Some(thread) = self.thread_id().map(str::to_owned) else {
-            return;
-        };
-        let Some(ask) = self.ask_mut() else { return };
-        if ask.responding {
-            return;
-        }
-        ask.responding = true;
-        ask.error = None;
-        self.act(Action::Dismiss { thread, request });
-    }
-
-    /// Hides or shows the question and its choices.
-    pub fn collapse(&mut self) {
-        if let Some(ask) = self.ask_mut() {
-            ask.collapsed = !ask.collapsed;
-        }
-    }
-
-    /// Gives the field back to the message.
-    fn park(&mut self) {
-        self.store_field();
-        if let Some(asking) = self.asking.take() {
-            self.draft.replace_text(asking.kept);
-        }
-    }
-
-    /// Looks at what waits now: the field belongs to the first question, and what was done on a card
-    /// or a question that no longer waits is forgotten.
-    fn settle_requests(&mut self) {
-        let Some(thread) = self.thread() else {
-            return;
-        };
-        let thread = thread.id.clone();
-        let waiting: HashSet<String> = self
-            .approvals()
-            .map(|approval| approval.request.clone())
-            .collect();
-        self.cards.retain(|request, _| waiting.contains(request));
-        let asked = self.question().map(|asked| asked.request.clone());
-        if self.asking.as_ref().map(|asking| &asking.request) != asked.as_ref() {
-            self.advance_at = None;
-            self.leave_question();
-            if let Some(request) = asked {
-                let ask = self.asks.entry(request.clone()).or_insert_with(|| Ask {
-                    thread: thread.clone(),
-                    ..Ask::default()
-                });
-                ask.collapsed = false;
-                let kept = self.draft.text.to_string();
-                self.asking = Some(Asking { request, kept });
-                self.load_field();
-            }
-        }
-        // Questions that went while this thread was not open.
-        let items = self.thread().into_iter().flat_map(|thread| &*thread.items);
-        let pending: HashSet<String> = items
-            .filter_map(|item| match &item.kind {
-                Kind::Question(asked) if asked.waiting.pending => Some(asked.request.clone()),
-                _ => None,
-            })
-            .collect();
-        let gone: Vec<String> = { self.asks.iter() }
-            .filter(|(request, ask)| ask.thread == thread && !pending.contains(*request))
-            .map(|(request, _)| request.clone())
-            .collect();
-        for request in gone {
-            self.forget_ask(&request);
-        }
-    }
-
-    /// The question in the field went away: it was answered, here or somewhere else.
-    fn leave_question(&mut self) {
-        let Some(asking) = self.asking.take() else {
-            return;
-        };
-        let typed = self.draft.text.to_string();
-        self.draft.replace_text(asking.kept);
-        // What was typed for an answer that was not sent from here is not lost.
-        if self
-            .asks
-            .get(&asking.request)
-            .is_some_and(|ask| !ask.responding)
-        {
-            self.append_to_draft(&typed);
-        }
-        self.asks.remove(&asking.request);
-    }
-
-    fn forget_ask(&mut self, request: &str) {
-        let Some(ask) = self.asks.remove(request) else {
-            return;
-        };
-        if ask.responding {
-            return;
-        }
-        let typed = { ask.answers.values() }.map(|answer| answer.custom.trim());
-        let typed: Vec<&str> = typed.filter(|text| !text.is_empty()).collect();
-        self.append_to_draft(&typed.join("\n\n"));
-    }
-
-    fn append_to_draft(&mut self, typed: &str) {
-        if typed.trim().is_empty() {
-            return;
-        }
-        let draft = self.draft.text.trim_end().to_owned();
-        self.draft.replace_text(if draft.is_empty() {
-            typed.to_owned()
-        } else {
-            format!("{draft}\n\n{typed}")
-        });
-    }
-
-    pub fn stop(&mut self) {
-        if let Some(thread) = self.thread_id().map(str::to_owned) {
-            self.act(Action::Stop { thread });
-        }
-    }
-
-    /// Opens or closes a fold or a tool call.
-    pub fn toggle(&mut self, key: &str) {
-        let open = !self.open.remove(key);
-        if open {
-            self.open.insert(key.to_owned());
-        }
-        let is_tool = |entry: &Entry| {
-            entry.row.key() == key
-                && matches!(&entry.row, Row::Item(item) if matches!(item.kind, Kind::Tool(_)))
-        };
-        if self.rows.iter().any(is_tool) {
-            let item = key.to_owned();
-            self.act(Action::Details { item, open });
-        }
-        self.refold();
-        // A tool's row is the same row, drawn in another way.
-        if let Some(entry) = { self.rows.iter_mut() }.find(|entry| entry.row.key() == key) {
-            entry.version = self.revision;
-        }
-    }
-
-    /// True when it asked for them.
-    pub fn load_older(&mut self) -> bool {
-        let older = self.thread().map(|thread| thread.older);
-        let asks = matches!(older, Some(Older::More | Older::Failed));
-        if asks {
-            self.act(Action::LoadOlder);
-        }
-        asks
-    }
 }
 
 /// Without comparing texts: an item that did not change is the same `Arc`.
 fn same(old: &Row, new: &Row) -> bool {
     match (old, new) {
-        (Row::Item(old), Row::Item(new)) | (Row::Answer(old), Row::Answer(new)) => {
-            Arc::ptr_eq(old, new)
-        }
+        (Row::Item(old), Row::Item(new))
+        | (Row::Answer(old), Row::Answer(new))
+        | (Row::Member(old), Row::Member(new)) => Arc::ptr_eq(old, new),
         (old, new) => old == new,
     }
 }

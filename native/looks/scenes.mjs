@@ -47,12 +47,14 @@ export const SCENES = [
     app: async (draw) => {
       const fold = { t: 0.3, type: "tap", key: "fold", wait_s: 15 };
       const first = await draw([fold]);
-      const call = { t: 1.2, type: "tap", ...lineOf(first.tree, "Run the signal tests") };
-      const opened = await draw([fold, call]);
+      const group = { t: 1.2, type: "tap", ...lineOf(first.tree, "Changed 1 file") };
+      const gathered = await draw([fold, group]);
+      const call = { t: 1.5, type: "tap", ...lineOf(gathered.tree, "Run the signal tests") };
+      const opened = await draw([fold, group, call]);
       const anchor = opened.tree.elements.find((e) => e.text?.startsWith(ANCHOR));
       const dy = ANCHOR_Y - (anchor.rect[1] + anchor.rect[3] / 2);
       const wheel = { t: 1.8, type: "wheel", x: 700, y: 400, dy };
-      return draw([fold, call, wheel, { t: 2.2, type: "pointer-leave" }]);
+      return draw([fold, group, call, wheel, { t: 2.2, type: "pointer-leave" }]);
     },
   },
   { name: "approval", thread: "tides", expect: "May I remove them?", what: "A command that waits for approval" },
