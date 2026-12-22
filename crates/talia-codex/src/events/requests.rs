@@ -1,0 +1,224 @@
+//! The cards of what Codex asks a person.
+
+use serde_json::{Value, json};
+use talia_model::*;
+use talia_provider::AdapterEvent;
+
+use super::{Events, Phase, Step, record, records};
+use crate::adapter::{DRIVER, driver, protocol};
+use crate::approvals::question_id;
+use talia_prims::js;
+use talia_provider::AdapterError;
+
+/// What an approval is about.
+pub(crate) struct Approval<'a> {
+    pub item: &'a str,
+    pub request: &'a str,
+    pub kind: &'static str,
+    pub prompt: Option<String>,
+    pub reason: Option<&'a str>,
+}
+
+type Card = Result<(RuntimeRequestId, Step), AdapterError>;
+
+fn broken(error: impl std::fmt::Display) -> AdapterError {
+    protocol(format!("Failed to build a request: {error}"))
+}
+
+/// `nonEmptyText`.
+fn text_or(value: &Value, fallback: &str) -> String {
+    match value.as_str().map(js::trim) {
+        Some(text) if !text.is_empty() => text.to_owned(),
+        _ => fallback.to_owned(),
+    }
+}
+
+/// The options and texts of the app for a question of Codex.
+fn question(question: &Value, index: usize) -> Value {
+    let options = question["options"].as_array().into_iter().flatten();
+    let options = options.enumerate().map(|(index, option)| {
+        let label = option["label"].as_str().unwrap_or_default();
+        json!({
+            "label": text_or(&option["label"], &format!("Option {}", index + 1)),
+            "description": text_or(&option["description"], label),
+        })
+    });
+    json!({
+        "id": question_id(question, index),
+        "header": text_or(&question["header"], "Question"),
+        "question": text_or(&question["question"], "Choose an answer."),
+        "options": options.collect::<Vec<_>>(),
+    })
+}
+
+impl Events {
+    pub fn is_active(&self, turn: &str) -> bool {
+        { self.turns.get(turn) }.is_some_and(|turn| turn.phase == Phase::Active)
+    }
+
+    /// The turn that runs on a native thread.
+    pub fn active_turn_of(&self, thread: &str) -> Option<String> {
+        let mut turns = self.turns.values();
+        turns
+            .find(|turn| turn.phase == Phase::Active && turn.native_thread == thread)
+            .map(|turn| turn.native.clone())
+    }
+
+    pub fn runtime_mode(&self, turn: &str) -> Option<RuntimeMode> {
+        let turn = self.turns.get(turn)?;
+        Some(turn.input.runtime_policy.runtime_mode)
+    }
+
+    /// Full access, and nothing that narrows it.
+    pub fn has_full_access(&self, turn: &str) -> bool {
+        self.turns.get(turn).is_some_and(|turn| {
+            let policy = &turn.input.runtime_policy;
+            policy.runtime_mode == RuntimeMode::FullAccess
+                && policy.approval_policy.is_none()
+                && policy.sandbox_policy.is_none()
+        })
+    }
+
+    /// What a file change does to each path.
+    pub fn changes_of(&self, turn: &str, item: &str) -> Value {
+        let turn = self.turns.get(turn);
+        turn.and_then(|turn| turn.change_kinds.get(item).cloned())
+            .unwrap_or_default()
+    }
+
+    /// `buildApprovalRequestArtifacts`.
+    pub fn ask_approval(&mut self, turn: &str, ask: Approval<'_>, now: Timestamp) -> Card {
+        let key = format!("{}:approval:{}", ask.item, ask.request);
+        let mut fields = json!({ "type": "approval_request", "requestKind": ask.kind });
+        if let Some(prompt) = ask.prompt {
+            fields["prompt"] = json!(prompt);
+        }
+        if let Some(reason) = ask.reason.map(js::trim).filter(|it| !it.is_empty()) {
+            fields["reason"] = json!(reason);
+        }
+        let parent = derive::node_from_provider_item(&driver(), ask.item);
+        let kinds = ("approval_request", ask.kind);
+        self.card(
+            turn,
+            (ask.item, ask.request, &key),
+            kinds,
+            Some(parent),
+            fields,
+            now,
+        )
+    }
+
+    /// `buildUserInputRequestArtifacts`.
+    pub fn ask_questions(
+        &mut self,
+        turn: &str,
+        item: &str,
+        questions: &[Value],
+        now: Timestamp,
+    ) -> Card {
+        let questions: Vec<Value> = questions
+            .iter()
+            .enumerate()
+            .map(|(index, it)| question(it, index))
+            .collect();
+        let fields = json!({ "type": "user_input_request", "questions": questions });
+        let kinds = ("user_input_request", "user_input");
+        self.card(turn, (item, item, item), kinds, None, fields, now)
+    }
+
+    /// The node, the row and the request of a card. A question's have the ids
+    /// of the item that asks; an approval's have ids of their own.
+    fn card(
+        &mut self,
+        turn: &str,
+        (item, request, key): (&str, &str, &str),
+        (node_kind, kind): (&str, &str),
+        approval_of: Option<NodeId>,
+        fields: Value,
+        now: Timestamp,
+    ) -> Card {
+        let uuid = self.uuids.v4();
+        let turn = self
+            .active(turn)
+            .ok_or_else(|| protocol("The Codex turn ended"))?;
+        let Some(session) = turn.input.provider_thread.provider_session_id.clone() else {
+            return Err(protocol(format!(
+                "Provider thread {} is missing a provider session id.",
+                turn.provider_thread.id
+            )));
+        };
+        let id =
+            talia_prims::ids::runtime_request(DRIVER, Some(turn.id.as_str()), Some(request), &uuid);
+        let id: RuntimeRequestId = record(json!(id)).map_err(broken)?;
+        let ordinal = turn.position(key, now).ordinal;
+        let native_ref = records::native_ref(item);
+        let (node_id, item_id, parent) = match approval_of {
+            Some(parent) => (
+                derive::approval_node(&id),
+                json!(derive::approval_turn_item(&id)),
+                parent,
+            ),
+            None => (
+                derive::node_from_provider_item(&driver(), item),
+                json!(records::item_id(item)),
+                turn.parent_node.clone(),
+            ),
+        };
+        let mut step = Step::default();
+        step.node(json!({
+            "id": node_id,
+            "threadId": turn.thread,
+            "runId": turn.run,
+            "parentNodeId": parent,
+            "rootNodeId": turn.root_node,
+            "kind": node_kind,
+            "status": "waiting",
+            "countsForRun": false,
+            "providerThreadId": turn.provider_thread.id,
+            "providerTurnId": turn.id,
+            "nativeItemRef": native_ref,
+            "runtimeRequestId": id,
+            "checkpointScopeId": null,
+            "startedAt": now,
+            "completedAt": null,
+        }));
+        let mut row = json!({
+            "id": item_id,
+            "threadId": turn.thread,
+            "runId": turn.run,
+            "nodeId": node_id,
+            "providerThreadId": turn.provider_thread.id,
+            "providerTurnId": turn.id,
+            "nativeItemRef": native_ref,
+            "parentItemId": null,
+            "ordinal": ordinal,
+            "status": "waiting",
+            "title": null,
+            "startedAt": now,
+            "completedAt": null,
+            "updatedAt": now,
+            "requestId": id,
+        });
+        if let (Some(row), Value::Object(fields)) = (row.as_object_mut(), fields) {
+            row.extend(fields);
+        }
+        step.item(row);
+        let request = record(json!({
+            "id": id,
+            "nodeId": node_id,
+            "providerTurnId": turn.id,
+            "nativeRequestRef": { "driver": DRIVER, "nativeId": request, "strength": "strong" },
+            "kind": kind,
+            "status": "pending",
+            "responseCapability": { "type": "live", "providerSessionId": session },
+            "createdAt": now,
+            "resolvedAt": null,
+        }))
+        .map_err(broken)?;
+        step.events.push(AdapterEvent::RuntimeRequestUpdated {
+            thread: Some(turn.thread.clone()),
+            request: Box::new(request),
+        });
+        Ok((id, step))
+    }
+}

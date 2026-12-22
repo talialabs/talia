@@ -1,0 +1,31 @@
+[package]
+name = "talia-codex-client"
+version = "0.1.0"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"
+
+[dependencies]
+async-trait.workspace = true
+regex.workspace = true
+rustix.workspace = true
+serde_json.workspace = true
+talia-json = { path = "../talia-json" }
+talia-prims = { path = "../talia-prims" }
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+tokio = { workspace = true, features = ["test-util"] }
+
+[lints]
+workspace = true

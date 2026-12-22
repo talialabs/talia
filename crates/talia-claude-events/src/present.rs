@@ -28,7 +28,7 @@ impl Presentation {
 /// by the clients.
 const OWN_TOOLS: &str = include_str!("own_tools.txt");
 
-fn is_own_server(server: &str) -> bool {
+pub fn is_own_server(server: &str) -> bool {
     matches!(
         js::to_lower_case(server).as_str(),
         "t3-code" | "t3_code" | "t3code" | "t3-code-direct" | "t3_code_direct"
@@ -36,7 +36,7 @@ fn is_own_server(server: &str) -> bool {
 }
 
 /// `resolveT3McpToolDefinition` of a server and its tool.
-fn is_own_tool(server: &str, tool: &str) -> bool {
+pub fn is_own_tool(server: &str, tool: &str) -> bool {
     regex!(DONE, r"(?i)\s+(?:complete|completed)\s*$");
     let tool = DONE.replace(tool, "");
     is_own_server(server) && OWN_TOOLS.lines().any(|known| known == js::trim(&tool))
@@ -47,20 +47,21 @@ fn mcp_text(value: Option<&Value>, max: usize) -> Option<String> {
 }
 
 /// `normalizeMcpText`.
-fn normalize(text: &str, max: usize) -> Option<String> {
+pub fn normalize(text: &str, max: usize) -> Option<String> {
     let text = collapse_whitespace(text);
     (!text.is_empty() && js::utf16_len(&text) <= max).then_some(text)
 }
 
 /// `normalizeMcpHttpUrl`.
-fn http_url(value: Option<&Value>) -> Option<String> {
+pub fn http_url(value: Option<&Value>) -> Option<String> {
     let text = value?.as_str().filter(|text| js::utf16_len(text) <= 4096)?;
     let url = url::Url::parse(text).ok()?;
     (matches!(url.scheme(), "https" | "http") && url.as_str().len() <= 4096)
         .then(|| url.as_str().to_owned())
 }
 
-fn words(name: &str) -> Option<String> {
+/// A name with spaces for its dashes.
+pub fn words(name: &str) -> Option<String> {
     regex!(DASHES, "[_-]+");
     normalize(&DASHES.replace_all(name, " "), 160)
 }
@@ -194,7 +195,7 @@ pub(crate) fn search_title(input: &Value) -> Option<String> {
 }
 
 /// `dynamicToolTitle`.
-pub(crate) fn dynamic_title(tool: &str, input: &Value) -> Option<String> {
+pub fn dynamic_title(tool: &str, input: &Value) -> Option<String> {
     if matches!(tool, "js" | "cua_repl.js" | "node_repl.js") {
         if let Some(title) = first_text(input, &["title"]) {
             return Some(title.to_owned());
@@ -263,7 +264,7 @@ fn is_top_level(json: &str, offset: usize) -> bool {
 }
 
 /// `quoteGitPatchPath`.
-pub(crate) fn quote_patch_path(path: &str) -> String {
+pub fn quote_patch_path(path: &str) -> String {
     let special = |ch: char| matches!(ch, '"' | '\\' | '\0'..='\x1f' | '\x7f');
     if !path.contains(special) {
         return path.to_owned();
