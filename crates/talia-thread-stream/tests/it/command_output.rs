@@ -122,9 +122,7 @@ impl Scenario {
         let thread = ThreadId::try_from(THREAD.to_owned())?;
         let row = self
             .store
-            .read(move |conn| {
-                Ok::<_, talia_timeline::Error>(talia_timeline::turn_item(conn, &thread, &id)?)
-            })
+            .read(move |conn| talia_timeline::turn_item(conn, &thread, &id))
             .await?;
         let shown = row.map(|row| self.hub.live_output(row));
         Ok(match shown {
