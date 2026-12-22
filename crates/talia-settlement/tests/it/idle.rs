@@ -223,9 +223,7 @@ async fn replay(case: &Value, now: i64) -> Result<Arc<World>> {
     {
         if let Some(ordinal) = step["complete"].as_u64() {
             let runs: Vec<Run> = parse(&lock(&world.records)["runs"]);
-            let run = runs
-                .into_iter()
-                .find(|run| u64::from(run.ordinal) == ordinal);
+            let run = runs.into_iter().find(|run| run.ordinal == ordinal);
             let run = run.context("the completed run")?;
             let event = EventDraft::new(
                 run.thread_id.clone(),

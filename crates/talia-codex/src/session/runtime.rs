@@ -51,7 +51,7 @@ impl SessionRuntime for CodexSession {
     fn can_reuse_context_usage(&self, previous: &ModelSelection, next: &ModelSelection) -> bool {
         let without_effort = |selection: &ModelSelection| {
             let mut selection = selection.clone();
-            if let Some(Some(options)) = &mut selection.options {
+            if let Some(options) = &mut selection.options {
                 options.retain(|option| option.id.as_str() != "reasoningEffort");
             }
             selection
