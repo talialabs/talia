@@ -550,7 +550,6 @@ impl<'a> Steer<'a, '_> {
             && self.shares_conversations(old).await?;
         let tells = (!same_instance && !resumes)
             || transition == Some(SelectionTransition::CreateWithHandoff);
-        self.refuse_delegated_result(old)?;
 
         let attempts = { records.attempts.iter() }.filter(|attempt| attempt.run_id == old.id);
         let attempt_ordinal = attempts.map(|attempt| attempt.attempt_ordinal).max();
@@ -711,6 +710,12 @@ impl<'a> Steer<'a, '_> {
             let body = EventBody::CheckpointScopeCreated(Box::new(scope));
             self.emit(&place, body, now);
         }
+        // The turn was running, so a wake that started it has landed.
+        if let Some(delegation) = self.services.delegation.get() {
+            let began_with = &old.user_message_id;
+            let landed = delegation.wake_landed(self.cx, self.command, began_with);
+            landed.await?;
+        }
         // Measured before the restart, so the run is not its own baseline.
         let mut switch = rules::model_switch_since(records, selection, None);
         let mut ordinal = ordinal;
@@ -835,18 +840,5 @@ impl<'a> Steer<'a, '_> {
         let told = handoffs.restart_history(self.cx.reads, self.cx.env, input);
         let told = told.await;
         told.map_err(|error| handing_over(self.cx, self.command, error))
-    }
-
-    /// The restart replaces the run's input. For one that carries results of
-    /// delegated tasks the parent would have to hear that they landed
-    /// (`acceptDelegatedCompletionDelivery`), which is not built.
-    fn refuse_delegated_result(&self, run: &Run) -> Result<(), DispatchError> {
-        let mut messages = self.records.messages.iter();
-        let message = messages.find(|message| message.id == run.user_message_id);
-        if message.is_some_and(|message| value(&message.delegated_completion).is_some()) {
-            let what = "Restarting a turn that works on delegated results";
-            return Err(unbuilt(self.cx, self.command, what));
-        }
-        Ok(())
     }
 }

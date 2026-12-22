@@ -1,7 +1,9 @@
 //! Compares what a command stores with the rows it stored in upstream.
 
+use std::time::Duration;
+
 use serde_json::{Value, json};
-use talia_kernel::{DispatchError, Reactor, Write};
+use talia_kernel::{DispatchError, EffectHandler, PendingEffect, Reactor};
 use talia_model::*;
 
 use crate::world::{World, answer};
@@ -222,12 +224,7 @@ pub async fn reaction_matches(name: &str, reported: usize) -> World {
             EventBody::RunUpdated(run) if run.completed_at.is_some() => Some(run.clone()),
             _ => None,
         }));
-        let write = Write {
-            events,
-            ..Write::default()
-        };
-        let written = world.services.sink.get().write(write).await.unwrap();
-        settled.extend(written.events);
+        settled.extend(world.store(events).await);
     }
     let theirs = &rows(&answer["events"])[before..];
     let from = world.last_sequence().await;
@@ -263,6 +260,191 @@ pub async fn reaction_matches(name: &str, reported: usize) -> World {
     );
     same_effects(&answer, &world.rows(&mine).await, &effects);
     world
+}
+
+fn is_task(event: &Value) -> bool {
+    let payload = &event["payload"];
+    event["type"] == "subagent.updated" && payload["origin"] == "app_owned"
+        || payload["type"] == "notification" && payload["status"] == "interrupted"
+}
+
+/// The task that an event stores.
+pub fn task_of(row: &Value) -> Option<Value> {
+    (row["event_type"] == "subagent.updated").then(|| payload(row))
+}
+
+/// Whether a wake's command stored this.
+pub fn of_wake(row: &Value) -> bool {
+    let command = row["command_id"].as_str().unwrap_or_default();
+    command.contains(":delegated-completion:")
+}
+
+fn payload(row: &Value) -> Value {
+    serde_json::from_str(row["payload_json"].as_str().unwrap()).unwrap()
+}
+
+/// Stores what a child's agent reported in a watched case, the first `writes`
+/// writes: the run that ended, and all that followed in upstream.
+pub async fn report(world: &World, answer: &Value, writes: usize) -> (Run, Vec<Value>) {
+    let writes = &rows(&answer["writes"])[..writes];
+    let events = writes.iter().flat_map(|write| rows(&write["events"]));
+    let events: Vec<Event> = { events.cloned() }
+        .map(|event| serde_json::from_value(event).unwrap())
+        .collect();
+    let ended = events.iter().find_map(|event| match &event.body {
+        EventBody::RunUpdated(run) if run.completed_at.is_some() => Some(run.as_ref().clone()),
+        _ => None,
+    });
+    let count = world.store(events).await.len();
+    let theirs = rows(&answer["events"])[count..].to_vec();
+    (ended.expect("a run that ended"), theirs)
+}
+
+/// An event as another part of upstream's server stored it.
+fn reported(row: &Value) -> Event {
+    let mut event: Value =
+        serde_json::from_str(row["metadata_json"].as_str().unwrap()).unwrap_or(json!({}));
+    let fields = event.as_object_mut().unwrap();
+    fields.insert("id".into(), row["event_id"].clone());
+    fields.insert("type".into(), row["event_type"].clone());
+    fields.insert("threadId".into(), row["stream_id"].clone());
+    fields.insert("occurredAt".into(), row["occurred_at"].clone());
+    fields.insert("payload".into(), payload(row));
+    serde_json::from_value(event).unwrap()
+}
+
+/// Stores what followed in upstream when a turn of the parent ended, but for what
+/// became of the tasks and the wakes that were sent: that must come from here, once,
+/// however often the end is told.
+pub async fn settled_matches(name: &str) -> World {
+    let answer = answer(name);
+    let world = World::of(&answer).await;
+    world.send_wakes().await;
+    let ours: Vec<&Value> = { rows(&answer["writes"]).iter() }
+        .map(|write| &write["events"])
+        .filter(|events| rows(events).iter().any(is_task))
+        .flat_map(rows)
+        .map(|event| &event["id"])
+        .collect();
+    let is_ours = |row: &Value| ours.contains(&&row["event_id"]) || of_wake(row);
+    let all = rows(&answer["events"]);
+    let theirs: Vec<Value> = all.iter().filter(|row| is_ours(row)).cloned().collect();
+    let first = all.iter().position(is_ours).unwrap_or(all.len());
+    let over = |row: &&Value| {
+        let is_run = row["event_type"] == "run.updated" && !is_ours(row);
+        is_run && !payload(row)["completedAt"].is_null()
+    };
+    let run = all
+        .iter()
+        .find(over)
+        .map(payload)
+        .expect("a run that ended");
+    let ended: Run = serde_json::from_value(run).unwrap();
+    let (before, after) = all.split_at(first);
+    // What the next turn reports names records that are not the same here.
+    let after = { after.iter().filter(|row| !is_ours(row)) }.filter(|row| {
+        let of = payload(row);
+        of["runId"] == ended.id.as_str() || of["id"] == ended.id.as_str()
+    });
+
+    let mut told = world
+        .store(before.iter().map(reported).collect())
+        .await
+        .len();
+    let from = world.last_sequence().await - i64::try_from(told).unwrap();
+    let hooks = world.services.delegation.get().unwrap();
+    hooks.run_ended(&ended).await.unwrap();
+    world.quiet().await;
+    told += world.store(after.map(reported).collect()).await.len();
+    // The capture of its changes stores the run again.
+    hooks.run_ended(&ended).await.unwrap();
+    hooks
+        .child_run_ended(&ended.thread_id, &ended)
+        .await
+        .unwrap();
+    for step in rows(&answer["watch"]) {
+        if let Some(millis) = step["advance"].as_u64() {
+            world.quiet().await;
+            world.clock.advance(Duration::from_millis(millis)).await;
+        }
+    }
+    world.wait_for(from, told + theirs.len()).await;
+    world.quiet().await;
+    let mut mine = world.events_after(from).await;
+    let count = mine.len();
+    let ids: Vec<&Value> = all.iter().map(|row| &row["event_id"]).collect();
+    mine.retain(|row| !ids.contains(&&row["event_id"]));
+    assert_eq!(count - mine.len(), told, "{name}: reported events");
+    same_events(&answer, &mine, &theirs);
+    let is_new = |row: &&Value| of_wake(row);
+    let mut effects: Vec<Value> = { rows(&answer["effects"]).iter() }
+        .filter(is_new)
+        .cloned()
+        .collect();
+    for effect in &mut effects {
+        // Upstream has started the turn meanwhile.
+        effect["status"] = json!("pending");
+    }
+    let known = rows(&answer["before"]["tables"]["orchestration_v2_effect_outbox"]).len();
+    let mine = format!(
+        "SELECT * FROM orchestration_v2_effect_outbox ORDER BY rowid LIMIT -1 OFFSET {known}"
+    );
+    same_effects(&answer, &world.rows(&mine).await, &effects);
+    world
+}
+
+/// Runs the effect of Stop and checks that it stops the children upstream stopped,
+/// once, however often it runs.
+pub async fn stop_matches(name: &str) {
+    let answer = answer(name);
+    let world = World::of(&answer).await;
+    let outbox = &answer["before"]["tables"]["orchestration_v2_effect_outbox"];
+    let stop = { rows(outbox).iter() }
+        .find(|row| row["effect_type"] == "delegated-tasks.stop")
+        .expect("the effect of Stop");
+    let request = serde_json::from_str(stop["payload_json"].as_str().unwrap()).unwrap();
+    let effect = PendingEffect {
+        id: stop["effect_id"].as_str().unwrap().to_owned(),
+        command_id: CommandId::new(stop["command_id"].as_str().unwrap()).unwrap(),
+        thread_id: ThreadId::new(stop["thread_id"].as_str().unwrap()).unwrap(),
+        request,
+        available_at: None,
+    };
+    let from = world.last_sequence().await;
+    let reactor = &world.services.reactor;
+    for _ in 0..2 {
+        let done = reactor.execute(&effect, false, Default::default()).await;
+        done.unwrap();
+    }
+    for event in world.events_after(from).await.iter().map(stored) {
+        if reactor.wants(&event) {
+            reactor.handle(&event).await.unwrap();
+        }
+    }
+    // The rest is what became of the parent's own turn.
+    let is_ours = |row: &&Value| {
+        let command = row["command_id"].as_str();
+        command.is_none_or(|id| id.starts_with("command:stop:stop:"))
+    };
+    let theirs: Vec<Value> = { rows(&answer["events"]).iter() }
+        .filter(is_ours)
+        .cloned()
+        .collect();
+    same_events(&answer, &world.events_after(from).await, &theirs);
+    let known = rows(outbox).len();
+    let mine = format!(
+        "SELECT * FROM orchestration_v2_effect_outbox ORDER BY rowid LIMIT -1 OFFSET {known}"
+    );
+    same_effects(&answer, &world.rows(&mine).await, rows(&answer["effects"]));
+}
+
+fn stored(row: &Value) -> StoredEvent {
+    let command = row["command_id"].as_str();
+    StoredEvent {
+        sequence: row["sequence"].as_i64().unwrap(),
+        command_id: command.map(|id| CommandId::new(id).unwrap()),
+        event: reported(row),
+    }
 }
 
 /// A test for each case that is one command.
