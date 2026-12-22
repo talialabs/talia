@@ -19,6 +19,7 @@ mod registry;
 mod rpc;
 mod secrets;
 mod sessions;
+mod thread_group;
 mod tool;
 mod tools;
 

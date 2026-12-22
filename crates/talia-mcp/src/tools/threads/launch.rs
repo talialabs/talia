@@ -15,6 +15,7 @@ use talia_model::{ModelSelection, ProviderInstanceId, ThreadId};
 use talia_prims::js;
 use talia_provider::McpCapability;
 
+use super::grouping::SpawnGroups;
 use super::links::thread_link;
 use super::{Services, output};
 use crate::caller::Caller;
@@ -31,6 +32,7 @@ const RUNTIME_MODES: [&str; 4] = [
 
 pub(super) struct Launch {
     pub services: Arc<Services>,
+    pub groups: Arc<SpawnGroups>,
     pub launches: Want<dyn ServerLaunches>,
     /// Checks a selection the caller names.
     pub delegated: Want<dyn DelegatedTasks>,
@@ -125,7 +127,7 @@ fn interaction_mode<'a>(parent: &'a str, asked: Option<&'a str>) -> Result<&'a s
 }
 
 /// `firstLineTitle`
-fn first_line(title: &str) -> Option<&str> {
+pub(super) fn first_line(title: &str) -> Option<&str> {
     title
         .split(['\r', '\n', '\u{2028}', '\u{2029}'])
         .map(js::trim)
@@ -407,6 +409,16 @@ impl Launch {
             .into_iter()
             .flatten()
             .find(|run| run["userMessageId"] == json!(id));
+        // A retry leaves the thread's group to the user. One that raced the
+        // first call only shows as resumed.
+        if !replaying
+            && result["resumed"] != Value::Bool(true)
+            && let Some(child) = thread["id"].as_str()
+        {
+            let parent = ThreadId::new(caller.grant.thread_id.as_str()).map_err(unavailable)?;
+            let child = ThreadId::new(child).map_err(unavailable)?;
+            self.groups.join(caller, &parent, child).await;
+        }
         let environment = services.environment_id().await?;
         let id = thread["id"].as_str().unwrap_or_default();
         let title = thread["title"].as_str().unwrap_or_default();
