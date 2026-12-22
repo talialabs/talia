@@ -3,6 +3,7 @@
 //! `agy` binds it at `session/new` and ignores the folder sent with
 //! `session/resume`.
 
+use std::io::ErrorKind;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
@@ -44,8 +45,8 @@ pub fn belongs_to_other_workspace(profile: &Path, session: &str, cwd: &str) -> b
 }
 
 /// Removes what `agy` keeps of a `session` that was opened only to ask something
-/// (`removeAntigravitySessionFiles`). Leaves one alone whose folder is not known
-/// to be `cwd`. Blocks.
+/// (`removeAntigravitySessionFiles`). Leaves one alone that is not known to have
+/// `cwd` as its only folder. Blocks.
 pub fn remove(profile: &Path, session: &str, cwd: &Path) {
     if !UUID_V4.is_match(session) {
         return;
@@ -56,8 +57,11 @@ pub fn remove(profile: &Path, session: &str, cwd: &Path) {
     let is_ours = match sidecar {
         Ok(text) => serde_json::from_str::<Value>(&text)
             .is_ok_and(|meta| meta["cwd"].as_str().is_some_and(|it| Path::new(it) == cwd)),
-        Err(_) => recorded(profile, session)
-            .is_some_and(|folders| folders.iter().any(|folder| key(folder) == key(cwd))),
+        Err(error) if error.kind() == ErrorKind::NotFound => recorded(profile, session)
+            .is_some_and(|folders| {
+                !folders.is_empty() && folders.iter().all(|folder| key(folder) == key(cwd))
+            }),
+        Err(_) => false,
     };
     if !is_ours {
         return;
@@ -70,7 +74,7 @@ pub fn remove(profile: &Path, session: &str, cwd: &Path) {
     removed.push(std::fs::remove_dir_all(root.join("brain").join(session)));
     let failed = |result: &std::io::Result<()>| {
         let error = result.as_ref().err();
-        error.is_some_and(|error| error.kind() != std::io::ErrorKind::NotFound)
+        error.is_some_and(|error| error.kind() != ErrorKind::NotFound)
     };
     if removed.iter().any(failed) {
         tracing::warn!("could not remove a temporary Antigravity session");

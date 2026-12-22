@@ -11,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use talia_acp::js::{Object, head, put, trimmed};
 use talia_acp::runtime::choices;
+use tokio::sync::watch;
 
 use crate::flavor::catalog_file;
 use crate::launch::Instance;
@@ -37,6 +38,19 @@ pub struct Catalog {
     known: Mutex<Known>,
     /// Told of each session that opens.
     heard: Mutex<Option<Heard>>,
+    /// How many sign-ins and sign-outs run.
+    setups: watch::Sender<usize>,
+    /// Held while a check has a session open.
+    looking: tokio::sync::Mutex<()>,
+}
+
+/// See [`Catalog::setting_up`].
+pub struct Setup(Arc<Catalog>);
+
+impl Drop for Setup {
+    fn drop(&mut self) {
+        self.0.setups.send_modify(|setups| *setups -= 1);
+    }
 }
 
 fn thinking(options: &[Value]) -> Option<&Value> {
@@ -103,6 +117,8 @@ impl Catalog {
             file,
             known: Mutex::new(known),
             heard: Mutex::default(),
+            setups: watch::Sender::new(0),
+            looking: tokio::sync::Mutex::default(),
         }
     }
 
@@ -147,13 +163,16 @@ impl Catalog {
         let model = options
             .iter()
             .find(|it| it["id"] == "model" || it["category"] == "model");
-        let Some(model) = model.filter(|model| model["type"] == "select") else {
-            return;
-        };
-        let current = model["currentValue"].as_str();
+        let model = model.filter(|model| model["type"] == "select");
         self.change(|known| {
+            // Whatever it offers, a session shows that somebody is signed in.
             known.signed_in = Some(true);
             known.has_auto = modes.iter().any(|mode| mode == "auto");
+            let Some(model) = model else {
+                known.models = Vec::new();
+                return;
+            };
+            let current = model["currentValue"].as_str();
             let (mut seen, mut names) = (HashSet::new(), HashSet::new());
             let mut models = Vec::new();
             for entry in choices(model) {
@@ -231,6 +250,32 @@ impl Catalog {
         self.change(|known| known.commands = shown);
     }
 
+    /// Another login may be in the profile by now: a check finds out.
+    pub fn login_changed(&self) {
+        self.change(|known| known.signed_in = None);
+    }
+
+    /// To be held while somebody signs in or out: no check opens a session then,
+    /// and one that does is ended first, as its `agy` works on the same profile.
+    pub async fn setting_up(self: &Arc<Self>) -> Setup {
+        self.setups.send_modify(|setups| *setups += 1);
+        let setup = Setup(Arc::clone(self));
+        drop(self.looking.lock().await);
+        setup
+    }
+
+    /// Runs `look`, which opens a session, unless somebody signs in or out. It
+    /// is dropped when somebody begins to: then nothing of it may be left.
+    pub async fn look<T>(&self, look: impl Future<Output = T>) -> Option<T> {
+        let mut setups = self.setups.subscribe();
+        let _looking = self.looking.lock().await;
+        tokio::select! {
+            biased;
+            _ = setups.wait_for(|setups| *setups > 0) => None,
+            looked = look => Some(looked),
+        }
+    }
+
     /// Nothing is offered any more (`clearAccountMetadata`).
     pub fn signed_out(&self) {
         self.change(|known| {
@@ -259,5 +304,41 @@ impl Catalogs {
             Arc::new(Catalog::open(file, &instance.auth_method))
         });
         Arc::clone(catalog)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_sign_in_ends_a_look_and_none_begins_during_it() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("catalog.json");
+        let catalog = Arc::new(Catalog::open(file, "oauth-business"));
+        let (looking, looks) = tokio::sync::oneshot::channel();
+        let (ended, setup) = tokio::join!(
+            catalog.look(async {
+                let _ = looking.send(());
+                std::future::pending::<()>().await;
+            }),
+            async {
+                looks.await.unwrap();
+                catalog.setting_up().await
+            }
+        );
+        assert_eq!(ended, None);
+        assert_eq!(catalog.look(async { 1 }).await, None);
+        drop(setup);
+        assert_eq!(catalog.look(async { 1 }).await, Some(1));
+    }
+
+    #[test]
+    fn a_session_without_a_choice_of_models_shows_who_is_signed_in() {
+        let folder = tempfile::tempdir().unwrap();
+        let catalog = Catalog::open(folder.path().join("catalog.json"), "oauth-business");
+        catalog.learn(&[], &["auto".to_owned()], false, true);
+        let known = catalog.known();
+        assert_eq!((known.signed_in, known.has_auto), (Some(true), true));
     }
 }

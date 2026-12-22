@@ -20,7 +20,9 @@ use talia_claude_cli::handlers::StderrHandler;
 use talia_claude_cli::transport::Connection;
 use talia_claude_cli::{Command, Spawner};
 use talia_prims::{Clock, js};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncReadExt, AsyncWriteExt, BufReader, DuplexStream};
+use tokio::sync::mpsc;
+use tokio_util::sync::CancellationToken;
 
 use super::flow::{Attempt, Driver, Failure};
 use super::link::Redirect;
@@ -31,8 +33,10 @@ use crate::process;
 const GOOGLE: &str = "https://accounts.google.com/";
 /// Before the link that the stand-in for a browser prints.
 const MARKER: &str = "__TALIA_ANTIGRAVITY_AUTH_URL__";
+/// Before the link that `agy` prints itself when it opens no browser.
+const PRINTED: &str = "Open the following link to authenticate the ACP server: ";
 /// Of a line of the agent's errors that may hold a link.
-const MAX_LINE: usize = 16_384 + MARKER.len() + 2;
+const MAX_LINE: usize = 16_384 + PRINTED.len() + 2;
 
 /// How one instance's `agy` signs in and out.
 pub struct Agy {
@@ -45,10 +49,22 @@ pub struct Agy {
     pub on_changed: OnChanged,
 }
 
-/// Starts an agent whose errors `heard` reads.
+/// Where the links that the agent opens or prints go.
+#[derive(Clone)]
+struct LinkTo(mpsc::UnboundedSender<Printed>);
+
+struct Printed {
+    url: String,
+    /// It is on the agent's own output, so it must be Google's sign-in.
+    is_surely_one: bool,
+}
+
+/// Starts an agent and reads the links it prints. `agy` prints one among the
+/// messages of its protocol, or, if it uses the stand-in for a browser, that
+/// prints it as an error.
 struct Heard {
     spawner: Arc<dyn Spawner>,
-    heard: Arc<dyn StderrHandler>,
+    link: LinkTo,
 }
 
 impl Spawner for Heard {
@@ -57,11 +73,49 @@ impl Spawner for Heard {
         command: &Command,
         _stderr: Option<Arc<dyn StderrHandler>>,
     ) -> Result<Connection, Error> {
-        self.spawner.spawn(command, Some(Arc::clone(&self.heard)))
+        let (links, link) = (Links::default(), self.link.clone());
+        let errors = move |chunk: &str| {
+            for url in links.read(chunk) {
+                let is_surely_one = false;
+                let _ = link.0.send(Printed { url, is_surely_one });
+            }
+        };
+        let mut agent = self.spawner.spawn(command, Some(Arc::new(errors)))?;
+        let (messages, rest) = tokio::io::duplex(64 * 1024);
+        let output = std::mem::replace(&mut agent.stdout, Box::new(messages));
+        tokio::spawn(without_links(output, rest, self.link.clone()));
+        Ok(agent)
     }
 }
 
-/// Finds the links that the stand-in for a browser prints.
+/// Passes `output` on to `rest`, except for the lines with a link.
+async fn without_links(output: impl AsyncRead + Unpin, mut rest: DuplexStream, link: LinkTo) {
+    let mut output = BufReader::new(output);
+    let mut line = Vec::new();
+    let mut is_start = true;
+    loop {
+        line.clear();
+        let mut read = (&mut output).take(MAX_LINE as u64);
+        if !read
+            .read_until(b'\n', &mut line)
+            .await
+            .is_ok_and(|read| read > 0)
+        {
+            return;
+        }
+        if is_start && line.starts_with(PRINTED.as_bytes()) {
+            let url = String::from_utf8_lossy(&line[PRINTED.len()..]);
+            let url = url.trim_end_matches(['\r', '\n']).to_owned();
+            let is_surely_one = true;
+            let _ = link.0.send(Printed { url, is_surely_one });
+        } else if rest.write_all(&line).await.is_err() {
+            return;
+        }
+        is_start = line.ends_with(b"\n");
+    }
+}
+
+/// Finds the links among the errors.
 #[derive(Default)]
 struct Links(Mutex<String>);
 
@@ -72,7 +126,9 @@ impl Links {
         let mut found = Vec::new();
         while let Some(end) = pending.find('\n') {
             let line: String = pending.drain(..=end).collect();
-            found.extend(line.trim_end().strip_prefix(MARKER).map(str::to_owned));
+            let url = line.trim_end();
+            let url = url.strip_prefix(MARKER).or(url.strip_prefix(PRINTED));
+            found.extend(url.map(str::to_owned));
         }
         if pending.len() > MAX_LINE {
             pending.clear();
@@ -180,42 +236,44 @@ impl Agy {
         Ok(result?)
     }
 
-    /// Starts an agent and says hello. With `attempt`, a link it would open in a
-    /// browser is shown to the person.
-    async fn start(&self, attempt: Option<&Arc<LinkTo>>) -> Result<Disposable, Failure> {
+    /// Starts an agent and says hello. With `link`, one it would open in a browser
+    /// goes there.
+    async fn start(&self, link: Option<LinkTo>) -> Result<Disposable, Failure> {
         let folder = setup_folder("setup")?;
         let mut command = self.command(folder.path()).await?;
-        let program = command.program.clone();
         let mut spawner = Arc::clone(&self.spawner);
-        if let Some(link) = attempt {
+        if let Some(link) = link {
             // Python splits this at colons and puts the link in place of `%s`.
             let browser = format!("'/bin/sh' '-c' 'echo \"{MARKER}$1\" >&2; exit 0' '--' '%s'");
             command.env.insert("BROWSER".into(), browser.into());
-            let (links, link) = (Links::default(), Arc::clone(link));
-            spawner = Arc::new(Heard {
-                spawner,
-                heard: Arc::new(move |chunk: &str| {
-                    for url in links.read(chunk) {
-                        let _ = link.0.send(url);
-                    }
-                }),
-            });
+            spawner = Arc::new(Heard { spawner, link });
         }
         let launch = probe::launch(&self.instance, command, folder.path(), false);
         let look = Look::new(Arc::clone(&self.catalog));
         let runtime = Runtime::start(&*spawner, launch, Arc::clone(&self.clock), look).await?;
-        let agent = Disposable { runtime, folder };
-        let shown = agent.runtime.initialized();
+        Ok(Disposable { runtime, folder })
+    }
+
+    /// Whether models can be used with this version.
+    fn check_version(&self, runtime: &Runtime) -> Result<(), Refused> {
+        let shown = runtime.initialized();
         let shown = shown["agentInfo"]["version"].as_str().unwrap_or_default();
         let known = version::parse(shown);
-        if known.is_some() && !version::is_at_least(known, version::OPEN_MODEL_ACCESS) {
-            let detail = format!(
-                "Antigravity {shown} only serves allowlisted editors, not T3 Code. Update the Antigravity executable at {program} to 1.5.1 or newer, then retry."
-            );
-            self.end(agent).await;
-            return Err(refused("runtime", detail).into());
+        if known.is_none() || version::is_at_least(known, version::OPEN_MODEL_ACCESS) {
+            return Ok(());
         }
-        Ok(agent)
+        let program = self.instance.executable().unwrap_or_default();
+        let detail = format!(
+            "Antigravity {shown} only serves allowlisted editors, not T3 Code. Update the Antigravity executable at {} to 1.5.1 or newer, then retry.",
+            program.display()
+        );
+        Err(refused("runtime", detail))
+    }
+
+    /// Has the instance checked again. Nobody waits for it: a check may take a
+    /// minute.
+    fn changed(&self) {
+        tokio::spawn((self.on_changed)());
     }
 
     /// Ends an agent, and the session it had with it.
@@ -235,25 +293,26 @@ impl Agy {
 
     /// Opens a session with the new login and learns what the account offers.
     async fn try_out(&self, attempt: &Attempt, signed_in: bool) -> Result<(), Failure> {
-        let (sender, mut links) = tokio::sync::mpsc::unbounded_channel();
-        let link = Arc::new(LinkTo(sender));
-        let start = attempt.starting(self.start((!signed_in).then_some(&link)));
+        let (sender, mut links) = mpsc::unbounded_channel();
+        let link = LinkTo(sender);
+        let start = attempt.starting(self.start((!signed_in).then(|| link.clone())));
         let agent = tokio::select! {
             agent = start => agent?,
             () = attempt.stopped() => return Err(refused("start", "Sign-in was given up.").into()),
         };
         let runtime = &agent.runtime;
         let shown = async {
-            while let Some(url) = links.recv().await {
-                // What is not Google's own sign-in is left out, as upstream does.
-                let again = attempt.show(&url, Redirect::Loopback);
-                if let (Err(error), true) = (again, is_google(&url)) {
+            while let Some(Printed { url, is_surely_one }) = links.recv().await {
+                // Another page that it opens is left out, as upstream does.
+                let shown = attempt.show(&url, Redirect::Loopback);
+                if let (Err(error), true) = (shown, is_surely_one || is_google(&url)) {
                     return error;
                 }
             }
             std::future::pending().await
         };
         let opened = async {
+            self.check_version(runtime)?;
             let method = serde_json::json!({"methodId": self.instance.auth_method});
             runtime.request("authenticate", method).await?;
             let opened = runtime.open(None, None).await;
@@ -281,9 +340,6 @@ impl Agy {
     }
 }
 
-/// Where the links that the agent opens go.
-struct LinkTo(tokio::sync::mpsc::UnboundedSender<String>);
-
 fn is_google(url: &str) -> bool {
     super::link::Authorization::parse(url, Redirect::Loopback).is_some()
 }
@@ -298,19 +354,28 @@ impl Driver for Agy {
         // `agy` ignores a stand-in for the browser when it signs a Google
         // account in, so that has a run of its own.
         let has_login = self.instance.auth_method == "oauth-personal";
+        let setup = self.catalog.setting_up().await;
         let result = async {
             if has_login {
                 self.login(attempt).await?;
+                self.catalog.login_changed();
             }
             self.try_out(attempt, has_login).await
         };
         let result = result.await;
-        (self.on_changed)().await;
+        // Before the check, which gives up while somebody signs in or out.
+        drop(setup);
+        self.changed();
         result
     }
 
-    async fn sign_out(&self) -> Result<(), Failure> {
-        let agent = self.start(None).await?;
+    async fn sign_out(&self, given_up: &CancellationToken) -> Result<(), Failure> {
+        let stopped = || Failure::from(refused("logout", "Sign-out was given up."));
+        let setup = self.catalog.setting_up().await;
+        let agent = tokio::select! {
+            agent = self.start(None) => agent?,
+            () = given_up.cancelled() => return Err(stopped()),
+        };
         let work = async {
             let able = agent.runtime.initialized();
             let able = &able["agentCapabilities"]["auth"]["logout"];
@@ -325,12 +390,16 @@ impl Driver for Agy {
                 .await?;
             Ok(())
         };
-        let result = work.await;
+        let result = tokio::select! {
+            result = work => result,
+            () = given_up.cancelled() => Err(stopped()),
+        };
         self.end(agent).await;
         if result.is_ok() {
             self.catalog.signed_out();
         }
-        (self.on_changed)().await;
+        drop(setup);
+        self.changed();
         result
     }
 }

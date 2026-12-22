@@ -214,6 +214,26 @@ pub struct ListedTask {
     pub status: String,
 }
 
+/// Where a read of a transcript file ended.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TranscriptCursor {
+    pub offset: u64,
+    /// The file that was read: its device and inode.
+    pub file: Option<(u64, u64)>,
+}
+
+/// The whole lines of a transcript after a cursor.
+#[derive(Clone, Debug)]
+pub struct TranscriptRead {
+    pub contents: String,
+    /// Below the cursor's offset when a replaced or shortened file was read
+    /// again from the start.
+    pub start: u64,
+    pub cursor: TranscriptCursor,
+    /// There was more than one read takes.
+    pub truncated: bool,
+}
+
 /// Reads of files and settings, which this crate does not do itself. They are
 /// called while a message is handled, so an implementation keeps them short.
 /// The defaults find nothing.
@@ -239,6 +259,18 @@ pub trait Lookup: Send + Sync {
     }
     /// Claude's task list files of this session (`readClaudeTaskList`).
     fn task_list(&self, _cwd: Option<&str>, _native_thread_id: &str) -> Option<Vec<ListedTask>> {
+        None
+    }
+    /// What Claude wrote into `agent-<agent>.jsonl` of this folder after
+    /// `from` (`readWorkflowAgentTranscript`). Only a file inside Claude's own
+    /// folder is read.
+    fn agent_transcript(
+        &self,
+        _cwd: Option<&str>,
+        _folder: &str,
+        _agent: &str,
+        _from: TranscriptCursor,
+    ) -> Option<TranscriptRead> {
         None
     }
 }
