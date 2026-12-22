@@ -6,7 +6,7 @@ A server for coding agents, written in Rust. The web app of [T3 Code](https://t3
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="progress/calls-dark.svg">
-  <img src="progress/calls-light.svg" width="760" alt="167 of 281 calls work on talia, over time">
+  <img src="progress/calls-light.svg" width="760" alt="171 of 281 calls work on talia, over time">
 </picture>
 
 <picture>
@@ -28,6 +28,7 @@ Calls differ in size and importance, and a few won’t be built, so this isn’t
 Found in review and being fixed. Tests passing doesn’t cover them.
 
 - Google Antigravity has only been tested with a scripted agent, not yet with the real one.
+- Claude: a /loop or a scheduled wakeup is lost once its thread has been idle for 2 minutes. Being fixed.
 
 ## The native app
 
@@ -35,5 +36,5 @@ Found in review and being fixed. Tests passing doesn’t cover them.
 
 <img src="progress/app-a-thread-light.png" width="760" alt="a thread light">
 
-<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 13:46 UTC. Created in [T3 Code](https://t3.codes).</sub>
-<!-- 167/25/2129/941/app-a-thread-dark.png,app-a-thread-light.png/190 -->
+<sub>Updated every half hour while work goes on. Last change: 22 December 2026, 14:01 UTC. Created in [T3 Code](https://t3.codes).</sub>
+<!-- 171/22/2129/962/app-a-thread-dark.png,app-a-thread-light.png/294 -->
