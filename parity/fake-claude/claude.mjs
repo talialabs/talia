@@ -221,8 +221,9 @@ async function turn(prompt) {
   await beat();
   const word = /PARITY (HOLD|TOOL|WRITE|PLAN)\b/.exec(prompt)?.[1];
   if (word === "HOLD") {
-    await text("Holding until interrupted.");
+    // Set first: a server can stop the turn as soon as it sees the text.
     held = true;
+    await text("Holding until interrupted.");
   } else if (word === "TOOL") {
     const id = nextId("toolu");
     const input = { command: "echo parity", description: "Print a word" };
@@ -252,8 +253,8 @@ async function turn(prompt) {
     toolResult(id, "File created successfully", false);
     await beat();
     if (/PARITY HOLD\b/.test(prompt)) {
-      await text("Holding until interrupted.");
       held = true;
+      await text("Holding until interrupted.");
       return;
     }
     await text("Wrote parity.txt.");
