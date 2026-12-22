@@ -32,7 +32,7 @@ use talia_app::{
     ServerOptions,
 };
 use talia_contracts::{ProjectId, ServerSettings};
-use talia_kernel::{Cause, ProjectSettings, ProjectSettingsChange, SettingsReader};
+use talia_kernel::{Cause, ProjectSettings, ProjectSettingsChange, SettingsReader, SettingsWriter};
 use talia_store::Store;
 
 use config_part::SettingsPart;
@@ -72,6 +72,7 @@ impl Feature for Settings {
         });
         app.provides::<dyn SettingsReader>(service.clone());
         app.provides::<dyn ProjectSettings>(service.clone());
+        app.provides::<dyn SettingsWriter>(service.clone());
         let part = service.clone();
         app.slot::<ConfigParts>()
             .0
@@ -179,6 +180,18 @@ impl SettingsReader for Lazy {
 
     fn changes(&self) -> BoxStream<'static, ()> {
         self.get().changes()
+    }
+}
+
+#[async_trait]
+impl SettingsWriter for Lazy {
+    async fn patch(&self, patch: serde_json::Value) -> Result<(), Cause> {
+        let payload = serde_json::json!({ "patch": patch });
+        let service = self.get();
+        let written = service.update(&payload, SettingsClient::default()).await;
+        written.map(drop).map_err(|error| {
+            talia_kernel::cause(std::io::Error::other(format!("{error:?}")))
+        })
     }
 }
 

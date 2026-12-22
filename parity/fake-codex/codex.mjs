@@ -8,6 +8,9 @@
 //   PARITY STEER    waits for a steer and answers with it
 //   PARITY ASK      asks whether a command may run, and says what the answer was
 //   PARITY QUESTION asks the user a question, and says what the answer was
+//   PARITY FORM     an MCP server asks something, and it says what the answer was
+//   PARITY TOOL     asks whether a tool of the server's own MCP server may run
+//   PARITY LATER    a message with questions, and goes on without the answers
 //   PARITY FAIL     the turn fails
 //   PARITY RECALL   names every "the password is X" its conversation has
 //   anything else   one final answer
@@ -322,6 +325,41 @@ class Turn {
         this.stopped,
       ]);
       this.say(`You chose ${answer.answers.color?.answers.join(", ")}.`, "final_answer");
+    } else if (does("FORM") || does("TOOL")) {
+      const own = does("TOOL");
+      const answer = await Promise.race([
+        ask("mcpServer/elicitation/request", {
+          threadId: this.threadId,
+          turnId: this.id,
+          serverName: own ? "t3-code" : "notes",
+          mode: "form",
+          message: own ? "Allow the t3-code MCP server to run tool \"t3_thread_list\"?" : "May I keep a note?",
+          _meta: own
+            ? { codex_approval_kind: "mcp_tool_call", tool_name: "t3_thread_list", persist: ["session", "always"] }
+            : { app_name: "Notes" },
+          requestedSchema: {
+            type: "object",
+            properties: own
+              ? {}
+              : {
+                  how: { type: "string", title: "How long", enum: ["once", "for_session"], enumNames: ["Once", "For this session"] },
+                  folder: { type: "string", title: "Folder", default: "inbox" },
+                },
+            ...(own ? {} : { required: ["how"] }),
+          },
+        }),
+        this.stopped,
+      ]);
+      this.say(`The answer was ${JSON.stringify(answer)}.`, "final_answer");
+    } else if (does("LATER")) {
+      const item = { type: "agentMessage", id: randomUUID(), text: "", phase: null, memoryCitation: null, delivery: "async", questions: null };
+      const questions = [
+        { title: "Which color?", options: ["Red", "Blue"] },
+        { title: "Anything else?", options: null },
+      ];
+      this.started(item);
+      this.completed({ ...item, text: "Which color?\nAnything else?", questions });
+      this.say("I go on meanwhile.", "final_answer");
     } else if (does("RECALL")) {
       const said = (readThreads()[this.threadId]?.turns ?? []).map((turn) => /password is (\w+)/u.exec(turn.prompt)?.[1]);
       this.say(`I recall ${said.filter(Boolean).join(" and ") || "nothing"}.`, "final_answer");

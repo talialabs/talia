@@ -66,12 +66,14 @@ impl Shared {
             "user"
         };
         params.insert("threadSource".into(), json!(source));
+        let own_mcp = params::has_own_mcp(&params);
         let answer = self.request("thread/start", Value::Object(params)).await?;
         let native = &answer["thread"];
         let Some(id) = native["id"].as_str() else {
             return Err(protocol("Codex started a thread without an id").into());
         };
         self.update(|state, now| state.events.startup.belongs(id, &input.thread_id, now));
+        self.loaded(id, own_mcp);
         let thread = json!(input.thread_id);
         Ok(self.record_of(thread, native, Value::Null, Value::Null)?)
     }
@@ -182,6 +184,16 @@ impl Shared {
         Ok(thread)
     }
 
+    /// `recordLoad`. A thread that is loaded already keeps what it was loaded
+    /// with.
+    fn loaded(&self, native: &str, own_mcp: bool) {
+        let mut state = self.lock();
+        if state.loads.contains_key(native) {
+            return;
+        }
+        state.loads.insert(native.to_owned(), own_mcp);
+    }
+
     /// `thread/resume` or `thread/fork`, which an archived conversation refuses
     /// and one that is being unloaded refuses for a moment.
     pub(super) async fn load(
@@ -190,9 +202,10 @@ impl Shared {
         native: &str,
         params: &Map<String, Value>,
     ) -> Result<Value, Failed> {
+        let own_mcp = params::has_own_mcp(params);
         let params = Value::Object(params.clone());
         let resumed = self.request(method, params.clone()).await;
-        match resumed {
+        let answer = match resumed {
             Err(error) if error.is_archived() => {
                 let thread = json!({ "threadId": native });
                 self.request("thread/unarchive", thread).await?;
@@ -203,7 +216,11 @@ impl Shared {
                 self.request(method, params).await
             }
             resumed => resumed,
+        }?;
+        if let Some(id) = answer["thread"]["id"].as_str() {
+            self.loaded(id, own_mcp);
         }
+        Ok(answer)
     }
 
     /// `applyThreadName`. Codex ignores a title it is sent during a resume.

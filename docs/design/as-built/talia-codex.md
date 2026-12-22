@@ -121,13 +121,25 @@ Undo does not stop running subagents yet: there are none.
   upstream's checkout, about 100 recorded sessions with the expected outcome.
   Replaying them through `events` is the best next proof.
 
+## Questions of MCP servers and in messages
+
+`elicitation.rs` turns an MCP server's question into a card (which app asks, its
+buttons, what each answer sends back), after `CodexMcpElicitation.ts`; the
+expectations in `tests/fixtures/elicitation.json` come from that file. Full
+access answers yes at once. A lasting yes to one of the server's own tools is
+kept in the settings (`rememberCodexMcpToolApproval`, through the port
+`SettingsWriter`), because Codex's own configuration does not have these servers;
+any other lasting yes is Codex's to keep. A completed agent message with
+`delivery: "async"` and questions is a card whose answer is sent as a message.
+Proof: parity scenario `43-codex-forms`, walk step "questions in Codex".
+
 ## What is missing
 
 - Subagents and collaboration items, goals, `/compact`, `/feedback`; the list of
   slash commands is empty. Titles written by Codex. Prompt suggestions.
-- A form of an MCP server: accepted from its defaults in full access, otherwise
-  cancelled, without a card. Asynchronous agent messages with questions are shown
-  as messages only. The old `execCommandApproval` and `applyPatchApproval`
+- A question of an MCP server that needs text from a person is cancelled, as
+  upstream does. `talia-mcp` asks for no approval of its own, so upstream's
+  branch that lets such a card answer the elicitation is left out. The old `execCommandApproval` and `applyPatchApproval`
   requests are answered with "method not found".
 - Usage limits and version advice in the provider list, the skills of one folder, the configured defaults
   of service tier and Cyber Access, installing (`canInstall` is false).
@@ -137,10 +149,9 @@ Undo does not stop running subagents yet: there are none.
   Audio as audio. Embeds of generated images are simplified.
 
 Order the coordinator set for what is left: the recorded sessions (see Proof),
-then rollback, fork, imported threads and history; cards for MCP forms and
-asynchronous questions; limits, version advice, titles, a folder's skills and
+then limits, version advice, titles, a folder's skills and
 `/compact`; subagents, goals, `/feedback` and the second try. Number new parity
-scenarios from 31.
+scenarios from 40.
 
 ## Deliberate differences
 

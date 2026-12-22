@@ -37,7 +37,6 @@ use self::messages::ReasoningPart;
 use self::text::Coalescer;
 use self::turn::{Phase, Turn};
 use self::usage::Usage;
-use crate::adapter::DRIVER;
 use crate::limits;
 
 pub(crate) use self::finish::StopTarget;
@@ -504,6 +503,22 @@ impl Events {
         step
     }
 
+    /// `emitSystemNotice`: a warning of this server in a turn.
+    pub fn warn(&mut self, turn: &str, key: &str, title: &str, text: &str, now: Timestamp) -> Step {
+        let mut step = Step::default();
+        if let Some(turn) = self.live(turn) {
+            step.item(records::notice(
+                turn,
+                key,
+                title,
+                text,
+                Some("warning"),
+                now,
+            ));
+        }
+        step
+    }
+
     fn hook_completed(
         &mut self,
         thread: &str,
@@ -542,25 +557,7 @@ impl Events {
             let count = turn.positions.len();
             let id = run["id"].as_str().unwrap_or_default();
             let key = format!("hook-warning:{}:{id}:{count}", turn.id);
-            let at = turn.position(&key, now);
-            step.item(json!({
-                "id": records::item_id(&key),
-                "threadId": turn.thread,
-                "runId": turn.run,
-                "nodeId": turn.node,
-                "providerThreadId": turn.provider_thread.id,
-                "providerTurnId": turn.id,
-                "nativeItemRef": { "driver": DRIVER, "nativeId": key, "strength": "weak" },
-                "parentItemId": null,
-                "ordinal": at.ordinal,
-                "type": "system_notice",
-                "status": "completed",
-                "title": name,
-                "message": warning,
-                "startedAt": at.started_at,
-                "completedAt": at.started_at,
-                "updatedAt": at.started_at,
-            }));
+            step.item(records::notice(turn, &key, &name, &warning, None, now));
         }
         let reason = text("stop");
         if run["status"] == "stopped" && !reason.is_empty() {

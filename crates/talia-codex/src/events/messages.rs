@@ -156,6 +156,14 @@ impl Events {
         let Some(of) = self.live(turn) else {
             return;
         };
+        let asks = item["questions"]
+            .as_array()
+            .is_some_and(|it| !it.is_empty());
+        if item["delivery"] == "async" && asks {
+            of.final_answers.shift_remove(id);
+            self.ask_in_message(turn, item, now, step);
+            return;
+        }
         if let Some(phase) = phase {
             of.phases.insert(id.to_owned(), phase.to_owned());
         }

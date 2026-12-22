@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use talia_codex_client::{Command, Connection, Env, Error};
-use talia_kernel::{ImportedWork, RateLimitReports};
+use talia_kernel::{ImportedWork, RateLimitReports, SettingsReader, SettingsWriter};
 use talia_provider::{Continuations, McpSessions};
 
 /// Starts an app-server.
@@ -27,6 +27,9 @@ pub struct Host {
     pub rate_limits: Option<Arc<dyn RateLimitReports>>,
     /// What another server on this machine goes on with.
     pub imported: Option<Arc<dyn ImportedWork>>,
+    pub settings: Option<Arc<dyn SettingsReader>>,
+    /// Where a lasting yes to one of this server's own tools is kept.
+    pub settings_writer: Option<Arc<dyn SettingsWriter>>,
     pub spawn: Spawn,
 }
 

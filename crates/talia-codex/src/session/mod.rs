@@ -100,6 +100,8 @@ struct State {
     waiting_titles: HashMap<String, String>,
     /// The notes each thread was sent last.
     context: HashMap<String, Map<String, Value>>,
+    /// Native threads that are loaded, and whether with this server's tools.
+    loads: HashMap<String, bool>,
     /// Who waits for a person.
     requests: HashMap<RuntimeRequestId, Waiting>,
     /// What a person allowed for the rest of the session, by native thread and
@@ -189,6 +191,7 @@ pub(crate) async fn open(
             titles: HashMap::new(),
             waiting_titles: HashMap::new(),
             context: HashMap::new(),
+            loads: HashMap::new(),
             requests: HashMap::new(),
             allowed: HashMap::new(),
             closings: HashMap::new(),

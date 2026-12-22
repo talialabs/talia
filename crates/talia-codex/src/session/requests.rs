@@ -4,13 +4,14 @@ use std::sync::Arc;
 
 use serde_json::{Map, Value, json};
 use talia_codex_client::{Error, RequestError};
+use talia_contracts::CodexMcpToolApproval;
 use talia_model::*;
 use talia_provider::{AdapterError, RequestResponse};
 use tokio::sync::oneshot;
 
 use super::{Shared, State, TEN_SECONDS};
 use crate::adapter::{driver, protocol};
-use crate::approvals;
+use crate::{approvals, elicitation};
 
 /// Somebody waits for a person.
 pub(super) enum Waiting {
@@ -98,7 +99,7 @@ impl Shared {
                 let answers = answer.await.map_err(|_| refuse("The session is closed."))?;
                 Ok(json!({ "answers": approvals::answers(&answers, &questions) }))
             }
-            "mcpServer/elicitation/request" => Ok(self.elicit(params).await),
+            "mcpServer/elicitation/request" => self.elicit(params).await,
             _ => Err(RequestError::method_not_found(method).into()),
         }
     }
@@ -167,6 +168,21 @@ impl Shared {
         params: &Value,
     ) -> Result<ProviderApprovalDecision, Error> {
         let reason = params["reason"].as_str();
+        self.choose(turn, kind, (item, request), prompt, reason, Value::Null)
+            .await
+    }
+
+    /// Shows a card and waits for its answer. `more` is what only some cards
+    /// have: whose question it is, and buttons of their own.
+    async fn choose(
+        self: &Arc<Self>,
+        turn: &str,
+        kind: &'static str,
+        (item, request): (&str, &str),
+        prompt: Option<String>,
+        reason: Option<&str>,
+        more: Value,
+    ) -> Result<ProviderApprovalDecision, Error> {
         let (send, answer) = oneshot::channel();
         let waiting = Waiting::Approval { kind, answer: send };
         let id = self.show(waiting, |state, now| {
@@ -176,6 +192,7 @@ impl Shared {
                 kind,
                 prompt,
                 reason,
+                more,
             };
             state.events.ask_approval(turn, ask, now)
         })?;
@@ -208,24 +225,122 @@ impl Shared {
     }
 
     /// An MCP server's question, which is also how Codex asks whether a tool
-    /// of one may run. Only what full access answers is answered yet; `cancel`
-    /// leaves no decision behind, unlike `decline`.
-    async fn elicit(&self, params: &Value) -> Value {
-        let answer = approvals::accepted_form(params);
-        let turn = params["turnId"].as_str().map(str::to_owned);
-        let turn = turn.or_else(|| {
-            let thread = params["threadId"].as_str().unwrap_or_default();
-            self.lock().events.active_turn_of(thread)
-        });
-        if let (Some(answer), Some(turn)) = (answer, turn)
-            && self.known(&turn, "MCP request").await.is_ok()
-            && self.lock().events.runtime_mode(&turn) == Some(RuntimeMode::FullAccess)
-        {
-            return answer;
-        }
+    /// of one may run.
+    async fn elicit(self: &Arc<Self>, params: &Value) -> Result<Value, Error> {
+        let cancelled = || json!({ "action": "cancel" });
         let server = params["serverName"].as_str().unwrap_or_default();
-        tracing::warn!(server, "Cancelled a request of an MCP server");
-        json!({ "action": "cancel" })
+        let yes = elicitation::response(params, ProviderApprovalDecision::Accept);
+        if !elicitation::is_accepted(&yes) {
+            tracing::warn!(
+                server,
+                "Cancelled a question of an MCP server that needs a form"
+            );
+            return Ok(cancelled());
+        }
+        let thread = params["threadId"].as_str().unwrap_or_default();
+        let named = params["turnId"].as_str();
+        let turn = |state: &State| match named {
+            Some(turn) => state.events.is_active(turn).then(|| turn.to_owned()),
+            None => state.events.active_turn_of(thread),
+        };
+        self.until(TEN_SECONDS, |state| turn(state).is_some()).await;
+        let Some(turn) = turn(&self.lock()) else {
+            tracing::warn!(
+                server,
+                "Cancelled a question of an MCP server outside of a turn"
+            );
+            return Ok(cancelled());
+        };
+        // Only the mode counts here, not what narrows it, as upstream does.
+        if self.lock().events.runtime_mode(&turn) == Some(RuntimeMode::FullAccess) {
+            return Ok(yes);
+        }
+        let kept = self.kept_approval(&turn, thread, server, params);
+        let settings = self.adapter.host.settings.as_ref();
+        if let (Some(kept), Some(settings)) = (&kept, settings)
+            && settings.current().codex_mcp_tool_approvals.contains(kept)
+        {
+            return Ok(yes);
+        }
+        let native = elicitation::native_id(params);
+        let (app, options) = elicitation::describe(params);
+        let options = elicitation::buttons(options, server, kept.is_some());
+        let prompt = params["message"].as_str().map(str::to_owned);
+        let more = json!({ "appName": app, "options": options });
+        let decision = self
+            .choose(
+                &turn,
+                "mcp-elicitation",
+                (&native, &native),
+                prompt,
+                None,
+                more,
+            )
+            .await?;
+        if decision != ProviderApprovalDecision::AcceptAlways || !elicitation::is_own(server) {
+            return Ok(elicitation::response(params, decision));
+        }
+        // The app's own servers are not in Codex's configuration, where it
+        // would keep a lasting yes: the project's settings have it.
+        if let Some(kept) = kept {
+            self.keep_approval(&turn, &kept, &native).await;
+        }
+        Ok(yes)
+    }
+
+    /// What a lasting yes to one of the app's own tools is kept as.
+    fn kept_approval(
+        &self,
+        turn: &str,
+        thread: &str,
+        server: &str,
+        params: &Value,
+    ) -> Option<CodexMcpToolApproval> {
+        let tool = elicitation::lasting_tool(params)?;
+        let state = self.lock();
+        let is_ours = elicitation::is_own(server)
+            && state.loads.get(thread) == Some(&true)
+            && talia_claude_events::shared::is_own_tool(server, tool);
+        let project = state.events.project_of(turn).filter(|_| is_ours)?;
+        serde_json::from_value(json!({
+            "projectId": project,
+            "instanceId": self.adapter.id,
+            "server": server,
+            "tool": tool,
+        }))
+        .ok()
+    }
+
+    async fn keep_approval(
+        self: &Arc<Self>,
+        turn: &str,
+        kept: &CodexMcpToolApproval,
+        native: &str,
+    ) {
+        let writer = self.adapter.host.settings_writer.as_ref();
+        let written = match writer {
+            Some(writer) => {
+                writer
+                    .patch(json!({ "rememberCodexMcpToolApproval": kept }))
+                    .await
+            }
+            None => Err(talia_kernel::cause(std::io::Error::other(
+                "nothing keeps settings here",
+            ))),
+        };
+        if let Err(error) = written {
+            tracing::warn!(%error, "an approval was not kept");
+            let tool = &kept.tool;
+            let text = format!(
+                "Approved {tool} for this call only. T3 Code couldn't save the project approval and will ask again next time."
+            );
+            let key = format!("mcp-approval-save-failed:{native}");
+            self.update(|state, now| {
+                state
+                    .events
+                    .warn(turn, &key, "Tool approval not saved", &text, now)
+            });
+        }
     }
 
     /// `respondToRuntimeRequest`.

@@ -8,6 +8,7 @@ use serde_json::Value;
 use talia_app::{Feature, Need, Registry, ServerOptions, Want};
 use talia_kernel::{
     Cause, DriverFactory, DriverList, Env, ImportedWork, ProviderStatus, RateLimitReports,
+    SettingsReader, SettingsWriter,
 };
 use talia_model::ProviderInstanceId;
 use talia_provider::{Continuations, McpSessions, ProviderAdapter};
@@ -31,6 +32,8 @@ impl Feature for CodexFeature {
             continuations: app.wants::<Continuations>(),
             rate_limits: app.wants::<dyn RateLimitReports>(),
             imported: app.wants::<dyn ImportedWork>(),
+            settings: app.wants::<dyn SettingsReader>(),
+            settings_writer: app.wants::<dyn SettingsWriter>(),
             factory: OnceLock::new(),
         };
         app.slot::<DriverList>().0.push(Arc::new(driver));
@@ -44,6 +47,8 @@ struct Driver {
     continuations: Want<Continuations>,
     rate_limits: Want<dyn RateLimitReports>,
     imported: Want<dyn ImportedWork>,
+    settings: Want<dyn SettingsReader>,
+    settings_writer: Want<dyn SettingsWriter>,
     factory: OnceLock<CodexFactory>,
 }
 
@@ -59,6 +64,8 @@ impl Driver {
                 continuations: self.continuations.get().cloned().unwrap_or_default(),
                 rate_limits: self.rate_limits.get().cloned(),
                 imported: self.imported.get().cloned(),
+                settings: self.settings.get().cloned(),
+                settings_writer: self.settings_writer.get().cloned(),
                 spawn: Arc::new(talia_codex_client::spawn),
             })
         })
