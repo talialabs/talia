@@ -903,9 +903,19 @@ impl Listing {
                 let owner = text(identity, "owner")?;
                 Some(format!("{owner}/{}", text(identity, "name")?))
             });
-        let host = text(identity, "canonicalKey")
-            .and_then(|key| key.split('/').next())
-            .map(str::to_lowercase);
+        // A Forgejo server is its host and port, which only the canonical key
+        // of an HTTP remote lacks (`changeRequestHost`).
+        let web = match text(identity, "provider") {
+            Some("forgejo") => identity["locator"]["remoteUrl"]
+                .as_str()
+                .and_then(crate::forgejo::web_address),
+            _ => None,
+        };
+        let host = web.map(|(authority, _)| authority).or_else(|| {
+            text(identity, "canonicalKey")
+                .and_then(|key| key.split('/').next())
+                .map(str::to_lowercase)
+        });
         match (text(identity, "provider"), host, name) {
             (Some(kind), Some(host), Some(name)) => Some((kind.to_owned(), host, name)),
             _ => None,
