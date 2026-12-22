@@ -12,7 +12,7 @@ them.
 - A runner (`run`): a list or a shard, `upstream`, `talia` or both, one line per
   scenario, the pictures compared pixel by pixel. `expected-failures.tsv` lists
   what fails on talia by cause; anything else failing makes the run exit 1.
-- `.github/workflows/scenarios.yml`: six shards, three at a time, only when
+- `.github/workflows/scenarios.yml`: six shards at once, only when
   dispatched or pushed to `ci-scenarios/**`. Upstream's results and pictures are
   kept in the Actions cache per pin and harness.
 

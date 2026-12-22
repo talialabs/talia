@@ -303,7 +303,7 @@ index 7f8d332586..381c2efeec 100644
 +      makeState(T3_HOME);
 +    // Scenarios run `t3 thread start` at once. Beside a dev server the replay agent has been
 +    // probed by then; a server that serves the built app is up much sooner.
-+    if (process.env.TALIA_SCN_SERVER === "upstream") await replayReady();
++    if (served) await replayReady();
 +    const screenshot = app.screenshot.bind(app);
 +    if (served) {
 +      app.screenshot = async (name) => {
