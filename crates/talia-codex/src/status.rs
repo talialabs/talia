@@ -123,8 +123,8 @@ impl Status {
             "showInteractionModeToggle": true,
             "reportsContextWindow": true,
             "investigatesCheckout": true,
-            // Neither is built yet.
-            "setup": { "canAuthenticate": false, "canInstall": false },
+            // Installing is not built yet, nor the login that the server keeps.
+            "setup": { "canAuthenticate": self.instance.refused().is_none(), "canInstall": false },
             "enabled": settings.enabled,
             "installed": found.installed,
             "version": found.version,

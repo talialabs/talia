@@ -3728,6 +3728,8 @@ dependencies = [
  "talia-app",
  "talia-claude",
  "talia-claude-cli",
+ "talia-codex",
+ "talia-codex-client",
  "talia-contracts",
  "talia-kernel",
  "talia-model",

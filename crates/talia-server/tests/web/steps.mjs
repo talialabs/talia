@@ -1143,6 +1143,60 @@ async function claudeLogin(walk) {
   await settle();
 }
 
+/**
+ * Codex accounts from the settings: the first signs in with a key that is
+ * refused and one that is taken, in the browser and out again. The browser runs
+ * on the server's machine, so no code for another device is asked for.
+ */
+async function codexLogin(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  addCodex(sandbox);
+  await walk.restart();
+  await page.goto(`${origin}/settings/providers`);
+  await page.getByRole("button", { name: "Select Codex", exact: true }).click();
+  const setup = page.locator('[data-slot="settings-row"]').filter({ has: page.getByText("Account", { exact: true }) });
+  const button = (name) => setup.getByRole("button", { name, exact: true });
+  await page.getByRole("combobox", { name: "Sign-in method" }).click();
+  await page.getByRole("option", { name: "API key" }).click();
+  await button("Change account").click();
+  await page.getByLabel("OpenAI API key").fill("bad-key");
+  await shoot("codex-login-key");
+  await button("Connect").click();
+  await page.getByText("Codex did not accept the API key.").waitFor();
+  await button("Change account").click();
+  await page.getByLabel("OpenAI API key").fill("good-key");
+  await button("Connect").click();
+  await setup.getByText("Signed in.", { exact: true }).waitFor({ timeout: 30_000 });
+
+  await page.getByRole("combobox", { name: "Sign-in method" }).click();
+  await page.getByRole("option", { name: "ChatGPT account" }).click();
+  await button("Change account").click();
+  await button("Open browser").waitFor();
+  await shoot("codex-login-browser");
+  writeFileSync(`${sandbox.codexLog}.login`, "ok");
+  await setup.getByText("Signed in as").waitFor({ timeout: 30_000 });
+  await settle();
+  await button("Toggle account email visibility").click();
+  await setup.getByText("browser@localhost").waitFor();
+  await shoot("codex-login-changed");
+
+  await button("Sign out").click();
+  await page.getByText("This stops running threads that share this sign-in.").waitFor();
+  await page.getByRole("alertdialog").getByRole("button").last().click();
+  await button("Sign in").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("codex-login-signed-out");
+  await button("Sign in").click();
+  await button("Open browser").waitFor();
+  await button("Cancel sign-in").click();
+  await button("Retry sign-in").click();
+  await button("Open browser").waitFor();
+  writeFileSync(`${sandbox.codexLog}.login`, "ok");
+  await setup.getByText("Signed in as").waitFor({ timeout: 30_000 });
+  await page.goto(origin);
+  await settle();
+}
+
 /** A thread on another agent: text and a tool, a question, Stop, and a turn after it. */
 async function antigravity(walk) {
   const { page, settle, shoot } = walk;
@@ -2546,6 +2600,7 @@ const STEPS = [
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
+  { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
   // Late: it leaves the app in a project of its own.
   { name: "a repository cloned as a project", run: cloneProject, needs: ["add a project"] },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
