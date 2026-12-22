@@ -91,6 +91,7 @@ impl State {
             now,
             out,
         };
+        turn.settle_subagents(&mut emit, ending);
         match ending {
             Ending::Completed => turn.end_tools(&mut emit, "completed", false),
             Ending::Interrupted | Ending::Cancelled => {

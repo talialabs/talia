@@ -49,11 +49,13 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_terminal::TerminalFeature::default()),
         Box::new(talia_git_actions::GitActionsFeature::default()),
         Box::new(talia_pull_requests::PullRequestsFeature::default()),
+        Box::new(talia_issues::IssuesFeature),
         Box::new(talia_settlement::SettlementFeature),
         Box::new(talia_peers::PeersFeature::default()),
         Box::new(talia_storage::StorageFeature),
         Box::new(talia_usage::UsageFeature::default()),
         Box::new(talia_host::HostFeature::default()),
+        Box::new(talia_telemetry::TelemetryFeature::default()),
         Box::new(talia_workflows::WorkflowsFeature),
         // Only for methods none of the others has; the log names each one used.
         Box::new(talia_placeholders::PlaceholdersFeature),

@@ -580,8 +580,9 @@ fn thread_comment(raw: &Value, viewer: Option<&str>) -> Value {
     comment
 }
 
-/// The viewer is counted but not named, since the client says "You".
-fn reactions(groups: &Value, viewer: Option<&str>) -> Vec<Value> {
+/// GitHub's `reactionGroups` as the client reads them. The viewer is counted
+/// but not named, since the client says "You".
+pub fn reactions(groups: &Value, viewer: Option<&str>) -> Vec<Value> {
     let groups = groups.as_array().into_iter().flatten();
     groups
         .filter_map(|group| {

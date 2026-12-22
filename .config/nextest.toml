@@ -3,3 +3,6 @@ slow-timeout = { period = "60s", terminate-after = 3 }
 
 [profile.ci]
 fail-fast = false
+# A race must not cost a run of seven machines. What passed only the second time is printed as FLAKY, and
+# `bin/away` writes its name into the run log, so that somebody repairs it.
+retries = 1

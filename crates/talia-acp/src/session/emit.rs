@@ -92,6 +92,15 @@ impl Emit<'_> {
         self.out.extend(node);
     }
 
+    pub fn subagent(&mut self, value: Value) {
+        let subagent = self.read(value);
+        let subagent = subagent.map(|subagent| AdapterEvent::SubagentUpdated {
+            subagent,
+            session_scoped: false,
+        });
+        self.out.extend(subagent);
+    }
+
     pub fn message(&mut self, value: Value) -> Option<Message> {
         let message: Box<Message> = self.read(value)?;
         let copy = (*message).clone();
