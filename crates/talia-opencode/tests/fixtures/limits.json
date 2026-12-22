@@ -161,6 +161,63 @@
     "asked": []
   },
   {
+    "name": "auth.json with a byte order mark",
+    "files": {
+      ".local/share/opencode/auth.json": "﻿{\"opencode-go\":{\"type\":\"api\",\"key\":\"file-key\"}}"
+    },
+    "responses": {
+      "file-key": {
+        "status": 200,
+        "body": "{\"usage\":{\"rolling\":{\"percent\":1,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"weekly\":{\"percent\":2,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"},\"monthly\":{\"percent\":3,\"resetsAt\":\"2026-02-03T04:05:06.000Z\"}}}"
+      }
+    },
+    "expected": {
+      "windows": [
+        {
+          "id": "go_rolling",
+          "kind": "session",
+          "label": "Go session",
+          "windowDurationMins": 300,
+          "usedPercent": 1,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_weekly",
+          "kind": "weekly",
+          "label": "Go weekly",
+          "windowDurationMins": 10080,
+          "usedPercent": 2,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        },
+        {
+          "id": "go_monthly",
+          "kind": "monthly",
+          "label": "Go monthly",
+          "usedPercent": 3,
+          "resetsAt": "2026-02-03T04:05:06.000Z"
+        }
+      ],
+      "credentialFingerprint": "7ff8d506412b19f97de3af438413029c4a2d84d6faf2a76ebc382f55072a04b4"
+    },
+    "asked": [
+      "file-key"
+    ]
+  },
+  {
+    "name": "inline auth with a byte order mark",
+    "env": {
+      "OPENCODE_AUTH_CONTENT": "﻿{\"opencode-go\":{\"type\":\"api\",\"key\":\"k\"}}"
+    },
+    "expected": {
+      "windows": [],
+      "unavailable": {
+        "reason": "probeFailed",
+        "message": "Could not read OpenCode credentials (OPENCODE_AUTH_CONTENT)."
+      }
+    },
+    "asked": []
+  },
+  {
     "name": "auth.json is not JSON",
     "files": {
       ".local/share/opencode/auth.json": "{"

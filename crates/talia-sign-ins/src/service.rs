@@ -1201,9 +1201,11 @@ impl Needs {
         let options = self.options.get();
         let env = self.env.get();
         let environment_id = talia_auth::environment_id(&options.state_dir, &*env.uuids);
+        let host = Host::current(options.state_dir.clone());
+        let test = host.env.get(OsStr::new("TALIA_CHATGPT_SIGN_IN"));
         let chatgpt = ChatGpt {
             is_used: self.programs.get().is_some(),
-            place: chatgpt::Place::default(),
+            place: chatgpt::Place::named(test.and_then(|it| it.to_str())),
             random: Arc::new(SystemRandom),
             environment_id: environment_id.unwrap_or_else(|error| {
                 tracing::warn!(%error, "no sign-in with ChatGPT");
@@ -1214,7 +1216,7 @@ impl Needs {
         };
         Deps {
             env: (**env).clone(),
-            host: Host::current(options.state_dir.clone()),
+            host,
             chatgpt,
             settings: Arc::new(move || match settings.get() {
                 Some(settings) => settings.current(),

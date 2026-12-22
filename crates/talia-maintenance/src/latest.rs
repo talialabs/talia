@@ -26,6 +26,7 @@ const PROBE_TIMEOUT: Duration = Duration::from_secs(10);
 /// Upstream does not limit npm's own questions; npm's fetch timeout does.
 const REGISTRY_TIMEOUT: Duration = Duration::from_secs(120);
 const FETCH_TIMEOUT: Duration = Duration::from_secs(4);
+const BREW_UPDATE_TIMEOUT: Duration = Duration::from_secs(60);
 const MOST_OUTPUT: u64 = 256 * 1024;
 
 /// The processes of a command, killed unless it was waited for.
@@ -221,6 +222,8 @@ pub struct Latest {
     fetch: Arc<dyn Fetch>,
     clock: Arc<dyn Clock>,
     kept: Mutex<Kept>,
+    /// One `brew update` at a time.
+    brew: tokio::sync::Mutex<()>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
@@ -245,6 +248,7 @@ impl Latest {
             fetch,
             clock,
             kept: Mutex::default(),
+            brew: tokio::sync::Mutex::default(),
         }
     }
 
@@ -288,7 +292,10 @@ impl Latest {
             Source::NpmGlobal { npm, prefix } => npm_global(npm, prefix, package, env).await,
             Source::Pnpm { pnpm } => pnpm_global(pnpm, package, env).await,
             Source::Bun { bun } => bun_global(bun, package, env).await,
-            Source::Brew { brew, name, cask } => brew_info(brew, name, *cask, env).await,
+            Source::Brew { brew, name, cask } => {
+                self.brew_update(brew, env).await;
+                brew_info(brew, name, *cask, env).await
+            }
             Source::CodexChannel { url } => {
                 let release = json(&self.text(url).await?)?;
                 let number = release["tag_name"].as_str()?.strip_prefix("rust-v")?;
@@ -300,6 +307,25 @@ impl Latest {
                 three_numbers(said).then(|| said.to_owned())
             }
         }
+    }
+
+    /// `brew info` reads what only `brew update` brings up to date, as `brew
+    /// upgrade` does first (`refreshLatestVersionSource`): at most once a
+    /// minute, and not where the user turned that off.
+    async fn brew_update(&self, brew: &Path, env: &Env) {
+        let key = format!("homebrew-update\0{}", brew.display());
+        let _one = self.brew.lock().await;
+        if self.cached(&key).is_some() {
+            return;
+        }
+        // `brew` says it itself, since its `brew.env` can set it too.
+        let ask =
+            |args: &[&str], limit| probe(brew.to_owned(), words(args), env.clone(), &[0], limit);
+        let config = ask(&["config"], PROBE_TIMEOUT).await;
+        if config.is_some_and(|it| !it.contains("HOMEBREW_NO_AUTO_UPDATE: set")) {
+            ask(&["update", "--auto-update"], BREW_UPDATE_TIMEOUT).await;
+        }
+        self.keep(&key, None);
     }
 
     fn cached(&self, key: &str) -> Option<Option<String>> {
