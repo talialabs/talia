@@ -376,3 +376,47 @@ async fn a_note_alone_deletes_nothing() -> Result<()> {
     assert_eq!(finish(&server, false).await?[0].0, Finishing::Removed);
     Ok(())
 }
+
+/// Neither half of it is lost when the next cleanup ends half-way too.
+#[tokio::test]
+async fn finishing_can_end_half_way_as_well() -> Result<()> {
+    let server = server().await?;
+    sh(
+        &server,
+        "mkdir -p wt/z; echo z > wt/z/z; git -C wt add .; git -C wt commit -qm z",
+    )?;
+    killed(&server)?;
+    sh(&server, "mv wt $aside; chmod 555 $aside/z $git/..")?;
+    let said = finish(&server, false).await?;
+    assert_eq!(said[0].0, Finishing::Failed, "{said:?}");
+    // Still known as whole.
+    sh(
+        &server,
+        "test -e $aside/.git; test ! -e $aside/a; chmod 755 $aside/z",
+    )?;
+    let said = finish(&server, false).await?;
+    assert_eq!(said[0].0, Finishing::Failed, "{said:?}");
+    sh(&server, "test ! -e $aside; test -d $git; chmod 755 $git/..")?;
+    let gone = vec![(Finishing::Removed, METADATA_GONE.to_owned())];
+    assert_eq!(finish(&server, false).await?, gone);
+    sh(&server, "test ! -e $git")
+}
+
+/// Who has the folder has it alone.
+#[tokio::test]
+async fn it_waits_for_who_has_the_folder() -> Result<()> {
+    let server = server().await?;
+    killed(&server)?;
+    sh(&server, "mkdir $aside; mv wt/a $aside")?;
+    let lease = server.leases.open_terminal(&own(&server, "wt")).await;
+    let cleanup = std::sync::Arc::clone(&server.cleanup);
+    let finishing = tokio::spawn(async move { cleanup.finish(false).await.map(|it| it.len()) });
+    for _ in 0..50 {
+        sh(&server, "test ! -e wt/a")?;
+        tokio::task::yield_now().await;
+    }
+    drop(lease);
+    let finished = finishing.await?.map_err(|error| anyhow!("{error}"))?;
+    assert_eq!(finished, 1);
+    sh(&server, "test -e wt/a")
+}
