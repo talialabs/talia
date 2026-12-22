@@ -2084,7 +2084,7 @@ async function registryAgents(walk) {
 
     const listing = walk.calls.list.length;
     await page.goto(`${origin}/settings/providers`);
-    await page.getByRole("button", { name: "Select Walk Agent" }).click();
+    await LOOKS[walk.look].chooseProvider(page, "Walk Agent");
     await page.getByRole("button", { name: "List sessions" }).click({ timeout: 30_000 });
     const kept = page.getByText("A talk the agent kept", { exact: true });
     await kept.waitFor({ timeout: 30_000 });
