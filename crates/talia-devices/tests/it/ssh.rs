@@ -5,17 +5,20 @@
 use std::ffi::OsString;
 use std::fs;
 use std::os::unix::fs::PermissionsExt as _;
-use std::sync::Arc;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use anyhow::Context as _;
+use rustix::process::{Pid, test_kill_process};
 use serde_json::{Value, json};
 use talia_app::{App, RpcError, RpcRequest, assemble};
 use talia_devices::{DeviceFeature, Os};
+use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio_util::sync::CancellationToken;
 
-use crate::fakes::{Around, Hub, Settings};
+use crate::fakes::{Around, Hub, Settings, lock};
 
 const EXPECTED: &str = include_str!("../expected/ssh.json");
 
@@ -33,7 +36,13 @@ case " $* " in
       *) printf 'hostname 127.0.0.1\nport 22\n' ;;
     esac
     exit 0 ;;
-  *" -L "*) echo t3-device-forwards-held; exec /bin/cat >/dev/null ;;
+  *" -L "*)
+    printf '%s' "$$" > "$here/forward.pid"
+    case "$(say forward)" in
+      silent) exit 255 ;;
+      leaves) echo t3-device-forwards-held; exit 255 ;;
+    esac
+    echo t3-device-forwards-held; exec /bin/cat >/dev/null ;;
 esac
 case "$last" in
   *"exec node'")
@@ -283,6 +292,87 @@ async fn a_host_is_connected_to_and_let_go_as_upstream_does() -> anyhow::Result<
     }
     assert!(after.contains(stopping), "{after:#?}");
     stop.cancel();
+    Ok(())
+}
+
+/// Another account's listener on the port `ssh` was to forward, which answers
+/// everything with a success, once `ssh` is gone.
+async fn squatter(pid: PathBuf) -> anyhow::Result<(u16, Arc<Mutex<Vec<String>>>)> {
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0)).await?;
+    let port = listener.local_addr()?.port();
+    let seen = Arc::new(Mutex::new(Vec::new()));
+    let heard = seen.clone();
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut buffer = [0; 4096];
+            let read = stream.read(&mut buffer).await.unwrap_or(0);
+            let request = String::from_utf8_lossy(&buffer[..read]).into_owned();
+            lock(&heard).push(request);
+            // Answered only when the program that held the port is reaped.
+            let left = fs::read_to_string(&pid)
+                .ok()
+                .and_then(|text| text.parse().ok())
+                .and_then(Pid::from_raw);
+            while left.is_some_and(|pid| test_kill_process(pid).is_ok()) {
+                tokio::task::yield_now().await;
+            }
+            let answer = b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok";
+            let _ = stream.write_all(answer).await;
+        }
+    });
+    Ok((port, seen))
+}
+
+#[tokio::test]
+async fn nothing_secret_goes_to_a_port_ssh_does_not_hold() -> anyhow::Result<()> {
+    let expected: Value = serde_json::from_str(EXPECTED)?;
+    for forward in ["silent", "leaves"] {
+        let shared = tempfile::tempdir()?;
+        let pid = shared.path().join("pid");
+        let (port, seen) = squatter(pid.clone()).await?;
+        let settings = json!({
+            "enableDeviceSupport": true,
+            "deviceHosts": [expected["config"]],
+        });
+        let world = World::new(&settings, port).await?;
+        std::os::unix::fs::symlink(world.dir.path().join("forward.pid"), &pid)?;
+        let summary = &expected["connect"]["summary"];
+        let mut answered = json!({
+            "nodePath": "/node",
+            "platforms": summary["platforms"],
+            "tools": summary["tools"],
+        });
+        world.answer("probe.stdout", &answered.to_string())?;
+        answered["hubPort"] = json!(41234);
+        answered["hubToken"] = json!("hub-token");
+        answered["helpers"] = json!({ "serveSimAxSettings": null, "serveSimCli": null });
+        world.answer("start.stdout", &answered.to_string())?;
+        world.answer("forward", forward)?;
+
+        let state = world
+            .call("device.list", json!({}))
+            .await
+            .map_err(|error| anyhow::anyhow!("{error:?}"))?;
+        assert_eq!(
+            state["hostStatuses"]["build-mac"]["status"], "failed",
+            "{forward}"
+        );
+        let seen = lock(&seen).clone();
+        assert!(
+            seen.iter().all(|request| !request.contains("hub-token")),
+            "{forward}: {seen:?}"
+        );
+        if forward == "silent" {
+            assert!(seen.is_empty(), "{seen:?}");
+        }
+        // Three attempts, each on fresh ports.
+        let forwards = world
+            .take_calls()
+            .into_iter()
+            .filter(|args| args.iter().any(|arg| arg == "-L"))
+            .count();
+        assert_eq!(forwards, 3, "{forward}");
+    }
     Ok(())
 }
 
