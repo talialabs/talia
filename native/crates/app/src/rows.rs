@@ -44,7 +44,7 @@ pub fn view(row: &Row, shown: &Shown) -> El {
 
 /// The line at the head of a running turn.
 fn working(look: &Look, words: String) -> El {
-    col().pt(20.0).pb(8.0).role("status").child(
+    col().pt(13.0).pb(6.0).role("status").child(
         row()
             .h(32.0)
             .items_center()

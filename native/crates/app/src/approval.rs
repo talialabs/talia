@@ -10,7 +10,7 @@ use talia_native_client::requests::{Approval, Choose, Decision, File, Reply, ver
 
 use crate::app::App;
 use crate::icons;
-use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY};
+use crate::look::{Look, SMALL, SMALL_MEDIUM, TINY, TINY_MEDIUM, TITLE};
 use crate::rows::Shown;
 
 const LOST: &str = "Provider process is gone. Interrupt or restart the run to respond.";
@@ -21,7 +21,7 @@ pub fn card(approval: &Approval, shown: &Shown) -> El {
         .gap(8.0)
         .items_center()
         .child(icon(&icons::GUARDED, 16.0).color(look.waiting))
-        .child(text(approval.title()).font(SMALL_MEDIUM).color(look.text))
+        .child(text(approval.title()).font(TITLE).color(look.text))
         .children((!approval.app.is_empty()).then(|| {
             text(approval.app.as_str())
                 .font(SMALL)
@@ -77,7 +77,7 @@ fn well(approval: &Approval, shown: &Shown) -> El {
             .wrap_anywhere()
             .selectable(true);
         let words = match approval.what.as_str() {
-            "command" => words.font(TINY.mono().lh(18.0)).color(look.text),
+            "command" => words.font(TINY_MEDIUM.mono().lh(18.0)).color(look.text),
             _ => words.font(SMALL).color(look.muted),
         };
         return well.px(12.0).py(10.0).child(words);
@@ -222,6 +222,9 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
     let off = card.responding || !live;
     let buttons = approval.buttons();
     let request = &approval.request;
+    // The web sets the card's buttons a point larger than the kit does.
+    let mut kit = look.kit.clone();
+    kit.ty.ui_medium = TITLE;
     let answers = |one: &Choose, variant: ButtonVariant| {
         let (request, decision) = (request.clone(), one.decision);
         let button = Button::new(one.label.as_str())
@@ -260,12 +263,12 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
                     main.review(&request);
                 }
             })
-            .build(&look.kit)
+            .build(&kit)
             .key("review")
     });
     let more = (card.more && !buttons.more.is_empty()).then(|| {
         let options = buttons.more.iter().map(|one| {
-            let button = answers(one, ButtonVariant::Ghost).build(&look.kit);
+            let button = answers(one, ButtonVariant::Ghost).build(&kit);
             button.key(format!("option:{}", one.decision.wire()))
         });
         row()
@@ -284,7 +287,7 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .disabled(off)
             .leading(icon(&icons::GUARDED, 13.0).color(look.muted))
             .on_press(changes(request, |card| card.always = !card.always))
-            .build(&look.kit)
+            .build(&kit)
             .key("session")
     });
     let others = (!buttons.more.is_empty()).then(|| {
@@ -294,15 +297,13 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             .expanded(card.more)
             .disabled(off)
             .on_press(changes(request, |card| card.more = !card.more))
-            .build(&look.kit)
+            .build(&kit)
             .key("more")
     });
     let decline = buttons.decline.as_ref().map(|one| {
-        let button = answers(one, ButtonVariant::Neutral).build(&look.kit);
+        let button = answers(one, ButtonVariant::Neutral).build(&kit);
         button.key("decline")
     });
-    // Return approves while no control has the keyboard.
-    let hint = || text("⏎").font(TINY).color(look.raised.alpha(0.6));
     let primary = buttons.primary.as_ref().map(|one| {
         // The switch turns it into an accept for the session.
         let mut one = one.clone();
@@ -312,8 +313,8 @@ fn actions(approval: &Approval, shown: &Shown) -> El {
             one.decision = session.decision;
             one.warning.clone_from(&session.warning);
         }
-        let button = answers(&one, ButtonVariant::Contrast).trailing(hint());
-        button.build(&look.kit).key("approve")
+        let button = answers(&one, ButtonVariant::Contrast);
+        button.build(&kit).key("approve")
     });
 
     col().gap(8.0).children(more).child(
