@@ -108,6 +108,9 @@ const LOOKS = {
 
 export const looks = Object.keys(LOOKS);
 
+/** The cleanup rule looks 2, 10 and 60 seconds after a change; a folder still in use at first goes later. */
+const A_LATER_LOOK = 30_000;
+
 async function waitUntil(done, what, limit = 10_000) {
   const until = Date.now() + limit;
   while (!(await done())) {
@@ -763,7 +766,7 @@ async function storageCleanup(walk) {
   await to("Worktrees");
   const rule = page.getByRole("switch", { name: "Delete worktrees with deleted threads" });
   await rule.click();
-  await waitUntil(isGone(left), "the worktree of a deleted thread to go by itself");
+  await waitUntil(isGone(left), "the worktree of a deleted thread to go by itself", A_LATER_LOOK);
   await settle();
   await shoot("cleanup-rule");
   await to("Maintenance");
@@ -778,7 +781,7 @@ async function storageCleanup(walk) {
 
   rmSync(join(changed, "parity.txt"));
   await deleteNow.click();
-  await waitUntil(isGone(changed), "the folder to go without the file");
+  await waitUntil(isGone(changed), "the folder to go without the file", A_LATER_LOOK);
   await settle();
   assert.ok(existsSync(join(inUse, "README.md")), "the one in use stays");
   // The rule also runs by itself. If it did just before or after the click, the last run removed nothing.
@@ -793,7 +796,7 @@ async function storageCleanup(walk) {
   await deleteThread(walk);
   const question = page.getByRole("alertdialog").filter({ hasText: WORKTREE_TOO });
   if (await question.count()) await answerWorktreeToo(walk, "Cancel");
-  await waitUntil(isGone(inUse), "the worktree to go after its thread, without being asked for");
+  await waitUntil(isGone(inUse), "the worktree to go after its thread, without being asked for", A_LATER_LOOK);
 
   await openSettings(walk, "Worktrees");
   await rule.click();
