@@ -13,13 +13,15 @@ An agent hands work to a child thread and hears of its result.
 - **The agents' tools** (`tools/`): the kernel's `DelegatedTasks`, which talia-mcp serves as `delegate_task`, `task_status` and `task_cancel`, and what `create_threads` asks for each new thread (`created_thread`).
 - **A worktree for the child** (`isolation: "worktree"`): `WorktreeLaunches::base_of_child` (`talia-vcs`) says what to start from, the command commits the child's run as "preparing", and `RunPreparations::prepare_run` (`talia-launch`) makes the worktree and starts the run.
 
+- **A task in a linked environment** (`tools/remote.rs`): `target.environmentId` launches the thread there and records the task here with `remoteChild` instead of a child thread. `RemoteTasks` (`talia-peers`) follows it; `task_status` and `task_cancel` ask it.
+
 ## Proof
 
 `tests/upstream/*.mjs` are cases for `tools/upstream-decide`: upstream's orchestrator, or its `OrchestratorMcpService`, decides on a prepared database. The tests load the same tables, run the same command and compare events, effects and answers. `talia-server`'s `first_turn::delegated` has the scripted `claude` call the tool on the real `/mcp`, and be woken.
 
 ## Missing
 
-- Refused in words, not built: linked environments (`target.environmentId`), and `isolation: "worktree"` in a project of several repositories (`talia-vcs`). A result shared by several environments is not handed on when a wake is stopped.
+- Refused in words, not built: `isolation: "worktree"` in a project of several repositories (`talia-vcs`). A result shared by several environments is not handed on when a wake is stopped.
 - Models that a folder's own config adds are not offered: there are no snapshots by folder (`withWorkspaceModels`).
 - Groups of tasks (T30b).
 - The two refusals of `base_of_child` about the parent's commit were read in upstream's code, not compared with a recording. No test has a parent that is itself in a worktree.

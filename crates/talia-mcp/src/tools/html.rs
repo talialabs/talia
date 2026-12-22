@@ -12,7 +12,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use serde_json::{Value, json};
 
-use super::access::{Services, text, unavailable};
+use super::access::{Services, unavailable};
 use super::output;
 use crate::methods::image_failure;
 use crate::page::{self, Internal, PageError};
@@ -47,7 +47,7 @@ pub(super) struct Render(pub Arc<Services>);
 /// may pass a path or name a local image.
 async fn page_source(services: &Services, call: &ToolCall) -> Result<(Source, bool), ToolError> {
     let calling = services.load_caller(&call.caller).await?;
-    let local = text(&calling.shell, "runtimeMode") == Some("full-access");
+    let local = calling.own("runtimeMode") == Some("full-access");
     let argument = |name: &str| {
         let value = call.arguments.get(name).and_then(Value::as_str);
         value.map(str::to_owned)
@@ -159,7 +159,7 @@ impl Tool for Render {
         let height = call.arguments.get("height").and_then(Value::as_f64);
         let height = height.unwrap_or(MIN_HEIGHT).clamp(MIN_HEIGHT, MAX_HEIGHT);
 
-        let segment = thread_segment(call.caller.grant.thread_id.as_str());
+        let segment = thread_segment(call.caller.agent()?.thread_id.as_str());
         let segment = segment.ok_or_else(|| refused(PageError::Store))?;
         let id = format!("{segment}-{}-html", services.env.get().uuids.v4());
         let folder = services.options.get().state_dir.join("attachments");

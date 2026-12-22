@@ -323,6 +323,45 @@ pub(crate) fn insert_link(conn: &Connection, link: &Link, credential: &str) -> R
     Ok(())
 }
 
+/// Moves the end of a session that has not ended.
+pub(crate) fn extend_session(conn: &Connection, id: &str, expires_at: DateTimeUtc) -> Result<()> {
+    conn.run(
+        "UPDATE auth_sessions SET expires_at = ?1 WHERE session_id = ?2 AND revoked_at IS NULL",
+        params![Time(expires_at), id],
+    )?;
+    Ok(())
+}
+
+/// Spends a code for a link: `consume_link`, but every scope of `required` has
+/// to be in it, and one made for `subject` counts too.
+pub(crate) fn consume_link_with(
+    conn: &Connection,
+    credential: &str,
+    required: &[Scope],
+    subject: &str,
+    now: DateTimeUtc,
+) -> Result<Option<Link>> {
+    Ok(conn.first(
+        &format!(
+            "UPDATE auth_pairing_links SET consumed_at = :now \
+             WHERE credential = :credential AND revoked_at IS NULL AND consumed_at IS NULL \
+             AND expires_at > :now \
+             AND (subject NOT LIKE 'mcp-approval:%' OR subject = :subject) \
+             AND proof_key_thumbprint IS NULL AND requires_connect_approval = 0 \
+             AND NOT EXISTS (SELECT 1 FROM json_each(:required) AS required \
+             WHERE required.value NOT IN \
+             (SELECT value FROM json_each(auth_pairing_links.scopes))) \
+             RETURNING {LINK_COLUMNS}"
+        ),
+        named_params! {
+            ":now": Time(now),
+            ":credential": credential,
+            ":subject": subject,
+            ":required": Json(required),
+        },
+    )?)
+}
+
 /// Spends a code, if it can be spent now: one statement, so that of two
 /// requests with one code only one gets a row back. The caller has no proof
 /// key, so a code bound to one never matches, nor does an agent's.

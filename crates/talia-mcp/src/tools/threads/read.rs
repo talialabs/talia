@@ -146,7 +146,7 @@ fn count(arguments: &Map<String, Value>, key: &str) -> Option<usize> {
 impl Services {
     /// The thread a read names, also by a copied id with raw colons
     /// (`loadReadableThread`).
-    async fn readable(&self, thread_id: &str) -> Result<Value, ToolError> {
+    async fn readable(&self, caller: &Caller, thread_id: &str) -> Result<Value, ToolError> {
         let mut shell = self.shell(thread_id).await.map_err(failed)?;
         if shell.is_none()
             && let Some(stored) = links::readable_delegated_task(thread_id)
@@ -157,7 +157,7 @@ impl Services {
             Some(shell) => Ok(shell),
             None => {
                 let message = format!("Thread {thread_id} is no longer available.");
-                Err(self.not_found(thread_id, &message).await)
+                Err(self.not_found(caller, thread_id, &message).await)
             }
         }
     }
@@ -240,10 +240,9 @@ impl Services {
         arguments: &Map<String, Value>,
     ) -> Result<ToolOutput, ToolError> {
         let _turn = self.history_read().await?;
-        self.only_here(arguments).await?;
         self.caller(caller).await?;
         let named = id_argument(arguments, "threadId").unwrap_or_default();
-        let shell = self.readable(named).await?;
+        let shell = self.readable(caller, named).await?;
         let id = text(&shell, "id").unwrap_or_default().to_owned();
         let id = ThreadId::try_from(id).map_err(failed)?;
 

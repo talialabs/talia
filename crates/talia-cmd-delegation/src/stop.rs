@@ -169,15 +169,19 @@ impl Delegation {
             // Follow-ups share a child.
             let mut seen = HashSet::new();
             let mut result = Ok(());
-            for child_id in own().filter_map(|task| task.child_thread_id.as_ref()) {
-                if !seen.insert(child_id) {
-                    continue;
-                }
-                let is_active = active.contains(child_id);
-                if let Err(error) = self.stop_child(child_id, is_active, stop).await {
+            for task in own() {
+                let stopped = match &task.child_thread_id {
+                    None => self.stop_remote(task, stop).await,
+                    Some(child_id) if !seen.insert(child_id) => continue,
+                    Some(child_id) => {
+                        let is_active = active.contains(child_id);
+                        self.stop_child(child_id, is_active, stop).await
+                    }
+                };
+                if let Err(error) = stopped {
                     tracing::warn!(
                         %thread_id,
-                        %child_id,
+                        task_id = %task.id,
                         error = &error as &dyn std::error::Error,
                         "could not stop a delegated task"
                     );
@@ -186,6 +190,41 @@ impl Delegation {
             }
             result
         })
+    }
+
+    /// A task in a linked environment ends here, and its follower then stops it
+    /// there. One with its result keeps it, but its thread there may have gone on.
+    async fn stop_remote(&self, task: &Subagent, stop: &Stop) -> Result<(), DispatchError> {
+        if value(&task.remote_child).is_none() {
+            return Ok(());
+        }
+        let id = format!("{}:stop:{}", stop.command_id, task.id);
+        let command_id = CommandId::new(id).expect("the id has a prefix");
+        let (parent_thread_id, task_id) = (task.thread_id.clone(), task.id.clone());
+        let command = match &task.result {
+            Some(_) => InternalCommand::DelegatedTaskRemoteStop {
+                command_id,
+                parent_thread_id,
+                task_id,
+            },
+            None => InternalCommand::DelegatedTaskRemoteComplete {
+                command_id,
+                parent_thread_id,
+                task_id,
+                status: RemoteOutcome::Interrupted,
+                result: match &stop.reason {
+                    None => "Stopped with its parent.".to_owned(),
+                    Some(reason) => format!("Stopped with its parent: {reason}"),
+                },
+                executed_model: None,
+                remote_result_run_id: None,
+                stopped_there: None,
+                stop_count: None,
+            },
+        };
+        let dispatcher = self.services().dispatcher.get();
+        let sent = dispatcher.dispatch(command.into(), DispatchOptions::default());
+        sent.await.map(drop)
     }
 
     async fn stop_child(

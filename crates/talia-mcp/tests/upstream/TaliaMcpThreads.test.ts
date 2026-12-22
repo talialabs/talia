@@ -52,7 +52,14 @@ import type * as McpInvocationContext from "./McpInvocationContext.ts";
 import * as McpSessionRegistry from "./McpSessionRegistry.ts";
 import * as ThreadMetadataMcpService from "./ThreadMetadataMcpService.ts";
 import { header, parseBody, writeJson } from "./TaliaMcpDump.ts";
-import { environmentId, layerOutsideClients, toolHandlerServices } from "./TaliaMcpServices.ts";
+import {
+  clientScope,
+  labelOf,
+  levels,
+  linkedCalls,
+  tokenOf as linkTokenOf,
+} from "./TaliaMcpLinkedCalls.ts";
+import { environmentId, toolHandlerServices } from "./TaliaMcpServices.ts";
 
 const instanceId = ProviderInstanceId.make("codex");
 const driver = ProviderDriverKind.make("codex");
@@ -987,6 +994,8 @@ const record = (
     readonly tool: string;
     readonly label: string;
     readonly arguments: Record<string, unknown>;
+    /** The access of the link that calls; the thread's agent without it. */
+    readonly as?: (typeof levels)[number];
   }>,
   seeded: ReadonlyArray<OrchestrationV2DomainEvent> = seed,
 ) =>
@@ -1006,7 +1015,20 @@ const record = (
       });
       const server = McpHttpServer.layer.pipe(
         Layer.provide(registry),
-        Layer.provide(layerOutsideClients),
+        Layer.provide(
+          Layer.succeed(McpHttpServer.McpClientAuthenticator, {
+            authenticate: (request) => {
+              const level = levels.find(
+                (one) => request.headers.authorization === `Bearer ${linkTokenOf(one)}`,
+              );
+              return Effect.succeed(
+                level === undefined
+                  ? undefined
+                  : clientScope(environmentId, level),
+              );
+            },
+          }),
+        ),
         Layer.provide(Layer.succeedContext(context)),
       );
       yield* HttpRouter.serve(server, {
@@ -1016,18 +1038,20 @@ const record = (
 
       const http = yield* HttpClient.HttpClient;
       let nextId = 1;
-      const post = (body: unknown, session?: string) =>
+      const post = (body: unknown, session?: string, token = "tokentalia") =>
         http.post("/mcp", {
           headers: {
             accept: "application/json, text/event-stream",
-            authorization: "Bearer tokentalia",
+            authorization: `Bearer ${token}`,
             ...(session === undefined ? {} : { "mcp-session-id": session }),
           },
           body: HttpBody.text(JSON.stringify(body), "application/json"),
         });
       const recorded: Array<unknown> = [];
       for (const given of calls) {
-        const opened = yield* post({
+        const token = given.as === undefined ? undefined : linkTokenOf(given.as);
+        const opened = yield* post(
+          {
           jsonrpc: "2.0",
           id: nextId++,
           method: "initialize",
@@ -1036,7 +1060,10 @@ const record = (
             capabilities: {},
             clientInfo: { name: "talia-recorder", version: "1.0.0" },
           },
-        });
+          },
+          undefined,
+          token,
+        );
         const session = opened.headers["mcp-session-id"];
         const answer = yield* post(
           {
@@ -1046,9 +1073,31 @@ const record = (
             params: { name: given.tool, arguments: given.arguments },
           },
           session,
+          token,
         );
         const parsed = parseBody(answer.headers["content-type"], yield* answer.text);
         const body = parsed.value as { readonly result?: unknown; readonly error?: unknown };
+        if (given.as !== undefined) {
+          // Only whether the link may is of interest, and how it is refused.
+          launches.splice(0);
+          const result = body.result as {
+            readonly isError?: boolean;
+            readonly content: ReadonlyArray<{ readonly text?: string }>;
+          };
+          const failed = result?.isError === true ? (result.content[0]?.text ?? "") : undefined;
+          recorded.push({
+            ...given,
+            answer:
+              body.error !== undefined
+                ? { notRun: (body.error as { readonly message: string }).message }
+                : failed === undefined
+                  ? "ok"
+                  : failed.endsWith("internal server error.")
+                    ? "reached a service that is only a mock"
+                    : { failed },
+          });
+          continue;
+        }
         const asked = launches.splice(0).map((one) => JSON.parse(JSON.stringify(one)));
         recorded.push({
           ...given,
@@ -1083,4 +1132,29 @@ it.live(
       [...seed, rootNode],
     ),
   120_000,
+);
+
+// Every tool, for links of every access.
+const linkedFrom = seed.length;
+for (const level of levels) {
+  thread(`t-of-${level}`, 10, {
+    runtimeMode: level === "read-only" ? "approval-required" : level,
+    linkOrigin: { sessionId: `session-${level}`, label: labelOf(level), access: level },
+  });
+}
+thread("t-users-narrow", 9, { runtimeMode: "approval-required" });
+thread("t-users-broad", 8);
+const linkedSeed = seed.splice(linkedFrom);
+
+it.live(
+  "talia: linked environments",
+  () =>
+    record(
+      "wire/linked-callers.json",
+      { threadGroupsEnabled: true, agentFeedback: { mode: "auto" } } as never,
+      scope,
+      linkedCalls,
+      linkedSeed,
+    ),
+  300_000,
 );

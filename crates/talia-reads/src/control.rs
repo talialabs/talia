@@ -562,6 +562,37 @@ pub(crate) fn app_owned_task_thread(
     owner.map(to_thread_id).transpose()
 }
 
+/// The condition is spelled as in the index of migration 167, or the index is
+/// not used.
+const OPEN_REMOTE_TASKS: &str =
+    "SELECT thread_id, subagent_id FROM orchestration_v2_projection_subagents
+  INDEXED BY orchestration_v2_projection_subagents_remote_idx
+WHERE origin = 'app_owned' AND child_thread_id IS NULL
+  AND json_valid(payload_json) AND json_type(payload_json, '$.remoteChild') = 'object'
+  AND (
+  json_type(payload_json, '$.result') = 'null'
+  OR (
+    json_extract(payload_json, '$.status') IN ('cancelled', 'interrupted')
+    AND json_type(payload_json, '$.remoteChild.stoppedThere') IS NOT 'true'
+  )
+  OR json_type(payload_json, '$.remoteChild.stoppedThere') = 'false'
+) = 1";
+
+pub(crate) fn open_remote_tasks(conn: &Connection) -> Result<Vec<(ThreadId, NodeId)>, Failure> {
+    let mut statement = conn.prepare_cached(OPEN_REMOTE_TASKS)?;
+    let rows = statement.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?;
+    let rows = rows.collect::<Result<Vec<(String, String)>, _>>()?;
+    let task = |(thread, task)| {
+        let task = NodeId::new(task).map_err(|error| {
+            Failure::Read(ReadError::Failed {
+                cause: cause(error),
+            })
+        })?;
+        Ok((to_thread_id(thread)?, task))
+    };
+    rows.into_iter().map(task).collect()
+}
+
 fn to_thread_id(id: String) -> Result<ThreadId, Failure> {
     ThreadId::new(id).map_err(|error| {
         Failure::Read(ReadError::Failed {
