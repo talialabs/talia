@@ -4225,6 +4225,7 @@ dependencies = [
  "futures-util",
  "hyper",
  "hyper-util",
+ "nix 0.32.0",
  "regex",
  "rustix",
  "serde",
@@ -4598,6 +4599,7 @@ dependencies = [
 name = "talia-tailscale"
 version = "0.0.0"
 dependencies = [
+ "futures-util",
  "http-body-util",
  "hyper",
  "hyper-rustls",

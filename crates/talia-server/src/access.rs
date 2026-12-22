@@ -1,6 +1,7 @@
 //! How the person who started the server gets in: upstream's `startupAccess.ts`
-//! and `openStartupBrowser`. The token goes to standard output and nowhere
-//! else.
+//! and `openStartupBrowser`. The token is printed to standard output; as
+//! upstream has it, it also lies in clear in the database until it is used or
+//! too old.
 
 use std::io::Write as _;
 use std::net::{IpAddr, Ipv4Addr, UdpSocket};
