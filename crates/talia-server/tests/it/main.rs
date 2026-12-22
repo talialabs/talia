@@ -4,6 +4,7 @@ mod clone_killed;
 mod defaults;
 mod first_turn;
 mod install;
+mod lan;
 mod launches;
 mod login_path;
 mod memory;

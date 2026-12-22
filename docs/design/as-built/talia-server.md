@@ -26,6 +26,13 @@ does a method the contract does not have, or has as the other kind.
   call. **`RpcRequest::payload` is the decoded value**: a handler need not decode
   again. Decoding twice does no harm (tried on the 1207 recorded payloads that
   decode).
+- **`--lan`** (`private_network.rs`, upstream's `startupAccess.ts`): without a
+  `--host` of one's own the server listens on 0.0.0.0 and closes, before a byte is
+  read, each connection whose near or far end is not loopback or a private range of
+  IPv4 (LAN, tailnet, CGNAT; not link-local), logged at most once a minute. The
+  address printed for other devices is the first such one of the interfaces that
+  are not virtual, the tailnet's last. A test of the whole only comes from this
+  machine. Upstream's service launcher, which turns it on by itself, is not built.
 - **Stop** on SIGTERM (exit 0) and SIGINT (130): sockets close with 1001, stop
   hooks run, the hooks' token is cancelled, the store closes. A second signal
   ends the process at once. Exit 78 when another server has the folder.
@@ -130,8 +137,8 @@ beside it.
 
 ## Missing
 
-- `--mode desktop`, `--dev-url`, `--bootstrap-fd`, `--lan`, Tailscale: refused by
-  name. No subcommands but `start` and `serve`.
+- `--mode desktop`, `--dev-url`, `--bootstrap-fd`, Tailscale: refused by name, and
+  so are their variables. No subcommands but `start` and `serve`.
 - Capabilities stay unannounced until they work in the app. Announced: threadStop,
   threadSettlement, threadSnooze, threadPinning, threadPinReorder,
   threadActiveReorder, threadAutoSettleOptOut, threadVisitedTracking,

@@ -62,11 +62,15 @@ impl Closed {
     }
 }
 
+/// Which connections are served, by both of their ends.
+type Rule = fn(Option<SocketAddr>, SocketAddr) -> bool;
+
 /// A listener that hands on only connections within the private network.
 pub(crate) struct PrivateOnly {
     inner: TcpListener,
     clock: Arc<dyn Clock>,
     closed: Closed,
+    rule: Rule,
 }
 
 impl PrivateOnly {
@@ -75,6 +79,7 @@ impl PrivateOnly {
             inner,
             clock,
             closed: Closed::default(),
+            rule: accepts,
         }
     }
 }
@@ -88,7 +93,7 @@ impl Listener for PrivateOnly {
             // The plain listener waits out the errors of `accept`.
             let (stream, peer) = Listener::accept(&mut self.inner).await;
             let local = stream.local_addr().ok();
-            if accepts(local, peer) {
+            if (self.rule)(local, peer) {
                 return (stream, peer);
             }
             drop(stream);
@@ -203,7 +208,30 @@ pub(crate) fn address() -> Ipv4Addr {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use talia_prims::ManualClock;
+    use tokio::io::AsyncReadExt as _;
+
     use super::*;
+
+    #[tokio::test]
+    async fn a_refused_connection_is_closed_and_the_next_one_served() {
+        fn all_but_the_first(_: Option<SocketAddr>, _: SocketAddr) -> bool {
+            static SEEN: AtomicBool = AtomicBool::new(false);
+            SEEN.swap(true, Ordering::SeqCst)
+        }
+        let inner = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let at = inner.local_addr().unwrap();
+        let mut listener = PrivateOnly::new(inner, Arc::new(ManualClock::at(0)));
+        listener.rule = all_but_the_first;
+        let accepting = tokio::spawn(async move { listener.accept().await.1 });
+        let mut refused = TcpStream::connect(at).await.unwrap();
+        // It is closed without a byte.
+        assert_eq!(refused.read(&mut [0; 1]).await.unwrap_or(0), 0);
+        let served = TcpStream::connect(at).await.unwrap();
+        assert_eq!(accepting.await.unwrap(), served.local_addr().unwrap());
+    }
 
     #[test]
     fn only_private_addresses_of_ipv4_are_served() {
