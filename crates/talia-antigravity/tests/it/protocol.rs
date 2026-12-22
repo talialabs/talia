@@ -263,3 +263,25 @@ fn what_a_subagent_does_is_not_the_threads() {
     let update = json!({"sessionUpdate": "tool_call", "toolCallId": child, "title": "x"});
     assert_eq!(reported(&mut Reports::new(catalog()), update), None);
 }
+
+/// Against `tests/fixtures/subagents.json`, which upstream's function wrote.
+#[test]
+fn subagents_are_read_as_upstream_does() {
+    let text = include_str!("../fixtures/subagents.json");
+    let cases: Vec<Value> = serde_json::from_str(text).unwrap();
+    assert!(cases.len() > 40);
+    for (at, case) in cases.iter().enumerate() {
+        let report = flavor().subagent(&call(&case["call"])).map(|report| {
+            json!({
+                "nativeTaskId": report.task,
+                "prompt": report.prompt,
+                "title": report.title,
+                "model": report.model,
+                "status": report.status,
+                "childSessionId": report.session,
+                "result": report.result,
+            })
+        });
+        assert_eq!(report.unwrap_or_default(), case["report"], "case {at}");
+    }
+}

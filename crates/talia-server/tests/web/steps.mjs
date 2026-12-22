@@ -8,6 +8,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
+import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
 import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 
 /** What the guard of the real `claude` lets through (`real-claude.mjs`). */
@@ -1269,6 +1270,93 @@ async function terminal(walk) {
   await remember(walk, "terminal");
 }
 
+/**
+ * A server started in a terminal is listed beside the thread and stopped from
+ * there. A program in the terminal shows on the diagnostics page, which reads
+ * the processes while it is open, and is ended from there.
+ */
+async function diagnostics(walk) {
+  const { page, origin, settle, shoot, sandbox } = walk;
+  await newThread(walk);
+  await send(page, "A thread with a server and a long command");
+  await said(page, HELLO).waitFor();
+  await LOOKS[walk.look].openTerminal(page);
+  const input = page.getByRole("textbox", { name: "Terminal input" });
+  const type = async (line) => {
+    await input.focus();
+    await page.keyboard.type(line);
+    await page.keyboard.press("Enter");
+  };
+  await input.waitFor();
+  await page.locator("pre.sr-only").filter({ hasText: /\$\s*$/ }).first().waitFor({ state: "attached" });
+
+  const port = await new Promise((done) => {
+    const probe = createServer().listen(0, "127.0.0.1", () => {
+      const { port } = probe.address();
+      probe.close(() => done(port));
+    });
+  });
+  const script = join(sandbox.dir, "walk-server.js");
+  writeFileSync(
+    script,
+    `require("node:http").createServer((_, answer) => answer.end("<title>walk</title>")).listen(${port}, "127.0.0.1");`,
+  );
+  await type(`'${process.execPath}' '${script}' &`);
+  const reached = () =>
+    fetch(`http://127.0.0.1:${port}/`).then(
+      () => true,
+      () => false,
+    );
+  await waitUntil(reached, "the server answers");
+
+  const stop = page.getByRole("button", { name: `Stop localhost:${port}` });
+  await stop.waitFor({ timeout: 30_000 });
+  await shoot("local-server");
+  // The button shows while the pointer is over the server.
+  await page.getByRole("button", { name: new RegExp(`^localhost:${port} `) }).hover();
+  await stop.click();
+  await waitUntil(async () => !(await reached()), "the server is stopped");
+  await stop.waitFor({ state: "detached" });
+
+  // The page lists each process twice: in the monitor's tree and among the
+  // live processes, which another call reads. A command is ended from each.
+  for (const [seconds, list] of [["4321", "first"], ["4322", "last"]]) {
+    await type(`sleep ${seconds}`);
+    const sleeping = () =>
+      readdirSync("/proc").find((entry) => {
+        if (!/^\d+$/.test(entry)) return false;
+        try {
+          const words = readFileSync(`/proc/${entry}/cmdline`, "utf8");
+          const environment = readFileSync(`/proc/${entry}/environ`, "utf8");
+          return words === `sleep\0${seconds}\0` && environment.includes(sandbox.dir);
+        } catch {
+          return false; // ended meanwhile, or somebody else's
+        }
+      });
+    await waitUntil(sleeping, "the command runs");
+    const pid = sleeping();
+
+    const thread = page.url();
+    await page.goto(`${origin}/settings/diagnostics`);
+    const row = page.getByRole("row").filter({ has: page.getByRole("cell", { name: pid, exact: true }) });
+    const interrupt = row.getByRole("button", { name: "Send SIGINT" });
+    await waitUntil(async () => (await interrupt.count()) === 2, "both lists show the command", 30_000);
+    // The monitor sends every second, so the sockets are never quiet.
+    await settle(500, 1_000);
+    await shoot(`diagnostics-${seconds}`);
+    await interrupt[list]().click();
+    await waitUntil(() => sleeping() === undefined, "the command has ended");
+    // The list that was clicked reads again; as upstream's page, the monitor's
+    // tree does not make the other list do so.
+    await waitUntil(async () => (await interrupt.count()) < 2, "the command has left the list", 30_000);
+    await page.goto(thread);
+    await input.waitFor();
+  }
+  const calls = walk.calls.lines().filter((line) => /signalProcess|stopLocalServer|ResourceTelemetry|DiscoveredLocal/.test(line));
+  assert.deepEqual(calls.filter((line) => /^(FAILS|missing)/.test(line)), [], "every one of the calls is answered");
+  assert.ok(calls.some((line) => line.includes("server.signalProcess")), "the page signaled through the server");
+}
+
 /** What a phone shows one after the other: a changed file, the threads, the settings. */
 async function smallWindow(walk) {
   const { page, settle, shoot } = walk;
@@ -1307,15 +1395,9 @@ const UNANSWERED = {
   "workspace.taskFolder": "no task folders, which is right for a plain project",
   "provider.auth.subscribe": "no sign-in from here yet: idle, with no way to sign in",
   "provider.install.subscribe": "nothing is installed from here: idle",
-  "server.getProcessResourceHistory": "its error field says that no history is recorded",
-  "server.getProviderRuntimeModeLimits": "no limits, so every permission level is offered",
-  "server.getResourceTelemetryHistory": "empty, below the monitor's \"Unavailable\"",
   "server.getTraceDiagnostics": "its error field says that no trace files are written",
-  "server.reportClientActivity": "nothing reads it yet",
   "server.searchAcpRegistry": "its error says that the registry is not built",
   subscribeDeviceState: "device tools are not built; the page calls their version unknown",
-  subscribeDiscoveredLocalServers: "no local servers are looked for",
-  subscribeResourceTelemetry: "the monitor is \"Unavailable\", and the page says why",
 };
 
 /** A text of loading, and one of an error nobody can do anything with. */
@@ -1323,8 +1405,6 @@ const LOADING =
   /\b(Loading|Checking|Discovering|Collecting|Fetching|Scanning|Connecting|Detecting)\b[^|]{0,60}(…|\.\.\.)|\bWaiting for\b|^(\.\.\.|…)$/;
 const BROKEN =
   /\w+\.\w+ is not available on this server yet|Defect|SchemaError|_tag|\[object |\bundefined\b|\bNaN\b|An error occurred|went wrong|Unknown request|Failed to|Could not/;
-/** Upstream's own words, which are right here: its tree without a monitor. */
-const EXPECTED = ["Waiting for the native process monitor."];
 
 /**
  * Every page of the settings, with a second Claude account and MCP servers of
@@ -1338,6 +1418,10 @@ async function everySettingsPage(walk) {
   mkdirSync(join(sandbox.dir, "claude-other"), { recursive: true });
   writeFileSync(join(sandbox.dir, "claude-other", ".claude.json"), server("other-server"));
   const logged = () => readFileSync(sandbox.serverLog, "utf8");
+  // A fresh load: what a step before had open would be read again after the
+  // restart below, from a GitHub that step has closed.
+  await page.goto(origin);
+  await settle();
   // From before the restart, after which the server names every missing call anew.
   const before = logged().length;
   // With Codex, whether or not the step of Codex came before.
@@ -1348,7 +1432,7 @@ async function everySettingsPage(walk) {
   const check = async (name) => {
     const body = await page.locator("body").innerText();
     for (const line of body.split("\n").map((line) => line.trim())) {
-      if ((LOADING.test(line) || BROKEN.test(line)) && !EXPECTED.includes(line)) wrong.push(`${name}: ${line.slice(0, 200)}`);
+      if (LOADING.test(line) || BROKEN.test(line)) wrong.push(`${name}: ${line.slice(0, 200)}`);
     }
     const spinning = await page.locator('[role="status"][aria-label="Loading"], [data-slot="skeleton"]').filter({ visible: true }).count();
     if (spinning > 0) wrong.push(`${name}: ${spinning} spinners or placeholders`);
@@ -1356,7 +1440,8 @@ async function everySettingsPage(walk) {
   };
   const visit = async (name) => {
     await page.goto(`${origin}/settings/${name}`);
-    await settle();
+    // The resource monitor sends every second, so that page is never quiet.
+    await settle(2_500, name === "diagnostics" ? 5_000 : 25_000);
   };
   // The redesigned app has one page more.
   for (const name of walk.look === "redesign" ? [...SETTINGS, "layout"] : SETTINGS) {
@@ -1718,6 +1803,62 @@ async function pullRequestsPage(walk) {
 }
 
 /**
+ * The issues of a project on GitHub: the list, one issue, a comment on it, and
+ * a thread linked to it from there.
+ */
+async function issuesPage(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const github = join(sandbox.dir, "github-issues");
+  mkdirSync(github);
+  const socket = join(github, "api.sock");
+  writeGh(sandbox.bin, github, socket);
+  writeNoSsh(sandbox.bin);
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", "git@github.com:Acme/App.git");
+  const fake = await servePage(socket, issues);
+  try {
+    // Upstream asks `gh` for its socket once, as it starts.
+    await walk.restart();
+    await page.goto(`${origin}/issues`);
+    await page.getByText(ISSUES.row, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("issues-list");
+    await page.getByText(ISSUES.row, { exact: true }).first().click();
+    await page.getByText(ISSUES.remark, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("issue");
+    await page.getByPlaceholder("Leave a comment").fill(ISSUES.said);
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+    await waitUntil(() => fake.asked.includes("POST /repos/Acme/App/issues/7/comments"), "the comment reaches GitHub");
+    await page.getByRole("button", { name: "Link to thread" }).click();
+    await page.getByRole("dialog").getByRole("option").first().click();
+    await page.getByRole("button", { name: "Linked from 1 thread" }).waitFor();
+    await settle();
+    await shoot("issue-linked");
+    // Unlinked again, from beside the thread: the app reads a linked issue
+    // wherever it shows the thread, and this GitHub closes with the step.
+    const linked = /^Issue #7:/;
+    await page.getByLabel(linked).first().hover();
+    await page.getByRole("link", { name: linked }).first().click();
+    await page.getByRole("button", { name: "Unlink from thread" }).click();
+    await page.getByRole("button", { name: "Link to thread" }).waitFor();
+    await page.getByLabel(linked).first().waitFor({ state: "hidden" });
+    await settle();
+    await shoot("issue-unlinked");
+    await LOOKS[walk.look].closePanel(page);
+    const calls = walk.calls.list
+      .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(calls, [], "every call of the page is answered");
+    // Away from the page: after a later restart it would be read again.
+    await page.goto(origin);
+  } finally {
+    fake.close();
+  }
+}
+
+/**
  * A pull request is opened as a thread: from its page in a worktree and with a
  * task for the agent, and from the branch list of a new thread in the folder.
  */
@@ -2036,12 +2177,14 @@ const STEPS = [
   { name: "a fork", run: fork, needs: ["add a project"] },
   { name: "a side chat", run: sideChat, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },
+  { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
   { name: "a pull request from the git menu", run: pullRequest, needs: ["add a project"] },
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
+  { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },

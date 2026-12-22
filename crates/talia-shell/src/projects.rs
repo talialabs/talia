@@ -2,7 +2,7 @@
 
 use async_trait::async_trait;
 use futures_util::stream::BoxStream;
-use talia_contracts::OrchestrationProjectShell;
+use talia_contracts::{OrchestrationProjectShell, RepositoryIdentity};
 use talia_kernel::Cause;
 
 /// The projects the sidebar groups threads by. `talia-projects` holds them;
@@ -26,6 +26,12 @@ pub trait ProjectShells: Send + Sync {
     /// has it from then on.
     fn resolutions(&self) -> BoxStream<'static, String> {
         Box::pin(futures_util::stream::pending())
+    }
+
+    /// What `workspace_root` is a checkout of, waiting for git where `list`
+    /// does not know yet, for a reader that cannot answer without it.
+    async fn identity(&self, _workspace_root: &str) -> Option<RepositoryIdentity> {
+        None
     }
 }
 

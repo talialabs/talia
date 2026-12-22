@@ -1,0 +1,63 @@
+# talia-telemetry
+
+`TelemetryFeature` answers what every client asks and what the diagnostics page
+reads from the machine. It sends nothing anywhere: upstream's `AnalyticsService`,
+which posts usage events to its own service, is not ported.
+
+## What exists
+
+| Call | What it does |
+| --- | --- |
+| `server.reportClientActivity` | Keeps each tab's report for its time to live. The scan for local servers runs only while somebody looks. |
+| `server.getProviderRuntimeModeLimits` | The permission modes a Claude account's settings files rule out for a folder. |
+| `subscribeDiscoveredLocalServers` | Web servers that a terminal or an agent of this server started, and configured addresses. |
+| `preview.stopLocalServer` | Ends such a server's process group (`servers/stop.rs`). |
+| `subscribeResourceTelemetry`, `server.getResourceTelemetryHistory`, `server.getProcessResourceHistory`, `server.retryResourceTelemetry` | The monitor (`monitor/`). |
+| `server.signalProcess` | Signals one process below the server (`signal.rs`). |
+
+The capability `localServerStop` is announced everywhere but on Windows.
+
+## What ends processes
+
+- `signal.rs`: never the server itself; only a process that a reading taken for
+  the call finds below it, with the start time the page showed.
+- `servers/stop.rs`: only a listed server that a fresh scan still gives to the
+  same pid and port, and never a group that holds part of this server. `SIGTERM`,
+  and `SIGKILL` after three seconds.
+
+## The monitor
+
+- No sidecar: the server reads `/proc` itself, once a second, while somebody
+  subscribes. Elsewhere it reads through `sysinfo`, as upstream's sidecar does.
+- It keeps an hour of readings, at most 3600 of them or 20000 process entries.
+- Names, never command lines.
+
+## Missing, and where it differs
+
+- macOS is built the same way and is not tested.
+- No host power state (upstream learns it from its desktop app), no desktop
+  processes, and no attribution to a provider or a terminal: every process below
+  the server is a `server-child`. Upstream's collector does not produce
+  `provider-root` or `terminal-root` either.
+- A process seen for the first time, or again after half a minute, shows 0 % of
+  the processor for one reading; upstream shows its collector's own average.
+- A retry empties the history, as a restart of upstream's sidecar does.
+- Stopping a server does not tell the Claude adapter that a person stopped its
+  command.
+- A permission-mode question about a removed managed worktree is not moved to the
+  project's folder first.
+- A client's leases end by their time to live, not when its socket closes.
+
+## Surprises
+
+- `node` calls its main thread `node-MainThread`, and that is the name shown.
+- Upstream's `refresh` before a signal writes the reading into the history and
+  sends it to subscribers; so does this.
+
+## Proof
+
+`tests/oracle/regenerate.sh` records, under upstream's code: the answers of its
+running server (`calls.mjs`), its tree, sums and histories over made-up readings
+(`monitor.mjs`) and each answer of `signal` (`signal.mjs`). `cargo test` compares
+with the recordings. The walk step "a server in a terminal, and the diagnostics
+page" stops a server and ends a command from the unmodified web app.

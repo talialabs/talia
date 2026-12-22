@@ -30,10 +30,11 @@ mod summary;
 mod talk;
 mod viewed;
 
+pub use activity::reactions;
 pub use branch::BranchLookup;
 pub use clone::Repositories;
 pub use discovery::Discovery;
-pub use feature::PullRequestsFeature;
+pub use feature::{GitHubClient, PullRequestsFeature};
 pub use linked::linked_threads;
 pub use links::PullRequestCommands;
 pub use list::Listing;

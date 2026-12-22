@@ -131,6 +131,15 @@ impl App {
         }
     }
 
+    /// Stops the clock at `now`, for pictures of a real server.
+    #[cfg(feature = "tooling")]
+    pub(crate) fn stop_time(&mut self, now: Millis) {
+        static STOPPED: std::sync::OnceLock<Millis> = std::sync::OnceLock::new();
+        let _ = STOPPED.set(now);
+        self.clock = || STOPPED.get().copied().unwrap_or_default();
+        self.now = (self.clock)();
+    }
+
     /// After the first frame: goes on with the session of the last time.
     pub fn resume(&mut self) {
         if let Some(session) = self.store.load() {
