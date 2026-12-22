@@ -203,7 +203,7 @@ impl Delegation {
             });
             let options = DispatchOptions {
                 mode_limit: Some(cancel.limit),
-                also: None,
+                ..DispatchOptions::default()
             };
             let sent = self.send_with(command, options).await;
             sent.map_err(|error| raised(&error).unwrap_or_else(|| internal(error)))?;

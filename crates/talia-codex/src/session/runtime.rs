@@ -49,6 +49,7 @@ impl SessionRuntime for CodexSession {
     fn features(&self) -> SessionFeatures {
         SessionFeatures {
             resume_turn: true,
+            compact: true,
             apply_thread_title: true,
             unload_thread: true,
             reports_steer_acceptance: true,
@@ -87,6 +88,20 @@ impl SessionRuntime for CodexSession {
         let provider_thread = input.provider_thread.id.clone();
         let started = self.0.start(input).await;
         started.map_err(|error| AdapterError::TurnStart {
+            driver: driver(),
+            thread,
+            provider_thread,
+            run,
+            refused_before_prompt: false,
+            cause: Some(cause(error)),
+        })
+    }
+
+    async fn compact_thread(&self, input: StartTurn) -> Result<(), AdapterError> {
+        let (thread, run) = (input.thread_id.clone(), input.run_id.clone());
+        let provider_thread = input.provider_thread.id.clone();
+        let compacted = self.0.compact(input).await;
+        compacted.map_err(|error| AdapterError::TurnStart {
             driver: driver(),
             thread,
             provider_thread,

@@ -28,7 +28,8 @@ use talia_claude_events::{Action, ClaudeEvents, Config, ProcessExit, ProcessId, 
 use talia_contracts::McpStartupFailureSignIn;
 use talia_model::*;
 use talia_provider::{
-    AdapterError, AdapterEvent, ContinuationRequest, MCP_SERVER, OpenAdapterSession, OpenSession,
+    AdapterError, AdapterEvent, ContinuationDelivery, ContinuationRequest, MCP_SERVER,
+    OpenAdapterSession, OpenSession,
 };
 use tokio::sync::{Notify, mpsc, watch};
 use tokio_util::sync::CancellationToken;
@@ -331,6 +332,7 @@ impl Shared {
             } => {
                 let shared = Arc::downgrade(self);
                 self.adapter.host.continuations.offer(ContinuationRequest {
+                    delivery: ContinuationDelivery::Buffered,
                     thread_id: thread,
                     provider_thread_id: provider_thread,
                     driver: self.adapter.driver.clone(),

@@ -225,6 +225,7 @@ impl<'a> Package<'a> {
         word_styles: WordStyles<'_>,
         partial: bool,
     ) -> Flow<Tree> {
+        self.cancel.check()?;
         let mut complex_script = self.complex_script.take();
         if let Some(complex) = &mut complex_script {
             complex.next_part();
