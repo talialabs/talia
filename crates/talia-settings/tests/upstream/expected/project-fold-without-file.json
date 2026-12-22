@@ -182,6 +182,31 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "projectSettingsOverrides": {
+    "project-row": {
+     "defaultThreadEnvMode": "worktree",
+     "defaultAutoPull": true
+    }
+   },
+   "projectSettingsFolded": true,
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn"
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "projectSettingsOverrides": {
+     "project-row": {
+      "defaultThreadEnvMode": "worktree",
+      "defaultAutoPull": true
+     }
+    },
+    "projectSettingsFolded": true,
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn"
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,

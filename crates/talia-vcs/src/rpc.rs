@@ -8,7 +8,8 @@ use talia_app::{Registry, RpcError, RpcRequest, RpcSink, Streaming};
 use talia_contracts::lit;
 use talia_contracts_rpc::{
     VcsRefreshStatusPayload, VcsRefreshStatusResponseVariant1, VcsStatusInput,
-    VcsStatusSubscriptionInput,
+    VcsStatusSubscriptionInput, WorktreeSetupCancelInput, WorktreeSetupCancelResult,
+    WorktreeSetupSubscribeInput,
 };
 
 use crate::error::Result;
@@ -45,6 +46,13 @@ impl Services {
     async fn refresh_branch(&self, input: VcsStatusInput) -> Result<Value, RpcError> {
         self.broadcaster.refresh_branch_status(&input.cwd).await?;
         Ok(Value::Null)
+    }
+}
+
+impl Services {
+    async fn cancel_setup(&self, input: WorktreeSetupCancelInput) -> Result<Value, RpcError> {
+        let cancelled = self.setups.cancel(&input.thread_id).await;
+        encode(WorktreeSetupCancelResult { cancelled })
     }
 }
 
@@ -92,9 +100,25 @@ impl Streaming for SubscribeBranch {
     }
 }
 
+struct SubscribeSetup(Shared);
+
+#[async_trait]
+impl Streaming for SubscribeSetup {
+    async fn run(&self, request: RpcRequest, sink: &mut dyn RpcSink) -> Result<(), RpcError> {
+        let input: WorktreeSetupSubscribeInput = decode(request.payload)?;
+        let left = request.cancelled;
+        tokio::select! {
+            done = self.0.get().setups.stream(&input, sink) => done,
+            () = left.cancelled() => Ok(()),
+        }
+    }
+}
+
 pub(crate) fn register(app: &mut Registry, services: &Shared) {
     app.stream("subscribeVcsStatus", SubscribeStatus(services.clone()));
     app.stream("subscribeVcsBranch", SubscribeBranch(services.clone()));
+    app.stream("subscribeWorktreeSetup", SubscribeSetup(services.clone()));
+    unary!(app, services, "worktreeSetup.cancel", cancel_setup);
     unary!(app, services, "vcs.refreshStatus", refresh_status);
     unary!(app, services, "vcs.refreshBranch", refresh_branch);
     unary!(app, services, "vcs.listRefs", list_refs);
@@ -104,4 +128,5 @@ pub(crate) fn register(app: &mut Registry, services: &Shared) {
     unary!(app, services, "vcs.init", init);
     unary!(app, services, "vcs.createWorktree", create_worktree);
     unary!(app, services, "vcs.removeWorktree", remove_worktree);
+    unary!(app, services, "workspace.listFolders", list_folders);
 }

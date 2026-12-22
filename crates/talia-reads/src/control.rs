@@ -1,6 +1,7 @@
 //! The small reads of single records and facts
 //! (`ProjectionStore.ts:8586-9602`).
 
+use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -8,7 +9,7 @@ use talia_contracts::{
     OrchestrationV2NotificationSource as NotificationSource,
     OrchestrationV2TurnItemNotification as NotificationItem,
 };
-use talia_kernel::{EffectRequest, EffectStatus, ReadError, StoredEffect, cause};
+use talia_kernel::{EffectRequest, EffectStatus, FolderUser, ReadError, StoredEffect, cause};
 use talia_model::*;
 use talia_store::rusqlite::{self, Connection};
 use talia_store::{FromRow, Json};
@@ -62,7 +63,74 @@ pub(crate) fn live_nested_threads(
         .collect()
 }
 
+#[derive(Clone)]
 struct Pair(String, String);
+
+struct ThreadRow {
+    thread_id: String,
+    project_id: String,
+    worktree_path: Option<String>,
+    parent_thread_id: Option<String>,
+    relationship: Option<String>,
+}
+
+impl FromRow for ThreadRow {
+    fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        Ok(Self {
+            thread_id: row.get(0)?,
+            project_id: row.get(1)?,
+            worktree_path: row.get(2)?,
+            parent_thread_id: row.get(3)?,
+            relationship: row.get(4)?,
+        })
+    }
+}
+
+/// `getRestoreIsolationThreads` without its shells, `getCheckpointScopeCwds`
+/// and `getLiveSessionCwds`.
+pub(crate) fn folder_users(conn: &Connection) -> Result<Vec<FolderUser>, Failure> {
+    let threads = Sql::new(
+        "SELECT t.thread_id, t.project_id,
+          json_extract(t.payload_json, '$.worktreePath') AS worktree_path,
+          json_extract(t.payload_json, '$.lineage.parentThreadId') AS parent_thread_id,
+          json_extract(t.payload_json, '$.lineage.relationshipToParent') AS relationship_to_parent
+        FROM orchestration_v2_projection_threads t
+        WHERE t.deleted_at IS NULL
+        ORDER BY t.archived_at IS NOT NULL, t.updated_at ASC, t.thread_id ASC",
+    );
+    let scopes = Sql::new(
+        "SELECT thread_id, json_extract(payload_json, '$.cwd') AS cwd
+        FROM orchestration_v2_projection_checkpoint_scopes",
+    );
+    let sessions = Sql::new(
+        "SELECT binding.thread_id, json_extract(session.payload_json, '$.cwd') AS cwd
+        FROM orchestration_v2_projection_provider_sessions AS session
+        JOIN orchestration_v2_projection_provider_session_bindings AS binding
+          ON binding.provider_session_id = session.provider_session_id
+        WHERE session.rowid IN (
+          SELECT rowid FROM orchestration_v2_projection_provider_sessions
+            INDEXED BY orchestration_v2_projection_provider_sessions_instance_status_idx
+          WHERE status <> 'stopped'
+        ) AND json_extract(session.payload_json,
+          '$.capabilities.sessions.supportsMultipleProviderThreadsPerSession') = 0",
+    );
+    let mut folders: HashMap<String, Vec<String>> = HashMap::new();
+    for Pair(thread_id, cwd) in [scopes.rows(conn)?, sessions.rows(conn)?].concat() {
+        folders.entry(thread_id).or_default().push(cwd);
+    }
+    let rows = threads.rows::<ThreadRow>(conn)?.into_iter();
+    rows.map(|row| {
+        Ok(FolderUser {
+            other_folders: folders.remove(&row.thread_id).unwrap_or_default(),
+            thread_id: thread(row.thread_id)?,
+            project_id: ProjectId::new(row.project_id).map_err(failed)?,
+            worktree_path: row.worktree_path,
+            parent_thread_id: row.parent_thread_id.map(thread).transpose()?,
+            is_subagent: row.relationship.as_deref() == Some("subagent"),
+        })
+    })
+    .collect()
+}
 
 impl FromRow for Pair {
     fn from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
@@ -102,6 +170,34 @@ pub(crate) fn command_effects(
     sql.push("WHERE command_id =")
         .bind(command_id.as_str())
         .push("ORDER BY created_at ASC, effect_id ASC");
+    effects(conn, &sql)
+}
+
+/// `EffectOutbox.firstSteers`.
+pub(crate) fn first_steers(
+    conn: &Connection,
+    thread_id: &ThreadId,
+    message_ids: &[MessageId],
+) -> Result<Vec<StoredEffect>, Failure> {
+    if message_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut sql = Sql::new(EFFECT_COLUMNS);
+    sql.push(
+        "WHERE rowid IN (
+          SELECT MIN(rowid) FROM orchestration_v2_effect_outbox
+          WHERE thread_id =",
+    )
+    .bind(thread_id.as_str())
+    .push(
+        "AND effect_type = 'provider-turn.steer'
+            AND json_extract(payload_json, '$.messageId') IN",
+    )
+    .each(message_ids)?
+    .push(
+        "GROUP BY json_extract(payload_json, '$.messageId')
+        )",
+    );
     effects(conn, &sql)
 }
 
@@ -312,6 +408,27 @@ pub(crate) fn next_turn_item_ordinal(
     Ok(next.and_then(|next| u64::try_from(next).ok()).unwrap_or(1))
 }
 
+pub(crate) fn app_owned_task_thread(
+    conn: &Connection,
+    task_id: &NodeId,
+) -> Result<Option<ThreadId>, Failure> {
+    let mut sql = Sql::new(
+        "SELECT thread_id FROM orchestration_v2_projection_subagents WHERE origin = 'app_owned'
+        AND subagent_id =",
+    );
+    sql.bind(task_id.as_str()).push("LIMIT 1");
+    let owner = sql.column::<String>(conn)?.into_iter().next();
+    owner.map(to_thread_id).transpose()
+}
+
+fn to_thread_id(id: String) -> Result<ThreadId, Failure> {
+    ThreadId::new(id).map_err(|error| {
+        Failure::Read(ReadError::Failed {
+            cause: cause(error),
+        })
+    })
+}
+
 pub(crate) fn app_owned_children(
     conn: &Connection,
     thread_id: &ThreadId,
@@ -327,13 +444,7 @@ pub(crate) fn app_owned_children(
     sql.column::<String>(conn)?
         .into_iter()
         .filter(|id| seen.insert(id.clone()))
-        .map(|id| {
-            ThreadId::new(id).map_err(|error| {
-                Failure::Read(ReadError::Failed {
-                    cause: cause(error),
-                })
-            })
-        })
+        .map(to_thread_id)
         .collect()
 }
 

@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use talia_app::{Feature, Need, Registry};
-use talia_kernel::{ReadError, Reads, RecordFilter, StoredEffect, TurnStartContext};
+use talia_kernel::{FolderUser, ReadError, Reads, RecordFilter, StoredEffect, TurnStartContext};
 use talia_model::*;
 use talia_store::Store;
 use talia_store::rusqlite::Connection;
@@ -101,6 +101,12 @@ impl Reads for SqlReads {
             .await
     }
 
+    async fn app_owned_task_thread(&self, task_id: &NodeId) -> Result<Option<ThreadId>, ReadError> {
+        let task_id = task_id.clone();
+        self.read(move |conn| control::app_owned_task_thread(conn, &task_id))
+            .await
+    }
+
     async fn has_unsettled_capture(&self, thread_id: &ThreadId) -> Result<bool, ReadError> {
         let thread_id = thread_id.clone();
         self.read(move |conn| control::has_unsettled_capture(conn, &thread_id))
@@ -126,6 +132,10 @@ impl Reads for SqlReads {
             .await
     }
 
+    async fn folder_users(&self) -> Result<Vec<FolderUser>, ReadError> {
+        self.read(control::folder_users).await
+    }
+
     async fn threads_to_recover(&self) -> Result<Vec<ThreadId>, ReadError> {
         self.read(recovery::threads_to_recover).await
     }
@@ -143,6 +153,20 @@ impl Reads for SqlReads {
         let command_id = command_id.clone();
         self.read(move |conn| control::command_effects(conn, &command_id))
             .await
+    }
+
+    async fn first_steers(
+        &self,
+        thread_id: &ThreadId,
+        message_ids: &[MessageId],
+    ) -> Result<Vec<StoredEffect>, ReadError> {
+        let (thread_id, message_ids) = (thread_id.clone(), message_ids.to_vec());
+        self.read(move |conn| control::first_steers(conn, &thread_id, &message_ids))
+            .await
+    }
+
+    async fn threads_with_unread_steers(&self) -> Result<Vec<ThreadId>, ReadError> {
+        self.read(recovery::threads_with_unread_steers).await
     }
 
     async fn stored_effect(&self, effect_id: &str) -> Result<Option<StoredEffect>, ReadError> {

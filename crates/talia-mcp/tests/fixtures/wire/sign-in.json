@@ -1,0 +1,173 @@
+{
+  "format": 1,
+  "upstreamCommit": "e6cb4d2b65827c6501f672e31905e6acb7667c6a",
+  "exchanges": [
+    {
+      "label": "no Authorization header",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 21,
+          "method": "ping"
+        }
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json",
+          "www-authenticate": "Bearer resource_metadata=\"http://127.0.0.1:<port>/.well-known/oauth-protected-resource/mcp\""
+        },
+        "bodyKind": "json",
+        "body": {
+          "error": "invalid_mcp_credential",
+          "message": "A valid T3 Code MCP credential is required."
+        }
+      }
+    },
+    {
+      "label": "an unknown token shaped like a provider session's",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer unknownProviderToken"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 22,
+          "method": "ping"
+        }
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json",
+          "www-authenticate": "Bearer error=\"invalid_token\""
+        },
+        "bodyKind": "json",
+        "body": {
+          "error": "invalid_mcp_credential",
+          "message": "A valid T3 Code MCP credential is required."
+        }
+      }
+    },
+    {
+      "label": "an unknown token shaped like a signed-in client's",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer unknown.signature"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 23,
+          "method": "ping"
+        }
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json",
+          "www-authenticate": "Bearer resource_metadata=\"http://127.0.0.1:<port>/.well-known/oauth-protected-resource/mcp\", error=\"invalid_token\""
+        },
+        "bodyKind": "json",
+        "body": {
+          "error": "invalid_mcp_credential",
+          "message": "A valid T3 Code MCP credential is required."
+        }
+      }
+    },
+    {
+      "label": "a scheme other than Bearer",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Basic dGFsaWE6dGFsaWE="
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 24,
+          "method": "ping"
+        }
+      },
+      "response": {
+        "status": 401,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json",
+          "www-authenticate": "Bearer resource_metadata=\"http://127.0.0.1:<port>/.well-known/oauth-protected-resource/mcp\""
+        },
+        "bodyKind": "json",
+        "body": {
+          "error": "invalid_mcp_credential",
+          "message": "A valid T3 Code MCP credential is required."
+        }
+      }
+    },
+    {
+      "label": "an Origin header, with a good token",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer tokenthreadclaude",
+          "origin": "https://example.com"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 25,
+          "method": "ping"
+        }
+      },
+      "response": {
+        "status": 403,
+        "headers": {},
+        "bodyKind": "empty",
+        "body": null
+      }
+    },
+    {
+      "label": "an outside client with a malformed T3-Mode-Limit",
+      "request": {
+        "method": "POST",
+        "path": "/mcp",
+        "headers": {
+          "accept": "application/json, text/event-stream",
+          "authorization": "Bearer outsideClient.signature",
+          "t3-mode-limit": "everything"
+        },
+        "body": {
+          "jsonrpc": "2.0",
+          "id": 26,
+          "method": "ping"
+        }
+      },
+      "response": {
+        "status": 400,
+        "headers": {
+          "cache-control": "no-store",
+          "content-type": "application/json"
+        },
+        "bodyKind": "json",
+        "body": {
+          "error": "invalid_mode_limit",
+          "message": "T3-Mode-Limit must be <runtimeMode>/<interactionMode>, e.g. auto/default."
+        }
+      }
+    }
+  ]
+}

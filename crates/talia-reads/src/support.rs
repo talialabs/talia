@@ -42,13 +42,14 @@ pub(crate) fn check(filter: &RecordFilter) -> Result<(), ReadError> {
         omit_settled_subagents: _,
         omit_settled_subagent_records: _,
         recent_command_runs: _,
+        delegated_deliveries_only: _,
+        subagent_child_thread_ids: _,
         // Not built.
         provider_threads_with_pending_background_tasks_only,
         provider_turn_attempt_id,
         recent_message_limit,
         monitor_notifications_only,
         delegated_task_messages_only,
-        delegated_deliveries_only,
         mailbox_delivery,
         include_restart_continuations,
         first_user_message_item_for_message_id,
@@ -56,7 +57,6 @@ pub(crate) fn check(filter: &RecordFilter) -> Result<(), ReadError> {
         latest_run_limit,
         running_provider_turns_only,
         latest_provider_turn_usage_only,
-        subagent_child_thread_ids,
     } = filter;
     let refused = [
         (
@@ -76,7 +76,6 @@ pub(crate) fn check(filter: &RecordFilter) -> Result<(), ReadError> {
             *delegated_task_messages_only,
             "filter delegatedTaskMessagesOnly",
         ),
-        (*delegated_deliveries_only, "filter delegatedDeliveriesOnly"),
         (mailbox_delivery.is_some(), "filter mailboxDelivery"),
         (
             *include_restart_continuations,
@@ -98,10 +97,6 @@ pub(crate) fn check(filter: &RecordFilter) -> Result<(), ReadError> {
         (
             *latest_provider_turn_usage_only,
             "filter latestProviderTurnUsageOnly",
-        ),
-        (
-            subagent_child_thread_ids.is_some(),
-            "filter subagentChildThreadIds",
         ),
     ];
     match refused.iter().find(|(used, _)| *used) {

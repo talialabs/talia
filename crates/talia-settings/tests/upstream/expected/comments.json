@@ -168,6 +168,21 @@
    "codexMcpToolApprovals": [],
    "disabledSkills": []
   },
+  "sparse": {
+   "enablePreviewTunnel": false,
+   "providerDisplayNamesMigrated": true,
+   "idleCompaction": "onReturn",
+   "branchNamePrefix": "a//b"
+  },
+  "sparseAnswer": {
+   "_tag": "SparseServerSettings",
+   "settings": {
+    "enablePreviewTunnel": false,
+    "providerDisplayNamesMigrated": true,
+    "idleCompaction": "onReturn",
+    "branchNamePrefix": "a//b"
+   }
+  },
   "clients": {
    "old": {
     "favorites": null,

@@ -234,10 +234,12 @@ async fn the_descriptor_names_this_server() {
                 r#"{{"environmentId":"{}","label":"test-host","#,
                 r#""platform":{{"os":"linux","arch":"x64","machine":"server"}},"#,
                 r#""serverVersion":"0.1.17","orchestrationProtocolVersion":2,"#,
+                r#""databaseMigration":{},"#,
                 r#""capabilities":{{"repositoryIdentity":false,"attachmentUploads":true,"#,
                 r#""fileAttachments":{{"maxUploadBytes":52428800}},"wsAckWindow":4}}}}"#
             ),
-            id.trim()
+            id.trim(),
+            talia_store::HEAD
         )
     );
     assert_eq!(descriptor["environmentId"], id.trim());
@@ -270,4 +272,30 @@ async fn old_pending_uploads_are_swept() {
     call(&server, "attachments.createUploadUrl", input).await;
     assert!(!pending.exists());
     assert!(claimed.exists());
+}
+
+#[tokio::test]
+async fn the_mcp_endpoint_answers_no_browser() {
+    use axum::body::Body;
+    use axum::handler::Handler as _;
+    use axum::http::Request;
+
+    let route = axum::routing::any(async || "x".repeat(4096))
+        .layer(axum::middleware::from_fn(talia_web::around_routes));
+    let ask = async |method: &str, path: &str| {
+        let request = Request::builder().method(method).uri(path);
+        let request = request.header("accept-encoding", "gzip");
+        let request = request.body(Body::empty()).unwrap();
+        let response = route.clone().call(request, ()).await;
+        let has = |name| response.headers().contains_key(name);
+        (
+            response.status().as_u16(),
+            has("access-control-allow-origin"),
+            has("content-encoding"),
+        )
+    };
+    assert_eq!(ask("POST", "/other").await, (200, true, true));
+    assert_eq!(ask("OPTIONS", "/other").await, (204, true, false));
+    assert_eq!(ask("POST", "/mcp").await, (200, false, true));
+    assert_eq!(ask("OPTIONS", "/mcp").await, (200, false, true));
 }

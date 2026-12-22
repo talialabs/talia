@@ -23,6 +23,9 @@ brotli = "8.0.4"
 command-fds = { version = "0.3.4", features = ["tokio"] }
 futures-util = { version = "0.3.34", default-features = false, features = ["std", "sink"] }
 fff-query-parser = "=0.11.0"
+# Upstream's file and content search is this engine (`@ff-labs/fff-node`), so
+# ranking is the same by construction.
+fff-search = "=0.11.0"
 # permessage-deflate on the RPC socket, which upstream negotiates.
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib-rs"] }
 getrandom = "0.4.4"
@@ -48,8 +51,8 @@ insta = { version = "1.49.0", features = ["json"] }
 jiff = "1.1.0"
 jsonc-parser = { version = "0.34.2", features = ["serde"] }
 neo_frizbee = { version = "=0.13.3", features = ["match_end_col"] }
-# Tells when HEAD or the index of a repository moves.
-notify = "9.0.1"
+# Tells talia-vcs when HEAD or the index of a repository moves. Held back: fff-search 0.11.0 only builds with this one.
+notify = "=9.0.0-rc.4"
 p256 = { version = "0.14.0", default-features = false, features = ["ecdsa"] }
 portable-pty = "0.9.0"
 psl = "2.1.276"
@@ -83,7 +86,8 @@ tracing-subscriber = "0.3.23"
 # Thread titles of subagents are cut at grapheme boundaries, as upstream's
 # `Intl.Segmenter` cuts them.
 unicode-normalization = "0.1.26"
-unicode-segmentation = "1.13.3"
+# 1.14.0 counts some graphemes differently from upstream's Node (talia-projects, `counts_as_upstream_does`).
+unicode-segmentation = "=1.13.3"
 url = "2.5.9"
 uuid = { version = "1.29.3", features = ["v4"] }
 # The YAML front matter of Claude skills, which upstream reads with `yaml`.

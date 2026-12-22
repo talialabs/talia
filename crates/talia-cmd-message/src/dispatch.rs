@@ -12,11 +12,16 @@ use talia_contracts::{
     OrchestrationV2CommandMessageDispatchDispatchMode as DispatchMode,
     OrchestrationV2CommandMessageDispatchDispatchModeQueueAfterActive as QueueAfterActive,
     OrchestrationV2CommandMessageDispatchDispatchModeStartImmediately as StartImmediately,
+    OrchestrationV2CommandMessageDispatchDispatchModeSteerActive as SteerActive,
     OrchestrationV2ContextTransferStatus as TransferStatus,
     OrchestrationV2ContextTransferType as TransferType,
+    OrchestrationV2ConversationMessageDelegatedCompletion as MessageWake,
     OrchestrationV2CreationSource as CreationSource,
+    OrchestrationV2DelegatedCompletionCohort as Cohort,
+    OrchestrationV2DelegatedCompletionCohortDisposition as Disposition,
     OrchestrationV2IdleCompaction as IdleCompaction,
     OrchestrationV2ProviderTurnStatus as TurnStatus,
+    OrchestrationV2SubagentCompletionWake as CompletionWake,
     OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy, TrimmedNonEmptyString,
 };
 use talia_kernel::{
@@ -31,7 +36,7 @@ use talia_rules::GoalCommand;
 use crate::records::sent_message;
 use crate::refuse::{failed, projection, unbuilt, value};
 use crate::steer::Steer;
-use crate::{Services, ask, guards, queue, start, steer};
+use crate::{Services, ask, goals, guards, queue, start, steer};
 
 /// Queued agent messages older than this keep other agents from steering past
 /// them (`QUEUED_TURN_STEER_WINDOW_MS`).
@@ -47,6 +52,8 @@ pub(crate) struct Send<'a, 'd> {
     pub records: ThreadRecords,
     /// The thread is created by this very command and has no stored rows.
     pub created_here: bool,
+    /// The delegated tasks whose results this message brings.
+    pub wake: Option<MessageWake>,
 }
 
 /// How the message is delivered once every rule has been applied.
@@ -105,6 +112,7 @@ pub(crate) async fn run(
         message: &message,
         records,
         created_here,
+        wake: None,
     };
     send.dispatch().await?;
     match thread {
@@ -121,9 +129,7 @@ fn refuse_what_is_not_built(
 ) -> Result<(), DispatchError> {
     let what = if value(&message.guest_message_id).is_some() {
         "Sending a guest's message"
-    } else if value(&message.delegated_completion).is_some()
-        || value(&message.notification).is_some()
-    {
+    } else if value(&message.notification).is_some() {
         "Waking a thread with a result"
     } else if value(&message.restart_continuation_of_run_id).is_some()
         || value(&message.usage_limit_continuation_of_run_id).is_some()
@@ -156,6 +162,7 @@ async fn load(
     let keep = [
         value(&message.manual_continuation_of_run_id),
         value(&message.steer_follow_up_of_run_id),
+        value(&message.delegated_completion).map(|wake| &wake.parent_run_id),
         target,
     ];
     let recent = value(&message.idle_compaction)
@@ -229,6 +236,26 @@ pub(crate) async fn load_runs(
     Ok(records)
 }
 
+/// `notificationTasks`. A command's own read leaves out tasks that are done.
+pub(crate) async fn wake_tasks(
+    cx: &Decide<'_>,
+    thread_id: &ThreadId,
+    wake: Option<&MessageWake>,
+) -> Result<Vec<Subagent>, DispatchError> {
+    let Some(wake) = wake else {
+        return Ok(Vec::new());
+    };
+    let filter = RecordFilter {
+        subagent_run_ids: Some(vec![wake.parent_run_id.clone()]),
+        ..Default::default()
+    };
+    let found = cx
+        .reads
+        .thread_records(thread_id, &[RecordField::Subagents], filter);
+    let found = found.await.map_err(|error| projection(thread_id, error))?;
+    Ok(found.subagents)
+}
+
 /// The run a mode joins, for the two that join one.
 fn joined_run(mode: &DispatchMode) -> Option<&RunId> {
     match mode {
@@ -286,8 +313,11 @@ impl Send<'_, '_> {
         // A message the agent never read still belongs to the run it was sent into.
         let continued_task = { self.records.runs.iter() }
             .find(|run| match value(&self.message.steer_follow_up_of_run_id) {
-                Some(source) => run.id == *source,
-                None => own && rules::is_active_run(run),
+                // A wake belongs to the task that delegated, which its own message says.
+                Some(source) if value(&self.message.delegated_completion).is_none() => {
+                    run.id == *source
+                }
+                _ => own && rules::is_active_run(run),
             })
             .and_then(|run| value(&run.delegated_task_id).cloned());
         self.wake_thread();
@@ -297,12 +327,29 @@ impl Send<'_, '_> {
         let selection = selection.unwrap_or(&self.records.thread.model_selection);
         let selection = selection.clone();
         let mut ahead = Ahead::default();
-        let mode = self.resolve_mode(&selection, &mut ahead).await?;
+        let mut mode = self.resolve_mode(&selection, &mut ahead).await?;
+        self.wake = self.owed_wake(&mode)?;
+        if let Some(run_id) = self.wake_joins().await? {
+            mode = DispatchMode::SteerActive(SteerActive {
+                r#type: Default::default(),
+                target_run_id: run_id,
+            });
+        }
         let Some(target_run_id) = joined_run(&mode) else {
             return self.deliver(mode, selection, continued_task, ahead).await;
         };
         self.goal_is_supported(&selection.instance_id).await?;
-        let message = sent_message(self.message, self.cx.env.now());
+        let text = self.text();
+        let message = Message {
+            text,
+            delegated_completion: self.wake.clone().map(Some),
+            ..sent_message(self.message, self.cx.env.now())
+        };
+        // Results of the server's own work join on the model that runs.
+        let selection = match (&self.wake, self.run(target_run_id)) {
+            (Some(_), Some(run)) => run.model_selection.clone(),
+            _ => selection,
+        };
         let steer = Steer {
             services: self.services,
             cx: self.cx,
@@ -315,6 +362,101 @@ impl Send<'_, '_> {
             force_restart: matches!(mode, DispatchMode::RestartActive(_)),
         };
         steer.dispatch().await
+    }
+
+    /// The wake this message brings, which must still be the one that is out.
+    fn owed_wake(&self, mode: &DispatchMode) -> Result<Option<MessageWake>, DispatchError> {
+        let message = self.message;
+        let Some(sent) = value(&message.delegated_completion) else {
+            return Ok(None);
+        };
+        if message.created_by != Actor::Agent
+            || message.creation_source != CreationSource::Server
+            || !matches!(mode, DispatchMode::QueueAfterActive(_))
+        {
+            return Err(
+                self.fail("Delegated completion delivery must be a server-created queued message.")
+            );
+        }
+        let owed = self.run(&sent.parent_run_id);
+        let owed = owed.and_then(|run| value(&run.delegated_completion));
+        let is_open = |owed: &&Cohort| owed.disposition == Disposition::Open;
+        let delivery = owed.filter(is_open).and_then(|owed| owed.delivery.as_ref());
+        let is_sent = { self.records.messages.iter() }.any(|sent| sent.id == message.message_id)
+            && value(&message.steer_follow_up_of_run_id).is_none()
+            && !rules::is_undelivered_mailbox_steer(&self.records, &message.message_id);
+        let delivery = delivery.filter(|delivery| {
+            delivery.generation == sent.generation
+                && delivery.message_id == message.message_id
+                && !is_sent
+        });
+        let Some(delivery) = delivery else {
+            return Err(self.fail("Delegated completion delivery is no longer dispatchable."));
+        };
+        Ok(Some(MessageWake {
+            parent_run_id: sent.parent_run_id.clone(),
+            generation: delivery.generation,
+            task_ids: delivery.task_ids.clone(),
+        }))
+    }
+
+    /// The running turn that hears of tasks which were to wake their parent at
+    /// any time, when its agent takes messages in between.
+    async fn wake_joins(&self) -> Result<Option<RunId>, DispatchError> {
+        let (records, message) = (&self.records, self.message);
+        let Some(wake) = &self.wake else {
+            return Ok(None);
+        };
+        let wakes_always = |id: &NodeId| {
+            let task = records.subagents.iter().find(|task| task.id == *id);
+            task.is_some_and(|task| value(&task.completion_wake) == Some(&CompletionWake::Always))
+        };
+        // Its turn turned a message down that comes again: joining it loses it.
+        if self.is_fresh()
+            || value(&message.steer_follow_up_of_run_id).is_some()
+            || !wake.task_ids.iter().all(wakes_always)
+        {
+            return Ok(None);
+        }
+        let mut runs = records.runs.iter();
+        let Some(active) = runs.find(|run| run.status == RunStatus::Running) else {
+            return Ok(None);
+        };
+        let session = { records.provider_threads.iter() }
+            .find(|thread| Some(&thread.id) == active.provider_thread_id.as_ref())
+            .and_then(|thread| thread.provider_session_id.as_ref());
+        let has_turn = records.provider_turns.iter().any(|turn| {
+            turn.run_attempt_id == active.active_attempt_id && turn.status == TurnStatus::Running
+        });
+        let (Some(session), Some(sessions)) = (session, self.services.sessions.get()) else {
+            return Ok(None);
+        };
+        if !has_turn || self.is_maintenance(active) {
+            return Ok(None);
+        }
+        let Some(session) = sessions.get(session).await else {
+            return Ok(None);
+        };
+        let turns = &session.provider_session().capabilities.turns;
+        let joins = turns.supports_active_steering
+            && turns.active_steering_interrupts_tools != Some(Some(true))
+            && !self.stop_reached(&active.id).await?;
+        Ok(joins.then(|| active.id.clone()))
+    }
+
+    /// Every task of the run a wake is for: its notice counts them all.
+    pub async fn wake_tasks(&self) -> Result<Vec<Subagent>, DispatchError> {
+        wake_tasks(self.cx, self.command.thread_id(), self.wake.as_ref()).await
+    }
+
+    /// The text to store: a wake says how its tasks stand now.
+    pub fn text(&self) -> String {
+        match &self.wake {
+            Some(wake) => {
+                rules::delegated_completion_wake_detail(&wake.task_ids, &self.records.subagents)
+            }
+            None => self.message.text.clone(),
+        }
     }
 
     /// Whether this is a message the agent did not read in its turn, and there
@@ -363,6 +505,7 @@ impl Send<'_, '_> {
         });
         let active_on_another_model = records.runs.iter().any(|run| {
             rules::is_active_run(run)
+                && value(&self.message.delegated_completion).is_none()
                 && !rules::model_selections_equal(&run.model_selection, destination)
         });
         if transfers || leaves_provider || active_on_another_model {
@@ -373,13 +516,23 @@ impl Send<'_, '_> {
     }
 
     /// `dispatchProviderThread` for a message: a fresh start acts on the active
-    /// session, any other continues the conversation.
+    /// session, a wake on the conversation that delegated, any other continues
+    /// the conversation.
     pub fn current_provider_thread(&self) -> Option<&ProviderThread> {
+        let records = &self.records;
         if self.is_fresh() {
-            active_provider_thread(&self.records)
-        } else {
-            rules::conversation_provider_thread(&self.records)
+            return active_provider_thread(records);
         }
+        let parent = value(&self.message.delegated_completion);
+        let parent = parent.and_then(|wake| self.run(&wake.parent_run_id));
+        let thread = parent.and_then(|run| {
+            let mut threads = records.provider_threads.iter();
+            threads.find(|thread| Some(&thread.id) == run.provider_thread_id.as_ref())
+        });
+        let boundary = rules::context_boundary_ordinal(records);
+        thread
+            .filter(|thread| !rules::provider_thread_predates_boundary(thread, boundary))
+            .or_else(|| rules::conversation_provider_thread(records))
     }
 
     /// Resume is offered for a run that was interrupted, hit its usage limit or
@@ -459,6 +612,7 @@ impl Send<'_, '_> {
         }
         if value(&self.records.thread.snoozed_until).is_some()
             && value(&self.message.scheduled_task_id).is_none()
+            && value(&self.message.delegated_completion).is_none()
         {
             let now = self.cx.now();
             let mut thread = self.records.thread.clone();
@@ -565,8 +719,7 @@ impl Send<'_, '_> {
         &self,
         instance: &ProviderInstanceId,
     ) -> Result<Arc<dyn ProviderAdapter>, DispatchError> {
-        let found = ask::adapter(self.services, instance).await;
-        found.map_err(|error| failed(self.cx, self.command, error))
+        ask::dispatch_adapter(self.services, self.cx, self.command, instance).await
     }
 
     pub async fn capabilities(
@@ -577,42 +730,18 @@ impl Send<'_, '_> {
         read.map_err(|error| failed(self.cx, self.command, error))
     }
 
-    /// Whether the instance's provider runs `/goal` itself (`goalDriverFor`).
-    async fn goal_driver(
-        &self,
-        instance: &ProviderInstanceId,
-    ) -> Result<Option<String>, DispatchError> {
-        let adapter = self.dispatch_adapter(instance).await?;
-        let driver = adapter.driver().as_str();
-        let native = match driver {
-            "codex" | "claudeAgent" => true,
-            "opencode" | "antigravity" => {
-                let turns = self.capabilities(&adapter).await?.turns;
-                turns.supports_native_goals == Some(Some(true))
-            }
-            _ => false,
-        };
-        Ok(native.then(|| driver.to_owned()))
-    }
-
-    /// A provider would take a goal control it does not know for a new goal
-    /// (`ensureGoalCommandSupported`).
     async fn goal_is_supported(&self, instance: &ProviderInstanceId) -> Result<(), DispatchError> {
-        let goal = rules::parse_goal_command(&self.message.text, &self.message.attachments);
-        let Some(goal) = goal.filter(|goal| !matches!(goal, GoalCommand::Set { .. })) else {
-            return Ok(());
-        };
-        match self.goal_driver(instance).await?.as_deref() {
-            Some("antigravity") => Err(self.fail(
-                "Antigravity accepts /goal followed by an objective. Interrupt the running turn, then ask Antigravity to stop the current goal.",
-            )),
-            Some("claudeAgent") if matches!(goal, GoalCommand::Pause | GoalCommand::Resume) => {
-                Err(self.fail(
-                    "Claude goals cannot be paused or resumed. Send /goal clear to remove the goal.",
-                ))
-            }
-            _ => Ok(()),
-        }
+        let MessageCommand {
+            text, attachments, ..
+        } = self.message;
+        goals::ensure_supported(
+            self.services,
+            self.cx,
+            self.command,
+            (text, attachments),
+            instance,
+        )
+        .await
     }
 
     pub async fn stop_reached(&self, run_id: &RunId) -> Result<bool, DispatchError> {
@@ -633,11 +762,14 @@ impl Send<'_, '_> {
         let message = self.message;
         let intent = value(&message.delivery_intent).copied();
         let automatic = intent == Some(DeliveryIntent::Auto);
-        let goal = rules::parse_goal_command(&message.text, &message.attachments);
-        let goal = match goal {
-            Some(goal) if self.goal_driver(&selection.instance_id).await?.is_some() => Some(goal),
-            _ => None,
-        };
+        let goal = goals::native(
+            self.services,
+            self.cx,
+            self.command,
+            (&message.text, &message.attachments),
+            &selection.instance_id,
+        )
+        .await?;
         let requested = &message.dispatch_mode;
         // A goal command keeps the run it was sent at; it is queued below.
         let mut mode = if goal.is_some() {
@@ -769,16 +901,8 @@ impl Send<'_, '_> {
         let Some(target) = self.run(run_id) else {
             return Ok(());
         };
-        let instance = &target.provider_instance_id;
-        let adapter = self.dispatch_adapter(instance).await?;
-        let check = rules::CapabilityCheck {
-            command_id: self.command.command_id(),
-            thread_id: &self.message.thread_id,
-            provider_instance_id: instance,
-            capabilities: &self.capabilities(&adapter).await?,
-        };
-        let steers = check.decide_steering_execution(false);
-        steers.map_err(|error| failed(self.cx, self.command, error))?;
+        let (services, instance) = (self.services, &target.provider_instance_id);
+        steer::ensure_steers(services, self.cx, self.command, instance).await?;
         let MessageCommand {
             text, attachments, ..
         } = self.message;
@@ -957,6 +1081,7 @@ impl Send<'_, '_> {
         let scheduled = value(&self.message.scheduled_task_id).is_some();
         if behind.is_some()
             && !behind_source
+            && self.wake.is_none()
             && names_no_model
             && ahead.stop.is_none()
             && ahead.steer_when_ready.is_none()
@@ -978,7 +1103,8 @@ impl Send<'_, '_> {
             selection,
             // A message that names no model runs on the thread's pick when it
             // starts, not on a copy from now.
-            follows_thread_selection: names_no_model && (scheduled || behind.is_some()),
+            follows_thread_selection: names_no_model
+                && (scheduled || (behind.is_some() && self.wake.is_none())),
             continued_task,
             ahead,
         };

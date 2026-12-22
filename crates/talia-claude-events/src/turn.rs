@@ -143,6 +143,9 @@ pub(crate) struct TurnState {
     pub compaction_tokens: Option<u64>,
     pub tool_calls: IndexMap<String, ToolCall>,
     pub stream_tools: HashMap<u64, StreamedTool>,
+    /// The main agent's calls without a result, with the message each came in
+    /// (`unresolvedToolUseBatches`).
+    pub unresolved_calls: IndexMap<String, String>,
     pub compaction: Option<Compaction>,
     pub ignored_tasks: HashSet<String>,
     pub announced_limits: HashSet<String>,
@@ -166,6 +169,8 @@ pub(crate) struct TurnState {
     pub held: Vec<Frame>,
     pub pending_steers: IndexMap<String, Steer>,
     pub steer_uuids: HashSet<String>,
+    /// What a pending steer with notes replaced in `app_context`.
+    pub notes_before_steer: HashMap<String, Option<IndexMap<String, String>>>,
     /// A result whose turn stays open while Claude still holds a steer.
     pub held_result: Option<Frame>,
     pub executed_model: Option<String>,
@@ -217,6 +222,7 @@ impl TurnState {
             compaction_tokens: None,
             tool_calls: IndexMap::new(),
             stream_tools: HashMap::new(),
+            unresolved_calls: IndexMap::new(),
             compaction: None,
             ignored_tasks: HashSet::new(),
             announced_limits: HashSet::new(),
@@ -238,6 +244,7 @@ impl TurnState {
             held: Vec::new(),
             pending_steers: IndexMap::new(),
             steer_uuids: HashSet::new(),
+            notes_before_steer: HashMap::new(),
             held_result: None,
             executed_model: None,
             budget_failure: None,

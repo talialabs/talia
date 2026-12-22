@@ -1,0 +1,60 @@
+[
+ null,
+ null,
+ null,
+ null,
+ null,
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "TaskFolders.remove",
+     "command": "git worktree remove",
+     "cwd": "$ROOT/repo",
+     "detail": "The worktree is still used by a thread."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "TaskFolders.remove",
+     "command": "git worktree remove",
+     "cwd": "$ROOT/repo",
+     "detail": "The worktree is still used by a thread."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "TaskFolders.remove",
+     "command": "git worktree remove",
+     "cwd": "$ROOT/repo",
+     "detail": "The worktree is still used by the project \"App\"."
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Success",
+  "value": null
+ },
+ {
+  "_tag": "Success",
+  "value": null
+ }
+]

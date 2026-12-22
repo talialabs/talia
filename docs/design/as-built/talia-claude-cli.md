@@ -23,6 +23,9 @@ upstream's `ClaudeAdapter.ts`. It knows nothing of threads, events or storage.
   (note 26), and `state`, upstream's own `claudeTranscriptState`. It takes the
   environment the session runs in, so there is no history worker. For upstream's
   `headMessageId` after a fork, take the last of the copy's `session_messages`.
+- For going back to an earlier turn, `Transcripts` also has `copied_cursor` and
+  `undo_memory_writes` (`rewind.rs`), upstream's own too. `tests/it/turns.rs` of
+  `talia-claude` compares them.
 - `tests/oracle/transcripts.mjs` records the SDK on synthetic files
   (`tests/fixtures/transcripts.json`); on the 2.1.353 transcripts of the live
   run the two also agreed.

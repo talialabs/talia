@@ -99,7 +99,7 @@ impl Services {
     }
 
     /// How the user wants worktrees made (`GitManager.createWorktree`).
-    async fn worktree_settings(&self, cwd: &str) -> WorktreeSettings {
+    pub(crate) async fn worktree_settings(&self, cwd: &str) -> WorktreeSettings {
         let settings = self.settings.current();
         let own = settings::for_project_at(&self.store, &settings, cwd).await;
         let submodules = own
@@ -146,6 +146,7 @@ impl Services {
         &self,
         input: VcsRemoveWorktreeInput,
     ) -> Result<Value, RpcError> {
+        self.refuse_used_worktree(&input.cwd, &input.path).await?;
         let request = RemoveWorktree {
             cwd: input.cwd.as_str().into(),
             path: input.path.as_str().into(),

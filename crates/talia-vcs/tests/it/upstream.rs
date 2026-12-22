@@ -113,6 +113,19 @@ impl Play {
         let text = |key: &str| step[key].as_str();
         if let Some(line) = text("sh") {
             self.server.sh(line)?;
+        } else if let Some(thread) = text("thread") {
+            let project = text("project").context("a thread has a project")?;
+            let worktree = text("worktree");
+            self.server
+                .thread(thread, project, worktree, "completed")
+                .await?;
+        } else if let Some(project) = text("project") {
+            let folder = text("folder").context("a project has a folder")?;
+            let tracked = match &step["tracked"] {
+                Value::Null => json!([]),
+                tracked => tracked.clone(),
+            };
+            self.server.project(project, folder, &tracked).await?;
         } else if let Some(method) = text("call") {
             let exit = self.server.call(method, step["payload"].clone()).await;
             let made = exit["value"]["worktree"]["path"].as_str();
@@ -230,4 +243,14 @@ async fn a_new_repository() -> Result<()> {
 #[tokio::test]
 async fn worktrees() -> Result<()> {
     plays("worktrees").await
+}
+
+#[tokio::test]
+async fn worktrees_somebody_uses() -> Result<()> {
+    plays("used-worktrees").await
+}
+
+#[tokio::test]
+async fn the_folders_of_a_project() -> Result<()> {
+    plays("folders").await
 }

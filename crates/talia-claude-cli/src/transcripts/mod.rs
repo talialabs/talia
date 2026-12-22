@@ -14,6 +14,7 @@ mod chain;
 mod fork;
 mod load;
 mod locate;
+mod rewind;
 mod state;
 mod view;
 
@@ -131,5 +132,38 @@ impl Transcripts {
         let projects = state::projects_dir(&self.env, &self.home, cwd);
         let file = format!("{session_id}.jsonl");
         blocking(move || state::state(&projects, &file)).await
+    }
+
+    /// Upstream's `resolveCopiedCursor`: the entry of this session that is
+    /// `cursor`, or that a fork copied from it, also through several forks.
+    pub async fn copied_cursor(
+        &self,
+        session_id: &str,
+        cwd: &Path,
+        cursor: &str,
+    ) -> Option<String> {
+        let projects = state::projects_dir(&self.env, &self.home, cwd);
+        let (session, cursor) = (session_id.to_owned(), cursor.to_owned());
+        blocking(move || rewind::copied_cursor(&projects, &session, &cursor, &mut Vec::new())).await
+    }
+
+    /// Upstream's `undoRemovedAutoMemoryWrites`: Claude's memory files outlive a
+    /// session, so what the turns after `cursor` (all, without one) wrote there
+    /// is undone, unless somebody changed the file since. `head` is the last
+    /// entry of the conversation if it is not the last one of the transcript.
+    pub async fn undo_memory_writes(
+        &self,
+        session_id: &str,
+        cwd: &Path,
+        head: Option<&str>,
+        cursor: Option<&str>,
+    ) -> std::io::Result<()> {
+        let projects = state::projects_dir(&self.env, &self.home, cwd);
+        let session = session_id.to_owned();
+        let (head, cursor) = (head.map(str::to_owned), cursor.map(str::to_owned));
+        blocking(move || {
+            rewind::undo_memory_writes(&projects, &session, head.as_deref(), cursor.as_deref())
+        })
+        .await
     }
 }

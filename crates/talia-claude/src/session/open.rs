@@ -1,9 +1,10 @@
 //! Starting a turn, and the CLI it runs on (`startTurn` and `openQuery`).
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use serde_json::{Map, Value};
-use talia_claude_cli::{Env, HookMatcher, Options, PermissionMode, Query};
+use talia_claude_cli::{Env, HookMatcher, Messages, Options, PermissionMode, Query};
 use talia_claude_events::{OpenedProcess, ProcessId, Turn, TurnError};
 use talia_contracts::OrchestrationV2AppThreadLineageRelationshipToParent as Relation;
 use talia_kernel::{Cause, cause};
@@ -19,8 +20,9 @@ use crate::background::Background;
 use crate::catalog::Selection;
 use crate::launch::{self, LaunchError};
 use crate::lookup::{adopt_task_list, task_list_id};
+use crate::mcp::Mcp;
 use crate::policy::{PolicyKey, QueryPolicy, permission_mode, query_policy};
-use crate::prompt::{Budget, Draft, compose, resume_message, with_effort};
+use crate::prompt::{Budget, Draft, PromptError, compose, resume_message, with_effort};
 use crate::query_options;
 use crate::settings::{Availability, ClaudeSettings, Instance, sdk_settings, set, var};
 
@@ -29,6 +31,39 @@ use crate::settings::{Availability, ClaudeSettings, Instance, sdk_settings, set,
     "Claude is still running background agents or commands, and this model or setting change would end them. Wait for them to finish, or press Stop, then send the message again."
 )]
 struct BackgroundWorkBlocksReplacement;
+
+/// The CLI waits up to 30 s for each server.
+const REGISTRATION: Duration = Duration::from_secs(90);
+/// On a busy machine a CLI takes a minute to start.
+const BOOT: Duration = Duration::from_secs(5 * 60);
+
+/// `ClaudeMcpRegistrationTimeoutError`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+enum RegistrationTimeout {
+    #[error(
+        "Claude timed out while starting up. Retry the turn; if it keeps failing, check Claude and the server logs."
+    )]
+    Initialize,
+    #[error(
+        "Claude timed out while registering its MCP tools. Retry the turn; if it keeps failing, check Claude and the server logs."
+    )]
+    Register,
+}
+
+/// Takes back what the session shows while a CLI starts, when the start fails
+/// or nobody waits for it any more.
+struct Starting<'a>(Option<&'a Arc<Shared>>);
+
+impl Drop for Starting<'_> {
+    fn drop(&mut self) {
+        if let Some(shared) = self.0 {
+            shared.update(|state, now| match state.events.active_turn() {
+                None => state.events.startup_phase(None, now),
+                Some(_) => Default::default(),
+            });
+        }
+    }
+}
 
 /// What a turn needs from the disk before a CLI is started for it.
 struct Reads {
@@ -83,13 +118,12 @@ pub(super) async fn blocking<T: Send + 'static>(
 impl Shared {
     pub(super) async fn start_turn(self: &Arc<Self>, input: StartTurn) -> Result<(), AdapterError> {
         let _turns = self.turns.lock().await;
+        let mut starting = Starting(Some(self));
         let result = self.start(&input).await;
-        if result.is_err() {
-            self.update(|state, now| match state.events.active_turn() {
-                None => state.events.startup_phase(None, now),
-                Some(_) => Default::default(),
-            });
+        if result.is_ok() {
+            starting.0 = None;
         }
+        drop(starting);
         result.map_err(|error| AdapterError::TurnStart {
             driver: driver(),
             thread: input.thread_id,
@@ -124,7 +158,16 @@ impl Shared {
         };
 
         let ready = self.process_for(input, &native, policy, selection).await?;
-        self.apply_title(&ready, input).await;
+        // The turn has a selection of its own.
+        self.with_live(ready.process, |live| live.pending_selection = None);
+        let title = input.app_thread.title.as_str();
+        // A session of before a restart left it on the thread.
+        let recorded = input.provider_thread.native_metadata.as_ref();
+        let recorded = recorded.and_then(|metadata| metadata.title.as_ref()?.as_ref());
+        let known = self.lock().events.applied_title(&ready.native).is_some();
+        if known || recorded.is_none_or(|recorded| recorded.as_str() != title) {
+            self.apply_title(&ready.query, &ready.native, title).await;
+        }
         let window = {
             let instance = Arc::clone(&self.adapter.instance);
             let selection = input.model_selection.clone();
@@ -268,29 +311,7 @@ impl Shared {
             })
         })
         .await?
-        .map_err(cause)
-    }
-
-    /// `applySessionTitle`. A title that did not take is tried again next turn.
-    async fn apply_title(self: &Arc<Self>, ready: &Ready, input: &StartTurn) {
-        let (query, native) = (&ready.query, ready.native.as_str());
-        let title = input.app_thread.title.as_str();
-        // A session of before a restart left it on the thread.
-        let recorded = input.provider_thread.native_metadata.as_ref();
-        let recorded = recorded.and_then(|metadata| metadata.title.as_ref()?.as_ref());
-        let applied = {
-            let state = self.lock();
-            let applied = state.events.applied_title(native);
-            applied.or(recorded.map(|title| title.as_str())) == Some(title)
-        };
-        if applied {
-            return;
-        }
-        let clock = &self.adapter.host.env.clock;
-        let answer =
-            talia_prims::clock::timeout(&**clock, TEN_SECONDS, query.rename_session(title)).await;
-        let applied = matches!(answer, Some(Ok(()))).then_some(title);
-        self.update(|state, now| state.events.title_applied(native, applied, now));
+        .map_err(prompt_error)
     }
 
     /// `openQuery`: the running CLI where it can take the turn, a new one
@@ -302,7 +323,9 @@ impl Shared {
         policy: QueryPolicy,
         selection: Selection,
     ) -> Result<Ready, Cause> {
-        let key = PolicyKey::new(&policy, &input.runtime_policy);
+        let mcp = self.adapter.host.mcp.read(&input.thread_id);
+        let mcp = mcp.map(|session| Mcp::new(&session, &input.runtime_policy));
+        let key = PolicyKey::new(&policy, &input.runtime_policy, mcp.as_ref());
         let head = &input.provider_thread.native_conversation_head_ref;
         let head = head
             .as_ref()
@@ -366,6 +389,7 @@ impl Shared {
             &policy,
             &selection,
             &reads,
+            mcp.as_ref(),
             head,
             resume,
             suggestions,
@@ -381,10 +405,7 @@ impl Shared {
         let options = self.for_resume_turn(input, native, options).await;
         let mode = options.permission_mode.unwrap_or(policy.permission_mode);
 
-        let host = &self.adapter.host;
-        let spawner = (host.spawners)(host.env.uuids.v4());
-        let (query, messages) =
-            Query::start(options, &*spawner, Arc::clone(&host.ids)).map_err(cause)?;
+        let (query, messages) = self.launch(options, mcp.as_ref(), phase).await?;
         let closed = CancellationToken::new();
         let ready = {
             let mut state = self.lock();
@@ -401,6 +422,7 @@ impl Shared {
                 policy,
                 key,
                 selection,
+                pending_selection: None,
                 launch_settings: reads.launch_settings,
                 cwd,
                 prompt_suggestions: suggestions,
@@ -421,7 +443,7 @@ impl Shared {
         tokio::spawn(Arc::clone(self).pump(ready.process, query, messages, closed));
         if !resume {
             // The new session was started with the title.
-            self.update(|state, now| state.events.title_applied(native, Some(&title), now));
+            self.lock().events.title_applied(native, Some(&title));
         }
         Ok(ready)
     }
@@ -447,33 +469,19 @@ impl Shared {
                 live.opened_mode.clone(),
             )
         };
-        let set = |change: &dyn Fn(&mut Live)| {
-            let mut state = self.lock();
-            if let Some(live) = state.live.as_mut().filter(|live| live.process == process) {
-                change(live);
-            }
-        };
         if current.query_identity != selection.query_identity {
             let same_model = current.api_model_id == selection.api_model_id;
             let mode_fits = opened_mode == policy.permission_mode.as_str();
             if !current.can_become(selection) || !(same_model || mode_fits) {
                 return Ok(None);
             }
-            // A failed change leaves the model unknown, so it is set again.
-            let changed = async {
-                if current.query_identity.is_empty() || !same_model {
-                    query.set_model(Some(&selection.api_model_id)).await?;
-                }
-                query.apply_flag_settings(selection.live_settings()).await
-            };
+            // Claude Code refuses some changes, such as to a model the
+            // organization does not allow. A new CLI settles it.
+            let changed = self.apply_selection(process, &query, &current, selection);
             if let Err(error) = changed.await {
-                // Claude Code refuses some changes, such as to a model the
-                // organization does not allow. A new CLI settles it.
                 tracing::warn!(%error, "Claude refused the new model selection");
-                set(&|live| live.selection.query_identity.clear());
                 return Ok(None);
             }
-            set(&|live| live.selection = selection.clone());
         }
         // A plan that was not approved leaves Claude in plan mode. Other modes
         // may be a restriction, which has to stay.
@@ -493,7 +501,7 @@ impl Shared {
                 }
                 Err(error) => return Err(cause(error)),
             };
-            set(&|live| live.mode.clone_from(&now));
+            self.with_live(process, |live| live.mode = now);
         }
         let state = self.lock();
         let live = state.live.as_ref();
@@ -518,9 +526,84 @@ impl Shared {
         };
         query.close();
         if same_thread {
-            let clock = &self.adapter.host.env.clock;
-            talia_prims::clock::timeout(&**clock, TEN_SECONDS, closed.cancelled()).await;
+            self.gone(&query, &closed).await;
         }
+    }
+
+    /// Starts a CLI and registers the MCP servers with it, before it gets a
+    /// prompt. One that does not come that far in time is replaced: once with
+    /// everything, and once more without the user's servers if registering was
+    /// what took too long (`ClaudeAgentSdkQueryRunner.open`).
+    async fn launch(
+        self: &Arc<Self>,
+        options: Options,
+        mcp: Option<&Mcp>,
+        phase: &str,
+    ) -> Result<(Query, Messages), Cause> {
+        let host = &self.adapter.host;
+        let mut servers = mcp.map_or(&[][..], |mcp| &mcp.servers);
+        let mut attempt = options.clone();
+        let mut tries = 0;
+        loop {
+            let spawner = (host.spawners)(host.env.uuids.v4());
+            let (query, messages) =
+                Query::start(attempt, &*spawner, Arc::clone(&host.ids)).map_err(cause)?;
+            if servers.is_empty() {
+                return Ok((query, messages));
+            }
+            let registered = tokio::select! {
+                // The session closed; whoever gets this CLI ends it.
+                () = self.ended.cancelled() => Ok(()),
+                registered = self.register(&query, servers, phase) => registered,
+            };
+            let Err(late) = registered else {
+                return Ok((query, messages));
+            };
+            tracing::warn!(error = %late, "starting Claude again");
+            query.close();
+            talia_prims::clock::timeout(&*host.env.clock, TEN_SECONDS, query.wait_exit()).await;
+            tries += 1;
+            match tries {
+                1 => {}
+                // Which server held it up is unknown. The server's own is last.
+                2 if late == RegistrationTimeout::Register && servers.len() > 1 => {
+                    servers = &servers[servers.len() - 1..];
+                }
+                _ => return Err(cause(late)),
+            }
+            attempt = options.clone();
+            if attempt.resume.is_none() {
+                // The first one may have left a transcript under the old id.
+                attempt.session_id = Some(host.env.uuids.v4());
+            }
+        }
+    }
+
+    async fn register(
+        self: &Arc<Self>,
+        query: &Query,
+        servers: &[(String, Value)],
+        phase: &str,
+    ) -> Result<(), RegistrationTimeout> {
+        let clock = &*self.adapter.host.env.clock;
+        let show =
+            |phase: &str| self.update(|state, now| state.events.startup_phase(Some(phase), now));
+        // A CLI that ends here shows why once its lines are read.
+        let booted = talia_prims::clock::timeout(clock, BOOT, query.initialization_result());
+        booted.await.ok_or(RegistrationTimeout::Initialize)?.ok();
+        show("mcp");
+        let request = query.set_mcp_servers(servers.to_vec(), Vec::new());
+        let answer = talia_prims::clock::timeout(clock, REGISTRATION, request).await;
+        show(phase);
+        // Errors can repeat the headers, so only names are logged.
+        let failed: Vec<String> = match answer.ok_or(RegistrationTimeout::Register)? {
+            Ok(answer) => answer.errors.keys().cloned().collect(),
+            Err(_) => servers.iter().map(|(name, _)| name.clone()).collect(),
+        };
+        if !failed.is_empty() {
+            tracing::warn!(servers = ?failed, "Claude cannot use these MCP servers");
+        }
+        Ok(())
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -531,6 +614,7 @@ impl Shared {
         policy: &QueryPolicy,
         selection: &Selection,
         reads: &Reads,
+        mcp: Option<&Mcp>,
         head: Option<String>,
         resume: bool,
         suggestions: bool,
@@ -566,6 +650,7 @@ impl Shared {
             attachments_dir: &self.adapter.host.attachments_dir.display().to_string(),
             launch_settings: reads.launch_settings.as_ref().map(sdk_settings),
             append_file: reads.append_file.clone(),
+            mcp,
             tool_search_override: reads.tool_search_override,
             prompt_suggestions: suggestions,
             env,
@@ -574,7 +659,12 @@ impl Shared {
         options.can_use_tool = Some(Arc::clone(&handler) as _);
         options.on_user_dialog = Some(Arc::clone(&handler) as _);
         options.on_elicitation = Some(Arc::clone(&handler) as _);
-        options.hooks = vec![("Stop".into(), vec![HookMatcher::new(handler)])];
+        if let Some(hook) = mcp.and_then(Mcp::subagent_hook) {
+            let matchers = vec![HookMatcher::new(hook)];
+            options.hooks.push(("SubagentStart".into(), matchers));
+        }
+        let matchers = vec![HookMatcher::new(handler)];
+        options.hooks.push(("Stop".into(), matchers));
         options
     }
 
@@ -641,6 +731,20 @@ fn set_default(env: &mut Env, name: &str, value: &str) {
 
 fn mode_named(mode: &str) -> Option<PermissionMode> {
     serde_json::from_value(mode.into()).ok()
+}
+
+pub(super) fn prompt_error(error: PromptError) -> Cause {
+    let reason = match error {
+        PromptError::Unreadable { .. } => Some("attachment_unreadable"),
+        PromptError::ImageType(_) | PromptError::Id(_) => None,
+    };
+    cause(AdapterError::Protocol {
+        driver: driver(),
+        detail: error.to_string(),
+        reason,
+        payload: None,
+        cause: None,
+    })
 }
 
 pub(super) fn turn_error(error: TurnError) -> AdapterError {

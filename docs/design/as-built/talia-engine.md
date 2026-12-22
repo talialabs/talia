@@ -18,6 +18,10 @@ Runs commands, the effects they ask for, and the reactors. Upstream:
   command runs in its own task once it has its locks, so it ends even when the
   client is gone. A panic in a handler fails that command only and stores
   nothing. A dispatch from inside a decision is an error, not a deadlock.
+  `dispatch_held` runs a command under a lock the caller holds, on the caller's
+  task: the queue sends unread messages again with it.
+- A caller's mode limit is lowered to the managed ceiling (`narrowToCeiling`). The ceiling itself
+  (`refuseAboveRuntimeModeCeiling`) is not checked here yet.
 - **Gate.** Clients' commands wait until `Phase::Welcome`. The ones that came
   early run one by one in their order. After the stop they are refused.
 - **Workers.** One claiming loop per lane, one task per attempt. An attempt

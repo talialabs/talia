@@ -15,6 +15,9 @@ fn main() -> ExitCode {
                 env: &|name| std::env::var(name).ok(),
                 home: std::env::home_dir(),
                 cwd,
+                program: std::env::current_exe()
+                    .and_then(|program| program.canonicalize())
+                    .ok(),
             };
             Ok(parse(std::env::args_os().skip(1), &around)?)
         });

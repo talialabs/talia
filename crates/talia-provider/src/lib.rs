@@ -9,6 +9,7 @@ mod error;
 mod event;
 pub mod failure;
 mod input;
+mod mcp;
 mod session;
 
 pub use error::{AdapterError, KnownFailure, NativeSessionLoadFailed, OutcomeUnknown, find_cause};
@@ -17,6 +18,7 @@ pub use event::{
     TurnFailure,
 };
 pub use input::*;
+pub use mcp::{MCP_SERVER, McpCapability, McpServer, McpSession, McpSessions, McpTools};
 pub use session::{
     AdapterCatalog, AdapterEvents, InstanceMetadata, OpenAdapterSession, ProviderAdapter,
     SessionFeatures, SessionRuntime,

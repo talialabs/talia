@@ -9,6 +9,7 @@ use base64::Engine as _;
 use serde_json::{Map, Value};
 use sha2::{Digest as _, Sha256};
 use talia_kernel::{Cause, SinkError};
+use talia_model::ThreadId;
 use talia_prims::Clock;
 use talia_store::Store;
 
@@ -25,7 +26,6 @@ mod stream;
 mod trim;
 mod view;
 mod wire;
-mod worktrees;
 
 pub use feature::ShellFeature;
 pub use projects::{ProjectChange, ProjectShells};
@@ -196,5 +196,16 @@ impl ShellReader {
             .read(move |conn| read::shells(conn, &select))
             .await?;
         Ok(shells.into_iter().next())
+    }
+
+    /// The rows of these threads, without deleted ones.
+    pub async fn thread_shells(&self, ids: &[ThreadId]) -> Result<Vec<Shell>, ReadError> {
+        let select = Select {
+            ids: Some(ids.iter().map(ToString::to_string).collect()),
+            ..Select::default()
+        };
+        self.store
+            .read(move |conn| read::shells(conn, &select))
+            .await
     }
 }

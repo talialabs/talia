@@ -5,9 +5,13 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 use talia_claude_cli::fake::{Script, Step};
+use talia_prims::ManualClock;
 use talia_provider::AdapterError;
 
-use crate::session::{SHOWN, Scripts, Session, Setup, summaries, summary};
+use crate::session::{SHOWN, Scripts, Session, Setup, soon, summaries, summary};
+
+/// Opened once what happens during a turn has happened.
+const ACTED: &str = "acted";
 
 /// Answers as the oracle's fake did, in the order upstream asked.
 fn script(run: &Value, play: &Value) -> Script {
@@ -15,15 +19,27 @@ fn script(run: &Value, play: &Value) -> Script {
     let mut script = Script::new();
     let mut asked = 0;
     let mut after_interrupt: Option<&Value> = None;
+    let mut after_move: Option<&Value> = None;
+    let mut after_sleep: Vec<Step> = Vec::new();
+    let mut refused: Vec<&str> = Vec::new();
     for (index, line) in run["lines"].as_array().unwrap().iter().enumerate() {
         if line["type"] == "control_request" {
             let name = format!("request {index}");
             let subtype = line["request"]["subtype"].as_str().unwrap();
-            script = script
-                .expect_request(subtype, &name)
-                .reply(&name, json!({}));
-            if subtype == "interrupt" {
-                let said = after_interrupt.take().and_then(Value::as_array);
+            script = script.expect_request(subtype, &name);
+            script = if refused.contains(&subtype) {
+                let error = "Refused".to_owned();
+                script.step(Step::ReplyError { to: name, error })
+            } else {
+                script.reply(&name, json!({}))
+            };
+            let said = match subtype {
+                "interrupt" => after_interrupt.take(),
+                "background_tasks" => after_move.take(),
+                _ => None,
+            };
+            if let Some(said) = said {
+                let said = said.as_array();
                 for message in said.into_iter().flatten() {
                     script = script.send(message.clone());
                 }
@@ -33,7 +49,16 @@ fn script(run: &Value, play: &Value) -> Script {
         if line["type"] == "control_response" {
             continue;
         }
-        script = script.expect_user();
+        if line["type"] == "woke" {
+            script = script.step(Step::Wait(ACTED.to_owned()));
+            script.steps.append(&mut after_sleep);
+            continue;
+        }
+        script = script.step(Step::Expect {
+            pattern: json!({"type": "user"}),
+            save: Some("prompt".to_owned()),
+        });
+        let mut sleeps = false;
         for step in prompts
             .next()
             .and_then(Value::as_array)
@@ -49,6 +74,22 @@ fn script(run: &Value, play: &Value) -> Script {
                 } else {
                     script.expect_answer(&id)
                 };
+                continue;
+            }
+            if sleeps {
+                after_sleep.push(Step::Send(step.clone()));
+                continue;
+            }
+            if step.get("sleep").is_some() {
+                sleeps = true;
+                continue;
+            }
+            if let Some(messages) = step.get("moved") {
+                after_move = Some(messages);
+                continue;
+            }
+            if let Some(subtype) = step.get("refuse") {
+                refused.push(subtype.as_str().unwrap());
                 continue;
             }
             if let Some(messages) = step.get("interrupted") {
@@ -112,7 +153,8 @@ impl Stable {
 fn readable(run: &Value) -> String {
     let mut text = String::new();
     for part in ["argv", "lines"] {
-        for item in run[part].as_array().unwrap() {
+        let items = run[part].as_array().unwrap().iter();
+        for item in items.filter(|item| item["type"] != "woke") {
             text += &format!("{part} {item}\n");
         }
     }
@@ -153,8 +195,23 @@ fn events_of(outcome: &Value) -> String {
         for card in step["cards"].as_array().into_iter().flatten() {
             text += &format!("step {at} card {}\n", timeless(card));
         }
-        for usage in step["usage"].as_array().into_iter().flatten() {
-            text += &format!("step {at} usage {}\n", timeless(usage));
+        for part in ["usage", "budgets"] {
+            for value in step[part].as_array().into_iter().flatten() {
+                text += &format!("step {at} {part} {}\n", timeless(value));
+            }
+        }
+        for event in step["late"].as_array().into_iter().flatten() {
+            text += &format!("step {at} late {event}\n");
+        }
+        if step["thread"].is_object() {
+            let thread = timeless(&step["thread"]);
+            for (key, value) in thread.as_object().unwrap() {
+                // What is not there has its default in a record of talia's.
+                if !value.is_null() && *value != json!([]) {
+                    text += &format!("step {at} thread {key} {value}\n");
+                }
+            }
+            text += &format!("step {at} files {}\n", step["files"]);
         }
         text += &format!("step {at} error {}\n", step["error"]);
     }
@@ -181,6 +238,7 @@ async fn play(case: &Value) -> Result<(), String> {
         selection: case["selection"].clone(),
         policy: case["policy"].clone(),
         title: case["title"].as_str().unwrap().to_owned(),
+        mcp: case.get("mcp").cloned(),
     };
     let mut session = Session::open(&dir, setup, scripts.clone()).await;
     let expected = case["outcome"].as_array().unwrap();
@@ -197,9 +255,13 @@ async fn play(case: &Value) -> Result<(), String> {
             }
             continue;
         }
+        if let Some(mcp) = step.get("mcp") {
+            session.set_mcp(mcp);
+            continue;
+        }
         let from = session.events.len();
         let result = if let Some(turn) = step.get("turn") {
-            turn_of(&mut session, turn, from).await
+            turn_of(&mut session, turn, from, case["takesTime"] == true).await
         } else {
             act(&mut session, step).await
         };
@@ -218,15 +280,62 @@ async fn play(case: &Value) -> Result<(), String> {
             .map(|event| &event["providerTurn"]["turnTokenUsage"])
             .filter(|usage| !usage.is_null())
             .collect();
-        let mut done = json!({"events": summaries(events), "cards": cards, "usage": usage});
+        let budgets: Vec<Value> = events
+            .iter()
+            .filter(|_| case["budgets"] == true)
+            .map(|event| &event["providerThread"]["nativeMetadata"])
+            .filter(|metadata| metadata["claudeAttachmentBudget"].is_object())
+            .map(|metadata| {
+                let mut used = metadata["claudeAttachmentBudget"].clone();
+                // The folder's name is as long as it likes.
+                let paths = case["pathsInBudget"].as_u64().unwrap_or(0);
+                let bytes = used["bytesUsed"].as_u64().unwrap();
+                used["bytesUsed"] =
+                    json!(bytes.saturating_sub(paths * dir.as_os_str().len() as u64));
+                if metadata["claudeDeliveredAppContext"].is_object() {
+                    used["notes"] = metadata["claudeDeliveredAppContext"].clone();
+                }
+                used
+            })
+            .collect();
+        let mut done = json!({
+            "events": summaries(events), "cards": cards, "usage": usage, "budgets": budgets,
+        });
+        if step.get("rollback").is_some() && result.is_ok() {
+            done["thread"] = json!(session.thread);
+            let files = case["files"].as_object().into_iter().flatten();
+            let files = files.filter_map(|(name, _)| {
+                let text = std::fs::read_to_string(dir.join(name)).ok()?;
+                Some(json!([name, text]))
+            });
+            done["files"] = files.collect();
+        }
         if let Err(error) = result {
             done["error"] = json!(reason(&error));
         }
         outcome.push(done);
     }
+    // What follows an answer, such as a change of the model that waited for it.
+    let all: usize = runs.iter().map(|run| sent_lines(run).count()).sum();
+    let waits = async {
+        while scripts.played.lines().len() < all {
+            tokio::task::yield_now().await;
+        }
+    };
+    let _ = tokio::time::timeout(std::time::Duration::from_secs(5), waits).await;
+    let from = session.events.len();
     session.runtime.close().await;
     session.rest().await;
+    if session.events.len() > from {
+        outcome.last_mut().unwrap()["late"] = json!(summaries(&session.events[from..]));
+    }
     compare(case, &dir, &scripts, &outcome)
+}
+
+/// The lines upstream sent, without the oracle's own marks.
+fn sent_lines(run: &Value) -> impl Iterator<Item = &Value> {
+    let lines = run["lines"].as_array().unwrap().iter();
+    lines.filter(|line| line["type"] != "woke")
 }
 
 /// The innermost reason, as the oracle takes it.
@@ -241,26 +350,52 @@ async fn act(session: &mut Session, step: &Value) -> Result<(), AdapterError> {
     if let Some(answer) = step.get("respond") {
         return session.respond(answer).await;
     }
+    if let Some(steer) = step.get("steer") {
+        return session.steer(steer).await;
+    }
+    if let Some(rollback) = step.get("rollback") {
+        return session.roll_back(rollback).await;
+    }
+    let thread = session.thread.clone();
+    if let Some(selection) = step.get("select") {
+        let selection = crate::session::selection(selection);
+        let applied = session.runtime.apply_model_selection(&thread, selection);
+        return soon("the selection", applied).await;
+    }
+    if let Some(title) = step.get("title") {
+        let title = title.as_str().unwrap().to_owned();
+        return soon(
+            "the title",
+            session.runtime.apply_thread_title(&thread, title),
+        )
+        .await;
+    }
     let interrupt = step.get("interrupt").unwrap();
     let restart = interrupt["restart"] == true;
     if interrupt["silent"] != true {
         return session.interrupt(restart).await;
     }
     // Claude never says what the turn used, so time has to pass.
-    let clock = session.clock.clone();
-    let time = async {
-        loop {
-            tokio::task::yield_now().await;
-            clock.advance(std::time::Duration::from_millis(1)).await;
-        }
-    };
+    let time = passing(session.clock.clone());
     tokio::select! {
         done = session.interrupt(restart) => done,
         () = time => unreachable!(),
     }
 }
 
-async fn turn_of(session: &mut Session, turn: &Value, mut from: usize) -> Result<(), AdapterError> {
+async fn passing(clock: ManualClock) {
+    loop {
+        tokio::task::yield_now().await;
+        clock.advance(std::time::Duration::from_millis(1)).await;
+    }
+}
+
+async fn turn_of(
+    session: &mut Session,
+    turn: &Value,
+    mut from: usize,
+    takes_time: bool,
+) -> Result<(), AdapterError> {
     session.try_start(turn).await?;
     let mut result = Ok(());
     for action in turn["during"].as_array().into_iter().flatten() {
@@ -273,7 +408,16 @@ async fn turn_of(session: &mut Session, turn: &Value, mut from: usize) -> Result
         from = session.events.len();
         result = result.and(act(session, action).await);
     }
-    session.terminal().await;
+    session.scripts.played.gates.open(ACTED);
+    if let Some(last) = turn.get("leave") {
+        session.until(|event| *last == summary(event)).await;
+        return result;
+    }
+    let time = passing(session.clock.clone());
+    tokio::select! {
+        _ = session.terminal() => {}
+        () = time, if takes_time => {}
+    }
     result
 }
 
@@ -290,9 +434,7 @@ fn compare(case: &Value, dir: &Path, scripts: &Scripts, outcome: &[Value]) -> Re
     let mut ours = String::new();
     let mut theirs = String::new();
     for (at, command) in commands.iter().enumerate() {
-        let sent = runs
-            .get(at)
-            .map_or(0, |run| run["lines"].as_array().unwrap().len());
+        let sent = runs.get(at).map_or(0, |run| sent_lines(run).count());
         let sent: Vec<Value> = lines
             .by_ref()
             .take(sent)
@@ -364,7 +506,8 @@ async fn turns_as_upstream() {
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
 
-/// The default host, with real processes: a shell script answers as the CLI.
+/// The default host, with real processes: a shell script answers as the CLI. A
+/// closed session has waited for its last words and leaves nothing running.
 #[tokio::test]
 async fn a_turn_with_a_real_process() {
     use std::os::unix::fs::PermissionsExt;
@@ -381,11 +524,13 @@ while read -r line; do
       id=${line#*'"request_id":"'}
       printf '{"type":"control_response","response":{"subtype":"success","request_id":"%s","response":{}}}\n' "${id%%'"'*}" ;;
     *'"type":"user"'*)
+      setsid sh -c 'echo $$ > ../left; exec sleep 600' < /dev/null > /dev/null 2>&1 &
       printf '{"type":"system","subtype":"init","session_id":"%s","uuid":"u1","permissionMode":"bypassPermissions"}\n' "$session"
       printf '{"type":"assistant","session_id":"%s","uuid":"u2","parent_tool_use_id":null,"message":{"id":"m","role":"assistant","content":[{"type":"text","text":"In %s"}]}}\n' "$session" "$(pwd)"
       printf '{"type":"result","subtype":"success","is_error":false,"session_id":"%s","uuid":"u3","result":""}\n' "$session" ;;
   esac
 done
+echo bye > ../bye
 "#;
     std::fs::write(&binary, text).unwrap();
     std::fs::set_permissions(&binary, std::fs::Permissions::from_mode(0o755)).unwrap();
@@ -409,7 +554,21 @@ done
         .rfind(|event| event["type"] == "message.updated");
     let expected = format!("In {}", dir.join("work").display());
     assert_eq!(said.unwrap()["message"]["text"], expected);
+    let mut left = String::new();
+    while !left.ends_with('\n') {
+        left = std::fs::read_to_string(dir.join("left")).unwrap_or_default();
+        tokio::task::yield_now().await;
+    }
+    let environ = std::path::PathBuf::from(format!("/proc/{}/environ", left.trim()));
+    let runs = || std::fs::read(&environ).is_ok_and(|it| !it.is_empty());
+    assert!(runs());
     session.runtime.close().await;
+    assert!(dir.join("bye").exists());
+    let asked = std::time::Instant::now();
+    while runs() {
+        assert!(asked.elapsed().as_secs() < 5, "still running: {left}");
+        tokio::task::yield_now().await;
+    }
     session.rest().await;
 }
 
@@ -462,4 +621,87 @@ async fn an_interrupt_that_is_not_answered() {
     let (interrupted, ()) = tokio::join!(session.interrupt(false), time);
     interrupted.unwrap();
     assert_eq!(session.terminal().await["status"], "interrupted");
+}
+
+fn with_mcp(servers: &Value) -> Setup {
+    Setup {
+        mcp: Some(json!({
+            "providerSessionId": "credential-1",
+            "endpoint": "http://127.0.0.1:4000/mcp",
+            "authorizationHeader": "Bearer token-1",
+            "capabilities": [],
+            "tools": { "servers": servers },
+        })),
+        ..Setup::default()
+    }
+}
+
+/// Lets time pass until the start is over.
+async fn start_while_time_passes(session: &mut Session, step: u64) -> Result<(), AdapterError> {
+    let clock = session.clock.clone();
+    let turn = json!({"text": "Hello"});
+    let start = session.try_start(&turn);
+    tokio::pin!(start);
+    loop {
+        tokio::select! {
+            biased;
+            result = &mut start => return result,
+            () = tokio::time::sleep(std::time::Duration::from_millis(5)) => {
+                clock.advance(std::time::Duration::from_secs(step)).await;
+            }
+        }
+    }
+}
+
+/// The names each CLI was asked to register, in order.
+fn registered(scripts: &Scripts) -> Vec<Vec<String>> {
+    let lines = scripts.played.lines();
+    let lines = lines
+        .iter()
+        .map(|line| serde_json::from_str::<Value>(line).unwrap());
+    let requests = lines.filter(|line| line["request"]["subtype"] == "mcp_set_servers");
+    requests
+        .map(|line| {
+            let servers = line["request"]["servers"].as_object().unwrap();
+            servers.keys().cloned().collect()
+        })
+        .collect()
+}
+
+/// A CLI that hangs while it connects to the servers is started again, and the
+/// third one gets only the server's own.
+#[tokio::test]
+async fn servers_that_do_not_register() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let hangs = || {
+        Script::new()
+            .initialize()
+            .expect_request("mcp_set_servers", "servers")
+    };
+    for _ in 0..3 {
+        scripts.push(hangs());
+    }
+    let users = json!([{ "name": "slow", "transport": { "type": "stdio", "command": "slow" } }]);
+    let mut session = Session::open(temp.path(), with_mcp(&users), scripts.clone()).await;
+    let failed = start_while_time_passes(&mut session, 30).await.unwrap_err();
+    assert_eq!(
+        reason(&failed),
+        "Claude timed out while registering its MCP tools. Retry the turn; if it keeps failing, check Claude and the server logs."
+    );
+    let both = vec!["slow".to_owned(), "t3-code".to_owned()];
+    let own = vec!["t3-code".to_owned()];
+    assert_eq!(registered(&scripts), [both.clone(), both, own]);
+    // Each under an id of its own.
+    let commands = scripts.played.commands();
+    let ids: std::collections::HashSet<_> =
+        commands.iter().map(crate::session::session_id).collect();
+    assert_eq!(ids.len(), 3);
+    session.runtime.close().await;
+    session.rest().await;
+    let last = session.events.last().map(summary);
+    assert_eq!(
+        last.as_deref(),
+        Some("provider_session.updated ready launch")
+    );
 }

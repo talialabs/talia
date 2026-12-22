@@ -36,14 +36,9 @@ pub fn number_environment_id(value: &mut Value) {
     }
 }
 
-/// The descriptor: the same but for `databaseMigration` and for capabilities
-/// talia does not have yet.
+/// The descriptor: the same but for capabilities talia does not have yet.
 fn environment(ours: &Value, theirs: &Value) {
     let mut theirs = theirs.clone();
-    theirs
-        .as_object_mut()
-        .expect("a descriptor")
-        .shift_remove("databaseMigration");
     let capabilities = theirs["capabilities"].take();
     theirs["capabilities"] = ours["capabilities"].clone();
     assert_eq!(ours, &theirs);

@@ -191,6 +191,8 @@ impl SessionRuntime for Exposed {
 
     async fn start_turn(&self, mut input: StartTurn) -> Result<(), AdapterError> {
         let mut starting = self.starting(&input).await?;
+        self.inner
+            .keep_mcp_alive(&self.live, &input.thread_id, &starting.turn);
         input.agent_feedback = Some(self.agent_feedback());
         self.runtime().start_turn(input).await?;
         starting.accepted = true;
@@ -240,6 +242,15 @@ impl SessionRuntime for Exposed {
     }
     async fn has_background_work(&self, thread: Option<&ProviderThread>) -> bool {
         self.runtime().has_background_work(thread).await
+    }
+    async fn native_turn_kept(
+        &self,
+        thread: &ProviderThread,
+        native_turn_id: &str,
+    ) -> Result<bool, AdapterError> {
+        self.runtime()
+            .native_turn_kept(thread, native_turn_id)
+            .await
     }
     async fn inject_history(
         &self,

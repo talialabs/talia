@@ -75,6 +75,8 @@ pub struct Setup {
     pub selection: Value,
     pub policy: Value,
     pub title: String,
+    /// The thread's MCP session, as `turns.mjs` writes it.
+    pub mcp: Option<Value>,
 }
 
 impl Default for Setup {
@@ -85,7 +87,46 @@ impl Default for Setup {
             selection: json!({"model": "claude-sonnet-4-6"}),
             policy: json!({"runtimeMode": "full-access", "interactionMode": "default"}),
             title: "A thread".to_owned(),
+            mcp: None,
         }
+    }
+}
+
+fn mcp_session(config: &Value) -> McpSession {
+    let text = |key: &str| config[key].as_str().unwrap().to_owned();
+    let tools = &config["tools"];
+    let names = |key: &str| tools.get(key).map_or(Vec::new(), |it| read(it.clone()));
+    McpSession {
+        thread_id: read(json!("thread-1")),
+        instance_id: read(json!("claudeAgent")),
+        credential_id: text("providerSessionId"),
+        endpoint: text("endpoint"),
+        authorization: Secret::new(text("authorizationHeader")),
+        capabilities: config["capabilities"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|name| match name.as_str().unwrap() {
+                "preview" => McpCapability::Preview,
+                "device" => McpCapability::Device,
+                "background-wait" => McpCapability::BackgroundWait,
+                other => panic!("{other}"),
+            })
+            .collect(),
+        subagent: false,
+        tools: McpTools {
+            servers: tools["servers"]
+                .as_array()
+                .into_iter()
+                .flatten()
+                .map(|server| McpServer {
+                    name: read(server["name"].clone()),
+                    transport: read(server["transport"].clone()),
+                })
+                .collect(),
+            disabled_skills: names("disabledSkills"),
+            disabled_agent_servers: names("disabledAgentMcpServers"),
+        },
     }
 }
 
@@ -96,13 +137,17 @@ pub struct Session {
     pub runtime: Arc<dyn SessionRuntime>,
     pub thread: ProviderThread,
     pub events: Vec<Value>,
+    mcp: Arc<McpSessions>,
     adapter: Arc<dyn ProviderAdapter>,
     incoming: AdapterEvents,
     setup: Setup,
     turns: i64,
+    steers: i64,
+    /// Events of the sessions before a restart.
+    before: Vec<Value>,
 }
 
-fn selection(part: &Value) -> ModelSelection {
+pub fn selection(part: &Value) -> ModelSelection {
     let mut whole = part.clone();
     whole["instanceId"] = json!("claudeAgent");
     read(whole)
@@ -116,7 +161,7 @@ fn policy(dir: &Path, base: &Value, part: &Value) -> RuntimePolicy {
         interaction_mode: read(field("interactionMode")),
         cwd: Some(dir.join("work").display().to_string()),
         approval_policy: Some(field("approvalPolicy")).filter(|it| !it.is_null()),
-        sandbox_policy: None,
+        sandbox_policy: Some(field("sandboxPolicy")).filter(|it| !it.is_null()),
         max_runtime_mode: None,
         workspace: workspace.as_object().map(|workspace| Workspace {
             folders: workspace["folders"]
@@ -160,6 +205,7 @@ impl Session {
         }
         let clock = ManualClock::at(1_790_000_000_000);
         let random = Arc::new(SeededRandom::from_text("claude session"));
+        let mcp = Arc::new(McpSessions::default());
         let mut process_env = talia_claude_cli::Env::new();
         process_env.insert("HOME".into(), dir.join("home").into());
         for (name, value) in &setup.environment {
@@ -178,11 +224,15 @@ impl Session {
                 managed: dir.join("managed"),
             },
             attachments_dir: dir.join("attachments"),
+            mcp: Arc::clone(&mcp),
             spawners: spawners.unwrap_or_else(|| {
                 let scripts = scripts.clone();
                 Arc::new(move |_| Arc::new(scripts.clone()))
             }),
         };
+        if let Some(session) = &setup.mcp {
+            mcp.set(mcp_session(session));
+        }
         let mut config = setup.config.clone();
         if config.get("binaryPath").is_none() {
             config["binaryPath"] = json!("/bin/claude");
@@ -190,9 +240,13 @@ impl Session {
         let adapter = ClaudeFactory::new(host)
             .adapter(&read(json!("claudeAgent")), &json!({"config": config}))
             .unwrap();
-        Self::on(dir, setup, scripts, clock, adapter, None)
+        Self::on(dir, setup, scripts, clock, adapter, mcp, None)
             .await
             .unwrap()
+    }
+
+    pub fn set_mcp(&self, session: &Value) {
+        self.mcp.set(mcp_session(session));
     }
 
     pub fn native_thread(&self) -> String {
@@ -206,18 +260,7 @@ impl Session {
         self.runtime.close().await;
         self.rest().await;
         if let Some(rows) = transcript {
-            let native = self.native_thread();
-            let work = self.dir.join("work").display().to_string();
-            let project = work.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
-            let folder = self.dir.join("home/.claude/projects").join(project);
-            std::fs::create_dir_all(&folder).unwrap();
-            let rows = rows.iter().map(|row| {
-                let mut row = row.clone();
-                row["sessionId"] = json!(native);
-                format!("{row}\n")
-            });
-            let text = rows.collect::<String>();
-            std::fs::write(folder.join(format!("{native}.jsonl")), text).unwrap();
+            self.write_transcript(rows);
         }
         let (scripts, thread) = (self.scripts, Some(self.thread));
         let mut next = Self::on(
@@ -226,11 +269,90 @@ impl Session {
             scripts,
             self.clock,
             self.adapter,
+            self.mcp,
             thread,
         )
         .await?;
         next.turns = self.turns;
+        next.steers = self.steers;
+        next.before = self.before;
+        next.before.append(&mut self.events);
         Ok(next)
+    }
+
+    /// Saves the conversation as Claude Code does.
+    fn write_transcript(&self, rows: &[Value]) {
+        let native = self.native_thread();
+        let work = self.dir.join("work").display().to_string();
+        let project = work.replace(|c: char| !c.is_ascii_alphanumeric(), "-");
+        let folder = self.dir.join("home/.claude/projects").join(project);
+        std::fs::create_dir_all(&folder).unwrap();
+        let rows = rows.iter().map(|row| {
+            let mut row = row.clone();
+            row["sessionId"] = json!(native);
+            format!("{row}\n")
+        });
+        let text = rows.collect::<String>();
+        let text = text.replace("<dir>", &self.dir.display().to_string());
+        std::fs::write(folder.join(format!("{native}.jsonl")), text).unwrap();
+    }
+
+    /// Goes back to the turn `to`, or to the start.
+    pub async fn roll_back(&mut self, options: &Value) -> Result<(), AdapterError> {
+        if let Some(rows) = options["transcript"].as_array() {
+            self.write_transcript(rows);
+        }
+        let mut latest: indexmap::IndexMap<String, ProviderTurn> = indexmap::IndexMap::new();
+        for event in self.before.iter().chain(&self.events) {
+            let turn = &event["providerTurn"];
+            if let Some(id) = turn["id"].as_str() {
+                latest.insert(id.to_owned(), read(turn.clone()));
+            }
+        }
+        let turns: Vec<ProviderTurn> = latest.into_values().collect();
+        let to = options["to"].as_u64().unwrap();
+        let checkpoint = read(json!(format!("checkpoint-{to}")));
+        let target = if to == 0 {
+            RollbackTarget::ThreadStart { checkpoint }
+        } else {
+            let mut turn = turns
+                .iter()
+                .find(|turn| turn.ordinal == to)
+                .unwrap()
+                .clone();
+            if let Some(thread) = options.get("ofThread") {
+                turn.provider_thread_id = read(thread.clone());
+            }
+            let message = options.get("message").map(|part| {
+                let mut whole = json!({
+                    "id": "message-of-turn", "threadId": "thread-1", "runId": null, "nodeId": null,
+                    "createdBy": "user", "creationSource": "web", "streaming": false,
+                    "createdAt": self.thread.created_at, "updatedAt": self.thread.created_at,
+                });
+                for (key, value) in part.as_object().unwrap() {
+                    whole[key] = value.clone();
+                }
+                Box::new(read(whole))
+            });
+            RollbackTarget::Turn {
+                checkpoint,
+                run_ordinal: to as i64,
+                turn: Box::new(turn),
+                message,
+            }
+        };
+        let mut thread = json!(self.thread);
+        if let Some(head) = options.get("forkHead") {
+            thread["nativeMetadata"]["forkHeadMessageId"] = head.clone();
+        }
+        let input = RollbackThread {
+            provider_thread: read(thread),
+            target,
+            turns,
+        };
+        let snapshot = soon("the way back", self.runtime.rollback_thread(input)).await?;
+        self.thread = snapshot.provider_thread;
+        Ok(())
     }
 
     async fn on(
@@ -239,6 +361,7 @@ impl Session {
         scripts: Scripts,
         clock: ManualClock,
         adapter: Arc<dyn ProviderAdapter>,
+        mcp: Arc<McpSessions>,
         resumed: Option<ProviderThread>,
     ) -> Result<Self, AdapterError> {
         let input = OpenSession {
@@ -280,10 +403,13 @@ impl Session {
             runtime: opened.runtime,
             thread,
             events: Vec::new(),
+            mcp,
             adapter,
             incoming: opened.events,
             setup,
             turns: 0,
+            steers: 0,
+            before: Vec::new(),
         })
     }
 
@@ -317,7 +443,7 @@ impl Session {
             app_thread,
             run_id: read(id("run")),
             run_ordinal: ordinal,
-            native_thread_has_turns: None,
+            native_thread_has_turns: options["nativeThreadHasTurns"].as_bool(),
             provider_turn_ordinal: ordinal,
             restart_continuation_of: None,
             resume: options["resume"] == true,
@@ -362,15 +488,43 @@ impl Session {
         soon("the start of a turn", self.runtime.start_turn(turn)).await
     }
 
-    /// Interrupts the last turn that an event was about.
-    pub async fn interrupt(&mut self, restart: bool) -> Result<(), AdapterError> {
+    /// The last turn that an event was about.
+    fn last_turn(&self) -> ProviderTurnId {
         let turns = self.events.iter().rev();
         let id = turns
             .map(|event| &event["providerTurn"]["id"])
             .find(|id| id.is_string());
+        read(id.unwrap().clone())
+    }
+
+    pub async fn steer(&mut self, options: &Value) -> Result<(), AdapterError> {
+        self.steers += 1;
+        let ordinal = self.turns;
+        let id = self.last_turn();
+        // The parts that a turn has too.
+        let like = self.turn(options);
+        self.turns = ordinal;
+        let input = SteerTurn {
+            thread_id: like.thread_id,
+            run_id: read(json!(format!("run-{ordinal}"))),
+            provider_thread: self.thread.clone(),
+            provider_turn_id: id,
+            message: TurnMessage {
+                message_id: read(json!(format!("steer-{}", self.steers))),
+                ..like.message
+            },
+            model_selection: options.get("selection").map(selection),
+            app_context: like.app_context,
+            requeued_if_unread: options["requeuedIfUnread"] == true,
+        };
+        soon("the steer", self.runtime.steer_turn(input)).await
+    }
+
+    /// Interrupts [`Self::last_turn`].
+    pub async fn interrupt(&mut self, restart: bool) -> Result<(), AdapterError> {
         let input = InterruptTurn {
             provider_thread: self.thread.clone(),
-            provider_turn_id: read(id.unwrap().clone()),
+            provider_turn_id: self.last_turn(),
             request_runtime_restart: restart,
         };
         soon("the interrupt", self.runtime.interrupt_turn(input)).await
@@ -448,7 +602,8 @@ pub fn summary(event: &Value) -> String {
     // The records have a status of their own; upstream has them last.
     let part = fields.values().find(|value| value["status"].is_string());
     let part = part.unwrap_or(&Value::Null);
-    let status = if event["type"] == "turn.terminal" {
+    let own = event["type"] == "turn.terminal" || event["type"] == "steer.updated";
+    let status = if own {
         &event["status"]
     } else {
         &part["status"]
@@ -456,6 +611,7 @@ pub fn summary(event: &Value) -> String {
     let words = [
         &event["type"],
         &part["type"],
+        &event["messageId"],
         status,
         &event["providerSession"]["startupPhase"],
     ];
@@ -466,6 +622,9 @@ pub fn summary(event: &Value) -> String {
         format!("({class}) {message}")
     });
     words.extend(failure.as_deref());
+    if event["atPromptStart"] == true {
+        words.push("at the start of an answer");
+    }
     words.join(" ")
 }
 
