@@ -26,6 +26,8 @@ use talia_kernel::Env;
 use talia_prims::Random;
 use talia_prims::clock::timeout;
 use talia_prims::random::next_int_between;
+use tokio::sync::OwnedMutexGuard;
+use tokio_util::task::TaskTracker;
 use url::Url;
 
 use crate::OnChanged;
@@ -51,6 +53,8 @@ const OTHER_ACCOUNT: &str = "chatgpt-change-account";
 const RENEWAL_MARGIN_MS: f64 = 3.0 * 60_000.0;
 const RENEWAL_TIMEOUT: Duration = Duration::from_secs(20);
 const REVOCATION_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long a server that stops waits for tokens that are still to be saved.
+const CLOSING_TIMEOUT: Duration = Duration::from_secs(20);
 const MOST_SHOWN: usize = 30;
 
 /// An email that is `null` is known not to be there.
@@ -212,7 +216,10 @@ pub struct Account {
     secrets: Arc<dyn Secrets>,
     sessions_name: String,
     registrations_name: String,
-    turn: tokio::sync::Mutex<()>,
+    turn: Arc<tokio::sync::Mutex<()>>,
+    /// What has to come to its end whoever waits for it: tokens that OpenAI
+    /// gave out once and that are not saved yet.
+    unfinished: TaskTracker,
     oauth: OAuth,
     env: Env,
     random: Arc<dyn Random>,
@@ -238,7 +245,8 @@ impl Account {
         Arc::new(Self {
             sessions_name: name_of("codex-chatgpt", instance),
             registrations_name: name_of("codex-chatgpt-registration", instance),
-            turn: tokio::sync::Mutex::new(()),
+            turn: Arc::default(),
+            unfinished: TaskTracker::new(),
             oauth: OAuth::new(parts.place, Arc::clone(&parts.env.clock)),
             secrets: parts.secrets,
             env: parts.env,
@@ -251,6 +259,16 @@ impl Account {
     /// Names the login among those of other instances.
     pub fn binding(&self) -> &str {
         &self.sessions_name
+    }
+
+    async fn turn(&self) -> OwnedMutexGuard<()> {
+        Arc::clone(&self.turn).lock_owned().await
+    }
+
+    /// Waits for the tokens that are still to be saved, but not for ever.
+    pub async fn close(&self) {
+        self.unfinished.close();
+        let _ = timeout(&*self.env.clock, CLOSING_TIMEOUT, self.unfinished.wait()).await;
     }
 
     async fn blocking<T: Send + 'static>(
@@ -428,8 +446,8 @@ impl Account {
     /// waits for the answer any more.
     pub async fn access(self: &Arc<Self>, key: Option<String>) -> Result<Credentials, Refused> {
         let this = Arc::clone(self);
-        let renewed = tokio::spawn(async move {
-            let _turn = this.turn.lock().await;
+        let renewed = self.unfinished.spawn(async move {
+            let _turn = this.turn().await;
             this.renewed(key).await
         });
         let failed = |_| refused("refresh", COULD_NOT_RENEW);
@@ -522,6 +540,51 @@ impl Account {
         Ok(credentials)
     }
 
+    /// Saves what a sign-in has led to. It has the account's turn until all of it
+    /// is saved, also when the sign-in is given up meanwhile: whoever signs out
+    /// then finds the login and removes it.
+    async fn keep(
+        self: &Arc<Self>,
+        turn: OwnedMutexGuard<()>,
+        login: Login,
+    ) -> Result<(), Refused> {
+        let this = Arc::clone(self);
+        let kept = self.unfinished.spawn(async move {
+            let _turn = turn;
+            this.save_login(login).await
+        });
+        let failed = |_| refused("save", "Could not save the ChatGPT connection.");
+        kept.await.map_err(failed)?
+    }
+
+    async fn save_login(&self, login: Login) -> Result<(), Refused> {
+        let Login {
+            registration,
+            credentials,
+        } = login;
+        let client = registration.client_id.clone();
+        self.save_registration(registration).await?;
+        let Some(credentials) = credentials else {
+            return Err(refused("exchange", CODE_EXPIRED));
+        };
+        let shares = credentials.shares();
+        let previous = self.read().await?;
+        // An account that may not be used does not take the place of one that may.
+        self.save(credentials, shares || previous.is_none()).await?;
+        if shares {
+            return Ok(());
+        }
+        let is_new = previous.is_some_and(|previous| previous.client_id != client);
+        Err(refused(
+            "sharing",
+            if is_new {
+                "Token sharing was not enabled for the new account. Your existing ChatGPT connection is unchanged."
+            } else {
+                "Signed in with ChatGPT, but token sharing is disabled. Sign in again and enable token sharing, or use another provider."
+            },
+        ))
+    }
+
     /// `reconnectProfile`: what another server needs to sign the same account in
     /// for this one. `None`: it starts anew.
     pub async fn reconnect_profile(&self, method: &str) -> Result<Option<Registration>, Refused> {
@@ -578,7 +641,7 @@ impl Account {
         flow: &crate::flow::Flow,
         stop: crate::flow::StopSessions,
     ) -> Result<Value, Refused> {
-        let _turn = self.turn.lock().await;
+        let _turn = self.turn().await;
         let failed = |detail| refused("import", detail);
         let Transferred {
             registration,
@@ -635,6 +698,8 @@ impl Account {
     }
 }
 
+const CODE_EXPIRED: &str =
+    "This sign-in code expired. Reconnect the saved ChatGPT profile to start a fresh sign-in.";
 const COULD_NOT_RENEW: &str = "Could not renew the ChatGPT connection. Retry, or sign in again.";
 
 /// Signs in and out of an [`Account`].
@@ -656,9 +721,30 @@ struct Going {
     redirect: String,
 }
 
+/// What came back from the browser or the person.
+struct Came {
+    going: Going,
+    url: Url,
+    /// The browser, if it is what came. It waits for a page.
+    returned: Option<Returned>,
+    /// Its connection ends with this.
+    _listener: Option<Listener>,
+}
+
+/// What a sign-in has led to and is not saved yet.
+struct Login {
+    registration: Registration,
+    /// `None`: the code was too old. The account can be used for another try.
+    credentials: Option<Credentials>,
+}
+
+fn given_up() -> Refused {
+    refused("start", "Sign-in was given up.")
+}
+
 impl ChatGptSignIn {
-    /// What came back is of this attempt. Has the tokens fetched and saved.
-    async fn finish(&self, attempt: &Attempt, going: &Going, url: &Url) -> Result<(), Refused> {
+    /// What came back is of this attempt. Has the tokens fetched.
+    async fn redeem(&self, attempt: &Attempt, going: &Going, url: &Url) -> Result<Login, Refused> {
         let account = &*self.account;
         let oauth = &account.oauth;
         let text = |name: &str| {
@@ -701,14 +787,13 @@ impl ChatGptSignIn {
             Ok(tokens) => tokens,
             Err(Failure::Transient(detail)) => return Err(refused("exchange", detail)),
             Err(Failure::Refused(error)) if error.operation == "code-expired" => {
-                if registered.is_none() {
-                    let new = Registration::of(&client, &going.redirect);
-                    account.save_registration(new).await?;
+                if registered.is_some() {
+                    return Err(refused("exchange", CODE_EXPIRED));
                 }
-                return Err(refused(
-                    "exchange",
-                    "This sign-in code expired. Reconnect the saved ChatGPT profile to start a fresh sign-in.",
-                ));
+                return Ok(Login {
+                    registration: Registration::of(&client, &going.redirect),
+                    credentials: None,
+                });
             }
             Err(Failure::Refused(error)) => return Err(error),
         };
@@ -771,29 +856,16 @@ impl ChatGptSignIn {
             id_token: Some(id_token),
             issuer: Some(oauth.endpoints().await?.issuer.clone()),
         };
-        let shares = credentials.shares();
         let registration = Registration {
             subject: Some(identity.subject),
             email: Some(identity.email),
-            sharing_enabled: Some(shares),
+            sharing_enabled: Some(credentials.shares()),
             ..Registration::of(&client, &going.redirect)
         };
-        account.save_registration(registration).await?;
-        // An account that may not be used does not take the place of one that may.
-        let activate = shares || account.read().await?.is_none();
-        account.save(credentials, activate).await?;
-        if shares {
-            return Ok(());
-        }
-        let is_new = previous.is_some_and(|previous| previous.client_id != client);
-        Err(refused(
-            "sharing",
-            if is_new {
-                "Token sharing was not enabled for the new account. Your existing ChatGPT connection is unchanged."
-            } else {
-                "Signed in with ChatGPT, but token sharing is disabled. Sign in again and enable token sharing, or use another provider."
-            },
-        ))
+        Ok(Login {
+            registration,
+            credentials: Some(credentials),
+        })
     }
 
     /// OpenAI's page to sign in and allow the use.
@@ -841,7 +913,8 @@ impl ChatGptSignIn {
         Ok(url.into())
     }
 
-    async fn go(&self, method: &str, attempt: &Attempt) -> Result<(), Refused> {
+    /// Sends the person to OpenAI's page and waits until they are back.
+    async fn ask(&self, method: &str, attempt: &Attempt) -> Result<Came, Refused> {
         let account = &*self.account;
         account.oauth.endpoints().await?;
         let sessions = account.sessions().await?;
@@ -927,8 +1000,36 @@ impl ChatGptSignIn {
             returned = by_browser => (returned.url.clone(), Some(returned)),
             url = by_hand => (url, None),
         };
-        let result = self.finish(attempt, &going, &url).await;
-        if let Some(returned) = returned {
+        Ok(Came {
+            going,
+            url,
+            returned,
+            _listener: listener,
+        })
+    }
+
+    async fn go(&self, method: &str, attempt: &Attempt) -> Result<(), Refused> {
+        let account = &self.account;
+        let turn = tokio::select! {
+            turn = account.turn() => turn,
+            () = attempt.stopped() => return Err(given_up()),
+        };
+        let mut came = tokio::select! {
+            came = self.ask(method, attempt) => came?,
+            () = attempt.stopped() => return Err(given_up()),
+        };
+        let login = tokio::select! {
+            // One that is given up saves nothing any more.
+            biased;
+            () = attempt.stopped() => Err(given_up()),
+            login = self.redeem(attempt, &came.going, &came.url) => login,
+        };
+        // From here on it is not given up: the login is saved as a whole.
+        let result = match login {
+            Ok(login) => account.keep(turn, login).await,
+            Err(error) => Err(error),
+        };
+        if let Some(returned) = came.returned.take() {
             let back = attempt
                 .callback
                 .return_url
@@ -997,16 +1098,7 @@ impl SignIn for ChatGptSignIn {
     }
 
     async fn authenticate(&self, method: &str, attempt: &Attempt) -> Result<(), Refused> {
-        let result = {
-            let work = async {
-                let _turn = self.account.turn.lock().await;
-                self.go(method, attempt).await
-            };
-            tokio::select! {
-                result = work => result,
-                () = attempt.stopped() => Err(refused("start", "Sign-in was given up.")),
-            }
-        };
+        let result = self.go(method, attempt).await;
         // Nobody waits for the check of the instance.
         tokio::spawn((self.on_changed)());
         result
@@ -1016,7 +1108,7 @@ impl SignIn for ChatGptSignIn {
     async fn remove_method(&self, method: &str) -> Result<(), Refused> {
         let failed = |detail| refused("removeMethod", detail);
         let account = &*self.account;
-        let _turn = account.turn.lock().await;
+        let _turn = account.turn().await;
         let mut saved = account.registrations().await?;
         let sessions = account.sessions().await?;
         let client = method.strip_prefix(PROFILE);
@@ -1039,7 +1131,7 @@ impl SignIn for ChatGptSignIn {
 
     async fn logout(&self) -> Result<Option<String>, Refused> {
         let account = &*self.account;
-        let _turn = account.turn.lock().await;
+        let _turn = account.turn().await;
         let active = account.read().await?;
         let clock = &*account.env.clock;
         let token = active.as_ref().and_then(|active| {

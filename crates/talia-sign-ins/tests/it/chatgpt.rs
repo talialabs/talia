@@ -23,7 +23,7 @@ use talia_sign_ins::flow::{
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use url::{Url, form_urlencoded};
 
 use crate::oauth::{EVERYTHING, ISSUER, Server};
@@ -38,13 +38,33 @@ static RECORDED: LazyLock<Value> =
 
 /// The files, for a test to look at.
 #[derive(Default)]
-struct Files(Mutex<BTreeMap<String, Vec<u8>>>);
+struct Files(Mutex<BTreeMap<String, Vec<u8>>>, Mutex<Option<Slow>>);
+
+/// The next write says that it has begun, and waits.
+struct Slow {
+    begun: oneshot::Sender<()>,
+    goes_on: std::sync::mpsc::Receiver<()>,
+}
+
+impl Files {
+    fn hold_next(&self) -> (oneshot::Receiver<()>, std::sync::mpsc::Sender<()>) {
+        let (begun, has_begun) = oneshot::channel();
+        let (go_on, goes_on) = std::sync::mpsc::channel();
+        *self.1.lock().unwrap() = Some(Slow { begun, goes_on });
+        (has_begun, go_on)
+    }
+}
 
 impl Secrets for Files {
     fn get(&self, name: &str) -> io::Result<Option<Vec<u8>>> {
         Ok(self.0.lock().unwrap().get(name).cloned())
     }
     fn set(&self, name: &str, content: &[u8]) -> io::Result<()> {
+        let slow = self.1.lock().unwrap().take();
+        if let Some(slow) = slow {
+            slow.begun.send(()).unwrap();
+            slow.goes_on.recv().unwrap();
+        }
         let mut files = self.0.lock().unwrap();
         files.insert(name.to_owned(), content.to_owned());
         Ok(())
@@ -523,6 +543,114 @@ async fn it_tries_again_to_have_a_token_revoked() {
     let said = state["message"].as_str().unwrap();
     assert!(said.starts_with("Signed out locally."), "{said}");
     assert!(!world.records().to_string().contains("refresh-0"));
+}
+
+/// Waits until nothing moves any more but what is held.
+async fn quiet() {
+    for _ in 0..100 {
+        tokio::task::yield_now().await;
+    }
+}
+
+/// Somebody signs out, the attempt runs out of time or the server stops while a
+/// login is being written.
+#[tokio::test]
+async fn a_login_that_is_being_saved_does_not_outlive_signing_out() {
+    for held in ["the registration", "the tokens"] {
+        let mut world = World::new().await;
+        let start = json!(["start", null, "client"]);
+        world.step(start.as_array().unwrap()).await.unwrap();
+        let (mut begun, mut go_on) = world.files.hold_next();
+        let (flow, id) = (Arc::clone(&world.flow), world.attempt.clone());
+        let address = world.returned(&Map::new());
+        flow.complete("own", &id, address).await.unwrap();
+        begun.await.unwrap();
+        if held == "the tokens" {
+            let next = world.files.hold_next();
+            go_on.send(()).unwrap();
+            (begun, go_on) = next;
+            begun.await.unwrap();
+        }
+        let stop = world.stop_sessions();
+        let logout = tokio::spawn(async move { flow.logout(stop).await });
+        quiet().await;
+        assert!(
+            !logout.is_finished(),
+            "{held}: signed out before it is saved"
+        );
+        go_on.send(()).unwrap();
+        logout.await.unwrap().unwrap();
+        let records = world.records();
+        let tokens = &records[name_of("codex-chatgpt", INSTANCE)];
+        assert_eq!(*tokens, Value::Null, "{held}: {records}");
+        assert_eq!(world.server.times("/revoke"), 1, "{held}");
+    }
+}
+
+/// Its tokens are about to end.
+async fn signed_in() -> World {
+    let mut world = World::new().await;
+    for step in [
+        json!(["start", null, "server"]),
+        json!(["return", {}]),
+        json!(["advance", 3_590_000]),
+    ] {
+        world.step(step.as_array().unwrap()).await.unwrap();
+    }
+    world.server.asked();
+    world
+}
+
+#[tokio::test]
+async fn two_that_need_a_new_token_get_the_same() {
+    let world = signed_in().await;
+    let (one, other) = tokio::join!(world.account.access(None), world.account.access(None));
+    let (one, other) = (one.unwrap(), other.unwrap());
+    assert_eq!(one.access_token, "access-1");
+    assert_eq!(other.access_token, "access-1");
+    assert_eq!(world.server.times("/token"), 1);
+}
+
+/// The old refresh token is spent once OpenAI was asked: a server that stops
+/// then, with nobody waiting for the token, has to save the new one first.
+#[tokio::test]
+async fn a_renewed_token_is_saved_when_the_server_stops() {
+    let world = signed_in().await;
+    let held = world.server.hold();
+    let account = Arc::clone(&world.account);
+    let asks = tokio::spawn(async move { account.access(None).await.map(drop) });
+    while world.server.times("/token") == 0 {
+        tokio::task::yield_now().await;
+    }
+    asks.abort();
+    assert!(asks.await.unwrap_err().is_cancelled());
+    let account = Arc::clone(&world.account);
+    let close = tokio::spawn(async move { account.close().await });
+    quiet().await;
+    assert!(!close.is_finished(), "it is not saved yet");
+    held.cancel();
+    close.await.unwrap();
+    let records = world.records().to_string();
+    assert!(records.contains("refresh-1") && !records.contains("refresh-0"));
+}
+
+/// OpenAI does not answer: the server stops all the same.
+#[tokio::test]
+async fn a_server_does_not_wait_for_ever_to_stop() {
+    let world = signed_in().await;
+    let _held = world.server.hold();
+    let account = Arc::clone(&world.account);
+    let asks = tokio::spawn(async move { account.access(None).await.map(drop) });
+    while world.server.times("/token") == 0 {
+        tokio::task::yield_now().await;
+    }
+    let account = Arc::clone(&world.account);
+    let close = tokio::spawn(async move { account.close().await });
+    quiet().await;
+    world.clock.advance(Duration::from_secs(20)).await;
+    close.await.unwrap();
+    // The token it has still holds for a few seconds or not at all.
+    let _ = asks.await.unwrap();
 }
 
 #[test]

@@ -181,6 +181,14 @@ impl World {
     /// `claudeAgent` and `twin` share a home, `apart` has its own. ChatGPT's
     /// sign-in is at `place`.
     pub fn at(sessions: Vec<(&'static str, &'static str, &'static str)>, place: Place) -> Self {
+        Self::using(sessions, place, true)
+    }
+
+    fn using(
+        sessions: Vec<(&'static str, &'static str, &'static str)>,
+        place: Place,
+        is_used: bool,
+    ) -> Self {
         let folder = tempfile::tempdir().unwrap();
         let claude = folder.path().join("claude");
         let script = format!("#!/bin/sh\necho {LINK}\n[ \"$2\" = login ] && read -r code\n");
@@ -212,6 +220,7 @@ impl World {
             catalogs: Arc::default(),
             snapshots: Some(Arc::clone(&read_again) as _),
             chatgpt: ChatGpt {
+                is_used,
                 place,
                 random: Arc::new(SystemRandom),
                 environment_id: "here".to_owned(),
@@ -556,6 +565,21 @@ async fn a_login_that_the_server_keeps() {
     assert_eq!(*world.released.0.lock().unwrap(), ["kept"]);
     assert!(world.admits("codex").is_ok());
     world.sign_ins.close().await;
+}
+
+/// Nobody signs in to an account that nothing here can run with.
+#[tokio::test]
+async fn a_login_that_codex_cannot_use_is_not_offered() {
+    let world = World::using(Vec::new(), Place::default(), false);
+    let managed = json!({"driver": "codex", "enabled": true, "config": {"setupMode": "managed"}});
+    world.configure(&json!({"kept": managed}));
+    let state = world.follow("kept").recv().await.unwrap();
+    // The form for a new account shows this.
+    assert_eq!(state["phase"], "failed");
+    assert_eq!(state["message"], talia_codex::settings::NOT_YET);
+    assert_eq!(state["methods"], json!([]));
+    let started = world.call("start", json!({"instanceId": "kept"})).await;
+    assert_eq!(detail(started), talia_codex::settings::NOT_YET);
 }
 
 #[tokio::test]

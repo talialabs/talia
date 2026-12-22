@@ -36,7 +36,7 @@ export default {
     });
     await t.settle(3000);
     const states = await t.subscribe("sign-in states", "provider.auth.subscribe", { instanceId });
-    await states.waitFor((state) => state.methods?.length > 0, "the accounts");
+    await states.waitFor((state) => Array.isArray(state.methods), "the accounts");
 
     const needed = (label, methodId, of = instanceId) =>
       t.call(label, "provider.chatgpt.reconnect-profile", { instanceId: of, methodId });
