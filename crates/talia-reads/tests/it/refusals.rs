@@ -26,15 +26,7 @@ async fn filters_that_are_not_built_are_refused() -> Result<()> {
             ..RecordFilter::default()
         },
         RecordFilter {
-            delegated_deliveries_only: true,
-            ..RecordFilter::default()
-        },
-        RecordFilter {
             latest_run_limit: Some(1),
-            ..RecordFilter::default()
-        },
-        RecordFilter {
-            subagent_child_thread_ids: Some(Vec::new()),
             ..RecordFilter::default()
         },
     ];

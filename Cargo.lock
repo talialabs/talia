@@ -1601,6 +1601,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-cmd-delegation"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "futures-util",
+ "serde_json",
+ "talia-app",
+ "talia-cmd-control",
+ "talia-cmd-message",
+ "talia-cmd-queue",
+ "talia-contracts",
+ "talia-engine",
+ "talia-fold",
+ "talia-json",
+ "talia-kernel",
+ "talia-log",
+ "talia-model",
+ "talia-prims",
+ "talia-provider",
+ "talia-reads",
+ "talia-rules",
+ "talia-store",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "talia-cmd-message"
 version = "0.0.0"
 dependencies = [
@@ -2108,6 +2136,7 @@ dependencies = [
  "talia-claude",
  "talia-claude-cli",
  "talia-cmd-control",
+ "talia-cmd-delegation",
  "talia-cmd-message",
  "talia-cmd-queue",
  "talia-cmd-thread",
