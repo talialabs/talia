@@ -20,9 +20,10 @@ use talia_model::*;
 use talia_provider::ProviderAdapter;
 use talia_rules as rules;
 
+use crate::ask;
 use crate::dispatch::{Delivery, Send};
 use crate::records::NewRun;
-use crate::refuse::{failed, optional, projection, value};
+use crate::refuse::{failed, optional, value};
 
 const PREPARING: &str = "Preparing workspace";
 
@@ -61,7 +62,7 @@ pub(crate) async fn start(
     };
 
     let instance = &new.selection.instance_id;
-    let adapter = send.adapter(instance).await;
+    let adapter = ask::adapter(send.services, instance).await;
     let adapter = adapter.map_err(|error| DispatchError::Adapter {
         command_id: send.command.command_id().clone(),
         provider_instance_id: instance.clone(),
@@ -106,7 +107,9 @@ pub(crate) async fn start(
         let source = send.records.runs.iter().find(|run| &run.id == source);
         run.output_schema = source.and_then(|run| optional(&run.output_schema));
     }
-    let item_ordinal = next_item_ordinal(&send).await?;
+    let loaded = &send.records.turn_items;
+    let item_ordinal =
+        ask::next_item_ordinal(send.cx, &message.thread_id, loaded, send.created_here).await?;
     let prompt = prompt_item(&send, &new, &provider_thread.id, item_ordinal);
     let preparation = deferred.is_some().then(|| {
         let id = format!("workspace-preparation:{}", new.run_id);
@@ -315,26 +318,6 @@ fn wake_work_started_at(send: &Send<'_, '_>) -> Option<Option<Timestamp>> {
         .max_by_key(started)?;
     let work_started = value(&previous.work_started_at).copied();
     Some(work_started.or(previous.started_at))
-}
-
-/// Upstream's `nextTurnItemOrdinal`.
-async fn next_item_ordinal(send: &Send<'_, '_>) -> Result<u64, DispatchError> {
-    let thread_id = &send.message.thread_id;
-    let stored = match send.created_here {
-        true => 1,
-        false => { send.cx.reads.next_turn_item_ordinal(thread_id).await }
-            .map_err(|error| projection(thread_id, error))?,
-    };
-    let loaded = send
-        .records
-        .turn_items
-        .iter()
-        .filter_map(|item| match item {
-            TurnItem::UserMessage(item) => Some(item.ordinal + 1),
-            TurnItem::Error(item) => Some(item.ordinal + 1),
-            _ => None,
-        });
-    Ok(loaded.max().unwrap_or(0).max(stored))
 }
 
 fn resumed() -> Option<Notification> {

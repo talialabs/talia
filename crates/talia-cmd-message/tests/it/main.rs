@@ -6,4 +6,5 @@
 mod compare;
 mod refuse;
 mod run;
+mod sessions;
 mod stored;

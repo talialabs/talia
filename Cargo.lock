@@ -1494,6 +1494,7 @@ dependencies = [
  "serde",
  "serde_json",
  "talia-app",
+ "talia-cmd-control",
  "talia-contracts",
  "talia-kernel",
  "talia-model",
@@ -1502,6 +1503,7 @@ dependencies = [
  "talia-rules",
  "thiserror",
  "tokio",
+ "tracing",
 ]
 
 [[package]]

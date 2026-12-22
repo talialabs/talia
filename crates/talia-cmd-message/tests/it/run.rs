@@ -6,12 +6,13 @@ use std::sync::{Arc, Mutex};
 use async_trait::async_trait;
 use serde_json::{Value, json};
 use talia_app::Want;
+use talia_cmd_control::{Control, Services as ControlServices};
 use talia_cmd_message::{MessageDispatch, Services};
 use talia_contracts::stored;
 use talia_kernel::testing::{UpsertOverlay, id};
 use talia_kernel::{
     Cause, CommandHandler, CommandTable, Decide, DispatchError, Env, KeyedLocks, Overlay, Plan,
-    PolicyResolver, Reads,
+    PolicyResolver, Reads, Sessions,
 };
 use talia_model::*;
 use talia_prims::{ManualClock, UuidSource};
@@ -20,7 +21,8 @@ use talia_provider::{
     SelectionTransition,
 };
 
-use crate::stored::Stored;
+use crate::sessions::Alive;
+use crate::stored::{Stored, parse};
 
 pub fn answer(name: &str) -> Value {
     let path = format!(
@@ -79,6 +81,19 @@ struct Agent {
     instance: ProviderInstanceId,
     driver: ProviderDriverKind,
     capabilities: ProviderCapabilities,
+    transition: SelectionTransition,
+}
+
+fn transition(agent: &Value) -> SelectionTransition {
+    let wanted = &agent["selectionTransition"];
+    match wanted["type"].as_str() {
+        None | Some("apply_on_next_turn") => SelectionTransition::ApplyOnNextTurn,
+        Some("restart_session") => SelectionTransition::RestartSession,
+        Some("reject") => SelectionTransition::Reject {
+            reason: wanted["reason"].as_str().unwrap().to_owned(),
+        },
+        Some(other) => panic!("{other}"),
+    }
 }
 
 #[async_trait]
@@ -98,7 +113,7 @@ impl ProviderAdapter for Agent {
         _target: &ModelSelection,
         _session: &ProviderCapabilities,
     ) -> Result<SelectionTransition, AdapterError> {
-        panic!("a new run does not ask")
+        Ok(self.transition.clone())
     }
     async fn open_session(&self, _input: OpenSession) -> Result<OpenAdapterSession, AdapterError> {
         panic!("a decision opens no session")
@@ -153,13 +168,14 @@ pub fn services(answer: &Value) -> Services {
         Arc::new(Agent {
             instance: id(instance),
             driver: id(agent["driver"].as_str().unwrap()),
-            capabilities: serde_json::from_value(agent["capabilities"].clone()).unwrap(),
+            capabilities: parse(&agent["capabilities"]),
+            transition: transition(agent),
         })
     });
     Services {
         adapters: Want::ready(Arc::new(Agents(agents.collect()))),
         policy: Want::ready(Arc::new(Folder)),
-        sessions: Want::absent(),
+        sessions: Want::ready(Arc::new(Alive::before(answer))),
         queue: Want::absent(),
         holds: Want::absent(),
     }
@@ -194,13 +210,20 @@ fn first_message(create: &Value) -> Value {
 
 /// Decides `answer.command` where upstream decided it.
 pub async fn decide(answer: &Value, services: Services) -> Decided {
+    decide_with(answer, services, |_| {}).await
+}
+
+pub async fn decide_with(
+    answer: &Value,
+    services: Services,
+    set_up: impl FnOnce(&mut Decide<'_>),
+) -> Decided {
     let creates = answer["command"]["type"] == "thread.create";
     let command = match creates {
         true => first_message(&answer["command"]),
         false => answer["command"].clone(),
     };
-    let command: ClientCommand = serde_json::from_value(command).unwrap();
-    let command = Command::from(command);
+    let command = Command::from(parse::<ClientCommand>(&command));
     let now: Timestamp = serde_json::from_value(answer["now"].clone()).unwrap();
     let env = Env {
         clock: Arc::new(ManualClock::at(now.epoch_millis())),
@@ -209,10 +232,23 @@ pub async fn decide(answer: &Value, services: Services) -> Decided {
     let stored = Arc::new(Stored::new(answer));
     let reads: Arc<dyn Reads> = stored.clone();
     let overlay: Arc<dyn Overlay> = Arc::new(UpsertOverlay);
-    let commands = CommandTable::default();
+    let sessions: Arc<dyn Sessions> = Arc::new(Alive::before(answer));
+    let mut commands = CommandTable::default();
+    let control = Control::new(ControlServices {
+        sessions: Want::ready(sessions),
+        delegation: Want::absent(),
+    });
+    commands.insert("run.interrupt", Arc::new(control));
     let locks = KeyedLocks::default();
     let lock = locks.thread(command.thread_id().clone()).await;
     let mut cx = Decide::new(&lock, &env, &reads, &overlay, &commands);
+    if let Some(limit) = answer.get("limit").filter(|limit| !limit.is_null()) {
+        cx.mode_limit = Some((
+            parse(&limit["runtimeMode"]),
+            parse(&limit["interactionMode"]),
+        ));
+    }
+    set_up(&mut cx);
     if creates {
         // `thread.create` is another crate's; take what upstream planned for it.
         let created = answer["plan"]["events"][0].clone();
@@ -242,10 +278,18 @@ pub fn plan_json(plan: &Plan) -> Value {
             })
         })
         .collect();
-    json!({
+    let mut out = json!({
         "events": stored::to_value(&plan.events).unwrap(),
         "effects": effects,
-    })
+    });
+    if let Some(cancel) = &plan.cancel_effects {
+        assert!(cancel.thread_ids.is_empty());
+        out["cancelUnsettledEffects"] = json!({
+            "effectTypes": cancel.kinds,
+            "reason": cancel.reason,
+        });
+    }
+    out
 }
 
 /// An error as `upstream-decide` describes one.
@@ -255,6 +299,8 @@ pub fn error_json(error: &DispatchError) -> Value {
         DispatchError::Rejected { .. } => "OrchestratorCommandRejectedError",
         DispatchError::Projection { .. } => "OrchestratorProjectionError",
         DispatchError::Adapter { .. } => "OrchestratorProviderAdapterError",
+        DispatchError::AboveModeLimit { .. } => "OrchestratorThreadAboveModeLimitError",
+        DispatchError::SteerBlockedByQuestion { .. } => "OrchestratorSteerBlockedByQuestionError",
         other => panic!("{other:?}"),
     };
     let cause = cause_of(error);

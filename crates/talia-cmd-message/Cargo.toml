@@ -20,9 +20,11 @@ talia-prims = { path = "../talia-prims" }
 talia-provider = { path = "../talia-provider" }
 talia-rules = { path = "../talia-rules" }
 thiserror.workspace = true
+tracing.workspace = true
 
 [dev-dependencies]
 serde.workspace = true
 serde_json.workspace = true
+talia-cmd-control = { path = "../talia-cmd-control" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 tokio.workspace = true
