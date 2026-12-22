@@ -161,8 +161,12 @@ impl Server {
         self.child.stdout.take().expect("a pipe")
     }
 
+    pub fn pid(&self) -> u32 {
+        self.child.id().expect("the server runs")
+    }
+
     pub fn signal(&self, signal: rustix::process::Signal) {
-        let pid = self.child.id().expect("the server runs");
+        let pid = self.pid();
         let pid = i32::try_from(pid)
             .ok()
             .and_then(rustix::process::Pid::from_raw)
