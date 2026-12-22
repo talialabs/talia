@@ -69,7 +69,7 @@ export const record = (input: any) =>
     noting = false;
     const state = yield* Ref.make(emptyState);
     const calls = yield* Queue.unbounded<string>();
-    const works = { process: false, thread: false, refuse: false, hang: false, archive: true };
+    const works = { process: false, thread: false, refuse: false, hang: false, archive: true, servers: [] };
     const errors: Array<string> = [];
     const attempt = (effect: Effect.Effect<any, any, any>) =>
       effect.pipe(
@@ -246,6 +246,10 @@ export const record = (input: any) =>
           ...(input.exclusive ? { capabilities: ExclusiveCapabilities } : {}),
           backgroundTasksEndWithProcess: input.tasksEndWithProcess !== false,
           hasPendingBackgroundWork: Effect.sync(() => works.process),
+          portDiscoveryLayer: PortScanner.layerTestWith({
+            hasAgentServerForThreads: (threadIds) =>
+              Effect.sync(() => works.servers.some((id: any) => threadIds.has(id))),
+          }),
           hasPendingBackgroundWorkForThread: Effect.sync(() => works.thread),
           beforeUnload: Effect.suspend(() => (works.hang ? Effect.never : Effect.void)),
           startTurn: Effect.suspend(() =>
