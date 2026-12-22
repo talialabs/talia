@@ -833,16 +833,17 @@ impl Databases {
     }
 
     /// Takes what an earlier run saved; a damaged entry is left out whole.
-    pub(crate) fn decode(&mut self, text: &[u8], names: &mut Names) {
-        let Ok(document) = serde_json::from_slice::<Document>(text) else {
-            return;
-        };
+    /// `None` when `text` is no such file, and whether all of it was taken.
+    pub(crate) fn decode(&mut self, text: &[u8], names: &mut Names) -> Option<bool> {
+        let document = serde_json::from_slice::<Document>(text).ok()?;
         if document.version != CACHE_VERSION {
-            return;
+            return None;
         }
+        let mut whole = true;
         let strings = &document.strings;
         for (path, value) in document.databases {
             let Ok(entry) = serde_json::from_value::<Entry>(value) else {
+                whole = false;
                 continue;
             };
             let data = match (entry.n, entry.m, entry.c) {
@@ -850,14 +851,18 @@ impl Databases {
                 (false, Some(models), Some(rows)) => data(models, rows, strings, names).map(Some),
                 _ => None,
             };
-            if let Some(data) = data {
-                let saved = Saved {
-                    fingerprint: entry.f,
-                    data,
-                };
-                self.held.insert(path, saved);
+            match data {
+                Some(data) => {
+                    let saved = Saved {
+                        fingerprint: entry.f,
+                        data,
+                    };
+                    self.held.insert(path, saved);
+                }
+                None => whole = false,
             }
         }
+        Some(whole)
     }
 }
 

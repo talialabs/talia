@@ -303,25 +303,67 @@ fn take(read: Read, library: &mut Library) -> bool {
     whole
 }
 
+/// A saved file that cannot be read whole is kept under another name, as the
+/// next save writes over it. One of which nothing was taken is moved there.
+fn set_aside(file: &Path, taken: bool) {
+    let mut name = file.as_os_str().to_owned();
+    name.push(".unreadable");
+    let done = match taken {
+        true => std::fs::copy(file, &name).map(drop),
+        false => std::fs::rename(file, &name),
+    };
+    match done {
+        Ok(()) => tracing::warn!(file = ?name, "a saved usage file is damaged, and kept"),
+        Err(error) => tracing::warn!(%error, file = ?name, "a damaged saved file is not kept"),
+    }
+}
+
+/// `None` when there is no file, `Some(None)` when it cannot be read.
+fn saved(file: &Path) -> Option<Option<Vec<u8>>> {
+    match std::fs::read(file) {
+        Ok(text) => Some(Some(text)),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => None,
+        Err(_) => Some(None),
+    }
+}
+
+/// Takes a saved file of transcripts with `take_it`, and sets it aside when
+/// not all of it could be. `false` then.
+fn load_file(file: &Path, take_it: impl FnOnce(&[u8]) -> Option<bool>) -> bool {
+    let Some(text) = saved(file) else {
+        return true;
+    };
+    let taken = text.and_then(|text| take_it(&text));
+    if taken != Some(true) {
+        set_aside(file, taken.is_some());
+    }
+    taken == Some(true)
+}
+
 /// Reads what an earlier run saved. Blocks.
 pub(crate) fn load(state_dir: &Path, library: &mut Library) {
-    let file = |name: &str| parsed(&std::fs::read(state_dir.join(name)).ok()?);
-    if let Some(read) = file(TRANSCRIPTS) {
-        let base = read.base.clone();
-        let mut whole = take(read, library);
-        // What upstream saved since: talia writes all of it at once.
-        let changes = file(&format!("{TRANSCRIPTS}.changes"));
-        if let Some(changes) = changes.filter(|changes| base.is_some() && changes.base == base) {
-            whole &= take(changes, library);
-        }
-        // Which windows were read holds only with all that was read of them.
-        if !whole || library.files.is_empty() {
-            library.covered.clear();
-        }
+    let mut base = None;
+    let mut whole = load_file(&state_dir.join(TRANSCRIPTS), |text| {
+        let read = parsed(text)?;
+        base.clone_from(&read.base);
+        Some(take(read, library))
+    });
+    // What upstream saved since: talia writes all of it at once.
+    if let Some(base) = base {
+        let changes = state_dir.join(format!("{TRANSCRIPTS}.changes"));
+        whole &= load_file(&changes, |text| {
+            let read = parsed(text)?;
+            // Of another full write: stale, not damaged.
+            Some(read.base.as_ref() != Some(&base) || take(read, library))
+        });
     }
-    if let Ok(text) = std::fs::read(state_dir.join(CONVERSATIONS)) {
-        library.conversations.decode(&text, &mut library.names);
+    // Which windows were read holds only with all that was read of them.
+    if !whole || library.files.is_empty() {
+        library.covered.clear();
     }
+    load_file(&state_dir.join(CONVERSATIONS), |text| {
+        library.conversations.decode(text, &mut library.names)
+    });
 }
 
 /// Replaces `file` in one step. A new one only its owner may read, and a
@@ -350,6 +392,32 @@ pub(crate) fn save(state_dir: &Path, library: &mut Library) {
         match saved {
             Ok(()) => library.conversations.changed = false,
             Err(error) => tracing::warn!(%error, "the read conversations are not saved"),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ROW: &str = r#"{"version":21,"models":["m"],"sessions":["s"],
+        "coveredSince":{"claude /p":1},"files":{
+        "/p/good.jsonl":{"s":1,"m":1,"p":"claude","r":[],"t":[]},
+        "/p/bad.jsonl":{"s":1,"m":1,"p":"claude","r":[[1]],"t":[]}}}"#;
+
+    #[test]
+    fn a_damaged_file_is_set_aside_before_it_is_written_over() {
+        for (text, files, moved) in [("not a cache", 0, true), (ROW, 1, false)] {
+            let folder = tempfile::tempdir().expect("a folder");
+            let file = folder.path().join(TRANSCRIPTS);
+            std::fs::write(&file, text).expect("written");
+            let mut library = Library::default();
+            load(folder.path(), &mut library);
+            assert_eq!(library.files.len(), files);
+            assert!(library.covered.is_empty());
+            let aside = folder.path().join(format!("{TRANSCRIPTS}.unreadable"));
+            assert_eq!(std::fs::read_to_string(aside).ok().as_deref(), Some(text));
+            assert_eq!(file.exists(), !moved);
         }
     }
 }
