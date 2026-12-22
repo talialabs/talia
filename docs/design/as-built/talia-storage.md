@@ -97,7 +97,7 @@ enough, in a folder that is no link and really inside the home, and the setting 
   subagent's work counts when it is there or in the merged pull request of a thread it works for. The report names
   uncommitted changes where upstream already says "Not merged".
 - An undo snapshot under a name that no capture gives stays, and the rows with it; upstream deletes the rows. What an
-  undo keeps while it runs or when it failed (`pre-rewind*`) goes with the other snapshots of a deleted thread and under
+  undo keeps (`pre-rewind*`, its mark `pre-rewind-done-*`, an `ordinal/<n>` that no record names) goes with the other snapshots of a deleted thread and under
   the same guards; of a thread that is there nothing looks at it. Upstream leaves those refs for good. The kept
   capture indexes (`t3-checkpoint-indexes`) of an older server are left: talia writes none.
 - Undo snapshots inside submodules (a capture makes them, `talia-git`) go with their worktree, since the repositories do.

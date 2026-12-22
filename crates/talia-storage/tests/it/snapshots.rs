@@ -578,12 +578,26 @@ async fn what_an_undo_kept_goes_only_with_its_deleted_thread() -> Result<()> {
         "s",
     ]
     .map(|rest| format!("{strange}{rest}"));
-    let stay = ["active", "effect-pending", "merge-back-source"];
+    // Also of threads that are archived or settled, beside the deleted one.
+    let sql = "UPDATE orchestration_v2_projection_threads
+         SET payload_json = json_set(payload_json, '$.settledOverride', 'settled')
+         WHERE thread_id = 'fork'";
+    world.sql(sql).await?;
+    let stay = [
+        "active",
+        "archived",
+        "fork",
+        "effect-pending",
+        "effect-running",
+        "merge-back-source",
+    ];
     let mut kept: BTreeSet<String> = stay.iter().flat_map(|it| of_undo(it)).collect();
-    // No record names it, and it is of a thread that is there.
-    kept.insert(checkpoint_ref("scope:active", 77));
+    // No record names these: how a folder was before turns that were undone.
+    let unnamed = |thread: &str| checkpoint_ref(&format!("scope:{thread}"), 77);
+    kept.extend(stay.iter().map(|it| unnamed(it)));
     kept.extend(strange.iter().cloned());
-    let gone = of_undo("deleted");
+    let mut gone = Vec::from(of_undo("deleted"));
+    gone.push(unnamed("deleted"));
     for name in kept.iter().chain(&gone) {
         world.sh(&format!("git -C repo update-ref {name} HEAD"))?;
     }
