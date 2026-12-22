@@ -8,6 +8,8 @@
 
 use std::time::Duration;
 
+use base64::Engine as _;
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use serde_json::{Map, Value, json};
 use talia_prims::DateTimeUtc;
 use tokio::sync::{broadcast, watch};
@@ -24,6 +26,13 @@ const SIGNAL_IDS_KEPT_MS: i64 = 7 * 24 * 60 * 60 * 1000;
 pub(crate) struct Sender {
     pub(crate) label: String,
     pub(crate) session: String,
+}
+
+/// The token of one asking, which upstream's engine makes of the workflow, the
+/// run and the name it waits under (`DurableDeferred.token`).
+fn token(engine_tag: &str, run_id: &str, waited: &str) -> String {
+    let parts: Value = vec![engine_tag, run_id, waited].into();
+    URL_SAFE_NO_PAD.encode(talia_json::stringify(&parts))
 }
 
 fn text(value: &Value) -> String {
@@ -54,9 +63,10 @@ fn closed_detail(woke: &Value) -> Option<String> {
 /// (`answerProblem`).
 fn answer_problem(request: &Value, value: &Value) -> Option<String> {
     let choice = value.get("choice")?.as_str()?;
-    let needed = request["choiceDetails"].as_array()?.iter().any(|detail| {
-        detail["value"].as_str() == Some(choice) && detail["requireReason"] == true
-    });
+    let needed = request["choiceDetails"]
+        .as_array()?
+        .iter()
+        .any(|detail| detail["value"].as_str() == Some(choice) && detail["requireReason"] == true);
     let given = value["reason"]
         .as_str()
         .is_some_and(|reason| !reason.trim().is_empty());
@@ -155,9 +165,10 @@ impl Engine {
         let deadline = timeout
             .and_then(|millis| self.now().checked_add_millis(millis as i64))
             .map(DateTimeUtc::format_iso);
+        let tag = self.engine_tag(run_id).await?;
         let open = Open {
             name: name.clone(),
-            token: self.env.uuids.v4(),
+            token: token(&tag, run_id, &format!("wait/{name}")),
             key: channel.as_str().map(str::to_owned),
             schema_json: talia_json::stringify(&schema),
             request_json: (!request.is_null()).then(|| talia_json::stringify(&request)),
@@ -194,6 +205,16 @@ impl Engine {
         }
     }
 
+    async fn engine_tag(&self, run_id: &str) -> Result<String, String> {
+        let id = run_id.to_owned();
+        let row = self
+            .store
+            .read(move |conn| store::run(conn, &id))
+            .await
+            .map_err(failed)?;
+        Ok(row.map(|row| row.engine_tag).unwrap_or_default())
+    }
+
     async fn looked(&self, run_id: &str, name: &str) -> Result<Looked, String> {
         let (id, wait_name) = (run_id.to_owned(), name.to_owned());
         let (row, wait) = self
@@ -223,7 +244,9 @@ impl Engine {
         let mut take = |name: &str| fields.remove(name).unwrap_or(Value::Null);
         let name = text(&take("name"));
         let problem = text(&take("problem"));
-        let token = self.env.uuids.v4();
+        let again = take("again").as_u64().unwrap_or_default();
+        let tag = self.engine_tag(run_id).await?;
+        let token = token(&tag, run_id, &format!("wait/{name}/again/{again}"));
         self.write(run_id, move |run| {
             run.wait_reopened(&name, &token)?;
             run.step_detail(&name, &problem)

@@ -6,8 +6,8 @@ use serde_json::{Value, json};
 
 use super::{World, world_of};
 use crate::engine::RunError;
-use crate::waits::Sender;
 use crate::store;
+use crate::waits::Sender;
 
 /// Upstream's own example (`docs/user/workflows.md`), with its step counted.
 const RELEASE: &str = r#"import { appendFileSync } from "node:fs";
@@ -89,7 +89,10 @@ async fn a_question_outlives_a_restart_and_is_answered_once() {
         "{refused}"
     );
 
-    world.answer(&run, json!({ "choice": "Ship" })).await.unwrap();
+    world
+        .answer(&run, json!({ "choice": "Ship" }))
+        .await
+        .unwrap();
     world.reaches(&run, "completed").await;
     let row = world.run_row(&run).await;
     assert_eq!(row.result_json.as_deref(), Some(r#"{"shipped":"Phone"}"#));
@@ -111,10 +114,16 @@ async fn a_question_nobody_answers_runs_out_of_time() {
     world.reaches(&run, "waiting").await;
     // Two days pass while the server is down.
     world.engine.stop().await;
-    world.clock.advance(Duration::from_secs(3 * 24 * 60 * 60)).await;
+    world
+        .clock
+        .advance(Duration::from_secs(3 * 24 * 60 * 60))
+        .await;
     world.restart().await;
     world.reaches(&run, "stopped").await;
-    assert_eq!(world.run_row(&run).await.detail.as_deref(), Some("nobody answered"));
+    assert_eq!(
+        world.run_row(&run).await.detail.as_deref(),
+        Some("nobody answered")
+    );
     assert_eq!(world.log(), "x");
 }
 
@@ -128,7 +137,10 @@ async fn a_cancelled_run_takes_its_question_with_it() {
     world.engine.cancel(&run, None).await.unwrap();
     assert_eq!(world.status(&run).await, "cancelled");
     assert_eq!(world.open_questions().await, 0);
-    world.answer(&run, json!({ "choice": "Ship" })).await.unwrap();
+    world
+        .answer(&run, json!({ "choice": "Ship" }))
+        .await
+        .unwrap();
     assert_eq!(world.status(&run).await, "cancelled");
 }
 

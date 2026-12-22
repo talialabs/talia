@@ -288,11 +288,12 @@ const waitClaimed = (run, kind, name, options) => {
           : Duration.toMillis(timeout),
     };
     let woke = yield* ask(run, "wait", request);
-    while (!woke.expired) {
+    for (let again = 1; !woke.expired; again++) {
       const read = yield* Effect.exit(decode(woke.value));
       if (read._tag === "Success") break;
       yield* ask(run, "wait.reopen", {
         name,
+        again,
         problem: `It was signalled with a value it cannot read, and waits again: ${text(Cause.squash(read.cause))}`,
       });
       woke = yield* ask(run, "wait", request);
