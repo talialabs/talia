@@ -71,6 +71,8 @@ pub(super) async fn open(
         runtime: None,
         restart: false,
         active: None,
+        unprompted: None,
+        lost: None,
         configured: None,
         policy: policy_of(&input.runtime_policy),
         turn: None,
@@ -96,6 +98,8 @@ pub(super) async fn open(
         input,
         adapter,
     });
+    // Also when the caller gives the opening up.
+    let given_up = shared.ended.clone().drop_guard();
     tokio::spawn(timer(
         Arc::downgrade(&shared),
         Arc::clone(&shared.changed),
@@ -104,7 +108,7 @@ pub(super) async fn open(
     let native = shared.input.initial_native_thread_id.clone();
     let started = async {
         shared.launch().await?;
-        shared.activate(native.as_deref()).await?;
+        shared.begin(native.as_deref()).await?;
         let (selection, policy) = (&shared.input.model_selection, &shared.input.runtime_policy);
         shared.configure(selection, policy).await
     };
@@ -135,6 +139,7 @@ pub(super) async fn open(
         state.report_phase(None, out, now);
         opened
     });
+    given_up.disarm();
     Ok(OpenAdapterSession {
         runtime: Arc::new(turns::AcpSession::new(shared, opened)),
         events: receiver,
@@ -249,14 +254,54 @@ impl Shared {
         state.runtime = Some(runtime);
         state.restart = false;
         state.active = None;
+        state.unprompted = None;
         state.configured = None;
         state.told.clear();
+        Ok(())
+    }
+
+    /// Opens the session the adapter is for: the one it had, or a new one. One
+    /// that cannot be reopened is not tried for good: a new one is opened in a
+    /// new process, and the thread's next resume fails so that its history is
+    /// handed over.
+    async fn begin(self: &Arc<Self>, native: Option<&str>) -> Result<(), AcpError> {
+        let Some(native) = native else {
+            return self.activate(None).await.map(drop);
+        };
+        let Err(error) = self.activate(Some(native)).await else {
+            let runtime = self.runtime();
+            if runtime.is_some_and(|it| it.reopen_method() == Some("session/resume")) {
+                self.lock().unprompted = Some(native.to_owned());
+            }
+            return Ok(());
+        };
+        tracing::warn!(%error, "an ACP session could not be reopened; a new one starts");
+        let old = self.lock().runtime.take();
+        if let Some(old) = old {
+            old.kill();
+            old.gone().await;
+        }
+        self.launch().await?;
+        self.activate(None).await?;
+        let mut state = self.lock();
+        state.lost = Some((native.to_owned(), error));
+        state.names.scoped = true;
         Ok(())
     }
 
     /// Opens a native session, or a new one, and makes it the active one.
     pub(super) async fn activate(&self, native: Option<&str>) -> Result<String, AcpError> {
         let runtime = self.runtime().ok_or(AcpError::Ended)?;
+        if let Some(native) = native {
+            let lost = self.lock().lost.take_if(|(id, _)| id == native);
+            if let Some((_, error)) = lost {
+                return Err(error);
+            }
+            let flavor = &self.adapter.flavor;
+            if let Some(error) = flavor.reopen_refusal(native, &self.cwd).await {
+                return Err(error);
+            }
+        }
         {
             let mut state = self.lock();
             state.active = None;

@@ -211,6 +211,12 @@ impl Flavor for Antigravity {
             .learn(&runtime.config_options(), &runtime.modes(), false);
     }
 
+    /// `agy` resumes interrupted work by itself at startup, before the
+    /// thread's MCP servers are attached.
+    fn cancels_resumed_work(&self) -> bool {
+        true
+    }
+
     fn steers_with_prompt(&self, initialized: &Value) -> bool {
         version::is_at_least(version::of_agent(initialized), version::PROMPT_STEERING)
     }
@@ -351,6 +357,9 @@ impl Flavor for Antigravity {
         }
         match error {
             AcpError::Spawn { detail, .. } => Some(detail.clone()),
+            AcpError::LineTooLong => {
+                Some("Antigravity sent a protocol line that is too large.".to_owned())
+            }
             _ => None,
         }
     }

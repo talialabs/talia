@@ -91,8 +91,12 @@ impl Peer for Ears {
     }
 
     fn request(&self, id: Value, method: &str, params: Value) {
-        if let (Some(runtime), Value::Object(params)) = (self.runtime(), params) {
-            self.listener.request(&runtime, id, method, params);
+        let Some(runtime) = self.runtime() else {
+            return;
+        };
+        match params {
+            Value::Object(params) => self.listener.request(&runtime, id, method, params),
+            _ => runtime.respond(id, Err(AcpError::request(INVALID_PARAMS, "Invalid params"))),
         }
     }
 
@@ -532,6 +536,14 @@ impl Runtime {
 
     pub async fn gone(&self) {
         self.wire.gone().await;
+    }
+}
+
+/// A start or a session that is given up half way takes its agent with it:
+/// the task that reads from it would keep it running.
+impl Drop for Runtime {
+    fn drop(&mut self) {
+        self.wire.kill();
     }
 }
 

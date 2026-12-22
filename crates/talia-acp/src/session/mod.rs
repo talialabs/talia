@@ -142,6 +142,11 @@ struct State {
     restart: bool,
     /// The native session the agent has open.
     active: Option<String>,
+    /// A session that was reopened and has had no prompt since.
+    unprompted: Option<String>,
+    /// The session the adapter was opened for and could not reopen, with why:
+    /// the thread's next resume of it fails with that, once.
+    lost: Option<(String, AcpError)>,
     configured: Option<Configured>,
     policy: crate::policy::Policy,
     turn: Option<Turn>,

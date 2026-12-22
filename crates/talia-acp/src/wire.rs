@@ -11,11 +11,15 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use serde_json::{Value, json};
 use talia_claude_cli::transport::{Connection, ProcessControl};
 use talia_claude_cli::{Command, Spawner};
-use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::{AcpError, INTERNAL_ERROR};
+
+/// The longest line an agent may write, its end included
+/// (`maxStdoutLineBytes`).
+const LINE_LIMIT: usize = 16 * 1024 * 1024;
 
 /// Who hears the agent. Both are called from the reading task, in the order in
 /// which the agent wrote; neither may wait.
@@ -97,11 +101,19 @@ pub fn start(
     tokio::spawn(async move {
         let mut lines = BufReader::new(stdout);
         let mut line = Vec::new();
+        let mut too_long = false;
         loop {
             line.clear();
-            match lines.read_until(b'\n', &mut line).await {
+            // One byte more than may be, to see that there is more.
+            let mut bounded = (&mut lines).take(LINE_LIMIT as u64 + 1);
+            match bounded.read_until(b'\n', &mut line).await {
                 Ok(0) | Err(_) => break,
                 Ok(_) => {}
+            }
+            if line.len() > LINE_LIMIT {
+                too_long = true;
+                reading.kill();
+                break;
             }
             if line.iter().all(u8::is_ascii_whitespace) {
                 continue;
@@ -112,7 +124,12 @@ pub fn start(
                 Err(error) => tracing::debug!(%error, "an ACP agent wrote a line that is no JSON"),
             }
         }
-        let error = reading.ended().await;
+        let ended = reading.ended().await;
+        let error = if too_long {
+            AcpError::LineTooLong
+        } else {
+            ended
+        };
         reading.fail(&error);
         peer.closed(&error);
         reading.inner.gone.cancel();
