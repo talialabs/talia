@@ -2,15 +2,20 @@
 
 use std::time::{Duration, Instant};
 
-use rune::{Env, Runtime};
-use talia_native::app::{App, Screen};
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use talia_native::app::{App, Main, Screen};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
+use talia_native_client::send::Picture;
+use talia_native_client::shell::Access;
 use talia_native_client::thread::{Kind, RunStatus, ToolKind};
 use talia_native_client::time::Millis;
 use talia_native_testing::{Home, PATIENCE, Server, call};
 
 use crate::{FRAME, enter};
+
+/// One white point.
+const PNG: &[u8] = b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\0\x01\0\0\0\x01\x08\x06\0\0\0\x1f\x15\xc4\x89\0\0\0\rIDATx\x9cc\xf8\xff\xff\xff\x7f\0\t\xfb\x03\xfd*\x86\xe3\x8a\0\0\0\0IEND\xaeB`\x82";
 
 fn now() -> Millis {
     talia_native::clock()
@@ -233,6 +238,117 @@ fn output_approvals_and_questions() {
         answered(runtime, r#"They said: {"Which colour?":"Blue"}"#, 1)
     });
     assert!(runtime.find("question").is_none());
+    drop(runtime);
+    tokio.block_on(server.kill());
+}
+
+#[test]
+fn pictures_access_the_queue_and_branches() {
+    let tokio = tokio::runtime::Runtime::new().expect("a runtime");
+    let home = Home::new();
+    let folder = home.path().join("project");
+    std::fs::create_dir_all(&folder).expect("the project's folder");
+    let git = |args: &[&str]| {
+        let identity = ["-c", "user.name=A", "-c", "user.email=a@b.invalid"];
+        let status = std::process::Command::new("git")
+            .args(identity)
+            .args(args)
+            .current_dir(&folder)
+            .env("HOME", home.path().join("home"))
+            .status();
+        assert!(status.is_ok_and(|status| status.success()), "git {args:?}");
+    };
+    git(&["init", "--quiet", "--initial-branch=main"]);
+    git(&["commit", "--quiet", "--allow-empty", "--message=start"]);
+    git(&["branch", "other"]);
+    let (server, link) = tokio.block_on(async {
+        let server = Server::start(&home, 0).await;
+        let session = server.pair().await;
+        server.create_project(&home, &session).await;
+        server.create_thread(&session, "one", "First thread").await;
+        let link = server.new_pairing_url(&session).await;
+        (server, link)
+    });
+    let store = Store::in_home(&home.path().join("home"));
+    let host = host_with(store, now);
+    let mut runtime = host.headless_runtime_with_on_ready(SIZE, Env::new(false, 1.0));
+    runtime.frame(FRAME);
+    runtime.click("link");
+    enter(&mut runtime, &link);
+    until(&mut runtime, "the models", |runtime| {
+        let main = runtime.state.main();
+        main.is_some_and(|main| main.thread().is_some() && !main.catalog().providers.is_empty())
+    });
+
+    // A picture is stored on the server and goes with the message, under the chosen access.
+    let picture = Picture::new("lamp.png", PNG.to_vec()).expect("a picture");
+    runtime.update(|app, _| {
+        let main = app.main_mut().expect("the main screen");
+        main.attach(picture);
+        main.choose_access("approval-required");
+    });
+    runtime.click("message");
+    enter(&mut runtime, "Look");
+    until(&mut runtime, "the message with its picture", |runtime| {
+        let main = runtime.state.main().expect("the main screen");
+        assert_eq!(main.notice, None);
+        let sent = main.thread().is_some_and(|thread| {
+            thread
+                .items
+                .iter()
+                .any(|item| matches!(&item.kind, Kind::User { attachments: 1, .. }))
+        });
+        sent && main
+            .thread_row()
+            .is_some_and(|row| row.access == Access::Supervised)
+    });
+    until(&mut runtime, "the end of the turn", |runtime| {
+        !runtime.state.main().is_some_and(|main| main.is_running())
+    });
+
+    // While a turn runs, Ctrl with Return queues; what waits is listed and can be removed.
+    enter(&mut runtime, "wait for me");
+    until(&mut runtime, "a running turn", |runtime| {
+        runtime.state.main().is_some_and(Main::is_running)
+    });
+    for letter in "after that".chars() {
+        runtime.key(KeyEvent::from(Key::Text(letter.to_string())));
+    }
+    let mut queue = KeyEvent::from(Key::Enter);
+    queue.mods = Mods {
+        cmd: true,
+        ..Mods::NONE
+    };
+    runtime.key(queue);
+    let waiting = |runtime: &Runtime<App>| {
+        let thread = runtime.state.main().and_then(|main| main.thread());
+        thread.map_or(0, |thread| thread.queued.len())
+    };
+    until(&mut runtime, "the queued message", |runtime| {
+        waiting(runtime) == 1 && runtime.find("remove-queued").is_some()
+    });
+    runtime.click("remove-queued");
+    until(&mut runtime, "its removal", |runtime| waiting(runtime) == 0);
+    runtime.click("stop");
+    until(&mut runtime, "a stopped turn", |runtime| {
+        !runtime.state.main().is_some_and(Main::is_running)
+    });
+
+    // Another branch is checked out in the thread's folder.
+    until(&mut runtime, "the folder's branch", |runtime| {
+        runtime.find("branch").is_some()
+    });
+    runtime.click("branch");
+    until(&mut runtime, "the branches", |runtime| {
+        runtime.find("branch:other").is_some()
+    });
+    runtime.click("branch:other");
+    until(&mut runtime, "the switch", |runtime| {
+        let row = runtime.state.main().and_then(Main::thread_row);
+        row.is_some_and(|row| row.branch.as_deref() == Some("other"))
+    });
+    let head = std::fs::read_to_string(folder.join(".git/HEAD")).expect("the repository");
+    assert_eq!(head.trim(), "ref: refs/heads/other");
     drop(runtime);
     tokio.block_on(server.kill());
 }

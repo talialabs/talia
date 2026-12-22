@@ -2,11 +2,14 @@
 //! credentials concerns: other instances with the same login and the sessions
 //! that run on it. Upstream's `ProviderAuthService.ts`.
 
-use std::collections::HashSet;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::collections::{BTreeMap, HashSet};
+use std::ffi::OsStr;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError, Weak};
 
 use async_trait::async_trait;
 use futures_util::FutureExt;
+use serde::Deserialize;
 use serde_json::{Value, json};
 use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming, Want};
 use talia_contracts::OrchestrationV2ProviderSessionStatus as SessionStatus;
@@ -20,8 +23,10 @@ use talia_providers::Host;
 use talia_providers::config::{self, CLAUDE, Instance};
 use tokio_util::sync::CancellationToken;
 
+use crate::OnChanged;
 use crate::claude::ClaudeSignIn;
-use crate::flow::{CallbackMode, Flow, Owner, Refused, StopSessions, refused};
+use crate::codex::{self, CodexSignIn};
+use crate::flow::{CallbackMode, Flow, Given, Owner, Refused, SignIn, StopSessions, refused};
 
 /// Where the server settings come from.
 pub type Settings = Arc<dyn Fn() -> Arc<talia_contracts::ServerSettings> + Send + Sync>;
@@ -37,14 +42,35 @@ pub struct Deps {
     pub snapshots: Option<Arc<dyn ProviderSnapshots>>,
 }
 
+const CODEX: &str = "codex";
+
+/// A driver that cannot sign in here yet. Nor can a Codex account whose login
+/// the server would keep: the user's own must not be changed in its place.
+fn is_unsupported(instance: &Instance) -> bool {
+    match instance.driver() {
+        CLAUDE => false,
+        CODEX => instance.config("setupMode").and_then(Value::as_str) == Some("managed"),
+        _ => true,
+    }
+}
+
 /// Instances with the same one share a login.
 type Credentials = (Owner, String);
+
+/// Says which they are now: a link to a login can come and go.
+type Which = Arc<dyn Fn() -> Credentials + Send + Sync>;
 
 struct Controller {
     /// As [`runtime`] leaves it.
     instance: Instance,
-    credentials: Credentials,
+    credentials: Which,
     flow: Flow,
+}
+
+impl Controller {
+    fn credentials(&self) -> Credentials {
+        (self.credentials)()
+    }
 }
 
 #[derive(Default)]
@@ -74,6 +100,8 @@ fn runtime(mut instance: Instance) -> Instance {
 const CHANGING: &str = "This provider's sign-in is changing. Try again after it finishes.";
 
 pub struct SignIns {
+    /// For what a sign-in calls when it is over.
+    this: Weak<Self>,
     deps: Deps,
     controllers: Mutex<Controllers>,
     /// Held while a call starts to change credentials, of whichever instance.
@@ -82,7 +110,8 @@ pub struct SignIns {
 
 impl SignIns {
     pub fn new(deps: Deps) -> Arc<Self> {
-        Arc::new(Self {
+        Arc::new_cyclic(|this| Self {
+            this: Weak::clone(this),
             deps,
             controllers: Mutex::default(),
             changing: tokio::sync::Mutex::new(()),
@@ -90,37 +119,68 @@ impl SignIns {
     }
 
     fn build(&self, instance: Instance) -> Option<Controller> {
+        if is_unsupported(&instance) {
+            return None;
+        }
         let id = instance.id.clone();
-        // A driver that is not here cannot sign in yet.
-        let (credentials, sign_in) = match instance.driver() {
-            CLAUDE => {
-                let claude = talia_providers::claude_instance(&self.deps.host, &instance).ok()?;
-                let credentials = (Owner::Provider, claude.continuation_key());
-                let snapshots = self.deps.snapshots.clone();
-                let changed = id.clone();
-                let sign_in = ClaudeSignIn {
-                    binary: claude.settings.binary_path,
-                    env: claude.env,
-                    home: claude.places.home,
-                    clock: Arc::clone(&self.deps.env.clock),
-                    on_changed: Arc::new(move || {
-                        let (snapshots, id) = (snapshots.clone(), changed.clone());
-                        Box::pin(async move {
-                            if let Some(snapshots) = snapshots {
-                                snapshots.account_changed(&id).await;
-                            }
-                        })
-                    }),
-                };
-                (credentials, Arc::new(sign_in))
-            }
-            _ => return None,
+        let owner = Owner::Provider;
+        let (credentials, sign_in): (Which, Arc<dyn SignIn>) = if instance.driver() == CLAUDE {
+            let claude = talia_providers::claude_instance(&self.deps.host, &instance).ok()?;
+            let key = claude.continuation_key();
+            let credentials: Which = Arc::new(move || (owner, key.clone()));
+            let sign_in = ClaudeSignIn {
+                binary: claude.settings.binary_path,
+                env: claude.env,
+                home: claude.places.home,
+                clock: Arc::clone(&self.deps.env.clock),
+                on_changed: self.on_changed(&id, &credentials),
+            };
+            (credentials, Arc::new(sign_in))
+        } else {
+            let entry = serde_json::to_value(&instance.entry).ok()?;
+            let (settings, variables) = talia_codex::settings::parse_instance(&entry).ok()?;
+            let env = &self.deps.host.env;
+            let home = env.get(OsStr::new("HOME")).map(PathBuf::from);
+            let home = home.or_else(std::env::home_dir).unwrap_or_default();
+            let codex = talia_codex::settings::Instance::new(settings, &variables, env, &home);
+            let home = codex.home.clone();
+            let credentials: Which = Arc::new(move || (owner, codex::login_key(&home)));
+            let sign_in = CodexSignIn {
+                instance: codex,
+                env: self.deps.env.clone(),
+                on_changed: self.on_changed(&id, &credentials),
+            };
+            (credentials, Arc::new(sign_in))
         };
-        let flow = Flow::new(id, credentials.0, sign_in, self.deps.env.clone());
+        let flow = Flow::new(id, owner, sign_in, self.deps.env.clone());
         Some(Controller {
             instance,
             credentials,
             flow,
+        })
+    }
+
+    /// Has the account read again of the instance and of all that share its login.
+    fn on_changed(&self, id: &ProviderInstanceId, credentials: &Which) -> OnChanged {
+        let (this, id, credentials) =
+            (Weak::clone(&self.this), id.clone(), Arc::clone(credentials));
+        Arc::new(move || {
+            let (this, id, credentials) = (Weak::clone(&this), id.clone(), credentials());
+            Box::pin(async move {
+                let Some(this) = this.upgrade() else { return };
+                let Some(snapshots) = &this.deps.snapshots else {
+                    return;
+                };
+                // Of the controllers there are: the instance itself may be gone.
+                let live = this.locked().live.clone();
+                let others = live
+                    .iter()
+                    .filter(|other| other.credentials() == credentials);
+                let mut concerned = HashSet::from([id]);
+                concerned.extend(others.map(|other| other.instance.id.clone()));
+                let checks = concerned.iter().map(|one| snapshots.account_changed(one));
+                futures_util::future::join_all(checks).await;
+            })
         })
     }
 
@@ -158,7 +218,7 @@ impl SignIns {
                 continue;
             }
             let ended = CancellationToken::new();
-            let closing = (gone.credentials.clone(), ended.clone());
+            let closing = (gone.credentials(), ended.clone());
             controllers.closing.push(closing);
             let ended = ended.drop_guard();
             tokio::spawn(async move {
@@ -198,12 +258,12 @@ impl SignIns {
     fn is_built_without(&self, id: &ProviderInstanceId) -> bool {
         let instances = config::instances(&(self.deps.settings)());
         let instance = instances.iter().find(|instance| &instance.id == id);
-        instance.is_some_and(|instance| instance.driver() != CLAUDE)
+        instance.is_some_and(is_unsupported)
     }
 
     fn sharing(&self, credentials: &Credentials) -> Vec<Arc<Controller>> {
         let mut controllers = self.controllers();
-        controllers.retain(|other| &other.credentials == credentials);
+        controllers.retain(|other| &other.credentials() == credentials);
         controllers
     }
 
@@ -212,12 +272,13 @@ impl SignIns {
         controller: &Controller,
         operation: &'static str,
     ) -> Result<(), Refused> {
+        let credentials = controller.credentials();
         let controllers = self.up_to_date();
-        if controllers.is_closing(&controller.credentials) {
+        if controllers.is_closing(&credentials) {
             return Err(refused(operation, CHANGING));
         }
         if controllers.live.iter().any(|other| {
-            other.credentials == controller.credentials
+            other.credentials() == credentials
                 && other.instance.id != controller.instance.id
                 && other.flow.is_changing()
         }) {
@@ -235,8 +296,9 @@ impl SignIns {
         const NOT_READ: &str = "Could not read the provider's active sessions. Try again.";
         const NOT_STOPPED: &str = "Could not stop all sessions for this provider. Try again.";
         let failed = |detail| refused("stopSessions", detail);
+        let credentials = controller.credentials();
         let sharing = || {
-            let sharing = self.sharing(&controller.credentials).into_iter();
+            let sharing = self.sharing(&credentials).into_iter();
             sharing.map(|other| other.instance.id.clone())
         };
         let mut affected: HashSet<ProviderInstanceId> = sharing().collect();
@@ -266,7 +328,7 @@ impl SignIns {
                 released.insert(session.id);
             }
         }
-        for other in self.sharing(&controller.credentials) {
+        for other in self.sharing(&credentials) {
             if other.instance.id != controller.instance.id {
                 other.flow.invalidate().await;
             }
@@ -310,7 +372,11 @@ impl SignIns {
                 let stop = self.stopping(&controller);
                 flow.start(&client, text("methodId"), mode, stop).await
             }
-            "respond" => flow.respond(&client, &flow_id).await,
+            "respond" => {
+                let interaction = text("interactionId").unwrap_or_default();
+                let given = given(&payload["response"]);
+                flow.respond(&client, &flow_id, &interaction, given).await
+            }
             "complete" => {
                 let pasted = text("callbackUrl").unwrap_or_default();
                 flow.complete(&client, &flow_id, pasted).await
@@ -335,20 +401,21 @@ impl SignIns {
 impl SignInGate for SignIns {
     fn admit(&self, id: &ProviderInstanceId) -> Result<SignInPass, Cause> {
         let changing = || Err(cause(UserFacing(CHANGING.to_owned())));
-        let (controllers, own) = {
+        let (controllers, own, credentials) = {
             let controllers = self.up_to_date();
             let own = controllers.live.iter().find(|own| &own.instance.id == id);
             let Some(own) = own.cloned() else {
                 return Ok(SignInPass::default());
             };
-            if controllers.is_closing(&own.credentials) {
+            let credentials = own.credentials();
+            if controllers.is_closing(&credentials) {
                 return changing();
             }
-            (controllers.live.clone(), own)
+            (controllers.live.clone(), own, credentials)
         };
-        let sharing = controllers
-            .iter()
-            .filter(|other| other.credentials == own.credentials);
+        let sharing = controllers.iter().filter(|other| {
+            other.instance.id == own.instance.id || other.credentials() == credentials
+        });
         let mut pass = SignInPass::default();
         for controller in sharing {
             // Taken before it is asked, so that a change that begins in between
@@ -370,6 +437,15 @@ struct Call {
     client: String,
     /// May hold a code or a password.
     payload: Value,
+}
+
+/// Of `ProviderAuthResponse` what some sign-in here asks for.
+fn given(response: &Value) -> Option<Given> {
+    if response["type"] != "credentials" {
+        return None;
+    }
+    let values = BTreeMap::deserialize(&response["values"]).ok()?;
+    Some(Given::Credentials(values))
 }
 
 /// `ProviderSetupError`.

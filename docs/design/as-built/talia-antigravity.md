@@ -72,5 +72,5 @@ the shapes of the rest come from upstream's code and tests, and `parity/fake-agy
 ## Checked by
 
 `tests/it` against upstream's own functions (`tests/oracle/regenerate.sh`), `parity/run`
-19 to 25, and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
+19 to 23 and 33 to 35, and the step "a thread on Antigravity" of `crates/talia-server/tests/web/walk`.
 A test with real processes checks that nothing survives the agent.

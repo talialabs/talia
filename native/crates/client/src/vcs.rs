@@ -1,9 +1,11 @@
-//! The lines a checkout has changed, of `subscribeVcsStatus`.
+//! A checkout's branch and the lines it has changed, of `subscribeVcsStatus`.
 
 use crate::wire::{Lines, VcsLocal};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Changes {
+    /// The branch that is checked out.
+    pub branch: Option<String>,
     /// The branch the lines are counted against; none for what is not committed.
     pub base: Option<String>,
     pub insertions: u64,
@@ -24,6 +26,7 @@ pub(crate) fn changes(local: VcsLocal) -> Option<Changes> {
         None => local.working_tree,
     };
     Some(Changes {
+        branch: local.ref_name,
         base: selected.base_ref,
         insertions: selected.insertions,
         deletions: selected.deletions,

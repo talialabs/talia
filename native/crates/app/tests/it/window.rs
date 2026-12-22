@@ -59,7 +59,7 @@ fn return_sends_and_empties_the_field() {
     settle(&mut runtime);
     let last = actions(&runtime).last();
     assert!(
-        matches!(last, Some(Action::Send { thread, text }) if thread == "t1" && text == "Thank you"),
+        matches!(last, Some(Action::Send { thread, message }) if thread == "t1" && message.text == "Thank you"),
         "{last:?}"
     );
     assert_eq!(&*main_of(&runtime).draft.text, "");
@@ -68,7 +68,7 @@ fn return_sends_and_empties_the_field() {
     settle(&mut runtime);
     let last = actions(&runtime).last();
     assert!(
-        matches!(last, Some(Action::Send { text, .. }) if text == "And the lamp?"),
+        matches!(last, Some(Action::Send { message, .. }) if message.text == "And the lamp?"),
         "{last:?}"
     );
 }

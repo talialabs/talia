@@ -1,0 +1,246 @@
+//! What the message field holds besides its text, per thread: pictures, what was chosen for the
+//! next message, and the messages that wait.
+
+use std::collections::HashMap;
+use std::path::PathBuf;
+
+use talia_native_client::catalog::{self, Catalog};
+use talia_native_client::client::Action;
+use talia_native_client::send::{LARGEST_PICTURE, MOST_PICTURES, Picture};
+use talia_native_client::shell::{Access, ThreadRow};
+use talia_native_client::wire::ModelSelection;
+
+use crate::app::Main;
+
+pub const NOT_A_PICTURE: &str =
+    "Only PNG, JPEG, GIF and WebP pictures up to 10 MB can be attached.";
+
+/// The list that is open under the field.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Menu {
+    Model,
+    Options,
+    Access,
+    Branch,
+}
+
+/// Goes with the next message; the thread then has it.
+#[derive(Default)]
+struct Chosen {
+    model: Option<ModelSelection>,
+    access: Option<&'static str>,
+}
+
+#[derive(Default)]
+pub struct Field {
+    pictures: HashMap<String, Vec<Picture>>,
+    chosen: HashMap<String, Chosen>,
+    menu: Option<Menu>,
+}
+
+fn mode(access: Access) -> &'static str {
+    match access {
+        Access::Full => "full-access",
+        Access::Auto => "auto",
+        Access::Edits => "auto-accept-edits",
+        Access::Supervised => "approval-required",
+    }
+}
+
+impl Field {
+    /// What to send along: only what differs from what the thread has.
+    pub(crate) fn changes(
+        &mut self,
+        row: Option<&ThreadRow>,
+    ) -> (Option<serde_json::Value>, Option<&'static str>) {
+        let Some(row) = row else {
+            return (None, None);
+        };
+        let chosen = self.chosen.remove(&row.id).unwrap_or_default();
+        let model = chosen.model.filter(|model| *model != row.selection);
+        let access = chosen.access.filter(|access| *access != mode(row.access));
+        (model.as_ref().map(catalog::selection), access)
+    }
+
+    pub(crate) fn take(&mut self, thread: &str) -> Vec<Picture> {
+        self.pictures.remove(thread).unwrap_or_default()
+    }
+
+    /// Puts back what did not arrive, before what was added since.
+    pub(crate) fn give_back(&mut self, thread: &str, mut pictures: Vec<Picture>) {
+        if pictures.is_empty() {
+            return;
+        }
+        let kept = self.pictures.entry(thread.to_owned()).or_default();
+        pictures.append(kept);
+        *kept = pictures;
+    }
+}
+
+impl Main {
+    #[must_use]
+    pub fn pictures(&self) -> &[Picture] {
+        let kept = self.thread_id().and_then(|id| self.field.pictures.get(id));
+        kept.map_or(&[], Vec::as_slice)
+    }
+
+    pub fn attach(&mut self, picture: Picture) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        let kept = self.field.pictures.entry(thread).or_default();
+        if kept.len() < MOST_PICTURES {
+            kept.push(picture);
+        }
+    }
+
+    /// Takes the pictures among dropped or chosen files.
+    pub fn attach_files(&mut self, paths: &[PathBuf]) {
+        for path in paths {
+            let size = std::fs::metadata(path).map(|metadata| metadata.len());
+            // Its size first: what is too large is not read.
+            let fits = size
+                .is_ok_and(|size| usize::try_from(size).is_ok_and(|size| size <= LARGEST_PICTURE));
+            let bytes = fits.then(|| std::fs::read(path).ok()).flatten();
+            let name = path.file_name().and_then(|name| name.to_str());
+            match bytes.and_then(|bytes| Picture::new(name.unwrap_or("picture"), bytes)) {
+                Some(picture) => self.attach(picture),
+                None => self.notice = Some(NOT_A_PICTURE.to_owned()),
+            }
+        }
+    }
+
+    pub fn detach(&mut self, index: usize) {
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        if let Some(kept) = self.field.pictures.get_mut(&thread)
+            && index < kept.len()
+        {
+            kept.remove(index);
+        }
+    }
+
+    /// Takes a queued message away, or with `steer` puts it into the turn that runs.
+    pub fn queued(&mut self, run: &str, steer: bool) {
+        let Some(thread) = self.thread() else {
+            return;
+        };
+        let running = thread
+            .runs
+            .iter()
+            .rfind(|run| run.status == talia_native_client::thread::RunStatus::Running);
+        let into = running.map(|run| run.id.clone());
+        if steer && into.is_none() {
+            return;
+        }
+        let action = Action::Queued {
+            thread: thread.id.clone(),
+            run: run.to_owned(),
+            into: into.filter(|_| steer),
+        };
+        self.act(action);
+    }
+
+    #[must_use]
+    pub fn catalog(&self) -> &Catalog {
+        &self.view.catalog
+    }
+
+    #[must_use]
+    pub fn menu(&self) -> Option<Menu> {
+        self.field.menu
+    }
+
+    /// Opens a list, or closes it if it is the one that is open.
+    pub fn open_menu(&mut self, menu: Menu) {
+        self.field.menu = (self.field.menu != Some(menu)).then_some(menu);
+        if self.field.menu == Some(Menu::Branch)
+            && let Some(cwd) = self.thread_row().map(|row| row.cwd.clone())
+        {
+            self.act(Action::Branches { cwd });
+        }
+    }
+
+    pub fn close_menu(&mut self) {
+        self.field.menu = None;
+    }
+
+    /// The branch to show and switch from: the thread's, else what its folder has checked out.
+    /// None for a folder that has no branches.
+    #[must_use]
+    pub fn branch(&self) -> Option<&str> {
+        let thread = self.thread_row()?;
+        let checkout = self.view.changes.as_ref();
+        let found = { thread.branch.as_deref() }.or_else(|| checkout?.branch.as_deref());
+        found.or_else(|| checkout.map(|_| "Branch"))
+    }
+
+    /// The model and options of the next message.
+    #[must_use]
+    pub fn selection(&self) -> Option<&ModelSelection> {
+        let row = self.thread_row()?;
+        let chosen = self.field.chosen.get(&row.id);
+        Some(
+            chosen
+                .and_then(|one| one.model.as_ref())
+                .unwrap_or(&row.selection),
+        )
+    }
+
+    /// The access mode of the next message.
+    #[must_use]
+    pub fn access(&self) -> Option<&'static str> {
+        let row = self.thread_row()?;
+        let chosen = self.field.chosen.get(&row.id).and_then(|one| one.access);
+        Some(chosen.unwrap_or(mode(row.access)))
+    }
+
+    fn change_model(&mut self, change: impl FnOnce(&mut ModelSelection)) {
+        let Some(mut model) = self.selection().cloned() else {
+            return;
+        };
+        change(&mut model);
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.field.chosen.entry(thread).or_default().model = Some(model);
+        }
+        self.close_menu();
+    }
+
+    pub fn choose_model(&mut self, slug: &str) {
+        self.change_model(|model| {
+            if model.model != slug {
+                // Another model has other options.
+                model.options.clear();
+                model.model = slug.to_owned();
+            }
+        });
+    }
+
+    pub fn choose_option(&mut self, id: &str, value: serde_json::Value) {
+        self.change_model(|model| catalog::set(model, id, value));
+    }
+
+    pub fn choose_access(&mut self, access: &'static str) {
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.field.chosen.entry(thread).or_default().access = Some(access);
+        }
+        self.close_menu();
+    }
+
+    /// Checks the branch out in the thread's folder, at once.
+    pub fn choose_branch(&mut self, branch: &str) {
+        let target = self
+            .thread_row()
+            .map(|row| (row.id.clone(), row.cwd.clone()));
+        if let Some((thread, cwd)) = target {
+            let branch = branch.to_owned();
+            self.act(Action::Switch {
+                thread,
+                cwd,
+                branch,
+            });
+        }
+        self.close_menu();
+    }
+}

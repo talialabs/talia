@@ -220,6 +220,7 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
 
     /** What the fake `claude` has been sent so far. */
     claudeLog: () => claudeLog(sandbox),
+    codexLog: () => codexLog(sandbox),
 
     /**
      * For the one thing no event announces: that a server has finished what
@@ -238,6 +239,8 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
       if (held) writeFileSync(flag, "");
       else rmSync(flag, { force: true });
     },
+    /** How the login ends that a scripted `codex` waits for: `ok`, or what went wrong. */
+    endCodexLogin: (outcome) => writeFileSync(`${sandbox.codexLog}.login`, outcome),
 
     /**
      * How a `claude` for a thread starts from now on: it `hangs` while it
