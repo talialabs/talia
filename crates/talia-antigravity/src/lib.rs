@@ -11,6 +11,7 @@ pub mod launch;
 pub mod normalize;
 pub mod prompt;
 pub mod questions;
+pub mod spawner;
 pub mod status;
 pub mod steer;
 pub mod version;
