@@ -7,6 +7,7 @@ mod foreground;
 mod links;
 mod rechecks;
 pub mod rules;
+mod scripts;
 mod service;
 mod sweep;
 
@@ -39,6 +40,8 @@ impl Feature for SettlementFeature {
             terminals: app.wants(),
             shells: app.wants(),
             pull_requests: app.wants(),
+            scripts: app.wants(),
+            imported: app.wants(),
         });
         app.command("thread.auto-settle", Arc::new(AutoSettle));
         app.reactor(Arc::new(settlement.clone()));

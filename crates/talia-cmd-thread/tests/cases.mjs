@@ -378,4 +378,35 @@ add("create-review", [project], createCommand(threadId, {
 }));
 add("create-grouped", [project], createCommand(threadId, { group: { id: "group-one", name: "One" } }));
 
+// `thread.workspace.move`, which only the server sends. "/usr" stands for a
+// folder that is there: upstream and the tests look for it.
+const move = (worktreePath, extra = {}) =>
+  command("thread.workspace.move", {
+    projectId: "project:example",
+    worktreePath,
+    expectedProjectId: "project:example",
+    expectedWorktreePath: null,
+    ...extra,
+  });
+const inTree = [...finished, step("thread.metadata.update", { worktreePath: "/usr", branch: "feature/x" }), later];
+add("move-new", fresh, move("/usr"));
+add("move-finished", finished, move("/usr"));
+add("move-running", turn, move("/usr"));
+add("move-queued", queued, move("/usr"));
+add("move-approval", approval, move("/usr"));
+add("move-saving", [...turn, { emit: ["turnCompleted", threadId] }, later], move("/usr"));
+add("move-back", inTree, move(null, { expectedWorktreePath: "/usr" }));
+add("move-same", finished, move(null));
+add("move-changed-meanwhile", finished, move("/usr", { expectedWorktreePath: "/elsewhere" }));
+add("move-changed-project", finished, move("/usr", { expectedProjectId: "project:none" }));
+add("move-no-folder", finished, move("/usr/no/such/folder"));
+add("move-no-project", finished, move(null, { projectId: "project:none" }));
+add("move-other-project", [{ project: "project:other" }, ...finished], move(null, { projectId: "project:other" }));
+add("move-side-chat-project", [{ project: "project:other" }, ...sideChat], {
+  ...move(null, { projectId: "project:other" }),
+  threadId: "thread:side",
+});
+add("move-archived", archived, move("/usr"));
+add("move-deleted", deleted, move("/usr"));
+
 export default cases;

@@ -118,7 +118,15 @@ pub(crate) async fn mutate(
         archive::close_link_requests(cx, &thread_id, now).await?;
     }
     for session in detach.live {
-        detach_session(cx, command, client, &session, workspace_changed, now);
+        let reason = match client {
+            ClientCommand::ThreadArchive(_) => "Thread archived.",
+            ClientCommand::ThreadSettle(_) => "Thread settled.",
+            _ if workspace_changed => "Workspace changed.",
+            ClientCommand::ThreadRuntimeModeSet(_) => "Runtime mode changed.",
+            _ => "Provider or model selection changed.",
+        };
+        let revoke = matches!(client, ClientCommand::ThreadArchive(_));
+        detach_session(cx, command, &session, reason, revoke, now);
     }
     if matches!(client, ClientCommand::ThreadArchive(_)) {
         cx.effect(command, "terminal.cleanup", EffectRequest::TerminalCleanup);
@@ -372,7 +380,7 @@ async fn sessions_to_detach(
     Ok(detach)
 }
 
-async fn refuse_background_work(
+pub(crate) async fn refuse_background_work(
     services: &Services,
     cx: &Decide<'_>,
     command: &Command,
@@ -472,21 +480,14 @@ async fn apply_model_selection(
     }))
 }
 
-fn detach_session(
+pub(crate) fn detach_session(
     cx: &mut Decide<'_>,
     command: &Command,
-    client: &ClientCommand,
     session: &ProviderSession,
-    workspace_changed: bool,
+    reason: &str,
+    revoke_mcp_credential: bool,
     now: Timestamp,
 ) {
-    let reason = match client {
-        ClientCommand::ThreadArchive(_) => "Thread archived.",
-        ClientCommand::ThreadSettle(_) => "Thread settled.",
-        _ if workspace_changed => "Workspace changed.",
-        ClientCommand::ThreadRuntimeModeSet(_) => "Runtime mode changed.",
-        _ => "Provider or model selection changed.",
-    };
     let driver: ProviderDriverKind = session.driver.clone();
     let mut draft = EventDraft::new(
         command.thread_id().clone(),
@@ -506,8 +507,7 @@ fn detach_session(
         EffectRequest::SessionDetach {
             provider_session_id: session.id.clone(),
             detail: Some(reason.to_owned()),
-            revoke_mcp_credential: matches!(client, ClientCommand::ThreadArchive(_))
-                .then_some(true),
+            revoke_mcp_credential: revoke_mcp_credential.then_some(true),
             handoff_provider_thread: None,
             handoff_run_id: None,
         },

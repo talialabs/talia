@@ -1,0 +1,526 @@
+{
+ "github": true,
+ "setup": [
+  "cat > repo.sh <<'END'\nrepo() {\n  git init -q --bare \"$1.git\"\n  cat > \"$1.ssh\" <<SSH\n#!/bin/sh\nfor last; do :; done\nexec \\${last%% *} \"$PWD/$1.git\"\nSSH\n  chmod +x \"$1.ssh\"\n  git init -q \"$1\" && cd \"$1\"\n  git config core.sshCommand \"$PWD/../$1.ssh\"\n  git config ssh.variant simple\n  printf 'a\\n' > a.txt && git add -A && git commit -qm Start\n  git remote add origin \"git@github.com:acme/$1.git\"\n  git push -qu origin main\n  git remote set-head origin main\n}\ntopic() { git switch -qc \"${1:-topic}\" && printf 'b\\n' >> a.txt; }\ncommitted() { topic && git commit -qam 'Say more'; }\nEND",
+  ". ./repo.sh; repo full; topic",
+  ". ./repo.sh; repo plain; topic",
+  ". ./repo.sh; repo never; committed",
+  ". ./repo.sh; repo restricted; committed; git push -q origin topic",
+  ". ./repo.sh; repo moved; committed; git push -q origin topic; git commit -q --amend -m Changed",
+  ". ./repo.sh; repo template; mkdir .github; printf '## What\\n<!-- say -->\\n## Why\\n' > .github/PULL_REQUEST_TEMPLATE.md; git add -A; git commit -qm Template; git push -q; committed; git push -qu origin topic",
+  ". ./repo.sh; repo cased; mkdir docs; printf 'Cased\\n' > docs/Pull_Request_Template.txt; git add -A; git commit -qm Template; git push -q; committed; git push -qu origin topic",
+  ". ./repo.sh; repo several; mkdir -p docs/pull_request_template; printf 'One\\n' > docs/pull_request_template/one.md; printf 'Two\\n' > docs/pull_request_template/two.md; git add -A; git commit -qm Templates; git push -q; committed; git push -qu origin topic",
+  ". ./repo.sh; repo single; mkdir pull_request_template; printf 'Only\\n' > pull_request_template/only.md; : > pull_request_template/empty.md; git add -A; git commit -qm Templates; git push -q; committed; git push -qu origin topic",
+  ". ./repo.sh; repo ignored; mkdir .github; printf 'Ignored\\n' > .github/pull_request_template.md; git add -A; git commit -qm Template; git push -q; committed; git push -qu origin topic",
+  ". ./repo.sh; repo custom; committed; git push -qu origin topic",
+  ". ./repo.sh; repo conventional; committed; git push -qu origin topic",
+  ". ./repo.sh; repo noted; git switch -qc release; git push -qu origin release; committed; git config branch.topic.gh-merge-base release; git push -qu origin topic",
+  ". ./repo.sh; repo recorded; git switch -qc release; git push -qu origin release; committed; git config branch.topic.t3-merge-base-ref refs/remotes/origin/release; git push -qu origin topic",
+  ". ./repo.sh; repo hosted; git switch -qc develop; git push -qu origin develop; committed; git push -qu origin topic",
+  ". ./repo.sh; repo tracking; git switch -qc release; git push -qu origin release; git switch -qc topic --track origin/release; printf 'b\\n' >> a.txt; git commit -qam 'Say more'",
+  ". ./repo.sh; repo onmain; printf 'b\\n' >> a.txt",
+  ". ./repo.sh; repo feature; printf 'b\\n' >> a.txt",
+  ". ./repo.sh; repo forked; git remote add fork git@github.com:me/forked.git; topic; git config branch.topic.pushRemote fork",
+  ". ./repo.sh; repo threaded; committed; git push -qu origin topic",
+  ". ./repo.sh; repo refused; committed; git push -qu origin topic",
+  ". ./repo.sh; repo unlisted; committed; git push -qu origin topic",
+  ". ./repo.sh; repo limited; committed; git push -qu origin topic"
+ ],
+ "steps": [
+  {
+   "run": {
+    "actionId": "full",
+    "cwd": "$ROOT/full",
+    "action": "commit_push_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C full log --all --format='%D %s' | sort; git -C full status --porcelain"
+  },
+  {
+   "run": {
+    "actionId": "again",
+    "cwd": "$ROOT/full",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C full log --all --format='%D %s' | sort; git -C full status --porcelain"
+  },
+  {
+   "sh": "cd full && printf 'c\\n' >> a.txt"
+  },
+  {
+   "run": {
+    "actionId": "more",
+    "cwd": "$ROOT/full",
+    "action": "commit_push"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C full log --all --format='%D %s' | sort; git -C full status --porcelain"
+  },
+  {
+   "run": {
+    "actionId": "plain",
+    "cwd": "$ROOT/plain",
+    "action": "commit_push",
+    "commitMessage": "Say more"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C plain log --all --format='%D %s' | sort; git -C plain status --porcelain"
+  },
+  {
+   "sh": "cd plain && printf 'c\\n' >> a.txt && git commit -qam 'Not pushed'"
+  },
+  {
+   "run": {
+    "actionId": "unpushed",
+    "cwd": "$ROOT/plain",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C plain log --all --format='%D %s' | sort; git -C plain status --porcelain"
+  },
+  {
+   "run": {
+    "actionId": "never",
+    "cwd": "$ROOT/never",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C never log --all --format='%D %s' | sort; git -C never status --porcelain"
+  },
+  {
+   "run": {
+    "actionId": "restricted",
+    "cwd": "$ROOT/restricted",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C restricted log --all --format='%D %s' | sort; git -C restricted status --porcelain"
+  },
+  {
+   "run": {
+    "actionId": "moved",
+    "cwd": "$ROOT/moved",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C moved log --all --format='%D %s' | sort; git -C moved status --porcelain"
+  },
+  {
+   "run": {
+    "actionId": "template",
+    "cwd": "$ROOT/template",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C template log --all --format='%D %s' | sort; git -C template status --porcelain"
+  },
+  {
+   "run": {
+    "actionId": "cased",
+    "cwd": "$ROOT/cased",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C cased log --all --format='%D %s' | sort; git -C cased status --porcelain"
+  },
+  {
+   "run": {
+    "actionId": "several",
+    "cwd": "$ROOT/several",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C several log --all --format='%D %s' | sort; git -C several status --porcelain"
+  },
+  {
+   "run": {
+    "actionId": "single",
+    "cwd": "$ROOT/single",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C single log --all --format='%D %s' | sort; git -C single status --porcelain"
+  },
+  {
+   "set": {
+    "sourceControlWritingStyle": {
+     "mode": "repo_conventions",
+     "followChangeRequestTemplates": false
+    }
+   }
+  },
+  {
+   "run": {
+    "actionId": "ignored",
+    "cwd": "$ROOT/ignored",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C ignored log --all --format='%D %s' | sort; git -C ignored status --porcelain"
+  },
+  {
+   "set": {
+    "sourceControlWritingStyle": {
+     "mode": "custom",
+     "customInstructions": "Say only Done."
+    }
+   }
+  },
+  {
+   "run": {
+    "actionId": "custom",
+    "cwd": "$ROOT/custom",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C custom log --all --format='%D %s' | sort; git -C custom status --porcelain"
+  },
+  {
+   "set": {
+    "sourceControlWritingStyle": {
+     "mode": "conventional_commits"
+    }
+   }
+  },
+  {
+   "run": {
+    "actionId": "conventional",
+    "cwd": "$ROOT/conventional",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C conventional log --all --format='%D %s' | sort; git -C conventional status --porcelain"
+  },
+  {
+   "set": {
+    "sourceControlWritingStyle": {
+     "mode": "repo_conventions"
+    }
+   }
+  },
+  {
+   "run": {
+    "actionId": "noted",
+    "cwd": "$ROOT/noted",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C noted log --all --format='%D %s' | sort; git -C noted status --porcelain"
+  },
+  {
+   "run": {
+    "actionId": "recorded",
+    "cwd": "$ROOT/recorded",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C recorded log --all --format='%D %s' | sort; git -C recorded status --porcelain"
+  },
+  {
+   "sh": "printf '%s' '{\"default\": \"develop\"}' > github.json"
+  },
+  {
+   "run": {
+    "actionId": "hosted",
+    "cwd": "$ROOT/hosted",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C hosted log --all --format='%D %s' | sort; git -C hosted status --porcelain"
+  },
+  {
+   "run": {
+    "actionId": "tracking",
+    "cwd": "$ROOT/tracking",
+    "action": "commit_push_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C tracking log --all --format='%D %s' | sort; git -C tracking status --porcelain"
+  },
+  {
+   "sh": "printf '%s' '{}' > github.json"
+  },
+  {
+   "run": {
+    "actionId": "onmain",
+    "cwd": "$ROOT/onmain",
+    "action": "commit_push_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C onmain log --all --format='%D %s' | sort; git -C onmain status --porcelain"
+  },
+  {
+   "run": {
+    "actionId": "feature",
+    "cwd": "$ROOT/feature",
+    "action": "commit_push_pr",
+    "featureBranch": true
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C feature log --all --format='%D %s' | sort; git -C feature status --porcelain"
+  },
+  {
+   "run": {
+    "actionId": "forked",
+    "cwd": "$ROOT/forked",
+    "action": "commit_push_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C forked log --all --format='%D %s' | sort; git -C forked status --porcelain"
+  },
+  {
+   "run": {
+    "actionId": "forkedagain",
+    "cwd": "$ROOT/forked",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C forked log --all --format='%D %s' | sort; git -C forked status --porcelain"
+  },
+  {
+   "project": "threaded",
+   "folder": "threaded"
+  },
+  {
+   "thread": "talking",
+   "project": "threaded",
+   "worktree": null
+  },
+  {
+   "run": {
+    "actionId": "threaded",
+    "cwd": "$ROOT/threaded",
+    "action": "create_pr",
+    "threadId": "talking"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C threaded log --all --format='%D %s' | sort; git -C threaded status --porcelain"
+  },
+  {
+   "sh": "printf '%s' '{\"refuse\": {\"POST /repos/acme/refused/pulls\": {\"status\": 422, \"body\": {\"message\": \"Validation Failed\", \"errors\": [{\"resource\": \"PullRequest\", \"code\": \"custom\", \"message\": \"No commits between main and topic\"}]}}}}' > github.json"
+  },
+  {
+   "run": {
+    "actionId": "refused",
+    "cwd": "$ROOT/refused",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C refused log --all --format='%D %s' | sort; git -C refused status --porcelain"
+  },
+  {
+   "sh": "printf '%s' '{\"refuse\": {\"graphql PullRequestsByHead\": {\"status\": 200, \"body\": {\"data\": {\"_0_repository\": null}, \"errors\": [{\"type\": \"NOT_FOUND\", \"path\": [\"_0_repository\"], \"message\": \"Could not resolve to a Repository.\"}]}}}}' > github.json"
+  },
+  {
+   "run": {
+    "actionId": "unlisted",
+    "cwd": "$ROOT/unlisted",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C unlisted log --all --format='%D %s' | sort; git -C unlisted status --porcelain"
+  },
+  {
+   "sh": "printf '%s' '{\"refuse\": {\"POST /repos/acme/limited/pulls\": {\"status\": 403, \"body\": {\"message\": \"API rate limit exceeded for user.\"}, \"headers\": {\"x-ratelimit-remaining\": \"0\", \"x-ratelimit-reset\": \"4102444800\", \"x-ratelimit-limit\": \"5000\", \"x-ratelimit-resource\": \"core\"}}}}' > github.json"
+  },
+  {
+   "run": {
+    "actionId": "limited",
+    "cwd": "$ROOT/limited",
+    "action": "create_pr"
+   }
+  },
+  {
+   "show": "cat github-log 2>/dev/null || true; rm -f github-log"
+  },
+  {
+   "show": "cat asked 2>/dev/null || true; rm -f asked"
+  },
+  {
+   "show": "git -C limited log --all --format='%D %s' | sort; git -C limited status --porcelain"
+  }
+ ]
+}

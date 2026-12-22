@@ -17,6 +17,7 @@ mod restore;
 mod rpc;
 mod scripts;
 mod settings;
+mod settle;
 mod setup;
 mod text;
 mod watch;

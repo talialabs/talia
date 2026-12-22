@@ -13,10 +13,10 @@ use talia_contracts_rpc::{
 };
 use talia_git::{
     CommitOptions, GitDriver, GitProgress, LocalStatusOptions, OutputStream, Pushed, PushedStatus,
-    RemoteStatusOptions, Stage, StatusDetails, resolve_auto_feature_branch_name,
+    RemoteStatusDetails, RemoteStatusOptions, Stage, StatusDetails, resolve_auto_feature_branch_name,
     sanitize_feature_branch_name,
 };
-use talia_kernel::SourceControlModel;
+use talia_kernel::{PullRequestCreation, Reads, SourceControlModel};
 use talia_vcs::GitActionHost;
 use tokio::sync::mpsc::{UnboundedSender, unbounded_channel};
 use tokio_util::sync::CancellationToken;
@@ -25,6 +25,7 @@ use crate::change_request::{ChangeRequests, Forge};
 use crate::errors;
 use crate::failed::{Failed, manager, unwritten};
 use crate::feature::{Shared, decode};
+use crate::pull_request::Opening;
 use crate::words::{Message, description, progress_line, typed_message};
 use crate::workspaces::Workspaces;
 use crate::writing::{Writing, Written};
@@ -38,6 +39,8 @@ pub(crate) struct StackedActions {
     pub services: Shared,
     pub host: Want<dyn GitActionHost>,
     pub model: Want<dyn SourceControlModel>,
+    pub creation: Want<dyn PullRequestCreation>,
+    pub reads: Want<dyn Reads>,
 }
 
 #[async_trait]
@@ -56,6 +59,8 @@ impl Streaming for StackedActions {
             gh: services.has_program("gh"),
             host: self.host.get().cloned(),
             model: self.model.get().cloned(),
+            creation: self.creation.get().cloned(),
+            reads: self.reads.get().cloned(),
             workspaces: services.workspaces.clone(),
             teller: Teller {
                 events,
@@ -137,6 +142,8 @@ struct Action {
     gh: bool,
     host: Option<Arc<dyn GitActionHost>>,
     model: Option<Arc<dyn SourceControlModel>>,
+    creation: Option<Arc<dyn PullRequestCreation>>,
+    reads: Option<Arc<dyn Reads>>,
     workspaces: Workspaces,
     teller: Teller,
     cwd: PathBuf,
@@ -236,6 +243,7 @@ impl Action {
             git: &self.git,
             cwd: &self.cwd,
             gh: self.gh,
+            creation: self.creation.as_deref(),
         }
     }
 
@@ -378,13 +386,17 @@ impl Action {
             None
         };
 
-        if wants_pr {
-            return Err(self
-                .change_request(&forge, current, pushed.as_ref(), reached)
-                .await);
-        }
+        let pr = match wants_pr {
+            true => Some(
+                self.change_request(&forge, current, pushed.as_ref(), reached)
+                    .await?,
+            ),
+            false => None,
+        };
 
-        let toast = self.toast(&forge, &committed, pushed.as_ref()).await?;
+        let toast = self
+            .toast(&forge, &committed, pushed.as_ref(), pr.as_ref(), feature)
+            .await?;
         let branch = created.map_or_else(
             || json!({ "status": "skipped_not_requested" }),
             |name| json!({ "status": "created", "name": name }),
@@ -397,25 +409,23 @@ impl Action {
                 || json!({ "status": "skipped_not_requested" }),
                 push_step,
             ),
-            "pr": { "status": "skipped_not_requested" },
+            "pr": pr.unwrap_or_else(|| json!({ "status": "skipped_not_requested" })),
             "toast": toast,
         }))
     }
 
+    /// The `pr` step (`runPrStep`).
     async fn change_request(
         &self,
         forge: &Forge,
         branch: Option<&str>,
         pushed: Option<&Pushed>,
         reached: &mut Reached,
-    ) -> Failed {
+    ) -> Result<Value, Failed> {
         let label = format!("Preparing {}...", forge.terms().short);
         self.teller.phase("pr", &label, None);
         reached.phase = Some("pr");
-        let status = match self.status().await {
-            Ok(status) => status,
-            Err(failed) => return failed,
-        };
+        let status = self.status().await?;
         let cwd = self.input.cwd.as_str();
         // The push sent this branch, so the request must not follow a later
         // checkout.
@@ -426,21 +436,60 @@ impl Action {
                 "{sent} is no longer checked out at {cwd}. No pull request was opened. Try again."
             );
             let reason = talia_contracts_rpc::GitManagerFailureReason::HeadMoved;
-            return manager("createPullRequest", cwd, detail, Some(reason), None);
+            return Err(manager(
+                "createPullRequest",
+                cwd,
+                detail,
+                Some(reason),
+                None,
+            ));
         }
         let Some(branch) = status.branch.as_deref() else {
             let detail = "Cannot create a pull request from detached HEAD.";
             let reason = talia_contracts_rpc::GitManagerFailureReason::DetachedHead;
-            return manager("runPrStep", cwd, detail, Some(reason), None);
+            return Err(manager("runPrStep", cwd, detail, Some(reason), None));
         };
         let pushed_to = pushed.and_then(|pushed| {
             let remote = pushed.push_remote.as_deref()?;
             Some((remote, pushed.upstream_branch.as_deref()?))
         });
         let mut told = |label: String| self.teller.phase("pr", &label, None);
-        self.changes()
-            .open(forge, &status, branch, pushed_to, &mut told)
-            .await
+        let Some(requests) = self.changes().pull_requests(forge) else {
+            let changes = self.changes();
+            let refused = changes.open(forge, &status, branch, pushed_to, &mut told);
+            return Err(refused.await);
+        };
+        let writing = match &self.model {
+            Some(model) => Some(self.writing(Arc::clone(model)).await?),
+            None => None,
+        };
+        let thread = id(&self.input.thread_id);
+        let opening = Opening {
+            status: &status,
+            branch,
+            pushed_to,
+            writing: writing.as_ref(),
+            reads: self.reads.as_deref(),
+            thread: thread.as_deref(),
+            stop: &self.stop,
+            terms: forge.terms(),
+        };
+        requests.open(opening, &mut told).await
+    }
+
+    /// The open pull request of a branch that was just pushed, where one can be
+    /// looked for. A failure to is not the push's.
+    async fn open_request_of(
+        &self,
+        forge: &Forge,
+        status: &RemoteStatusDetails,
+    ) -> Option<String> {
+        let requests = self.changes().pull_requests(forge)?;
+        let branch = status.branch.as_deref()?;
+        let upstream = status.upstream_ref.as_deref();
+        let head = requests.head(branch, upstream, None).await;
+        let found = requests.open_of(&head, None).await.ok()?;
+        Some(found?.url)
     }
 
     /// The closing notice (`buildCompletionToast`).
@@ -449,20 +498,39 @@ impl Action {
         forge: &Forge,
         committed: &Committed,
         pushed: Option<&Pushed>,
+        pr: Option<&Value>,
+        new_branch: bool,
     ) -> Result<Value, Failed> {
         let short = |sha: &str| sha.get(..7).unwrap_or(sha).to_owned();
         let sent = pushed.filter(|pushed| pushed.status == PushedStatus::Pushed);
-        let (title, subject) = match (sent, &committed.made) {
-            (Some(pushed), made) => {
+        let request = pr.filter(|pr| {
+            matches!(pr["status"].as_str(), Some("created" | "opened_existing"))
+        });
+        let term = forge.terms().short;
+        let (title, subject) = match (request, sent, &committed.made) {
+            (Some(request), _, _) => {
+                let done = if request["status"] == "created" {
+                    "Created"
+                } else {
+                    "Opened"
+                };
+                let number = request["number"]
+                    .as_i64()
+                    .map_or_else(String::new, |number| format!(" #{number}"));
+                (format!("{done} {term}{number}"), request["title"].as_str())
+            }
+            (None, Some(pushed), made) => {
                 let commit = made
                     .as_ref()
                     .map_or_else(String::new, |(sha, _)| format!(" {}", short(sha)));
                 let to = pushed.upstream_branch.as_deref().unwrap_or(&pushed.branch);
-                let subject = made.as_ref().map(|(_, subject)| subject);
+                let subject = made.as_ref().map(|(_, subject)| subject.as_str());
                 (format!("Pushed{commit} to {to}"), subject)
             }
-            (None, Some((sha, subject))) => (format!("Committed {}", short(sha)), Some(subject)),
-            (None, None) => ("Done".to_owned(), None),
+            (None, None, Some((sha, subject))) => {
+                (format!("Committed {}", short(sha)), Some(subject.as_str()))
+            }
+            (None, None, None) => ("Done".to_owned(), None),
         };
 
         let status = if self.input.action == GitStackedAction::Commit {
@@ -482,11 +550,37 @@ impl Action {
         let on_default = status
             .as_ref()
             .is_some_and(|status| status.branch.is_some() && status.is_default_branch);
-        // Without a login no open change request is found, so none is offered.
-        let cta = if self.input.action == GitStackedAction::Commit && committed.made.is_some() {
-            json!({ "kind": "run_action", "label": "Push", "action": { "kind": "push" } })
-        } else if sent.is_some() && status.is_some() && !on_default {
-            let label = format!("Create {}", forge.terms().short);
+        let given = request.and_then(|request| request["url"].as_str().map(str::to_owned));
+        // A push may have added to a request that is open already.
+        let pushes = matches!(
+            self.input.action,
+            GitStackedAction::Push | GitStackedAction::CommitPush
+        );
+        let found = match &status {
+            Some(status)
+                if pushes
+                    && sent.is_some()
+                    && !new_branch
+                    && !on_default
+                    && given.is_none()
+                    && status.has_upstream =>
+            {
+                self.open_request_of(forge, status).await
+            }
+            _ => None,
+        };
+        let open = found.or(given);
+        let cta = if self.input.action == GitStackedAction::Commit {
+            match committed.made {
+                Some(_) => {
+                    json!({ "kind": "run_action", "label": "Push", "action": { "kind": "push" } })
+                }
+                None => json!({ "kind": "none" }),
+            }
+        } else if let Some(url) = open.filter(|_| !on_default || request.is_some()) {
+            json!({ "kind": "open_pr", "label": format!("View {term}"), "url": url })
+        } else if pushes && sent.is_some() && status.is_some() && !on_default {
+            let label = format!("Create {term}");
             json!({ "kind": "run_action", "label": label, "action": { "kind": "create_pr" } })
         } else {
             json!({ "kind": "none" })
@@ -496,7 +590,7 @@ impl Action {
         let said = if committed.index_sync_failed {
             Some(INDEX_SYNC_FAILED.to_owned())
         } else {
-            subject.and_then(|subject| description(subject))
+            subject.and_then(description)
         };
         if let Some(said) = said {
             toast["description"] = said.into();
@@ -530,6 +624,7 @@ impl Action {
         }
         let Some(model) = &self.model else {
             return Err(unwritten(
+                "generateCommitMessage",
                 "This server cannot write a commit message yet. Type one and try again.",
             ));
         };
@@ -537,7 +632,9 @@ impl Action {
             let writing = self.writing(Arc::clone(model)).await?;
             let (summary, patch) = (&context.staged_summary, &context.staged_patch);
             let written = writing.commit(branch, summary, patch, include_branch);
-            written.await.map_err(unwritten)
+            written
+                .await
+                .map_err(|detail| unwritten("generateCommitMessage", detail))
         };
         let Written { message, branch } = tokio::select! {
             written = written => written?,

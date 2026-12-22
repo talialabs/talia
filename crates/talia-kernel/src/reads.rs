@@ -42,6 +42,18 @@ pub trait Reads: Send + Sync {
         Err(ReadError::NotBuilt("is_run_shown_by_live_fork"))
     }
 
+    /// The attachment files the thread's records name (`getThreadAttachmentIds`).
+    /// Without `include_shown_by_live_fork`, not those of runs a live fork
+    /// still shows, and with those that only this fork kept of deleted
+    /// sources: what deleting the thread may delete.
+    async fn thread_attachment_ids(
+        &self,
+        _thread_id: &ThreadId,
+        _include_shown_by_live_fork: bool,
+    ) -> Result<Vec<String>, ReadError> {
+        Err(ReadError::NotBuilt("thread_attachment_ids"))
+    }
+
     async fn turn_item(
         &self,
         thread_id: &ThreadId,
