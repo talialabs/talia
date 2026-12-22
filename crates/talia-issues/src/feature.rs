@@ -12,13 +12,14 @@ use talia_settings::SecretFiles;
 use talia_shell::ProjectShells;
 use talia_store::Store;
 
+use crate::cli::{Processes, Tools};
 use crate::connections::{ConnectionError, Connections};
 use crate::github::github_issues;
 use crate::http::Network;
 use crate::links::{self, IssueCommands, linked_threads};
 use crate::secrets::Credentials;
 use crate::service::IssueService;
-use crate::standalone_trackers;
+use crate::{host_trackers, standalone_trackers};
 
 /// The `issues.*` and `issueTrackers.*` calls and the two commands that link an
 /// issue to a thread.
@@ -81,12 +82,11 @@ impl Feature for IssuesFeature {
                 &env.clock,
                 linear.as_deref(),
             );
-            let service = IssueService::new(
-                Arc::clone(shells.get()),
-                vec![github_issues(Arc::clone(github.get()))],
-                Arc::clone(&env.clock),
-            )
-            .with_bindable(trackers.clone(), store.clone());
+            let mut hosts = vec![github_issues(Arc::clone(github.get()))];
+            hosts.extend(host_trackers(&(Arc::new(Processes) as Arc<dyn Tools>)));
+            let service =
+                IssueService::new(Arc::clone(shells.get()), hosts, Arc::clone(&env.clock))
+                    .with_bindable(trackers.clone(), store.clone());
             let connections = Connections::new(
                 trackers,
                 credentials,

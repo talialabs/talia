@@ -3,5 +3,6 @@
 mod mcp;
 mod server;
 mod sessions;
+mod suggestions;
 mod support;
 mod upstream;

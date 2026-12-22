@@ -19,7 +19,6 @@ previews takes it over.
 | --- | --- | --- |
 | `agentSessions.import` | no task | Refuses, truly. No account's history is imported; T3 Code's threads come with `talia import`. |
 | `mcpGateway.servers` | no task | Only for the defaults. A home's own MCP servers are not listed, and a gateway that was on shows as off. |
-| `orchestration.subscribePromptSuggestion` | no task | True: nothing is suggested. |
 | `preview.list` | no task | True: this server opens no previews. |
 | `preview.reportProfiles` | no task | True: accepted and dropped. |
 | `projectClone.start` | no task | Refuses, truly: clone with git, then add the folder. |

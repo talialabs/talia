@@ -65,7 +65,8 @@ const summary = (event) => {
   const phase = event.providerSession?.startupPhase;
   const failure = event.failure && `(${event.failure.class}) ${event.failure.message}`;
   const start = event.atPromptStart && "at the start of an answer";
-  return [event.type, part?.type, event.type === "steer.updated" && event.messageId, status, phase, failure, start, event.chunk].filter(Boolean).join(" ");
+  const suggested = event.type === "prompt_suggestion.updated" && event.text;
+  return [event.type, part?.type, event.type === "steer.updated" && event.messageId, status, phase, failure, start, event.chunk, suggested].filter(Boolean).join(" ");
 };
 /**
  * While a CLI is replaced, `launch` shows until `resume` does, but only if the
@@ -218,7 +219,7 @@ const play = (scenario, dir, steps, outcome, state) =>
       providerSessionId: "session-1",
       modelSelection: selection(scenario.selection),
       runtimePolicy: policy(scenario.policy),
-      promptSuggestions: Effect.succeed(false),
+      promptSuggestions: Effect.succeed(scenario.suggestions === true),
       backgroundCompaction: Effect.succeed(false),
     });
     const opened = yield* Effect.result(harness.ensureThread({ title: scenario.title }));
