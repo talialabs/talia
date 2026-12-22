@@ -1,5 +1,6 @@
 //! The thread tools (`OrchestratorMcpService`).
 
+mod configure;
 mod item;
 mod launch;
 pub(super) mod links;
@@ -75,4 +76,9 @@ pub(super) fn register(app: &mut Registry, services: &Arc<Services>) {
         modes: app.wants(),
     };
     add_tool(app, "t3_thread_launch", launch);
+    let configure = configure::Configure {
+        services: Arc::clone(services),
+        providers: app.wants(),
+    };
+    add_tool(app, "t3_thread_configure", configure);
 }
