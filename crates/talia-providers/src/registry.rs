@@ -220,6 +220,15 @@ impl Providers {
         let _ = self.maintenance.set(maintenance);
     }
 
+    /// The instance's program as `talia-maintenance` takes it.
+    fn updatable(&self, slot: &Slot, version: Option<String>) -> Option<Program> {
+        let running = match &slot.answers {
+            Answers::Status(status) => status.program(),
+            _ => None,
+        };
+        crate::maintain::program(&self.host, &slot.instance, version, running)
+    }
+
     pub(crate) fn maintenance(&self) -> Option<Arc<Maintenance>> {
         self.maintenance.get().cloned()
     }
@@ -234,10 +243,16 @@ impl Providers {
             .find(|slot| slot.instance.id.as_str() == instance)
     }
 
+    /// The server's temporary folder, where the servers of a machine tell each
+    /// other about updates.
+    pub(crate) fn temporary(&self) -> std::path::PathBuf {
+        talia_maintenance::temporary(&self.host.env)
+    }
+
     pub(crate) fn program(&self, instance: &str) -> Option<Program> {
         let slot = self.slot(instance)?;
         let version = installed_version(&lock(&slot.snapshot)).map(str::to_owned);
-        crate::maintain::program(&self.host, &slot.instance, version)
+        self.updatable(&slot, version)
     }
 
     pub(crate) fn configured(&self) -> Vec<String> {
@@ -281,6 +296,41 @@ impl Providers {
         }
     }
 
+    /// How the model manifest rates `version`.
+    pub(crate) fn compatibility(&self, driver: &str, version: Option<&str>) -> Option<Value> {
+        self.host.models.manifest().compatibility(driver, version)
+    }
+
+    /// Adds how the manifest rates the newest release
+    /// (`applyProviderCompatibility`), which keeps the updates that run by
+    /// themselves from one that does not work. A driver that rates nothing
+    /// gets the whole advisory.
+    fn rate(&self, snapshot: &mut Value) {
+        if snapshot["enabled"] != true || snapshot["installed"] != true {
+            return;
+        }
+        let Some(driver) = snapshot["driver"].as_str() else {
+            return;
+        };
+        let Some(current) = self.compatibility(driver, snapshot["version"].as_str()) else {
+            return;
+        };
+        let latest = snapshot["versionAdvisory"]["latestVersion"]
+            .as_str()
+            .and_then(|latest| self.compatibility(driver, Some(latest)));
+        if snapshot["compatibilityAdvisory"].is_null() {
+            snapshot["compatibilityAdvisory"] = current;
+        }
+        if let Some(advisory) = snapshot["compatibilityAdvisory"].as_object_mut() {
+            match latest {
+                Some(latest) => {
+                    advisory.insert("latestVersionStatus".to_owned(), latest["status"].clone())
+                }
+                None => advisory.remove("latestVersionStatus"),
+            };
+        }
+    }
+
     /// Writes the advisory of the instance's snapshot, without keeping a check
     /// waiting for a registry.
     fn advise(&self, slot: &Arc<Slot>) {
@@ -294,7 +344,7 @@ impl Providers {
                 return;
             }
             let version = installed_version(&snapshot).map(str::to_owned);
-            let program = crate::maintain::program(&self.host, &slot.instance, version);
+            let program = self.updatable(slot, version);
             let installed = snapshot["installed"] == true;
             (
                 program,
@@ -316,6 +366,7 @@ impl Providers {
                 }
                 let mut next = snapshot.clone();
                 next["versionAdvisory"] = advisory.clone();
+                me.rate(&mut next);
                 *snapshot = encoded(next);
             }
             me.retire_update(slot.instance.id.as_str(), &advisory);
@@ -532,6 +583,7 @@ impl Providers {
             }
             // What happened while the agent was asked counts over its answer.
             restated(&**status, &mut next);
+            self.rate(&mut next);
             *snapshot = next;
         } else {
             *lock(&slot.snapshot) = self.unchecked(instance, &slot.answers);

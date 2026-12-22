@@ -623,6 +623,11 @@ pub trait VcsStatusRefresh: Send + Sync {
     /// those who watch the folder. Returns when that is done. Callers run it in
     /// the background, for one folder also several at a time.
     async fn refresh_local_status(&self, cwd: &str) -> Result<(), Cause>;
+    /// The branch checked out in `cwd` (`resolveBranchName(cwd, "HEAD")`).
+    /// `None` when there is none or git cannot say.
+    async fn checked_out_branch(&self, _cwd: &str) -> Option<String> {
+        None
+    }
 }
 
 /// The queue of a thread. `talia-cmd-queue`.
@@ -1256,6 +1261,11 @@ pub trait Sessions: Send + Sync {
     async fn is_live(&self, _id: &ProviderSessionId) -> bool {
         false
     }
+    /// For a call of an instance's program that opens no session: waits while
+    /// it is held, then counts it as in use until the guard drops.
+    async fn enter_instance(&self, _: &ProviderInstanceId) -> Box<dyn std::any::Any + Send + Sync> {
+        Box::new(())
+    }
     /// Until the guard drops, no session of these instances opens or is taken
     /// up again: their program is being replaced. Who asks meanwhile waits.
     fn hold_instances(
@@ -1796,6 +1806,27 @@ pub trait DriverFactory: Send + Sync {
     }
 }
 
+/// The program that runs an instance.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RunningProgram {
+    pub path: PathBuf,
+    /// It is the server's own download.
+    pub downloaded: bool,
+}
+
+/// The server's own download of an agent's program, for its one-click update
+/// (`AntigravityDriver.ts`). `talia-install`.
+#[async_trait]
+pub trait AgentDownloads: Send + Sync {
+    /// The release that is installed and the one an install would bring, the
+    /// vendor asked at most hourly and not at all with update checks off.
+    async fn releases(&self) -> (Option<String>, Option<String>);
+    /// The newest release the vendor's channel names, asked now.
+    async fn channel_release(&self) -> Option<String>;
+    /// Installs the newest release, telling each step.
+    async fn install(&self, told: &(dyn Fn(String) + Send + Sync)) -> Result<(), String>;
+}
+
 /// One instance as the provider list shows it (`ManagedProvider` of
 /// `provider-core/src/server/managedProvider.ts`). Snapshots are `ServerProvider`
 /// as JSON. The list sets `instanceId`, `driver`, `checkedAt`, `accentColor`,
@@ -1803,6 +1834,11 @@ pub trait DriverFactory: Send + Sync {
 /// adapter's `continuation_key`. Keys may come in any order.
 #[async_trait]
 pub trait ProviderStatus: Send + Sync {
+    /// The program that ran the last check, where the settings do not name it
+    /// and only the driver knows which one is taken.
+    fn program(&self) -> Option<RunningProgram> {
+        None
+    }
     /// What is shown until the first check has ended, and all that is shown of
     /// an instance that is off. `now` is in epoch milliseconds.
     fn pending(&self, now: i64) -> serde_json::Value;
