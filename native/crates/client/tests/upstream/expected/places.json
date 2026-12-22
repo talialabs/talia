@@ -1,0 +1,1894 @@
+{
+ "triggers": [
+  {
+   "text": "",
+   "cursor": 0,
+   "found": null
+  },
+  {
+   "text": "@",
+   "cursor": 1,
+   "found": {
+    "kind": "path",
+    "query": "",
+    "start": 0,
+    "end": 1
+   }
+  },
+  {
+   "text": "@",
+   "cursor": 0,
+   "found": null
+  },
+  {
+   "text": "@src",
+   "cursor": 4,
+   "found": {
+    "kind": "path",
+    "query": "src",
+    "start": 0,
+    "end": 4
+   }
+  },
+  {
+   "text": "@src",
+   "cursor": 3,
+   "found": {
+    "kind": "path",
+    "query": "sr",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "@src",
+   "cursor": 2,
+   "found": {
+    "kind": "path",
+    "query": "s",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "look at @src/ma",
+   "cursor": 15,
+   "found": {
+    "kind": "path",
+    "query": "src/ma",
+    "start": 8,
+    "end": 15
+   }
+  },
+  {
+   "text": "look at @src/ma",
+   "cursor": 14,
+   "found": {
+    "kind": "path",
+    "query": "src/m",
+    "start": 8,
+    "end": 14
+   }
+  },
+  {
+   "text": "look at @src/ma",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "a @",
+   "cursor": 3,
+   "found": {
+    "kind": "path",
+    "query": "",
+    "start": 2,
+    "end": 3
+   }
+  },
+  {
+   "text": "a @",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "email@host",
+   "cursor": 10,
+   "found": null
+  },
+  {
+   "text": "email@host",
+   "cursor": 9,
+   "found": null
+  },
+  {
+   "text": "email@host",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "(@src",
+   "cursor": 5,
+   "found": null
+  },
+  {
+   "text": "(@src",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "(@src",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "请看，@src",
+   "cursor": 13,
+   "found": {
+    "kind": "path",
+    "query": "src",
+    "start": 9,
+    "end": 13
+   }
+  },
+  {
+   "text": "请看，@src",
+   "cursor": 12,
+   "found": {
+    "kind": "path",
+    "query": "sr",
+    "start": 9,
+    "end": 12
+   }
+  },
+  {
+   "text": "请看，@src",
+   "cursor": 6,
+   "found": null
+  },
+  {
+   "text": "@src，@lib",
+   "cursor": 11,
+   "found": {
+    "kind": "path",
+    "query": "lib",
+    "start": 7,
+    "end": 11
+   }
+  },
+  {
+   "text": "@src，@lib",
+   "cursor": 10,
+   "found": {
+    "kind": "path",
+    "query": "li",
+    "start": 7,
+    "end": 10
+   }
+  },
+  {
+   "text": "@src，@lib",
+   "cursor": 2,
+   "found": {
+    "kind": "path",
+    "query": "s",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "@ｓｒｃ",
+   "cursor": 10,
+   "found": {
+    "kind": "path",
+    "query": "ｓｒｃ",
+    "start": 0,
+    "end": 10
+   }
+  },
+  {
+   "text": "@ｓｒｃ",
+   "cursor": 7,
+   "found": {
+    "kind": "path",
+    "query": "ｓｒ",
+    "start": 0,
+    "end": 7
+   }
+  },
+  {
+   "text": "@ｓｒｃ",
+   "cursor": 4,
+   "found": {
+    "kind": "path",
+    "query": "ｓ",
+    "start": 0,
+    "end": 4
+   }
+  },
+  {
+   "text": "@table.tsx:266-271",
+   "cursor": 18,
+   "found": null
+  },
+  {
+   "text": "@table.tsx:266-271",
+   "cursor": 17,
+   "found": null
+  },
+  {
+   "text": "@table.tsx:266-271",
+   "cursor": 2,
+   "found": {
+    "kind": "path",
+    "query": "t",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "@terminal-1:12",
+   "cursor": 14,
+   "found": null
+  },
+  {
+   "text": "@terminal-1:12",
+   "cursor": 13,
+   "found": null
+  },
+  {
+   "text": "@terminal-1:12",
+   "cursor": 2,
+   "found": {
+    "kind": "path",
+    "query": "t",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "@a:1b",
+   "cursor": 5,
+   "found": {
+    "kind": "path",
+    "query": "a:1b",
+    "start": 0,
+    "end": 5
+   }
+  },
+  {
+   "text": "@a:1b",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "@a:1b",
+   "cursor": 2,
+   "found": {
+    "kind": "path",
+    "query": "a",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "@a:12)",
+   "cursor": 6,
+   "found": null
+  },
+  {
+   "text": "@a:12)",
+   "cursor": 5,
+   "found": null
+  },
+  {
+   "text": "@a:12)",
+   "cursor": 2,
+   "found": {
+    "kind": "path",
+    "query": "a",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "@:12",
+   "cursor": 4,
+   "found": {
+    "kind": "path",
+    "query": ":12",
+    "start": 0,
+    "end": 4
+   }
+  },
+  {
+   "text": "@:12",
+   "cursor": 3,
+   "found": {
+    "kind": "path",
+    "query": ":1",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "@:12",
+   "cursor": 2,
+   "found": {
+    "kind": "path",
+    "query": ":",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "x@:1",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "x@:1",
+   "cursor": 3,
+   "found": null
+  },
+  {
+   "text": "x@:1",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "@a::12",
+   "cursor": 6,
+   "found": {
+    "kind": "path",
+    "query": "a::12",
+    "start": 0,
+    "end": 6
+   }
+  },
+  {
+   "text": "@a::12",
+   "cursor": 5,
+   "found": {
+    "kind": "path",
+    "query": "a::1",
+    "start": 0,
+    "end": 5
+   }
+  },
+  {
+   "text": "@a::12",
+   "cursor": 2,
+   "found": {
+    "kind": "path",
+    "query": "a",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "@a:1-",
+   "cursor": 5,
+   "found": null
+  },
+  {
+   "text": "@a:1-",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "@a:1-",
+   "cursor": 2,
+   "found": {
+    "kind": "path",
+    "query": "a",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "@a:1-2/",
+   "cursor": 7,
+   "found": {
+    "kind": "path",
+    "query": "a:1-2/",
+    "start": 0,
+    "end": 7
+   }
+  },
+  {
+   "text": "@a:1-2/",
+   "cursor": 6,
+   "found": null
+  },
+  {
+   "text": "@a:1-2/",
+   "cursor": 2,
+   "found": {
+    "kind": "path",
+    "query": "a",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "/",
+   "cursor": 1,
+   "found": {
+    "kind": "slash-command",
+    "query": "",
+    "start": 0,
+    "end": 1
+   }
+  },
+  {
+   "text": "/",
+   "cursor": 0,
+   "found": null
+  },
+  {
+   "text": "/mod",
+   "cursor": 4,
+   "found": {
+    "kind": "slash-command",
+    "query": "mod",
+    "start": 0,
+    "end": 4
+   }
+  },
+  {
+   "text": "/mod",
+   "cursor": 3,
+   "found": {
+    "kind": "slash-command",
+    "query": "mo",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "/mod",
+   "cursor": 2,
+   "found": {
+    "kind": "slash-command",
+    "query": "m",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "/model now",
+   "cursor": 10,
+   "found": null
+  },
+  {
+   "text": "/model now",
+   "cursor": 9,
+   "found": null
+  },
+  {
+   "text": "/model now",
+   "cursor": 2,
+   "found": {
+    "kind": "slash-command",
+    "query": "m",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "say /co",
+   "cursor": 7,
+   "found": {
+    "kind": "slash-command",
+    "query": "co",
+    "start": 4,
+    "end": 7
+   }
+  },
+  {
+   "text": "say /co",
+   "cursor": 6,
+   "found": {
+    "kind": "slash-command",
+    "query": "c",
+    "start": 4,
+    "end": 6
+   }
+  },
+  {
+   "text": "say /co",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "  /compact",
+   "cursor": 10,
+   "found": {
+    "kind": "slash-command",
+    "query": "compact",
+    "start": 2,
+    "end": 10
+   }
+  },
+  {
+   "text": "  /compact",
+   "cursor": 9,
+   "found": {
+    "kind": "slash-command",
+    "query": "compac",
+    "start": 2,
+    "end": 9
+   }
+  },
+  {
+   "text": "  /compact",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "/src/a.ts",
+   "cursor": 9,
+   "found": null
+  },
+  {
+   "text": "/src/a.ts",
+   "cursor": 8,
+   "found": null
+  },
+  {
+   "text": "/src/a.ts",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "/usr/bin",
+   "cursor": 8,
+   "found": null
+  },
+  {
+   "text": "/usr/bin",
+   "cursor": 7,
+   "found": null
+  },
+  {
+   "text": "/usr/bin",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "//",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "//",
+   "cursor": 1,
+   "found": null
+  },
+  {
+   "text": "/a\\b",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "/a\\b",
+   "cursor": 3,
+   "found": null
+  },
+  {
+   "text": "/a\\b",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "$",
+   "cursor": 1,
+   "found": {
+    "kind": "skill",
+    "query": "",
+    "start": 0,
+    "end": 1
+   }
+  },
+  {
+   "text": "$",
+   "cursor": 0,
+   "found": null
+  },
+  {
+   "text": "$rev",
+   "cursor": 4,
+   "found": {
+    "kind": "skill",
+    "query": "rev",
+    "start": 0,
+    "end": 4
+   }
+  },
+  {
+   "text": "$rev",
+   "cursor": 3,
+   "found": {
+    "kind": "skill",
+    "query": "re",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "$rev",
+   "cursor": 2,
+   "found": {
+    "kind": "skill",
+    "query": "r",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "use $re",
+   "cursor": 7,
+   "found": {
+    "kind": "skill",
+    "query": "re",
+    "start": 4,
+    "end": 7
+   }
+  },
+  {
+   "text": "use $re",
+   "cursor": 6,
+   "found": {
+    "kind": "skill",
+    "query": "r",
+    "start": 4,
+    "end": 6
+   }
+  },
+  {
+   "text": "use $re",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "$5",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "$5",
+   "cursor": 1,
+   "found": {
+    "kind": "skill",
+    "query": "",
+    "start": 0,
+    "end": 1
+   }
+  },
+  {
+   "text": "$9.99",
+   "cursor": 5,
+   "found": null
+  },
+  {
+   "text": "$9.99",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "$9.99",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "$10k",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "$10k",
+   "cursor": 3,
+   "found": null
+  },
+  {
+   "text": "$10k",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "$10bn",
+   "cursor": 5,
+   "found": null
+  },
+  {
+   "text": "$10bn",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "$10bn",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "$10mn.",
+   "cursor": 6,
+   "found": null
+  },
+  {
+   "text": "$10mn.",
+   "cursor": 5,
+   "found": null
+  },
+  {
+   "text": "$10mn.",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "$1,000+",
+   "cursor": 7,
+   "found": null
+  },
+  {
+   "text": "$1,000+",
+   "cursor": 6,
+   "found": null
+  },
+  {
+   "text": "$1,000+",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "$5+tax",
+   "cursor": 6,
+   "found": null
+  },
+  {
+   "text": "$5+tax",
+   "cursor": 5,
+   "found": null
+  },
+  {
+   "text": "$5+tax",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "$20/month",
+   "cursor": 9,
+   "found": null
+  },
+  {
+   "text": "$20/month",
+   "cursor": 8,
+   "found": null
+  },
+  {
+   "text": "$20/month",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "$3/1M",
+   "cursor": 5,
+   "found": null
+  },
+  {
+   "text": "$3/1M",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "$3/1M",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "$8/user/month",
+   "cursor": 13,
+   "found": null
+  },
+  {
+   "text": "$8/user/month",
+   "cursor": 12,
+   "found": null
+  },
+  {
+   "text": "$8/user/month",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "$5-10",
+   "cursor": 5,
+   "found": null
+  },
+  {
+   "text": "$5-10",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "$5-10",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "$5-",
+   "cursor": 3,
+   "found": null
+  },
+  {
+   "text": "$5-",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "$20/",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "$20/",
+   "cursor": 3,
+   "found": null
+  },
+  {
+   "text": "$20/",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "$5e3",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "$5e3",
+   "cursor": 3,
+   "found": {
+    "kind": "skill",
+    "query": "5e",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "$5e3",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "$5e",
+   "cursor": 3,
+   "found": {
+    "kind": "skill",
+    "query": "5e",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "$5e",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "($5)",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "($5)",
+   "cursor": 3,
+   "found": null
+  },
+  {
+   "text": "($5)",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "€rev",
+   "cursor": 6,
+   "found": {
+    "kind": "skill",
+    "query": "rev",
+    "start": 0,
+    "end": 6
+   }
+  },
+  {
+   "text": "€rev",
+   "cursor": 5,
+   "found": {
+    "kind": "skill",
+    "query": "re",
+    "start": 0,
+    "end": 5
+   }
+  },
+  {
+   "text": "€rev",
+   "cursor": 4,
+   "found": {
+    "kind": "skill",
+    "query": "r",
+    "start": 0,
+    "end": 4
+   }
+  },
+  {
+   "text": "€40",
+   "cursor": 5,
+   "found": null
+  },
+  {
+   "text": "€40",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "$.5",
+   "cursor": 3,
+   "found": null
+  },
+  {
+   "text": "$.5",
+   "cursor": 2,
+   "found": {
+    "kind": "skill",
+    "query": ".",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "$5%",
+   "cursor": 3,
+   "found": null
+  },
+  {
+   "text": "$5%",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "$10k…",
+   "cursor": 7,
+   "found": null
+  },
+  {
+   "text": "$10k…",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "$10k…",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "$1.2bn)",
+   "cursor": 7,
+   "found": null
+  },
+  {
+   "text": "$1.2bn)",
+   "cursor": 6,
+   "found": null
+  },
+  {
+   "text": "$1.2bn)",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "#12",
+   "cursor": 3,
+   "found": null
+  },
+  {
+   "text": "#12",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "#fix",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "#fix",
+   "cursor": 3,
+   "found": null
+  },
+  {
+   "text": "#fix",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "a#1",
+   "cursor": 3,
+   "found": null
+  },
+  {
+   "text": "a#1",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "请用，$review",
+   "cursor": 16,
+   "found": {
+    "kind": "skill",
+    "query": "review",
+    "start": 9,
+    "end": 16
+   }
+  },
+  {
+   "text": "请用，$review",
+   "cursor": 15,
+   "found": {
+    "kind": "skill",
+    "query": "revie",
+    "start": 9,
+    "end": 15
+   }
+  },
+  {
+   "text": "请用，$review",
+   "cursor": 6,
+   "found": null
+  },
+  {
+   "text": "a$b",
+   "cursor": 3,
+   "found": null
+  },
+  {
+   "text": "a$b",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "\n@x",
+   "cursor": 3,
+   "found": {
+    "kind": "path",
+    "query": "x",
+    "start": 1,
+    "end": 3
+   }
+  },
+  {
+   "text": "\n@x",
+   "cursor": 2,
+   "found": {
+    "kind": "path",
+    "query": "",
+    "start": 1,
+    "end": 2
+   }
+  },
+  {
+   "text": "a\t/b",
+   "cursor": 4,
+   "found": {
+    "kind": "slash-command",
+    "query": "b",
+    "start": 2,
+    "end": 4
+   }
+  },
+  {
+   "text": "a\t/b",
+   "cursor": 3,
+   "found": {
+    "kind": "slash-command",
+    "query": "",
+    "start": 2,
+    "end": 3
+   }
+  },
+  {
+   "text": "a\t/b",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "line\n$sk",
+   "cursor": 8,
+   "found": {
+    "kind": "skill",
+    "query": "sk",
+    "start": 5,
+    "end": 8
+   }
+  },
+  {
+   "text": "line\n$sk",
+   "cursor": 7,
+   "found": {
+    "kind": "skill",
+    "query": "s",
+    "start": 5,
+    "end": 7
+   }
+  },
+  {
+   "text": "line\n$sk",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "@a b",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "@a b",
+   "cursor": 3,
+   "found": null
+  },
+  {
+   "text": "@a b",
+   "cursor": 2,
+   "found": {
+    "kind": "path",
+    "query": "a",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "@a b",
+   "cursor": 5,
+   "found": null
+  },
+  {
+   "text": "@a b",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "@a b",
+   "cursor": 2,
+   "found": {
+    "kind": "path",
+    "query": "a",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "word",
+   "cursor": 4,
+   "found": null
+  },
+  {
+   "text": "word",
+   "cursor": 3,
+   "found": null
+  },
+  {
+   "text": "word",
+   "cursor": 2,
+   "found": null
+  },
+  {
+   "text": "@@x",
+   "cursor": 3,
+   "found": {
+    "kind": "path",
+    "query": "@x",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "@@x",
+   "cursor": 2,
+   "found": {
+    "kind": "path",
+    "query": "@",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "$$x",
+   "cursor": 3,
+   "found": {
+    "kind": "skill",
+    "query": "$x",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "$$x",
+   "cursor": 2,
+   "found": {
+    "kind": "skill",
+    "query": "$",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "@$x",
+   "cursor": 3,
+   "found": {
+    "kind": "path",
+    "query": "$x",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "@$x",
+   "cursor": 2,
+   "found": {
+    "kind": "path",
+    "query": "$",
+    "start": 0,
+    "end": 2
+   }
+  },
+  {
+   "text": "$@x",
+   "cursor": 3,
+   "found": {
+    "kind": "skill",
+    "query": "@x",
+    "start": 0,
+    "end": 3
+   }
+  },
+  {
+   "text": "$@x",
+   "cursor": 2,
+   "found": {
+    "kind": "skill",
+    "query": "@",
+    "start": 0,
+    "end": 2
+   }
+  }
+ ],
+ "links": [
+  {
+   "path": "src/main.rs",
+   "link": "[main.rs](src/main.rs)"
+  },
+  {
+   "path": "src",
+   "link": "[src](./src)"
+  },
+  {
+   "path": "bin",
+   "link": "[bin](./bin)"
+  },
+  {
+   "path": "src/lib",
+   "link": "[lib](src/lib)"
+  },
+  {
+   "path": "Makefile",
+   "link": "[Makefile](Makefile)"
+  },
+  {
+   "path": "README",
+   "link": "[README](README)"
+  },
+  {
+   "path": "readme.md",
+   "link": "[readme.md](readme.md)"
+  },
+  {
+   "path": ".gitignore",
+   "link": "[.gitignore](.gitignore)"
+  },
+  {
+   "path": ".github",
+   "link": "[.github](.github)"
+  },
+  {
+   "path": "docs/My Folder",
+   "link": "[My Folder](docs/My%20Folder)"
+  },
+  {
+   "path": "docs/My Folder/a file.md",
+   "link": "[a file.md](docs/My%20Folder/a%20file.md)"
+  },
+  {
+   "path": "a b.txt",
+   "link": "[a b.txt](a%20b.txt)"
+  },
+  {
+   "path": "me@example.com",
+   "link": "[me@example.com](./me@example.com)"
+  },
+  {
+   "path": "@scope/pkg",
+   "link": "[pkg](@scope/pkg)"
+  },
+  {
+   "path": "posts.$id.tsx",
+   "link": "[posts.$id.tsx](posts.$id.tsx)"
+  },
+  {
+   "path": "(group)/[id]/+page.svelte",
+   "link": "[+page.svelte](%28group%29/%5Bid%5D/+page.svelte)"
+  },
+  {
+   "path": "a[1].txt",
+   "link": "[a&#91;1&#93;.txt](a%5B1%5D.txt)"
+  },
+  {
+   "path": "[id=integer]/x.ts",
+   "link": "[x.ts](%5Bid=integer%5D/x.ts)"
+  },
+  {
+   "path": "{-$locale}/x.ts",
+   "link": "[x.ts](%7B-$locale%7D/x.ts)"
+  },
+  {
+   "path": "weird*name_.md",
+   "link": "[weird\\*name\\_.md](./weird*name_.md)"
+  },
+  {
+   "path": "a~b",
+   "link": "[a\\~b](./a~b)"
+  },
+  {
+   "path": "a~b/c",
+   "link": "[c](./a~b/c)"
+  },
+  {
+   "path": "x=y",
+   "link": "[x=y](./x=y)"
+  },
+  {
+   "path": "x=y/z.ts",
+   "link": "[z.ts](./x=y/z.ts)"
+  },
+  {
+   "path": "a;b.txt",
+   "link": "[a;b.txt](./a;b.txt)"
+  },
+  {
+   "path": "a,b.txt",
+   "link": "[a,b.txt](a,b.txt)"
+  },
+  {
+   "path": "50%.md",
+   "link": "[50%.md](50%25.md)"
+  },
+  {
+   "path": "a#b.md",
+   "link": "[a#b.md](a%23b.md)"
+  },
+  {
+   "path": "q?.md",
+   "link": "[q?.md](q%3F.md)"
+  },
+  {
+   "path": "back\\slash",
+   "link": "[slash](back%5Cslash)"
+  },
+  {
+   "path": "dir/back\\slash",
+   "link": "[slash](dir/back%5Cslash)"
+  },
+  {
+   "path": "a:b.txt",
+   "link": "[a:b.txt](./a:b.txt)"
+  },
+  {
+   "path": "dir/a:12",
+   "link": "[a:12](dir/a:12)"
+  },
+  {
+   "path": "c:/temp/x",
+   "link": "[x](c:/temp/x)"
+  },
+  {
+   "path": "/home/u/repo",
+   "link": "[repo](/home/u/repo)"
+  },
+  {
+   "path": "/srv/x",
+   "link": "[x](/srv/x)"
+  },
+  {
+   "path": "~/x",
+   "link": "[x](~/x)"
+  },
+  {
+   "path": "./x",
+   "link": "[x](./x)"
+  },
+  {
+   "path": "../x",
+   "link": "[x](../x)"
+  },
+  {
+   "path": "a/.../b",
+   "link": "[b](./a/.../b)"
+  },
+  {
+   "path": "a/…/b",
+   "link": "[b](./a/%E2%80%A6/b)"
+  },
+  {
+   "path": "...",
+   "link": "[...](./...)"
+  },
+  {
+   "path": "v1.2",
+   "link": "[v1.2](v1.2)"
+  },
+  {
+   "path": "1.2.3",
+   "link": "[1.2.3](1.2.3)"
+  },
+  {
+   "path": "archive.tar.gz",
+   "link": "[archive.tar.gz](archive.tar.gz)"
+  },
+  {
+   "path": "no_extension",
+   "link": "[no\\_extension](./no_extension)"
+  },
+  {
+   "path": "café/résumé.pdf",
+   "link": "[résumé.pdf](caf%C3%A9/r%C3%A9sum%C3%A9.pdf)"
+  },
+  {
+   "path": "線性代數/考試.pdf",
+   "link": "[考試.pdf](%E7%B7%9A%E6%80%A7%E4%BB%A3%E6%95%B8/%E8%80%83%E8%A9%A6.pdf)"
+  },
+  {
+   "path": "a'b.txt",
+   "link": "[a'b.txt](a'b.txt)"
+  },
+  {
+   "path": "a!b.txt",
+   "link": "[a!b.txt](a!b.txt)"
+  },
+  {
+   "path": "a&b/c.md",
+   "link": "[c.md](a%26b/c.md)"
+  },
+  {
+   "path": "tick`.md",
+   "link": "[tick\\`.md](./tick%60.md)"
+  },
+  {
+   "path": "<x>.md",
+   "link": "[\\<x>.md](./%3Cx%3E.md)"
+  },
+  {
+   "path": "trailing.",
+   "link": "[trailing.](./trailing.)"
+  },
+  {
+   "path": "-dash.md",
+   "link": "[-dash.md](-dash.md)"
+  },
+  {
+   "path": "node_modules",
+   "link": "[node\\_modules](./node_modules)"
+  },
+  {
+   "path": "a{b}.txt",
+   "link": "[a{b}.txt](./a%7Bb%7D.txt)"
+  },
+  {
+   "path": "\\$5",
+   "link": "[$5](%5C$5)"
+  },
+  {
+   "path": "space .md",
+   "link": "[space .md](./space%20.md)"
+  },
+  {
+   "path": "d/ e",
+   "link": "[ e](./d/%20e)"
+  }
+ ],
+ "skills": [
+  {
+   "name": "review",
+   "path": "/s/review/SKILL.md",
+   "enabled": true,
+   "description": "Review the diff for bugs",
+   "scope": "user"
+  },
+  {
+   "name": "code-review",
+   "path": "/s/code-review/SKILL.md",
+   "enabled": true,
+   "displayName": "Code Review",
+   "shortDescription": "Looks at a change"
+  },
+  {
+   "name": "deploy_app",
+   "path": "/s/deploy_app/SKILL.md",
+   "enabled": true,
+   "description": "Ships the app",
+   "scope": "project"
+  },
+  {
+   "name": "Review",
+   "path": "/s/Review/SKILL.md",
+   "enabled": true,
+   "description": "Again"
+  },
+  {
+   "name": "off",
+   "path": "/s/off/SKILL.md",
+   "enabled": false
+  },
+  {
+   "name": "agent-only",
+   "path": "/s/agent-only/SKILL.md",
+   "enabled": true,
+   "userInvocable": false
+  },
+  {
+   "name": "résumé",
+   "path": "/s/résumé/SKILL.md",
+   "enabled": true,
+   "description": "Writes a CV",
+   "scope": "repo"
+  },
+  {
+   "name": "docs",
+   "path": "/s/docs/SKILL.md",
+   "enabled": true,
+   "description": "Writes documentation and reviews it"
+  }
+ ],
+ "skillSearch": [
+  {
+   "query": "",
+   "names": [
+    "review",
+    "code-review",
+    "deploy_app",
+    "résumé",
+    "docs"
+   ]
+  },
+  {
+   "query": "r",
+   "names": [
+    "résumé",
+    "review",
+    "code-review",
+    "deploy_app",
+    "docs"
+   ]
+  },
+  {
+   "query": "rev",
+   "names": [
+    "review",
+    "code-review",
+    "docs"
+   ]
+  },
+  {
+   "query": "review",
+   "names": [
+    "review",
+    "code-review",
+    "docs"
+   ]
+  },
+  {
+   "query": "code",
+   "names": [
+    "code-review"
+   ]
+  },
+  {
+   "query": "cr",
+   "names": [
+    "code-review"
+   ]
+  },
+  {
+   "query": "app",
+   "names": [
+    "deploy_app"
+   ]
+  },
+  {
+   "query": "user",
+   "names": [
+    "review"
+   ]
+  },
+  {
+   "query": "pro",
+   "names": [
+    "deploy_app"
+   ]
+  },
+  {
+   "query": "bug",
+   "names": [
+    "review"
+   ]
+  },
+  {
+   "query": "doc",
+   "names": [
+    "docs"
+   ]
+  },
+  {
+   "query": "$re",
+   "names": [
+    "review",
+    "code-review",
+    "résumé",
+    "docs"
+   ]
+  },
+  {
+   "query": "zz",
+   "names": []
+  },
+  {
+   "query": "é",
+   "names": [
+    "résumé"
+   ]
+  },
+  {
+   "query": "ship",
+   "names": [
+    "deploy_app"
+   ]
+  }
+ ],
+ "commands": [
+  {
+   "type": "slash-command",
+   "command": "model",
+   "description": "Switch response model for this thread"
+  },
+  {
+   "type": "provider-slash-command",
+   "provider": "claudeAgent",
+   "command": {
+    "name": "compact"
+   },
+   "description": "Run compact"
+  },
+  {
+   "type": "provider-slash-command",
+   "provider": "claudeAgent",
+   "command": {
+    "name": "cost"
+   },
+   "description": "Show the total cost of the session"
+  },
+  {
+   "type": "provider-slash-command",
+   "provider": "claudeAgent",
+   "command": {
+    "name": "init"
+   },
+   "description": "Run init"
+  },
+  {
+   "type": "provider-slash-command",
+   "provider": "claudeAgent",
+   "command": {
+    "name": "review-pr"
+   },
+   "description": "Run review-pr"
+  },
+  {
+   "type": "provider-slash-command",
+   "provider": "claudeAgent",
+   "command": {
+    "name": "security-review"
+   },
+   "description": "Run security-review"
+  },
+  {
+   "type": "provider-slash-command",
+   "provider": "claudeAgent",
+   "command": {
+    "name": "status"
+   },
+   "description": "Run status"
+  },
+  {
+   "type": "skill",
+   "provider": "claudeAgent",
+   "skill": {
+    "name": "review",
+    "path": "/s/review/SKILL.md",
+    "enabled": true,
+    "description": "Review the diff for bugs",
+    "scope": "user"
+   },
+   "description": "Review the diff for bugs"
+  },
+  {
+   "type": "skill",
+   "provider": "claudeAgent",
+   "skill": {
+    "name": "code-review",
+    "path": "/s/code-review/SKILL.md",
+    "enabled": true,
+    "displayName": "Code Review",
+    "shortDescription": "Looks at a change"
+   },
+   "description": ""
+  },
+  {
+   "type": "skill",
+   "provider": "claudeAgent",
+   "skill": {
+    "name": "deploy_app",
+    "path": "/s/deploy_app/SKILL.md",
+    "enabled": true,
+    "description": "Ships the app",
+    "scope": "project"
+   },
+   "description": "Ships the app"
+  }
+ ],
+ "slashSearch": [
+  {
+   "query": "",
+   "names": [
+    "model",
+    "compact",
+    "cost",
+    "init",
+    "review-pr",
+    "security-review",
+    "status",
+    "$review",
+    "$code-review",
+    "$deploy_app"
+   ]
+  },
+  {
+   "query": "m",
+   "names": [
+    "model",
+    "compact"
+   ]
+  },
+  {
+   "query": "mo",
+   "names": [
+    "model"
+   ]
+  },
+  {
+   "query": "co",
+   "names": [
+    "cost",
+    "compact",
+    "$code-review"
+   ]
+  },
+  {
+   "query": "cost",
+   "names": [
+    "cost"
+   ]
+  },
+  {
+   "query": "rev",
+   "names": [
+    "$review",
+    "review-pr",
+    "$code-review",
+    "security-review"
+   ]
+  },
+  {
+   "query": "review",
+   "names": [
+    "$review",
+    "review-pr",
+    "$code-review",
+    "security-review"
+   ]
+  },
+  {
+   "query": "run",
+   "names": [
+    "init",
+    "status",
+    "compact",
+    "review-pr",
+    "security-review"
+   ]
+  },
+  {
+   "query": "skill",
+   "names": [
+    "$code-review",
+    "$deploy_app",
+    "$review"
+   ]
+  },
+  {
+   "query": "ski",
+   "names": [
+    "$code-review",
+    "$deploy_app",
+    "$review"
+   ]
+  },
+  {
+   "query": "skill:",
+   "names": [
+    "$code-review",
+    "$deploy_app",
+    "$review"
+   ]
+  },
+  {
+   "query": "skill:dep",
+   "names": [
+    "$deploy_app"
+   ]
+  },
+  {
+   "query": "s",
+   "names": [
+    "status",
+    "cost",
+    "security-review",
+    "$deploy_app",
+    "$review",
+    "$code-review",
+    "model"
+   ]
+  },
+  {
+   "query": "pr",
+   "names": [
+    "review-pr",
+    "$deploy_app"
+   ]
+  },
+  {
+   "query": "/st",
+   "names": [
+    "status",
+    "cost",
+    "security-review"
+   ]
+  },
+  {
+   "query": "zz",
+   "names": []
+  },
+  {
+   "query": "total",
+   "names": [
+    "cost"
+   ]
+  }
+ ]
+}

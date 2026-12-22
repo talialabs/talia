@@ -10,6 +10,10 @@
 - `runtime-request.respond`, `thread.user-input.dismiss` and
   `runtime-request.delivery.fail`. A question whose agent no longer waits is
   answered with a nested `message.dispatch`.
+- `subagent.stop` (`src/subagent.rs`): a subagent `claude` started is told to
+  stop by an effect; a task of the app's own that nothing runs any more is
+  cancelled. Any other native subagent cannot be stopped, as upstream.
+  Proof: `tests/upstream/subagent.mjs` and `parity/scenarios/49-stop-subagent.mjs`.
 - `Control` is the handler; `CmdControl` registers it.
 - Proof: the case files in `tests/upstream/`, their answers in `expected/`;
   `regenerate.sh` rewrites them.
@@ -33,7 +37,7 @@ gives `superseded` and touches nothing. `threadForceStop` is announced in
 
 ## What is missing
 
-- `subagent.stop` and rollback.
+- Rollback.
 - Delegated children. `DelegationHooks::parent_stopped` is called where upstream
   disposes completion reports and cancels idle follow-ups; without it nothing is
   disposed. Upstream's extra `run.updated` for that is left out of two cases.

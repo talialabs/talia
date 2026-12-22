@@ -4764,6 +4764,7 @@ dependencies = [
  "subtle",
  "talia-app",
  "talia-auth",
+ "talia-contracts",
  "talia-contracts-rpc",
  "talia-fold",
  "talia-json",
