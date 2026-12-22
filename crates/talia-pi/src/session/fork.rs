@@ -295,6 +295,9 @@ impl Shared {
             if thread.turn.is_some() {
                 return Err(self.protocol("Cannot roll back while a Pi turn is active"));
             }
+            if state.wake.is_some() {
+                return Err(self.protocol("Cannot roll back while native Pi work awaits a turn"));
+            }
             if state.closed
                 || state.stop_requested
                 || self.rolling_back.swap(true, Ordering::SeqCst)

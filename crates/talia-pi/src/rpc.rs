@@ -194,8 +194,9 @@ impl Connection {
         tokio::spawn(async move {
             let status = child.wait().await;
             reaping.sweep();
-            let _ = tokio::task::spawn_blocking(move || kill_marked(&marker)).await;
+            // Before the sweep: the reader waits only a moment for the code.
             let _ = code_tx.send(status.ok().and_then(|status| status.code()));
+            let _ = tokio::task::spawn_blocking(move || kill_marked(&marker)).await;
             let _ = exited_tx.send(true);
         });
 
@@ -438,19 +439,30 @@ pub struct Output {
     pub stderr: String,
 }
 
-/// Ends the group of a command that was given up.
-struct Group(Option<Pid>);
+/// Ends what a command that was given up started: its group, and what carries
+/// its mark.
+struct Group {
+    id: Option<Pid>,
+    marker: Option<String>,
+}
 
 impl Drop for Group {
     fn drop(&mut self) {
-        if let Some(group) = self.0 {
+        if let Some(group) = self.id {
             let _ = kill_process_group(group, Signal::KILL);
+        }
+        if let Some(marker) = self.marker.take() {
+            // A thread of its own: a drop cannot wait, and this reads `/proc`.
+            let swept = std::thread::Builder::new().spawn(move || kill_marked(&marker));
+            if let Err(error) = swept {
+                tracing::warn!(%error, "could not end what a command left running");
+            }
         }
     }
 }
 
 /// Runs one command to its end (`pi --version`). Dropping the future kills its
-/// group.
+/// group and what it left running.
 pub async fn run(command: &Command<'_>) -> io::Result<Output> {
     let mut process = tokio::process::Command::new(command.program);
     process
@@ -467,19 +479,21 @@ pub async fn run(command: &Command<'_>) -> io::Result<Output> {
         process.current_dir(cwd);
     }
     let child = process.spawn()?;
-    let mut group = Group(
-        child
+    let mut group = Group {
+        id: child
             .id()
             .and_then(|pid| i32::try_from(pid).ok())
             .filter(|pid| *pid > 1)
             .and_then(Pid::from_raw),
-    );
+        marker: Some(command.marker.clone()),
+    };
     let output = child.wait_with_output().await?;
-    if let Some(group) = group.0.take() {
+    if let Some(group) = group.id.take() {
         let _ = kill_process_group(group, Signal::KILL);
     }
-    let marker = command.marker.clone();
-    let _ = tokio::task::spawn_blocking(move || kill_marked(&marker)).await;
+    if let Some(marker) = group.marker.take() {
+        let _ = tokio::task::spawn_blocking(move || kill_marked(&marker)).await;
+    }
     Ok(Output {
         code: output.status.code(),
         stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
