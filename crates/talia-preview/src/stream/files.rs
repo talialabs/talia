@@ -5,10 +5,13 @@
 //! gets only what a tab holds in memory, found by its id. No path comes from
 //! the request.
 
+use std::path::Path;
+
 use axum::body::{Body, Bytes};
 use axum::extract::Request;
 use axum::http::{StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use rustix::fs::OFlags;
 use talia_auth::TicketUse;
 use tokio::io::AsyncReadExt as _;
 
@@ -17,8 +20,23 @@ use crate::feature::Services;
 
 const CHUNK: usize = 64 * 1024;
 
+/// A regular file and its size now: the agent knows its path, and may have
+/// changed it. A link in its place is not followed.
+async fn open(path: &Path) -> Option<(tokio::fs::File, u64)> {
+    // Without waiting for a writer, should a pipe be there.
+    let flags = OFlags::NOFOLLOW | OFlags::NONBLOCK;
+    let file = tokio::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(flags.bits().cast_signed())
+        .open(path)
+        .await
+        .ok()?;
+    let found = file.metadata().await.ok()?;
+    found.is_file().then_some((file, found.len()))
+}
+
 /// The file, a piece at a time.
-fn pieces(file: tokio::fs::File) -> Body {
+fn pieces(file: tokio::io::Take<tokio::fs::File>) -> Body {
     Body::from_stream(futures_util::stream::try_unfold(
         file,
         |mut file| async move {
@@ -52,7 +70,7 @@ pub(crate) async fn download(services: &Services, request: Request) -> Response 
     let Some(saved) = saved else {
         return not_found();
     };
-    let Ok(file) = tokio::fs::File::open(&saved.path).await else {
+    let Some((file, length)) = open(&saved.path).await else {
         return not_found();
     };
     let disposition = talia_web::content_disposition(Some(&saved.file_name));
@@ -67,9 +85,10 @@ pub(crate) async fn download(services: &Services, request: Request) -> Response 
                 "default-src 'none'; sandbox".to_owned(),
             ),
             (header::CONTENT_TYPE, "application/octet-stream".to_owned()),
-            (header::CONTENT_LENGTH, saved.size_bytes.to_string()),
+            (header::CONTENT_LENGTH, length.to_string()),
         ],
-        pieces(file),
+        // No more than was said, should the file grow meanwhile.
+        pieces(file.take(length)),
     )
         .into_response()
 }

@@ -195,7 +195,14 @@ pub struct Server {
 impl Server {
     /// With `browser`, installed where the server looks for one.
     pub async fn start(browser: Option<&PathBuf>) -> anyhow::Result<Self> {
-        let home = tempfile::tempdir()?;
+        Self::start_in(tempfile::tempdir()?, browser).await
+    }
+
+    /// With what `home` already holds.
+    pub async fn start_in(
+        home: tempfile::TempDir,
+        browser: Option<&PathBuf>,
+    ) -> anyhow::Result<Self> {
         if let Some(browser) = browser {
             install(home.path(), browser)?;
         }

@@ -264,7 +264,10 @@ impl Viewer {
             tab: Arc::clone(tab),
             viewer: Arc::clone(&viewer),
         };
-        viewer.call(tab, "Page.enable", json!({})).await?;
+        // Not waited for: a page showing a dialog answers nothing until it is
+        // answered, which this viewer may be here to do. The same of the
+        // picture below.
+        drop(connection.send(&viewer.session, "Page.enable", json!({})));
         tab.add_viewer(Arc::clone(&viewer));
         // A person's tab is theirs as soon as they look; an agent's is not.
         if ask.can_operate && tab.control.agent_id().is_none() && tab.control.viewer().is_none() {
@@ -295,7 +298,8 @@ impl Viewer {
             }
         });
         if !ask.paused {
-            viewer.cast(tab).await;
+            let (viewer, tab) = (Arc::clone(&viewer), Arc::clone(tab));
+            tokio::spawn(async move { viewer.cast(&tab).await });
         }
         Ok((attachment, receiver))
     }

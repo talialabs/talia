@@ -323,7 +323,7 @@ impl ServerBrowser {
                     "fileName": saved.file_name,
                     "path": saved.path.to_string_lossy(),
                     "sizeBytes": saved.size_bytes,
-                    "url": text::cut(&text::without_data_payload(&saved.url), 2048),
+                    "url": saved.url,
                     "completedAt": saved.completed_at,
                 })
             })
@@ -575,7 +575,10 @@ impl ServerBrowser {
                 if let Err(error) = self.arrive(&tab, url.as_deref(), limit).await {
                     // The agent gets no id for it; a hidden tab left behind
                     // would be in the way of the next call.
-                    self.drop_session(&tab).await;
+                    // A tab opened on a file keeps it for the agent.
+                    if !tab.opened_a_file() {
+                        self.drop_session(&tab).await;
+                    }
                     return Err(error);
                 }
             } else if let Some(url) = &url {
