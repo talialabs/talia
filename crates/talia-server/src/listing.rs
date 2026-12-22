@@ -1,7 +1,7 @@
 //! `talia methods`: which of the web app's calls this server answers.
 
-use std::fmt::Write as _;
 use std::ffi::OsString;
+use std::fmt::Write as _;
 
 use talia_app::Registry;
 use talia_contracts::METHODS;
@@ -85,7 +85,12 @@ pub fn listing(show: Show) -> (String, String) {
             let _ = writeln!(lines, "{:<12}{method}", answered.word());
         }
     }
-    let count = |kind| calls.iter().filter(|(_, answered)| *answered == kind).count();
+    let count = |kind| {
+        calls
+            .iter()
+            .filter(|(_, answered)| *answered == kind)
+            .count()
+    };
     let summary = format!(
         "{} calls: {} built, {} placeholder, {} missing",
         calls.len(),

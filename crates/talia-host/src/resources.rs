@@ -59,11 +59,13 @@ impl Resources {
 
         let next = cpu_ticks();
         let mut last = self.last.lock().unwrap_or_else(PoisonError::into_inner);
-        let utilization = (*last).zip(next).and_then(|((idle, all), (idle_now, all_now))| {
-            let spent = all_now.checked_sub(all).filter(|spent| *spent > 0)?;
-            let idle = idle_now.saturating_sub(idle);
-            Some((1.0 - idle as f64 / spent as f64).clamp(0.0, 1.0))
-        });
+        let utilization = (*last)
+            .zip(next)
+            .and_then(|((idle, all), (idle_now, all_now))| {
+                let spent = all_now.checked_sub(all).filter(|spent| *spent > 0)?;
+                let idle = idle_now.saturating_sub(idle);
+                Some((1.0 - idle as f64 / spent as f64).clamp(0.0, 1.0))
+            });
         *last = next;
 
         let disk = rustix::fs::statvfs(state).ok().map(|disk| {

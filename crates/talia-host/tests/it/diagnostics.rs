@@ -14,8 +14,8 @@ const READ_AT: &str = "2026-01-02T03:04:05.000Z";
 const NO_MONITOR: &str = "The native process monitor is not built into this server yet.";
 
 fn recorded(method: &str) -> Value {
-    let all: Value = serde_json::from_str(include_str!("../upstream/expected/diagnostics.json"))
-        .expect("JSON");
+    let all: Value =
+        serde_json::from_str(include_str!("../upstream/expected/diagnostics.json")).expect("JSON");
     all.get(method).cloned().expect(method)
 }
 

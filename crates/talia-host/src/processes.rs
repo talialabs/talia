@@ -115,7 +115,9 @@ impl Processes {
             let values = processes.iter().filter_map(|process| process[key].as_u64());
             values.sum::<u64>()
         };
-        let cpu = processes.iter().filter_map(|one| one["cpuPercent"].as_f64());
+        let cpu = processes
+            .iter()
+            .filter_map(|one| one["cpuPercent"].as_f64());
         let cpu = cpu.fold(0.0, |total, one| total + one);
         json!({
             "serverPid": self.root,
@@ -144,7 +146,10 @@ impl Processes {
             // Gone by now, or not a process.
             let stat = fs::read_to_string(entry.path().join("stat")).ok();
             if let Some(stat) = stat.as_deref().and_then(parse_stat) {
-                children.entry(stat.ppid).or_default().insert(stat.pid, stat);
+                children
+                    .entry(stat.ppid)
+                    .or_default()
+                    .insert(stat.pid, stat);
             }
         }
 
@@ -159,7 +164,9 @@ impl Processes {
         waiting.extend(below(&mut children, self.root, 0));
         while let Some((stat, depth)) = waiting.pop() {
             let started = boot + stat.start_ticks / ticks;
-            let running = u64::try_from(now / 1000).unwrap_or(0).saturating_sub(started);
+            let running = u64::try_from(now / 1000)
+                .unwrap_or(0)
+                .saturating_sub(started);
             let key = (stat.pid, stat.start_ticks);
             let (used, seconds) = match last.get(&key) {
                 Some(&(before, at)) if now > at => (

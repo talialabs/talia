@@ -162,7 +162,11 @@ async fn what_cannot_be_done_is_refused_in_a_sentence() {
         serde_json::from_value(error.clone()).expect("upstream's error");
     assert_eq!(error["_tag"], "OrchestrationDispatchCommandError");
     let message = serde_json::to_value(decoded).expect("JSON");
-    assert!(message["message"].as_str().is_some_and(|text| text.contains("with git")));
+    assert!(
+        message["message"]
+            .as_str()
+            .is_some_and(|text| text.contains("with git"))
+    );
 
     let request = RpcRequest::local("server.searchAcpRegistry", json!({"query": ""}));
     let Err(RpcError::Fail(error)) = app.rpc.call(request).await else {

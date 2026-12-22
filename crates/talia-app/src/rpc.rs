@@ -134,9 +134,7 @@ pub enum Placeholder {
 pub struct Answer(Arc<dyn Fn(&Value) -> Result<Value, RpcError> + Send + Sync>);
 
 impl Answer {
-    pub fn new(
-        answer: impl Fn(&Value) -> Result<Value, RpcError> + Send + Sync + 'static,
-    ) -> Self {
+    pub fn new(answer: impl Fn(&Value) -> Result<Value, RpcError> + Send + Sync + 'static) -> Self {
         Self(Arc::new(answer))
     }
 }

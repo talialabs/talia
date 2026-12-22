@@ -23,9 +23,7 @@ fn some(value: impl Into<Value>) -> Value {
 }
 
 fn health() -> Value {
-    let unavailable = |error: &str| {
-        json!({"status": "unavailable", "lastSampleAt": none(), "lastError": some(error)})
-    };
+    let unavailable = |error: &str| json!({"status": "unavailable", "lastSampleAt": none(), "lastError": some(error)});
     json!({
         "native": unavailable(NO_MONITOR),
         // The app reads "Desktop only" off this sentence.
