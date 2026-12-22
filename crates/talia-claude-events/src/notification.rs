@@ -44,6 +44,8 @@ pub struct Report {
     pub outcome: Outcome,
     /// The thread of a subagent.
     pub thread: Option<ThreadId>,
+    /// What a command ended with, where the provider says.
+    pub exit_code: Option<i64>,
 }
 
 /// `reportLabel`: the first line, cut to 80 UTF-16 units.
@@ -92,16 +94,26 @@ fn combined(reports: &[Report]) -> Outcome {
     }
 }
 
-fn named(report: &Report, starts: bool) -> String {
+/// `namedReport`: an exit code, which only a command has, comes after the verb.
+fn named(report: &Report, starts: bool, verb: Option<&str>) -> String {
     let noun = report.kind.nouns().0;
     let noun = if starts {
         noun.to_owned()
     } else {
         noun.to_ascii_lowercase()
     };
-    match label(report) {
+    let named = match label(report) {
         Some(label) => format!("{noun} \"{label}\""),
         None => noun,
+    };
+    let verb = verb.map_or_else(String::new, |verb| format!(" {verb}"));
+    format!("{named}{verb}{}", exit_suffix(report))
+}
+
+fn exit_suffix(report: &Report) -> String {
+    match (report.kind, report.exit_code) {
+        (Kind::Command, Some(code)) => format!(" (exit {code})"),
+        _ => String::new(),
     }
 }
 
@@ -123,7 +135,8 @@ fn group_verb(outcome: Outcome, count: usize) -> &'static str {
 fn summary(reports: &[Report]) -> String {
     let first = &reports[0];
     if let [only] = reports {
-        return format!("{} {}", named(only, true), verb(only.kind, only.outcome));
+        let verb = verb(only.kind, only.outcome);
+        return named(only, true, Some(verb));
     }
     let groups: Vec<(Outcome, usize)> = [
         Outcome::Failed,
@@ -167,12 +180,12 @@ fn summary(reports: &[Report]) -> String {
         let parts: Vec<String> = each
             .map(|(index, report)| {
                 let verb = verb(report.kind, report.outcome);
-                format!("{} {verb}", named(report, index == 0))
+                named(report, index == 0, Some(verb))
             })
             .collect();
         return join(&parts);
     }
-    let names: Vec<String> = each.map(|(index, r)| named(r, index == 0)).collect();
+    let names: Vec<String> = each.map(|(index, r)| named(r, index == 0, None)).collect();
     format!(
         "{} {}",
         join(&names),

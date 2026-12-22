@@ -453,5 +453,6 @@ pub fn services(
         projects: Want::ready(Arc::new(Projects(workspace.to_owned())) as _),
         shells: Want::ready(Arc::new(Shells(peers.unwrap_or_default())) as _),
         imported: Want::absent(),
+        leases: Want::absent(),
     }
 }
