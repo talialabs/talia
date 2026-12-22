@@ -25,7 +25,9 @@ fn title_case(value: &str) -> String {
     let segments = value.split(['-', '_', '/']).filter(|part| !part.is_empty());
     let segments = segments.map(|part| {
         let mut chars = part.chars();
-        let first = chars.next().map(|first| js::to_upper_case(&first.to_string()));
+        let first = chars
+            .next()
+            .map(|first| js::to_upper_case(&first.to_string()));
         first.unwrap_or_default() + chars.as_str()
     });
     segments.collect::<Vec<_>>().join(" ")

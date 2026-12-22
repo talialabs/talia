@@ -151,7 +151,9 @@ impl StartError {
 fn listening_url(output: &str) -> Option<String> {
     regex!(LISTENING, r"(?i)server listening on\s+(https?://[^\s]+)");
     let complete = &output[..output.rfind('\n')?];
-    LISTENING.captures(complete).map(|found| found[1].to_owned())
+    LISTENING
+        .captures(complete)
+        .map(|found| found[1].to_owned())
 }
 
 /// Keeps the last [`KEPT_OUTPUT`] bytes.
@@ -252,7 +254,12 @@ pub(crate) fn spawn(program: &str, args: &[String], env: &Env) -> Result<Startin
     let group = Arc::new(Group::new(child.id()));
     let startup = Arc::new(Mutex::new(Startup::default()));
     let (ready_tx, ready) = oneshot::channel();
-    let out = drain(child.stdout.take(), Arc::clone(&startup), false, Some(ready_tx));
+    let out = drain(
+        child.stdout.take(),
+        Arc::clone(&startup),
+        false,
+        Some(ready_tx),
+    );
     let errors = drain(child.stderr.take(), Arc::clone(&startup), true, None);
     let drains = tokio::spawn(async move {
         tokio::join!(out, errors);
@@ -276,7 +283,11 @@ pub(crate) fn spawn(program: &str, args: &[String], env: &Env) -> Result<Startin
 
 impl Starting {
     /// Waits until it says where it listens.
-    pub async fn listening(mut self, clock: &dyn Clock, limit: Duration) -> Result<Serving, StartError> {
+    pub async fn listening(
+        mut self,
+        clock: &dyn Clock,
+        limit: Duration,
+    ) -> Result<Serving, StartError> {
         let exit = wait_for(self.exit.clone());
         let ready = async {
             tokio::select! {

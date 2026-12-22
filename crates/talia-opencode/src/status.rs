@@ -320,9 +320,7 @@ impl Instance {
             Err(detail) => return failed(&detail, Some(answered), "inventory"),
         };
         let models = catalog::models(&listed.providers, &listed.agents);
-        let connected = listed.providers["connected"]
-            .as_array()
-            .map_or(0, Vec::len);
+        let connected = listed.providers["connected"].as_array().map_or(0, Vec::len);
         let ready = connected > 0 && !models.is_empty();
         let through = if external {
             "the configured OpenCode server"
@@ -484,7 +482,11 @@ impl ProviderStatus for Status {
         let client = if instance.external() {
             instance.external_client(cwd)
         } else {
-            lease = instance.owner.borrow(&instance.host.cwd.display().to_string()).await.ok()?;
+            lease = instance
+                .owner
+                .borrow(&instance.host.cwd.display().to_string())
+                .await
+                .ok()?;
             Client::new(
                 instance.http.clone(),
                 &lease.server.serving.url,

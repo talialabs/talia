@@ -116,7 +116,9 @@ fn group_exists(group: Pid) -> bool {
 /// The group of an entry, if it is one that may be signalled at all.
 fn signallable(pgid: i32) -> Option<Pid> {
     // `kill(-1, …)` would reach every process. A negative number is no pid at all.
-    let group = Some(pgid).filter(|pgid| *pgid > 1).and_then(Pid::from_raw)?;
+    let group = Some(pgid)
+        .filter(|pgid| *pgid > 1)
+        .and_then(Pid::from_raw)?;
     (group != getpgrp()).then_some(group)
 }
 
@@ -326,7 +328,10 @@ mod tests {
     fn a_line_of_ps_is_read() {
         let line = "  812   810 S+   Tue Dec  8 09:05:01 2026 /usr/bin/node serve --port=1  ";
         let observed = parse_ps(line).expect("a process");
-        assert_eq!((observed.pid, observed.pgid, observed.zombie), (812, 810, false));
+        assert_eq!(
+            (observed.pid, observed.pgid, observed.zombie),
+            (812, 810, false)
+        );
         assert_eq!(observed.start_time, "Tue Dec  8 09:05:01 2026");
         assert_eq!(observed.command, "/usr/bin/node serve --port=1");
     }

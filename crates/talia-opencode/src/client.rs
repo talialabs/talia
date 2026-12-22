@@ -31,24 +31,24 @@ impl Default for Http {
         let builder = HttpsConnectorBuilder::new();
         // Without the system's certificates only plain HTTP works, which is all
         // a server talia starts itself needs.
-        let connector = match builder.with_provider_and_native_roots(std::sync::Arc::clone(&provider))
-        {
-            Ok(builder) => builder.https_or_http().enable_http1().build(),
-            Err(error) => {
-                tracing::warn!(%error, "no TLS for OpenCode servers");
-                HttpsConnectorBuilder::new()
-                    .with_tls_config(
-                        rustls::ClientConfig::builder_with_provider(provider)
-                            .with_safe_default_protocol_versions()
-                            .expect("ring has the default versions")
-                            .with_root_certificates(rustls::RootCertStore::empty())
-                            .with_no_client_auth(),
-                    )
-                    .https_or_http()
-                    .enable_http1()
-                    .build()
-            }
-        };
+        let connector =
+            match builder.with_provider_and_native_roots(std::sync::Arc::clone(&provider)) {
+                Ok(builder) => builder.https_or_http().enable_http1().build(),
+                Err(error) => {
+                    tracing::warn!(%error, "no TLS for OpenCode servers");
+                    HttpsConnectorBuilder::new()
+                        .with_tls_config(
+                            rustls::ClientConfig::builder_with_provider(provider)
+                                .with_safe_default_protocol_versions()
+                                .expect("ring has the default versions")
+                                .with_root_certificates(rustls::RootCertStore::empty())
+                                .with_no_client_auth(),
+                        )
+                        .https_or_http()
+                        .enable_http1()
+                        .build()
+                }
+            };
         Self(Pool::builder(TokioExecutor::new()).build(connector))
     }
 }
@@ -189,7 +189,12 @@ impl Client {
         let text = String::from_utf8_lossy(&bytes);
         let body: Value =
             serde_json::from_str(&text).unwrap_or_else(|_| Value::String(text.to_string()));
-        let named = [&body["data"]["message"], &body["message"], &body["name"], &body];
+        let named = [
+            &body["data"]["message"],
+            &body["message"],
+            &body["name"],
+            &body,
+        ];
         let message = named
             .iter()
             .find_map(|value| value.as_str().filter(|text| !text.is_empty()))

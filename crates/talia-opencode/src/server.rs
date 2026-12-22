@@ -31,7 +31,11 @@ pub(crate) fn probe_timeout(default: Duration, env: &Env) -> Duration {
 }
 
 /// `verifyOpenCodeServerVersion`.
-pub(crate) async fn verify(client: &Client, env: &Env, clock: &dyn Clock) -> Result<String, String> {
+pub(crate) async fn verify(
+    client: &Client,
+    env: &Env,
+    clock: &dyn Clock,
+) -> Result<String, String> {
     let limit = probe_timeout(HEALTH_TIMEOUT, env);
     let health = timeout(clock, limit, client.get("/global/health")).await;
     let health = health
