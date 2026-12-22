@@ -8,7 +8,7 @@ import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
-import { addCodex } from "../../../../parity/lib/run/sandbox.mjs";
+import { addAgent, addCodex } from "../../../../parity/lib/run/sandbox.mjs";
 import { antigravityReleases } from "./releases.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
@@ -1222,6 +1222,56 @@ async function codexUndo(walk) {
   await say("PARITY LIME. The password is LIME", "Parity says LIME.");
   await say("PARITY RECALL", "I recall PLUM and LIME.");
   await shoot("codex-forked");
+}
+
+/** OpenCode is turned on, says what it found, and offers its models. */
+async function openCode(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  addAgent(sandbox, "opencode");
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.providerInstances = {
+    ...settings.providerInstances,
+    opencode: { driver: "opencode", enabled: true, config: {} },
+  };
+  writeFileSync(file, JSON.stringify(settings));
+  await walk.restart();
+  await page.goto(`${origin}/settings/providers`);
+  await page.getByRole("button", { name: "Select OpenCode", exact: true }).click();
+  await page.getByText("Authenticated · opencode").first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("opencode-settings");
+  await page.goto(origin);
+  await newThread(walk);
+  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
+  const picker = page.getByRole("dialog", { name: "Choose model" });
+  await picker.getByRole("button", { name: "OpenCode", exact: true }).click();
+  await picker.getByRole("option", { name: /^Claude Parity(?! Old)/ }).first().waitFor();
+  await shoot("opencode-models");
+  await picker.getByRole("option", { name: /^Claude Parity(?! Old)/ }).first().click();
+  // The menu stays open for the options of the model.
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
+
+  await send(page, "PARITY RUN a command");
+  await said(page, "The command printed parity.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("opencode-command");
+  await send(page, "PARITY HOLD please");
+  await said(page, "Holding until interrupted.").waitFor();
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor();
+  await settle();
+  await shoot("opencode-stopped");
+
+  const address = page.url();
+  await walk.restart();
+  await page.goto(address);
+  await said(page, "The command printed parity.").waitFor();
+  await send(page, "PARITY good morning");
+  await said(page, "Parity says good morning.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("opencode-after-restart");
 }
 
 /** A second Claude account beside the default one: the same program, another config folder. */
@@ -4164,6 +4214,7 @@ const STEPS = [
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
   { name: "undo and a fork in Codex", run: codexUndo, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
+  { name: "a thread of OpenCode", run: openCode, needs: ["add a project"] },
   { name: "Antigravity installed from its settings", run: installAntigravity, ours: true },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: these leave the app in a project of their own.
