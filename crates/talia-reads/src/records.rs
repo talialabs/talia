@@ -761,8 +761,16 @@ impl Read<'_> {
         if let Some(run_ids) = &filter.message_run_ids {
             sql.push("AND run_id IN").each(run_ids)?;
         }
-        sql.push("ORDER BY created_at ASC, message_id ASC");
-        sql.payloads(self.conn)
+        let Some(limit) = filter.recent_message_limit else {
+            sql.push("ORDER BY created_at ASC, message_id ASC");
+            return sql.payloads(self.conn);
+        };
+        sql.push(&format!(
+            "ORDER BY created_at DESC, message_id DESC LIMIT {limit}"
+        ));
+        let mut newest: Vec<Message> = sql.payloads(self.conn)?;
+        newest.reverse();
+        Ok(newest)
     }
 
     fn checkpoints(&self) -> Result<Vec<Checkpoint>, Failure> {
