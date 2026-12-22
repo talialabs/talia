@@ -15,6 +15,9 @@ const KNOWN: &[&str] = &[
     // docs/design/as-built/.
     "ProviderStatus::folder",
     "ProviderStatus::limits",
+    // Only a reading that takes long is left to run by itself
+    // (talia-antigravity); the others answer what `limits` answers.
+    "ProviderStatus::recent_limits",
     // talia-codex reports windows in the form of the list already.
     "ProviderStatus::reported",
     // Only an instance whose entry changes between checks has one
