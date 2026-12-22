@@ -3,7 +3,7 @@
 //! `checkWorktreeBase`, the worktree part of `prepareInBackground`).
 //!
 //! A project of several repositories gets a folder with a worktree of each
-//! upstream (`TaskFolders.ts`); here such a launch is refused.
+//! (`tasks/`).
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -34,8 +34,9 @@ use crate::records::{self, ProjectPlace};
 use crate::scripts::{self, Completion, End, OnLine, ScriptError, SetupScript};
 use crate::settings::{project_scripts, temporary_branch};
 use crate::setup::{Begin, Cancel};
+use crate::tasks::{Chosen, Commands, Creation, Folder, Plan};
 
-pub(crate) const SEVERAL_REPOSITORIES: &str = "New worktrees of a project with several repositories are not available on this server yet. Choose the project folder.";
+pub(crate) const SEVERAL_REPOSITORIES: &str = "Handing a thread of a project with several repositories to a worktree is not available on this server yet. Start a new worktree thread instead.";
 
 /// The ref as commands other than `git worktree add` read it, for which `-` is
 /// the branch that was checked out before.
@@ -162,13 +163,41 @@ impl Services {
         Ok(git.has_ref_named(cwd, &wanted.base_ref).await? || !git.has_commit(cwd, "HEAD").await?)
     }
 
+    async fn plan_of(
+        &self,
+        project_id: &str,
+        wanted: &WantedWorktree,
+    ) -> Result<Option<Plan>, WorktreeRefusal> {
+        let chosen = Chosen {
+            repositories: wanted.repositories.as_deref(),
+            discovered_optional: wanted.discovered_optional,
+        };
+        let plan = self.plan_task_folder(project_id, chosen).await;
+        plan.map_err(|error| WorktreeRefusal {
+            cause: error.cause,
+            ..refusal("TaskFolderError", error.detail)
+        })
+    }
+
     async fn check_worktree(
         &self,
         project: &ProjectPlace,
         wanted: &WantedWorktree,
     ) -> Result<(), WorktreeRefusal> {
-        if !wanted.repositories.is_empty() || has_more_repositories(project).await {
-            return Err(refusal("TaskFolderError", SEVERAL_REPOSITORIES.to_owned()));
+        let plan = self.plan_of(&project.project_id, wanted).await?;
+        // Each repository of a plain project folder starts from its own
+        // default branch.
+        if let Some(plan) = plan.as_ref()
+            && !plan.project_is_repository
+        {
+            // With nothing chosen, a folder with no repository in it would be
+            // no worktree at all (`requireSomeRepository`).
+            let empty = plan.repositories.is_empty() && !plan.tracked.is_empty();
+            if wanted.repositories.is_none() && empty && !plan.lays_out_folder {
+                let none = "None of the project's repositories can get a worktree, so the worktree would hold none of them.";
+                return Err(refusal("TaskFolderError", none.to_owned()));
+            }
+            return Ok(());
         }
         let git = &self.workflow.git;
         let cwd = Path::new(&project.workspace_root);
@@ -209,7 +238,23 @@ impl Services {
             }
         }
         if !has_base && !self.base_may_resolve(cwd, wanted).await.unwrap_or(true) {
-            return Err(no_such_base(project, base));
+            // A chosen repository that has the base starts there; the project
+            // folder falls back to its default branch.
+            let mut resolves = false;
+            for repository in plan.iter().flat_map(|plan| &plan.repositories) {
+                let path = Path::new(&repository.path);
+                resolves = git
+                    .has_commit(path, as_revision(base))
+                    .await
+                    .unwrap_or(true)
+                    || self.base_may_resolve(path, wanted).await.unwrap_or(true);
+                if resolves {
+                    break;
+                }
+            }
+            if !resolves {
+                return Err(no_such_base(project, base));
+            }
         }
         let Some(branch) = &wanted.branch else {
             return Ok(());
@@ -272,6 +317,13 @@ impl WorktreeLaunches for Shared {
         let folder = Path::new(&project.workspace_root);
         let found = services.workflow.git.detect_repository(folder).await;
         matches!(found, Ok(None))
+    }
+
+    async fn has_task_folder(&self, project_id: &ProjectId) -> bool {
+        let wanted = WantedWorktree::default();
+        // A plan that cannot be made is left to the launch, which says why.
+        let plan = self.get().plan_of(project_id.as_str(), &wanted).await;
+        plan.map_or(true, |plan| plan.is_some())
     }
 
     async fn check(
@@ -371,6 +423,7 @@ impl WorktreeLaunches for Shared {
             wanted,
             cancel,
             made: Arc::default(),
+            task: Arc::default(),
             terminal: Mutex::default(),
             beside: Mutex::default(),
         })
@@ -400,11 +453,19 @@ impl WorktreeLaunches for Shared {
         branch: &str,
         wanted: &str,
     ) -> Result<String, Cause> {
-        let git = &self.get().workflow.git;
+        let services = self.get();
+        if let Some(folder) = services.task_folder_at(worktree_path).await {
+            let renamed = services.rename_task_branch(&folder, branch, wanted);
+            return renamed.await.map_err(cause);
+        }
+        let git = &services.workflow.git;
         let renamed = git.rename_branch(worktree_path.as_ref(), branch, wanted, false);
         renamed.await.map_err(cause)
     }
 }
+
+/// A task folder, and the repositories where the launch made its branch.
+type MadeFolder = (Folder, Vec<String>);
 
 struct Attempt {
     services: Shared,
@@ -414,6 +475,7 @@ struct Attempt {
     cancel: Cancel,
     /// Set as soon as the folder is ours, for the cleanup.
     made: Arc<Mutex<Option<MadeWorktree>>>,
+    task: Arc<Mutex<Option<MadeFolder>>>,
     /// The terminal of the setup script.
     terminal: Mutex<Option<String>>,
     /// The script that runs beside the agent.
@@ -699,6 +761,98 @@ impl Attempt {
         })
     }
 
+    /// A folder with a worktree of each chosen repository, all on one branch.
+    async fn check_out_task(
+        &self,
+        project: &ProjectPlace,
+        plan: Plan,
+    ) -> Result<MadeWorktree, Cause> {
+        let services = self.services.get();
+        let git = services.workflow.git.with_cancel(self.cancel.asked.clone());
+        let project_start = if plan.project_is_repository {
+            let cwd = Path::new(&project.workspace_root);
+            self.start(&git, cwd).await.map_err(cause)?
+        } else {
+            self.stage(StageId::Fetch, Status::Skipped);
+            ("HEAD".to_owned(), "HEAD".to_owned())
+        };
+        let branch = match &self.wanted.branch {
+            Some(name) => name.clone(),
+            None => {
+                let hex = services.env.uuids.v4();
+                let settings = services.settings.current();
+                temporary_branch(&settings, self.project_id.as_str(), &hex)
+            }
+        };
+        let asked_by = self.wanted.asked_by.as_ref();
+        let may_run = services.may_run_project_commands(&self.thread, asked_by);
+        let commands = match may_run.await {
+            Ok(true) => Commands::Permitted,
+            _ if asked_by.is_some() => Commands::AgentBelowFullAccess,
+            _ => Commands::RequestNotPermitted,
+        };
+        self.stage(StageId::Checkout, Status::Running);
+        let (made, claimed) = (Arc::clone(&self.made), Arc::clone(&self.task));
+        let (shared, thread) = (self.services.clone(), self.thread.clone());
+        let created = services
+            .create_task_folder(Creation {
+                project_start,
+                base_branch: Some(self.wanted.base_ref.clone()),
+                start_from_origin: self.wanted.start_from_origin,
+                commands,
+                cancel: self.cancel.asked.clone(),
+                progress: Some(self.progress(&branch)),
+                on_claimed: Some(Arc::new(move |folder: &Folder, branch: &str| {
+                    *lock(&claimed) = Some((folder.clone(), Vec::new()));
+                    *lock(&made) = Some(MadeWorktree {
+                        path: folder.project_path.clone(),
+                        branch: branch.to_owned(),
+                    });
+                })),
+                on_repository: Some(Arc::new(move |name: &str, done, total| {
+                    let detail = format!("{name} ({done} of {total})");
+                    let setups = &shared.get().setups;
+                    setups.detail(&thread, StageId::Checkout, &detail);
+                })),
+                plan,
+                branch,
+            })
+            .await;
+        let created = match created {
+            Ok(created) => created,
+            Err(error) => {
+                // What it had made is gone again.
+                *lock(&self.made) = None;
+                *lock(&self.task) = None;
+                return Err(cause(error));
+            }
+        };
+        if created.skipped.is_empty() {
+            self.stage(StageId::Checkout, Status::Done);
+        } else {
+            let details: Vec<&str> = created
+                .skipped
+                .iter()
+                .map(|(_, detail)| detail.trim_end_matches('.'))
+                .collect();
+            let without = if details.len() == 1 { "it" } else { "them" };
+            let detail = format!("{}. Continued without {without}.", details.join("; "));
+            let setups = &services.setups;
+            setups.status(
+                &self.thread,
+                StageId::Checkout,
+                Status::Warning,
+                Some(&detail),
+            );
+        }
+        let path = created.folder.project_path.clone();
+        *lock(&self.task) = Some((created.folder, created.made_in));
+        Ok(MadeWorktree {
+            path,
+            branch: created.branch,
+        })
+    }
+
     /// A cancelled script goes with its terminal and what that showed.
     async fn forget_terminals(&self) {
         let terminal = lock(&self.terminal).take();
@@ -709,6 +863,18 @@ impl Attempt {
 
     async fn remove(&self, made: &MadeWorktree) -> Result<(), Cause> {
         let services = self.services.get();
+        let task = lock(&self.task).clone();
+        if let Some((folder, made_in)) = task {
+            // Read again: a repository may have been added since it was made.
+            let now = crate::tasks::store::find_containing(&services.store, &folder.root).await;
+            if let Some(now) = now.map_err(cause)? {
+                services.discard_created(&now, &made.branch, &made_in).await;
+            }
+            return match Path::new(&made.path).exists() {
+                true => Err(cause("the folder could not be removed")),
+                false => Ok(()),
+            };
+        }
         let project = records::project(&services.store, self.project_id.as_str());
         let project = project.await.map_err(cause)?;
         let project = project.ok_or_else(|| cause("the project is gone"))?;
@@ -753,7 +919,13 @@ impl WorktreeAttempt for Attempt {
         let project = records::project(&services.store, self.project_id.as_str());
         let project = project.await.map_err(cause)?;
         let project = project.ok_or_else(|| cause("Project no longer exists."))?;
-        let made = self.check_out(&project).await?;
+        let plan = services.plan_of(&project.project_id, &self.wanted).await;
+        let plan = plan.map_err(cause)?;
+        let several = plan.is_some();
+        let made = match plan {
+            Some(plan) => self.check_out_task(&project, plan).await?,
+            None => self.check_out(&project).await?,
+        };
         *lock(&self.made) = Some(made.clone());
         services.setups.update(&self.thread, |snapshot| {
             snapshot.worktree_path = made.path.clone().try_into().ok();
@@ -765,7 +937,10 @@ impl WorktreeAttempt for Attempt {
                 }
             }
         });
-        self.stage(StageId::Checkout, Status::Done);
+        // A task folder has said how its checkouts went.
+        if !several {
+            self.stage(StageId::Checkout, Status::Done);
+        }
         Ok(made)
     }
 
@@ -874,8 +1049,22 @@ impl WorktreeAttempt for Attempt {
         let Some(made) = lock(&self.made).clone() else {
             return false;
         };
+        let task = lock(&self.task).clone();
         let removed = async {
-            let users = threads_in(&self.services.get().store, &made.path);
+            let services = self.services.get();
+            let folder = task.as_ref().map(|(folder, _)| folder);
+            // A repository being added records its checkout before the folder
+            // is read and removed.
+            let _one = match folder {
+                Some(folder) => {
+                    let project = Path::new(&folder.project_path);
+                    Some(services.restores.hold(project).await)
+                }
+                None => None,
+            };
+            // A thread anywhere in a task folder can use all of it.
+            let root = folder.map_or(&made.path, |folder| &folder.root);
+            let users = threads_in(&services.store, root);
             let users = users.await.map_err(cause)?;
             if users.iter().any(|user| *user != self.thread.as_str()) {
                 return Ok(false);

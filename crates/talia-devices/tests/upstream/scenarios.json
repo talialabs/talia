@@ -129,7 +129,10 @@
     "-s emulator-5554 shell dumpsys window": {
      "stdout": "  mCurrentFocus=Window{1a2b u0 com.example.app/com.example.app.MainActivity}\n"
     },
-    "-s emulator-5554 shell cmd uimode night yes": {}
+    "-s emulator-5554 shell cmd uimode night yes": {},
+    "-s emulator-5556 shell getprop sys.boot_completed": {
+     "stdout": "1\n"
+    }
    },
    "emulator": {
     "-list-avds": {
@@ -159,6 +162,23 @@
        "physical": true
       }
      ]
+    }
+   },
+   "POST /api/devices/boot": {
+    "body": {
+     "ok": true,
+     "serial": "emulator-5556"
+    }
+   },
+   "POST /api/devices/shutdown": {
+    "body": {
+     "ok": true
+    }
+   },
+   "GET /vendor/serve-emu/health": {
+    "body": {
+     "ok": true,
+     "status": "streaming"
     }
    }
   },
@@ -247,6 +267,21 @@
     }
    },
    {
+    "method": "device.open",
+    "input": {
+     "threadId": "thread-1",
+     "deviceId": "Tablet",
+     "platform": "android"
+    }
+   },
+   {
+    "method": "device.shutdown",
+    "input": {
+     "deviceId": "emulator-5554",
+     "platform": "android"
+    }
+   },
+   {
     "method": "device.detail",
     "input": {
      "deviceId": "missing"
@@ -326,6 +361,16 @@
     "body": {
      "ok": true
     }
+   },
+   "POST /api/devices/boot": {
+    "body": {
+     "ok": true
+    }
+   },
+   "POST /vendor/serve-sim/grid/api/shutdown": {
+    "body": {
+     "ok": true
+    }
    }
   },
   "calls": [
@@ -391,6 +436,37 @@
     "method": "device.close",
     "input": {
      "threadId": "thread-1"
+    }
+   },
+   {
+    "method": "device.open",
+    "input": {
+     "threadId": "thread-1",
+     "deviceId": "B2",
+     "platform": "ios"
+    }
+   },
+   {
+    "method": "device.shutdown",
+    "input": {
+     "deviceId": "B2",
+     "platform": "ios"
+    }
+   },
+   {
+    "method": "device.open",
+    "input": {
+     "threadId": "thread-1",
+     "deviceId": "A1",
+     "platform": "ios"
+    }
+   },
+   {
+    "method": "device.close",
+    "input": {
+     "threadId": "thread-1",
+     "deviceId": "A1",
+     "shutdown": true
     }
    }
   ]

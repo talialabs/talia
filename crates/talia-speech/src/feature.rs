@@ -5,18 +5,18 @@ use std::sync::Arc;
 use axum::http::Method;
 use talia_app::{EnvironmentCapabilities, Feature, Registry, ServerOptions};
 use talia_auth::SessionCheck;
-use talia_kernel::{Env, SettingsReader, SettingsWriter};
+use talia_kernel::{Env, SettingsReader, SettingsWriter, TranscriptCleanup};
 
 use crate::cloud::catalog::Catalogs;
 use crate::cloud::net::Net;
 use crate::http::{self, Speech};
-use crate::platform;
 use crate::socket;
 
 /// Dictation and reading aloud.
 #[derive(Default)]
 pub struct SpeechFeature {
     providers: Option<String>,
+    engine: bool,
 }
 
 impl SpeechFeature {
@@ -26,7 +26,16 @@ impl SpeechFeature {
     pub fn with_providers_at(origin: String) -> Self {
         Self {
             providers: Some(origin),
+            engine: false,
         }
+    }
+
+    /// For tests: answers as upstream does where a speech engine runs, to be
+    /// compared with it. This server has none yet and says so.
+    #[must_use]
+    pub fn with_engine(mut self) -> Self {
+        self.engine = true;
+        self
     }
 }
 
@@ -42,12 +51,17 @@ impl Feature for SpeechFeature {
             options: app.needs::<ServerOptions>(),
             settings: app.needs::<dyn SettingsReader>(),
             writer: app.wants::<dyn SettingsWriter>(),
-            net: Net::faked(self.providers.clone()),
+            net: Net::new(self.providers.clone(), app.needs::<Env>()),
             catalogs: Catalogs::default(),
+            engine: self.engine,
+            cleanup: app.wants::<dyn TranscriptCleanup>(),
         });
         let capabilities = &mut app.slot::<EnvironmentCapabilities>().0;
         let flags = [
-            ("voiceTranscription", platform::dictation_supported().into()),
+            (
+                "voiceTranscription",
+                speech.unsupported_reason().is_none().into(),
+            ),
             ("cloudVoiceTranscription", true.into()),
             ("voicePcm16", true.into()),
             // M4A goes to providers as it is; there is no decoder here.

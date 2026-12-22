@@ -31,7 +31,7 @@ const streams = {
   "orchestration.subscribeShell": { requestCompletionMarker: true },
   subscribeAuthAccess: {},
 };
-await withUpstream(async ({ connect, scrub, sandbox }) => {
+await withUpstream(async ({ connect, scrub }) => {
   const client = await connect();
   const answers = { calls: {}, streams: {} };
   for (const [tag, payload] of Object.entries(calls)) {
@@ -39,23 +39,6 @@ await withUpstream(async ({ connect, scrub, sandbox }) => {
   }
   for (const [tag, payload] of Object.entries(streams)) {
     answers.streams[tag] = { payload, ...(await client.stream(tag, payload)) };
-  }
-  // Last, as the answers before are those without a project.
-  const projectId = "project:recorded";
-  await client.call("projects.mutate", {
-    type: "project.create",
-    commandId: "command:recorded",
-    projectId,
-    title: "project",
-    workspaceRoot: sandbox.dirs.project,
-    createWorkspaceRootIfMissing: true,
-    defaultModelSelection: null,
-  });
-  for (const [tag, payload] of [
-    ["workspace.taskFolder", { worktreePath: "/nowhere" }],
-    ["workspace.layoutCommands", { projectId }],
-  ]) {
-    answers.calls[tag] = { payload, exit: await client.call(tag, payload) };
   }
   writeFileSync(join(expected, "answers.json"), `${JSON.stringify(scrub(answers), null, 1)}\n`);
 });

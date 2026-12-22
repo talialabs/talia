@@ -1,7 +1,10 @@
 //! A server with the settings and speech features, and who may call it.
 
 use std::collections::BTreeSet;
+use std::convert::Infallible;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::task::Poll;
 
 use async_trait::async_trait;
 use axum::Router;
@@ -18,7 +21,8 @@ use talia_speech::SpeechFeature;
 use tokio_util::sync::CancellationToken;
 use tower_service::Service as _;
 
-/// `Bearer full` may do all a paired client may, `Bearer read` only read.
+/// `Bearer full` may do all a paired client may, `Bearer read` only read and
+/// `Bearer operate` only operate.
 struct Sessions;
 
 fn session(parts: &Parts) -> Result<ClientSession, Response> {
@@ -32,6 +36,7 @@ fn session(parts: &Parts) -> Result<ClientSession, Response> {
             "filesystem:read",
         ],
         Some("Bearer read") => &["orchestration:read"],
+        Some("Bearer operate") => &["orchestration:operate"],
         _ => return Err(StatusCode::UNAUTHORIZED.into_response()),
     };
     Ok(ClientSession {
@@ -70,6 +75,7 @@ impl SessionCheck for Sessions {
 
 struct Host {
     options: Arc<ServerOptions>,
+    env: Arc<Env>,
 }
 
 impl Feature for Host {
@@ -79,7 +85,7 @@ impl Feature for Host {
 
     fn register(&self, app: &mut Registry) {
         app.provides::<dyn SessionCheck>(Arc::new(Sessions));
-        app.provides::<Env>(Arc::new(talia_kernel::testing::env()));
+        app.provides::<Env>(Arc::clone(&self.env));
         app.provides::<ServerOptions>(Arc::clone(&self.options));
     }
 }
@@ -94,8 +100,27 @@ impl Server {
         Self::with_providers(None)
     }
 
-    /// A server whose providers are at `providers`.
+    /// A server whose providers are at `providers`. It answers as where a
+    /// speech engine runs, as upstream's did when it was recorded.
     pub fn with_providers(providers: Option<String>) -> anyhow::Result<Self> {
+        let speech = match providers {
+            Some(origin) => SpeechFeature::with_providers_at(origin),
+            None => SpeechFeature::default(),
+        };
+        Self::of(speech.with_engine(), talia_kernel::testing::env())
+    }
+
+    /// A server with this `speech` feature, on this clock.
+    pub fn of(speech: SpeechFeature, env: Env) -> anyhow::Result<Self> {
+        Self::beside(speech, env, &[])
+    }
+
+    /// The same, with `others` in the server too.
+    pub fn beside(
+        speech: SpeechFeature,
+        env: Env,
+        others: &[&dyn Feature],
+    ) -> anyhow::Result<Self> {
         let home = tempfile::tempdir()?;
         let base = home.path().to_path_buf();
         let state = base.join("userdata");
@@ -111,13 +136,11 @@ impl Server {
                 no_browser: true,
                 auto_bootstrap_project_from_cwd: false,
             }),
+            env: Arc::new(env),
         };
-        let speech = match providers {
-            Some(origin) => SpeechFeature::with_providers_at(origin),
-            None => SpeechFeature::default(),
-        };
-        let app = assemble(&[&host, &Settings, &speech])
-            .map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
+        let mut features: Vec<&dyn Feature> = vec![&host, &Settings, &speech];
+        features.extend_from_slice(others);
+        let app = assemble(&features).map_err(|problems| anyhow::anyhow!("{problems:?}"))?;
         let mut router = Router::new();
         for route in app.http {
             router = router.route(&route.path, route.handler);
@@ -155,4 +178,29 @@ impl Server {
         let body = axum::body::to_bytes(response.into_body(), usize::MAX).await?;
         Ok((status, kind.transpose()?.unwrap_or_default(), body.to_vec()))
     }
+}
+
+/// Upstream's middleware reads the announced length first (`http.ts`).
+#[tokio::test]
+async fn refuses_a_recording_by_its_announced_length_without_reading_it() -> anyhow::Result<()> {
+    let server = Server::new()?;
+    for path in [
+        "/api/voice/transcribe",
+        "/api/voice/cloud/openai/transcribe",
+    ] {
+        let read = Arc::new(AtomicBool::new(false));
+        let seen = Arc::clone(&read);
+        let body = futures_util::stream::poll_fn(move |_| {
+            seen.store(true, Ordering::SeqCst);
+            Poll::Ready(None::<Result<Vec<u8>, Infallible>>)
+        });
+        let request = Request::post(path)
+            .header(header::AUTHORIZATION, "Bearer full")
+            .header(header::CONTENT_LENGTH, "2000000000")
+            .body(Body::from_stream(body))?;
+        let response = server.router().call(request).await?;
+        assert_eq!(response.status(), StatusCode::BAD_REQUEST, "{path}");
+        assert!(!read.load(Ordering::SeqCst), "{path}");
+    }
+    Ok(())
 }

@@ -13,14 +13,18 @@ use async_trait::async_trait;
 use axum::Router;
 use axum::body::Bytes;
 use axum::extract::State as Shared;
-use axum::http::{Method, StatusCode, Uri};
+use axum::http::request::Parts;
+use axum::http::{Method, StatusCode, Uri, header};
+use axum::response::{IntoResponse as _, Response};
 use futures_util::StreamExt as _;
 use futures_util::stream::BoxStream;
 use serde_json::{Value, json};
-use talia_app::{Feature, Registry, ServerOptions};
+use talia_app::{ClientSession, Feature, Registry, RpcError, ServerOptions};
+use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_contracts::ServerSettings;
 use talia_kernel::{Cause, Env, SettingsReader, SettingsWriter};
 use talia_prims::{SeededRandom, SystemClock, Uuids};
+use tokio_util::sync::CancellationToken;
 
 const TOOLS: [(&str, &str, &str); 2] = [
     ("expo-device-hub", "0.26.1", "dist/server/cli.mjs"),
@@ -266,6 +270,59 @@ impl SettingsWriter for Settings {
     }
 }
 
+/// The sessions of two tokens: `read` may look, `operate` may also control. The
+/// ticket `good` is the reader's.
+#[derive(Default)]
+pub struct Sessions {
+    /// Cancelled when the sessions are revoked.
+    pub ended: CancellationToken,
+}
+
+fn session(operate: bool) -> ClientSession {
+    let mut scopes = vec!["orchestration:read"];
+    if operate {
+        scopes.push("orchestration:operate");
+    }
+    ClientSession {
+        session_id: "session".to_owned(),
+        client_id: "client".to_owned(),
+        scopes: scopes.into_iter().map(str::to_owned).collect(),
+        query: BTreeMap::new(),
+    }
+}
+
+#[async_trait]
+impl SessionCheck for Sessions {
+    async fn authenticate(&self, parts: &Parts) -> Result<ClientSession, Response> {
+        let header = parts.headers.get(header::AUTHORIZATION);
+        match header.and_then(|value| value.to_str().ok()) {
+            Some("Bearer read") => Ok(session(false)),
+            Some("Bearer operate") => Ok(session(true)),
+            _ => Err(StatusCode::UNAUTHORIZED.into_response()),
+        }
+    }
+
+    async fn authenticate_upgrade(
+        &self,
+        parts: &Parts,
+        _route: TicketUse,
+    ) -> Result<ClientSession, Response> {
+        let query = parts.uri.query().unwrap_or_default();
+        if query.split('&').any(|pair| pair == "wsTicket=good") {
+            return Ok(session(false));
+        }
+        self.authenticate(parts).await
+    }
+
+    fn authorize(&self, _: &ClientSession, _: &str, _: &Value) -> Result<(), RpcError> {
+        Ok(())
+    }
+
+    async fn connected(&self, _session: &ClientSession) -> Connection {
+        Connection::new(self.ended.clone(), ())
+    }
+}
+
 /// Stands in for the rest of the server.
 pub struct Around {
     pub options: ServerOptions,
@@ -287,6 +344,7 @@ impl Feature for Around {
         app.provides(Arc::new(self.options.clone()));
         app.provides::<dyn SettingsReader>(self.settings.clone());
         app.provides::<dyn SettingsWriter>(self.settings.clone());
+        app.provides::<dyn SessionCheck>(Arc::new(Sessions::default()));
     }
 }
 

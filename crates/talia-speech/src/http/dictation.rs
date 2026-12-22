@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
+use axum::http::Method;
 use axum::http::request::Parts;
-use axum::http::{Method, header};
 use axum::response::IntoResponse;
 use axum::routing::MethodFilter;
 use serde::Deserialize;
@@ -15,17 +15,18 @@ use talia_prims::js;
 
 use super::{Answered, Call, Refusal, Speech, ok, require, route};
 use crate::catalog::{self, Model};
-use crate::platform;
+use crate::post_process::{self, Failure, Request};
 use crate::status;
 use crate::upload;
 
-/// The most a recording may be, as upstream takes it.
-const UPLOAD_LIMIT: usize = 1 << 30;
+/// Room for the two texts of a clean-up, however they are escaped.
+const CLEANUP_LIMIT: usize = 2 << 20;
 
 impl Speech {
     fn status(&self) -> Answered {
         let settings = self.settings.get().current();
-        ok(&status::status(&settings, &self.store()).map_err(Refusal::internal)?)
+        let status = status::status(&settings, &self.store(), self.unsupported_reason());
+        ok(&status.map_err(Refusal::internal)?)
     }
 
     fn models(&self, session: &ClientSession, benchmarks: bool) -> Answered {
@@ -141,15 +142,20 @@ async fn link(speech: Arc<Speech>, call: Call) -> Answered {
 
 /// Loads the model ahead of a recording. There is nothing to load it into.
 async fn prepare(speech: Arc<Speech>, call: Call) -> Answered {
-    speech.writer(&call.parts).await?;
-    Err(Refusal::Invalid(match speech.installed() {
-        None if platform::dictation_supported() => "invalid_command",
-        _ => "speech_unavailable",
-    }))
+    speech.operator(&call.parts).await?;
+    Err(Refusal::Invalid(
+        match (speech.unsupported_reason(), speech.installed()) {
+            (None, None) => "invalid_command",
+            _ => "speech_unavailable",
+        },
+    ))
 }
 
 async fn unload(speech: Arc<Speech>, call: Call) -> Answered {
     speech.writer(&call.parts).await?;
+    if speech.unsupported_reason().is_some() {
+        return Err(Refusal::Invalid("speech_unavailable"));
+    }
     Ok(().into_response())
 }
 
@@ -193,21 +199,31 @@ async fn unload_timeout(speech: Arc<Speech>, call: Call) -> Answered {
 /// there is no engine to run it.
 async fn transcribe(speech: Arc<Speech>, call: Call) -> Answered {
     speech.operator(&call.parts).await?;
-    let length = call.parts.headers.get(header::CONTENT_LENGTH);
-    let announced = length.and_then(|value| value.to_str().ok()?.parse::<u64>().ok());
-    let invalid = || Refusal::Invalid("invalid_audio");
-    if announced.is_some_and(|length| length > UPLOAD_LIMIT as u64) {
-        return Err(invalid());
-    }
-    let body = call.bytes(UPLOAD_LIMIT).await.ok_or_else(invalid)?;
-    upload::decode(&body).ok_or_else(invalid)?;
-    if !platform::dictation_supported() {
+    let body = call.recording().await?;
+    upload::decode(&body).ok_or(Refusal::Invalid("invalid_audio"))?;
+    if speech.unsupported_reason().is_some() {
         return Err(Refusal::Invalid("speech_unavailable"));
     }
     Err(Refusal::Invalid(match speech.installed() {
         None => "invalid_command",
         Some(_) => "speech_unavailable",
     }))
+}
+
+/// A dictation for a model to clean up.
+async fn post_process(speech: Arc<Speech>, call: Call) -> Answered {
+    let session = speech.session(&call.parts).await?;
+    let body = call.bytes(CLEANUP_LIMIT).await;
+    let request = body.and_then(|body| talia_json::from_slice::<Request>(&body).ok());
+    let request = request.filter(Request::valid).ok_or(Refusal::Undecodable)?;
+    require(&session, Scope::OrchestrationOperate)?;
+    let cleanup = speech.cleanup.get().map(|cleanup| &**cleanup);
+    let cleaned = post_process::clean(cleanup, request).await;
+    let text = cleaned.map_err(|failure| match failure {
+        Failure::Model(detail) => Refusal::Generation(detail),
+        Failure::Here(error) => Refusal::Internal(error),
+    })?;
+    ok(&json!({ "text": text }))
 }
 
 pub(super) fn register(app: &mut Registry, speech: &Arc<Speech>) {
@@ -233,4 +249,5 @@ pub(super) fn register(app: &mut Registry, speech: &Arc<Speech>) {
         route(speech, post, unload_timeout),
     );
     write("/api/voice/transcribe", route(speech, post, transcribe));
+    write("/api/voice/post-process", route(speech, post, post_process));
 }

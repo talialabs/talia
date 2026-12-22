@@ -2,7 +2,7 @@
 //! must not go with it.
 
 use std::os::unix::fs::MetadataExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 const MOST_ENTRIES: usize = 2_000_000;
 const REPOSITORIES: [&str; 3] = [".git", ".jj", ".hg"];
@@ -28,7 +28,7 @@ fn is_bare_repository(names: &[std::ffi::OsString]) -> bool {
     has("HEAD") && has("objects") && has("refs")
 }
 
-fn walk(root: &Path) -> std::io::Result<Measured> {
+fn walk(root: &Path, beside: &[PathBuf]) -> std::io::Result<Measured> {
     let disk = std::fs::symlink_metadata(root)?.dev();
     let mut found = Measured::default();
     let mut folders = vec![root.to_owned()];
@@ -47,7 +47,10 @@ fn walk(root: &Path) -> std::io::Result<Measured> {
                 return Err(std::io::Error::other("another disk is mounted in it"));
             }
             if metadata.is_dir() {
-                folders.push(entry.path());
+                let path = entry.path();
+                if !beside.contains(&path) {
+                    folders.push(path);
+                }
             } else if metadata.nlink() == 1 {
                 // Another name of the file would keep its blocks.
                 found.bytes += metadata.blocks() * 512;
@@ -66,8 +69,14 @@ fn walk(root: &Path) -> std::io::Result<Measured> {
 }
 
 pub(crate) async fn measure(folder: &Path) -> Measured {
-    let folder = folder.to_owned();
-    let walked = tokio::task::spawn_blocking(move || walk(&folder)).await;
+    measure_beside(folder, &[]).await
+}
+
+/// [`measure`] without the folders `beside`, which are asked about by
+/// themselves.
+pub(crate) async fn measure_beside(folder: &Path, beside: &[PathBuf]) -> Measured {
+    let (folder, beside) = (folder.to_owned(), beside.to_vec());
+    let walked = tokio::task::spawn_blocking(move || walk(&folder, &beside)).await;
     match walked {
         Ok(Ok(measured)) => measured,
         Ok(Err(_)) | Err(_) => Measured {
