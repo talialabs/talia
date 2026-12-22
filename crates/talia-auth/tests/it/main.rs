@@ -1,6 +1,7 @@
 //! `talia-auth` as the server uses it, against upstream's recorded answers.
 #![allow(clippy::unwrap_used)]
 
+mod command_sessions;
 mod replay;
 mod sockets;
 mod support;

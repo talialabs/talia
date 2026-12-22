@@ -80,6 +80,7 @@ impl Engine {
             forever: take("keep") == true,
             sender: Sender::default(),
             question: None,
+            grant: false,
         };
         let sent = self
             .signalled(move |tx, now, touched| signals::send(tx, now, &signal, touched))
@@ -277,6 +278,7 @@ impl Engine {
             forever: false,
             sender,
             question: Some(wait.token),
+            grant: false,
         };
         self.signalled(move |tx, now, touched| signals::send(tx, now, &signal, touched))
             .await?
