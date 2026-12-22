@@ -67,8 +67,11 @@ impl Network {
 impl Http for Network {
     async fn send(&self, request: HttpRequest) -> Result<HttpResponse, Unreachable> {
         let method = Method::from_bytes(request.method.as_bytes()).map_err(|_| Unreachable)?;
-        let mut authorization =
-            HeaderValue::from_str(request.authorization.expose()).map_err(|_| Unreachable)?;
+        // Trimmed as `fetch` trims a header value: a key file written by hand
+        // may end in a newline.
+        let value = request.authorization.expose();
+        let value = value.trim_matches(['\t', '\n', '\r', ' ']);
+        let mut authorization = HeaderValue::from_str(value).map_err(|_| Unreachable)?;
         authorization.set_sensitive(true);
         let mut headers = HeaderMap::new();
         headers.insert(AUTHORIZATION, authorization);
