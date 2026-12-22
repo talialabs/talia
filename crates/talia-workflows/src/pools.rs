@@ -206,11 +206,13 @@ impl Engine {
         let (held, given) = self
             .store
             .write(move |tx| -> Result<_> {
+                // An insert that the unique key turns away uses up a number of
+                // the queue, and every pass over the run asks here.
                 tx.run(
                     "INSERT INTO workflow_pool_places (pool, size, run_id, name, state) \
                      SELECT ?1, ?2, ?3, ?4, 'queued' FROM workflow_runs \
-                     WHERE run_id = ?3 AND ended_at IS NULL \
-                     ON CONFLICT (run_id, name) DO NOTHING",
+                     WHERE run_id = ?3 AND ended_at IS NULL AND NOT EXISTS (\
+                       SELECT 1 FROM workflow_pool_places WHERE run_id = ?3 AND name = ?4)",
                     params![pool, size, id, step],
                 )?;
                 let mut given = give(tx)?;
