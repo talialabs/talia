@@ -31,9 +31,6 @@ fn allowed(method: &str, mut theirs: Value) -> Value {
         // The recording turns update checks off, to stay offline.
         "server.getSettings" => theirs["enableProviderUpdateChecks"] = json!(true),
         "preview.list" => theirs["serverEpoch"] = json!("00000000-0000-0000-0000-000000000000"),
-        "subscribeTerminalMetadata" => {
-            theirs[0]["managerId"] = json!("00000000-0000-0000-0000-000000000000");
-        }
         "subscribeDiscoveredLocalServers" => {
             theirs[0]["scannedAt"] = json!("1970-01-01T00:00:00.000Z");
         }
@@ -90,7 +87,7 @@ async fn streams_start_as_an_empty_upstream_and_stay_open() {
                 .map(|one| (method, one)),
         );
     }
-    assert_eq!(streams.len(), 13);
+    assert_eq!(streams.len(), 12);
     for (method, stream) in streams {
         let request = RpcRequest::local(method, stream["payload"].clone());
         let stop: CancellationToken = request.cancelled.clone();
@@ -124,7 +121,6 @@ async fn every_answer_names_a_method_of_the_contract() {
         .keys()
         .chain(recorded()["streams"].as_object().expect("streams").keys())
         .map(String::as_str)
-        .chain(["projects.searchContents"])
     {
         assert!(known.iter().any(|name| name == method), "{method}");
         assert!(app.rpc.kind(method).is_some(), "{method} has no answer");

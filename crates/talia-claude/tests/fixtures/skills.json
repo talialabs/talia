@@ -1,0 +1,2358 @@
+{
+ "scan": [
+  {
+   "name": "nothing",
+   "cwd": null,
+   "skills": []
+  },
+  {
+   "name": "texts",
+   "files": {
+    "work/.claude/skills/plain/SKILL.md": "No frontmatter.\n",
+    "work/.claude/skills/empty/SKILL.md": "",
+    "work/.claude/skills/empty-block/SKILL.md": "---\n\n---\n",
+    "work/.claude/skills/no-end/SKILL.md": "---\nname: x\n",
+    "work/.claude/skills/crlf/SKILL.md": "---\r\ndescription: With returns\r\nname: other\r\n---\r\nText",
+    "work/.claude/skills/ends-with-the-file/SKILL.md": "---\ndescription: No text\n---",
+    "work/.claude/skills/bom/SKILL.md": "﻿---\ndescription: After a mark\n---\n",
+    "work/.claude/skills/later-block/SKILL.md": "\n---\ndescription: Not at the top\n---\n",
+    "work/.claude/skills/two-blocks/SKILL.md": "---\ndescription: One\n---\n---\ndescription: Two\n---\n",
+    "work/.claude/skills/longer/SKILL.md": "---\ndescription: One\n----\nx: 1\n---\n",
+    "work/.claude/skills/colon/SKILL.md": "---\ndescription: Use when: the user asks\n---\nDo it.\n",
+    "work/.claude/skills/colon-comment/SKILL.md": "---\ndescription: Use when: asked # not this\n---\nDo it.\n",
+    "work/.claude/skills/colon-quoted/SKILL.md": "---\ndescription: \"Use when: asked\"\n---\nDo it.\n",
+    "work/.claude/skills/colon-half-quoted/SKILL.md": "---\ndescription: \"Use\" when: asked\n---\nDo it.\n",
+    "work/.claude/skills/special/SKILL.md": "---\ndescription: Use [this] {or that}: now\n---\nDo it.\n",
+    "work/.claude/skills/star/SKILL.md": "---\ndescription: *.rs files\n---\nDo it.\n",
+    "work/.claude/skills/star-colon/SKILL.md": "---\ndescription: *.rs files: all\n---\nDo it.\n",
+    "work/.claude/skills/percent/SKILL.md": "---\ndescription: %d of them\n---\nDo it.\n",
+    "work/.claude/skills/at/SKILL.md": "---\ndescription: @someone's skill\n---\nDo it.\n",
+    "work/.claude/skills/tick/SKILL.md": "---\ndescription: `code` first\n---\nDo it.\n",
+    "work/.claude/skills/bang/SKILL.md": "---\ndescription: ! first\n---\nDo it.\n",
+    "work/.claude/skills/tag/SKILL.md": "---\ndescription: !tag first\n---\nDo it.\n",
+    "work/.claude/skills/flow/SKILL.md": "---\ndescription: [a, b]\n---\nDo it.\n",
+    "work/.claude/skills/flow-open/SKILL.md": "---\ndescription: [a, b\n---\nDo it.\n",
+    "work/.claude/skills/flow-map/SKILL.md": "---\ndescription: {a: b}\n---\nDo it.\n",
+    "work/.claude/skills/number/SKILL.md": "---\ndescription: 12\n---\nDo it.\n",
+    "work/.claude/skills/boolean/SKILL.md": "---\ndescription: true\n---\nDo it.\n",
+    "work/.claude/skills/nothing/SKILL.md": "---\ndescription:\n---\nDo it.\n",
+    "work/.claude/skills/spaces/SKILL.md": "---\ndescription: \"  spaced  \"\n---\nDo it.\n",
+    "work/.claude/skills/folded/SKILL.md": "---\ndescription: >-\n  One\n  line\n\n  and more\n---\nDo it.\n",
+    "work/.claude/skills/literal/SKILL.md": "---\ndescription: |\n  One\n  line\n---\nDo it.\n",
+    "work/.claude/skills/several/SKILL.md": "---\ndescription: One\n  goes on\n---\nDo it.\n",
+    "work/.claude/skills/several-broken/SKILL.md": "---\ndescription: One: two\n  goes on: here\n---\nDo it.\n",
+    "work/.claude/skills/hash/SKILL.md": "---\ndescription: C# and F#\n---\nDo it.\n",
+    "work/.claude/skills/unicode/SKILL.md": "---\ndescription: Größe – 数 😀\n---\nDo it.\n",
+    "work/.claude/skills/escapes/SKILL.md": "---\ndescription: \"Tab\\tand \\u00e9\"\n---\nDo it.\n",
+    "work/.claude/skills/list/SKILL.md": "---\n- a\n- b\n---\n",
+    "work/.claude/skills/text/SKILL.md": "---\njust text\n---\n",
+    "work/.claude/skills/tabs/SKILL.md": "---\ndescription:\tTabbed\nother:\n\t- x\n---\n",
+    "work/.claude/skills/twice/SKILL.md": "---\ndescription: One\ndescription: Two\n---\nDo it.\n",
+    "work/.claude/skills/extra/SKILL.md": "---\ndescription: One\nallowed-tools: Bash(git:*), Read\nmetadata:\n  a: 1\n---\nDo it.\n",
+    "work/.claude/skills/comment/SKILL.md": "---\n# first\ndescription: One # last\n---\nDo it.\n",
+    "work/.claude/skills/dates/SKILL.md": "---\ndescription: 2024-01-01\n---\nDo it.\n",
+    "work/.claude/skills/single-quoted/SKILL.md": "---\ndescription: 'It''s here'\n---\nDo it.\n",
+    "work/.claude/skills/model-0/SKILL.md": "---\ndisable-model-invocation: true\n---\nDo it.\n",
+    "work/.claude/skills/user-0/SKILL.md": "---\nuser-invocable: true\n---\nDo it.\n",
+    "work/.claude/skills/model-1/SKILL.md": "---\ndisable-model-invocation: false\n---\nDo it.\n",
+    "work/.claude/skills/user-1/SKILL.md": "---\nuser-invocable: false\n---\nDo it.\n",
+    "work/.claude/skills/model-2/SKILL.md": "---\ndisable-model-invocation: yes\n---\nDo it.\n",
+    "work/.claude/skills/user-2/SKILL.md": "---\nuser-invocable: yes\n---\nDo it.\n",
+    "work/.claude/skills/model-3/SKILL.md": "---\ndisable-model-invocation: no\n---\nDo it.\n",
+    "work/.claude/skills/user-3/SKILL.md": "---\nuser-invocable: no\n---\nDo it.\n",
+    "work/.claude/skills/model-4/SKILL.md": "---\ndisable-model-invocation: Yes\n---\nDo it.\n",
+    "work/.claude/skills/user-4/SKILL.md": "---\nuser-invocable: Yes\n---\nDo it.\n",
+    "work/.claude/skills/model-5/SKILL.md": "---\ndisable-model-invocation: ON\n---\nDo it.\n",
+    "work/.claude/skills/user-5/SKILL.md": "---\nuser-invocable: ON\n---\nDo it.\n",
+    "work/.claude/skills/model-6/SKILL.md": "---\ndisable-model-invocation: off\n---\nDo it.\n",
+    "work/.claude/skills/user-6/SKILL.md": "---\nuser-invocable: off\n---\nDo it.\n",
+    "work/.claude/skills/model-7/SKILL.md": "---\ndisable-model-invocation: y\n---\nDo it.\n",
+    "work/.claude/skills/user-7/SKILL.md": "---\nuser-invocable: y\n---\nDo it.\n",
+    "work/.claude/skills/model-8/SKILL.md": "---\ndisable-model-invocation: n\n---\nDo it.\n",
+    "work/.claude/skills/user-8/SKILL.md": "---\nuser-invocable: n\n---\nDo it.\n",
+    "work/.claude/skills/model-9/SKILL.md": "---\ndisable-model-invocation: 1\n---\nDo it.\n",
+    "work/.claude/skills/user-9/SKILL.md": "---\nuser-invocable: 1\n---\nDo it.\n",
+    "work/.claude/skills/model-10/SKILL.md": "---\ndisable-model-invocation: 0\n---\nDo it.\n",
+    "work/.claude/skills/user-10/SKILL.md": "---\nuser-invocable: 0\n---\nDo it.\n",
+    "work/.claude/skills/model-11/SKILL.md": "---\ndisable-model-invocation: 1.0\n---\nDo it.\n",
+    "work/.claude/skills/user-11/SKILL.md": "---\nuser-invocable: 1.0\n---\nDo it.\n",
+    "work/.claude/skills/model-12/SKILL.md": "---\ndisable-model-invocation: 2\n---\nDo it.\n",
+    "work/.claude/skills/user-12/SKILL.md": "---\nuser-invocable: 2\n---\nDo it.\n",
+    "work/.claude/skills/model-13/SKILL.md": "---\ndisable-model-invocation: \"true\"\n---\nDo it.\n",
+    "work/.claude/skills/user-13/SKILL.md": "---\nuser-invocable: \"true\"\n---\nDo it.\n",
+    "work/.claude/skills/model-14/SKILL.md": "---\ndisable-model-invocation: ' no '\n---\nDo it.\n",
+    "work/.claude/skills/user-14/SKILL.md": "---\nuser-invocable: ' no '\n---\nDo it.\n",
+    "work/.claude/skills/model-15/SKILL.md": "---\ndisable-model-invocation: null\n---\nDo it.\n",
+    "work/.claude/skills/user-15/SKILL.md": "---\nuser-invocable: null\n---\nDo it.\n",
+    "work/.claude/skills/model-16/SKILL.md": "---\ndisable-model-invocation: ~\n---\nDo it.\n",
+    "work/.claude/skills/user-16/SKILL.md": "---\nuser-invocable: ~\n---\nDo it.\n",
+    "work/.claude/skills/model-17/SKILL.md": "---\ndisable-model-invocation: True\n---\nDo it.\n",
+    "work/.claude/skills/user-17/SKILL.md": "---\nuser-invocable: True\n---\nDo it.\n",
+    "work/.claude/skills/model-18/SKILL.md": "---\ndisable-model-invocation: FALSE\n---\nDo it.\n",
+    "work/.claude/skills/user-18/SKILL.md": "---\nuser-invocable: FALSE\n---\nDo it.\n",
+    "work/.claude/skills/model-19/SKILL.md": "---\ndisable-model-invocation: []\n---\nDo it.\n",
+    "work/.claude/skills/user-19/SKILL.md": "---\nuser-invocable: []\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "at",
+     "path": "<dir>/work/.claude/skills/at/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "@someone's skill"
+    },
+    {
+     "name": "bang",
+     "path": "<dir>/work/.claude/skills/bang/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "first"
+    },
+    {
+     "name": "bom",
+     "path": "<dir>/work/.claude/skills/bom/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "After a mark"
+    },
+    {
+     "name": "boolean",
+     "path": "<dir>/work/.claude/skills/boolean/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "colon",
+     "path": "<dir>/work/.claude/skills/colon/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "Use when: the user asks"
+    },
+    {
+     "name": "colon-comment",
+     "path": "<dir>/work/.claude/skills/colon-comment/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "Use when: asked"
+    },
+    {
+     "name": "colon-half-quoted",
+     "path": "<dir>/work/.claude/skills/colon-half-quoted/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "\"Use\" when: asked"
+    },
+    {
+     "name": "colon-quoted",
+     "path": "<dir>/work/.claude/skills/colon-quoted/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "Use when: asked"
+    },
+    {
+     "name": "comment",
+     "path": "<dir>/work/.claude/skills/comment/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "One"
+    },
+    {
+     "name": "crlf",
+     "path": "<dir>/work/.claude/skills/crlf/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "With returns"
+    },
+    {
+     "name": "dates",
+     "path": "<dir>/work/.claude/skills/dates/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "2024-01-01"
+    },
+    {
+     "name": "empty",
+     "path": "<dir>/work/.claude/skills/empty/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "ends-with-the-file",
+     "path": "<dir>/work/.claude/skills/ends-with-the-file/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "No text"
+    },
+    {
+     "name": "escapes",
+     "path": "<dir>/work/.claude/skills/escapes/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "Tab\tand é"
+    },
+    {
+     "name": "extra",
+     "path": "<dir>/work/.claude/skills/extra/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "One"
+    },
+    {
+     "name": "flow",
+     "path": "<dir>/work/.claude/skills/flow/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "flow-map",
+     "path": "<dir>/work/.claude/skills/flow-map/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "flow-open",
+     "path": "<dir>/work/.claude/skills/flow-open/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "[a, b"
+    },
+    {
+     "name": "folded",
+     "path": "<dir>/work/.claude/skills/folded/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "One line\nand more"
+    },
+    {
+     "name": "hash",
+     "path": "<dir>/work/.claude/skills/hash/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "C# and F#"
+    },
+    {
+     "name": "later-block",
+     "path": "<dir>/work/.claude/skills/later-block/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "list",
+     "path": "<dir>/work/.claude/skills/list/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "literal",
+     "path": "<dir>/work/.claude/skills/literal/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "One\nline"
+    },
+    {
+     "name": "model-0",
+     "path": "<dir>/work/.claude/skills/model-0/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "userInvocationOnly": true
+    },
+    {
+     "name": "model-1",
+     "path": "<dir>/work/.claude/skills/model-1/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "model-10",
+     "path": "<dir>/work/.claude/skills/model-10/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "model-11",
+     "path": "<dir>/work/.claude/skills/model-11/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "userInvocationOnly": true
+    },
+    {
+     "name": "model-12",
+     "path": "<dir>/work/.claude/skills/model-12/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "model-13",
+     "path": "<dir>/work/.claude/skills/model-13/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "userInvocationOnly": true
+    },
+    {
+     "name": "model-14",
+     "path": "<dir>/work/.claude/skills/model-14/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "model-15",
+     "path": "<dir>/work/.claude/skills/model-15/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "model-16",
+     "path": "<dir>/work/.claude/skills/model-16/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "model-17",
+     "path": "<dir>/work/.claude/skills/model-17/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "userInvocationOnly": true
+    },
+    {
+     "name": "model-18",
+     "path": "<dir>/work/.claude/skills/model-18/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "model-19",
+     "path": "<dir>/work/.claude/skills/model-19/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "model-2",
+     "path": "<dir>/work/.claude/skills/model-2/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "userInvocationOnly": true
+    },
+    {
+     "name": "model-3",
+     "path": "<dir>/work/.claude/skills/model-3/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "model-4",
+     "path": "<dir>/work/.claude/skills/model-4/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "userInvocationOnly": true
+    },
+    {
+     "name": "model-5",
+     "path": "<dir>/work/.claude/skills/model-5/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "userInvocationOnly": true
+    },
+    {
+     "name": "model-6",
+     "path": "<dir>/work/.claude/skills/model-6/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "model-7",
+     "path": "<dir>/work/.claude/skills/model-7/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "userInvocationOnly": true
+    },
+    {
+     "name": "model-8",
+     "path": "<dir>/work/.claude/skills/model-8/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "model-9",
+     "path": "<dir>/work/.claude/skills/model-9/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "userInvocationOnly": true
+    },
+    {
+     "name": "no-end",
+     "path": "<dir>/work/.claude/skills/no-end/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "nothing",
+     "path": "<dir>/work/.claude/skills/nothing/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "number",
+     "path": "<dir>/work/.claude/skills/number/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "percent",
+     "path": "<dir>/work/.claude/skills/percent/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "%d of them"
+    },
+    {
+     "name": "plain",
+     "path": "<dir>/work/.claude/skills/plain/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "several",
+     "path": "<dir>/work/.claude/skills/several/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "One goes on"
+    },
+    {
+     "name": "single-quoted",
+     "path": "<dir>/work/.claude/skills/single-quoted/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "It's here"
+    },
+    {
+     "name": "spaces",
+     "path": "<dir>/work/.claude/skills/spaces/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "spaced"
+    },
+    {
+     "name": "special",
+     "path": "<dir>/work/.claude/skills/special/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "Use [this] {or that}: now"
+    },
+    {
+     "name": "tag",
+     "path": "<dir>/work/.claude/skills/tag/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "first"
+    },
+    {
+     "name": "tick",
+     "path": "<dir>/work/.claude/skills/tick/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "`code` first"
+    },
+    {
+     "name": "two-blocks",
+     "path": "<dir>/work/.claude/skills/two-blocks/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "One"
+    },
+    {
+     "name": "unicode",
+     "path": "<dir>/work/.claude/skills/unicode/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "Größe – 数 😀"
+    },
+    {
+     "name": "user-0",
+     "path": "<dir>/work/.claude/skills/user-0/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "user-1",
+     "path": "<dir>/work/.claude/skills/user-1/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "userInvocable": false
+    },
+    {
+     "name": "user-10",
+     "path": "<dir>/work/.claude/skills/user-10/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "userInvocable": false
+    },
+    {
+     "name": "user-11",
+     "path": "<dir>/work/.claude/skills/user-11/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "user-12",
+     "path": "<dir>/work/.claude/skills/user-12/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "user-13",
+     "path": "<dir>/work/.claude/skills/user-13/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "user-14",
+     "path": "<dir>/work/.claude/skills/user-14/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "userInvocable": false
+    },
+    {
+     "name": "user-15",
+     "path": "<dir>/work/.claude/skills/user-15/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "user-16",
+     "path": "<dir>/work/.claude/skills/user-16/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "user-17",
+     "path": "<dir>/work/.claude/skills/user-17/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "user-18",
+     "path": "<dir>/work/.claude/skills/user-18/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "userInvocable": false
+    },
+    {
+     "name": "user-19",
+     "path": "<dir>/work/.claude/skills/user-19/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "user-2",
+     "path": "<dir>/work/.claude/skills/user-2/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "user-3",
+     "path": "<dir>/work/.claude/skills/user-3/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "userInvocable": false
+    },
+    {
+     "name": "user-4",
+     "path": "<dir>/work/.claude/skills/user-4/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "user-5",
+     "path": "<dir>/work/.claude/skills/user-5/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "user-6",
+     "path": "<dir>/work/.claude/skills/user-6/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "userInvocable": false
+    },
+    {
+     "name": "user-7",
+     "path": "<dir>/work/.claude/skills/user-7/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    },
+    {
+     "name": "user-8",
+     "path": "<dir>/work/.claude/skills/user-8/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "userInvocable": false
+    },
+    {
+     "name": "user-9",
+     "path": "<dir>/work/.claude/skills/user-9/SKILL.md",
+     "enabled": true,
+     "scope": "project"
+    }
+   ]
+  },
+  {
+   "name": "the first of a name wins",
+   "files": {
+    "managed/.claude/skills/one/SKILL.md": "---\ndescription: machine\n---\nDo it.\n",
+    "home/.claude/skills/one/SKILL.md": "---\ndescription: user\n---\nDo it.\n",
+    "home/.claude/skills/two/SKILL.md": "---\ndescription: user\n---\nDo it.\n",
+    "work/.claude/skills/one/SKILL.md": "---\ndescription: project\n---\nDo it.\n",
+    "work/.claude/skills/two/SKILL.md": "---\ndescription: project\n---\nDo it.\n",
+    "work/.claude/skills/three/SKILL.md": "---\ndescription: project\n---\nDo it.\n",
+    "more/.claude/skills/three/SKILL.md": "---\ndescription: added\n---\nDo it.\n",
+    "more/.claude/skills/four/SKILL.md": "---\ndescription: added\n---\nDo it.\n"
+   },
+   "launchArgs": "--add-dir ../more --add-dir nowhere",
+   "skills": [
+    {
+     "name": "four",
+     "path": "<dir>/more/.claude/skills/four/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "added"
+    },
+    {
+     "name": "one",
+     "path": "<dir>/managed/.claude/skills/one/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "machine"
+    },
+    {
+     "name": "three",
+     "path": "<dir>/work/.claude/skills/three/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "project"
+    },
+    {
+     "name": "two",
+     "path": "<dir>/home/.claude/skills/two/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "user"
+    }
+   ]
+  },
+  {
+   "name": "without a folder",
+   "cwd": null,
+   "files": {
+    "home/.claude/skills/one/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "work/.claude/skills/two/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "more/.claude/skills/three/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "launchArgs": "--add-dir ../more --add-dir <dir>/more --plugin-dir ../p",
+   "skills": [
+    {
+     "name": "one",
+     "path": "<dir>/home/.claude/skills/one/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "three",
+     "path": "<dir>/more/.claude/skills/three/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "what is not a skill",
+   "files": {
+    "home/.claude/skills/file.md": "x",
+    "home/.claude/skills/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/empty/README.md": "x",
+    "home/.claude/skills/deep/er/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/anthropic-skills/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/anthropic-skillset/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/claims/SKILL.md": "---\nname: Anthropic-Skills:docx\n---\nDo it.\n",
+    "home/.claude/skills/odd name/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/ spaced /SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/Größe/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/_a/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/B/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/b/SKILL.md": "---\nname: other\n---\nDo it.\n",
+    "home/.claude/skills/linked": {
+     "link": "<dir>/elsewhere/real"
+    },
+    "home/.claude/skills/broken": {
+     "link": "<dir>/elsewhere/gone"
+    },
+    "elsewhere/real/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "_a",
+     "path": "<dir>/home/.claude/skills/_a/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "anthropic-skillset",
+     "path": "<dir>/home/.claude/skills/anthropic-skillset/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "b",
+     "path": "<dir>/home/.claude/skills/b/SKILL.md",
+     "enabled": true,
+     "scope": "user"
+    },
+    {
+     "name": "B",
+     "path": "<dir>/home/.claude/skills/B/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "Größe",
+     "path": "<dir>/home/.claude/skills/Größe/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "linked",
+     "path": "<dir>/home/.claude/skills/linked/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "odd name",
+     "path": "<dir>/home/.claude/skills/odd name/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "spaced",
+     "path": "<dir>/home/.claude/skills/ spaced /SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "switched",
+   "files": {
+    "home/.claude/settings.json": "{\"skillOverrides\":{\"a\":\"off\",\"b\":\"user-invocable-only\",\"c\":\"name-only\",\"d\":\"off\"}}",
+    "work/.claude/settings.json": "{\"skillOverrides\": {\"d\": \"on\",}, /* c */ }",
+    "work/.claude/settings.local.json": "{\"skillOverrides\": {\"c\": true, \"a\": \"on\"}}",
+    "managed/managed-settings.json": "{\"skillOverrides\": {\"e\": \"off\"}}",
+    "home/.claude/skills/a/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/b/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/c/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/d/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/e/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/f/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "a",
+     "path": "<dir>/home/.claude/skills/a/SKILL.md",
+     "enabled": false,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "b",
+     "path": "<dir>/home/.claude/skills/b/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps",
+     "userInvocationOnly": true
+    },
+    {
+     "name": "c",
+     "path": "<dir>/home/.claude/skills/c/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "d",
+     "path": "<dir>/home/.claude/skills/d/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "e",
+     "path": "<dir>/home/.claude/skills/e/SKILL.md",
+     "enabled": false,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "f",
+     "path": "<dir>/home/.claude/skills/f/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "settings of the repository",
+   "cwd": "work/sub",
+   "files": {
+    "work/.git/HEAD": "x",
+    "work/.claude/settings.json": "{\"skillOverrides\": {\"a\": \"off\"}}",
+    "work/.claude/settings.local.json": "{\"skillOverrides\": {\"b\": \"off\"}}",
+    "work/sub/.claude/settings.local.json": "{\"skillOverrides\": {\"b\": \"on\", \"c\": \"off\"}}",
+    "home/.claude/skills/a/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/b/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/c/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "a",
+     "path": "<dir>/home/.claude/skills/a/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "b",
+     "path": "<dir>/home/.claude/skills/b/SKILL.md",
+     "enabled": false,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "c",
+     "path": "<dir>/home/.claude/skills/c/SKILL.md",
+     "enabled": false,
+     "scope": "user",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "another home",
+   "homePath": "~/other",
+   "files": {
+    "home/.claude/skills/a/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/other/skills/b/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "b",
+     "path": "<dir>/home/other/skills/b/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "another home in the environment",
+   "env": {
+    "CLAUDE_CONFIG_DIR": "conf"
+   },
+   "files": {
+    "home/.claude/skills/a/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "work/conf/skills/b/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "b",
+     "path": "<dir>/work/conf/skills/b/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "inline plugins",
+   "launchArgs": "--plugin-dir ../plugins --plugin-dir <dir>/single",
+   "env": {
+    "CLAUDE_CODE_PLUGIN_DIRS": "relative: ~/mine :<dir>/off:<dir>/on:<dir>/managed-one"
+   },
+   "files": {
+    "home/.claude/settings.json": "{\"enabledPlugins\":{\"on@inline\":true,\"Second@inline\":false}}",
+    "managed/managed-settings.json": "{\"enabledPlugins\": {\"locked@market\": false}}",
+    "plugins/first/.claude-plugin/plugin.json": "{\"name\":\"First\"}",
+    "plugins/first/skills/a/SKILL.md": "---\nname: not-this\n---\nDo it.\n",
+    "plugins/first/skills/b c/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "plugins/first/skills/😀/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "plugins/second/.claude-plugin/plugin.json": "{\"name\":\"Second\"}",
+    "plugins/second/skills/a/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "plugins/broken/.claude-plugin/plugin.json": "{\"name\": 3}",
+    "plugins/broken/skills/a/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "plugins/without/skills/a/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "single/SKILL.md": "---\nname: single:The Name\n---\nDo it.\n",
+    "home/mine/skills/m/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "off/.claude-plugin/plugin.json": "{\"name\":\"off\",\"defaultEnabled\":false}",
+    "off/skills/a/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "on/.claude-plugin/plugin.json": "{\"name\":\"on\",\"defaultEnabled\":false}",
+    "on/skills/a/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "managed-one/.claude-plugin/plugin.json": "{\"name\":\"LOCKED\"}",
+    "managed-one/skills/a/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "broken:a",
+     "path": "<dir>/plugins/broken/skills/a/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "First:--",
+     "path": "<dir>/plugins/first/skills/😀/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "First:a",
+     "path": "<dir>/plugins/first/skills/a/SKILL.md",
+     "enabled": true,
+     "scope": "user"
+    },
+    {
+     "name": "First:b-c",
+     "path": "<dir>/plugins/first/skills/b c/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "mine:m",
+     "path": "<dir>/home/mine/skills/m/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "on:a",
+     "path": "<dir>/on/skills/a/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "single:The-Name",
+     "path": "<dir>/single/SKILL.md",
+     "enabled": true,
+     "scope": "user"
+    }
+   ]
+  },
+  {
+   "name": "inline plugins from the settings",
+   "env": {
+    "CLAUDE_CODE_PLUGIN_DIRS": "<dir>/one"
+   },
+   "files": {
+    "home/.claude/settings.json": "{\"env\":{\"CLAUDE_CODE_PLUGIN_DIRS\":\"<dir>/two\"}}",
+    "one/skills/a/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "two/skills/a/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "two:a",
+     "path": "<dir>/two/skills/a/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "skills a plugin declares",
+   "launchArgs": "--plugin-dir ../p --plugin-dir ../q --plugin-dir ../r --plugin-dir ../s",
+   "files": {
+    "p/.claude-plugin/plugin.json": "{\"name\":\"p\",\"skills\":[\"./extra\",\"../outside\",\"./link-out\",\"./link-in\",\"./gone\",\"./one\"]}",
+    "p/skills/a/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "p/extra/b/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "p/one/SKILL.md": "---\nname: p:chosen\n---\nDo it.\n",
+    "outside/c/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "p/link-out": {
+     "link": "<dir>/outside"
+    },
+    "p/link-in": {
+     "link": "<dir>/p/inner"
+    },
+    "p/inner/d/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "q/.claude-plugin/plugin.json": "{\"name\":\"q\",\"skills\":\"./\"}",
+    "q/SKILL.md": "---\nname: q-name\n---\nDo it.\n",
+    "r/.claude-plugin/plugin.json": "{\"name\":\"r\"}",
+    "r/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "s/.claude-plugin/plugin.json": "{\"name\":\"s\",\"skills\":null}",
+    "s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "p:a",
+     "path": "<dir>/p/skills/a/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "p:b",
+     "path": "<dir>/p/extra/b/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "p:chosen",
+     "path": "<dir>/p/one/SKILL.md",
+     "enabled": true,
+     "scope": "user"
+    },
+    {
+     "name": "p:d",
+     "path": "<dir>/p/link-in/d/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "q:q-name",
+     "path": "<dir>/q/SKILL.md",
+     "enabled": true,
+     "scope": "user"
+    },
+    {
+     "name": "r:r",
+     "path": "<dir>/r/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "s:s",
+     "path": "<dir>/s/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "installed plugins",
+   "files": {
+    "home/.claude/settings.json": "{\"enabledPlugins\":{\"a@m\":true,\"b@m\":true,\"c@m\":false,\"d@m\":true,\"e@m\":true,\"f@m\":{\"version\":1},\"g@m\":true,\"h@m\":true,\"noat\":true}}",
+    "home/.claude/plugins/installed_plugins.json": "{\"version\":2,\"plugins\":{\"a@m\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/a\"}],\"b@m\":[{\"scope\":\"project\",\"projectPath\":\"<dir>/other\",\"installPath\":\"<dir>/home/.claude/plugins/cache/b1\"},{\"scope\":\"nowhere\",\"installPath\":\"<dir>/home/.claude/plugins/cache/b1\"},{\"scope\":\"local\",\"projectPath\":\"<dir>/work\",\"installPath\":\"<dir>/home/.claude/plugins/cache/gone\"},{\"scope\":\"project\",\"projectPath\":\"<dir>/work\",\"installPath\":\"<dir>/home/.claude/plugins/cache/b2\"}],\"c@m\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/a\"}],\"d@m\":[{\"scope\":\"managed\",\"installPath\":\"<dir>/home/.claude/plugins/cache/d\"}],\"e@m\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/gone\"}],\"f@m\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/a\"}],\"g@m\":[{\"scope\":\"project\",\"installPath\":\"<dir>/home/.claude/plugins/cache/a\"}],\"h@m\":[{\"scope\":\"user\",\"installPath\":\"../relative\"}],\"noat\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/noat\"}]}}",
+    "home/.claude/plugins/cache/a/skills/s/SKILL.md": "---\ndisable-model-invocation: yes\n---\nDo it.\n",
+    "home/.claude/plugins/cache/b1/skills/one/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/cache/b2/skills/two/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/cache/d/.claude-plugin/plugin.json": "{\"name\":\"dee\"}",
+    "home/.claude/plugins/cache/d/skills/s/SKILL.md": "---\nuser-invocable: no\n---\nDo it.\n",
+    "home/.claude/plugins/cache/noat/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "relative/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "a:s",
+     "path": "<dir>/home/.claude/plugins/cache/a/skills/s/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "userInvocationOnly": true
+    },
+    {
+     "name": "b:two",
+     "path": "<dir>/home/.claude/plugins/cache/b2/skills/two/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "It helps"
+    },
+    {
+     "name": "dee:s",
+     "path": "<dir>/home/.claude/plugins/cache/d/skills/s/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "userInvocable": false
+    },
+    {
+     "name": "h:s",
+     "path": "<dir>/relative/skills/s/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "noat:s",
+     "path": "<dir>/home/.claude/plugins/cache/noat/skills/s/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "a broken list of plugins",
+   "files": {
+    "home/.claude/settings.json": "{\"enabledPlugins\":{\"a@m\":true}}",
+    "home/.claude/plugins/installed_plugins.json": "{\"version\":2,\"plugins\":{\"a@m\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/a\"}],\"b@m\":{}}}",
+    "home/.claude/plugins/cache/a/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": []
+  },
+  {
+   "name": "plugins in another folder",
+   "env": {
+    "CLAUDE_CODE_PLUGIN_CACHE_DIR": "~/store"
+   },
+   "files": {
+    "home/.claude/settings.json": "{\"enabledPlugins\":{\"a@m\":true}}",
+    "home/store/installed_plugins.json": "{\"plugins\":{\"a@m\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/store/a\"}]}}",
+    "home/store/a/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "a:s",
+     "path": "<dir>/home/store/a/skills/s/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "a plugin of the repository, in a worktree",
+   "cwd": "tree/sub",
+   "files": {
+    "home/.claude/settings.json": "{\"enabledPlugins\":{\"a@m\":true,\"b@m\":true}}",
+    "home/.claude/plugins/installed_plugins.json": "{\"version\":2,\"plugins\":{\"a@m\":[{\"scope\":\"project\",\"projectPath\":\"<dir>/main/deep\",\"installPath\":\"<dir>/home/.claude/plugins/cache/a\"}],\"b@m\":[{\"scope\":\"project\",\"projectPath\":\"<dir>/other\",\"installPath\":\"<dir>/home/.claude/plugins/cache/a\"}]}}",
+    "home/.claude/plugins/cache/a/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "main/.git/worktrees/tree/commondir": "../..\n",
+    "main/.git/worktrees/tree/gitdir": "<dir>/tree/.git\n",
+    "main/deep/x": "",
+    "other/.git/x": "",
+    "tree/.git": "gitdir: <dir>/main/.git/worktrees/tree\n",
+    "tree/sub/x": ""
+   },
+   "skills": [
+    {
+     "name": "a:s",
+     "path": "<dir>/home/.claude/plugins/cache/a/skills/s/SKILL.md",
+     "enabled": true,
+     "scope": "project",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "a worktree that says so itself",
+   "cwd": "tree",
+   "files": {
+    "home/.claude/settings.json": "{\"enabledPlugins\":{\"a@m\":true}}",
+    "home/.claude/plugins/installed_plugins.json": "{\"version\":2,\"plugins\":{\"a@m\":[{\"scope\":\"project\",\"projectPath\":\"<dir>/main\",\"installPath\":\"<dir>/home/.claude/plugins/cache/a\"}]}}",
+    "home/.claude/plugins/cache/a/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "main/.git/worktrees/tree/commondir": "../..\n",
+    "main/.git/worktrees/tree/gitdir": "<dir>/another/.git\n",
+    "another/.git": "x",
+    "tree/.git": "gitdir: <dir>/main/.git/worktrees/tree\n"
+   },
+   "skills": []
+  },
+  {
+   "name": "marketplaces",
+   "files": {
+    "home/.claude/settings.json": "{\"enabledPlugins\":{\"a@local\":true,\"b@local\":true,\"c@local\":true,\"d@far\":true,\"e@local\":true,\"f@odd\":true}}",
+    "home/.claude/plugins/installed_plugins.json": "{\"version\":2,\"plugins\":{\"a@local\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/a\"}],\"b@local\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/b\"}],\"c@local\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/c\"}],\"d@far\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/d\"}],\"e@local\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/e\"}],\"f@odd\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/f\"}]}}",
+    "home/.claude/plugins/known_marketplaces.json": "{\"local\":{\"source\":{\"source\":\"directory\",\"path\":\"x\"},\"installLocation\":\"<dir>/market\"},\"far\":{\"source\":{\"source\":\"github\"},\"installLocation\":\"<dir>/market\"},\"odd\":{\"source\":\"directory\",\"installLocation\":\"<dir>/market\"}}",
+    "market/.claude-plugin/marketplace.json": "{\"plugins\":[{\"name\":\"a\",\"source\":\"./plugins/a\"},{\"name\":\"a\",\"source\":\"./plugins/b\"},{\"name\":\"b\",\"source\":\"../b\"},{\"name\":\"c\",\"source\":\"./\",\"skills\":[\"./c-skills\",\"./\"]},{\"name\":\"d\",\"source\":\".\",\"skills\":\"./only\"},{\"name\":\"e\",\"source\":{\"source\":\"github\"}},{\"name\":\"f\",\"source\":\"./plugins/a\",\"skills\":3},\"x\"]}",
+    "market/plugins/a/skills/live/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "market/c-skills/x/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "market/skills/whole/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "b/skills/outside/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/cache/a/skills/cached/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/cache/b/skills/cached/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/cache/c/skills/cached/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/cache/d/skills/cached/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/cache/e/skills/cached/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/cache/f/skills/cached/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/cache/d/only/o/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "a:live",
+     "path": "<dir>/market/plugins/a/skills/live/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "b:cached",
+     "path": "<dir>/home/.claude/plugins/cache/b/skills/cached/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "c:whole",
+     "path": "<dir>/market/skills/whole/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "c:x",
+     "path": "<dir>/market/c-skills/x/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "d:o",
+     "path": "<dir>/home/.claude/plugins/cache/d/only/o/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "e:cached",
+     "path": "<dir>/home/.claude/plugins/cache/e/skills/cached/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "f:cached",
+     "path": "<dir>/home/.claude/plugins/cache/f/skills/cached/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "synced of the account",
+   "files": {
+    "home/.claude.json": "{\"oauthAccount\":{\"organizationUuid\":\"11111111-2222-3333-4444-555555555555\",\"accountUuid\":\"AAAAAAAA-bbbb-cccc-dddd-eeeeeeeeeeee\"}}",
+    "home/.claude/settings.json": "{\"enabledPlugins\":{\"taken@m\":true,\"Switched@synced\":false},\"skillOverrides\":{\"docx\":\"off\",\"anthropic-skills:pdf\":\"user-invocable-only\"}}",
+    "home/.claude/plugins/installed_plugins.json": "{\"version\":2,\"plugins\":{\"taken@m\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/taken\"}]}}",
+    "home/.claude/plugins/cache/taken/skills/own/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/.bucket-11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee": "",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/docx/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/pdf/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/odd name/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/.bucket-11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee": "",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/manifest.json": "{\"plugins\":[{\"pluginId\":\"1\",\"name\":\"One:two. \"},{\"pluginId\":\"2\",\"name\":\"Taken\"},{\"pluginId\":\"3\",\"name\":\"later\",\"generation\":3},{\"pluginId\":\"4\",\"name\":\"early\",\"generation\":1},{\"pluginId\":\"5\",\"name\":\"switched\"},{\"pluginId\":\"6\",\"name\":\".hidden\"},{\"name\":\"none\"},{\"pluginId\":\"7\",\"name\":\"LATER\"}]}",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/One_two/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/Taken/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/later~g3/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/early/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/switched/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.hidden/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/none/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/LATER/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "anthropic-skills:docx",
+     "path": "<dir>/home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/docx/SKILL.md",
+     "enabled": false,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "anthropic-skills:pdf",
+     "path": "<dir>/home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/pdf/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps",
+     "userInvocationOnly": true
+    },
+    {
+     "name": "early:s",
+     "path": "<dir>/home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/early/skills/s/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "later:s",
+     "path": "<dir>/home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/later~g3/skills/s/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "One_two:s",
+     "path": "<dir>/home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/One_two/skills/s/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "taken:own",
+     "path": "<dir>/home/.claude/plugins/cache/taken/skills/own/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "synced of the account, hidden",
+   "files": {
+    "home/.claude.json": "{\"oauthAccount\":{\"organizationUuid\":\"11111111-2222-3333-4444-555555555555\",\"accountUuid\":\"AAAAAAAA-bbbb-cccc-dddd-eeeeeeeeeeee\"}}",
+    "home/.claude/settings.json": "{\"syncClaudeAiPlugins\":false,\"syncClaudeAiSkills\":false,\"enabledPlugins\":{\"taken@m\":true,\"Switched@synced\":false},\"skillOverrides\":{\"docx\":\"off\",\"anthropic-skills:pdf\":\"user-invocable-only\"}}",
+    "home/.claude/plugins/installed_plugins.json": "{\"version\":2,\"plugins\":{\"taken@m\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/taken\"}]}}",
+    "home/.claude/plugins/cache/taken/skills/own/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/.bucket-11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee": "",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/docx/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/pdf/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/odd name/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/.bucket-11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee": "",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/manifest.json": "{\"plugins\":[{\"pluginId\":\"1\",\"name\":\"One:two. \"},{\"pluginId\":\"2\",\"name\":\"Taken\"},{\"pluginId\":\"3\",\"name\":\"later\",\"generation\":3},{\"pluginId\":\"4\",\"name\":\"early\",\"generation\":1},{\"pluginId\":\"5\",\"name\":\"switched\"},{\"pluginId\":\"6\",\"name\":\".hidden\"},{\"name\":\"none\"},{\"pluginId\":\"7\",\"name\":\"LATER\"}]}",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/One_two/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/Taken/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/later~g3/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/early/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/switched/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.hidden/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/none/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/LATER/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "taken:own",
+     "path": "<dir>/home/.claude/plugins/cache/taken/skills/own/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "synced of the account, hidden by the project",
+   "files": {
+    "home/.claude.json": "{\"oauthAccount\":{\"organizationUuid\":\"11111111-2222-3333-4444-555555555555\",\"accountUuid\":\"AAAAAAAA-bbbb-cccc-dddd-eeeeeeeeeeee\"}}",
+    "home/.claude/settings.json": "{\"enabledPlugins\":{\"taken@m\":true,\"Switched@synced\":false},\"skillOverrides\":{\"docx\":\"off\",\"anthropic-skills:pdf\":\"user-invocable-only\"}}",
+    "work/.claude/settings.json": "{\"syncClaudeAiPlugins\":false,\"syncClaudeAiSkills\":false}",
+    "home/.claude/plugins/installed_plugins.json": "{\"version\":2,\"plugins\":{\"taken@m\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/taken\"}]}}",
+    "home/.claude/plugins/cache/taken/skills/own/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/.bucket-11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee": "",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/docx/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/pdf/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/odd name/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/.bucket-11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee": "",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/manifest.json": "{\"plugins\":[{\"pluginId\":\"1\",\"name\":\"One:two. \"},{\"pluginId\":\"2\",\"name\":\"Taken\"},{\"pluginId\":\"3\",\"name\":\"later\",\"generation\":3},{\"pluginId\":\"4\",\"name\":\"early\",\"generation\":1},{\"pluginId\":\"5\",\"name\":\"switched\"},{\"pluginId\":\"6\",\"name\":\".hidden\"},{\"name\":\"none\"},{\"pluginId\":\"7\",\"name\":\"LATER\"}]}",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/One_two/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/Taken/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/later~g3/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/early/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/switched/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.hidden/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/none/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/LATER/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "anthropic-skills:docx",
+     "path": "<dir>/home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/docx/SKILL.md",
+     "enabled": false,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "anthropic-skills:pdf",
+     "path": "<dir>/home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/pdf/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps",
+     "userInvocationOnly": true
+    },
+    {
+     "name": "early:s",
+     "path": "<dir>/home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/early/skills/s/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "later:s",
+     "path": "<dir>/home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/later~g3/skills/s/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "One_two:s",
+     "path": "<dir>/home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/One_two/skills/s/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "taken:own",
+     "path": "<dir>/home/.claude/plugins/cache/taken/skills/own/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "synced of nobody",
+   "files": {
+    "home/.claude/settings.json": "{\"enabledPlugins\":{\"taken@m\":true,\"Switched@synced\":false},\"skillOverrides\":{\"docx\":\"off\",\"anthropic-skills:pdf\":\"user-invocable-only\"}}",
+    "home/.claude/plugins/installed_plugins.json": "{\"version\":2,\"plugins\":{\"taken@m\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/taken\"}]}}",
+    "home/.claude/plugins/cache/taken/skills/own/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/.bucket-11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee": "",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/docx/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/pdf/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/odd name/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/.bucket-11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee": "",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/manifest.json": "{\"plugins\":[{\"pluginId\":\"1\",\"name\":\"One:two. \"},{\"pluginId\":\"2\",\"name\":\"Taken\"},{\"pluginId\":\"3\",\"name\":\"later\",\"generation\":3},{\"pluginId\":\"4\",\"name\":\"early\",\"generation\":1},{\"pluginId\":\"5\",\"name\":\"switched\"},{\"pluginId\":\"6\",\"name\":\".hidden\"},{\"name\":\"none\"},{\"pluginId\":\"7\",\"name\":\"LATER\"}]}",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/One_two/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/Taken/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/later~g3/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/early/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/switched/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.hidden/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/none/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/LATER/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "taken:own",
+     "path": "<dir>/home/.claude/plugins/cache/taken/skills/own/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "synced of an account in the environment",
+   "env": {
+    "CLAUDE_CODE_ORGANIZATION_UUID": "11111111-2222-3333-4444-555555555555",
+    "CLAUDE_CODE_ACCOUNT_UUID": "AAAAAAAA-bbbb-cccc-dddd-eeeeeeeeeeee"
+   },
+   "files": {
+    "home/.claude/settings.json": "{\"enabledPlugins\":{\"taken@m\":true,\"Switched@synced\":false},\"skillOverrides\":{\"docx\":\"off\",\"anthropic-skills:pdf\":\"user-invocable-only\"}}",
+    "home/.claude/plugins/installed_plugins.json": "{\"version\":2,\"plugins\":{\"taken@m\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/taken\"}]}}",
+    "home/.claude/plugins/cache/taken/skills/own/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/.bucket-11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee": "",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/docx/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/pdf/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/odd name/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/.bucket-11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee": "",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/manifest.json": "{\"plugins\":[{\"pluginId\":\"1\",\"name\":\"One:two. \"},{\"pluginId\":\"2\",\"name\":\"Taken\"},{\"pluginId\":\"3\",\"name\":\"later\",\"generation\":3},{\"pluginId\":\"4\",\"name\":\"early\",\"generation\":1},{\"pluginId\":\"5\",\"name\":\"switched\"},{\"pluginId\":\"6\",\"name\":\".hidden\"},{\"name\":\"none\"},{\"pluginId\":\"7\",\"name\":\"LATER\"}]}",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/One_two/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/Taken/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/later~g3/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/early/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/switched/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.hidden/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/none/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/LATER/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "anthropic-skills:docx",
+     "path": "<dir>/home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/docx/SKILL.md",
+     "enabled": false,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "anthropic-skills:pdf",
+     "path": "<dir>/home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/pdf/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps",
+     "userInvocationOnly": true
+    },
+    {
+     "name": "early:s",
+     "path": "<dir>/home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/early/skills/s/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "later:s",
+     "path": "<dir>/home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/later~g3/skills/s/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "One_two:s",
+     "path": "<dir>/home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/One_two/skills/s/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "taken:own",
+     "path": "<dir>/home/.claude/plugins/cache/taken/skills/own/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "synced of a token",
+   "env": {
+    "CLAUDE_CODE_OAUTH_TOKEN": "t",
+    "CLAUDE_CODE_ACCOUNT_UUID": "AAAAAAAA-bbbb-cccc-dddd-eeeeeeeeeeee"
+   },
+   "files": {
+    "home/.claude.json": "{\"oauthAccount\":{\"organizationUuid\":\"11111111-2222-3333-4444-555555555555\",\"accountUuid\":\"x\"}}",
+    "home/.claude/settings.json": "{\"enabledPlugins\":{\"taken@m\":true,\"Switched@synced\":false},\"skillOverrides\":{\"docx\":\"off\",\"anthropic-skills:pdf\":\"user-invocable-only\"}}",
+    "home/.claude/plugins/installed_plugins.json": "{\"version\":2,\"plugins\":{\"taken@m\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/taken\"}]}}",
+    "home/.claude/plugins/cache/taken/skills/own/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/.bucket-11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee": "",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/docx/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/pdf/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/odd name/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/.bucket-11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee": "",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/manifest.json": "{\"plugins\":[{\"pluginId\":\"1\",\"name\":\"One:two. \"},{\"pluginId\":\"2\",\"name\":\"Taken\"},{\"pluginId\":\"3\",\"name\":\"later\",\"generation\":3},{\"pluginId\":\"4\",\"name\":\"early\",\"generation\":1},{\"pluginId\":\"5\",\"name\":\"switched\"},{\"pluginId\":\"6\",\"name\":\".hidden\"},{\"name\":\"none\"},{\"pluginId\":\"7\",\"name\":\"LATER\"}]}",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/One_two/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/Taken/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/later~g3/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/early/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/switched/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.hidden/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/none/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/LATER/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "anthropic-skills:docx",
+     "path": "<dir>/home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/docx/SKILL.md",
+     "enabled": false,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "anthropic-skills:pdf",
+     "path": "<dir>/home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/pdf/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps",
+     "userInvocationOnly": true
+    },
+    {
+     "name": "early:s",
+     "path": "<dir>/home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/early/skills/s/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "later:s",
+     "path": "<dir>/home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/later~g3/skills/s/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "One_two:s",
+     "path": "<dir>/home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/One_two/skills/s/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    },
+    {
+     "name": "taken:own",
+     "path": "<dir>/home/.claude/plugins/cache/taken/skills/own/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "synced of an account without an id",
+   "files": {
+    "home/.claude.json": "{\"oauthAccount\":{\"organizationUuid\":\"11111111-2222-3333-4444-555555555555\"}}",
+    "home/.claude/settings.json": "{\"enabledPlugins\":{\"taken@m\":true,\"Switched@synced\":false},\"skillOverrides\":{\"docx\":\"off\",\"anthropic-skills:pdf\":\"user-invocable-only\"}}",
+    "home/.claude/plugins/installed_plugins.json": "{\"version\":2,\"plugins\":{\"taken@m\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/taken\"}]}}",
+    "home/.claude/plugins/cache/taken/skills/own/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/.bucket-11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee": "",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/docx/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/pdf/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/odd name/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/.bucket-11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee": "",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/manifest.json": "{\"plugins\":[{\"pluginId\":\"1\",\"name\":\"One:two. \"},{\"pluginId\":\"2\",\"name\":\"Taken\"},{\"pluginId\":\"3\",\"name\":\"later\",\"generation\":3},{\"pluginId\":\"4\",\"name\":\"early\",\"generation\":1},{\"pluginId\":\"5\",\"name\":\"switched\"},{\"pluginId\":\"6\",\"name\":\".hidden\"},{\"name\":\"none\"},{\"pluginId\":\"7\",\"name\":\"LATER\"}]}",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/One_two/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/Taken/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/later~g3/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/early/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/switched/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.hidden/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/none/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/LATER/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "taken:own",
+     "path": "<dir>/home/.claude/plugins/cache/taken/skills/own/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    }
+   ]
+  },
+  {
+   "name": "synced of a configuration elsewhere",
+   "env": {
+    "CLAUDE_CONFIG_DIR": "<dir>/home/.claude"
+   },
+   "files": {
+    "home/.claude.json": "{\"oauthAccount\":{\"organizationUuid\":\"11111111-2222-3333-4444-555555555555\",\"accountUuid\":\"AAAAAAAA-bbbb-cccc-dddd-eeeeeeeeeeee\"}}",
+    "home/.claude/settings.json": "{\"enabledPlugins\":{\"taken@m\":true,\"Switched@synced\":false},\"skillOverrides\":{\"docx\":\"off\",\"anthropic-skills:pdf\":\"user-invocable-only\"}}",
+    "home/.claude/plugins/installed_plugins.json": "{\"version\":2,\"plugins\":{\"taken@m\":[{\"scope\":\"user\",\"installPath\":\"<dir>/home/.claude/plugins/cache/taken\"}]}}",
+    "home/.claude/plugins/cache/taken/skills/own/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/.bucket-11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee": "",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/docx/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/pdf/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/skills/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/odd name/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/.bucket-11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee": "",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/manifest.json": "{\"plugins\":[{\"pluginId\":\"1\",\"name\":\"One:two. \"},{\"pluginId\":\"2\",\"name\":\"Taken\"},{\"pluginId\":\"3\",\"name\":\"later\",\"generation\":3},{\"pluginId\":\"4\",\"name\":\"early\",\"generation\":1},{\"pluginId\":\"5\",\"name\":\"switched\"},{\"pluginId\":\"6\",\"name\":\".hidden\"},{\"name\":\"none\"},{\"pluginId\":\"7\",\"name\":\"LATER\"}]}",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/One_two/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/Taken/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/later~g3/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/early/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/switched/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/.hidden/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/none/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n",
+    "home/.claude/plugins/synced/11111111-2222-3333-4444-555555555555_aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee/LATER/skills/s/SKILL.md": "---\ndescription: It helps\n---\nDo it.\n"
+   },
+   "skills": [
+    {
+     "name": "taken:own",
+     "path": "<dir>/home/.claude/plugins/cache/taken/skills/own/SKILL.md",
+     "enabled": true,
+     "scope": "user",
+     "description": "It helps"
+    }
+   ]
+  }
+ ],
+ "skills": {
+  "review": {
+   "path": "/s/review/SKILL.md"
+  },
+  "ship": {
+   "path": "/s/ship/SKILL.md",
+   "userInvocationOnly": true
+  },
+  "p:lint": {
+   "path": "/s/lint/SKILL.md"
+  },
+  "20k": {
+   "path": "/s/20k/SKILL.md"
+  },
+  "3d": {
+   "path": "/s/3d/SKILL.md"
+  }
+ },
+ "messages": [
+  {
+   "text": "",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "plain",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$review",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review"
+    },
+    null
+   ]
+  },
+  {
+   "text": "$review ",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review"
+    },
+    null
+   ]
+  },
+  {
+   "text": " $review this",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review this"
+    },
+    null
+   ]
+  },
+  {
+   "text": "$review\nthis",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review\nthis"
+    },
+    null
+   ]
+  },
+  {
+   "text": "$review, please",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review , please"
+    },
+    null
+   ]
+  },
+  {
+   "text": "$review.",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review ."
+    },
+    null
+   ]
+  },
+  {
+   "text": "$review…",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review …"
+    },
+    null
+   ]
+  },
+  {
+   "text": "please $review",
+   "mention": true,
+   "plans": [
+    {
+     "leadingText": "please /review",
+     "commandText": "/review"
+    },
+    null
+   ]
+  },
+  {
+   "text": "please $review this file",
+   "mention": true,
+   "plans": [
+    {
+     "leadingText": "please /review this file",
+     "commandText": "/review this file"
+    },
+    null
+   ]
+  },
+  {
+   "text": "please ($review) this",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "please **$review** this",
+   "mention": true,
+   "plans": [
+    {
+     "leadingText": "please **/review** this",
+     "commandText": "/review ** this"
+    },
+    {
+     "leadingText": "please **/review** this",
+     "commandText": "/review ** this"
+    }
+   ]
+  },
+  {
+   "text": "*$review*",
+   "mention": true,
+   "plans": [
+    {
+     "leadingText": "*/review*",
+     "commandText": "/review *"
+    },
+    null
+   ]
+  },
+  {
+   "text": "~~$review~~ x",
+   "mention": true,
+   "plans": [
+    {
+     "leadingText": "~~/review~~ x",
+     "commandText": "/review ~~ x"
+    },
+    null
+   ]
+  },
+  {
+   "text": "x$review",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$review$ship",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$review $ship",
+   "mention": true,
+   "plans": [
+    {
+     "leadingText": "/review /ship",
+     "commandText": "/ship"
+    },
+    {
+     "leadingText": "$review /ship",
+     "commandText": "/ship"
+    }
+   ]
+  },
+  {
+   "text": "$ship then $review then $ship",
+   "mention": true,
+   "plans": [
+    {
+     "leadingText": "/ship then /review then /ship",
+     "commandText": "/ship"
+    },
+    {
+     "leadingText": "$ship then /review then /ship",
+     "commandText": "/ship"
+    }
+   ]
+  },
+  {
+   "text": "$ship and $ship then $review",
+   "mention": true,
+   "plans": [
+    {
+     "leadingText": "/ship [The user invoked this skill. Follow the instructions at: /s/ship/SKILL.md] and /ship then /review",
+     "commandText": "/review"
+    },
+    {
+     "leadingText": "$ship and /ship [The user invoked this skill. Follow the instructions at: /s/ship/SKILL.md] then /review",
+     "commandText": "/review"
+    }
+   ]
+  },
+  {
+   "text": "$ship then $review it",
+   "mention": true,
+   "plans": [
+    {
+     "leadingText": "/ship [The user invoked this skill. Follow the instructions at: /s/ship/SKILL.md] then /review it",
+     "commandText": "/review it"
+    },
+    {
+     "leadingText": "$ship then /review it",
+     "commandText": "/review it"
+    }
+   ]
+  },
+  {
+   "text": "\"$review\"",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$review\"",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review \""
+    },
+    null
+   ]
+  },
+  {
+   "text": "$review)”",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review )”"
+    },
+    null
+   ]
+  },
+  {
+   "text": "$review-x",
+   "mention": true,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$review:",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review :"
+    },
+    null
+   ]
+  },
+  {
+   "text": "$review::",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review ::"
+    },
+    null
+   ]
+  },
+  {
+   "text": "$review: this",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review : this"
+    },
+    null
+   ]
+  },
+  {
+   "text": "$review:x",
+   "mention": true,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$p:lint now",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/p:lint now"
+    },
+    null
+   ]
+  },
+  {
+   "text": "$p:lint:more",
+   "mention": true,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$p",
+   "mention": true,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$unknown",
+   "mention": true,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$unknown and $review",
+   "mention": true,
+   "plans": [
+    {
+     "leadingText": "$unknown and /review",
+     "commandText": "/review"
+    },
+    {
+     "leadingText": "$unknown and /review",
+     "commandText": "/review"
+    }
+   ]
+  },
+  {
+   "text": "$20k",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$20k is a lot",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$3d",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/3d"
+    },
+    null
+   ]
+  },
+  {
+   "text": "$3d model",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/3d model"
+    },
+    null
+   ]
+  },
+  {
+   "text": "$20",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$20-30k",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$20k-x",
+   "mention": true,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$20k:x",
+   "mention": true,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$1e5",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$5m",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$5mn",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$5mnx",
+   "mention": true,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$-review",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$_review",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$ review",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "€review",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review"
+    },
+    null
+   ]
+  },
+  {
+   "text": "£review it",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review it"
+    },
+    null
+   ]
+  },
+  {
+   "text": "、$review。",
+   "mention": true,
+   "plans": [
+    {
+     "leadingText": "、/review。",
+     "commandText": "/review 。"
+    },
+    null
+   ]
+  },
+  {
+   "text": "读$review",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "读，$review，读",
+   "mention": true,
+   "plans": [
+    {
+     "leadingText": "读，/review，读",
+     "commandText": "/review ，读"
+    },
+    null
+   ]
+  },
+  {
+   "text": "؟$review؟",
+   "mention": true,
+   "plans": [
+    {
+     "leadingText": "؟/review؟",
+     "commandText": "/review ؟"
+    },
+    null
+   ]
+  },
+  {
+   "text": "$review/x",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$review@x",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "a $review b",
+   "mention": true,
+   "plans": [
+    {
+     "leadingText": "a /review b",
+     "commandText": "/review b"
+    },
+    null
+   ]
+  },
+  {
+   "text": "a$review",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "﻿$review",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review"
+    },
+    null
+   ]
+  },
+  {
+   "text": "$review *",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review *"
+    },
+    null
+   ]
+  },
+  {
+   "text": "$review*~.",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review *~."
+    },
+    null
+   ]
+  },
+  {
+   "text": "$review.x",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$review.）",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review .）"
+    },
+    null
+   ]
+  },
+  {
+   "text": "/goal use $review",
+   "mention": true,
+   "plans": [
+    {
+     "leadingText": "/goal use /review",
+     "commandText": "/review"
+    },
+    {
+     "leadingText": "/goal use /review",
+     "commandText": "/review"
+    }
+   ]
+  },
+  {
+   "text": "`$review`",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "'$review'",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "$review $",
+   "mention": true,
+   "plans": [
+    {
+     "commandText": "/review $"
+    },
+    null
+   ]
+  },
+  {
+   "text": "$$review",
+   "mention": false,
+   "plans": [
+    null,
+    null
+   ]
+  },
+  {
+   "text": "😀 $review 😀",
+   "mention": true,
+   "plans": [
+    {
+     "leadingText": "😀 /review 😀",
+     "commandText": "/review 😀"
+    },
+    null
+   ]
+  },
+  {
+   "text": "Ultrathink:\n$review it",
+   "mention": true,
+   "plans": [
+    {
+     "leadingText": "Ultrathink:\n/review it",
+     "commandText": "/review it"
+    },
+    {
+     "leadingText": "Ultrathink:\n/review it",
+     "commandText": "/review it"
+    }
+   ]
+  }
+ ]
+}

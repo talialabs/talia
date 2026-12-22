@@ -8,6 +8,7 @@ mod error;
 mod feed;
 mod folders;
 mod http;
+mod identity;
 mod log;
 mod monogram;
 mod paths;
@@ -29,6 +30,7 @@ use talia_kernel::{Cause, ProjectFolders};
 use talia_model::ProjectId;
 use talia_shell::{ProjectChange, ProjectShells};
 use talia_store::Store;
+use tokio::sync::broadcast::error::RecvError;
 
 pub use error::{Defect, Operation, ProjectError};
 pub use feed::{Change, FeedError};
@@ -48,21 +50,45 @@ impl ProjectFolders for Projects {
     }
 }
 
-/// The sidebar's projects. Repository identity is not resolved yet.
+/// The sidebar's projects.
 #[async_trait]
 impl ProjectShells for Projects {
     async fn list(&self) -> Result<Vec<OrchestrationProjectShell>, Cause> {
         self.shells().await
     }
 
+    async fn enriched(&self) -> Result<(Vec<OrchestrationProjectShell>, Vec<String>), Cause> {
+        self.resolved_shells().await
+    }
+
+    fn resolutions(&self) -> BoxStream<'static, String> {
+        let resolved = self.identities.subscribe();
+        futures_util::stream::unfold(resolved, |mut resolved| async {
+            loop {
+                match resolved.recv().await {
+                    Ok(root) => return Some((root, resolved)),
+                    // A client that fell behind hears of the folders that come.
+                    Err(RecvError::Lagged(_)) => {}
+                    Err(RecvError::Closed) => return None,
+                }
+            }
+        })
+        .boxed()
+    }
+
     fn changes(&self, after_sequence: i64) -> BoxStream<'static, Result<ProjectChange, Cause>> {
+        let identities = Arc::clone(&self.identities);
         Projects::changes(self, after_sequence)
-            .map(|change| {
+            .map(move |change| {
                 change
                     .map(|change| ProjectChange {
                         sequence: change.sequence,
                         project_id: change.project_id,
-                        project: change.project,
+                        project: change.project.map(|mut project| {
+                            let known = identities.available(project.workspace_root.as_str());
+                            project.repository_identity = Some(known.identity);
+                            project
+                        }),
                     })
                     .map_err(talia_kernel::cause)
             })
@@ -97,6 +123,7 @@ impl Feature for ProjectsFeature {
             env: app.needs(),
             options: options.clone(),
             home: std::env::var("HOME").unwrap_or_default(),
+            processes: std::env::vars_os().collect(),
             settings: app.wants(),
             dispatcher: app.wants(),
         });

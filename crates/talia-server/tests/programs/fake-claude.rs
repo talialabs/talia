@@ -2,16 +2,21 @@
 //! has no script: it answers every control request, and what a turn does
 //! depends on the prompt, so that one program serves several turns, processes
 //! and restarts. It keeps a transcript where the real one does, because a
-//! resume looks for it.
+//! resume looks for it, and notes each session it is started for in
+//! `sessions.jsonl` of its config folder.
 //!
 //! - A prompt with `tool` runs one command and then answers.
 //! - A prompt with `wait` starts a command that ends only when interrupted; the
 //!   process then ends the turn and exits, as the real one does. A message that
 //!   comes meanwhile ends the command too, and is answered in the same turn.
+//! - A prompt `delegate TASK` calls `delegate_task` of the server's own MCP
+//!   server and answers when it has the result; `ask TASK` has the call wait for
+//!   the task.
 //! - A prompt `write FILE` adds a line to that file and then answers.
 //! - Any other prompt `X` is answered with `You said: X`.
 
 use std::io::{BufRead, Read, Write};
+use std::net::TcpStream;
 use std::path::PathBuf;
 
 use serde_json::{Value, json};
@@ -24,6 +29,39 @@ struct Cli {
     lines: u64,
     /// The command that the turn waits for, until an interrupt or a message.
     waiting: Option<String>,
+    /// The server's own MCP server, as `mcp_set_servers` told.
+    tools: Value,
+}
+
+/// One request to an MCP server: the session it named, and the result.
+fn mcp_request(server: &Value, session: &str, body: &Value) -> (Option<String>, Value) {
+    let url = server["url"].as_str().expect("the server's own tools");
+    let (host, path) = { url.strip_prefix("http://") }
+        .and_then(|rest| rest.split_once('/'))
+        .expect("a local address");
+    let body = talia_json::stringify(body);
+    let mut request = format!(
+        "POST /{path} HTTP/1.0\r\nHost: {host}\r\nContent-Type: application/json\r\n\
+         Accept: application/json, text/event-stream\r\nContent-Length: {}\r\n",
+        body.len()
+    );
+    for (name, value) in server["headers"].as_object().into_iter().flatten() {
+        request += &format!("{name}: {}\r\n", value.as_str().unwrap_or_default());
+    }
+    if !session.is_empty() {
+        request += &format!("Mcp-Session-Id: {session}\r\nMcp-Protocol-Version: 2025-06-18\r\n");
+    }
+    let mut socket = TcpStream::connect(host).expect("the server listens");
+    let _ = write!(socket, "{request}\r\n{body}");
+    let mut answer = String::new();
+    let _ = socket.read_to_string(&mut answer);
+    let (head, body) = answer.split_once("\r\n\r\n").expect("an answer");
+    let session = head.lines().find_map(|line| {
+        let (name, value) = line.split_once(": ")?;
+        (name.eq_ignore_ascii_case("mcp-session-id")).then(|| value.to_owned())
+    });
+    let answer = talia_json::parse(body).unwrap_or_else(|_| json!({ "unreadable": answer }));
+    (session, answer)
 }
 
 fn say(line: &Value) {
@@ -118,6 +156,36 @@ impl Cli {
         );
     }
 
+    /// Calls a tool of the server and answers with what it returned.
+    fn call_server(&mut self, tool: &str, arguments: Value) {
+        let id = format!("toolu_{}_{}", std::process::id(), self.lines);
+        self.assistant(json!({"type": "tool_use", "id": id,
+            "name": format!("mcp__t3-code__{tool}"), "input": arguments}));
+        let hello = json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {
+            "protocolVersion": "2025-06-18", "capabilities": {},
+            "clientInfo": {"name": "claude-code", "version": "2.1.353"}}});
+        let (session, _) = mcp_request(&self.tools, "", &hello);
+        let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {"name": tool, "arguments": arguments}});
+        let (_, answer) = mcp_request(&self.tools, &session.unwrap_or_default(), &call);
+        let result = &answer["result"];
+        let failed = result["isError"] == true || result.is_null();
+        let content = match &result["content"] {
+            Value::Null => json!(talia_json::stringify(&answer)),
+            content => content.clone(),
+        };
+        self.send(
+            json!({"type": "user", "message": {"role": "user", "content": [
+            {"type": "tool_result", "tool_use_id": id, "content": content, "is_error": failed},
+        ]}, "tool_use_result": content}),
+        );
+        let text = match &content {
+            Value::Array(blocks) => blocks[0]["text"].as_str().unwrap_or_default().to_owned(),
+            text => text.as_str().unwrap_or_default().to_owned(),
+        };
+        self.answer(&format!("{tool} returned: {text}"));
+    }
+
     /// A message into the turn that waits for `command`.
     fn steer(&mut self, command: &str, message: &Value) {
         let read = |state| json!({"type": "command_lifecycle", "command_uuid": message["uuid"], "state": state});
@@ -143,7 +211,11 @@ impl Cli {
             "model": "claude-sonnet-4-6", "tools": ["Bash"], "mcp_servers": [],
             "permissionMode": "bypassPermissions", "slash_commands": [],
             "claude_code_version": "2.1.353"}));
-        if prompt.contains("wait") {
+        if let Some(task) = prompt.strip_prefix("delegate ") {
+            self.call_server("delegate_task", json!({"task": task}));
+        } else if let Some(task) = prompt.strip_prefix("ask ") {
+            self.call_server("delegate_task", json!({"task": task, "mode": "wait"}));
+        } else if prompt.contains("wait") {
             self.waiting = Some(self.command("sleep 600"));
         } else if prompt.contains("tool") {
             let id = self.command("echo hi");
@@ -164,6 +236,9 @@ impl Cli {
     /// True when the process ends.
     fn control(&mut self, message: &Value) -> bool {
         let request = &message["request"];
+        if let Some(own) = request["servers"].get("t3-code") {
+            self.tools = own.clone();
+        }
         let response = match request["subtype"].as_str() {
             Some("initialize") => default_initialize_response(),
             Some("mcp_set_servers") => json!({"added": [], "removed": [], "errors": {}}),
@@ -215,6 +290,20 @@ fn main() {
             }
         })
     });
+    let home = std::env::home_dir().unwrap_or_default();
+    let config = std::env::var_os("CLAUDE_CONFIG_DIR");
+    let config = config.map_or_else(|| home.join(".claude"), PathBuf::from);
+    if session.is_some() {
+        let _ = std::fs::create_dir_all(&config);
+        let options = std::fs::File::options()
+            .create(true)
+            .append(true)
+            .open(config.join("sessions.jsonl"));
+        if let Ok(mut file) = options {
+            let line = json!({"args": args, "account": std::env::var("ACCOUNT").ok()});
+            let _ = writeln!(file, "{}", talia_json::stringify(&line));
+        }
+    }
     // A probe asks what the CLI can do and starts no session of its own.
     let session = session.unwrap_or_else(|| "00000000-0000-4000-8000-000000000000".to_owned());
     let cwd = std::env::current_dir().expect("a folder");
@@ -224,15 +313,15 @@ fn main() {
         .map(|c| if c.is_ascii_alphanumeric() { c } else { '-' })
         .collect();
     let mut cli = Cli {
-        transcript: std::env::home_dir()
-            .unwrap_or_default()
-            .join(".claude/projects")
+        transcript: config
+            .join("projects")
             .join(folder)
             .join(format!("{session}.jsonl")),
         session,
         parent: Value::Null,
         lines: 0,
         waiting: None,
+        tools: Value::Null,
     };
     for line in std::io::stdin().lock().lines() {
         let Ok(line) = line else { break };

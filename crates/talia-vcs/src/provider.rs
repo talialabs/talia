@@ -59,7 +59,7 @@ fn remote_host(remote: &str) -> Option<RemoteHost<'_>> {
 }
 
 /// `None` for a path on this machine.
-pub(crate) fn recognize_remote(remote: &str) -> Option<SourceControlProviderInfo> {
+pub fn recognize_remote(remote: &str) -> Option<SourceControlProviderInfo> {
     let RemoteHost {
         url,
         host,

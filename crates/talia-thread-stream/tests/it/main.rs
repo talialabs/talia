@@ -2,6 +2,7 @@
 //! upstream's own send for the same database (the scripts in `upstream/`):
 //! equal values in equal key order.
 
+mod command_output;
 mod http;
 mod projection;
 mod support;

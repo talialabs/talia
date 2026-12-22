@@ -288,14 +288,6 @@ fn slash_commands(commands: &[Value]) -> Vec<Value> {
     listed.into_iter().map(|(_, command)| command).collect()
 }
 
-/// The continuation key: instances that reach one Claude home, through a
-/// symlink or not, can resume each other's sessions.
-fn continuation_key(claude: &settings::Instance) -> String {
-    let directory = &claude.config_dir;
-    let real = std::fs::canonicalize(directory).unwrap_or_else(|_| directory.clone());
-    format!("claude:home:{}", real.display())
-}
-
 fn snapshot(instance: &Instance, claude: &settings::Instance, found: Found, now: i64) -> Value {
     let enabled = instance.enabled();
     let binary = js::trim(
@@ -308,7 +300,7 @@ fn snapshot(instance: &Instance, claude: &settings::Instance, found: Found, now:
         "instanceId": instance.id.as_str(),
         "driver": instance.driver(),
         "displayName": instance.display_name().unwrap_or("Claude"),
-        "continuation": {"groupKey": continuation_key(claude)},
+        "continuation": {"groupKey": claude.continuation_key()},
         "showInteractionModeToggle": true,
         "reportsContextWindow": true,
         "investigatesCheckout": true,

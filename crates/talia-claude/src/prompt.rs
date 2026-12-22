@@ -13,6 +13,9 @@ use talia_claude_cli::message::{image_block, pdf_block, text_block};
 use talia_contracts::ChatAttachment;
 use talia_prims::js;
 use talia_provider::AppContext;
+use talia_rules::parse_goal_command;
+
+use crate::skills::{self, Dispatch, Skills};
 
 /// The prompt of a turn that continues one that was cut off.
 pub const RESUME_PROMPT: &str = "Continue from where you left off.";
@@ -103,6 +106,8 @@ pub struct Draft<'a> {
     /// Digests of the notes this session has seen.
     pub seen: &'a IndexMap<String, String>,
     pub budget: Budget,
+    /// The skills the text can name, and the byte from which it does.
+    pub skills: Option<(&'a Skills, usize)>,
 }
 
 /// `makeClaudeUserMessageWithAttachments` and `withClaudeAppContext`. Reads
@@ -110,7 +115,19 @@ pub struct Draft<'a> {
 pub fn compose(draft: Draft<'_>) -> Result<Prompt, PromptError> {
     let mut budget = draft.budget;
     let mut content = if draft.attachments.is_empty() {
-        let content = Value::from(draft.text);
+        let dispatch = dispatch(&draft, draft.text);
+        // Claude runs `/goal` only when it opens a prompt of one block.
+        let is_goal = parse_goal_command(draft.text, &[]).is_some();
+        let content = match dispatch {
+            Some(Dispatch { leading, .. }) if is_goal => {
+                Value::from(leading.unwrap_or_else(|| draft.text.to_owned()))
+            }
+            Some(Dispatch { leading, command }) => {
+                let blocks = leading.iter().chain([&command]);
+                Value::Array(blocks.map(|text| text_block(text)).collect())
+            }
+            None => Value::from(draft.text),
+        };
         budget.bytes += json_len(&content);
         content
     } else {
@@ -152,6 +169,11 @@ pub fn compose(draft: Draft<'_>) -> Result<Prompt, PromptError> {
         budget,
         delivered,
     })
+}
+
+fn dispatch(draft: &Draft<'_>, text: &str) -> Option<Dispatch> {
+    let (skills, from) = draft.skills?;
+    skills::plan(text, skills, from)
 }
 
 pub fn resume_message() -> UserMessage {
@@ -247,7 +269,16 @@ fn blocks(draft: &Draft<'_>, budget: &mut Budget) -> Result<Vec<Value>, PromptEr
         }
         text.push_str(&line);
     }
-    budget.bytes += json_len(&json!([text_block(&text)]));
+    let (leading, last) = match dispatch(draft, &text) {
+        Some(Dispatch { leading, command }) => (leading, command),
+        None => (None, text),
+    };
+    let texts: Vec<Value> = leading
+        .iter()
+        .chain([&last])
+        .map(|it| text_block(it))
+        .collect();
+    budget.bytes += json_len(&Value::Array(texts));
 
     // Images take their share first, wherever they stand.
     let mut images: BTreeMap<usize, Value> = BTreeMap::new();
@@ -274,7 +305,7 @@ fn blocks(draft: &Draft<'_>, budget: &mut Budget) -> Result<Vec<Value>, PromptEr
         images.insert(at, image_block(mime, &STANDARD.encode(bytes)));
     }
 
-    let mut content = Vec::new();
+    let mut content: Vec<Value> = leading.iter().map(|it| text_block(it)).collect();
     for (at, item) in attachments.iter().enumerate() {
         if item.kind == "file" {
             content.extend(document(item, budget));
@@ -282,8 +313,9 @@ fn blocks(draft: &Draft<'_>, budget: &mut Budget) -> Result<Vec<Value>, PromptEr
             content.extend(images.remove(&at));
         }
     }
-    if !text.is_empty() {
-        content.push(text_block(&text));
+    // Last, or Claude would not expand a skill.
+    if !last.is_empty() {
+        content.push(text_block(&last));
     }
     Ok(content)
 }

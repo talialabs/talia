@@ -245,6 +245,9 @@ impl Shared {
             let now = self.adapter.host.env.now();
             let (step, value) = change(&mut state, now)?;
             for event in step.events {
+                if let AdapterEvent::TurnTerminal { turn, .. } = &event {
+                    self.adapter.turn_ended(turn);
+                }
                 state.emit(event);
             }
             (step.actions, value)

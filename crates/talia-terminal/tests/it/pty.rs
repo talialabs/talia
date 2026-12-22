@@ -19,7 +19,11 @@ fn a_program_sees_its_terminal_folder_and_size() -> anyhow::Result<()> {
     assert_eq!(shell.wait()?, (3, 0));
     let folder = shell.home.path().display().to_string();
     assert!(shell.output.contains("20 90\r\n"), "{}", shell.output);
-    assert!(shell.output.contains(&format!("xterm-256color in {folder}")));
+    assert!(
+        shell
+            .output
+            .contains(&format!("xterm-256color in {folder}"))
+    );
     for setting in ["ixany", "imaxbel", "brkint", "iutf8"] {
         let on = shell.output.split_whitespace().any(|word| word == setting);
         assert!(on, "{setting} is off: {}", shell.output);
@@ -77,7 +81,8 @@ async fn closing_kills_the_whole_tree() -> anyhow::Result<()> {
 
 #[tokio::test]
 async fn a_shell_that_ignores_hang_up_and_terminate_is_killed() -> anyhow::Result<()> {
-    let mut shell = run("trap '' TERM; trap 'echo hung-up' HUP; echo ready; while :; do read x; done")?;
+    let mut shell =
+        run("trap '' TERM; trap 'echo hung-up' HUP; echo ready; while :; do read x; done")?;
     shell.expect("ready")?;
     terminate(&shell.process, &clock(), GRACE).await;
     assert_eq!(shell.wait()?, (0, 9));

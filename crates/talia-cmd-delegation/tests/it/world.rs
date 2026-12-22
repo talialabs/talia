@@ -7,6 +7,7 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use talia_app::{App, Feature, Need, Registry, Want, assemble};
+use talia_auth::SessionCheck;
 use talia_cmd_control::CmdControl;
 use talia_cmd_delegation::{CmdDelegation, Delegation};
 use talia_cmd_message::CmdMessage;
@@ -15,17 +16,20 @@ use talia_engine::EngineFeature;
 use talia_fold::Fold;
 use talia_kernel::{DelegationHooks, DispatchError, Dispatched, Dispatcher, Env, EventSink};
 use talia_kernel::{PolicyResolver, Sessions};
+use talia_kernel::{ProviderSnapshots, SettingsReader};
 use talia_log::LogFeature;
 use talia_model::*;
 use talia_prims::{ManualClock, UuidSource};
 use talia_provider::AdapterCatalog;
 use talia_reads::ReadsFeature;
+use talia_shell::ShellFeature;
 use talia_store::rusqlite::types::Value as Sqlite;
 use talia_store::rusqlite::{Row, params_from_iter};
 use talia_store::{Options, StateDir, Store};
 use tempfile::TempDir;
 
 use crate::agents::{Agents, Alive, Folder};
+use crate::callers::{Catalog, NoClients, Settings};
 
 pub fn answer(name: &str) -> Value {
     let path = format!(
@@ -65,6 +69,8 @@ struct Rest {
     clock: ManualClock,
     agents: Arc<Agents>,
     sessions: Arc<Alive>,
+    settings: Arc<Settings>,
+    catalog: Arc<Catalog>,
     services: Mutex<Option<Services>>,
 }
 
@@ -81,6 +87,9 @@ impl Feature for Rest {
         app.provides::<dyn AdapterCatalog>(self.agents.clone());
         app.provides::<dyn PolicyResolver>(Arc::new(Folder));
         app.provides::<dyn Sessions>(self.sessions.clone());
+        app.provides::<dyn SettingsReader>(self.settings.clone());
+        app.provides::<dyn ProviderSnapshots>(self.catalog.clone());
+        app.provides::<dyn SessionCheck>(Arc::new(NoClients));
         *self.services.lock().unwrap() = Some(Services {
             dispatcher: app.needs(),
             delegation: app.wants(),
@@ -93,6 +102,8 @@ impl Feature for Rest {
                 adapters: app.wants(),
                 sessions: app.wants(),
                 settings: app.wants(),
+                shells: app.wants(),
+                providers: app.wants(),
             }),
         });
     }
@@ -100,6 +111,7 @@ impl Feature for Rest {
 
 pub struct World {
     pub services: Services,
+    pub clock: ManualClock,
     store: Arc<Store>,
     app: App,
     _home: TempDir,
@@ -118,6 +130,8 @@ impl World {
             clock: clock.clone(),
             agents: Arc::new(Agents::of(answer)),
             sessions: Arc::new(Alive::of(answer)),
+            settings: Arc::new(Settings::of(answer)),
+            catalog: Arc::new(Catalog::of(answer)),
             services: Mutex::default(),
         };
         let app = assemble(&[
@@ -130,10 +144,12 @@ impl World {
             &CmdQueue,
             &CmdDelegation,
             &EngineFeature,
+            &ShellFeature,
         ]);
         let app = app.unwrap_or_else(|problems| panic!("{problems:?}"));
         Self {
             services: rest.services.lock().unwrap().take().unwrap(),
+            clock,
             store,
             app,
             _home: home,
@@ -156,7 +172,7 @@ impl World {
 
     pub async fn last_sequence(&self) -> i64 {
         let rows = self.rows("SELECT max(sequence) AS last FROM orchestration_events");
-        rows.await[0]["last"].as_i64().unwrap()
+        rows.await[0]["last"].as_i64().unwrap_or(0)
     }
 
     /// Waits until this many events have followed. What does not come fails the
@@ -168,6 +184,13 @@ impl World {
             }
         };
         let _ = tokio::time::timeout(Duration::from_secs(5), all).await;
+    }
+
+    pub async fn events_after(&self, sequence: i64) -> Vec<Value> {
+        let query = format!(
+            "SELECT * FROM orchestration_events WHERE sequence > {sequence} ORDER BY sequence"
+        );
+        self.rows(&query).await
     }
 
     /// The rows of a table, as upstream's tool writes them.

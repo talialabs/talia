@@ -21,17 +21,19 @@ talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
 talia-shell = { path = "../talia-shell" }
 talia-store = { path = "../talia-store" }
+talia-vcs = { path = "../talia-vcs" }
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 unicode-segmentation.workspace = true
+url.workspace = true
 
 [dev-dependencies]
 anyhow.workspace = true
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
-talia-prims = { path = "../talia-prims" }
 tempfile.workspace = true
 
 [[test]]

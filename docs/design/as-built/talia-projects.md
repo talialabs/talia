@@ -10,6 +10,10 @@ server asks about them.
 - The same over HTTP: `GET /api/projects` and `POST /api/projects/mutate`
   (`project/http.ts`). `upstream/http.mjs` records upstream's server answering
   them, `tests/it/http.rs` compares status, headers' framing and body.
+- Repository identity (`src/identity/`): upstream's resolver (`git`, `ssh -G`
+  for an SSH alias) behind its cache, asked in the background by every read.
+  `upstream/identity.mjs` records upstream's answer for 28 made-up
+  repositories.
 - It provides `dyn ProjectFolders`, `dyn ProjectShells` (the sidebar) and
   `Projects`. It needs `Store`, `Env` and `ServerOptions`, and takes
   `dyn ProjectSettings` and `dyn Dispatcher` if somebody provides them.
@@ -38,7 +42,10 @@ and the settings overrides; `tests/it/scenario.rs` compares all of them.
 
 ## What is missing
 
-- Repository identity and favicon are always `null` (no enrichment yet).
+- Favicons are not looked for. Identities are not refined by the forge's API
+  (upstream's `refine`: forks and canonical names), not refreshed after a turn
+  that adds a first remote, and a config file change does not end the 15
+  minutes a found identity is kept.
 - `discoverTrackedFolders` and folder scanning. Folders a client lists are
   stored; the ones upstream finds inside a project folder are not.
 - Cloning, managed (scratch) folders and session import.
