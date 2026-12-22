@@ -2589,6 +2589,7 @@ dependencies = [
  "talia-claude-cli",
  "talia-claude-events",
  "talia-contracts",
+ "talia-documents",
  "talia-json",
  "talia-kernel",
  "talia-model",
@@ -2810,6 +2811,7 @@ dependencies = [
  "sha2",
  "talia-app",
  "talia-claude",
+ "talia-claude-cli",
  "talia-claude-events",
  "talia-codex-client",
  "talia-contracts",
@@ -2818,6 +2820,8 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "talia-rules",
+ "talia-web",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -2924,6 +2928,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-documents"
+version = "0.0.0"
+dependencies = [
+ "encoding_rs",
+ "flate2",
+ "indexmap",
+ "regex",
+ "serde_json",
+ "talia-json",
+ "talia-prims",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "talia-editors"
 version = "0.0.0"
 dependencies = [
@@ -2970,6 +2991,7 @@ version = "0.0.0"
 dependencies = [
  "async-trait",
  "futures-util",
+ "regress",
  "serde_json",
  "talia-app",
  "talia-contracts",
@@ -2980,6 +3002,7 @@ dependencies = [
  "talia-kernel",
  "talia-log",
  "talia-model",
+ "talia-prims",
  "talia-reads",
  "talia-rules",
  "talia-store",
@@ -3382,6 +3405,7 @@ dependencies = [
  "talia-contracts",
  "talia-contracts-rpc",
  "talia-engine",
+ "talia-feedback",
  "talia-fold",
  "talia-git",
  "talia-issues",
@@ -4501,6 +4525,7 @@ dependencies = [
  "sha2",
  "talia-app",
  "talia-contracts",
+ "talia-documents",
  "talia-files",
  "talia-json",
  "talia-kernel",

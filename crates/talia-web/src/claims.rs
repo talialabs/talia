@@ -1,13 +1,13 @@
 //! Uploaded files become the thread's own before a command names them
 //! (`AttachmentClaims.ts`). The upload stays where it is, so a command that
-//! fails can be sent again. Attachments are the wire's objects here.
-//!
-//! Upstream also extracts the text of documents; this server does not.
+//! fails can be sent again. Attachments are the wire's objects here. The text
+//! extracted from a document is copied with it.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
+use talia_documents::extracted_text_path;
 use talia_prims::UuidSource;
 
 use crate::store;
@@ -153,9 +153,9 @@ async fn claim_one(
         ));
     }
     paths.push(target.clone());
-    let sidecar = text_path(&current);
+    let sidecar = extracted_text_path(&current);
     if tokio::fs::try_exists(&sidecar).await.unwrap_or(false) {
-        let copy = text_path(&target);
+        let copy = extracted_text_path(&target);
         if tokio::fs::copy(&sidecar, &copy).await.is_ok() {
             paths.push(copy);
         } else {
@@ -181,33 +181,6 @@ pub fn path_of(directory: &Path, attachment: &Value) -> Option<PathBuf> {
     Some(directory.join(format!("{id}{extension}")))
 }
 
-/// Where upstream keeps the text extracted from a document
-/// (`extractedTextPath`).
-fn text_path(path: &Path) -> PathBuf {
-    let extension = path
-        .extension()
-        .map(|extension| extension.to_string_lossy().to_lowercase());
-    let version = match extension.as_deref() {
-        Some("docx") => 33,
-        Some("pptx" | "epub") => 27,
-        Some("odt") => 23,
-        Some("rtf") => 16,
-        Some("odp") => 12,
-        Some("ipynb") => 11,
-        Some("ods" | "xlsx") => 7,
-        _ => {
-            let mut plain = path.as_os_str().to_owned();
-            plain.push(".txt");
-            return plain.into();
-        }
-    };
-    let extension = extension.unwrap_or_default();
-    let stem = path.with_extension("");
-    let mut versioned = stem.into_os_string();
-    versioned.push(format!(".{extension}-v{version}.txt"));
-    versioned.into()
-}
-
 /// Removes copies, with any text stored beside them.
 pub async fn release(paths: &[PathBuf]) {
     for path in paths {
@@ -221,7 +194,7 @@ pub async fn release_unused(directory: &Path, paths: &[PathBuf], accepted: &[Val
     let kept: HashSet<PathBuf> = accepted
         .iter()
         .filter_map(|attachment| path_of(directory, attachment))
-        .flat_map(|path| [text_path(&path), path])
+        .flat_map(|path| [extracted_text_path(&path), path])
         .collect();
     let unused: Vec<PathBuf> = paths
         .iter()
@@ -247,19 +220,5 @@ pub fn remap_context(context: &mut Value, before: &[Value], after: &[Value]) {
         if let Some(id) = record["attachmentId"].as_str().and_then(|id| ids.get(id)) {
             record["attachmentId"] = json!(id);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn extracted_text_is_beside_the_file() {
-        assert_eq!(
-            text_path(Path::new("/a/x.DOCX")),
-            Path::new("/a/x.docx-v33.txt")
-        );
-        assert_eq!(text_path(Path::new("/a/x.pdf")), Path::new("/a/x.pdf.txt"));
     }
 }

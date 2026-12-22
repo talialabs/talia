@@ -6,3 +6,4 @@
 mod install;
 mod releases;
 mod service;
+mod vendor;

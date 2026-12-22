@@ -97,6 +97,7 @@ impl Flavor for Registry {
         })?;
         let method = &self.instance.auth_method_id;
         Ok(Start {
+            keep: None,
             command,
             auth_method: (!method.is_empty()).then(|| method.clone()),
             authenticate_eagerly: false,

@@ -9,7 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { addAgent, addCodex } from "../../../../parity/lib/run/sandbox.mjs";
-import { antigravityReleases } from "./releases.mjs";
+import { antigravityReleases, replaceClaudeWithItsInstaller } from "./releases.mjs";
 import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actions/tests/upstream/github.mjs";
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
@@ -132,8 +132,16 @@ const LOOKS = {
       await accountRow(page).getByRole("button", { name: action, exact: true }).click();
     },
     signedIn: (page) => accountRow(page).getByText(/^Signed in/).waitFor({ timeout: 30_000 }),
+    /** An answer that a question offers, and the button that sends all answers. */
+    offered: (page, answer) => page.getByRole("button", { name: new RegExp(`^${answer}`) }),
+    submitAnswers: (page) => page.getByRole("button", { name: /^Submit/ }).click(),
+    /** What the conversation says of a context that was made shorter. */
+    compacted: "Context compacted",
   },
   redesign: {
+    offered: (page, answer) => page.getByRole("radio", { name: new RegExp(answer) }),
+    submitAnswers: (page) => page.getByRole("button", { name: /^Submit answers/ }).click(),
+    compacted: "Compacted",
     commandSearch: (page) => page.getByPlaceholder("Search threads, projects, and commands…"),
     /** It is a tab, which stays in front of the thread until it is closed. */
     closeWorkflows: async (page) => {
@@ -565,6 +573,31 @@ async function image(walk) {
   await answers.nth(1).waitFor();
   await settle();
   assert.equal(await shown(), 2, "the pictures after a reload");
+}
+
+/** A document goes with a message, and the agent is told where its text is. */
+async function attachedDocument(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  await newThread(walk);
+  const buffer = readFileSync(new URL("../../../talia-web/tests/fixtures/documents/hello.docx", import.meta.url));
+  const mimeType = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+  await page.locator("input[type=file]").first().setInputFiles({ name: "hello.docx", mimeType, buffer });
+  await settle(800);
+  await shoot("document-attached");
+  const asked = "What does this document say?";
+  await send(page, asked);
+  await said(page, HELLO).waitFor();
+  await settle();
+  await shoot("document-sent");
+  const prompt = readFileSync(sandbox.claudeLog, "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line).prompt)
+    // The composer's chip for the file stands before what was typed.
+    .findLast((text) => text?.includes(asked));
+  const [, text] = / \(text extracted to: (.+)\)\]$/.exec(prompt ?? "") ?? [];
+  assert.ok(text, `the agent is told where the text is: ${prompt}`);
+  assert.equal(readFileSync(text, "utf8"), "Hello from a document");
 }
 
 /** A file of the project is found by its name and named in the message. */
@@ -1230,6 +1263,101 @@ async function codexUndo(walk) {
   await shoot("codex-forked");
 }
 
+/** An MCP server asks through Codex, and Codex asks in a message without waiting for the answer. */
+async function codexQuestions(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  addCodex(sandbox);
+  await walk.restart();
+  await page.reload();
+  await settle();
+  await newThread(walk);
+  await pickCodex(walk);
+  await choose(walk, "Supervised");
+  const told = page.getByRole("region", { name: "Conversation" }).getByText('The answer was {"action":"accept"');
+  await send(page, "PARITY FORM please");
+  const approve = page.getByRole("button", { name: "Approve", exact: true });
+  await approve.waitFor({ timeout: 30_000 });
+  await page.getByText("May I keep a note?").first().waitFor();
+  await settle(800);
+  await shoot("codex-form");
+  await approve.click();
+  await told.first().waitFor();
+  await settle();
+
+  await send(page, "PARITY TOOL please");
+  await page.getByRole("button", { name: "More approval options" }).click();
+  await shoot("codex-tool");
+  await page.getByRole("menuitem", { name: "Always allow in this project" }).click();
+  await told.nth(1).waitFor();
+  await settle();
+  // The project remembers it, also after a restart.
+  const address = page.url();
+  await walk.restart();
+  await page.goto(address);
+  await settle();
+  await send(page, "PARITY TOOL again");
+  await told.nth(2).waitFor({ timeout: 30_000 });
+  await settle();
+
+  await send(page, "PARITY LATER please");
+  await said(page, "I go on meanwhile.").waitFor();
+  await page.getByText("Which color?").first().waitFor();
+  await settle(800);
+  await shoot("codex-question");
+  await LOOKS[walk.look].offered(page, "Blue").click();
+  await page.getByText("Anything else?").last().waitFor();
+  await composer(page).click();
+  await composer(page).pressSequentially("No, thanks");
+  await LOOKS[walk.look].submitAnswers(page);
+  await said(page, "No, thanks").waitFor();
+  await settle();
+  await shoot("codex-question-answered");
+}
+
+/** The context of a thread of Codex is made shorter, with the command its list offers. */
+async function codexCompact(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  addCodex(sandbox);
+  await walk.restart();
+  await page.reload();
+  await settle();
+  await newThread(walk);
+  await pickCodex(walk);
+  await send(page, "PARITY hello");
+  await said(page, "Parity says hello.").waitFor({ timeout: 30_000 });
+  await settle();
+  await composer(page).click();
+  await composer(page).pressSequentially("/comp");
+  await page.getByRole("option", { name: /compact/ }).first().waitFor();
+  await shoot("codex-commands");
+  await empty(page);
+  await send(page, "/compact");
+  await said(page, LOOKS[walk.look].compacted).waitFor();
+  await settle();
+  await shoot("codex-compacted");
+}
+
+/** A subagent of Codex asks the person, and has a thread of its own beside the conversation. */
+async function codexSubagents(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  addCodex(sandbox);
+  await walk.restart();
+  await page.reload();
+  await settle();
+  await newThread(walk);
+  await pickCodex(walk);
+  await send(page, "PARITY SPAWN please");
+  await said(page, "The subagent says child.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("codex-subagent");
+  await LOOKS[walk.look].openLineage(page);
+  await page.getByRole("button", { name: /Look the word up/ }).first().click();
+  const pane = page.getByTestId("side-thread-pane");
+  await pane.getByText("The word is child.").waitFor();
+  await settle();
+  await shoot("codex-subagent-thread");
+}
+
 /** OpenCode is turned on, says what it found, and offers its models. */
 async function openCode(walk) {
   const { page, origin, sandbox, settle, shoot } = walk;
@@ -1278,6 +1406,19 @@ async function openCode(walk) {
   await said(page, "Parity says good morning.").waitFor({ timeout: 30_000 });
   await settle();
   await shoot("opencode-after-restart");
+
+  // A subagent's session is given the thread's rules.
+  await send(page, "PARITY TASK for a helper");
+  await said(page, "The helper is done.").waitFor({ timeout: 30_000 });
+  const rules = readFileSync(join(sandbox.dir, "opencode.log"), "utf8")
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line))
+    .filter((entry) => entry.method === "PATCH")
+    .map((entry) => entry.body.permission)
+    .filter((list) => list?.some((rule) => rule.permission === "t3code/child-rules"));
+  const bash = (list) => list.findLast((rule) => rule.permission === "bash" || rule.permission === "*").action;
+  assert.deepEqual(rules.map(bash), ["allow"], "what the helper may run");
 }
 
 /** A second Claude account beside the default one: the same program, another config folder. */
@@ -1585,6 +1726,26 @@ async function antigravityLogin(walk) {
   await setup.getByText("Signed in.", { exact: true }).waitFor({ timeout: 30_000 });
   await page.goto(origin);
   await settle();
+}
+
+/**
+ * Claude Code installed from its settings by Anthropic's script, on a machine
+ * that has no `claude`. A `curl` of the step's own hands the script out, which
+ * installs the scripted stand-in.
+ */
+async function installClaude(walk) {
+  const { open, settle, shoot, another, look } = walk;
+  const its = await another("vendor", { prepare: replaceClaudeWithItsInstaller });
+  const page = await open(undefined, its.origin);
+  await page.goto(`${its.origin}/pair#token=${its.token}`);
+  await page.getByRole("button", { name: "Start", exact: true }).waitFor();
+  await page.goto(`${its.origin}/settings/providers`);
+  await LOOKS[look].chooseProvider(page, "Claude");
+  await page.getByRole("button", { name: /^Install Claude/ }).click();
+  await page.getByText(/^Installed(\.| on )/).first().waitFor({ timeout: 60_000 });
+  await page.getByText("parity@localhost").or(page.getByText(/^Authenticated/)).first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("claude-installed", page);
 }
 
 /**
@@ -2145,7 +2306,8 @@ async function everySettingsPage(walk) {
   await page.getByRole("button", { name: "Sign in to Codex" }).click();
   await settle();
   await check("add-provider-sign-in");
-  await page.getByText("Signed in.").first().waitFor();
+  // An agent that can be installed from here names the account too.
+  await page.getByText(/^Signed in(\.| as)/).first().waitFor();
   await page.keyboard.press("Escape");
 
   const since = logged().slice(before);
@@ -4338,6 +4500,7 @@ const STEPS = [
   { name: "a permission question", run: permission, needs: ["add a project"] },
   { name: "a question of an MCP server", run: elicitation, needs: ["add a project"] },
   { name: "a picture with a message", run: image, needs: ["add a project"] },
+  { name: "a document with a message", run: attachedDocument, needs: ["add a project"] },
   { name: "a file by name", run: mention, needs: ["add a project"] },
   { name: "changed files of a turn", run: changes, needs: ["add a project"] },
   { name: "two threads at once", run: twoThreads, needs: ["add a project"] },
@@ -4392,9 +4555,13 @@ const STEPS = [
   { name: "another login for Antigravity", run: antigravityLogin, needs: ["a thread on Antigravity"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },
   { name: "undo and a fork in Codex", run: codexUndo, needs: ["add a project"] },
+  { name: "questions in Codex", run: codexQuestions, needs: ["add a project"] },
+  { name: "a shorter context in Codex", run: codexCompact, needs: ["add a project"] },
+  { name: "a subagent of Codex", run: codexSubagents, needs: ["add a project"] },
   { name: "another login for Codex", run: codexLogin, needs: ["add a project"] },
   { name: "a thread of OpenCode", run: openCode, needs: ["add a project"] },
   { name: "Antigravity installed from its settings", run: installAntigravity, ours: true },
+  { name: "Claude Code installed by its own script", run: installClaude, ours: true },
   { name: "a folder opened in an editor", run: openInEditor, needs: ["add a project"] },
   // Late: these leave the app in a project of their own.
   { name: "a worktree of several repositories", run: taskFolder, needs: ["add a project"] },
