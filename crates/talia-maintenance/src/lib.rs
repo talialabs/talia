@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use talia_acp_registry::fetch::Fetch;
 use talia_prims::Clock;
 
-pub use install::{Action, CLAUDE, Download, Install, Program, Source, Update};
+pub use install::{Action, CLAUDE, Install, Program, Source, Update};
 pub use latest::{Downloads, Latest};
 pub use run::{Instances, Runner};
 
@@ -80,7 +80,10 @@ pub fn advisory(
     let install = install.filter(|_| !unusable);
     // The server's download is compared with the one release it can move to.
     let download = match install.map(|install| &install.action) {
-        Some(Action::Download { installed, newest }) => Some((installed, newest)),
+        Some(Action::Download {
+            installed: Some(installed),
+            newest,
+        }) => Some((installed, newest)),
         _ => None,
     };
     let current = download
@@ -146,7 +149,13 @@ impl Maintenance {
 
     /// The program's installation, when talia knows how to update it.
     pub async fn resolve(&self, program: &Program) -> Option<Install> {
-        install::resolve(program, &latest::simple).await
+        let mut install = install::resolve(program, &latest::simple).await?;
+        if let Action::Download { installed, newest } = &mut install.action
+            && let Some(downloads) = self.latest.downloads()
+        {
+            (*installed, *newest) = downloads.releases().await;
+        }
+        Some(install)
     }
 
     /// The advisory of a checked snapshot. With `look` off (update checks are

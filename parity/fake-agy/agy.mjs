@@ -33,7 +33,7 @@ import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { setTimeout as delay } from "node:timers/promises";
 
-const VERSION = "1.6.1";
+const VERSION = process.env.FAKE_AGY_VERSION ?? "1.6.1";
 const args = process.argv.slice(2);
 const logFile = process.env.PARITY_CLAUDE_LOG;
 const log = (entry) => {

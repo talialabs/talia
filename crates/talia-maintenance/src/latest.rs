@@ -214,6 +214,8 @@ fn three_numbers(text: &str) -> bool {
 /// The server's own download of an agent, and its vendor's channel.
 #[async_trait]
 pub trait Downloads: Send + Sync {
+    /// The release that is installed and the one an install would bring.
+    async fn releases(&self) -> (Option<String>, Option<String>);
     /// The newest release the channel names.
     async fn channel_release(&self) -> Option<String>;
     /// Installs the newest release, telling each step.

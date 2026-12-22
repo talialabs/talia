@@ -26,6 +26,10 @@ pub struct Channel(pub Option<&'static str>);
 
 #[async_trait]
 impl Downloads for Channel {
+    async fn releases(&self) -> (Option<String>, Option<String>) {
+        (None, None)
+    }
+
     async fn channel_release(&self) -> Option<String> {
         self.0.map(str::to_owned)
     }
@@ -114,7 +118,7 @@ async fn each_installation_is_updated_as_upstream_updates_it() {
             server: env,
             home,
             version: Some("1.0.0".to_owned()),
-            download: None,
+            downloaded: false,
         };
         let relative = |text: &str| text.replace(root_text, "ROOT");
         if driver == "antigravity" {

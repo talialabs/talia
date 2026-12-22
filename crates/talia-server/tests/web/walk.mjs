@@ -320,9 +320,17 @@ try {
       const before = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
       writeFileSync(file, JSON.stringify({ ...before, ...settings, environmentName: name }));
       prepare(its);
-      const other = await startServer({ command, upstream, sandbox: its, port: await freePort() });
+      const at = await freePort();
+      let other = await startServer({ command, upstream, sandbox: its, port: at });
       others.push(other);
-      return { ...other, sandbox: its };
+      // At the same address, so that an open page stays paired.
+      const restart = async () => {
+        await other.stop();
+        const again = await startServer({ command, upstream, sandbox: its, port: at });
+        others[others.indexOf(other)] = again;
+        other = again;
+      };
+      return { ...other, sandbox: its, restart };
     },
     restart: async () => {
       await server.stop();

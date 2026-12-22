@@ -9,9 +9,8 @@ use std::time::Duration;
 use futures_util::StreamExt;
 use futures_util::future::join_all;
 use serde_json::Value;
-use talia_app::Want;
 use talia_contracts::ServerProvidersItem;
-use talia_kernel::{AgentDownloads, ProviderStatus, SettingsReader};
+use talia_kernel::{ProviderStatus, SettingsReader};
 use talia_maintenance::{Maintenance, Program};
 use talia_prims::{Clock, collate};
 use tokio::sync::watch;
@@ -167,8 +166,6 @@ pub struct Providers {
     me: Weak<Self>,
     /// Asks about newer releases, once set.
     maintenance: OnceLock<Arc<Maintenance>>,
-    /// The server's own downloads of agents, once set.
-    downloads: OnceLock<Want<dyn AgentDownloads>>,
     /// Each instance's `updateState`.
     updates: Mutex<HashMap<String, Value>>,
     /// When the manifest of the last check of everything was written.
@@ -195,7 +192,6 @@ impl Providers {
             changes: watch::Sender::new(0),
             me: me.clone(),
             maintenance: OnceLock::new(),
-            downloads: OnceLock::new(),
             updates: Mutex::default(),
         })
     }
@@ -206,24 +202,13 @@ impl Providers {
         let _ = self.maintenance.set(maintenance);
     }
 
-    pub(crate) fn downloads_from(&self, downloads: Want<dyn AgentDownloads>) {
-        let _ = self.downloads.set(downloads);
-    }
-
-    /// The installed and the newest release of the server's own download.
-    fn releases(&self) -> (Option<String>, Option<String>) {
-        let downloads = self.downloads.get().and_then(|it| it.get());
-        downloads.map_or((None, None), |downloads| downloads.releases())
-    }
-
     /// The instance's program as `talia-maintenance` takes it.
     fn updatable(&self, slot: &Slot, version: Option<String>) -> Option<Program> {
         let running = match &slot.answers {
             Answers::Status(status) => status.program(),
             _ => None,
         };
-        let releases = self.releases();
-        crate::maintain::program(&self.host, &slot.instance, version, running, releases)
+        crate::maintain::program(&self.host, &slot.instance, version, running)
     }
 
     pub(crate) fn maintenance(&self) -> Option<Arc<Maintenance>> {

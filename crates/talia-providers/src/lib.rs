@@ -150,7 +150,6 @@ impl Feature for ProvidersFeature {
                 let registry = Arc::new(Https::default());
                 let maintenance = Maintenance::new(registry, clock);
                 maintenance.downloads_from(Arc::new(maintain::Downloaded(downloads.clone())));
-                providers.downloads_from(downloads.clone());
                 providers.look_for_releases(Arc::new(maintenance));
                 providers
             }))

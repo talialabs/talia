@@ -10,7 +10,7 @@ use talia_app::{RpcError, RpcRequest, Unary, Want};
 use talia_claude::settings::{Variable, agent_env};
 use talia_contracts::ProviderInstanceId;
 use talia_kernel::{AgentDownloads, RunningProgram, Sessions};
-use talia_maintenance::{Download, Downloads, Instances, Maintenance, Program, Runner};
+use talia_maintenance::{Downloads, Instances, Maintenance, Program, Runner};
 
 use crate::config::{CLAUDE, Instance};
 use crate::registry::Providers;
@@ -26,6 +26,13 @@ pub(crate) struct Downloaded(pub Want<dyn AgentDownloads>);
 
 #[async_trait]
 impl Downloads for Downloaded {
+    async fn releases(&self) -> (Option<String>, Option<String>) {
+        match self.0.get() {
+            Some(downloads) => downloads.releases().await,
+            None => (None, None),
+        }
+    }
+
     async fn channel_release(&self) -> Option<String> {
         match self.0.get() {
             Some(downloads) => downloads.channel_release().await,
@@ -42,14 +49,12 @@ impl Downloads for Downloaded {
 }
 
 /// The instance's program, when its driver's can be updated. `running` is the
-/// program its driver took, where the settings name none, and `releases` those
-/// of the server's own download.
+/// program its driver took, where the settings name none.
 pub(crate) fn program(
     host: &crate::Host,
     instance: &Instance,
     version: Option<String>,
     running: Option<RunningProgram>,
-    releases: (Option<String>, Option<String>),
 ) -> Option<Program> {
     if !UPDATABLE.contains(&instance.driver()) {
         return None;
@@ -75,13 +80,7 @@ pub(crate) fn program(
         None if binary.is_empty() => instance.driver().to_owned(),
         None => binary.to_owned(),
     };
-    let download = running
-        .as_ref()
-        .filter(|running| running.downloaded)
-        .map(|_| Download {
-            installed: releases.0,
-            newest: releases.1,
-        });
+    let downloaded = running.as_ref().is_some_and(|running| running.downloaded);
     let binary = running.map_or(binary, |running| running.path.display().to_string());
     Some(Program {
         driver: instance.driver().to_owned(),
@@ -90,7 +89,7 @@ pub(crate) fn program(
         server: host.env.clone(),
         home,
         version,
-        download,
+        downloaded,
     })
 }
 

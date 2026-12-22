@@ -526,8 +526,10 @@ struct Download(Lazy);
 
 #[async_trait]
 impl AgentDownloads for Download {
-    fn releases(&self) -> (Option<String>, Option<String>) {
-        let state = (self.0.0)().0.antigravity.state();
+    async fn releases(&self) -> (Option<String>, Option<String>) {
+        let installer = Arc::clone(&(self.0.0)().0.antigravity);
+        installer.refresh(false).await;
+        let state = installer.state();
         (state.installed_version, state.version)
     }
 

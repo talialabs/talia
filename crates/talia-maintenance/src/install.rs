@@ -83,7 +83,8 @@ pub enum Action {
     Run(Update),
     /// The server replaces its own download.
     Download {
-        installed: String,
+        /// As `Maintenance::resolve` asks the download for them.
+        installed: Option<String>,
         /// The release an install would bring.
         newest: Option<String>,
     },
@@ -119,15 +120,8 @@ pub struct Program {
     pub home: PathBuf,
     /// The installed version, when the check found one.
     pub version: Option<String>,
-    /// Set when the program is the server's own download.
-    pub download: Option<Download>,
-}
-
-/// The releases of the server's own download.
-#[derive(Clone, Debug, Default)]
-pub struct Download {
-    pub installed: Option<String>,
-    pub newest: Option<String>,
+    /// The program is the server's own download.
+    pub downloaded: bool,
 }
 
 fn lower(path: &str) -> String {
@@ -482,10 +476,10 @@ fn antigravity(program: &Program) -> Option<Install> {
             env: program.env.clone(),
         })
     };
-    if let Some(download) = &program.download {
+    if program.downloaded {
         let action = Action::Download {
-            installed: download.installed.clone()?,
-            newest: download.newest.clone(),
+            installed: None,
+            newest: None,
         };
         return install(action, Source::Unasked);
     }

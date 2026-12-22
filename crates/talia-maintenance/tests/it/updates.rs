@@ -12,7 +12,7 @@ use async_trait::async_trait;
 use futures_util::FutureExt as _;
 use serde_json::{Value, json};
 use sha2::{Digest as _, Sha256};
-use talia_maintenance::{Download, Downloads, Instances, Maintenance, Program, Runner};
+use talia_maintenance::{Downloads, Instances, Maintenance, Program, Runner};
 use talia_prims::ManualClock;
 use tokio::sync::Notify;
 
@@ -160,10 +160,6 @@ impl Instances for Machine {
             "antigravity" => self.root.join("home/.local/bin/agy").display().to_string(),
             other => other.to_owned(),
         };
-        let download = self.download.then(|| Download {
-            installed: Some(self.version().to_owned()),
-            newest: Some("2.0.0".to_owned()),
-        });
         Some(Program {
             driver: self.driver.to_owned(),
             binary,
@@ -171,7 +167,7 @@ impl Instances for Machine {
             server: self.env(bin),
             home: self.root.join("home"),
             version: Some(self.version().to_owned()),
-            download,
+            downloaded: self.download,
         })
     }
 
@@ -704,6 +700,12 @@ struct Installs(PathBuf);
 
 #[async_trait]
 impl Downloads for Installs {
+    async fn releases(&self) -> (Option<String>, Option<String>) {
+        let updated = self.0.join("updated").exists();
+        let installed = if updated { "2.0.0" } else { "1.0.0" };
+        (Some(installed.to_owned()), Some("2.0.0".to_owned()))
+    }
+
     async fn channel_release(&self) -> Option<String> {
         None
     }

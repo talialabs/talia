@@ -376,7 +376,8 @@ impl Runner {
         let found = self.install(&run.instance).await;
         if let Some((_, install)) = &found
             && let Action::Download { installed, newest } = &install.action
-            && newest.as_ref() == Some(installed)
+            && newest.is_some()
+            && newest == installed
             && works
         {
             return self.state(run, "succeeded", "Already up to date.", None);
@@ -404,7 +405,8 @@ impl Runner {
         let behind_its_download = after.as_ref().is_some_and(|(_, install)| {
             matches!(
                 &install.action,
-                Action::Download { installed, newest: Some(newest) } if newest != installed
+                Action::Download { installed, newest: Some(newest) }
+                    if installed.as_ref() != Some(newest)
             )
         });
         let broken = snapshot.as_ref().is_none_or(|snapshot| {
