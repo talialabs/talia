@@ -16,8 +16,6 @@ use crate::cloud::transcribe::{self, Ask};
 use crate::cloud::{self, Provider};
 use crate::upload;
 
-/// The most a recording may be, as upstream takes it.
-
 #[derive(Serialize)]
 struct Keys {
     openai: bool,
