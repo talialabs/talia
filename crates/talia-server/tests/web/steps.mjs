@@ -48,6 +48,10 @@ const LOOKS = {
       await page.getByRole("option", { name: "New worktree" }).click();
     },
     openTerminal: (page) => page.getByRole("button", { name: "Toggle terminal drawer" }).click(),
+    /** What the welcome page shows once it has found projects to import. */
+    importFound: (page) => page.getByRole("button", { name: /^Import \d+ projects? and start$/ }),
+    /** All it found, each ticked already. */
+    importProjects: (page) => LOOKS.upstream.importFound(page).click(),
     /** The panel beside the conversation offers a browser. */
     openBrowser: async (page) => {
       await page.getByRole("button", { name: "Toggle right panel" }).click();
@@ -164,6 +168,12 @@ const LOOKS = {
     openTerminal: async (page) => {
       await page.getByRole("button", { name: "New tab" }).last().click();
       await page.getByRole("listitem").getByRole("button", { name: /^Terminal/ }).click();
+    },
+    importFound: (page) => page.getByRole("button", { name: "Select all" }),
+    /** A folder that is no repository is not ticked by itself. */
+    importProjects: async (page) => {
+      await LOOKS.redesign.importFound(page).click();
+      await LOOKS.upstream.importProjects(page);
     },
     openBrowser: async (page) => {
       await page.getByRole("button", { name: "New tab" }).last().click();
@@ -3462,12 +3472,11 @@ async function importedSession(walk) {
   await page.getByRole("link", open).or(page.getByRole("button", open)).click();
   await page.waitForURL(/\/welcome#projects:/);
   const environment = new URL(page.url()).hash.slice("#projects:".length);
-  const bring = page.getByRole("button", { name: /^Import \d+ projects? and start$/ });
-  await bring.waitFor();
+  await LOOKS[walk.look].importFound(page).waitFor();
   await settle();
   await shoot("import-found");
-  await bring.click();
-  await page.getByText(/^Imported \d+ threads?$/).waitFor();
+  await LOOKS[walk.look].importProjects(page);
+  await page.getByText(/^Imported \d+ threads?\b/).first().waitFor();
 
   await page.goto(`${origin}/${environment}/import:claudeAgent:${sessionId}`);
   await page.getByText("The password is heron.").first().waitFor();
