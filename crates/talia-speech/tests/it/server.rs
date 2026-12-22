@@ -13,7 +13,9 @@ use axum::http::request::Parts;
 use axum::http::{Request, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use serde_json::Value;
-use talia_app::{ClientSession, Feature, Registry, RpcError, ServerOptions, assemble};
+use talia_app::{
+    ClientSession, Environment, Feature, HookError, Registry, RpcError, ServerOptions, assemble,
+};
 use talia_auth::{Connection, SessionCheck, TicketUse};
 use talia_kernel::Env;
 use talia_settings::Settings;
@@ -73,6 +75,16 @@ impl SessionCheck for Sessions {
     }
 }
 
+/// The environment's name, as the recording has it.
+struct Label;
+
+#[async_trait]
+impl Environment for Label {
+    async fn descriptor(&self) -> Result<Value, HookError> {
+        Ok(serde_json::json!({ "label": "label" }))
+    }
+}
+
 struct Host {
     options: Arc<ServerOptions>,
     env: Arc<Env>,
@@ -87,6 +99,7 @@ impl Feature for Host {
         app.provides::<dyn SessionCheck>(Arc::new(Sessions));
         app.provides::<Env>(Arc::clone(&self.env));
         app.provides::<ServerOptions>(Arc::clone(&self.options));
+        app.provides::<dyn Environment>(Arc::new(Label));
     }
 }
 

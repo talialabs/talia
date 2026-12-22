@@ -181,6 +181,35 @@ fn allow_for_the_encoder(actual: &mut Value, wanted: &Value) {
     }
 }
 
+/// A started sign-in's answer with what is random taken out of it, as the
+/// recording has it; returns the state.
+fn hidden_sign_in(answer: &mut Value, lengths: &Value) -> anyhow::Result<String> {
+    let state = answer["state"].as_str().unwrap_or_default().to_owned();
+    let address = answer["authorizationUrl"].as_str().unwrap_or_default();
+    let mut address = url::Url::parse(address)?;
+    let pairs = address.query_pairs().into_owned().collect::<Vec<_>>();
+    let mut shown = Vec::new();
+    for (name, value) in pairs {
+        let value = match name.as_str() {
+            "state" => {
+                assert_eq!(value, state);
+                assert_eq!(value.len(), lengths["state"]);
+                "state".to_owned()
+            }
+            "code_challenge" => {
+                assert_eq!(value.len(), lengths["challenge"]);
+                "challenge".to_owned()
+            }
+            _ => value,
+        };
+        shown.push((name, value));
+    }
+    address.query_pairs_mut().clear().extend_pairs(shown);
+    answer["authorizationUrl"] = address.to_string().into();
+    answer["state"] = "<state>".into();
+    Ok(state)
+}
+
 #[tokio::test]
 async fn sends_and_answers_the_providers_as_upstream_does() -> anyhow::Result<()> {
     let (origin, state) = providers().await?;
@@ -202,6 +231,7 @@ async fn sends_and_answers_the_providers_as_upstream_does() -> anyhow::Result<()
     // sent for them is compared once all of it has been.
     let (mut long_sent, mut long_wanted) = (Vec::new(), Vec::new());
     let mut token = String::new();
+    let mut state_of_sign_in = String::new();
     let mut stream = "";
     for step in steps {
         let name = step["name"].as_str().unwrap_or_default();
@@ -217,6 +247,7 @@ async fn sends_and_answers_the_providers_as_upstream_does() -> anyhow::Result<()
         }
         let path = step["path"].as_str().unwrap_or_default();
         let path = path.replace("<token>", &token);
+        let path = path.replace("<state>", &state_of_sign_in);
         let answer = &step["answer"];
         if path.contains("/synthesis/audio") {
             let (status, kind, cache, body) = server.audio(&path).await?;
@@ -242,7 +273,11 @@ async fn sends_and_answers_the_providers_as_upstream_does() -> anyhow::Result<()
         } else {
             let kind = step["type"].as_str().unwrap_or("application/json");
             let body = match (step["body"].as_str(), step["base64"].as_str()) {
-                (Some(text), _) => Some((kind, text.replace("<token>", &token).into_bytes())),
+                (Some(text), _) => {
+                    let text = text.replace("<token>", &token);
+                    let text = text.replace("<state>", &state_of_sign_in);
+                    Some((kind, text.into_bytes()))
+                }
                 (None, Some(bytes)) => {
                     let bytes = base64::engine::general_purpose::STANDARD.decode(bytes)?;
                     Some((kind, bytes))
@@ -250,7 +285,8 @@ async fn sends_and_answers_the_providers_as_upstream_does() -> anyhow::Result<()
                 (None, None) => None,
             };
             let method = step["method"].as_str().unwrap_or_default();
-            let (status, _, body) = server.call(method, &path, Some("full"), body).await?;
+            let session = (step["anonymous"] != true).then_some("full");
+            let (status, _, body) = server.call(method, &path, session, body).await?;
             let text = String::from_utf8(body)?;
             assert_eq!(u64::from(status), answer["status"], "{name}: {text}");
             let mut wanted = answer["body"].clone();
@@ -261,6 +297,9 @@ async fn sends_and_answers_the_providers_as_upstream_does() -> anyhow::Result<()
                 let mut actual: Value = serde_json::from_str(&text)?;
                 if let Some(trace) = actual.get_mut("traceId") {
                     *trace = "<trace>".into();
+                }
+                if actual.get("state").is_some() {
+                    state_of_sign_in = hidden_sign_in(&mut actual, &answer["random"])?;
                 }
                 if let Some(given) = actual.get_mut("token") {
                     token = given.as_str().unwrap_or_default().to_owned();
@@ -276,7 +315,14 @@ async fn sends_and_answers_the_providers_as_upstream_does() -> anyhow::Result<()
         let state = state
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner());
-        let sent = state.sent.iter().map(Value::to_string);
+        let mut asked = state.sent.clone();
+        for one in &mut asked {
+            if let Some(verifier) = one["json"]["code_verifier"].as_str() {
+                let hidden = format!("<verifier of {}>", verifier.len());
+                one["json"]["code_verifier"] = hidden.into();
+            }
+        }
+        let sent = asked.iter().map(Value::to_string);
         let wanted = step["sent"].as_array().into_iter().flatten();
         if long {
             long_wanted.extend(wanted.map(Value::to_string));
@@ -284,7 +330,7 @@ async fn sends_and_answers_the_providers_as_upstream_does() -> anyhow::Result<()
             long_sent = sent.collect();
         } else {
             let wanted = Value::from(wanted.cloned().collect::<Vec<_>>());
-            let sent = Value::from(state.sent.clone());
+            let sent = Value::from(asked.clone());
             assert_eq!(sent.to_string(), wanted.to_string(), "{name}");
         }
     }

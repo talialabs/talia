@@ -2,11 +2,12 @@
 
 use std::sync::{Arc, LazyLock};
 
+use async_trait::async_trait;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 use talia_app::{EnvironmentCapabilities, Feature, Registry, RpcError, RpcRequest, ServerOptions};
 use talia_contracts_rpc::ThreadIssueKey;
-use talia_kernel::{Env, OrchestrationRegistry};
+use talia_kernel::{Env, IssueActions, OrchestrationRegistry};
 use talia_pull_requests::GitHubClient;
 use talia_settings::SecretFiles;
 use talia_shell::ProjectShells;
@@ -14,6 +15,7 @@ use talia_store::Store;
 
 use crate::cli::{Processes, Tools};
 use crate::connections::{ConnectionError, Connections};
+use crate::error::IssueError;
 use crate::github::github_issues;
 use crate::http::Network;
 use crate::links::{self, IssueCommands, linked_threads};
@@ -36,6 +38,58 @@ type Lazy = Arc<LazyLock<Built, Box<dyn FnOnce() -> Built + Send>>>;
 
 fn decode<T: DeserializeOwned>(payload: Value) -> Result<T, RpcError> {
     serde_json::from_value(payload).map_err(|error| RpcError::Die(error.to_string()))
+}
+
+/// What the agents' issue tools ask.
+struct Agents(Lazy);
+
+#[async_trait]
+impl IssueActions for Agents {
+    async fn issues(&self, method: &str, input: Value) -> Result<Value, Value> {
+        let service = &self.0.service;
+        let text = |key: &str| input[key].as_str().map(str::to_owned);
+        let needed = |key: &str| text(key).unwrap_or_default();
+        let answer = match method {
+            "projectScope" => {
+                let (scope, key) = (text("scope"), text("key"));
+                service
+                    .project_scope(&needed("projectId"), scope.as_deref(), key.as_deref())
+                    .await
+            }
+            "resolveUrl" => {
+                let preferred = text("preferredProjectId");
+                service
+                    .resolve_url(&needed("url"), preferred.as_deref())
+                    .await
+            }
+            "linkMetadata" => {
+                service
+                    .link_metadata(
+                        &needed("projectId"),
+                        &needed("tracker"),
+                        &needed("host"),
+                        &needed("scope"),
+                        &needed("key"),
+                    )
+                    .await
+            }
+            "list" => service.list(read(input)?).await,
+            "detail" => service.detail(read(input)?).await,
+            "create" => service.create(read(input)?).await,
+            "comment" => service.comment(read(input)?).await,
+            "setState" => service.set_state(read(input)?).await,
+            other => Err(IssueError::operation(
+                "request",
+                format!("There is no issue call {other}."),
+            )),
+        };
+        answer.map_err(|error| error.to_value())
+    }
+}
+
+fn read<T: DeserializeOwned>(input: Value) -> Result<T, Value> {
+    serde_json::from_value(input)
+        .map_err(|error| IssueError::operation("request", error.to_string()).to_value())
 }
 
 /// Registers a call that reads its input and asks the service.
@@ -99,6 +153,7 @@ impl Feature for IssuesFeature {
                 connections,
             }
         })));
+        app.provides::<dyn IssueActions>(Arc::new(Agents(Arc::clone(&built))));
         call!(app, built, "issues.list", list);
         call!(app, built, "issues.detail", detail);
         call!(app, built, "issues.comments", comments);

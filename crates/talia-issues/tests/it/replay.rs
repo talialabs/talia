@@ -68,6 +68,16 @@ async fn call(service: &IssueService, method: &str, value: &Value) -> Result<Val
         "update" => service.update(input(value)).await,
         "setState" => service.set_state(input(value)).await,
         "react" => service.react(input(value)).await,
+        "projectScope" => {
+            let (project, select) = (value[0].as_str().unwrap(), &value[1]);
+            service
+                .project_scope(project, select["scope"].as_str(), select["key"].as_str())
+                .await
+        }
+        "resolveUrl" => {
+            let url = value[0].as_str().unwrap();
+            service.resolve_url(url, value[1].as_str()).await
+        }
         other => panic!("no method {other}"),
     }
 }
@@ -178,4 +188,9 @@ async fn candidates_are_upstreams() {
 #[tokio::test]
 async fn writes_ask_github_what_upstream_asks() {
     replay("writes", 20).await;
+}
+
+#[tokio::test]
+async fn the_agents_references_resolve_as_upstream_resolves_them() {
+    replay("agent", 3).await;
 }

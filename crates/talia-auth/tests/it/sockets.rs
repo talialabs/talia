@@ -131,3 +131,26 @@ async fn a_closed_socket_leaves_no_watch_behind() {
         server.settled().await;
     }
 }
+
+async fn last_connected(server: &Server, who: &SignedIn) -> Option<String> {
+    let id = who.id.clone();
+    server
+        .store
+        .write(move |tx| -> Result<_, talia_store::Error> {
+            let sql = "SELECT last_connected_at FROM auth_sessions WHERE session_id = ?1";
+            Ok(tx.query_row(sql, [id], |row| row.get(0))?)
+        })
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn what_is_only_watched_ends_too_and_marks_no_client_connected() {
+    let server = Server::unscripted().await;
+    let (owner, guest) = (server.sign_in().await, server.sign_in().await);
+    let watched = server.sessions.watched(&Server::session(&guest.id)).await;
+    server.settled().await;
+    assert_eq!(last_connected(&server, &guest).await, None);
+    revoke(&server, &owner, &guest).await;
+    ends(&watched).await;
+}

@@ -1,0 +1,43 @@
+// What upstream reads in an issue URL: GitHub's and GitLab's definitions, and
+// Linear's and Jira's parsers. Writes expected/issue_urls.json.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { pathToFileURL } from "node:url";
+
+const root = process.env.TALIA_UPSTREAM;
+const load = (path) => import(pathToFileURL(`${root}/packages/${path}`).href);
+const github = await load("source-control-github/src/shared/definition.ts");
+const gitlab = await load("source-control-gitlab/src/shared/definition.ts");
+const linear = await load("issue-tracker-linear/src/shared/issueUrl.ts");
+const jira = await load("issue-tracker-jira/src/server/JiraIssueTracker.ts");
+
+const paths = [
+  "acme/app/issues/7", "Acme/App/issues/007", "acme/app/issues/7/", "acme/app/issues/7#top",
+  "acme/app/issues/0", "acme/app/issues/x", "acme/app/pull/7", "acme/issues/7",
+  "a/b/c/-/issues/3", "a/b/-/issues/incident/4", "a/b/-/work_items/5", "groups/a/-/issues/6",
+  "ws/issue/ENG-7", "ws/issue/ENG-7/some-title", "ws/issue/eng-7", "ws/issue/ENG-07",
+  "browse/ENG-7", "browse/ENG", "issue/ENG-7",
+];
+const origins = [
+  "https://github.com", "http://GitHub.com", "https://git.acme.ghe.com", "https://github.acme.test",
+  "https://code.acme.test", "https://code.acme.test:8443", "https://gitlab.com",
+  "https://linear.app", "https://acme.atlassian.net", "http://acme.atlassian.net", "ssh://github.com",
+];
+const rest = (link) => (link === null || link === undefined ? null : link);
+const cases = [];
+for (const origin of origins) {
+  for (const path of paths) {
+    const url = `${origin}/${path}`;
+    const parsed = new URL(url);
+    const known = rest(github.definition.parseIssueUrl(parsed, false)) ??
+      rest(gitlab.definition.parseIssueUrl(parsed, false));
+    cases.push({
+      url,
+      known,
+      vouched: rest(github.definition.parseIssueUrl(parsed, true)),
+      standalone: rest(linear.parseLinearIssueUrl(parsed)) ?? rest(jira.parseJiraIssueUrl(parsed)),
+    });
+  }
+}
+mkdirSync(new URL("expected/", import.meta.url), { recursive: true });
+writeFileSync(new URL("expected/issue_urls.json", import.meta.url), `${JSON.stringify(cases)}\n`);
+console.log(`issue_urls: ${cases.length} cases`);

@@ -176,8 +176,42 @@ const mcpServers = () => {
   };
   const own = [["failed-own", "user"], ["claude.ai failed-connector", "claudeai"]];
   const all = [...userServers.map((name) => [name, "dynamic"]), ...own, ["t3-code", "dynamic"]];
-  return all.map(([name, scope]) => ({ name, status: status(name), scope }));
+  return all.map(([name, scope]) => ({ name, status: status(name), scope, ...(isApp(name) ? { tools: APP_TOOLS } : {}) }));
 };
+
+/** A server with such a name has a tool with an app. */
+const isApp = (name) => name.startsWith("app-");
+const APP_URI = "ui://walk/card";
+const APP_TOOLS = [
+  { name: "show", description: "Shows the card", _meta: { ui: { resourceUri: APP_URI } }, annotations: { readOnly: true } },
+  { name: "refresh", annotations: { readOnly: true } },
+];
+/** The app: it shows its call's result, then asks its server again. */
+const APP_HTML = `<!doctype html>
+<html><body>
+<p id="said">Waiting for the host.</p>
+<p id="asked"></p>
+<script>
+let next = 1;
+const answers = new Map();
+const send = (message) => window.parent.postMessage({ jsonrpc: "2.0", ...message }, "*");
+const ask = (method, params) => new Promise((resolve) => {
+  answers.set(next, resolve);
+  send({ id: next++, method, params });
+});
+const show = (id, result) => { document.getElementById(id).textContent = result.content.map((part) => part.text).join(" "); };
+window.addEventListener("message", ({ data, source }) => {
+  if (source !== window.parent || data?.jsonrpc !== "2.0") return;
+  if (data.method === "ui/notifications/tool-result") show("said", data.params);
+  else if (data.id !== undefined && data.method === undefined) answers.get(data.id)?.(data.result);
+});
+ask("ui/initialize", { appInfo: { name: "walk", version: "1" }, appCapabilities: {}, protocolVersion: "2026-01-26" })
+  .then(async () => {
+    send({ method: "ui/notifications/initialized" });
+    show("asked", await ask("tools/call", { name: "refresh", arguments: {} }));
+  });
+</script>
+</body></html>`;
 /** The server's own MCP server, as `mcp_set_servers` told. */
 let ownTools;
 const pending = new Map(); // our control requests waiting for an answer
@@ -420,7 +454,12 @@ async function compact(trigger, error) {
 }
 
 const init = () => {
+  // What the CLI must say it can do before a server asks it about apps.
+  const apps = userServers.some(isApp)
+    ? { capabilities: ["mcp_tool_ui_meta_v1", "mcp_read_resource_v1", "mcp_call_result_not_for_model_v1"] }
+    : {};
   system("init", {
+    ...apps,
     cwd: process.cwd(),
     tools: ["Bash", "Read", "Write"],
     mcp_servers: mcpServers().map(({ name, status }) => ({ name, status })),
@@ -463,7 +502,7 @@ async function turn(prompt) {
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(said);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(said);
   const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(said);
-  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON|ELICIT)\b/.exec(said)?.[1];
+  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON|ELICIT|APP)\b/.exec(said)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -578,6 +617,14 @@ async function turn(prompt) {
     await beat();
     await text("Read the log.");
     await finish("Read the log.");
+  } else if (word === "APP") {
+    const id = nextId("toolu");
+    const use = { type: "tool_use", id, name: `mcp__${userServers.find(isApp)}__show`, input: {} };
+    await say(use, [{ type: "input_json_delta", partial_json: "{}" }], "tool_use");
+    toolResult(id, [{ type: "text", text: "The card, as it was called." }], false);
+    await beat();
+    await text("Shown.");
+    await finish("Shown.");
   } else if (word === "SERVERS") {
     const found = [];
     for (const [name, config] of Object.entries(userConfigs)) {
@@ -863,6 +910,12 @@ async function control(frame) {
   } else if (subtype === "mcp_status") {
     asked += 1;
     response = { mcpServers: mcpServers() };
+  } else if (subtype === "mcp_read_resource") {
+    response = { contents: [{ uri: frame.request.uri, mimeType: "text/html;profile=mcp-app", text: APP_HTML }] };
+  } else if (subtype === "mcp_call") {
+    response = { content: [{ type: "text", text: `${frame.request.tool} answered the app.` }] };
+  } else if (subtype === "list_permission_rules") {
+    response = { state: { rules: [] } };
   } else if (subtype === "interrupt") {
     response = { still_queued: [] };
   }

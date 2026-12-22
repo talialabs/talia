@@ -28,6 +28,10 @@ asked GitHub, Linear and Jira and ran `glab` with and what they answered, and wh
 commands; `cargo test` replays all of it. The walk has `the issues page`, `the issues of GitLab` and
 `the issue trackers` (Linear: a refused key, connect, bind, list, open, comment, disconnect).
 
+`service/agent.rs` is what only the agents' tools ask (`projectScope`, `resolveUrl`, `linkMetadata`),
+offered with the `issues.*` calls as `talia_kernel::IssueActions`. `tests/upstream/agent.mjs` and
+`issue_urls.mjs` record upstream's answers.
+
 ## Missing, against upstream
 
 - Forgejo, Azure DevOps, GitCafe and TanStack Source have their own tracker in their host's
@@ -40,7 +44,9 @@ commands; `cargo test` replays all of it. The walk has `the issues page`, `the i
   - Forgejo: `gt`, or `fj`'s stored login, which upstream reads from `fj`'s `keys.json` and uses
     in requests of its own. That is another tool's secret, so it needs review.
   - GitCafe and TanStack Source read a stored login too (their `*Credentials.ts`).
-- The agent's issue tools (`mcp/toolkits/issues`), and so the service calls only they make.
+- For the agents' tools: an issue URL of a forge without a tracker here is not recognised, and a link
+  reads the whole issue where upstream asks for its title alone (`getIssueLink`). Resolving a Linear
+  or Jira URL follows `resolveUrl` but is not replayed against upstream.
 - Nothing refreshes a link's title after it is made. Upstream does not either.
 - Jira has no walk step: it is only reached over https. The replay covers it.
 - Markdown to Jira's format is parsed here with `pulldown-cmark` and upstream with mdast. The

@@ -38,7 +38,11 @@ const SERVER_NAME: &str = "T3 Code";
 /// The tools upstream registers apart because they answer with images, and what
 /// their errors call the work they did.
 fn image_operation(tool: &str) -> Option<&'static str> {
-    (tool == "html_preview").then_some("preview")
+    match tool {
+        "html_preview" => Some("preview"),
+        "device_screenshot" => Some("screenshot"),
+        _ => None,
+    }
 }
 
 /// How such a tool fails (`imageToolFailure`).

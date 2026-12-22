@@ -344,6 +344,13 @@ pub async fn stage(name: &str, settings: Value) -> Stage {
     let directory = tempfile::tempdir().unwrap();
     let environment = recorded["environmentId"].as_str().unwrap();
     fs::write(directory.path().join("environment-id"), environment).unwrap();
+    // Files that wait for a send.
+    for upload in recorded["uploads"].as_array().into_iter().flatten() {
+        let folder = directory.path().join("attachments");
+        fs::create_dir_all(&folder).unwrap();
+        let file = folder.join(upload["file"].as_str().unwrap());
+        fs::write(file, upload["text"].as_str().unwrap()).unwrap();
+    }
     let store = Store::open(Options::new(StateDir::new(directory.path())));
     let providers = serde_json::from_value(recorded["providers"].clone()).unwrap();
     let stack = Stack {
@@ -509,6 +516,8 @@ async fn replay(name: &str, settings: Value) -> Replay {
         }
         let expected = said(call);
         let (seen, expected) = (each_side_its_own(seen), each_side_its_own(expected));
+        // A digest over the caller's part of the ids, which each side has its own.
+        let (seen, expected) = (without_digest(seen), without_digest(expected));
         if seen != expected {
             wrong.push(format!(
                 "{}:\n  talia    {seen}\n  upstream {expected}",
@@ -710,6 +719,36 @@ fn said(answer: &Value) -> Value {
 }
 
 #[tokio::test]
+async fn force_stop_answers_as_upstreams_does() {
+    replay("wire/force-stop.json", json!({})).await;
+    replay("wire/force-stop-agent.json", json!({})).await;
+}
+
+#[tokio::test]
 async fn the_theme_tools_answer_as_upstreams_do() {
     replay("wire/theme-tools.json", json!({})).await;
+}
+
+#[tokio::test]
+async fn the_attachment_send_answers_as_upstreams_does() {
+    replay("wire/attachment-tools.json", json!({})).await;
+}
+
+/// The answer with the digests of keyed attachment messages blanked.
+fn without_digest(value: Value) -> Value {
+    const START: &str = "message:mcp:attachments:";
+    let mut text = talia_json::stringify(&value);
+    let mut from = 0;
+    while let Some(at) = text[from..].find(START) {
+        let digest = from + at + START.len();
+        let end = digest + 64;
+        if text
+            .get(digest..end)
+            .is_some_and(|it| it.bytes().all(|c| c.is_ascii_hexdigit()))
+        {
+            text.replace_range(digest..end, "digest");
+        }
+        from = digest;
+    }
+    serde_json::from_str(&text).unwrap()
 }
