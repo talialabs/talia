@@ -32,6 +32,7 @@ pub(crate) enum Unanswered {
 
 pub(crate) struct Reply {
     pub status: u16,
+    pub headers: HeaderMap,
     pub body: Vec<u8>,
 }
 
@@ -147,7 +148,7 @@ pub(crate) async fn read(response: Response<Incoming>) -> Result<Reply, Unanswer
     }
     Ok(Reply {
         status: parts.status.as_u16(),
-
+        headers: parts.headers,
         body,
     })
 }

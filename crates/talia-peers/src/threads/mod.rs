@@ -13,7 +13,7 @@ const HISTORY: &str = "/api/links/thread/history";
 const ITEM: &str = "/api/links/thread/item";
 
 /// When the link now ends: each use keeps it for longer.
-const EXPIRES_AT: &str = "t3-link-expires-at";
+pub(crate) const EXPIRES_AT: &str = "t3-link-expires-at";
 
 /// `linkedSnapshotHash`: of the snapshot's JSON as it is sent.
 fn snapshot_hash(json: &str) -> String {

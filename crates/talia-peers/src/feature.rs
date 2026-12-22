@@ -2,21 +2,24 @@ use std::sync::Arc;
 
 use serde_json::{Value, json};
 use talia_app::{
-    Environment, EnvironmentCapabilities, Feature, Phase, Registry, RpcError, RpcRequest,
+    Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcError, RpcRequest,
     ServerOptions,
 };
 use talia_auth::LinkSessions;
 use talia_contracts_rpc::{
     PeerLinkClientPairingInput, PeerLinkCreateInput, PeerLinkLinkPairingInput, PeerLinkRemoveInput,
 };
-use talia_kernel::Env;
+use talia_kernel::{Env, LinkedEnvironments, OrchestrationRegistry};
 use talia_prims::{Random, SystemRandom};
 use talia_settings::SecretFiles;
 use talia_store::Store;
 
 use crate::accept::{self, Accept};
+use crate::calls::Forward;
+use crate::calls::client::Client;
 use crate::links::For;
 use crate::links::{Failure, Inner, PeerLinks};
+use crate::requests::{Requests, card};
 use crate::threads::relay::Relay;
 use crate::threads::serve::Serve;
 use crate::transport::{Transport, encoded};
@@ -131,6 +134,27 @@ fn threads(app: &mut Registry, links: &PeerLinks) {
     Serve::add_routes(app);
 }
 
+/// What agents reach over the links, and the cards that ask for one.
+fn agents(app: &mut Registry, links: &PeerLinks, env: Need<Env>) {
+    let requests = Requests::new(links.clone(), env, app.wants(), app.wants());
+    let requests = Arc::new(requests);
+    app.command(card::COMMAND, Arc::new(card::Card));
+    app.provides::<dyn LinkedEnvironments>(Arc::new(Forward {
+        client: Arc::new(Client::new(links.clone())),
+        requests: Arc::clone(&requests),
+    }));
+    app.unary("peerLinks.answerRequest", move |request: RpcRequest| {
+        let requests = Arc::clone(&requests);
+        async move {
+            let input = input(&request)?;
+            // The code is spent once, so what was begun is finished.
+            let work = async move { requests.answer(input).await };
+            let done = tokio::spawn(work).await;
+            done.map_err(|error| RpcError::Die(error.to_string()))?
+        }
+    });
+}
+
 impl Feature for PeersFeature {
     fn name(&self) -> &'static str {
         "peers"
@@ -151,6 +175,7 @@ impl Feature for PeersFeature {
         app.provides(Arc::new(links.clone()));
         methods(app, &links);
         threads(app, &links);
+        agents(app, &links, env.clone());
 
         let sessions = app.needs::<dyn LinkSessions>();
         let accept = Arc::new(Accept::new(env, sessions, Arc::clone(&self.random)));

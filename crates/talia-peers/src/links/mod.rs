@@ -331,6 +331,10 @@ impl PeerLinks {
         serde_json::from_value(descriptor).map_err(Failure::storage)
     }
 
+    pub(crate) async fn own_label(&self) -> Result<String, Failure> {
+        Ok(self.itself().await?.label.as_str().to_owned())
+    }
+
     /// Links, or links again. `keep` leaves a link that has not expired as it
     /// is, with the code unspent; the flag says that it did.
     pub(crate) async fn link(

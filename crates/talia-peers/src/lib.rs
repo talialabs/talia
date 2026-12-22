@@ -8,8 +8,10 @@
 //! except where the answer is for the code or the token.
 
 mod accept;
+mod calls;
 mod feature;
 mod links;
+mod requests;
 mod threads;
 mod transport;
 
