@@ -213,6 +213,8 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
     /** Lets the turn that asked to be held back (`PARITY WAIT`) begin. */
     releaseClaude: () => writeFileSync(`${sandbox.claudeLog}.go`, ""),
     releaseCodex: () => writeFileSync(`${sandbox.codexLog}.go`, ""),
+    /** Lets the fake `agy` take the step it holds back. */
+    releaseAgy: (step) => writeFileSync(`${sandbox.claudeLog}.${step}`, ""),
 
     /**
      * How a `claude` for a thread starts from now on: it `hangs` while it

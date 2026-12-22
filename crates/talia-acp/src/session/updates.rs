@@ -159,8 +159,11 @@ impl State {
                     state.told.remove(session);
                 }
                 // Whether the call may have started, ended or woken a subagent
-                // (`toolMayChangeOutlivingSubagents`).
-                turn.tools.get(&call.id).is_some_and(|known| {
+                // (`toolMayChangeOutlivingSubagents`). One that is shown as a
+                // subagent says so itself.
+                let shown = turn.tools.get(&call.id);
+                let shown = shown.filter(|_| !turn.is_subagent_call(&call.id));
+                shown.is_some_and(|known| {
                     let runs = status_name(known.status) == "running";
                     let ran = previous.is_some_and(|status| status_name(status) == "running");
                     let done = known.status == Some(CallStatus::Completed);

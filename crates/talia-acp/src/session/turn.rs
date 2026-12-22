@@ -281,6 +281,11 @@ impl Turn {
         shows
     }
 
+    /// Whether the call is shown as the subagent it is about.
+    pub fn is_subagent_call(&self, call: &str) -> bool {
+        self.subagent_calls.contains(call)
+    }
+
     /// Ends the calls the agent left open.
     pub fn end_tools(&mut self, emit: &mut Emit<'_>, status: &'static str, unstarted_only: bool) {
         let open = |call: &&ToolCall| match status_name(call.status) {

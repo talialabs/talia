@@ -1003,8 +1003,11 @@ impl Shared {
     ) -> Result<ProviderThread, AdapterError> {
         let _transition = self.transitions.lock().await;
         if input.force_new {
-            let busy = self.lock().turn.is_some()
-                || (self.adapter.flavor.works_after_prompt() && self.lock().has_background_work());
+            let busy = {
+                let state = self.lock();
+                let works = self.adapter.flavor.works_after_prompt();
+                state.turn.is_some() || (works && state.has_background_work())
+            };
             if busy {
                 return Err(self.adapter.protocol(
                     "Cannot replace ACP session while a turn or background work is active",

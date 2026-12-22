@@ -12,6 +12,9 @@
 //   PARITY RECALL say how many prompts the session has had
 //   PARITY AGENTS start a subagent, then a swarm worker with a session of its own
 //   PARITY DETACH record a subagent that goes on by itself, then wait as HOLD
+//   PARITY LATER  answer while a command runs; when released, end the command,
+//                 and when released again, say something nobody asked for
+//   PARITY LEAVE  answer while a subagent works; when released, it reports
 //   anything else answer in two paragraphs
 //
 // Real `agy` keeps files about its subagents beside its conversations, which the
@@ -139,6 +142,10 @@ let onSteer;
 const update = (fields) => send({ method: "session/update", params: { sessionId: session, update: fields } });
 const say = (text) => update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text } });
 const usage = () => update({ sessionUpdate: "usage_update", used: 1200, size: 1000000 });
+/** Waits for the scenario to let `step` happen. */
+const released = async (step) => {
+  while (!existsSync(`${logFile}.${step}`)) await delay(10);
+};
 const ended = (stopReason = "end_turn") => ({
   stopReason,
   usage: { totalTokens: 30, inputTokens: 20, outputTokens: 10, cachedReadTokens: 0, thoughtTokens: 0 },
@@ -169,6 +176,44 @@ async function turn(text) {
       if (cancelled) resolve();
     });
     return ended("cancelled");
+  }
+  if (has("LATER")) {
+    const call = { toolCallId: `call-${next()}`, title: "Running run_command", kind: "execute" };
+    update({ sessionUpdate: "tool_call", ...call, status: "in_progress", rawInput: { CommandLine: "sleep 100" } });
+    say("It runs in the background.");
+    usage();
+    (async () => {
+      await released("done");
+      update({ sessionUpdate: "tool_call_update", toolCallId: call.toolCallId, status: "completed" });
+      await delay(20);
+      say("It is done.");
+      usage();
+      await released("wake");
+      say("I woke up by myself.");
+      await delay(500);
+      usage();
+    })();
+    return ended();
+  }
+  if (has("LEAVE")) {
+    detach(session, "Watch the logs.");
+    const call = { toolCallId: "call-detached", title: "Running invoke_subagent", kind: "other" };
+    const rawInput = { Role: "Watcher", Prompt: "Watch the logs." };
+    update({ sessionUpdate: "tool_call", ...call, status: "in_progress", rawInput });
+    await delay(20);
+    update({ sessionUpdate: "tool_call_update", toolCallId: call.toolCallId, status: "completed", rawOutput: "Started." });
+    await delay(20);
+    say("The watcher is at work.");
+    usage();
+    const conversation = session;
+    (async () => {
+      await released("report");
+      reportBack(conversation);
+      say("The watcher reported.");
+      await delay(500);
+      usage();
+    })();
+    return ended();
   }
   if (has("STEER")) {
     const steered = new Promise((resolve) => (onSteer = resolve));
