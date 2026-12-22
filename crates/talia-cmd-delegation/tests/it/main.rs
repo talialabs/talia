@@ -12,6 +12,7 @@ mod faults;
 mod followup;
 mod questions;
 mod recover;
+mod remote;
 mod request;
 mod retries;
 mod settle;

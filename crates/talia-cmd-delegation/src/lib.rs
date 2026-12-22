@@ -24,6 +24,7 @@ mod questions;
 mod records;
 mod recover;
 mod release;
+mod remote;
 mod request;
 mod result;
 mod settle;
@@ -98,6 +99,9 @@ impl Delegation {
 impl CommandHandler for Delegation {
     async fn decide(&self, cx: &mut Decide<'_>, command: &Command) -> Result<(), DispatchError> {
         use wake::Resolution;
+        if let Command::Internal(sent) = command {
+            return remote::decide(cx, command, sent).await;
+        }
         if let Command::Client(client) = command {
             match client.as_ref() {
                 ClientCommand::DelegatedTaskRequest(sent) => {
@@ -124,8 +128,12 @@ impl CommandHandler for Delegation {
     }
 }
 
-const COMMANDS: [&str; 5] = [
+const COMMANDS: [&str; 9] = [
     "delegated_task.request",
+    "delegated_task.remote.request",
+    "delegated_task.remote.start",
+    "delegated_task.remote.complete",
+    "delegated_task.remote.stop",
     "delegated_task.wake-policy",
     "delegated_task.completion-delivery.acknowledge",
     "delegated_task.completion-delivery.dispose",
