@@ -1,5 +1,7 @@
 //! The terminals another crate types a project's script into.
 
+use std::path::PathBuf;
+
 use async_trait::async_trait;
 use futures_util::StreamExt as _;
 use futures_util::stream::BoxStream;
@@ -20,6 +22,10 @@ impl TerminalActivity for Port {
     async fn has_active_subprocess(&self, thread_id: &ThreadId) -> bool {
         let terminals = &self.0.get().terminals;
         terminals.has_active_subprocess(thread_id.as_str()).await
+    }
+
+    async fn is_open_in(&self, folders: &[PathBuf]) -> bool {
+        self.0.get().terminals.is_open_in(folders).await
     }
 
     async fn close_on_settle(&self, thread_id: &ThreadId) {
