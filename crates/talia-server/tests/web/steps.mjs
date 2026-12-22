@@ -1178,8 +1178,14 @@ async function branchOff(walk) {
 
 /** The composer's menu of agents and models, whichever it shows now. */
 async function modelMenu(page) {
-  await page.locator("[data-chat-provider-model-picker]").last().click();
-  return page.getByRole("dialog", { name: "Choose model" });
+  const picker = page.getByRole("dialog", { name: "Choose model" });
+  // A draft that is drawn anew just after it opened closes the menu again.
+  await waitUntil(async () => {
+    if (!(await picker.isVisible())) await page.locator("[data-chat-provider-model-picker]").last().click();
+    await delay(750);
+    return picker.isVisible();
+  }, "the model menu stays open");
+  return picker;
 }
 
 /** Codex and its first model, for a new thread. */
@@ -2790,9 +2796,6 @@ async function fx(walk) {
   await shoot("fx-settings");
 
   await page.goto(origin);
-  // The draft is drawn anew when the providers arrive, which closes an open menu.
-  await composer(page).waitFor();
-  await settle();
   await newThread(walk);
   await choose(walk, "Supervised");
   await page.getByRole("button", { name: /^(Claude|GPT|Gemini|Default)/ }).last().click();
