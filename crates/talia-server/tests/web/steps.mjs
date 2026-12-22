@@ -7,6 +7,7 @@ import { connect, createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 import { addAgent, addCodex } from "../../../../parity/lib/run/sandbox.mjs";
 import { antigravityReleases, replaceClaudeWithItsInstaller } from "./releases.mjs";
@@ -2644,6 +2645,57 @@ async function kiro(walk) {
 }
 
 /**
+ * fx is turned on with a binary of its own, which is the parity runs' scripted
+ * one: the check finds the sign-in and the models, a supervised thread asks
+ * before a command, and a thread goes on after its turn is stopped.
+ */
+async function fx(walk) {
+  const { page, sandbox, origin, settle, shoot } = walk;
+  const agent = fileURLToPath(new URL("../../../../parity/fake-fx/fx.mjs", import.meta.url));
+  const program = join(sandbox.bin, "walk-fx");
+  writeFileSync(program, `#!/bin/sh\nexec '${process.execPath}' '${agent}' "$@"\n`, { mode: 0o755 });
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.providerInstances = {
+    ...settings.providerInstances,
+    fx: { driver: "fx", enabled: true, config: { binaryPath: program } },
+  };
+  writeFileSync(file, JSON.stringify(settings));
+  await walk.restart();
+  await page.goto(`${origin}/settings/providers`);
+  await LOOKS[walk.look].chooseProvider(page, "fx");
+  await page.getByText(/Authenticated|Claude Opus 5\.5/).first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("fx-settings");
+
+  await page.goto(origin);
+  await newThread(walk);
+  await choose(walk, "Supervised");
+  await page.getByRole("button", { name: /^(Claude|GPT|Gemini|Default)/ }).last().click();
+  const picker = page.getByRole("dialog", { name: "Choose model" });
+  await picker.getByRole("button", { name: "fx", exact: true }).click();
+  await picker.getByRole("option", { name: /^Claude Opus 5\.5/ }).first().click();
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
+  await send(page, "PARITY TOOL please");
+  const approve = page.getByRole("button", { name: /^(Approve|Allow)/ }).first();
+  await approve.waitFor({ timeout: 30_000 });
+  await settle(800);
+  await shoot("fx-permission");
+  await approve.click();
+  await said(page, "fx ran it.").waitFor({ timeout: 30_000 });
+
+  await send(page, "PARITY HOLD please");
+  await said(page, "fx is holding.").waitFor({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+  await send(page, "PARITY hello again");
+  await said(page, "Hello from fx.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("fx-thread");
+}
+
+/**
  * A connection to the server that can be cut off as a laptop's is when its lid
  * closes: nothing arrives, nothing says so, and on waking the old sockets are
  * dead.
@@ -4549,6 +4601,7 @@ const STEPS = [
   // Late: a new thread after it would be one of the registry's agent.
   { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },
   { name: "a thread on Kiro", run: kiro, needs: ["add a project"], ours: true },
+  { name: "a thread on fx", run: fx, needs: ["add a project"], ours: true },
   { name: "signing in to an ACP agent", run: acpSignIn, needs: ["add a project"], ours: true },
   { name: "a triage session", run: triage, needs: ["add a project"], ours: true },
   { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
