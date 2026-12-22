@@ -470,6 +470,27 @@ async function sendToUser({ page, settle, shoot }) {
   await shoot("sent-to-user");
 }
 
+/**
+ * The agent writes a widget for the phone's Home Screen with the server's own tool: the thread
+ * says what was saved, and the server keeps it. The web app has no place that shows widgets.
+ */
+async function homeWidget({ page, sandbox, settle, shoot }) {
+  const input = { title: "Walk", elements: [{ type: "text", text: "The walk was here", style: "metric" }] };
+  await send(page, `PARITY CALL t3_widget_set ${JSON.stringify(input)}`);
+  await said(page, /Saved\. On their phone/).waitFor({ timeout: 90_000 });
+  const database = new DatabaseSync(join(sandbox.base, "userdata", "statev2.sqlite"), { readOnly: true });
+  try {
+    const kept = database.prepare("SELECT title, thread_id AS thread FROM home_widgets").all();
+    assert.equal(kept.length, 1, "one widget");
+    assert.equal(kept[0].title, "Walk");
+    assert.ok(kept[0].thread, "it is of the thread that wrote it");
+  } finally {
+    database.close();
+  }
+  await settle();
+  await shoot("home-widget");
+}
+
 /** Only an agent that resumed the conversation can answer this. */
 async function resume({ page, settle, shoot }) {
   await send(page, "Run nothing. Which command did I stop? Answer with only that command.");
@@ -6342,6 +6363,7 @@ const STEPS = [
   { name: "the agent resumes", run: resume, needs: ["the same after a restart"], real: "only" },
   { name: "a tool of the server itself", run: sendToUser, needs: ["the same after a restart"], real: "only" },
   { name: "a long thread", run: longThread, needs: ["a tool, a stop and an answer"] },
+  { name: "a widget for the phone's Home Screen", run: homeWidget, needs: ["add a project"] },
   { name: "a permission question", run: permission, needs: ["add a project"] },
   { name: "a question of an MCP server", run: elicitation, needs: ["add a project"] },
   { name: "a picture with a message", run: image, needs: ["add a project"] },
