@@ -53,6 +53,8 @@ pub mod sidebar;
 pub mod sign_in_scenes;
 mod sign_in_view;
 mod tables;
+pub mod terminal_scenes;
+pub mod terminal_view;
 pub mod thread;
 mod threads_scenes;
 pub mod turns_scenes;
@@ -182,4 +184,5 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .children(add_project::overlay(look, main))
         .children(settings_page::overlay(app, main, dark, cx.window_size()))
         .children(menus)
+        .children(terminal_view::layers(app, main, dark))
 }

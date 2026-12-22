@@ -28,6 +28,7 @@ use crate::app::{App, Main, Pairing, Screen, Server};
 use crate::diff_scenes;
 use crate::settings_scenes;
 use crate::sign_in_scenes;
+use crate::terminal_scenes;
 use crate::threads_scenes;
 use crate::turns_scenes;
 
@@ -71,6 +72,8 @@ pub const ALL: &[(&str, Scene)] = &[
     ("plan-save", turns_scenes::plan_save),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
+    ("terminal", |app| terminal_scenes::terminal(app, false)),
+    ("terminal-dark", |app| terminal_scenes::terminal(app, true)),
     ("diff", |app| diff(app, false, diff_scenes::opened)),
     ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
     ("diff-split", |app| diff(app, false, diff_scenes::split)),
