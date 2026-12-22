@@ -65,7 +65,7 @@ export async function openThread(t, options) {
   return { projectId, threadId, thread: await watchThread(t, threadId) };
 }
 
-export async function sendMessage(t, threadId, name, text) {
+export async function sendMessage(t, threadId, name, text, more = {}) {
   await t.dispatch(`send ${name}`, {
     type: "message.dispatch",
     commandId: t.id(`send-${name}`),
@@ -77,6 +77,7 @@ export async function sendMessage(t, threadId, name, text) {
     attachments: [],
     deliveryIntent: "auto",
     dispatchMode: { type: "start_immediately" },
+    ...more,
   });
 }
 

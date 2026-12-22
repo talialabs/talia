@@ -2554,8 +2554,10 @@ dependencies = [
  "serde_json",
  "talia-app",
  "talia-cmd-fork",
+ "talia-cmd-message",
  "talia-contracts",
  "talia-engine",
+ "talia-fold",
  "talia-kernel",
  "talia-model",
  "talia-prims",
@@ -2726,6 +2728,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "unicode-segmentation",
+ "url",
 ]
 
 [[package]]
@@ -2864,6 +2867,7 @@ dependencies = [
  "talia-contracts-rpc",
  "talia-engine",
  "talia-fold",
+ "talia-git",
  "talia-json",
  "talia-kernel",
  "talia-log",
@@ -2884,6 +2888,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "unicode-normalization",
+ "unicode-segmentation",
  "url",
 ]
 
@@ -3059,6 +3064,7 @@ dependencies = [
  "talia-prims",
  "talia-rules",
  "talia-store",
+ "talia-timeline",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
@@ -3632,6 +3638,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.21",
  "tokio",
+ "tokio-util",
  "tracing",
  "url",
  "zstd",

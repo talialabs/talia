@@ -111,7 +111,8 @@ async fn deleted_threads_lose_what_upstream_takes_from_them() {
         let found = dump(&store, tables).await;
         for table in tables.keys() {
             assert_eq!(
-                found[table], expected[table],
+                found[table],
+                expected[table],
                 "step {number} {step:.60}: {table}",
                 step = step.to_string()
             );

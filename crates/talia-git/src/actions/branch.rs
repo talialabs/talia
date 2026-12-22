@@ -148,11 +148,7 @@ impl GitDriver {
                         .branch_named(cwd, &format!("refs/remotes/{configured}"))
                         .await?
                         .is_some();
-                let revision = if full || shadows {
-                    local
-                } else {
-                    base.clone()
-                };
+                let revision = if full || shadows { local } else { base.clone() };
                 return Ok(Some(ChangeRequestBase::new(base, revision)));
             }
             if configured.contains('/') && !full {
@@ -169,7 +165,9 @@ impl GitDriver {
             let upstream = ascii_trim(upstream);
             let upstream = upstream.strip_prefix("refs/remotes/").unwrap_or(upstream);
             let name = remote
-                .and_then(|remote| parse_remote_ref(upstream, std::slice::from_ref(&remote.to_owned())))
+                .and_then(|remote| {
+                    parse_remote_ref(upstream, std::slice::from_ref(&remote.to_owned()))
+                })
                 .map(|found| found.branch)
                 .unwrap_or_else(|| {
                     let after = upstream.split_once('/').map(|(_, after)| after);
@@ -245,7 +243,10 @@ impl GitDriver {
             return Ok(base.to_owned());
         };
         Ok(
-            match self.resolve_remote_tracking_commit(cwd, base, &remote).await {
+            match self
+                .resolve_remote_tracking_commit(cwd, base, &remote)
+                .await
+            {
                 Ok(found) => found.commit_sha,
                 Err(error) if error.is_cancelled() => return Err(error),
                 Err(_) => base.to_owned(),
@@ -289,9 +290,7 @@ impl GitDriver {
             &changes,
         ];
         let read = |operation: &'static str, args: &[&str], most: usize| {
-            Exec::new(operation, cwd, args)
-                .max_output(most)
-                .truncate()
+            Exec::new(operation, cwd, args).max_output(most).truncate()
         };
         let log = read("GitVcsDriver.readRangeContext.log", &log, 19_000);
         let stat = read("GitVcsDriver.readRangeContext.diffStat", &stat, 19_000);

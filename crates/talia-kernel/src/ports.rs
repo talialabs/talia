@@ -1056,6 +1056,36 @@ pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
 #[async_trait]
 pub trait TerminalActivity: Send + Sync {
     async fn has_active_subprocess(&self, thread_id: &ThreadId) -> bool;
+
+    /// Closes what a settled thread has no further use for
+    /// (`TerminalManager.closeOnSettle`); returns once they are closed.
+    async fn close_on_settle(&self, _thread_id: &ThreadId) {}
+}
+
+/// Runs the settle script of a project (`ProjectSetupScriptRunner.ts`, trigger
+/// `settle`). Always `wants`: without it none runs. `talia-vcs`.
+#[async_trait]
+pub trait SettleScripts: Send + Sync {
+    /// Opens a new terminal of the thread in its worktree and types the
+    /// project's settle script into it once the shell reads. `None` if the
+    /// project has none, or nothing may be run for the thread.
+    async fn start(&self, script: SettleScript) -> Result<Option<SettleRun>, Cause>;
+}
+
+pub struct SettleScript {
+    pub thread_id: ThreadId,
+    pub project_id: ProjectId,
+    pub worktree: String,
+    /// Asked when the shell is ready.
+    pub may_write: MayWrite,
+}
+
+/// A settle script that was started. It goes on when this is dropped.
+pub struct SettleRun {
+    /// False when the script was not typed into the shell.
+    pub written: BoxFuture<'static, bool>,
+    /// Ends when the script did. The terminal of one that worked is closed.
+    pub ended: BoxFuture<'static, ()>,
 }
 
 /// What automatic settlement asks about pull requests: the parts of

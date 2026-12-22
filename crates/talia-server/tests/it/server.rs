@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
 
+use talia_store::rusqlite::{Connection, OpenFlags};
 use tempfile::TempDir;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::{Child, Command};
@@ -14,6 +15,9 @@ pub const SECRET: &str = "a secret of this test run";
 
 /// Nothing here should take this long; a test that waits longer has failed.
 pub const PATIENCE: Duration = Duration::from_secs(30);
+
+/// How long [`Server::stop`] lets the queued work run before it stops anyway.
+const SETTLE: Duration = Duration::from_secs(10);
 
 /// A home folder and the folders in it. Removed when dropped.
 pub struct Home {
@@ -101,6 +105,8 @@ pub struct Server {
     child: Child,
     pub origin: String,
     pub log: Log,
+    /// Where its database is, for a server that [`Server::start`] started.
+    database: Option<PathBuf>,
 }
 
 pub fn command(home: &Home) -> Command {
@@ -129,7 +135,9 @@ pub fn command_on(home: &Home, port: &str) -> Command {
 
 impl Server {
     pub async fn start(home: &Home) -> Self {
-        Self::spawn(command(home)).await
+        let mut server = Self::spawn(command(home)).await;
+        server.database = Some(home.state_dir().join("statev2.sqlite"));
+        server
     }
 
     pub async fn spawn(mut command: Command) -> Self {
@@ -140,7 +148,12 @@ impl Server {
         let Some(origin) = origin else {
             panic!("the server did not get ready:\n{}", log.text());
         };
-        Self { child, origin, log }
+        Self {
+            child,
+            origin,
+            log,
+            database: None,
+        }
     }
 
     /// Where the way in is printed; the command must have piped it.
@@ -164,16 +177,51 @@ impl Server {
             .code()
     }
 
+    /// Waits until two looks in a row find no work: an effect that ends can
+    /// queue the next one a moment later.
+    async fn settle(&self) {
+        let Some(database) = self.database.as_deref() else {
+            return;
+        };
+        let idle = async {
+            let mut quiet = 0;
+            while quiet < 2 {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                quiet = if work_left(database) { 0 } else { quiet + 1 };
+            }
+        };
+        // Work that never ends is for the test's own checks to report.
+        let _ = tokio::time::timeout(SETTLE, idle).await;
+    }
+
     /// Without a chance to put anything in order.
     pub async fn kill(mut self) {
         self.signal(rustix::process::Signal::KILL);
         assert_eq!(self.exit_code().await, None);
     }
 
+    /// Stops the server in order, once the work it has queued is done.
+    ///
+    /// A stop leaves effects that no worker has taken to the next server, as
+    /// upstream's does. A test that then looks for work that did not succeed
+    /// would find them, or not, by how busy the machine is.
     pub async fn stop(mut self) {
+        self.settle().await;
         self.signal(rustix::process::Signal::TERM);
         assert_eq!(self.exit_code().await, Some(0), "{}", self.log.text());
     }
+}
+
+/// Whether an effect runs or is due. Nobody runs the ones left out here.
+fn work_left(database: &Path) -> bool {
+    const QUERY: &str = "SELECT EXISTS (SELECT 1 FROM orchestration_v2_effect_outbox \
+         WHERE (status = 'running' OR (status = 'pending' \
+             AND available_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))) \
+           AND effect_type NOT IN ('preview.cleanup', 'thread-content.purge'))";
+    let read = Connection::open_with_flags(database, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .and_then(|database| database.query_row(QUERY, [], |row| row.get(0)));
+    // A database that is busy or not there yet says nothing.
+    read.unwrap_or(false)
 }
 
 pub fn mode(path: &Path) -> String {

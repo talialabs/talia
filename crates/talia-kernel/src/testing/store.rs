@@ -76,6 +76,35 @@ impl FakeReads {
 
 #[async_trait]
 impl Reads for FakeReads {
+    /// What the thread's own messages and answers name; it has no forks.
+    async fn thread_attachment_ids(
+        &self,
+        thread_id: &ThreadId,
+        _include_shown_by_live_fork: bool,
+    ) -> Result<Vec<String>, ReadError> {
+        let Some(records) = self.threads.get(thread_id) else {
+            return Ok(Vec::new());
+        };
+        let messages = records.messages.iter().map(serde_json::to_value);
+        let items = records.turn_items.iter().map(serde_json::to_value);
+        let mut ids: Vec<String> = Vec::new();
+        for record in messages.chain(items).flatten() {
+            let sent = record["attachments"].as_array().into_iter();
+            let answers = record["questionAnswer"]["attachmentsByQuestionId"].as_object();
+            let answered = answers
+                .into_iter()
+                .flat_map(|questions| questions.values().filter_map(|files| files.as_array()));
+            for attachment in sent.chain(answered).flatten() {
+                if let Some(id) = attachment["id"].as_str()
+                    && !ids.iter().any(|known| known == id)
+                {
+                    ids.push(id.to_owned());
+                }
+            }
+        }
+        Ok(ids)
+    }
+
     async fn find_thread(&self, thread_id: &ThreadId) -> Result<Option<Thread>, ReadError> {
         Ok(self.threads.get(thread_id).map(|r| r.thread.clone()))
     }

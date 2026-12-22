@@ -3,6 +3,7 @@
 
 mod branch;
 mod clone;
+mod detail;
 mod discovery;
 mod feature;
 pub mod github;

@@ -24,14 +24,14 @@ const FALLBACK_MAX_ROWS: usize = 1_000;
 const SEARCH_CHUNK: usize = 100;
 const FILTERED_READS: usize = 5;
 const LIST_TTL_MS: i64 = 30_000;
-const LIST_CAPACITY: usize = 64;
+const CACHE_CAPACITY: usize = 192;
 const VIEWER_TTL_MS: i64 = 10 * 60_000;
 const COVERAGE_TTL_MS: i64 = 60 * 60_000;
 const MERGEABILITY_DELAY: Duration = Duration::from_millis(350);
 const MERGEABILITY_TIMEOUT: Duration = Duration::from_secs(2);
 const GIT_TIMEOUT: Duration = Duration::from_secs(10);
 /// What a GitHub host lets a client do to a pull request.
-const ACTIONS: [&str; 11] = [
+pub(crate) const ACTIONS: [&str; 11] = [
     "merge",
     "ready",
     "draft",
@@ -47,11 +47,13 @@ const ACTIONS: [&str; 11] = [
 
 /// One repository of the projects, listed once however many projects are on it.
 #[derive(Clone, Debug)]
-struct Repository {
-    project_id: String,
-    title: String,
-    host: String,
-    name: String,
+pub(crate) struct Repository {
+    pub project_id: String,
+    pub title: String,
+    /// The project's folder.
+    pub root: String,
+    pub host: String,
+    pub name: String,
 }
 
 impl Repository {
@@ -94,10 +96,10 @@ struct Page {
 }
 
 pub struct Listing {
-    github: GitHub,
+    pub(crate) github: GitHub,
     git: GitDriver,
     projects: Want<dyn ProjectShells>,
-    clock: Arc<dyn Clock>,
+    pub(crate) clock: Arc<dyn Clock>,
     cache: Mutex<HashMap<String, (i64, Value)>>,
     viewers: Mutex<HashMap<String, (i64, String)>>,
     coverage: Mutex<HashMap<String, (i64, bool)>>,
@@ -423,26 +425,40 @@ impl Listing {
         }
     }
 
-    /// Forgets what listings have been answered.
+    /// Forgets what has been answered.
     pub fn invalidate(&self) {
         lock(&self.cache).clear();
     }
 
-    /// Upstream's `pullRequests.list`, or its error.
-    pub async fn list(&self, input: &Value) -> Result<Value, Value> {
-        let key = input.to_string();
-        let now = self.clock.now_millis();
-        if let Some((at, held)) = lock(&self.cache).get(&key)
-            && now - at < LIST_TTL_MS
-        {
-            return Ok(held.clone());
-        }
-        let answer = self.list_uncached(input).await?;
+    /// An answer given less than `ttl` ago, or `merged_ttl` for a merged pull
+    /// request.
+    pub(crate) fn held(&self, key: &str, ttl: i64, merged_ttl: i64) -> Option<Value> {
+        let cache = lock(&self.cache);
+        let (at, held) = cache.get(key)?;
+        let ttl = if held["state"] == "merged" {
+            merged_ttl
+        } else {
+            ttl
+        };
+        (self.clock.now_millis() - at < ttl).then(|| held.clone())
+    }
+
+    pub(crate) fn hold(&self, key: String, answer: Value) {
         let mut cache = lock(&self.cache);
-        if cache.len() >= LIST_CAPACITY {
+        if cache.len() >= CACHE_CAPACITY {
             cache.clear();
         }
-        cache.insert(key, (self.clock.now_millis(), answer.clone()));
+        cache.insert(key, (self.clock.now_millis(), answer));
+    }
+
+    /// Upstream's `pullRequests.list`, or its error.
+    pub async fn list(&self, input: &Value) -> Result<Value, Value> {
+        let key = format!("list {input}");
+        if let Some(held) = self.held(&key, LIST_TTL_MS, LIST_TTL_MS) {
+            return Ok(held);
+        }
+        let answer = self.list_uncached(input).await?;
+        self.hold(key, answer.clone());
         Ok(answer)
     }
 
@@ -622,7 +638,7 @@ impl Listing {
 
     /// The repositories of the projects the input names, and the hosts among
     /// them that cannot be read, with their kind and how many are on each.
-    async fn repositories(
+    pub(crate) async fn repositories(
         &self,
         input: &Value,
     ) -> Result<(Vec<Repository>, Vec<(String, String, usize)>), Value> {
@@ -689,6 +705,7 @@ impl Listing {
             let repository = Repository {
                 project_id: id.to_owned(),
                 title: text(&shell, "title").unwrap_or_default().to_owned(),
+                root: text(&shell, "workspaceRoot").unwrap_or_default().to_owned(),
                 host,
                 name,
             };
@@ -722,7 +739,7 @@ impl Listing {
         Some((found.host.clone(), found.name_with_owner()))
     }
 
-    async fn viewer(&self, host: &str) -> Result<String, ReadFailure> {
+    pub(crate) async fn viewer(&self, host: &str) -> Result<String, ReadFailure> {
         let now = self.clock.now_millis();
         if let Some((at, login)) = lock(&self.viewers).get(host)
             && now - at < VIEWER_TTL_MS

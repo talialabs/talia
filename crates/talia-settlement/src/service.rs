@@ -17,8 +17,9 @@ use talia_contracts::{
     OrchestrationV2SubagentOrigin,
 };
 use talia_kernel::{
-    Cause, Dispatcher, Env, EventFilter, EventSink, ProjectFolders, Reactor, Reads, SettingsReader,
-    SettlementPullRequests, TerminalActivity, ThreadShells, Write, cause,
+    Cause, Dispatcher, Env, EventFilter, EventSink, ImportedWork, ProjectFolders, Reactor, Reads,
+    SettingsReader, SettleScripts, SettlementPullRequests, TerminalActivity, ThreadShells, Write,
+    cause,
 };
 use talia_model::{
     Event, EventBody, EventDraft, RunStatus, StoredEvent, Subagent, ThreadId, TurnItem,
@@ -31,6 +32,7 @@ use tokio_util::task::TaskTracker;
 
 use crate::foreground::Foreground;
 use crate::rules;
+use crate::scripts::Scripts;
 use crate::sweep::{Ports, Sweeper};
 
 const INTERVAL: Duration = Duration::from_secs(60);
@@ -74,6 +76,9 @@ pub struct Services {
     pub terminals: Want<dyn TerminalActivity>,
     pub shells: Want<dyn ThreadShells>,
     pub pull_requests: Want<dyn SettlementPullRequests>,
+    /// Without it no settle script runs.
+    pub scripts: Want<dyn SettleScripts>,
+    pub imported: Want<dyn ImportedWork>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -95,6 +100,7 @@ struct Inner {
     other_busy: watch::Sender<usize>,
     slots: Semaphore,
     foreground: Mutex<Foreground>,
+    scripts: Scripts,
     stopping: CancellationToken,
     tasks: TaskTracker,
 }
@@ -103,7 +109,7 @@ struct Inner {
 #[derive(Clone)]
 pub struct Settlement(Arc<Inner>);
 
-fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+pub(crate) fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
@@ -121,6 +127,7 @@ impl Settlement {
             other_busy: watch::Sender::new(0),
             slots: Semaphore::new(THREAD_SWEEPS),
             foreground: Mutex::default(),
+            scripts: Scripts::default(),
             stopping: CancellationToken::new(),
             tasks: TaskTracker::new(),
         }))
@@ -142,7 +149,15 @@ impl Settlement {
         })
     }
 
-    fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
+    pub(crate) fn services(&self) -> &Services {
+        &self.0.services
+    }
+
+    pub(crate) fn scripts(&self) -> &Scripts {
+        &self.0.scripts
+    }
+
+    pub(crate) fn spawn(&self, work: impl Future<Output = ()> + Send + 'static) {
         let stopping = self.0.stopping.clone();
         self.0.tasks.spawn(async move {
             stopping.run_until_cancelled_owned(work).await;
@@ -157,6 +172,8 @@ impl Settlement {
         let mut changes = settings.changes();
         let mut key = rules::settings_key(&settings.current());
 
+        let service = self.clone();
+        self.spawn(async move { service.run_unstarted().await });
         let service = self.clone();
         self.spawn(async move {
             loop {
@@ -270,9 +287,21 @@ impl Settlement {
         }
         let thread = &event.thread_id;
         match &event.body {
-            EventBody::ThreadSettled(_)
-            | EventBody::ThreadArchived(_)
-            | EventBody::ThreadDeleted(_) => self.request_full(),
+            EventBody::ThreadSettled(_) => {
+                let (service, thread) = (self.clone(), thread.clone());
+                self.spawn(async move {
+                    if let Err(error) = service.clean_up_settled(&thread).await {
+                        tracing::warn!(%thread, %error, "cleaning up a settled thread failed");
+                    }
+                    service.retry_held_settle_scripts();
+                    service.request_full();
+                });
+            }
+            EventBody::ThreadArchived(_) | EventBody::ThreadDeleted(_) => {
+                self.retry_held_settle_scripts();
+                self.request_full();
+            }
+            EventBody::ThreadMetadataUpdated(_) => self.retry_held_settle_scripts(),
             EventBody::ThreadPullRequestLinkUpdated(_)
             | EventBody::ThreadPullRequestSynced(_)
             | EventBody::ThreadIssueSynced(_)
@@ -403,6 +432,7 @@ impl Reactor for Settlement {
                 | EventBody::ThreadSettled(_)
                 | EventBody::ThreadArchived(_)
                 | EventBody::ThreadDeleted(_)
+                | EventBody::ThreadMetadataUpdated(_)
                 | EventBody::ThreadPullRequestLinkUpdated(_)
                 | EventBody::ThreadPullRequestSynced(_)
                 | EventBody::ThreadIssueSynced(_)

@@ -409,4 +409,26 @@ add("move-side-chat-project", [{ project: "project:other" }, ...sideChat], {
 add("move-archived", archived, move("/usr"));
 add("move-deleted", deleted, move("/usr"));
 
+// An agent moves its own thread into a worktree it made: the follow-up is in
+// the same command.
+const handoff = (continuation) =>
+  command("thread.metadata.update", {
+    branch: "feature/x",
+    worktreePath: "/usr",
+    expectedWorktreePath: null,
+    continuation: { messageId: "message:continuation", ...continuation },
+  });
+const text = { text: "Carry on in the worktree." };
+const resume = (n = 1) => ({ resumeRunId: run(n) });
+add("continue-new", fresh, handoff(text));
+add("continue-finished", finished, handoff(text));
+add("continue-running", turn, handoff(text));
+add("continue-queued", queued, handoff(text));
+add("continue-archived", archived, handoff(text));
+add("continue-deleted", deleted, handoff(text));
+add("continue-resume-running", turn, handoff(resume()));
+add("continue-resume-finished", finished, handoff(resume()));
+add("continue-resume-other-run", turn, handoff(resume(9)));
+add("continue-resume-stopped", [...turn, step("run.interrupt", { runId: run(1) }), later], handoff(resume()));
+
 export default cases;

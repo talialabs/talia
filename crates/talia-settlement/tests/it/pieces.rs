@@ -91,6 +91,8 @@ async fn a_resumed_native_subagent_unsettles_its_thread() -> Result<()> {
             terminals: Want::absent(),
             shells: Want::absent(),
             pull_requests: Want::absent(),
+            scripts: Want::absent(),
+            imported: Want::absent(),
         });
         let draft = EventDraft::new(
             "thread:example".to_owned().try_into()?,

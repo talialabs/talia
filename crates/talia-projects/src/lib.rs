@@ -199,8 +199,11 @@ impl Feature for ProjectsFeature {
         app.provides::<dyn ProjectShells>(Arc::clone(&projects) as Arc<dyn ProjectShells>);
         app.provides::<Projects>(Arc::clone(&projects));
         register_managed(app, &projects);
-        app.slot::<EnvironmentCapabilities>()
-            .announce(&["projectOrganization", "threadWorkspaceMoves"]);
+        app.slot::<EnvironmentCapabilities>().announce(&[
+            "projectOrganization",
+            "threadProjectFromScratch",
+            "threadWorkspaceMoves",
+        ]);
         let services = http::Services {
             auth: app.needs::<dyn SessionCheck>(),
             env: app.needs(),

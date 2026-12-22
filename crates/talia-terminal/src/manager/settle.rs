@@ -7,6 +7,11 @@ use super::{Inner, Key, State, Terminals, is_running};
 use crate::process;
 use crate::subprocess::Processes;
 
+/// The id `talia-vcs` gives the terminal of a settle script, as upstream does.
+fn is_settle_script(terminal_id: &str) -> bool {
+    terminal_id.starts_with("settle-")
+}
+
 /// A shell with a process, and how far its terminal was.
 struct Running {
     key: Key,
@@ -58,11 +63,13 @@ impl Inner {
         thread_id: &str,
         terminal_id: Option<&str>,
         expected_pid: Option<i32>,
+        settling: bool,
     ) {
         let mut running = self.state().running(thread_id);
         running.retain(|r| {
             terminal_id.is_none_or(|id| r.key.1 == id)
                 && expected_pid.is_none_or(|pid| r.pid == pid)
+                && !(settling && is_settle_script(&r.key.1))
         });
         if running.is_empty() {
             return;
@@ -99,12 +106,14 @@ impl Terminals {
     ) {
         let _thread = self.0.locks.lock(thread_id.to_owned()).await;
         self.0
-            .close_idle_locked(thread_id, terminal_id, expected_pid)
+            .close_idle_locked(thread_id, terminal_id, expected_pid, false)
             .await;
     }
 
     /// Closes what a settled thread has no further use for: the terminals
-    /// that end with it, and the idle ones.
+    /// that end with it, and the idle ones. Not the terminal of a settle
+    /// script, which the same settlement may have opened already and whose
+    /// shell is idle until the script is typed.
     pub async fn close_on_settle(&self, thread_id: &str) {
         let _thread = self.0.locks.lock(thread_id.to_owned()).await;
         for key in self.0.thread_keys(thread_id) {
@@ -114,11 +123,14 @@ impl Terminals {
                 .sessions
                 .get(&key)
                 .is_some_and(|session| session.stop_on_settle);
-            if ends && let Err(error) = self.0.close_one(&key, false).await {
+            if ends
+                && !is_settle_script(&key.1)
+                && let Err(error) = self.0.close_one(&key, false).await
+            {
                 tracing::warn!(%error, "could not close a settled thread's terminal");
             }
         }
-        self.0.close_idle_locked(thread_id, None, None).await;
+        self.0.close_idle_locked(thread_id, None, None, true).await;
     }
 
     /// Whether a program runs that should keep the thread from being settled.

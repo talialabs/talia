@@ -25,6 +25,11 @@ First import, then start, then open the page:
 5. **The first click.** After an import the projects are there. Without one the page is empty
    and "Add project" comes first: `serve <folder>` makes no project by itself.
 
+**Keep it running.** talia stops with the terminal it was started in, so start it in tmux:
+`tmux new -s talia ~/.local/share/talia-app/talia serve`. Ctrl+B and then D leaves it running,
+`tmux attach -t talia` comes back to it. A stop is orderly, and turns that ran go on at the
+next start (the setting "Continue threads after restarts", on as in T3 Code).
+
 To go back, just use T3 Code: it has all it had, and there is nothing to undo.
 
 ## Opening it from elsewhere
@@ -61,7 +66,8 @@ in what both work with:
 - `scripts/package.sh` takes `--web <directory>` to pack another built web app than
   upstream's, and a folder to put the package in. To check a package before using it,
   `scripts/acceptance [folder]` walks through its web app in a headless browser, on a
-  temporary home and data: once with a scripted agent, once with the real `claude`.
+  temporary home and data: with a scripted agent, then on a home that `talia import`
+  took from upstream's server, then with the real `claude`.
 - Data is in `~/.talia` (`--base-dir` names another folder). The server neither reads nor
   writes `~/.t3`; what is below it that imported threads work in, such as worktrees, is used
   where it is.

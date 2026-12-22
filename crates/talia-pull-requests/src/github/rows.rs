@@ -2,7 +2,8 @@
 
 use serde_json::{Map, Value, json};
 
-use super::summary::{actor, checks_state, review_decision, trimmed, upper};
+pub(crate) use super::summary::review_decision;
+use super::summary::{actor, checks_state, trimmed, upper};
 
 /// One pull request as a listing names it.
 #[derive(Clone, Debug)]

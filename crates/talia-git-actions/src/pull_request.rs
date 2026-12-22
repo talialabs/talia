@@ -155,23 +155,26 @@ impl PullRequests<'_> {
                 None
             }
         };
-        Ok(match created {
-            Some(created) => json!({
-                "status": "created",
-                "url": created.url,
-                "number": created.number,
-                "baseBranch": created.base,
-                "headBranch": created.head,
-                "title": created.title,
-                "isDraft": created.draft,
-            }),
-            None => json!({
+        let Some(created) = created else {
+            return Ok(json!({
                 "status": "created",
                 "baseBranch": base.branch,
                 "headBranch": head.head_branch,
                 "title": title,
-            }),
-        })
+            }));
+        };
+        let mut made = json!({
+            "status": "created",
+            "url": created.url,
+            "number": created.number,
+            "baseBranch": created.base,
+            "headBranch": created.head,
+            "title": created.title,
+        });
+        if created.draft {
+            made["isDraft"] = true.into();
+        }
+        Ok(made)
     }
 
     /// The remote that has the local branch's commit, and the branch there as
@@ -188,7 +191,10 @@ impl PullRequests<'_> {
                 Some((remote.to_owned(), name.unwrap_or(full).to_owned()))
             }
             None => {
-                let target = self.git.resolve_push_target(self.cwd, branch, false).await?;
+                let target = self
+                    .git
+                    .resolve_push_target(self.cwd, branch, false)
+                    .await?;
                 target.map(|target| (target.remote_name, target.branch_name))
             }
         };
