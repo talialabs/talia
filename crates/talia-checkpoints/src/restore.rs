@@ -34,7 +34,7 @@ pub enum RestoreFailure {
     #[error("The submodule {name} could not be restored.")]
     Submodule {
         name: String,
-        source: talia_git::Error,
+        source: Box<talia_git::Error>,
     },
     /// The folder is partly restored. How it was before is only in the ref
     /// `before`, and in that of its submodules.
@@ -262,7 +262,7 @@ async fn put(
         match name.filter(|name| *name != Path::new("")) {
             Some(name) => RestoreFailure::Submodule {
                 name: name.display().to_string(),
-                source,
+                source: Box::new(source),
             },
             None => source.into(),
         },
