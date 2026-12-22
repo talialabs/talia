@@ -27,7 +27,7 @@ auto-machine-keeps-new-base	environment name: T3CODE_ENVIRONMENT_LABEL is not re
 auto-machine-uses-destination-workspace	environment name: T3CODE_ENVIRONMENT_LABEL is not read
 branch-picker-keeps-offline-refs	environment name: T3CODE_ENVIRONMENT_LABEL is not read
 dismissed-machine-clone-keeps-new-dialog	environment name: T3CODE_ENVIRONMENT_LABEL is not read
-machine-switch-keeps-selected-models	environment name: T3CODE_ENVIRONMENT_LABEL is not read
+machine-switch-keeps-selected-models	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 machine-switch-reads-workspace-default	environment name: T3CODE_ENVIRONMENT_LABEL is not read
 removing-environment-clears-permission-notice	environment name: T3CODE_ENVIRONMENT_LABEL is not read
 issue-and-pull-request-panel-shortcuts-respect-tab-menus	issues not built

@@ -42,7 +42,7 @@ index f08cf1fd98..5e590fa5cb 100644
      env: {
        PATH: `${path.join(SECOND_HOME, "bin")}:${hostEnvironment.PATH ?? ""}`,
 diff --git a/scripts/scenarios/t3.ts b/scripts/scenarios/t3.ts
-index 7f8d332586..70930d7caa 100644
+index 7f8d332586..381c2efeec 100644
 --- a/scripts/scenarios/t3.ts
 +++ b/scripts/scenarios/t3.ts
 @@ -8,6 +8,10 @@ import { test as base, type Cookie } from "@e2e-dev/web";
@@ -72,7 +72,7 @@ index 7f8d332586..70930d7caa 100644
  
    const project = Effect.fn("scenario.project")(function* (
      title: string,
-@@ -196,9 +202,96 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
+@@ -196,9 +202,101 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
        workspaceRoot: workspace,
      });
      projects.push(created.id);
@@ -80,6 +80,28 @@ index 7f8d332586..70930d7caa 100644
      return workspace;
    });
  
++  const signedInClient = Effect.fn("scenario.signedInClient")(function* (origin: string) {
++    const issued = yield* cli(["auth", "session", "issue", "--token-only"]);
++    return yield* rpcOver(origin, issued.stdout.trim());
++  });
++
++  /** Until its first ACP probe finishes, the replay provider advertises only a placeholder. */
++  const probed = (client: Effect.Success<ReturnType<typeof rpcOver>>, model: string) =>
++    client[WS_METHODS.serverGetConfig]({}).pipe(
++      Effect.flatMap((config) =>
++        config.providers.some(
++          (provider) =>
++            provider.instanceId === "devReplay" &&
++            provider.models.some((candidate) => candidate.slug === model),
++        )
++          ? Effect.succeed(config)
++          : Effect.fail(
++              new ScenarioError({ message: `${model} is not advertised by provider devReplay` }),
++            ),
++      ),
++      Effect.retry({ schedule: Schedule.spaced("250 millis"), times: 40 }),
++    );
++
 +  /**
 +   * The same thread through the web app's own calls, for a server that does not accept the agent's
 +   * session upstream's CLI reaches the MCP endpoint with.
@@ -93,29 +115,12 @@ index 7f8d332586..70930d7caa 100644
 +    },
 +  ) {
 +    const { origin } = yield* runtimeState;
-+    const issued = yield* cli(["auth", "session", "issue", "--token-only"]);
-+    const client = yield* rpcOver(origin, issued.stdout.trim());
++    const client = yield* signedInClient(origin);
 +    const modelSelection = {
 +      instanceId: "devReplay",
 +      model: input.model ?? "multi-turn",
 +    } as never;
-+    // Until its first ACP probe finishes, the replay provider advertises only a placeholder.
-+    const config = yield* client[WS_METHODS.serverGetConfig]({}).pipe(
-+      Effect.flatMap((config) =>
-+        config.providers.some(
-+          (provider) =>
-+            provider.instanceId === "devReplay" &&
-+            provider.models.some((model) => model.slug === (input.model ?? "multi-turn")),
-+        )
-+          ? Effect.succeed(config)
-+          : Effect.fail(
-+              new ScenarioError({
-+                message: `${input.model ?? "multi-turn"} is not advertised by provider devReplay`,
-+              }),
-+            ),
-+      ),
-+      Effect.retry({ schedule: Schedule.spaced("250 millis"), times: 40 }),
-+    );
++    const config = yield* probed(client, input.model ?? "multi-turn");
 +    const settled = new Set(["completed", "failed", "cancelled", "interrupted", "rolled_back"]);
 +    // Until the run of this message has ended, or the thread waits for an answer.
 +    const waitFor = (threadId: ThreadId, messageId: MessageId) =>
@@ -169,7 +174,7 @@ index 7f8d332586..70930d7caa 100644
    const thread = Effect.fn("scenario.thread")(function* (input: {
      readonly project: string;
      readonly title: string;
-@@ -210,28 +303,49 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
+@@ -210,28 +308,55 @@ export function makeState(home: string, env: NodeJS.ProcessEnv = {}) {
        cli(["thread", ...args, "--wait", "--json"], [0, 2]);
      const [first = "Start", ...rest] = input.messages;
      const replay = ["--provider", "devReplay", "--model", input.model ?? "multi-turn"];
@@ -222,21 +227,27 @@ index 7f8d332586..70930d7caa 100644
 -    const { threadId } = yield* decodeLaunched(started.stdout);
 -    for (const message of rest) yield* turn(["send", threadId, message]);
 -    return { threadId } satisfies T3Thread;
-+  });
-+
+   });
+ 
 +  const pairingCredential = Effect.gen(function* () {
 +    const { client, headers } = yield* api;
 +    return (yield* client.auth.pairingCredential({ headers, payload: {} })).credential;
-   });
- 
++  });
++
++  const replayReady = Effect.gen(function* () {
++    const { origin } = yield* runtimeState;
++    yield* probed(yield* signedInClient(origin), "multi-turn");
++  }).pipe(Effect.scoped, Effect.ignore);
++
    return {
      cli,
++    replayReady: () => runPromise(replayReady),
 +    pairingCredential: () => runPromise(pairingCredential),
 +    runtimeKey: () => runPromise(Effect.map(runtimeState, (state) => state.startedAt)),
      trackProject: (id: string) => {
        projects.push(ProjectId.make(id));
      },
-@@ -262,10 +376,7 @@ const sameSite = { lax: "Lax", strict: "Strict", none: "None" } as const;
+@@ -262,10 +387,7 @@ const sameSite = { lax: "Lax", strict: "Strict", none: "None" } as const;
   * Signs in the way the pairing page does and returns the session cookies. Opening the page
   * instead races its reload after sign-in against the test's next `app.open`.
   */
@@ -248,7 +259,7 @@ index 7f8d332586..70930d7caa 100644
    const client = yield* HttpApiClient.make(EnvironmentHttpApi, { baseUrl });
    // Only the cookies are read: a proof runs this against a base server whose body may differ.
    const response = yield* client.auth
-@@ -320,9 +431,14 @@ export const environmentId = (baseUrl: string) =>
+@@ -320,9 +442,14 @@ export const environmentId = (baseUrl: string) =>
  /** The typed RPC client of the server on `home` at `origin`, signed in through its own CLI. */
  export const rpcClient = Effect.fn("scenario.rpcClient")(function* (home: string, origin: string) {
    const issued = yield* makeState(home).cli(["auth", "session", "issue", "--token-only"]);
@@ -264,7 +275,7 @@ index 7f8d332586..70930d7caa 100644
      ),
    ).pipe(
      Effect.flatMap(HttpClientResponse.filterStatusOk),
-@@ -344,9 +460,37 @@ export const rpcClient = Effect.fn("scenario.rpcClient")(function* (home: string
+@@ -344,9 +471,41 @@ export const rpcClient = Effect.fn("scenario.rpcClient")(function* (home: string
    return yield* RpcClient.make(WsRpcGroup).pipe(Effect.provideContext(protocol));
  });
  
@@ -288,7 +299,11 @@ index 7f8d332586..70930d7caa 100644
  export const test = base.extend<{ t3: T3 }>({
    t3: async ({ app, browser }, use) => {
 -    const { state, cleanup, trackProject } = makeState(T3_HOME);
-+    const { state, cleanup, trackProject, pairingCredential, runtimeKey } = makeState(T3_HOME);
++    const { state, cleanup, trackProject, pairingCredential, runtimeKey, replayReady } =
++      makeState(T3_HOME);
++    // Scenarios run `t3 thread start` at once. Beside a dev server the replay agent has been
++    // probed by then; a server that serves the built app is up much sooner.
++    if (process.env.TALIA_SCN_SERVER === "upstream") await replayReady();
 +    const screenshot = app.screenshot.bind(app);
 +    if (served) {
 +      app.screenshot = async (name) => {
@@ -303,7 +318,7 @@ index 7f8d332586..70930d7caa 100644
      await use({
        ...state,
        trackProject,
-@@ -358,7 +502,15 @@ export const test = base.extend<{ t3: T3 }>({
+@@ -358,7 +517,15 @@ export const test = base.extend<{ t3: T3 }>({
            );
          }
          const baseUrl = app.baseUrl ?? "";
