@@ -2578,6 +2578,7 @@ name = "talia-checkpoints"
 version = "0.0.0"
 dependencies = [
  "async-trait",
+ "futures-util",
  "serde",
  "serde_json",
  "sha2",
@@ -3147,6 +3148,7 @@ name = "talia-git"
 version = "0.0.0"
 dependencies = [
  "base64",
+ "encoding_rs",
  "futures-util",
  "icu_normalizer",
  "regex",
@@ -3429,6 +3431,7 @@ dependencies = [
  "talia-kernel",
  "talia-model",
  "talia-prims",
+ "talia-provider",
  "talia-rules",
  "talia-shell",
  "talia-web",
@@ -3999,6 +4002,7 @@ dependencies = [
  "futures-util",
  "indexmap",
  "regex",
+ "rusqlite",
  "serde",
  "serde_json",
  "talia-app",
@@ -4007,6 +4011,7 @@ dependencies = [
  "talia-model",
  "talia-prims",
  "talia-provider",
+ "talia-rules",
  "thiserror 2.0.21",
  "tokio",
  "tokio-util",
@@ -4718,6 +4723,7 @@ dependencies = [
  "hyper",
  "hyper-util",
  "regex",
+ "rustix",
  "serde",
  "serde_json",
  "sha2",
@@ -4732,6 +4738,7 @@ dependencies = [
  "talia-prims",
  "talia-rules",
  "talia-store",
+ "talia-themes",
  "tempfile",
  "thiserror 2.0.21",
  "tokio",

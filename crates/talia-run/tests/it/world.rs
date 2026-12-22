@@ -588,9 +588,10 @@ impl ProviderSnapshots for World {
 /// Every folder is on the branch upstream's recorder has it on.
 #[async_trait]
 impl VcsStatusRefresh for World {
-    async fn refresh_local_status(&self, _cwd: &str) -> Result<(), Cause> {
-        Ok(())
+    async fn refresh_local_status(&self, _cwd: &str) -> Result<CheckedOut, Cause> {
+        Ok(CheckedOut::default())
     }
+
     async fn checked_out_branch(&self, _cwd: &str) -> Option<String> {
         Some("talia/renamed".to_owned())
     }
