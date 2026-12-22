@@ -6,7 +6,11 @@ use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
-use talia_model::{ProviderInstanceId, ThreadId};
+use talia_contracts::{
+    McpStartupFailure, McpStartupFailureDefinedBy as DefinedBy, McpStartupFailureSignIn,
+};
+use talia_model::{ProjectId, ProviderInstanceId, ThreadId};
+use tokio::sync::watch;
 
 use crate::input::Secret;
 
@@ -53,6 +57,13 @@ pub struct McpTools {
     pub disabled_agent_servers: Vec<String>,
 }
 
+/// The thread's project, and the MCP servers its settings add.
+#[derive(Clone, Debug, PartialEq)]
+pub struct McpProject {
+    pub id: ProjectId,
+    pub servers: BTreeSet<String>,
+}
+
 /// How a thread's agent reaches the server (`McpProviderSessionConfig`).
 #[derive(Clone, Debug, PartialEq)]
 pub struct McpSession {
@@ -66,19 +77,32 @@ pub struct McpSession {
     pub capabilities: BTreeSet<McpCapability>,
     pub subagent: bool,
     pub tools: McpTools,
+    /// `None` when the settings or the thread could not be read.
+    pub project: Option<McpProject>,
     /// Upstream's tools this server does not offer yet. The instructions an
     /// agent gets leave out what speaks of them.
     pub missing_tools: BTreeSet<&'static str>,
 }
 
+/// An MCP server that an agent of this instance could not use when it started.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StartupFailure {
+    pub instance_id: ProviderInstanceId,
+    pub failure: McpStartupFailure,
+}
+
 /// The MCP session of each thread that has one. Whoever issues the credentials
-/// writes it, the adapters read it.
+/// writes it, the adapters read it. The adapters also tell it which of the
+/// user's servers did not start.
 #[derive(Debug, Default)]
-pub struct McpSessions(Mutex<HashMap<ThreadId, Arc<McpSession>>>);
+pub struct McpSessions {
+    sessions: Mutex<HashMap<ThreadId, Arc<McpSession>>>,
+    failures: watch::Sender<Vec<StartupFailure>>,
+}
 
 impl McpSessions {
     fn sessions(&self) -> MutexGuard<'_, HashMap<ThreadId, Arc<McpSession>>> {
-        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+        self.sessions.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     pub fn read(&self, thread_id: &ThreadId) -> Option<Arc<McpSession>> {
@@ -97,5 +121,104 @@ impl McpSessions {
         if current.is_some_and(|session| session.credential_id == credential_id) {
             sessions.remove(thread_id);
         }
+    }
+
+    /// What did not start, and a look at each change to it.
+    pub fn startup_failures(&self) -> watch::Receiver<Vec<StartupFailure>> {
+        self.failures.subscribe()
+    }
+
+    /// The thread's agent has this server: an earlier failure is over.
+    pub fn started(&self, thread_id: &ThreadId, instance_id: &ProviderInstanceId, name: &str) {
+        self.report(thread_id, instance_id, name, None);
+    }
+
+    /// The thread's agent cannot use this server. `sign_in` when a sign-in
+    /// from there would help.
+    pub fn failed_to_start(
+        &self,
+        thread_id: &ThreadId,
+        instance_id: &ProviderInstanceId,
+        name: &str,
+        sign_in: Option<McpStartupFailureSignIn>,
+    ) {
+        self.report(thread_id, instance_id, name, Some(sign_in));
+    }
+
+    /// `reportStartup`. A subagent's servers are its parent's, which reports
+    /// them.
+    fn report(
+        &self,
+        thread_id: &ThreadId,
+        instance_id: &ProviderInstanceId,
+        name: &str,
+        failed: Option<Option<McpStartupFailureSignIn>>,
+    ) {
+        let session = self.read(thread_id);
+        let session = session.as_deref();
+        if session.is_some_and(|session| session.subagent) {
+            return;
+        }
+        let project = session.and_then(|session| session.project.as_ref());
+        let supplied = session.is_some_and(|session| {
+            let mut servers = session.tools.servers.iter();
+            servers.any(|server| server.name == name)
+        });
+        let defined_by = if !supplied {
+            DefinedBy::Agent
+        } else if project.is_some_and(|project| project.servers.contains(name)) {
+            DefinedBy::Project
+        } else {
+            DefinedBy::Settings
+        };
+        let project_id = project
+            .filter(|_| defined_by != DefinedBy::Settings)
+            .map(|project| project.id.clone());
+        let next = failed.map(|sign_in| StartupFailure {
+            instance_id: instance_id.clone(),
+            failure: McpStartupFailure {
+                name: name.to_owned(),
+                can_disable: true,
+                defined_by,
+                project_id: project_id.clone(),
+                sign_in,
+            },
+        });
+        self.failures.send_if_modified(|failures| {
+            let known = failures.iter().position(|known| {
+                known.instance_id == *instance_id
+                    && known.failure.name == name
+                    && known.failure.defined_by == defined_by
+                    && known.failure.project_id == project_id
+            });
+            match (known, next) {
+                (None, None) => return false,
+                (Some(index), None) => {
+                    failures.remove(index);
+                }
+                (None, Some(next)) => failures.push(next),
+                (Some(index), Some(next)) => {
+                    // Another thread that needs the same sign-in is no news.
+                    let place = |failure: &StartupFailure| {
+                        let sign_in = failure.failure.sign_in.as_ref();
+                        sign_in.map(|sign_in| sign_in.provider_thread_id.clone())
+                    };
+                    if place(&failures[index]) == place(&next) {
+                        return false;
+                    }
+                    failures[index] = next;
+                }
+            }
+            true
+        });
+    }
+
+    /// Forgets the failures that `over` says yes to.
+    pub fn clear_startup_failures(&self, over: impl Fn(&McpStartupFailure) -> bool) {
+        self.failures.send_if_modified(|failures| {
+            let before = failures.len();
+            failures.retain(|known| !over(&known.failure));
+            failures.len() != before
+        });
     }
 }

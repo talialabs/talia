@@ -158,8 +158,11 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
     dispatch: (label, body) => command_("orchestration.dispatchCommand", label, body),
     mutateProject: (label, body) => command_("projects.mutate", label, body),
 
-    /** A stream to be recorded when closed. */
-    async subscribe(label, tag, payload) {
+    /**
+     * A stream to be recorded when closed, or only watched when the scenario
+     * records what matters of it itself.
+     */
+    async subscribe(label, tag, payload, { recorded = true } = {}) {
       const stream = await client.subscribe(tag, payload);
       let closed = false;
       const subscription = {
@@ -176,6 +179,7 @@ export async function runSide({ scenario, sandbox, command, upstream }) {
           closed = true;
           subscriptions.delete(subscription);
           const result = await stream.close(options);
+          if (!recorded) return result;
           record(label, "stream", {
             value: {
               items: result.items,

@@ -47,6 +47,7 @@ pub enum Action {
     CheckMcpStartup {
         process: ProcessId,
         thread: ThreadId,
+        provider_thread: ProviderThreadId,
     },
     /// The raw `rate_limit_info` of a `rate_limit_event`.
     UsageLimits(serde_json::Value),
