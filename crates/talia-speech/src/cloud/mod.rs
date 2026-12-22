@@ -3,6 +3,7 @@
 
 pub(crate) mod catalog;
 pub(crate) mod net;
+pub(crate) mod synthesize;
 pub(crate) mod transcribe;
 
 use serde_json::{Value, json};

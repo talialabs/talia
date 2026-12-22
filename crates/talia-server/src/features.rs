@@ -15,7 +15,9 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_claude::ClaudeFeature),
         Box::new(talia_codex::CodexFeature),
         Box::new(talia_antigravity::AntigravityFeature),
+        Box::new(talia_opencode::OpenCodeFeature),
         Box::new(talia_acp_registry::AcpRegistryFeature),
+        Box::new(talia_kiro::KiroFeature),
         Box::new(talia_providers::ProvidersFeature),
         // Its credentials end after the sessions that hold them.
         Box::new(talia_mcp::McpFeature::default()),
@@ -23,6 +25,7 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_mcp::AgentToolsFeature),
         Box::new(talia_sessions::SessionsFeature),
         Box::new(talia_sign_ins::SignInsFeature),
+        Box::new(talia_install::InstallFeature),
         // Ends what is still open once the features below have stopped.
         Box::new(talia_recovery::RecoveryFeature),
         Box::new(talia_session_effects::SessionEffects),
@@ -57,14 +60,17 @@ pub fn features() -> Vec<Box<dyn Feature>> {
         Box::new(talia_settlement::SettlementFeature),
         Box::new(talia_peers::PeersFeature::default()),
         Box::new(talia_handoff::HandoffFeature),
+        Box::new(talia_feedback::FeedbackFeature),
         Box::new(talia_storage::StorageFeature),
         Box::new(talia_usage::UsageFeature::default()),
         Box::new(talia_host::HostFeature::default()),
         Box::new(talia_telemetry::TelemetryFeature::default()),
+        Box::new(talia_themes::ThemesFeature),
         Box::new(talia_workflows::WorkflowsFeature),
         Box::new(talia_devices::DeviceFeature::default()),
         Box::new(talia_preview::PreviewFeature::default()),
         Box::new(talia_speech::SpeechFeature::default()),
+        Box::new(talia_widgets::WidgetsFeature),
         // Only for methods none of the others has; the log names each one used.
         Box::new(talia_placeholders::PlaceholdersFeature),
     ]

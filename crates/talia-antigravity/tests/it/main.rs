@@ -6,6 +6,7 @@ mod at_work;
 mod feature;
 mod held;
 mod protocol;
+mod resolve;
 mod session;
 mod session_files;
 mod spawner;

@@ -37,9 +37,9 @@ use crate::tail;
 )]
 struct BackgroundWorkBlocksReplacement;
 
-/// The CLI waits up to 30 s for each server.
 /// How long a turn waits to hear whether Claude in Chrome is there.
 const CHROME_WAIT: Duration = Duration::from_millis(250);
+/// The CLI waits up to 30 s for each server.
 const REGISTRATION: Duration = Duration::from_secs(90);
 /// On a busy machine a CLI takes a minute to start.
 const BOOT: Duration = Duration::from_secs(5 * 60);

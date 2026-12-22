@@ -2,7 +2,9 @@
 //! and why it did not start (`preview/PreviewBrowser.ts`,
 //! `PreviewBrowserHost.ts`).
 
+pub mod install;
 pub mod launch;
+mod unzip;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -51,10 +53,10 @@ pub enum BrowserError {
         os: &'static str,
         arch: &'static str,
     },
-    #[error(
-        "T3's headless browser is not installed. Put chrome-headless-shell {VERSION} at {path}."
-    )]
-    NotInstalled { path: String },
+    #[error("T3 could not install its headless browser: {0} Try again.")]
+    Install(String),
+    #[error("T3 is installing its headless browser ({0}). Try again in a minute.")]
+    Installing(String),
     #[error(
         "This host blocks the sandbox T3's browser runs in (AppArmor on Ubuntu 23.10+). Allow chrome-headless-shell in an AppArmor profile, then try again."
     )]
@@ -67,22 +69,6 @@ pub enum BrowserError {
     Root,
     #[error("The preview browser did not start: {0}")]
     Failed(String),
-}
-
-/// The installed browser.
-pub fn executable(base_dir: &Path) -> Result<PathBuf, BrowserError> {
-    let platform = platform().ok_or(BrowserError::Unsupported {
-        os: std::env::consts::OS,
-        arch: std::env::consts::ARCH,
-    })?;
-    let path = install_path(base_dir, platform);
-    if is_executable(&path) {
-        Ok(path)
-    } else {
-        Err(BrowserError::NotInstalled {
-            path: path.display().to_string(),
-        })
-    }
 }
 
 /// The first library the loader could not find.

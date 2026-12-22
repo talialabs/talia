@@ -196,6 +196,21 @@ impl SessionRuntime for CodexSession {
         }
     }
 
+    async fn upload_feedback(
+        &self,
+        thread: &ProviderThread,
+        reason: Option<String>,
+    ) -> Option<Result<String, AdapterError>> {
+        let sent = self.0.upload_feedback(thread, reason).await;
+        Some(sent.map_err(|error| AdapterError::Protocol {
+            driver: driver(),
+            detail: "Failed to upload Codex thread feedback.".to_owned(),
+            reason: None,
+            payload: None,
+            cause: Some(cause(error)),
+        }))
+    }
+
     async fn close(&self) {
         self.0.end();
         self.0.client.close().await;

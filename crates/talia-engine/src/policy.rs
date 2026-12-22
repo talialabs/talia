@@ -29,6 +29,7 @@ pub fn may_change_nothing(command: &Command) -> bool {
             command.as_ref(),
             InternalCommand::ThreadBackgroundWorkSettle { .. }
                 | InternalCommand::ThreadInterruptUnresponsive { .. }
+                | InternalCommand::ThreadPullRequestWatchChecksReopen { .. }
         ),
         Command::Client(command) => match command.as_ref() {
             ClientCommand::ThreadVisit(_)

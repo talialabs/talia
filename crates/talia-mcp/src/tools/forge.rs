@@ -23,7 +23,7 @@ use talia_kernel::{
     AgentPullRequest, AgentPullRequests, ManagedCeiling, PullRequestActions, PushHooks,
     ThreadFolders,
 };
-use talia_model::{Thread, ThreadId};
+use talia_model::{CommandId, InternalCommand, Thread, ThreadId};
 use talia_prims::js;
 use talia_settlement::visible;
 
@@ -1107,9 +1107,47 @@ impl ForgeTool {
             asked["check"] = check.into();
         }
         let checks = self.ask("rerunChecks", asked).await?;
+        self.reopen_watch(caller, &checks).await;
         let mut result = located.identity();
         result.insert("checks".to_owned(), checks);
         Ok(Value::Object(result))
+    }
+
+    /// A watch of this thread that knows its checks no longer does, once some
+    /// run again. A failure does not undo the rerun.
+    async fn reopen_watch(&self, caller: &Arc<Caller>, checks: &Value) {
+        let rerun = checks.as_array().into_iter().flatten();
+        if !rerun.clone().any(|check| check["rerun"] == true) {
+            return;
+        }
+        let Ok(thread) = self.own_thread(caller).await else {
+            return;
+        };
+        let answered = pull_request_links(&thread).iter().any(|link| {
+            link.watch
+                .as_ref()
+                .and_then(Option::as_ref)
+                .is_some_and(|watch| watch.checks_pending.is_some())
+        });
+        let Some(dispatcher) = self.services.dispatcher.get().filter(|_| answered) else {
+            return;
+        };
+        let uuid = self.services.env.get().uuids.v4();
+        let command_id = format!("server:mcp-ci-rerun-checks:{}:{uuid}", thread.id);
+        let Ok(command_id) = CommandId::new(command_id) else {
+            return;
+        };
+        let command = InternalCommand::ThreadPullRequestWatchChecksReopen {
+            command_id,
+            thread_id: thread.id.clone(),
+            after_push: false,
+        };
+        let done = dispatcher
+            .dispatch(command.into(), Default::default())
+            .await;
+        if let Err(error) = done {
+            tracing::warn!(thread = %thread.id, error = %error, "a rerun did not reach the watch");
+        }
     }
 
     async fn respond(
