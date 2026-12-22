@@ -24,6 +24,7 @@ talia-app = { path = "../talia-app" }
 talia-auth = { path = "../talia-auth" }
 talia-contracts = { path = "../talia-contracts" }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
+talia-git = { path = "../talia-git" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-model = { path = "../talia-model" }
@@ -37,6 +38,7 @@ talia-timeline = { path = "../talia-timeline" }
 thiserror.workspace = true
 tokio.workspace = true
 unicode-normalization.workspace = true
+unicode-segmentation.workspace = true
 tokio-util.workspace = true
 tracing.workspace = true
 url.workspace = true
