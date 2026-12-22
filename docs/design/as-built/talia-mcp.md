@@ -53,18 +53,29 @@ The text agents get about these tools is upstream's (`talia-claude`'s `data/mcp-
 
 ## Thread tools
 
-`tools/threads/` is `OrchestratorMcpService`'s `listThreads`, `readThread`, `sendToThread` and `waitForThread`. `TaliaMcpThreads.test.ts` records upstream's answers to 96 calls over a small set of threads; `it::threads` stores the same events and compares every answer, and for a launch also what the launch service is asked for. The read asks for all of a thread's runs and keeps the newest itself, because `talia-reads` has not built the `latestRunLimit` filter.
+`tools/threads/` is `OrchestratorMcpService`'s `listThreads`, `readThread`, `sendToThread` and `waitForThread`. `TaliaMcpThreads.test.ts` records upstream's answers to 103 calls over a small set of threads; `it::threads` stores the same events and compares every answer, and for a launch also what the launch service is asked for. The read asks for all of a thread's runs and keeps the newest itself, because `talia-reads` has not built the `latestRunLimit` filter.
 
 Not built, and said so or left out:
 
-- `t3_thread_send` refuses `outputSchema`, and `t3_thread_wait` refuses `untilDelegatedWorkSettled`; a wait does not follow a restart's continuation and gives no `next`, `resultRun` or `pendingQuestionRequestIds`.
+- A wait does not follow a restart's continuation and gives no `next` or `pendingQuestionRequestIds`.
 - `t3_thread_configure` refuses a `modelSelection` of another provider instance: upstream switches the thread to it, and talia's tool does not do that yet.
 - `t3_thread_interrupt` with `stop` leaves the delegated tasks to `thread.stop` itself; upstream stops them beside it, so that a retry repeats only the stops that failed.
 - `t3_thread_group` is not listed: nothing in talia handles `thread.group.set` or the group-snooze rules behind it.
 - A repeated send whose steering target is gone is refused: upstream reads the command's receipt first.
 - Another environment (`environmentId`) on any of them.
 - `t3_thread_organize` settling the calling thread waits in this process: a restart forgets it, and the settle is not guarded against a run that starts between its last look and the command (upstream's `settleThreadIfUnchanged`).
-- `t3_thread_launch` refuses `outputSchema`, `notifyOnCompletion`, `scratch` and `reviewPullRequest`. The new thread joins no thread group, and a project's own overrides of `newWorktreesStartFromOrigin` are not read.
+- A launched thread joins no thread group, and a project's own overrides of `newWorktreesStartFromOrigin` are not read.
+
+`t3_thread_wait` with `untilDelegatedWorkSettled` asks `talia-cmd-delegation` through `DelegatedTasks::work_result` (`delegatedWorkResult`) and names `resultRun`. The reads have no `monitorNotificationsOnly` filter, so it picks the monitor's messages out itself. A restart's continuation is not followed here either. Compared with upstream: finished and failed runs, a thread without a run, one open delegated task and a turn still running; not compared: a named run with later messages, and a task's follow-up wake.
+
+Refused because it is not built, in these words:
+
+| Asked | Answer (`invalid_request`) |
+| --- | --- |
+| `t3_thread_launch` with `outputSchema`, `notifyOnCompletion`, `scratch` or `reviewPullRequest` | `<argument> is not built on this server yet. No thread was created. Call again without <argument>.` and then what to do instead: ask for the form in the message; `t3_thread_wait`/`_read`; your own project with a worktree; the pull request's URL in the message |
+| `t3_thread_send` with `outputSchema` | `outputSchema is not built on this server yet. Nothing was sent. Send again without outputSchema and ask in the text for the answer in the form you need.` |
+| `t3_thread_wait` with `untilDelegatedWorkSettled`, on a server without delegation | `untilDelegatedWorkSettled is not built on this server yet. Call again without untilDelegatedWorkSettled.` |
+| `t3_thread_configure` with another provider instance | `Switching a thread's provider is not built on this server yet. Nothing was changed. To use another provider, start a new thread on it with t3_thread_launch.` |
 
 `orchestrator_capabilities` does not scan the caller's folder for models only its own config adds: no snapshot here has any.
 

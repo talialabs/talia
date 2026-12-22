@@ -238,6 +238,35 @@ thread("t-native", 11, {
   createdBy: "agent",
   creationSource: "provider",
 });
+// A finished run whose delegated task is still at work.
+thread("t-delegating", 9);
+run("t-delegating", 1, "completed", 8);
+event(
+  "subagent.updated",
+  "t-delegating",
+  {
+    id: NodeId.make("node:t-delegating:task"),
+    threadId: ThreadId.make("t-delegating"),
+    runId: RunId.make("run:t-delegating:1"),
+    parentNodeId: NodeId.make("node:t-delegating:1"),
+    origin: "app_owned",
+    createdBy: "agent",
+    driver,
+    providerInstanceId: instanceId,
+    providerThreadId: null,
+    childThreadId: ThreadId.make("t-elsewhere"),
+    nativeTaskRef: null,
+    prompt: "Look into it.",
+    title: null,
+    model: null,
+    status: "running",
+    result: null,
+    startedAt: at(8),
+    completedAt: null,
+    updatedAt: at(8),
+  },
+  8,
+);
 
 const read = (label: string, args: Record<string, unknown>) =>
   ({ tool: "t3_thread_read", label, arguments: args }) as const;
@@ -303,6 +332,34 @@ const calls = [
   read("a thread that is not there", { threadId: "t-none" }),
   read("a link for an id", { threadId: `t3-thread://v2/${environmentId}/t-done` }),
   wait("a finished thread", { threadId: "t-done" }),
+  wait("delegated work of a finished thread", {
+    threadId: "t-done",
+    untilDelegatedWorkSettled: true,
+  }),
+  wait("delegated work of its first run", {
+    threadId: "t-done",
+    runId: "run:t-done:1",
+    untilDelegatedWorkSettled: true,
+  }),
+  wait("delegated work of a thread without a run", {
+    threadId: "t-settled",
+    untilDelegatedWorkSettled: true,
+  }),
+  wait("delegated work of a failed run", {
+    threadId: "t-failed",
+    untilDelegatedWorkSettled: true,
+  }),
+  wait("a run whose task is still at work", { threadId: "t-delegating" }),
+  wait("work a task holds open", {
+    threadId: "t-delegating",
+    untilDelegatedWorkSettled: true,
+    timeoutMs: 1,
+  }),
+  wait("delegated work of a run that goes on", {
+    threadId: "t-running",
+    untilDelegatedWorkSettled: true,
+    timeoutMs: 1,
+  }),
   wait("its first run", { threadId: "t-done", runId: "run:t-done:1" }),
   wait("a run of another thread", { threadId: "t-done", runId: "run:t-running:1" }),
   wait("a thread without a run", { threadId: "t-idle" }),

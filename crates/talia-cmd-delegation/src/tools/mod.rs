@@ -5,8 +5,8 @@
 use async_trait::async_trait;
 use serde_json::{Map, Value};
 use talia_kernel::{
-    AgentCaller, AgentToolFailure, DelegatedTasks, DispatchError, DispatchOptions, Dispatched,
-    RecordFilter,
+    AgentCaller, AgentToolFailure, Cause, DelegatedTasks, DispatchError, DispatchOptions,
+    Dispatched, RecordFilter,
 };
 use talia_model::*;
 use talia_prims::ids;
@@ -23,6 +23,7 @@ mod modes;
 mod provider;
 mod status;
 mod target;
+mod work;
 
 /// The command a call dispatches, the same when the call is repeated with its
 /// request id (`stableCommandId`).
@@ -91,6 +92,16 @@ fn is_live(shell: &ThreadShell, instance: &ProviderInstanceId) -> bool {
 
 #[async_trait]
 impl DelegatedTasks for Delegation {
+    async fn work_result(
+        &self,
+        thread_id: &ThreadId,
+        run: &Run,
+        anchor: Option<&Run>,
+    ) -> Result<Option<Run>, Cause> {
+        let result = self.work_result_of(thread_id, run, anchor).await;
+        result.map_err(talia_kernel::cause)
+    }
+
     async fn capabilities(
         &self,
         caller: &Thread,

@@ -993,6 +993,19 @@ pub struct AgentToolFailure {
 /// any order. A call is dropped when the agent gives up on it.
 #[async_trait]
 pub trait DelegatedTasks: Send + Sync {
+    /// The run whose reply answers for `run` once all the work it led to has
+    /// settled, and `None` while some is open (`delegatedWorkResult`).
+    /// `anchor` is set for a wait that named a run: later messages then start
+    /// work of their own.
+    async fn work_result(
+        &self,
+        _thread_id: &ThreadId,
+        _run: &Run,
+        _anchor: Option<&Run>,
+    ) -> Result<Option<Run>, Cause> {
+        Err(crate::cause("delegated work cannot be followed here"))
+    }
+
     /// `delegate_task`. With `mode: "wait"` it takes as long as upstream waits.
     async fn delegate(
         &self,
