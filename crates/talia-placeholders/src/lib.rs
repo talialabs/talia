@@ -8,8 +8,7 @@
 
 use axum::http::{Method, StatusCode, header};
 use serde_json::{Value, json};
-use talia_app::{Answer, Feature, Items, Placeholder, Registry, RpcError, Want};
-use talia_kernel::SettingsReader;
+use talia_app::{Answer, Feature, Placeholder, Registry, RpcError};
 
 const TRACES: &str = "/api/observability/v1/traces";
 
@@ -63,38 +62,6 @@ fn streams() -> [(&'static str, Value); 2] {
     ]
 }
 
-/// The driver of an instance, and for one the settings do not name, the name
-/// itself: that is what the built-in instances are called.
-fn driver_of(settings: &Want<dyn SettingsReader>, instance: &str) -> String {
-    settings
-        .get()
-        .and_then(|settings| {
-            let settings = settings.current();
-            let mut instances = settings.provider_instances.iter();
-            let (_, entry) = instances.find(|(id, _)| id.as_str() == instance)?;
-            Some(entry.driver.as_str().to_owned())
-        })
-        .unwrap_or_else(|| instance.to_owned())
-}
-
-/// No installation running, whichever instance is asked about. Upstream refuses
-/// those it cannot install.
-fn installation(settings: &Want<dyn SettingsReader>, instance: &str) -> Value {
-    json!({
-        "driver": driver_of(settings, instance), "operationId": null, "phase": "idle",
-        "downloadedBytes": 0, "totalBytes": null, "version": null,
-        "installedVersion": null, "canRemove": false, "message": null,
-    })
-}
-
-/// Items for the instance a payload names.
-fn per_instance(item: impl Fn(&str) -> Value + Send + Sync + 'static) -> Placeholder {
-    Placeholder::ThenOpenWith(Items::new(move |payload| {
-        let instance = payload["instanceId"].as_str();
-        instance.map(&item).into_iter().collect()
-    }))
-}
-
 /// What the user asked for and talia cannot do: a sentence that says what to do
 /// instead, rather than a defect about a method.
 fn refuse(refusal: impl Fn() -> RpcError + Send + Sync + 'static) -> Placeholder {
@@ -140,11 +107,6 @@ impl Feature for PlaceholdersFeature {
             let items = items.as_array().cloned().unwrap_or_default();
             app.placeholder(method, Placeholder::ThenOpen(items));
         }
-        let settings = app.wants::<dyn SettingsReader>();
-        app.placeholder(
-            "provider.install.subscribe",
-            per_instance(move |instance| installation(&settings, instance)),
-        );
         app.placeholder("agentSessions.import", refuse(no_history_import));
         app.http(Method::POST, TRACES, axum::routing::post(drop_traces));
     }

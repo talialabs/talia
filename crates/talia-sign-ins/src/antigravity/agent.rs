@@ -156,6 +156,8 @@ struct Disposable {
 impl Agy {
     /// How to run `agy acp` in `folder`.
     async fn command(&self, folder: &Path) -> Result<Command, Refused> {
+        // Which `agy` on PATH serves, before one is chosen.
+        self.instance.probe_path(false).await;
         let (instance, folder) = (Arc::clone(&self.instance), folder.to_owned());
         let prepared = tokio::task::spawn_blocking(move || instance.command(&folder, &[], None));
         let prepared = prepared.await.unwrap_or_else(|_| {

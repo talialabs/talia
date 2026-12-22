@@ -15,7 +15,6 @@ not listed stay open and silent through `talia-app`.
 | --- | --- | --- |
 | `agentSessions.import` | no task | Refuses, truly. No account's history is imported; T3 Code's threads come with `talia import`. |
 | `preview.reportProfiles` | no task | True: accepted and dropped. |
-| `provider.install.subscribe` | T48 (sign-ins) | True for every account: nothing is being installed. |
 | `server.getTraceDiagnostics` | no task | Says that no trace files are written. |
 | `server.reclaimDatabaseSpace` | no task | Refuses with the reason. |
 | `server.searchAcpRegistry` | no task | Says that the registry is not built. |
@@ -28,9 +27,6 @@ rest here. This crate also still registers `orchestration.subscribeShell`,
 `getArchivedShellSnapshot`, `getOlderSettledThreads`, `getThreadTitles`,
 `subscribeAuthAccess`, `server.getSettings` and `server.refreshProviders`;
 features answer all of those.
-
-The install state answers for every instance id, whether or not the settings name
-it, and names the instance's driver from the settings; upstream fails for an instance it cannot install.
 
 ## Refused
 
