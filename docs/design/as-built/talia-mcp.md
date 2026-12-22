@@ -129,40 +129,29 @@ What the machine's and the project's settings name goes to every session when it
 - `mcpGateway.servers` (`gateway_list.rs`) is what Settings → Tools lists. A server that is reached over HTTP is asked for its headers only (`outbound.rs`), to tell `unreachable` apart.
 - `tools.list` (`tool_list.rs`) is what a thread's sessions get, or what a new thread of a project would: the servers with their switches and the skills of every agent, those of the thread's folder first asked for. The web app of the pinned commit calls neither it nor `thread.tool-overrides.set`; other clients do. A thread whose worktree is gone is not scanned from the project's folder instead, as upstream does (`workspaceScanDirectory`).
 - `mcpGateway.serverIcons`, and `icon` in the list, are the favicon of a server's site (`icons.rs`): 24 KiB at most, redirects within the origin, kept 6 h (10 min when there is none). Upstream first asks a signed-in server for the icon it advertises in `initialize`; that belongs with signing in and is not built. Compared with upstream by scenario 26.
-- **The seam for signing in** is `McpSignIns` (`sign_ins.rs`): whoever builds `McpClientOAuth` provides it. Until then no sign-in is held and no server offers one, so a server that wants one says `no-sign-in`.
+- **The seam for signing in** is `McpSignIns` (`sign_ins.rs`), which `McpSignInFeature` provides; without it no sign-in is held and a server that wants one says `no-sign-in`.
 
 ## The gateway for the user's servers
 
-`gateway.rs` is `McpGateway` and `mcpGatewayPolicy`, `relay.rs` is `McpGatewayHttp`. With `mcpGatewayEnabled` on (the default), an HTTP server a sign-in is held for, at an address a token may go to (`outbound::destination`: HTTPS anywhere, HTTP to this machine only), is given to agents as `/mcp/up/<name>` with the session's own credential; the token is added here. **No sign-in can be held yet, so nothing is routed yet.** A request needs that credential, a route of it and settings that still give the thread the server; an open answer is cut off when the credential ends, the thread leaves its session (`McpLease::end_routes`, which `talia-sessions` calls), the settings change or `McpGatewayRoutes::server_changed` is called. Connections to a server wait as upstream's `fetch` does (`outbound.rs`): 10 s to connect, TLS included, 300 s for the headers of an answer and 300 s between two pieces of its body. Redirects are refused, a refused token is renewed once, and only the protocol headers go either way. Nothing of a request or an answer is logged. `tests/upstream/gateway-cases.tail.ts` records 20 requests and 31 policy cases against upstream's; `it::gateway` and `gateway::tests` compare them (one needs a credential upstream's registry would have revoked, and is skipped). Not recorded: `GET` and `DELETE`.
+`gateway.rs` is `McpGateway` and `mcpGatewayPolicy`, `relay.rs` is `McpGatewayHttp`. With `mcpGatewayEnabled` on (Labs → MCP gateway; off unless turned on), an HTTP server a sign-in is held for, at an address a token may go to (`outbound::destination`: HTTPS anywhere, HTTP to this machine only), is given to agents as `/mcp/up/<name>` with the session's own credential; the token is added here. A request needs that credential, a route of it and settings that still give the thread the server; an open answer is cut off when the credential ends, the thread leaves its session (`McpLease::end_routes`, which `talia-sessions` calls), the settings change or `McpGatewayRoutes::server_changed` is called. Connections to a server wait as upstream's `fetch` does (`outbound.rs`): 10 s to connect, TLS included, 300 s for the headers of an answer and 300 s between two pieces of its body. Redirects are refused, a refused token is renewed once, and only the protocol headers go either way. Nothing of a request or an answer is logged. `tests/upstream/gateway-cases.tail.ts` records 20 requests and 31 policy cases against upstream's; `it::gateway` and `gateway::tests` compare them (one needs a credential upstream's registry would have revoked, and is skipped). Not recorded: `GET` and `DELETE`.
 
-**Until talia can sign in to MCP servers itself, a server that needs a confidential OAuth client works only with `mcpGatewayEnabled` off:** with it on, the client secret is taken out of what an agent is given (`Gateway::route`), and the gateway has no sign-in to use it with.
+## Signing in to the user's servers
 
-For whoever builds signing in, see the next section.
+`McpSignInFeature` (`signin.rs`) is `mcpGateway.signIn.start`, `.complete` and `mcpGateway.signOut`, upstream's `McpSignInNotices` (`notices.rs`, command `mcp_sign_in.notice.record`) and the `McpSignIns` the gateway was waiting for. It is apart from `McpFeature` so that a test can bring its own.
 
-## Signing in: hand-over to the next builder
+**The files that store or send a token**, for review: `oauth/mod.rs` (the flow, refreshing, signing out), `oauth/grant.rs` (what is stored and whom a token may go to), `oauth/wire.rs` (every request to an authorization server), and `relay.rs`.
 
-Not started (Dec 22, after `3ddd84fb`). The coordinator's order: (1) `mcpGateway.signIn.start`, `.complete`, `mcpGateway.signOut`; (2) `mcpApps.callTool`, `.readResource`, `.toolInfo`, `.updateModelContext` (`apps/server/src/mcpApps`); (3) the tools `t3_mcp_servers_read`, `t3_mcp_server_update`; then `provider.mcpSignIn.*`. How to check and report: `~/talia-restart/BRIEF.md`.
+- A grant is `secrets/mcp-client-oauth-<hash of name and URL>.bin`, upstream's JSON (0600 in a 0700 directory). It serves only the exact URL and OAuth client it was granted for.
+- A refresh, a finished sign-in and their saving run in tasks of their own, which stopping waits for: a caller that goes away loses no rotated token. One lock per grant; a sign-out or a newer start during a slow one wins. A rotated grant that cannot be saved stays in memory and is used.
+- Refreshed 5 min ahead, also while nothing asks (at least 60 s apart). Only `invalid_grant` forgets a grant.
+- After a sign-in the server's startup failures are cleared, it leaves `dismissedMcpSignIns` (through `talia_settings::SettingsWriter`) and idle sessions that are offered it are released, so their next turn has it.
 
-**What the reviews demanded** (Opus reads this code, so keep the stored tokens in few files):
+Compared with upstream: `tests/upstream/TaliaMcpOAuth.test.ts` runs upstream's `McpClientOAuth` against a scripted server through the 23 scenarios of `oauth-scenarios.py` and records every request it sends and every answer (`wire/oauth.json`). The words of `McpGateway`'s refusals and of the notices were read, not recorded. In a browser: the walk step "an MCP server signed in to".
 
-- `access_token` returns only a grant stored for this exact URL and OAuth client.
-- A refresh and the saving of what it gives run in a task of their own: `relay.rs` drops the `access_token` future when an agent hangs up or a route ends, and a rotated refresh token would be lost.
+Not as upstream:
 
-**The seam** is `McpSignIns` (`sign_ins.rs`): `holds_token`, `offers_sign_in`, `access_token(server, refused)`, `sign_in_required(thread, server, handshake)`, `signed_in(thread, server)`. Only test fakes provide it. `gateway.rs`, `relay.rs` and `gateway_list.rs` already call it. After a sign-in or sign-out call `McpGatewayRoutes::server_changed(name)`. `gateway.rs` still lacks upstream's `signInTarget` (the candidate by thread, instance and name; the bindings hold it), `signInRequired` (a set per binding, read by the Codex adapter as `gatewaySignInRequired`), `routes` and `threadsOffering`.
-
-**Upstream** (`apps/server/src`, pinned checkout):
-
-- `mcp/McpClientOAuth.ts` (862 lines): all of OAuth and the store. `mcpApps/McpSignIn.ts` (888): the three calls (`gatewaySignInStart`, `Complete`, `SignOut`), `gatewayServers`, `saveServer` (what tool 3 uses), `provider.mcpSignIn` further up. `mcp/McpSignInNotices.ts` (101). `mcp/McpGateway.ts`. `packages/contracts/src/provider.ts:73-164` and `rpc.ts:2042-2060` for the wire; the types are generated in `talia-contracts-rpc`.
-- Tests to record from: `mcp/McpClientOAuth.test.ts`, `mcpApps/McpSignIn.test.ts`, and `mcp/McpGateway.test.ts`, whose mock server already does discovery, `/register` and `/token`. `tests/upstream/record.sh <private upstream worktree>` is this crate's recorder (`TALIA_MCP_ONLY=src/mcp/TaliaMcpGateway` for one part).
-
-**What reading it showed:**
-
-- A grant is kept in the secret store as JSON under `mcp-client-oauth-` + the first 32 hex digits of SHA-256(name, NUL, URL); here that store is `talia_settings::SecretFiles`. It is used only while `grantMatches` holds: same URL; a token endpoint that may be trusted with the configured secret; and the same configured client, or none then and none now.
-- Discovery: protected-resource metadata (path, root, then the address a 401 challenge names on the same origin), then the authorization server's (`oauth-authorization-server`, `openid-configuration` in two forms). The issuer must be the one asked, every endpoint must pass `outbound::destination`. Answers of 256 KiB at most, 15 s, no redirect.
-- PKCE S256; nothing listens on the redirect (`http://127.0.0.1:<random>/callback`), the user pastes the address back. A started sign-in lasts 10 min. A sign-out or a newer start during a slow one wins.
-- Refresh 5 min ahead, also in the background (at least 60 s apart), one at a time per grant. Only `invalid_grant` forgets a grant; an outage keeps it. A rotated grant that could not be saved stays in memory and is used.
-- After a sign-in: clear the server's startup failures, take it out of `dismissedMcpSignIns`, and reconnect live threads that are offered it: an idle session is released (`Sessions::release_unless_busy`), a busy one picks it up when it next opens.
-- The web app: `components/settings/ToolsSettingsPanel.tsx` and `McpServerDialog.tsx`. A walk step needs a fake OAuth server on this machine (plain HTTP to loopback is allowed), and has to pass in the redesigned look too (BRIEF).
+- An idle session is released and opened again, where upstream has a running session reconnect the server (`provider.mcpSignIn`, not built).
+- The icon a signed-in server advertises in `initialize` is not asked for.
 
 ## Pending question tool
 
@@ -178,7 +167,7 @@ talia-server's `first_turn/agent_tools.rs`.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - `t3_thread_send_attachments`, `t3_attachment_prepare_upload`/`_discard`, `t3_thread_transfer`, `t3_submit_output` (and so `outputSchema`).
 - The project tools beyond the list, themes; preview, devices, issues and the pull request tools beyond links.
-- Clients from outside a thread and OAuth; the methods for events and skills; signing in to one of the user's servers (`provider.mcpSignIn.*`, `mcpGateway.signIn.*`, `mcpGateway.signOut`), so the web app's button for that fails.
+- Clients from outside a thread and OAuth; the methods for events and skills; signing in through an agent's own OAuth (`provider.mcpSignIn.*`).
 - `mcpApps.*`.
 - The Stop hook that lets a turn end while a delegated task will still wake the thread.
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.
