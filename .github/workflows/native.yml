@@ -4,7 +4,9 @@ name: Native app
 
 on:
   push:
-    branches: [main, "ci/**"]
+    # Not ci/**: those branches are pushed over each other, and a push then counts as a change of
+    # `native` when only the branch before it had none. A commit that changes it goes to ci-native/ too.
+    branches: [main, "ci-native/**"]
     paths: ["native/**", ".github/workflows/native.yml"]
   pull_request:
     paths: ["native/**", ".github/workflows/native.yml"]
