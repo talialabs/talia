@@ -29,8 +29,8 @@ fn arguments(answer: &Value) -> (String, Map<String, Value>) {
     (tool["name"].as_str().unwrap().to_owned(), arguments)
 }
 
-fn same_result(answer: &Value, mine: Result<Value, Failure>, without: &[&str]) {
-    let mut mine = match mine {
+fn same_result(answer: &Value, mine: Result<Value, Failure>) {
+    let mine = match mine {
         Ok(ok) => json!({ "ok": ok }),
         Err(Failure { code, message }) => json!({ "error": { "code": code, "message": message } }),
     };
