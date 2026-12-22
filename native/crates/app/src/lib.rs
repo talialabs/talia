@@ -41,6 +41,8 @@ pub mod printed;
 pub mod right_panel;
 pub mod rows;
 pub mod scenes;
+pub mod scheduled_scenes;
+mod scheduled_view;
 pub mod settings_page;
 pub mod settings_scenes;
 pub mod sidebar;

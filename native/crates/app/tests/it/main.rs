@@ -15,6 +15,7 @@ mod field;
 mod machines;
 mod places;
 mod requests;
+mod scheduled;
 mod server;
 mod settings;
 mod sign_in;
