@@ -14,7 +14,7 @@ use talia_app::ClientSession;
 pub use talia_contracts::ServerProvidersItem as ProviderSnapshot;
 use talia_contracts::{
     OrchestrationV2CommandMessageDispatch, OrchestrationV2RemoteTaskChild,
-    OrchestrationV2ThreadHistoryOrigin, Project,
+    OrchestrationV2ThreadHistoryOrigin, Project, SecretReference,
 };
 use talia_model::*;
 use talia_provider::{
@@ -358,6 +358,10 @@ pub trait ProviderSnapshots: Send + Sync {
     async fn account_changed(&self, instance: &ProviderInstanceId) {
         self.refresh(instance).await;
     }
+    /// A person had this secret read once more and it could be
+    /// (`applySecretAndRefresh`): the instances that read it take the new value
+    /// and are checked.
+    async fn secret_checked(&self, _reference: &SecretReference) {}
     /// Finds out what an instance offers in one folder first, unless that is
     /// known (`refreshWorkspaceSnapshot`).
     async fn refresh_folder(

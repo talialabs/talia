@@ -28,6 +28,7 @@ mod outbox;
 mod ports;
 mod reactor;
 mod reads;
+mod secrets;
 mod sink;
 mod tables;
 #[cfg(any(test, feature = "testing"))]
@@ -49,6 +50,10 @@ pub use reactor::{EventFilter, Reactor};
 pub use reads::{
     EffectStatus, FolderUser, ItemTail, ReadError, Reads, RecentRuns, RecordFilter, RemoteResult,
     RoutableSubagent, SettledSubagents, StoredEffect, TurnStartContext,
+};
+pub use secrets::{
+    SecretReader, SecretUnresolved, drop_instance_secrets, instance_references, read_secret,
+    require_secret, resolve_instance, secret_label, secret_reference, unreadable_instance,
 };
 pub use sink::{
     CancelEffects, CommandCommit, CommandReceipt, Committed, EventSink, EventStream, Guard,

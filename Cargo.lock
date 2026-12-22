@@ -3925,6 +3925,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-secrets"
+version = "0.0.0"
+dependencies = [
+ "async-trait",
+ "regex",
+ "rustix",
+ "serde_json",
+ "talia-app",
+ "talia-contracts",
+ "talia-kernel",
+ "talia-prims",
+ "talia-provider",
+ "tempfile",
+ "tokio",
+ "tracing",
+]
+
+[[package]]
 name = "talia-server"
 version = "0.0.0"
 dependencies = [
@@ -3991,6 +4009,7 @@ dependencies = [
  "talia-schedules",
  "talia-schema",
  "talia-search",
+ "talia-secrets",
  "talia-session-effects",
  "talia-sessions",
  "talia-settings",
@@ -4088,7 +4107,9 @@ dependencies = [
  "talia-contracts",
  "talia-json",
  "talia-kernel",
+ "talia-prims",
  "talia-schema",
+ "talia-secrets",
  "talia-store",
  "tempfile",
  "thiserror 2.0.21",
