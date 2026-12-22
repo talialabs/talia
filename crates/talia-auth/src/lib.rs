@@ -26,7 +26,8 @@ pub use command_sessions::{CommandError, CommandSession, CommandSessions, standa
 pub use feature::AuthFeature;
 pub use files::{FileError, environment_id};
 pub use links::{
-    CodeRefused, LinkCode, LinkRefused, LinkSession, LinkSessions, LinkedCaller, McpClient,
+    Approver, CodeRefused, LinkCode, LinkRefused, LinkSession, LinkSessions, LinkedCaller,
+    McpClient,
 };
 pub use request::local_origin;
 pub use service::StartupPairing;

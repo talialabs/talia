@@ -229,7 +229,7 @@ talia-server's `first_turn/agent_tools.rs`.
 - A headless browser: `html_preview` has no screenshot and pages have no measured heights.
 - `recordHtmlRender`, which the adapters for OpenCode and ACP agents need (their results lose `structuredContent`).
 - The rest of preview; the rest of devices (interaction, recording).
-- The OAuth approval that signs in a client from outside a thread (its session is accepted, but nothing here makes one; `t3 thread` writes its own); the methods for events and skills.
+- The methods for events and skills.
 - MCP apps of Codex sessions.
 - For Codex: ending a turn while a delegated task will still wake the thread (`talia-claude` does it).
 - Forge detection: tools for forges count as listed for every project, as upstream does while it does not know.

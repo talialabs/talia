@@ -33,7 +33,7 @@ const ask = (origin, { method = "POST", path: route, json, form, text, headers =
   new Promise((resolve, reject) => {
     const body = json ? filled(JSON.stringify(json)) : form ? new URLSearchParams(Object.entries(form).map(([k, v]) => [k, filled(v)])).toString() : (text ?? "");
     const type = json ? "application/json" : form ? "application/x-www-form-urlencoded" : undefined;
-    const request = httpRequest(origin + route, {
+    const request = httpRequest(origin + filled(route), {
       method,
       headers: {
         ...(type && { "content-type": type }),
@@ -54,6 +54,7 @@ let side;
 try {
   side = await start(asked, dir, "right");
   kept.set("origin", side.origin);
+  kept.set("browser", side.cookie);
   for (const step of script) {
     if (step.code) {
       kept.set(step.code, (await side.post("/api/auth/pairing-token", step.of)).body.credential);
@@ -65,12 +66,14 @@ try {
       if (found) kept.set(name, found[1]);
     }
     // The web app's page answers a GET nobody else does; its text is not ours.
-    const page = answer.headers["content-type"]?.startsWith("text/html");
+    // The page a refused sign-in shows is a part of the answer.
+    const page = answer.headers["content-type"]?.startsWith("text/html") && !step.path.startsWith("/oauth/");
     answers.push({
       step: step.step,
       status: answer.status,
       type: answer.headers["content-type"],
       cache: answer.headers["cache-control"],
+      ...(answer.headers.location && { location: hidden(answer.headers.location) }),
       body: page ? "<page>" : hidden(answer.body),
     });
   }

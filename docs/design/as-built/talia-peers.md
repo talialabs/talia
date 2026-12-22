@@ -9,8 +9,12 @@ machines that hand work both ways have two links.
 - **Making links** (`links/`): `peerLinks.list`, `names`, `link`, `unlink`,
   `pairClient`, `pairLink`. The table is upstream's `peer_environment_links`; the
   token is `secrets/peer-link-<32 hex>.bin`, mode 600.
-- **Letting one in** (`accept/`): `POST /oauth/mcp/register`, `decision`, `token`,
-  `revoke` and `POST /api/peer-link/client-pairing`. The key of client ids is
+- **Letting one in** (`accept/`), a link or an agent from outside: the two
+  `/.well-known/oauth-*` documents, `GET /oauth/mcp/authorize` (on to the app's
+  `/connect-agent`), `POST /oauth/mcp/register`, `approval`, `decision`, `token`,
+  `revoke` and `POST /api/peer-link/client-pairing`. A person approves with a code from the
+  settings or, signed in in that browser, with one click. An agent's token gets into `/mcp`
+  alone and ends after thirty days; a link's is renewed by use. The key of client ids is
   `secrets/mcp-oauth-signing-key.bin`, as upstream's.
 - **Reading a thread there**: the link asks `GET /api/links/thread/stream`, `history`
   and `item` of the other side; `peerLinks.subscribeThread`, `threadHistoryPage` and
@@ -55,9 +59,10 @@ forgets a machine on the environments page.
 
 ## Missing or different
 
-- Agents from outside (Codex, Claude on another machine) cannot sign in:
-  registration refuses any software id but a link's. `/oauth/mcp/authorize`,
-  `/approval` and `/.well-known/oauth-*` are not there.
+- No approval on the hosted web app (`/approve-agent` through a T3 Connect tunnel):
+  `authorize` always leads to this server's own page. No managed policy, so no
+  `runtimeModeCeiling`, and links cannot be turned off.
+- There is no refresh token, as upstream: after thirty days an agent signs in again.
 - Handing a thread over to another machine and adopting one (`threadHandoff.*`).
 - A thread launched there does not join its launcher's group.
 - A launch here for a link that names no workspace follows the settings but not `t3.json`.

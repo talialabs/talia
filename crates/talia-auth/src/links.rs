@@ -91,7 +91,14 @@ pub struct LinkCode {
     pub expires_at: DateTimeUtc,
 }
 
-/// The accepting side of links. `talia-auth` provides it.
+/// A person's session that may approve a sign-in: it manages access, and it
+/// may hand out only what it holds (`approvingSession`).
+pub struct Approver {
+    pub session_id: String,
+    pub scopes: Vec<Scope>,
+}
+
+/// The accepting side of links and agents. `talia-auth` provides it.
 #[async_trait]
 pub trait LinkSessions: Send + Sync {
     /// The linked environment a request comes from, by its bearer token alone:
@@ -129,6 +136,11 @@ pub trait LinkSessions: Send + Sync {
         access: Access,
         revocations: u64,
     ) -> Result<LinkSession, LinkRefused>;
+
+    /// The session a request from a browser carries, if it may approve.
+    async fn approver(&self, _parts: &Parts) -> Option<Approver> {
+        None
+    }
 
     /// Spends a code for an agent's sign-in: an `AUTO-…` one made for exactly
     /// this access, or a plain one whose scopes cover it
@@ -400,6 +412,16 @@ impl LinkSessions for Service {
             return Err(CodeRefused::ApprovalCode);
         }
         self.spend(code, access, code_subject(access)).await
+    }
+
+    async fn approver(&self, parts: &Parts) -> Option<Approver> {
+        let session = self.check(parts).await.ok()?;
+        let holds = |scope| session.scopes.contains(&scope);
+        let may = holds(Scope::AccessWrite) && holds(Scope::OrchestrationRead);
+        may.then_some(Approver {
+            session_id: session.id,
+            scopes: session.scopes,
+        })
     }
 
     async fn spend_approval_code(&self, code: &str, access: Access) -> Result<(), CodeRefused> {
