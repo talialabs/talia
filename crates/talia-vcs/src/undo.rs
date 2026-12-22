@@ -4,7 +4,8 @@
 //! removal left with files in it.
 //!
 //! As in upstream the project's setup does not run there, and a branch that is
-//! gone is not made anew.
+//! gone is not made anew. In the folder of a task every checkout that is gone is
+//! made again, and one that something else is in the place of ends the undo.
 
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -17,6 +18,7 @@ use talia_model::Thread;
 use tokio_util::sync::CancellationToken;
 
 use crate::feature::{Services, Shared};
+use crate::restore_tasks::Again;
 
 /// How many random characters end the name of a folder set aside.
 const RANDOM: usize = 8;
@@ -213,6 +215,12 @@ impl Services {
         let (Some(path), Some(_)) = (&thread.worktree_path, &thread.branch) else {
             return None;
         };
+        if let Some(folder) = self.task_over(path.as_str()).await {
+            // What is gone, and whether another checkout is in its place, is seen
+            // when it is made again.
+            let is_its = self.is_managed_worktree(&folder.root).await;
+            return is_its.then_some(MissingWorktree::OfTask);
+        }
         let worktree = Path::new(path.as_str());
         // In doubt it is there.
         let there =
@@ -242,12 +250,21 @@ impl Services {
         let (Some(path), Some(branch)) = (&thread.worktree_path, &thread.branch) else {
             return Ok(None);
         };
+        if missing == MissingWorktree::OfTask {
+            if let Some(folder) = self.task_over(path.as_str()).await {
+                let made = self.restore_checkouts(&folder, branch, git, Again::ForUndo);
+                made.await.map_err(cause)?;
+            }
+            return Ok(None);
+        }
         let Some(project) = self.project(&thread.project_id).await else {
             return Ok(None);
         };
         let worktree = PathBuf::from(path.as_str());
         let replaced = match missing {
-            MissingWorktree::Gone => take_up(&worktree, Step::Aside, lease).await,
+            MissingWorktree::Gone | MissingWorktree::OfTask => {
+                take_up(&worktree, Step::Aside, lease).await
+            }
             MissingWorktree::SetAside => return Ok(take_up(&worktree, Step::Partly, lease).await),
             MissingWorktree::Leftover => {
                 let random = self.env.uuids.v4();
@@ -267,24 +284,34 @@ impl Services {
             }
         };
         tracing::warn!(thread = %thread.id, worktree = %path, %branch, ?missing, "recreating the worktree of an undo");
-        let cwd = Path::new(&project.workspace_root);
+        let made = self.check_out_branch(&project.workspace_root, path, branch, git);
+        // A folder that was set aside goes back when this fails.
+        made.await.map(|()| replaced)
+    }
+
+    /// Checks `branch` of `repository` out at `worktree`, where nothing is.
+    pub(crate) async fn check_out_branch(
+        &self,
+        repository: &str,
+        worktree: &str,
+        branch: &str,
+        git: &GitDriver,
+    ) -> Result<(), Cause> {
+        let cwd = Path::new(repository);
         let settings = WorktreeSettings {
             // Putting files back needs the lock of the index.
             refresh_index_before_returning: true,
-            ..self.worktree_settings(&project.workspace_root).await
+            ..self.worktree_settings(repository).await
         };
         let request = NewWorktree {
             cwd: cwd.to_owned(),
-            ref_name: branch.to_string(),
-            path: Some(path.to_string()),
+            ref_name: branch.to_owned(),
+            path: Some(worktree.to_owned()),
             ..NewWorktree::default()
         };
-        let made = async {
-            git.prune_worktrees(cwd).await?;
-            git.create_worktree(&request, &settings, None).await
-        };
-        // A folder that was set aside goes back when this fails.
-        made.await.map(|_| replaced).map_err(cause)
+        git.prune_worktrees(cwd).await.map_err(cause)?;
+        let made = git.create_worktree(&request, &settings, None).await;
+        made.map(drop).map_err(cause)
     }
 }
 

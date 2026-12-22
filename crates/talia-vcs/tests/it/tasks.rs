@@ -10,6 +10,7 @@ use talia_model::ProjectId;
 use talia_store::Query as _;
 
 use crate::fixture::Server;
+use crate::restore::thread_at;
 
 const PROJECT: &str = "project:task-folders";
 const THREAD: &str = "thread:tasks";
@@ -157,6 +158,19 @@ impl Case {
             };
             let payload = json!({ "cwd": self.project, "path": path, "force": remove["force"] });
             return Ok(answer(&server.call("vcs.removeWorktree", payload).await));
+        }
+        if step["undo"] == true {
+            let (path, branch) = self.made()?;
+            let mut thread = thread_at("project", Some(branch), path)?;
+            thread.project_id = serde_json::from_value(PROJECT.into())?;
+            let restores = &server.restores;
+            let missing = restores.missing_for_undo(&thread, true).await;
+            let missing = missing.context("this server made it")?;
+            let made = restores.make_again_for_undo(&thread, missing, None).await;
+            return Ok(match made {
+                Ok(aside) => json!({ "answer": aside.map(|_| "set aside") }),
+                Err(_) => json!({ "error": "failed" }),
+            });
         }
         let declared = json!({ "projectId": PROJECT });
         if step["layoutCommands"] == true {

@@ -332,7 +332,11 @@ impl WorktreeRestore for Missing {
     ) -> Result<Option<Box<dyn ReplacedFolder>>, Cause> {
         self.1.lock().unwrap().push("made");
         let left = || Box::new(Left(self.1.clone())) as Box<dyn ReplacedFolder>;
-        Ok((missing != MissingWorktree::Gone).then(left))
+        let has_left = matches!(
+            missing,
+            MissingWorktree::Leftover | MissingWorktree::SetAside
+        );
+        Ok(has_left.then(left))
     }
 }
 
@@ -377,6 +381,20 @@ async fn a_worktree_that_is_gone_is_there_before_the_agent() {
     let (case, notes) = missing(MissingWorktree::Gone, true, |_| {});
     case.run(false).await.unwrap();
     assert_eq!(*notes.lock().unwrap(), ["made", "opened"]);
+}
+
+/// Nothing is replaced in the folder of a task, so who else uses it matters only
+/// before the files are put back.
+#[tokio::test]
+async fn the_checkouts_of_a_task_are_there_before_others_are_looked_for() {
+    let (case, notes) = missing(MissingWorktree::OfTask, true, |_| {});
+    case.run(false).await.unwrap();
+    assert_eq!(*notes.lock().unwrap(), ["made", "opened"]);
+
+    let (mut case, notes) = missing(MissingWorktree::OfTask, true, |_| {});
+    case.rollback.imported = Want::ready(Arc::new(All) as _);
+    case.run(false).await.unwrap_err();
+    assert_eq!(*notes.lock().unwrap(), ["made"]);
 }
 
 /// What is left of a folder is removed only once the files are back.

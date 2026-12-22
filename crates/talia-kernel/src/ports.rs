@@ -737,6 +737,9 @@ pub enum MissingWorktree {
     /// The worktree is there, but an undo that was cut off, as by the end of the
     /// server, left files of the folder before it set aside.
     SetAside,
+    /// The thread works in the folder of a task: what is gone of its checkouts is
+    /// made again, and what is there stays.
+    OfTask,
 }
 
 /// The folder that was in the way of a new checkout. Dropped before
@@ -763,7 +766,8 @@ pub trait FolderLeases: Send + Sync {
     /// For an undo, from before the agent forgets its turns to the last file
     /// (`withWorkspaceLease`): the folder is not removed or used meanwhile. When
     /// it `restores_files`, also no turn starts in a folder above or below it
-    /// (`withCheckpointRestoreReservation`).
+    /// (`withCheckpointRestoreReservation`). In the folder of a task the same goes
+    /// for its other repositories.
     async fn undo(&self, worktree: &str, restores_files: bool) -> FolderLease;
     /// For the start of a turn, until its run is shown as running
     /// (`withTurnStartReservation`, `withTurnStartLeases`). No branch switch, pull
