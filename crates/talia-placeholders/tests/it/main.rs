@@ -4,7 +4,7 @@
 use std::sync::Arc;
 
 use serde_json::{Value, json};
-use talia_app::{App, Feature, Registry, RpcRequest};
+use talia_app::{App, Feature, Registry, RpcError, RpcRequest};
 use talia_contracts::ServerSettings;
 use talia_kernel::SettingsReader;
 use talia_placeholders::PlaceholdersFeature;
@@ -148,6 +148,27 @@ async fn an_instance_the_settings_do_not_name_is_idle() {
         assert_eq!(items.len(), 1, "{method}");
         assert_eq!(items[0]["phase"], "idle", "{method}");
     }
+}
+
+/// The app shows what these say, so they say it in the form it reads.
+#[tokio::test]
+async fn what_cannot_be_done_is_refused_in_a_sentence() {
+    let app = app();
+    let request = RpcRequest::local("projectClone.start", json!({}));
+    let Err(RpcError::Fail(error)) = app.rpc.call(request).await else {
+        panic!("a typed error");
+    };
+    let decoded: talia_contracts_rpc::OrchestrationDispatchCommandError =
+        serde_json::from_value(error.clone()).expect("upstream's error");
+    assert_eq!(error["_tag"], "OrchestrationDispatchCommandError");
+    let message = serde_json::to_value(decoded).expect("JSON");
+    assert!(message["message"].as_str().is_some_and(|text| text.contains("with git")));
+
+    let request = RpcRequest::local("agentSessions.import", json!({}));
+    let Err(RpcError::Die(sentence)) = app.rpc.call(request).await else {
+        panic!("a defect");
+    };
+    assert!(sentence.contains("talia import"), "{sentence}");
 }
 
 #[tokio::test]

@@ -1,5 +1,6 @@
-//! Empty and disabled answers for what the web app calls while it loads and no
-//! feature answers yet (`docs/upstream/12-client-calls-and-socket-server.md`,
+//! Empty and disabled answers for what the web app calls while it loads, and
+//! refusals with a sentence for two things it asks to do, where no feature
+//! answers yet (`docs/upstream/12-client-calls-and-socket-server.md`,
 //! 1(b) to 1(d)).
 //!
 //! A feature that registers one of these methods replaces the answer here
@@ -10,7 +11,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use axum::http::{Method, StatusCode, header};
 use serde_json::{Value, json};
-use talia_app::{Feature, Items, Placeholder, Registry, Want};
+use talia_app::{Answer, Feature, Items, Placeholder, Registry, RpcError, Want};
 use talia_kernel::{
     EffectError, EffectHandler, OrchestrationRegistry as _, PendingEffect, SettingsReader,
 };
@@ -153,6 +154,32 @@ fn per_instance(item: impl Fn(&str) -> Value + Send + Sync + 'static) -> Placeho
     }))
 }
 
+/// What the user asked for and talia cannot do: a sentence that says what to do
+/// instead, rather than a defect about a method.
+fn refuse(refusal: impl Fn() -> RpcError + Send + Sync + 'static) -> Placeholder {
+    Placeholder::AnswerWith(Answer::new(move |_| Err(refusal())))
+}
+
+/// `projectClone.start`. The app shows the message of this error of the
+/// method's own schema under "Clone failed".
+fn no_cloning() -> RpcError {
+    RpcError::Fail(json!({
+        "_tag": "OrchestrationDispatchCommandError",
+        "message": "Cloning from here is not built into this server yet. Clone it with git, \
+                    then add the folder.",
+    }))
+}
+
+/// `agentSessions.import`. None of the method's errors carries a sentence, and
+/// the welcome page shows its own: "Could not import thread history."
+fn no_history_import() -> RpcError {
+    RpcError::Die(
+        "This server cannot import history from an agent's own files yet. Threads kept by \
+         T3 Code come over with `talia import`."
+            .to_owned(),
+    )
+}
+
 /// The web app posts its traces whether or not anything collects them.
 async fn drop_traces() -> impl axum::response::IntoResponse {
     (
@@ -205,6 +232,8 @@ impl Feature for PlaceholdersFeature {
             per_instance(move |instance| installation(&settings, instance)),
         );
         app.placeholder("provider.auth.subscribe", per_instance(sign_in));
+        app.placeholder("projectClone.start", refuse(no_cloning));
+        app.placeholder("agentSessions.import", refuse(no_history_import));
         app.http(Method::POST, TRACES, axum::routing::post(drop_traces));
     }
 }

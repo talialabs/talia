@@ -16,7 +16,7 @@ previews takes it over.
 - `subscribeAuthAccess`: sign-in; the current session is not listed.
 - `server.getSettings` (upstream's defaults, from `talia-config`),
   `server.refreshProviders`, `server.getProviderRuntimeModeLimits` (no limits).
-- `preview.*`, terminals, scheduled tasks, project clones and content search,
+- `preview.*`, terminals, scheduled tasks, the list of project clones, content search,
   issues, peer links, MCP servers, prompt suggestions, discovered local servers
   (`scannedAt` is 1970: nothing was ever scanned).
 - `sourceControl.starred`: not starred, as for somebody who is not signed in.
@@ -26,6 +26,16 @@ previews takes it over.
 - `provider.install.subscribe` and `provider.auth.subscribe`: "nothing running" for
   every instance, with no way to sign in (`methods: []`). The install state names the
   instance's driver from the settings; upstream fails for an instance it cannot install.
+
+## Refused
+
+- `projectClone.start`: upstream's `OrchestrationDispatchCommandError`, whose message
+  the app shows under "Clone failed": clone with git, then add the folder. The app
+  offers cloning whatever `projectCloneTracking` says, so it cannot be hidden.
+- `agentSessions.import`: none of the method's errors carries a sentence, and the
+  welcome page shows its own ("Could not import thread history.") whatever the
+  server says. No capability or setting hides the import. The sentence, which names
+  `talia import`, only reaches the logs.
 
 ## Missing
 
