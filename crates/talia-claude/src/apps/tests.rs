@@ -62,6 +62,16 @@ fn rules_and_tools_are_upstreams() {
     assert_eq!(unread.collect::<Vec<_>>(), *each(&recorded, "unread"));
     let strange = json!({ "state": { "rules": [{ "behavior": "maybe", "rule": "x" }] } });
     assert_eq!(rules_of(&strange), None);
+    // A settings file Claude skipped may have held a rule that denies.
+    let state = |errors: Value| json!({ "state": { "rules": [], "errors": errors } });
+    assert_eq!(rules_of(&state(json!([]))), Some(&[][..]));
+    for errors in [
+        json!([{ "file": "settings.json" }]),
+        json!("bad"),
+        json!(null),
+    ] {
+        assert_eq!(rules_of(&state(errors.clone())), None, "{errors}");
+    }
 }
 
 #[test]

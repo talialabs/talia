@@ -136,9 +136,16 @@ pub(crate) fn rules_may_cover(rules: &[Value], behaviors: &[&str]) -> bool {
 }
 
 /// The rules in the CLI's answer to `list_permission_rules`; `None` when it has
-/// another shape.
+/// another shape, or when the CLI skipped a settings file it could not read,
+/// whose rules are then missing from the list.
 pub(crate) fn rules_of(answer: &Value) -> Option<&[Value]> {
-    let rules = answer.get("state")?.get("rules")?.as_array()?;
+    let state = answer.get("state")?;
+    match state.get("errors") {
+        None => {}
+        Some(Value::Array(errors)) if errors.is_empty() => {}
+        Some(_) => return None,
+    }
+    let rules = state.get("rules")?.as_array()?;
     let known = rules.iter().all(|rule| {
         matches!(rule["behavior"].as_str(), Some("allow" | "deny" | "ask"))
             && rule["rule"].is_string()

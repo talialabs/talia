@@ -355,12 +355,17 @@ async fn listen(
 async fn start(job: &Job, input: &StartTurn) -> Started {
     let mut ours = false;
     let prompt = async {
+        // Read before the check: a stop after it must not wait on this.
+        let mut input = input.clone();
+        if let Some(notes) = job.services.app_notes.get() {
+            input.app_context = notes.for_provider(&job.origin.thread).await;
+        }
         // The run can have been settled while the session was being prepared.
         if !job.controls.should_start_turn().await? {
             return Ok(false);
         }
         ours = true;
-        prompt(job, input).await?;
+        prompt(job, &input).await?;
         Ok(true)
     };
     // Without an answer the server is stopping, and nobody asks for this.
@@ -409,11 +414,6 @@ async fn prompt(job: &Job, input: &StartTurn) -> Result<(), Cause> {
         refused_before_prompt: false,
         cause: Some(cause(reason)),
     };
-    let mut input = input.clone();
-    if let Some(notes) = job.services.app_notes.get() {
-        input.app_context = notes.for_provider(&origin.thread).await;
-    }
-    let input = &input;
     if input.resume {
         if !features.resume_turn {
             return Err(cause(refuse(AdapterError::ResumeUnsupported {
