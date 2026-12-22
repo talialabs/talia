@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use rune::{Env, Key, KeyEvent, Runtime};
+use rune::{Env, Runtime};
 use talia_native::app::{App, Screen};
 use talia_native::{SIZE, host_with};
 use talia_native_client::Store;
@@ -93,7 +93,6 @@ fn pair_send_read_and_stop() {
         let last = main.and_then(|main| main.thread()?.runs.last().map(|run| run.status));
         last == Some(RunStatus::Interrupted)
     });
-    runtime.key(KeyEvent::from(Key::Escape));
     drop(runtime);
     tokio.block_on(server.kill());
 }

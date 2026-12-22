@@ -25,7 +25,17 @@ pub const ALL: &[(&str, Scene)] = &[
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
     ("tools", |app| {
-        tools(app, false);
+        let mut items = work("r1");
+        items.push(answer(
+            "answer",
+            "r1",
+            "The signal now starts at once. All 14 tests pass.",
+        ));
+        show(
+            app,
+            false,
+            thread_of(items, &[("r1", RunStatus::Completed)]),
+        );
         open(app, &["fold:first-words", "run-tests", "edit"]);
     }),
     ("streaming", |app| streaming(app, false)),

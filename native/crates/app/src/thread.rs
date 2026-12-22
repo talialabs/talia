@@ -86,6 +86,7 @@ fn conversation(app: &App, main: &Main, dark: bool) -> El {
         .w_full()
         .max_w(COLUMN + 2.0 * COLUMN_PAD)
         .px(COLUMN_PAD)
+        .pb(24.0)
         // One selection across messages, as on a page.
         .selection_group(true)
         .growth(GrowthSpec::default())

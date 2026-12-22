@@ -317,10 +317,11 @@ impl Main {
                 if self.thread_id() != Some(&thread) {
                     self.drafts.insert(thread, text);
                 } else if self.draft.text.is_empty() {
-                    self.draft = TextEdit::new(&text);
+                    self.draft.replace_text(text);
                 } else {
                     // What was typed since stays.
-                    self.draft = TextEdit::new(format!("{text}\n\n{}", self.draft.text));
+                    let both = format!("{text}\n\n{}", self.draft.text);
+                    self.draft.replace_text(both);
                 }
             }
             Event::Failed { reason } => self.notice = Some(reason),
@@ -391,16 +392,14 @@ impl Main {
         if self.thread_id() == Some(id) {
             return;
         }
-        let draft = std::mem::replace(
-            &mut self.draft,
-            TextEdit::new(self.drafts.remove(id).unwrap_or_default()),
-        );
-        if let Some(old) = self.thread_id()
-            && !draft.text.is_empty()
+        let draft = self.draft.text.to_string();
+        if let Some(old) = self.selected.take()
+            && !draft.is_empty()
         {
-            let old = old.to_owned();
-            self.drafts.insert(old, draft.text.to_string());
+            self.drafts.insert(old, draft);
         }
+        self.draft
+            .replace_text(self.drafts.remove(id).unwrap_or_default());
         self.notice = None;
         self.open.clear();
         self.selected = Some(id.to_owned());
@@ -416,7 +415,8 @@ impl Main {
         if text.is_empty() {
             return;
         }
-        self.draft = TextEdit::new("");
+        // Another `TextEdit` would lose the keyboard's focus.
+        self.draft.replace_text("");
         self.notice = None;
         self.act(Action::Send { thread, text });
         tx.scroll_to_bottom(SCROLL);

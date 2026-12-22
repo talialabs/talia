@@ -52,6 +52,14 @@ fn return_sends_and_empties_the_field() {
         "{last:?}"
     );
     assert_eq!(&*main_of(&runtime).draft.text, "");
+    // The field still has the keyboard.
+    enter(&mut runtime, "And the lamp?");
+    settle(&mut runtime);
+    let last = actions(&runtime).last();
+    assert!(
+        matches!(last, Some(Action::Send { text, .. }) if text == "And the lamp?"),
+        "{last:?}"
+    );
 }
 
 #[test]

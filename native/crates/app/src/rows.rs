@@ -1,7 +1,6 @@
 //! One row of a thread. A row is built from its [`Row`] alone, so that `memo` can keep it: what else
 //! it depends on belongs into the version in `thread.rs`.
 
-use rune::tok::Family;
 use rune::{Color, El, Icon, Tx, col, el, icon, row, text};
 use rune_kit::Markdown;
 use talia_native_client::thread::{Item, Kind, Older, Status, Tool, ToolKind};
@@ -199,12 +198,12 @@ fn work(item: &Item, shown: &Shown, line: &Line, detail: Option<El>) -> El {
         .items_center()
         .child(icon(line.icon, 16.0).color(ink))
         .child(text(line.title).font(SMALL_MEDIUM).color(ink))
-        .child(
+        .children((!line.subject.is_empty()).then(|| {
             text(line.subject)
-                .font(SMALL.family(Family::Mono))
+                .font(SMALL.mono())
                 .color(look.muted)
-                .truncate(),
-        );
+                .truncate()
+        }));
     let Some(detail) = detail else {
         return col().child(head);
     };
@@ -279,7 +278,7 @@ fn code(look: &Look, words: &str) -> El {
         })
         .child(
             text(words)
-                .font(TINY.family(Family::Mono).lh(18.0))
+                .font(TINY.mono().lh(18.0))
                 .color(look.text)
                 .wrap_anywhere()
                 .selectable(true),
