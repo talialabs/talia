@@ -136,7 +136,7 @@ for name in $failed; do
   while IFS= read -r step; do
     again=$out/$name-again/${#alone[@]}
     mkdir -p "$again"
-    if "$root/crates/talia-server/tests/web/walk" --package "$folder" --look "$look" --out "$again" --only "$step" >"$again.log" 2>&1
+    if "$root/crates/talia-server/tests/web/walk" --package "$folder" --look "$look" --out "$again" --only "$step" </dev/null >"$again.log" 2>&1
     then alone+=("passes alone: $step")
     else alone+=("fails alone too: $step")
     fi
