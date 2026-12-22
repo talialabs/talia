@@ -146,6 +146,10 @@ fn linked_view(thread: &Value) -> Option<String> {
     )
 }
 
+/// What a reader last reported of a pull request: its state, whether it is a
+/// draft, and when.
+type Report = (String, Option<bool>, i64);
+
 /// Reorders are told at once and then at most once a window.
 #[derive(Default)]
 struct Window {
@@ -163,7 +167,7 @@ pub(crate) struct Live {
     views: Mutex<LinkedViews>,
     linked: watch::Sender<u64>,
     window: Mutex<Window>,
-    reported: Mutex<IndexMap<String, (String, Option<bool>, i64)>>,
+    reported: Mutex<IndexMap<String, Report>>,
     ended: Mutex<VecDeque<String>>,
 }
 
