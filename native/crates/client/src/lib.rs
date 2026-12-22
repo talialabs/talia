@@ -48,7 +48,8 @@ pub mod wire;
 pub mod work;
 
 pub use client::{
-    Action, Call, Client, Event, Follow, NOT_REACHED, News, RunView, Script, View, new_id,
+    Action, Call, Client, Event, Follow, NOT_CONNECTED, NOT_REACHED, News, RunView, Script, View,
+    new_id,
 };
 pub use pairing::Pairing;
 pub use rpc::Refusal;
