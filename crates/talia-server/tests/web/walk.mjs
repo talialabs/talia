@@ -183,12 +183,14 @@ function importedSandbox(root) {
 }
 
 const root = createRoot();
+const others = [];
 let forgetClaude;
 let browser;
 let server;
 const finish = async (code) => {
   await browser?.close().catch(() => {});
   await server?.stop();
+  for (const other of others) await other.stop();
   killEverything();
   forgetClaude?.();
   putBack();
@@ -298,6 +300,16 @@ try {
   const walk = {
     kept: [], real, isUpstream, look: values.look, sandbox, origin, port, token: server.token,
     page: await open(), open, calls, settle, shoot: (...args) => shoot(...args), detail, running, commandRuns,
+    /** Another machine: the same program with a home of its own. */
+    another: async (name) => {
+      const its = createSandbox(root, name.replaceAll(" ", "-"));
+      const file = join(its.base, "userdata", "settings.json");
+      const before = existsSync(file) ? JSON.parse(readFileSync(file, "utf8")) : {};
+      writeFileSync(file, JSON.stringify({ ...before, environmentName: name }));
+      const other = await startServer({ command, upstream, sandbox: its, port: await freePort() });
+      others.push(other);
+      return other;
+    },
     restart: async () => {
       await server.stop();
       server = await startServer({ command, upstream, sandbox, port });
