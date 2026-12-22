@@ -28,5 +28,6 @@ tokio-tungstenite.workspace = true
 url.workspace = true
 
 [dev-dependencies]
+talia-native-testing = { path = "../testing" }
 talia-contracts-rpc.workspace = true
 tempfile.workspace = true

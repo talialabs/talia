@@ -446,15 +446,15 @@ impl Worker {
                 let mut changed = false;
                 for value in values {
                     let applied = serde_json::from_str::<ThreadItem>(value.get())
-                        .map_err(|_| Gap)
+                        .map_err(|error| Gap(error.to_string()))
                         .and_then(|item| thread.apply(item));
                     match applied {
                         Ok(change) => changed |= change,
-                        Err(Gap) if thread.sequence().is_none() => {
-                            thread.set_problem("This thread cannot be read.".to_owned());
+                        Err(Gap(reason)) if thread.sequence().is_none() => {
+                            thread.set_problem(format!("This thread cannot be read: {reason}"));
                             changed = true;
                         }
-                        Err(Gap) => {
+                        Err(Gap(_)) => {
                             thread.forget_place();
                             return self.subscribe_thread(link).await;
                         }

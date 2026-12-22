@@ -22,7 +22,8 @@ const PART: char = '\u{1e}';
 pub type RequestId = u64;
 
 /// `/ws` with what this client can do. The session goes into a header.
-pub(crate) fn socket_url(origin: &str) -> String {
+#[must_use]
+pub fn socket_url(origin: &str) -> String {
     let origin = origin.replacen("http", "ws", 1);
     let protocol = crate::http::PROTOCOL;
     format!("{origin}/ws?orchestrationProtocol={protocol}&frameParts=1&ackWindow={LARGEST_WINDOW}")

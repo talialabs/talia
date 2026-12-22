@@ -140,6 +140,19 @@ pub async fn pair(pairing: &Pairing) -> Result<Session, HttpError> {
     })
 }
 
+/// [`pair`] for a caller without a runtime. Waits for the server: not for the thread that draws.
+///
+/// # Errors
+/// As [`pair`], and when the system gives no runtime.
+pub fn pair_blocking(pairing: &Pairing) -> Result<Session, HttpError> {
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build();
+    let runtime = runtime
+        .map_err(|error| HttpError::Unreachable(pairing.origin.clone(), error.to_string()))?;
+    runtime.block_on(pair(pairing))
+}
+
 /// The rows of a thread before a cursor.
 pub(crate) async fn history(
     session: &Session,

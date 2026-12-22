@@ -360,8 +360,8 @@ impl Entry {
 }
 
 /// The stream does not fit what is known: the thread has to be read anew.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Gap;
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Gap(pub String);
 
 pub struct ThreadFold {
     id: String,
@@ -414,7 +414,7 @@ impl ThreadFold {
     /// [`Gap`] when the thread has to be read anew.
     pub fn apply(&mut self, item: ThreadItem) -> Result<bool, Gap> {
         match item {
-            ThreadItem::Snapshot { snapshot } => {
+            ThreadItem::Snapshot(snapshot) => {
                 self.restore(*snapshot);
                 Ok(true)
             }
@@ -490,7 +490,7 @@ impl ThreadFold {
 
     fn event(&mut self, kind: &str, payload: Value) -> Result<bool, Gap> {
         fn read<T: for<'a> Deserialize<'a>>(payload: Value) -> Result<T, Gap> {
-            serde_json::from_value(payload).map_err(|_| Gap)
+            serde_json::from_value(payload).map_err(|error| Gap(error.to_string()))
         }
         match kind {
             "turn-item.updated" => {
@@ -551,6 +551,7 @@ impl ThreadFold {
     }
 
     fn text(&mut self, delta: &TextDelta) -> Result<bool, Gap> {
+        let misfit = || Gap(format!("text that does not fit item {}", delta.id));
         let item = match delta.target {
             DeltaTarget::TurnItem => &delta.id,
             // Messages and plans are drawn from their items.
@@ -563,13 +564,13 @@ impl ThreadFold {
             .entries
             .iter_mut()
             .rfind(|entry| entry.wire.id == *item)
-            .ok_or(Gap)?;
-        let item = Arc::make_mut(entry.item.as_mut().ok_or(Gap)?);
+            .ok_or_else(|| Gap("text for an unknown item".to_owned()))?;
+        let item = Arc::make_mut({ entry.item.as_mut() }.ok_or_else(misfit)?);
         let (Kind::Assistant { text, streaming }
         | Kind::Reasoning { text, streaming }
         | Kind::Plan { text, streaming }) = &mut item.kind
         else {
-            return Err(Gap);
+            return Err(misfit());
         };
         let known = if text.is_ascii() {
             text.len()
@@ -577,7 +578,7 @@ impl ThreadFold {
             text.encode_utf16().count()
         };
         if !*streaming || known != delta.offset {
-            return Err(Gap);
+            return Err(misfit());
         }
         text.push_str(&delta.chunk);
         if delta.done {

@@ -1682,11 +1682,25 @@ dependencies = [
  "serde_json",
  "talia-contracts-rpc",
  "talia-json",
+ "talia-native-testing",
  "tempfile",
  "thiserror",
  "tokio",
  "tokio-tungstenite",
  "url",
+]
+
+[[package]]
+name = "talia-native-testing"
+version = "0.0.0"
+dependencies = [
+ "futures-util",
+ "serde_json",
+ "talia-json",
+ "talia-native-client",
+ "tempfile",
+ "tokio",
+ "tokio-tungstenite",
 ]
 
 [[package]]

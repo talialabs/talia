@@ -126,7 +126,7 @@ pub struct PendingRequest {
 #[serde(tag = "kind")]
 pub enum ThreadItem {
     #[serde(rename = "snapshot")]
-    Snapshot { snapshot: Box<ThreadSnapshot> },
+    Snapshot(Box<ThreadSnapshot>),
     #[serde(rename = "event")]
     Event { sequence: i64, event: DomainEvent },
     #[serde(rename = "text-delta")]
