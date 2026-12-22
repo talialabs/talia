@@ -345,9 +345,8 @@ async fn a_session_given_up_while_it_is_set_up_leaves_no_agent_behind() {
     agent.killed(0).await;
 }
 
-/// The end of a stopped turn and the news that the next one starts the agent
-/// anew are two steps: together, the news can be stored first and split the
-/// text of the turn.
+/// That the next turn starts the agent anew is told once the cancel has
+/// returned, not when the turn ends before it.
 #[tokio::test]
 async fn the_restart_after_stop_is_told_after_the_turn() {
     let agent = Agent::new(usual());

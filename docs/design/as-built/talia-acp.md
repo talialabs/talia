@@ -60,9 +60,9 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
 - After a Stop upstream starts the agent anew, begins a session of its own in it and
   only then reopens the thread's. talia does the same.
 - The step `launch` of a session that waits for a new process is written by another
-  writer than the end of the turn. It may not be said in one step with the turn's last
-  events, or it is stored first and the live stream sends the last piece of text as two
-  changes. So it is said only when the turn has ended.
+  writer than the run's events, so nothing orders the two: it can be stored before a
+  turn's last text. It is marked, as upstream does, once the cancel has returned,
+  which does not change that.
 - `agent.cancel()` has a time of its own (15 s, then the process is killed). A shorter
   limit around it drops the kill.
 - A task that reads an agent holds its connection, so dropping a start or a session

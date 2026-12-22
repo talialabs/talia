@@ -740,9 +740,9 @@ impl Shared {
                 state.finish(self, Ending::Interrupted, None, out, now);
             }
         });
-        // What the agent runs on its own ends with its process. That the next
-        // turn starts it anew is said in a step of its own, after the turn's
-        // end: in one step with its last events, it can be stored first.
+        // What the agent runs on its own ends with its process. As upstream,
+        // the restart is marked only once the cancel has returned: a turn that
+        // ends before that says nothing of it.
         let flavor = &self.adapter.flavor;
         if !stopped || (flavor.restarts_after_interrupt() && input.request_runtime_restart) {
             self.update(|state, out, now| {
