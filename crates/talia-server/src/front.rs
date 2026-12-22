@@ -12,8 +12,11 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::{MethodRouter, any_service};
 use serde::Serialize;
 use talia_app::App;
+use talia_prims::Clock;
 use talia_store::MigrationProgress;
 use tokio::sync::watch;
+
+use crate::deadline;
 
 #[derive(Clone)]
 pub enum Stage {
@@ -51,21 +54,29 @@ struct StartupStatus {
     migration: Option<Migration>,
 }
 
-pub fn service(stage: watch::Receiver<Stage>) -> Router {
-    Router::new().fallback(answer).with_state(stage)
+#[derive(Clone)]
+struct Front {
+    stage: watch::Receiver<Stage>,
+    /// Times the bodies of requests.
+    clock: Arc<dyn Clock>,
+}
+
+pub fn service(stage: watch::Receiver<Stage>, clock: Arc<dyn Clock>) -> Router {
+    let front = Front { stage, clock };
+    Router::new().fallback(answer).with_state(front)
 }
 
 /// As Node's server, which keeps an idle connection for upstream's 95 seconds.
 /// Ours stays open longer, so a client that trusts this never writes into a
 /// closed one.
-async fn answer(stage: State<watch::Receiver<Stage>>, request: Request) -> Response {
+async fn answer(State(front): State<Front>, request: Request) -> Response {
     let closes = request.version() != Version::HTTP_11
         || request
             .headers()
             .get(header::CONNECTION)
             .and_then(|value| value.to_str().ok())
             .is_some_and(|value| value.eq_ignore_ascii_case("close"));
-    let mut response = answer_now(stage, request).await;
+    let mut response = answer_now(front, request).await;
     let headers = response.headers_mut();
     if !closes && !headers.contains_key(header::CONNECTION) {
         headers.insert(header::CONNECTION, HeaderValue::from_static("keep-alive"));
@@ -74,13 +85,16 @@ async fn answer(stage: State<watch::Receiver<Stage>>, request: Request) -> Respo
     response
 }
 
-async fn answer_now(State(mut stage): State<watch::Receiver<Stage>>, request: Request) -> Response {
+async fn answer_now(front: Front, request: Request) -> Response {
+    let Front { mut stage, clock } = front;
     loop {
         let now = stage.borrow_and_update().clone();
         match now {
             Stage::Opening(migration) => return unavailable(&request, migration),
             Stage::Stopping => return unavailable(&request, None),
-            Stage::Ready(app) => return app.call(request, ()).await,
+            Stage::Ready(app) => {
+                return deadline::within(&*clock, request, |request| app.call(request, ())).await;
+            }
             Stage::Starting => {
                 if stage.changed().await.is_err() {
                     return unavailable(&request, None);
@@ -188,7 +202,11 @@ mod tests {
             .header(name, value)
             .body(Body::empty())
             .unwrap();
-        let mut response = answer(State(stage.clone()), request).await;
+        let front = Front {
+            stage: stage.clone(),
+            clock: Arc::new(talia_prims::ManualClock::at(0)),
+        };
+        let mut response = answer(State(front), request).await;
         let body = std::mem::take(response.body_mut());
         let body = to_bytes(body, usize::MAX).await.unwrap();
         (response, String::from_utf8(body.to_vec()).unwrap())
