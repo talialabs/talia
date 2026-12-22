@@ -359,11 +359,15 @@ impl BranchLookup {
         .map_err(failed_git)?;
         let held = self.git.list_local_branch_names(folder).await;
         if !held.map_err(failed_git)?.iter().any(|name| name == branch) {
-            let start = self.git.resolve_commit(folder, "FETCH_HEAD").await;
-            self.git
-                .create_branch(folder, branch, &start.map_err(failed_git)?)
-                .await
-                .map_err(failed_git)?;
+            // In one step: a checkout git refuses leaves no branch behind.
+            self.checkout_git(
+                cwd,
+                "ForgejoSourceControlProvider.checkoutChangeRequest",
+                &["checkout", "--quiet", "-b", branch, "FETCH_HEAD"],
+            )
+            .await
+            .map_err(failed_git)?;
+            return Ok(());
         }
         let (Ok(folder_name), Ok(ref_name)) = (NonBlankString::new(cwd), GitRefName::new(branch))
         else {
@@ -609,7 +613,97 @@ impl PullRequestCheckout for BranchLookup {
 
 #[cfg(test)]
 mod tests {
-    use super::{Locator, Reference, parse, remote_for};
+    use std::collections::HashMap;
+    use std::path::Path;
+    use std::sync::Arc;
+
+    use talia_git::{GitDriver, GitSettings};
+    use talia_prims::{SystemClock, SystemRandom, Uuids};
+
+    use super::{At, BranchLookup, Locator, Reference, parse, remote_for};
+    use crate::github::{Endpoints, GhProcess, GitHub, GitHubConfig, NoSettings};
+
+    fn git(folder: &Path, args: &[&str]) -> String {
+        let done = std::process::Command::new("git")
+            .args(args)
+            .current_dir(folder)
+            .env("GIT_CONFIG_GLOBAL", "/dev/null")
+            .env("GIT_AUTHOR_NAME", "A")
+            .env("GIT_AUTHOR_EMAIL", "a@example.test")
+            .env("GIT_COMMITTER_NAME", "A")
+            .env("GIT_COMMITTER_EMAIL", "a@example.test")
+            .output()
+            .unwrap();
+        assert!(done.status.success(), "{args:?}: {done:?}");
+        String::from_utf8_lossy(&done.stdout).trim().to_owned()
+    }
+
+    /// Fetching a pull request's head and switching to it: what git refuses
+    /// leaves no branch behind.
+    #[tokio::test]
+    async fn a_refused_checkout_of_a_fetched_head_leaves_no_branch() {
+        let home = tempfile::tempdir().unwrap();
+        let (source, folder) = (home.path().join("source"), home.path().join("app"));
+        for one in [&source, &folder] {
+            std::fs::create_dir(one).unwrap();
+            git(one, &["init", "-q", "-b", "trunk"]);
+            git(one, &["commit", "-q", "--allow-empty", "-m", "one"]);
+        }
+        std::fs::write(source.join("added"), "theirs").unwrap();
+        git(&source, &["add", "added"]);
+        git(&source, &["commit", "-q", "-m", "two"]);
+        git(&source, &["update-ref", "refs/pull/4/head", "HEAD"]);
+        std::fs::write(folder.join("added"), "mine").unwrap();
+
+        let env = HashMap::from([
+            ("PATH".to_owned(), "/usr/bin:/bin".to_owned()),
+            (
+                "HOME".to_owned(),
+                home.path().to_string_lossy().into_owned(),
+            ),
+            ("GIT_CONFIG_GLOBAL".to_owned(), "/dev/null".to_owned()),
+        ]);
+        let vars = env
+            .iter()
+            .map(|(name, value)| (name.into(), value.into()))
+            .collect::<Vec<(std::ffi::OsString, _)>>();
+        let uuids = Uuids::new(Arc::new(SystemRandom), Arc::new(SystemClock::new()));
+        let settings = GitSettings::new(vars.iter().cloned().collect());
+        let driver = GitDriver::new(settings, Arc::new(uuids));
+        let github = GitHub::new(GitHubConfig {
+            gh: GhProcess {
+                program: "gh".into(),
+                env: vars,
+                cwd: home.path().to_owned(),
+            },
+            clock: Arc::new(SystemClock::new()),
+            settings: Arc::new(NoSettings),
+            endpoints: Arc::new(|_| Endpoints {
+                rest: "http://127.0.0.1:9".to_owned(),
+                graphql: "http://127.0.0.1:9".to_owned(),
+            }),
+        });
+        let lookup = BranchLookup::new(driver, github, env);
+        let cwd = folder.to_string_lossy().into_owned();
+        let from = source.to_string_lossy().into_owned();
+        let what = [from.as_str(), "refs/pull/4/head"];
+        let at = || At {
+            operation: "checkoutChangeRequest",
+            reference: "4",
+        };
+        let refused = lookup.check_out_fetched(&cwd, &what, "pulls/4", at()).await;
+        assert!(refused.is_err());
+        assert_eq!(git(&folder, &["branch", "--list", "pulls/4"]), "");
+
+        std::fs::remove_file(folder.join("added")).unwrap();
+        let done = lookup.check_out_fetched(&cwd, &what, "pulls/4", at());
+        done.await.unwrap();
+        assert_eq!(git(&folder, &["branch", "--show-current"]), "pulls/4");
+        assert_eq!(
+            std::fs::read_to_string(folder.join("added")).unwrap(),
+            "theirs"
+        );
+    }
 
     fn acme(name: &str) -> Locator {
         Locator {

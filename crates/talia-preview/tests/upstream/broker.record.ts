@@ -167,8 +167,8 @@ const calls = await Effect.runPromise(
 );
 
 /** What the decoder says of arguments that fit the advertised schema. */
-const refusal = (name: string, input: unknown) => {
-  const decode = Schema.decodeUnknownExit((contracts as any)[name], { errors: "all" });
+const refusal = (name: string, input: unknown, errors: "all" | "first" = "all") => {
+  const decode = Schema.decodeUnknownExit((contracts as any)[name], { errors });
   const exit = decode(input);
   if (Exit.isSuccess(exit)) return { name, input, message: null };
   const failure: any = Cause.squash(exit.cause);
@@ -197,6 +197,59 @@ const refusals = [
   refusal(resize, { mode: "preset" }),
   refusal(resize, { mode: "preset", preset: "iphone-se", width: 300, height: 300 }),
   refusal(resize, { mode: "preset", preset: "iphone-se", orientation: "landscape" }),
+  ...Object.entries({
+    PreviewAutomationClickInput: [
+      {},
+      { locator: "a" },
+      { selector: "a", locator: "b" },
+      { x: 1 },
+      { x: 1, y: 2 },
+      { x: 1, y: 2, locator: "a" },
+    ],
+    PreviewAutomationHoverInput: [{}, { y: 2 }, { selector: "a" }],
+    PreviewAutomationSelectInput: [
+      { values: [] },
+      { values: [], selector: "a", locator: "b" },
+      { values: ["x"], locator: "a" },
+    ],
+    PreviewAutomationDragInput: [{ source: "a", target: "b" }],
+    PreviewAutomationUploadInput: [
+      { paths: [] },
+      { paths: ["/a"], selector: "a", locator: "b" },
+    ],
+    PreviewAutomationTypeInput: [{ text: "" }, { text: "a", selector: "a", locator: "b" }],
+    PreviewAutomationPressInput: [{ key: " " }, { key: "a" }],
+    PreviewAutomationScrollInput: [
+      {},
+      { deltaX: 0 },
+      { deltaY: 1, selector: "a", locator: "b" },
+    ],
+    PreviewAutomationWaitForInput: [
+      {},
+      { timeoutMs: 5 },
+      { selector: "a", locator: "b" },
+      { text: " x " },
+      { urlIncludes: "/a" },
+    ],
+  }).flatMap(([name, inputs]) => inputs.map((input) => refusal(name, input, "first"))),
+  // What the decoder says of a member an action needs, and of blank ones.
+  ...(
+    [
+      ["Type", {}],
+      ["Press", {}],
+      ["Press", { key: "" }],
+      ["Press", { key: " a" }],
+      ["Select", { locator: "a" }],
+      ["Drag", {}],
+      ["Drag", { source: "a" }],
+      ["Upload", {}],
+      ["Upload", { paths: [""] }],
+      ["Click", { locator: " " }],
+      ["Drag", { source: " ", target: "b" }],
+      ["WaitFor", { text: " " }],
+      ["WaitFor", { urlIncludes: " " }],
+    ] as const
+  ).map(([name, input]) => refusal(`PreviewAutomation${name}Input`, input, "first")),
 ];
 
 const viewports = [

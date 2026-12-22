@@ -10,7 +10,7 @@ use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HeaderMap, HeaderValue, LINK, L
 use serde_json::Value;
 use url::Url;
 
-use crate::forgejo::{ForgejoError, Reply, next_of};
+use crate::forgejo::{ForgejoError, Reply, hostname, next_of};
 use crate::github::{Method, Transport};
 
 const MAX_BYTES: usize = 8 * 1024 * 1024;
@@ -35,33 +35,38 @@ impl Keys {
         found.map(|(_, token)| token.as_str())
     }
 
-    /// The hosts that serve a remote on `host`: the one of that name, and the
-    /// one it is an SSH name of. `fj` cannot hold a server below a path.
+    /// The servers `fj` holds, without those below a path, which it cannot.
+    fn servers(&self) -> impl Iterator<Item = &str> {
+        let held = self.hosts.iter().map(|(each, _)| each.as_str());
+        held.filter(|each| !each.contains('/'))
+    }
+
+    /// The server an HTTP(S) remote on `host` means: that name and port.
+    pub(crate) fn named(&self, host: &str, plain: bool) -> Vec<&str> {
+        let own = if plain { ":80" } else { ":443" };
+        self.servers()
+            .filter(|each| {
+                each.strip_suffix(own)
+                    .unwrap_or(each)
+                    .eq_ignore_ascii_case(host)
+            })
+            .collect()
+    }
+
+    /// The servers an SSH remote on `host` may mean, which names no web port:
+    /// every port of that name, and those it is an SSH name of. A `host` with
+    /// a port means that one only.
     pub(crate) fn serving(&self, host: &str) -> Vec<&str> {
         let same = |a: &str| a.eq_ignore_ascii_case(host);
-        let without_port = |a: &str| a.split_once(':').map_or(a, |(name, _)| name).to_owned();
-        let mut found: Vec<&str> = self
-            .hosts
-            .iter()
-            .map(|(each, _)| each.as_str())
-            .filter(|each| !each.contains('/'))
+        self.servers()
             .filter(|each| {
                 same(each)
+                    || same(hostname(each))
                     || self.aliases.iter().any(|(alias, target)| {
-                        target == each && (same(alias) || same(&without_port(alias)))
+                        target == each && (same(alias) || same(hostname(alias)))
                     })
             })
-            .collect();
-        // A remote's host as talia keeps it may have lost the port.
-        if found.is_empty() && !host.contains(':') {
-            found = self
-                .hosts
-                .iter()
-                .map(|(each, _)| each.as_str())
-                .filter(|each| !each.contains('/') && same(&without_port(each)))
-                .collect();
-        }
-        found
+            .collect()
     }
 }
 

@@ -370,6 +370,9 @@ pub trait ProviderSnapshots: Send + Sync {
     async fn account_changed(&self, instance: &ProviderInstanceId) {
         self.refresh(instance).await;
     }
+    /// Publishes what an instance has to add to its entry by now
+    /// ([`ProviderStatus::restate`]), also while it is being checked.
+    fn restate(&self, _instance: &ProviderInstanceId) {}
     /// Finds out what an instance offers in one folder first, unless that is
     /// known (`refreshWorkspaceSnapshot`).
     async fn refresh_folder(
@@ -395,6 +398,19 @@ pub trait AttachmentTexts: Send + Sync {
 pub trait SignInGate: Send + Sync {
     /// The error is written for the user.
     fn admit(&self, instance: &ProviderInstanceId) -> Result<SignInPass, Cause>;
+
+    /// Signs the instance's account out when that is what a message without
+    /// attachments asks for; `false`: the message is for the agent
+    /// (`tryHandlePromptCommand`). The error is written for the user.
+    /// `talia-turn-start` asks before a turn starts.
+    fn prompt_command<'a>(
+        &'a self,
+        _instance: &'a ProviderInstanceId,
+        _text: &'a str,
+        _sent_by_person: bool,
+    ) -> BoxFuture<'a, Result<bool, String>> {
+        Box::pin(async { Ok(false) })
+    }
 }
 
 /// Lets a session open until the credentials change.
@@ -627,6 +643,42 @@ pub trait WorktreeRestore: Send + Sync {
     async fn set_up(&self, thread: &Thread) -> Result<bool, Cause>;
 }
 
+/// Keeps those who use a folder apart (`workspaceLease.ts`): what one of them
+/// writes must not be lost to another who puts files back, switches the branch
+/// or removes the folder. Every method waits until the folder is free; to stop
+/// waiting, drop the call. Always `wants`: without it nothing else changes
+/// folders. `talia-vcs`.
+#[async_trait]
+pub trait FolderLeases: Send + Sync {
+    /// For an undo that puts files back, from before the agent forgets its turns
+    /// to the last file (`withCheckpointRestoreReservation`). No turn starts in
+    /// the folder, in one above it or in one below it meanwhile.
+    async fn undo(&self, worktree: &str) -> FolderLease;
+    /// For the start of a turn, until its run is shown as running
+    /// (`withTurnStartReservation`). Without a worktree the thread works in its
+    /// project's folder.
+    async fn start_turn(&self, project_id: &ProjectId, worktree: Option<&str>) -> FolderLease;
+}
+
+/// Gives the folder back when dropped.
+#[must_use]
+pub struct FolderLease(Box<dyn std::any::Any + Send + Sync>);
+
+impl FolderLease {
+    /// `held` ends the lease when it is dropped.
+    pub fn new(held: impl Send + Sync + 'static) -> Self {
+        Self(Box::new(held))
+    }
+}
+
+impl std::fmt::Debug for FolderLease {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_tuple("FolderLease")
+            .field(&self.0.type_id())
+            .finish()
+    }
+}
+
 /// Removes worktrees that nobody needs any more (the git part of
 /// `storageCleanup.ts`). Which are due is the caller's to say; whether one can
 /// go without losing anything is checked here, and more strictly than upstream.
@@ -721,6 +773,17 @@ pub trait WorktreeLaunches: Send + Sync {
         project_id: &ProjectId,
         wanted: &WantedWorktree,
     ) -> Result<(), WorktreeRefusal>;
+    /// The repositories that the worktree of a delegated task names, for a parent
+    /// in `worktree` or else in the project's folder; `None` leaves them to the
+    /// launch (`childWorktreeRepositories`). Refused when the worktree would hold
+    /// none of them, in words for the agent that delegates.
+    async fn child_repositories(
+        &self,
+        _project_id: &ProjectId,
+        _worktree: Option<&str>,
+    ) -> Result<Option<Vec<String>>, WorktreeRefusal> {
+        Ok(None)
+    }
     /// The base of a worktree for a task that a thread of the project delegates:
     /// what the parent has checked out, in `worktree` or else in the project's
     /// folder. It is `branch`, the parent's, while that points there, else the
@@ -1638,6 +1701,9 @@ pub trait ProviderStatus: Send + Sync {
     /// What is shown until the first check has ended, and all that is shown of
     /// an instance that is off. `now` is in epoch milliseconds.
     fn pending(&self, now: i64) -> serde_json::Value;
+    /// Brings an entry up to date with what has happened since it was made,
+    /// without asking the agent.
+    fn restate(&self, _shown: &mut serde_json::Value) {}
     /// Asks the agent. With `usageLimits` when the account's are known.
     async fn check(&self, now: i64) -> serde_json::Value;
     /// The limits alone (`ServerProviderUsageLimits`), for when somebody asks
@@ -1692,6 +1758,15 @@ pub trait TextGenerator: Send + Sync {
     /// The object the model answered with; whether it fits the schema is for
     /// the asker to check. The error is upstream's `TextGenerationError.detail`.
     async fn ask(&self, question: &TextQuestion) -> Result<serde_json::Value, String>;
+}
+
+/// Text generators set up in settings: model APIs that write texts and run no
+/// agents (`TextGenerators.ts`). `talia-telemetry`.
+#[async_trait]
+pub trait ModelApis: Send + Sync {
+    /// What the generator that `question.selection` names answered with, checked
+    /// against `question.schema`; `None` when it names no generator.
+    async fn ask(&self, question: &TextQuestion) -> Option<Result<serde_json::Value, String>>;
 }
 
 #[derive(Clone, Default)]

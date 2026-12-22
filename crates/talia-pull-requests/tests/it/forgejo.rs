@@ -116,6 +116,11 @@ esac
 }
 
 fn listing(fake: &Fake) -> anyhow::Result<Listing> {
+    listing_of(fake, &format!("https://{HOST}/acme/app.git"))
+}
+
+/// The listing of one project, whose remote is `remote_url`.
+fn listing_of(fake: &Fake, remote_url: &str) -> anyhow::Result<Listing> {
     let home = fake.dir.path();
     let project = serde_json::from_value(json!({
         "id": "app",
@@ -126,7 +131,7 @@ fn listing(fake: &Fake) -> anyhow::Result<Listing> {
             "locator": {
                 "source": "git-remote",
                 "remoteName": "origin",
-                "remoteUrl": format!("https://{HOST}/acme/app.git"),
+                "remoteUrl": remote_url,
             },
             "provider": "forgejo",
             "owner": "acme",
@@ -431,5 +436,54 @@ esac
     listing(&fake)?.act("setLabels", &input).await.unwrap();
     let calls = std::fs::read_to_string(home.join("gt-calls"))?;
     assert!(calls.contains("--method PUT"), "{calls}");
+    Ok(())
+}
+
+/// Another port is another server: an account on one is not asked, and writes
+/// nothing, for a project on the other.
+#[tokio::test]
+async fn a_project_on_another_port_is_asked_nowhere() -> anyhow::Result<()> {
+    const GT: &str = r##"#!/bin/sh
+here=$(dirname "$0")
+if [ "$1" = auth ]; then
+  echo '[{"host":"https://forgejo.example.test:3000","user":"octo","active":true}]'
+  exit 0
+fi
+echo "$*" >> "$here/gt-calls"
+ok() { echo "HTTP/1.1 200" >&2; echo "Link: <x>; rel=last" >&2; cat; exit 0; }
+case "$*" in
+  *"--method PUT"* | *"--method DELETE"*) echo '{}' | ok ;;
+  */user) echo '{"login":"octo"}' | ok ;;
+  */repos/acme/app) echo '{"permissions":{"push":true,"admin":true}}' | ok ;;
+  */pulls/4) echo '{"labels":[{"id":1,"name":"bug"}]}' | ok ;;
+  */orgs/acme/labels*) echo '[]' | ok ;;
+  */repos/acme/app/labels*) echo '[{"id":1,"name":"bug"}]' | ok ;;
+  *) echo "HTTP/1.1 404" >&2; echo '{}'; exit 1 ;;
+esac
+"##;
+    // As a client that names no host asks: the project's own says which.
+    let input = json!({
+        "projectId": "app", "repository": "acme/app", "number": 4,
+        "labels": ["bug"], "applied": false,
+    });
+    for (port, asked) in [(4000, false), (3000, true)] {
+        let fake = Fake::start().await?;
+        let home = fake.dir.path();
+        program(home, GT)?;
+        let remote = format!("https://forgejo.example.test:{port}/acme/app.git");
+        let listing = listing_of(&fake, &remote)?;
+        let written = listing.act("setLabels", &input).await;
+        assert_eq!(written.is_ok(), asked, "{port}: {written:?}");
+        let read = listing.detail(&input).await;
+        let listed = listing.list(&json!({ "state": "open" })).await;
+        assert!(listed.is_ok(), "{port}");
+        let calls = std::fs::read_to_string(home.join("gt-calls")).unwrap_or_default();
+        assert_eq!(!calls.is_empty(), asked, "{port}: {calls}");
+        let written = ["--method PUT", "--method DELETE"].map(|how| calls.contains(how));
+        assert_eq!(written.contains(&true), asked, "{port}: {calls}");
+        if !asked {
+            assert!(read.is_err(), "{port}");
+        }
+    }
     Ok(())
 }

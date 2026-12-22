@@ -5,6 +5,7 @@
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+use crate::entities::ENTITIES;
 use crate::js::{self, re};
 use crate::stop::{Cancel, Flow, Stop};
 use crate::walk::{self, hidden, schema_true};
@@ -13,6 +14,7 @@ use crate::xml::scan::{self, Attributes, Handler};
 use crate::xml::tree::{Child, Held, Id, Node, ROOT, Script, Share, Tree, WordFonts};
 use crate::{Format, office_math};
 
+pub(crate) mod epub;
 pub(crate) mod odf;
 
 const MAX_DEPTH: usize = 128;
@@ -164,6 +166,7 @@ struct Builder<'c, 'a> {
     form_mark: Option<(Id, usize)>,
     form_choice: Option<(Id, usize)>,
     controls: odf::Controls,
+    epub: epub::Branches,
 }
 
 /// Names whose prefixed attributes must not stand in for their own.
@@ -180,6 +183,7 @@ fn only_written(format: Format, element: &str, local: &str) -> bool {
                     | Format::Pptx
             ))
         || (format == Format::Xlsx && element == "col")
+        || (format == Format::Epub && epub::only_written(local))
 }
 
 fn local(name: &str) -> &str {
@@ -374,6 +378,9 @@ impl Builder<'_, '_> {
         }
         if odf::is_odf(format) {
             self.odf_opened(id, name, attributes)?;
+        }
+        if format == Format::Epub {
+            self.epub_opened(id, name, attributes);
         }
         Ok(())
     }
@@ -720,6 +727,9 @@ impl Builder<'_, '_> {
         let element = self.tree.name(id).to_owned();
         let element = element.as_str();
         let office = matches!(format, Format::Docx | Format::Pptx);
+        if format == Format::Epub {
+            self.epub_switch(id, parent, name, attributes);
+        }
         // Cell values are simple text, even when CDATA splits them.
         if format == Format::Xlsx && element == "v" && self.tree.node(id).children.len() > 1 {
             let joined = self.tree.joined(id);
@@ -870,10 +880,17 @@ impl Builder<'_, '_> {
         if node.docx_hidden {
             self.tree.node_mut(parent).office_hidden_content = true;
         }
+        // MathML shows only the first element of `semantics`.
+        let alternative = self.tree.node(parent).mathml_first_child_seen == Some(true);
+        if self.tree.node(parent).mathml_first_child_seen == Some(false) {
+            self.tree.node_mut(parent).mathml_first_child_seen = Some(true);
+        }
         let node = self.tree.node(id);
         let ancestors = &self.stack[..self.stack.len() - 1];
         let left_out = node.pptx_hidden
             || node.docx_hidden
+            || alternative
+            || (format == Format::Epub && self.epub_left_out(id, name, attributes))
             || (format == Format::Docx
                 && (element == "del"
                     || (element == "OLEObject" && self.namespace(name) == Some(MICROSOFT_OFFICE))))
@@ -942,6 +959,10 @@ impl Builder<'_, '_> {
         }
         if element == "Fallback" && !self.retain_fallback(parent, id)? {
             return Ok(());
+        }
+        if format == Format::Epub {
+            self.epub_settle(id, name, attributes)?;
+            self.epub_drawn(id, attributes)?;
         }
         self.keep(parent, id);
         let node = self.tree.node(id);
@@ -1058,6 +1079,7 @@ impl Handler for Builder<'_, '_> {
         } else {
             value.to_owned()
         };
+        value = self.epub_text(id, value);
         let node = self.tree.node(id);
         if node.odf_symbol == Some(true) {
             value = word::symbol_runs(&value);
@@ -1078,8 +1100,12 @@ impl Handler for Builder<'_, '_> {
         Ok(())
     }
 
-    fn entity(&self, _name: &str) -> Option<&'static str> {
-        None
+    fn entity(&self, name: &str) -> Option<&'static str> {
+        if self.format() != Format::Epub {
+            return None;
+        }
+        let at = ENTITIES.binary_search_by_key(&name, |entry| entry.0).ok()?;
+        Some(ENTITIES[at].1)
     }
 }
 
@@ -1102,6 +1128,7 @@ pub(crate) fn xml(source: &str, context: &mut Context<'_>) -> Flow<Tree> {
         form_mark: None,
         form_choice: None,
         controls: odf::Controls::default(),
+        epub: epub::Branches::default(),
     };
     if let Err(stop) = scan::parse(source, &mut builder, cancel) {
         if stop != Stop::NodeLimit || !partial {

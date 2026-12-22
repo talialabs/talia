@@ -4,9 +4,10 @@
 use serde_json::{Value, json};
 use talia_kernel::CloneUrls;
 use talia_prims::DateTimeUtc;
-use url::Url;
 
-use crate::forgejo::{Account, ForgejoCli, ForgejoError, Target, encoded};
+use crate::forgejo::{
+    Account, ForgejoCli, ForgejoError, Reach, Target, encoded, ssh_host, web_address,
+};
 use crate::github::{HeadPullRequest, State};
 use crate::remote;
 
@@ -32,6 +33,7 @@ fn is_wip(title: &str) -> bool {
 }
 
 /// What is left of a checkout.
+#[derive(Debug)]
 pub(crate) enum CheckedOut {
     /// `gt` did it.
     Done,
@@ -127,16 +129,19 @@ impl ForgejoCli {
         let normalized = remote::normalize_url(remote_url);
         let (host, name) = normalized.split_once('/').ok_or(ForgejoError::NoLogin)?;
         // The port and whether it is plain HTTP are only in an HTTP address.
-        let address = Url::parse(remote_url)
-            .ok()
-            .filter(|url| matches!(url.scheme(), "http" | "https"));
-        let ported = address.as_ref().and_then(|url| {
-            let port = url.port()?;
-            Some(format!("{}:{port}", url.host_str()?))
-        });
-        let plain_http = address.is_some_and(|url| url.scheme() == "http");
-        let host = ported.as_deref().unwrap_or(host);
-        self.target_over(cwd, host, name, plain_http).await
+        match web_address(remote_url) {
+            Some((authority, plain)) => {
+                let reach = Reach::Web { plain };
+                self.target_over(cwd, &authority, name, reach).await
+            }
+            None => {
+                let reach = match ssh_host(remote_url) {
+                    Some(_) => Reach::Ssh,
+                    None => Reach::Web { plain: false },
+                };
+                self.target_over(cwd, host, name, reach).await
+            }
+        }
     }
 
     async fn value(&self, cwd: &str, target: &Target, path: &str) -> Result<Value, ForgejoError> {
@@ -287,7 +292,7 @@ impl ForgejoCli {
         let Account::Gt { user } = &target.account else {
             let repository = self.value(cwd, &target, &target.repository).await?;
             // As the checkout's remote is reached.
-            let secure = remote_url.starts_with("http://") || remote_url.starts_with("https://");
+            let secure = web_address(remote_url).is_some();
             let key = if secure { "clone_url" } else { "ssh_url" };
             let url = text(&repository[key])
                 .filter(|url| !url.starts_with('-'))
