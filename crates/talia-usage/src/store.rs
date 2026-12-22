@@ -4,7 +4,7 @@
 //! is read whole here.
 
 use std::collections::{BTreeMap, HashMap};
-use std::io::{self, Write as _};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -324,21 +324,10 @@ pub(crate) fn load(state_dir: &Path, library: &mut Library) {
     }
 }
 
-/// Replaces `file`, which only its owner may read, in one step.
+/// Replaces `file` in one step. A new one only its owner may read, and a
+/// link stays a link.
 pub(crate) fn replace(file: &Path, text: &str) -> io::Result<()> {
-    use std::os::unix::fs::OpenOptionsExt as _;
-    let half = file.with_extension("json.new");
-    let mut new = std::fs::File::options()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&half)?;
-    new.write_all(text.as_bytes())?;
-    // Without it, a crash soon after the rename can leave the file empty.
-    new.sync_all()?;
-    drop(new);
-    std::fs::rename(&half, file)
+    talia_settings::write_atomically(file, text.as_bytes())
 }
 
 /// Saves what changed. What cannot be saved now is tried again. Blocks.

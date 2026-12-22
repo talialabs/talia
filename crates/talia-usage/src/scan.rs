@@ -274,7 +274,9 @@ impl Library {
                 Err(_) => {
                     found.unread += 1;
                     let saved = self.files.get(&key);
-                    found.files.extend(saved.map(|saved| Arc::clone(&saved.read)));
+                    found
+                        .files
+                        .extend(saved.map(|saved| Arc::clone(&saved.read)));
                 }
             }
         }

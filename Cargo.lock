@@ -4559,6 +4559,7 @@ dependencies = [
  "talia-kernel",
  "talia-prims",
  "talia-rules",
+ "talia-settings",
  "tempfile",
  "tokio",
  "tracing",
