@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer as createHttpServer } from "node:http";
 import { connect, createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
@@ -1574,7 +1575,6 @@ const UNANSWERED = {
   "workspace.taskFolder": "no task folders, which is right for a plain project",
   "provider.install.subscribe": "nothing is installed from here: idle",
   "server.getTraceDiagnostics": "its error field says that no trace files are written",
-  "server.searchAcpRegistry": "its error says that the registry is not built",
   subscribeDeviceState: "device tools are not built; the page calls their version unknown",
 };
 
@@ -1596,6 +1596,7 @@ async function everySettingsPage(walk) {
   mkdirSync(join(sandbox.dir, "claude-other"), { recursive: true });
   writeFileSync(join(sandbox.dir, "claude-other", ".claude.json"), server("other-server"));
   const logged = () => readFileSync(sandbox.serverLog, "utf8");
+  const registry = await serveRegistry(walk);
   // A fresh load: what a step before had open would be read again after the
   // restart below, from a GitHub that step has closed.
   await page.goto(origin);
@@ -1636,7 +1637,7 @@ async function everySettingsPage(walk) {
   await settle();
   await page.getByRole("button", { name: "Show more" }).click();
   await settle();
-  await page.getByText("The ACP Registry is not built into this server yet.").first().waitFor();
+  await page.getByText("Walk Agent").first().waitFor();
   await check("add-provider");
   await page.getByRole("button", { name: "Sign in to Codex" }).click();
   await settle();
@@ -1651,7 +1652,77 @@ async function everySettingsPage(walk) {
   const failed = Array.from(since.matchAll(/^.*(failed|defect) {3}(\S+):.*$/gm));
   assert.deepEqual(failed.filter(([, kind, method]) => kind === "defect" || !(method in UNANSWERED)).map(([line]) => line), [], "calls that failed");
   assert.deepEqual(wrong, [], "pages left loading or showing an error");
+  registry.close();
   await page.goto(origin);
+}
+
+/** What the stand-in for the ACP Registry lists. */
+const REGISTRY_AGENTS = [
+  {
+    id: "walk-agent",
+    name: "Walk Agent",
+    version: "1.0.0",
+    description: "Answers the walk.",
+    distribution: { npx: { package: "walk-agent@1.0.0" } },
+  },
+  {
+    id: "other-agent",
+    name: "Another One",
+    version: "2.0.0",
+    description: "Not the one asked for.",
+    distribution: { npx: { package: "other-agent@2.0.0" } },
+  },
+];
+
+/**
+ * The ACP Registry on this computer, and an `npm` to install from it with. The
+ * server reads the address as it starts.
+ */
+async function serveRegistry({ sandbox }) {
+  const index = JSON.stringify({ version: "1.0.0", agents: REGISTRY_AGENTS });
+  const server = createHttpServer((_, answer) => answer.end(index));
+  await new Promise((done) => server.listen(0, "127.0.0.1", done));
+  const before = sandbox.env.TALIA_ACP_REGISTRY_URL;
+  sandbox.env.TALIA_ACP_REGISTRY_URL = `http://127.0.0.1:${server.address().port}/registry.json`;
+  const npm = join(sandbox.bin, "npm");
+  writeFileSync(npm, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  return {
+    close: () => {
+      sandbox.env.TALIA_ACP_REGISTRY_URL = before;
+      rmSync(npm, { force: true });
+      server.closeAllConnections();
+      server.close();
+    },
+  };
+}
+
+/** The agents of the ACP Registry are listed and searched where one is added. */
+async function registryAgents(walk) {
+  const { page, origin, settle, shoot } = walk;
+  const registry = await serveRegistry(walk);
+  try {
+    await walk.restart();
+    const before = walk.calls.list.length;
+    await page.goto(`${origin}/settings/providers`);
+    await page.getByRole("button", { name: "Add provider" }).first().click();
+    await page.getByRole("button", { name: "Show more" }).click();
+    await page.getByText("Walk Agent").waitFor();
+    await page.getByText("Another One").waitFor();
+    await page.getByRole("searchbox", { name: "Search ACP Registry" }).fill("walk");
+    await page.getByText("Another One").waitFor({ state: "hidden" });
+    await page.getByText("Walk Agent").waitFor();
+    await settle();
+    await shoot("registry-search");
+    const searches = walk.calls.list
+      .slice(before)
+      .filter(({ method }) => method === "server.searchAcpRegistry");
+    assert.ok(searches.length > 0, "the page asks the registry");
+    assert.deepEqual(searches.filter(({ status }) => status !== "ok"), [], "every search is answered");
+    await page.keyboard.press("Escape");
+    await page.goto(origin);
+  } finally {
+    registry.close();
+  }
 }
 
 /**
@@ -2770,6 +2841,7 @@ const STEPS = [
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
   { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },
+  { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },
   // The last agents: a new thread keeps the agent of the one before it, and prefers Codex once it is there.
   { name: "a thread on Antigravity", run: antigravity, needs: ["add a project"] },
   { name: "a thread of Codex", run: codex, needs: ["add a project"] },

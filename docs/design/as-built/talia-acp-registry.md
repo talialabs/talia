@@ -23,6 +23,12 @@ command of their own (`source: "local"`). The protocol and the sessions are
   `applyAcpRegistryLiveConfiguration` does. A new test session clears it.
 - `text.rs`: titles, branch names and commit messages written by an added agent,
   in a hidden session that may do nothing and never signs in.
+- `index.rs`: the registry's index (entries that do not hold to upstream's schema
+  are left out), the download this computer takes, and the search.
+  `catalog.rs`: the index fetched when a search finds it older than five minutes,
+  kept in `<base>/caches/acp-registry/registry.json` for a day without network.
+  `fetch.rs`: HTTPS only, redirects followed; plain HTTP from this computer alone.
+  `rpc.rs`: `server.searchAcpRegistry`. `refusal.rs`: the error on the wire.
 - `feature.rs`: the driver. A turn with another model is refused by a session that
   cannot switch, as upstream does, where `talia-acp` would start anew. A model the
   agent refuses fails the turn with upstream's words.
@@ -30,11 +36,14 @@ command of their own (`source: "local"`). The protocol and the sessions are
 ## What differs from upstream
 
 - `setup.canAuthenticate` is always false: there is no sign-in terminal or button.
+- `TALIA_ACP_REGISTRY_URL` stands in for the registry's address, so that a test
+  can run one. The walk and parity point it at a closed port by default: talia
+  does not read the proxy variables that keep upstream's test servers offline.
 
 ## What is missing
 
-- Agents from the ACP Registry: search, install, update. Such an instance says it
-  cannot be installed here.
+- Agents from the ACP Registry: install, update, uninstall. Such an instance says
+  it cannot be installed here.
 - Sessions made outside talia (list, import, delete), sign-out, sign-in through a
   web page, providers the agent lets a person set.
 - The stdio bridge to the MCP server (`acp-mcp-bridge`): an agent that takes no
@@ -56,6 +65,8 @@ command of their own (`source: "local"`). The protocol and the sessions are
 ## Checked by
 
 `tests/it`: what the crate makes of sessions, commands, ways to sign in and of a
-whole entry, against upstream's own functions (`tests/oracle/regenerate.sh`), and
+whole entry, search answers and refusals of an index, against upstream's own functions
+(`tests/oracle/regenerate.sh`), and
 the test session against a scripted agent with a manual clock. `parity/run`
-31-acp-replay-turn runs upstream's replay agent against both servers.
+31-acp-replay-turn runs upstream's replay agent against both servers. The walk
+step "agents of the ACP Registry" searches a registry on this computer.

@@ -19,6 +19,7 @@ use talia_provider::{
 };
 
 use crate::flavor::{DRIVER, Registry};
+use crate::rpc::{self, Shared};
 use crate::settings::Instance;
 use crate::spawner::Marked;
 use crate::status::{Cache, Status};
@@ -35,6 +36,11 @@ impl Feature for AcpRegistryFeature {
     }
 
     fn register(&self, app: &mut App) {
+        let shared = Arc::new(Shared::new(
+            app.needs::<Env>(),
+            app.needs::<ServerOptions>(),
+        ));
+        rpc::register(app, &shared);
         let driver = Driver {
             env: app.needs::<Env>(),
             options: app.needs::<ServerOptions>(),
