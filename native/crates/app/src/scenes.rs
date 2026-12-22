@@ -21,6 +21,7 @@ use talia_native_client::{Action, Event, RunView, View, wire};
 
 use crate::app::right::Surface;
 use crate::app::{App, Main, Pairing, Screen, Server};
+use crate::diff_scenes;
 use crate::settings_scenes;
 
 /// 2026-12-21 12:00 UTC.
@@ -40,6 +41,9 @@ pub const ALL: &[(&str, Scene)] = &[
     }),
     ("panel", |app| panel(app, false)),
     ("panel-dark", |app| panel(app, true)),
+    ("diff", |app| diff(app, false, diff_scenes::opened)),
+    ("diff-dark", |app| diff(app, true, diff_scenes::opened)),
+    ("diff-split", |app| diff(app, false, diff_scenes::split)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(
@@ -155,6 +159,7 @@ fn show(app: &mut App, dark: bool, thread: ThreadView) {
             base: Some("main".into()),
             insertions: 42,
             deletions: 7,
+            revision: String::new(),
         }),
         details: Arc::default(),
     });
@@ -389,8 +394,14 @@ pub(crate) fn tools(app: &mut App, dark: bool) {
 }
 
 /// The panel beside the thread, at the changes.
+fn diff(app: &mut App, dark: bool, then: fn(&mut App)) {
+    tools(app, dark);
+    then(app);
+}
+
 fn panel(app: &mut App, dark: bool) {
     tools(app, dark);
+    diff_scenes::branch(app);
     if let Some(main) = app.main_mut() {
         main.open_surface(Surface::Diff);
     }
