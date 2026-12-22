@@ -117,6 +117,17 @@ fn runtime_mode<'a>(
         .unwrap_or(RUNTIME_MODES[0]))
 }
 
+/// The mode a new thread gets from a provider that may not offer `mode`
+/// (`resolveRuntimeMode` with nothing asked for).
+pub(in crate::tools) fn step_down(
+    mode: &str,
+    supported: &[RuntimeMode],
+) -> Result<RuntimeMode, ToolError> {
+    let supported: Vec<&str> = supported.iter().map(|mode| mode.as_str()).collect();
+    let resolved = runtime_mode(mode, None, "", &supported)?;
+    serde_json::from_value(json!(resolved)).map_err(|error| invalid(error.to_string()))
+}
+
 fn interaction_mode<'a>(parent: &'a str, asked: Option<&'a str>) -> Result<&'a str, ToolError> {
     let resolved = asked.unwrap_or(parent);
     if parent == "plan" && resolved != "plan" {

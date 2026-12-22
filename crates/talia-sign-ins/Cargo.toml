@@ -1,0 +1,40 @@
+[package]
+name = "talia-sign-ins"
+version = "0.0.0"
+description = "Signing in to the agents' own accounts, and out of them"
+publish = false
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+async-trait.workspace = true
+futures-util.workspace = true
+notify.workspace = true
+regex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+talia-app = { path = "../talia-app" }
+talia-claude = { path = "../talia-claude" }
+talia-claude-cli = { path = "../talia-claude-cli" }
+talia-contracts = { path = "../talia-contracts" }
+talia-kernel = { path = "../talia-kernel" }
+talia-model = { path = "../talia-model" }
+talia-prims = { path = "../talia-prims" }
+talia-provider = { path = "../talia-provider" }
+talia-providers = { path = "../talia-providers" }
+tempfile.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util = { workspace = true, features = ["rt"] }
+url.workspace = true
+
+[dev-dependencies]
+talia-kernel = { path = "../talia-kernel", features = ["testing"] }
+
+[[test]]
+name = "it"
+path = "tests/it/main.rs"

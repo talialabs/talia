@@ -66,3 +66,23 @@ fn arguments_are_refused_as_upstream_does() {
         .collect();
     assert_eq!(counts, KNOWN);
 }
+
+/// The git bundle of a move is uploaded as a file of its own type.
+#[test]
+fn a_file_upload_names_any_type() {
+    let prepare = DEFINITIONS
+        .iter()
+        .find(|it| it.name == "t3_attachment_prepare_upload")
+        .unwrap();
+    let upload = |kind: &str| {
+        let upload = serde_json::json!({ "upload": {
+            "type": kind, "name": "a.bundle", "mimeType": "application/x-git-bundle", "sizeBytes": 4,
+        } });
+        prepare.check(upload.as_object().cloned().unwrap())
+    };
+    assert_eq!(
+        upload("file").unwrap()["upload"]["mimeType"],
+        "application/x-git-bundle"
+    );
+    assert!(upload("image").is_err());
+}

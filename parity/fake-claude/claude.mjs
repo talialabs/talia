@@ -41,7 +41,14 @@
 // directory, that transcript and the files beside its log; what it talks to is
 // the server's own MCP server, on this machine, and for PARITY SERVERS the
 // programs of the MCP servers it was given.
-import { spawn } from "node:child_process";
+//
+// `claude auth login` prints a link and waits for the code on its input, or,
+// when it could open the browser with a link back to this machine, for the
+// scenario to say that the browser was there (`releaseClaude`). What the code
+// says decides: `good-…` signs `<rest>@localhost` in, `lost-…` ends well but
+// signs nobody in, `slow-…` waits for `releaseClaude` first, any other fails.
+// It is signed in as parity@localhost until something says otherwise.
+import { spawn, spawnSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -67,8 +74,62 @@ if (args.includes("--version") || args[0] === "version") {
   console.log("2.1.300 (Claude Code)");
   process.exit(0);
 }
+const gate = `${process.env.PARITY_CLAUDE_LOG}.go`;
+/** Until the scenario or the walk calls `releaseClaude`. */
+const released = async () => {
+  while (!existsSync(gate)) await delay(20);
+  rmSync(gate, { force: true });
+};
+
+const configDir = process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude");
+const loginFile = join(configDir, ".parity-login");
+/** Who is signed in, or nothing. */
+const login = () => {
+  try {
+    return readFileSync(loginFile, "utf8") || undefined;
+  } catch {
+    return "parity@localhost";
+  }
+};
+const signIn = (email) => {
+  mkdirSync(configDir, { recursive: true });
+  writeFileSync(loginFile, email);
+};
+async function authenticate() {
+  const authorize = "https://claude.ai/oauth/authorize?code=true&state=parity&redirect_uri=";
+  const page = `${authorize}${encodeURIComponent("https://platform.claude.com/oauth/code/callback")}`;
+  console.log("Opening browser to sign in…");
+  const browser = process.env.BROWSER;
+  // Without a display `claude` opens nothing.
+  if (browser && browser !== "true" && !existsSync(join(configDir, ".parity-no-display"))) {
+    const back = `${authorize}${encodeURIComponent("http://localhost:40123/callback")}`;
+    spawnSync(browser, [back], { stdio: "ignore" });
+  }
+  console.log(`\u001b[2mIf the browser didn't open, visit:\u001b[0m \u001b[4m${page}\u001b[0m`);
+  process.stdout.write("Paste code here if prompted > ");
+  const input = createInterface({ input: process.stdin });
+  const pasted = new Promise((done) => input.once("line", done));
+  const back = released();
+  const code = await Promise.race([pasted, back.then(() => "good-browser")]);
+  log({ code, configDir: process.env.CLAUDE_CONFIG_DIR ?? null, entrypoint: process.env.CLAUDE_CODE_ENTRYPOINT ?? null });
+  if (code.startsWith("slow-")) await back;
+  const [, kind, name] = /^(good|slow|lost)-(.*)$/.exec(code) ?? [];
+  if (!kind) {
+    console.error(`OAuth error: Invalid code ${code}`);
+    process.exit(1);
+  }
+  if (kind !== "lost") signIn(`${name}@localhost`);
+  else signIn("");
+  console.log("Login successful.");
+  process.exit(0);
+}
 if (args[0] === "auth") {
-  if (args[1] === "status") console.log(JSON.stringify({ loggedIn: true, authMethod: "claude.ai" }));
+  if (args[1] === "login") await authenticate();
+  if (args[1] === "logout") signIn("");
+  if (args[1] === "status") {
+    console.log(JSON.stringify(login() ? { loggedIn: true, authMethod: "claude.ai" } : { loggedIn: false, authMethod: "none" }));
+    process.exit(login() ? 0 : 1);
+  }
   process.exit(0);
 }
 
@@ -334,18 +395,19 @@ async function compact(trigger, error) {
   await beat();
 }
 
-const gate = `${process.env.PARITY_CLAUDE_LOG}.go`;
-
 // The server handles the stream, permission requests and its own bookkeeping
 // side by side. A pause between the phases of a turn lets it finish one before
 // the next arrives, so both servers record them in the same order.
 const beat = () => delay(Number(process.env.PARITY_BEAT_MS ?? 150));
 
+// A moved thread's history is quoted above its new message: only what is new
+// says what the turn does.
+const newlySaid = (prompt) =>
+  prompt.includes("item=thread-import:v1:") ? prompt.slice(prompt.lastIndexOf("\nUser message:\n") + 1) : prompt;
+
 async function turn(prompt) {
-  if (/PARITY WAIT\b/.test(prompt)) {
-    while (!existsSync(gate)) await delay(20);
-    rmSync(gate, { force: true });
-  }
+  const said = newlySaid(prompt);
+  if (/PARITY WAIT\b/.test(said)) await released();
   remember("user", { role: "user", content: prompt });
   suggestion = /PARITY SUGGEST ([^\n]+)/.exec(prompt)?.[1];
   // The server is still recording that it sent the prompt.
@@ -370,10 +432,10 @@ async function turn(prompt) {
   }
   await beat();
   // A result quotes the task, which may hold a word of its own.
-  const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(prompt);
-  const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(prompt);
-  const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(prompt);
-  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT)\b/.exec(prompt)?.[1];
+  const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(said);
+  const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(said);
+  const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(said);
+  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT)\b/.exec(said)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -381,7 +443,7 @@ async function turn(prompt) {
     const none = { input_tokens: 0, output_tokens: 0 };
     await finish("", { own: { local_command: "compact", num_turns: 0, stop_reason: null, usage: none } });
   } else if (word === "COMPACT") {
-    await compact("auto", /PARITY REFUSED\b/.test(prompt) ? "too_few_groups" : undefined);
+    await compact("auto", /PARITY REFUSED\b/.test(said) ? "too_few_groups" : undefined);
     await text("Going on.");
     await finish("Going on.");
   } else if (result) {
@@ -403,7 +465,7 @@ async function turn(prompt) {
   } else if (word === "AGENT") {
     await runAgent();
   } else if (word === "WORKFLOW") {
-    await runWorkflow(/PARITY HOLD\b/.test(prompt));
+    await runWorkflow(/PARITY HOLD\b/.test(said));
   } else if (word === "RECALL") {
     const folder = basename(process.env.CLAUDE_CONFIG_DIR ?? join(homedir(), ".claude"));
     const words = recalled(prompt).join(" and ") || "nothing";
@@ -462,7 +524,7 @@ async function turn(prompt) {
     writeFileSync(input.file_path, input.content);
     toolResult(id, "File created successfully", false);
     await beat();
-    if (/PARITY HOLD\b/.test(prompt)) {
+    if (/PARITY HOLD\b/.test(said)) {
       held = true;
       await text("Holding until interrupted.");
       return;
@@ -631,7 +693,9 @@ async function control(frame) {
         { value: "default", displayName: "Default", description: "Parity default model" },
         { value: "claude-sonnet-4-6", displayName: "Sonnet 4.6", description: "Parity model" },
       ],
-      account: { email: "parity@localhost", subscriptionType: "max", apiProvider: "firstParty" },
+      account: login()
+        ? { email: login(), subscriptionType: "max", apiProvider: "firstParty" }
+        : { tokenSource: "none", apiProvider: "firstParty" },
       pid: process.pid,
     };
   } else if (subtype === "set_permission_mode") {

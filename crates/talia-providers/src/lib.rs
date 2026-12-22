@@ -13,6 +13,7 @@ mod rpc;
 pub mod usage;
 
 pub use adapters::{Adapters, Drivers, Settings};
+pub use claude::read as claude_instance;
 pub use host::{Host, Timeouts};
 pub use registry::Providers;
 pub use rpc::{Config, REFRESH, Refresh, Source};
@@ -59,6 +60,10 @@ impl ProviderSnapshots for Snapshots {
     async fn refresh(&self, instance: &ProviderInstanceId) -> Vec<ProviderSnapshot> {
         let providers = (self.0)();
         decoded(providers.refresh(Some(instance.as_str())).await)
+    }
+
+    async fn account_changed(&self, instance: &ProviderInstanceId) {
+        (self.0)().account_changed(instance.as_str()).await;
     }
 
     async fn refresh_folder(

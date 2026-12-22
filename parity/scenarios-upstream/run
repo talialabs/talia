@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# Upstream's web scenarios against talia, upstream, or both. See README.md.
+set -euo pipefail
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+. "$here/../../scripts/upstream-env.sh"
+exec node "$here/run.mjs" "$@"
