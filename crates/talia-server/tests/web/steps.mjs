@@ -1052,6 +1052,37 @@ async function suggestion(walk) {
   await page.keyboard.press("Delete");
 }
 
+/** A workflow Claude runs itself: its card, its agents and the person's Stop. */
+async function claudeWorkflow(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "PARITY WORKFLOW please");
+  await said(page, "The review runs in the background.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("workflow-running");
+  // The row under Lineage opens the workflow's own thread beside this one.
+  await page.getByRole("button", { name: /parity-review/ }).first().click();
+  const pane = page.getByTestId("side-thread-pane");
+  await pane.getByText("Workflow started").waitFor();
+  await pane.getByText("name: 'parity-review'").waitFor();
+  await pane.getByText("2 agents · 2 working").waitFor();
+  await shoot("workflow-agents");
+  await pane.getByRole("button", { name: /read the sources/ }).click();
+  await pane.getByText("Subagent of").waitFor();
+  await settle();
+  await shoot("workflow-agent");
+  // Closing the agent's tab leaves the workflow's, which has the Stop.
+  await pane.getByRole("button", { name: "Close", exact: true }).click();
+  await pane.getByText("Workflow started").waitFor();
+  await pane.getByRole("button", { name: "Stop entire workflow" }).click();
+  await said(page, "The review was stopped.").waitFor({ timeout: 30_000 });
+  await pane.getByRole("button", { name: "Stop entire workflow" }).waitFor({ state: "hidden" });
+  await settle();
+  await shoot("workflow-stopped");
+  await pane.getByRole("button", { name: "Close", exact: true }).click();
+  await pane.waitFor({ state: "hidden" });
+}
+
 async function sideChat(walk) {
   const { page, settle, shoot } = walk;
   await newThread(walk);
@@ -1902,6 +1933,7 @@ const STEPS = [
   { name: "a fork", run: fork, needs: ["add a project"] },
   { name: "a side chat", run: sideChat, needs: ["add a project"] },
   { name: "a suggested next message", run: suggestion, needs: ["add a project"] },
+  { name: "a workflow Claude runs", run: claudeWorkflow, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
