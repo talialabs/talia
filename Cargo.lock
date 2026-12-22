@@ -2443,6 +2443,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "talia-acp-bridge"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64",
+ "http-body-util",
+ "hyper",
+ "hyper-util",
+ "serde_json",
+ "talia-json",
+ "thiserror 2.0.21",
+ "tokio",
+]
+
+[[package]]
 name = "talia-acp-registry"
 version = "0.1.0"
 dependencies = [
