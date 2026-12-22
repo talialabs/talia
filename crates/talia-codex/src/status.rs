@@ -123,8 +123,9 @@ impl Status {
             "showInteractionModeToggle": true,
             "reportsContextWindow": true,
             "investigatesCheckout": true,
-            // Installing is not built yet, nor the login that the server keeps.
-            "setup": { "canAuthenticate": self.instance.refused().is_none(), "canInstall": false },
+            // Installing is not built yet. An account that cannot be used has no
+            // sign-in either, but only with this does the app show why.
+            "setup": { "canAuthenticate": true, "canInstall": false },
             "enabled": settings.enabled,
             "installed": found.installed,
             "version": found.version,

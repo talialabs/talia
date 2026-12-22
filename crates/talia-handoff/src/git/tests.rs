@@ -396,15 +396,15 @@ async fn a_checkout_in_conflict_stays_home() {
     );
 }
 
-/// `git`, with a command that never ends in place of its `checkout`; it says on
-/// the pipe `reached` that it got there.
-fn stuck_git(dir: &Path) -> (PathBuf, PathBuf) {
+/// `git`, with a command that never ends in place of its `at`; it says on the
+/// pipe `reached` that it got there.
+fn stuck_git(dir: &Path, at: &str) -> (PathBuf, PathBuf) {
     let reached = dir.join("reached");
     let made = Command::new("mkfifo").arg(&reached).status().unwrap();
     assert!(made.success());
     let program = dir.join("stuck-git");
     let script = format!(
-        "#!/bin/sh\nfor word in \"$@\"; do\n  if [ \"$word\" = checkout ]; then echo > '{}'; exec sleep 100; fi\ndone\nexec git \"$@\"\n",
+        "#!/bin/sh\nfor word in \"$@\"; do\n  if [ \"$word\" = {at} ]; then echo > '{}'; exec sleep 100; fi\ndone\nexec git \"$@\"\n",
         reached.display()
     );
     fs::write(&program, script).unwrap();
@@ -418,7 +418,7 @@ async fn a_stop_in_the_middle_takes_everything_back_and_a_retry_works() {
     world.work();
     let package = world.pack(Vec::new()).await.unwrap();
     let before = world.refs_there();
-    let (program, reached) = stuck_git(world.dir.path());
+    let (program, reached) = stuck_git(world.dir.path(), "checkout");
     let mut settings = GitSettings::new(environment(world.dir.path()));
     settings.program = program;
     let ids = Arc::new(CountingUuids::default());

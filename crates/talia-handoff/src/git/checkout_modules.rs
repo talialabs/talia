@@ -421,7 +421,10 @@ impl Cloning<'_> {
             &module.url,
             checkout,
         ];
-        repo.run(parent, &args).await.map_err(|_| failed())?;
+        // From the Git directory, which holds nothing that was sent: a relative
+        // program in this user's own configuration (`core.sshCommand`, a
+        // credential helper) would else be looked for among the sent files.
+        repo.run(git_dir, &args).await.map_err(|_| failed())?;
         if !dir.join(".git").exists() {
             return Err(failed());
         }
@@ -527,8 +530,9 @@ pub(super) async fn check_out(
         at: &at,
     };
     let mut work = std::pin::pin!(cloning.level(&repo, folder, &plan.modules, "", 0));
+    // The limit first: once it has passed, it is why the work ends.
     tokio::select! {
-        done = &mut work => done,
+        biased;
         () = tokio::time::sleep(TIME_LIMIT) => {
             // Its git commands end with their process groups.
             limit.cancel();
@@ -538,5 +542,83 @@ pub(super) async fn check_out(
                 "Checking out submodule {at} took too long. Check network speed or repository access on this machine, then move again."
             )))
         }
+        done = &mut work => done,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+    use std::os::unix::fs::symlink;
+
+    use super::*;
+
+    fn module(name: &str, path: &str) -> Planned {
+        Planned {
+            name: name.to_owned(),
+            path: path.to_owned(),
+            commit: "0".repeat(40),
+            url: "https://example.invalid/lib.git".to_owned(),
+            trusted_parent: true,
+        }
+    }
+
+    /// A worktree and its Git directory, with one part of each prepared.
+    fn guard(prepare: impl FnOnce(&Path, &Path), name: &str, path: &str) -> Option<String> {
+        let dir = tempfile::tempdir().unwrap();
+        let [tree, git_dir] = ["tree", "git"].map(|it| dir.path().join(it));
+        fs::create_dir_all(&tree).unwrap();
+        fs::create_dir_all(&git_dir).unwrap();
+        prepare(&tree, &git_dir);
+        let found = require_free(&tree, &git_dir, &module(name, path), "lib");
+        found.err().map(|refusal| refusal.message)
+    }
+
+    #[test]
+    fn a_submodule_goes_only_where_nothing_is() {
+        let why = |prepare: fn(&Path, &Path), name, path| {
+            guard(prepare, name, path).map(|message| message["Submodule lib ".len()..].to_owned())
+        };
+        let nothing = |_: &Path, _: &Path| {};
+        assert_eq!(why(nothing, "a", "a"), None);
+        let empty = |tree: &Path, _: &Path| fs::create_dir_all(tree.join("a")).unwrap();
+        assert_eq!(why(empty, "a", "a"), None);
+
+        let linked = |tree: &Path, git: &Path| symlink(git, tree.join("a")).unwrap();
+        let unsafe_path = Some("has an unsafe checkout path.".to_owned());
+        assert_eq!(why(linked, "a", "a/b"), unsafe_path);
+        assert_eq!(why(linked, "a", "a"), unsafe_path);
+
+        let used = |tree: &Path, _: &Path| {
+            fs::create_dir_all(tree.join("a")).unwrap();
+            fs::write(tree.join("a/file"), "").unwrap();
+        };
+        let full = Some("checkout directory is not empty.".to_owned());
+        assert_eq!(why(used, "a", "a"), full);
+
+        let outside = |tree: &Path, git: &Path| {
+            fs::create_dir_all(git.join("modules")).unwrap();
+            symlink(tree, git.join("modules/a")).unwrap();
+        };
+        let unsafe_metadata = Some("has an unsafe Git metadata path.".to_owned());
+        assert_eq!(why(outside, "a", "a"), unsafe_metadata);
+
+        let taken = |_: &Path, git: &Path| fs::create_dir_all(git.join("modules/a")).unwrap();
+        let overlaps = Some("metadata path overlaps another submodule.".to_owned());
+        assert_eq!(why(taken, "a", "a"), overlaps);
+
+        let repository = |_: &Path, git: &Path| {
+            let held = git.join("modules/a");
+            fs::create_dir_all(held.join("objects")).unwrap();
+            fs::create_dir_all(held.join("refs")).unwrap();
+            fs::write(held.join("HEAD"), "").unwrap();
+        };
+        let within =
+            Some("metadata path sits inside another submodule's Git directory.".to_owned());
+        assert_eq!(why(repository, "a/b", "b"), within);
+        // A folder of names, such as `deps/objects`, is no repository.
+        let sibling =
+            |_: &Path, git: &Path| fs::create_dir_all(git.join("modules/deps/objects")).unwrap();
+        assert_eq!(why(sibling, "deps/library", "library"), None);
     }
 }
