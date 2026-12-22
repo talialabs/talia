@@ -1,7 +1,7 @@
 //! `talia doctor` (`cli/doctor.ts`): what is wrong with the data folder, and
 //! its repair. What it changes is in `talia-store`'s `doctor.rs`. talia installs
 //! no background service, so a server is stopped by whoever started it, and
-//! keeps no event log to prune.
+//! prunes no old events yet, so the repair only rewrites the file.
 
 use std::io::{BufRead as _, IsTerminal as _, Write as _};
 use std::path::Path;

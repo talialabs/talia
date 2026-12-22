@@ -105,7 +105,13 @@ async function record(steps, into, serve, usage = false) {
       results.push({
         args: step.args,
         code: ran.status,
-        stdout: normalize(said(ran.stdout)),
+        // talia installs no service to pause, and does not call itself by upstream's name.
+        stdout: normalize(said(ran.stdout))
+          .replace(
+            "Pauses the background service, if installed, while it runs",
+            "Needs the server to be stopped",
+          )
+          .replace("T3 Code is using default settings", "talia is using default settings"),
         // talia does not call itself by upstream's name.
         stderr: normalize(failure(ran.stderr))
           .replaceAll("T3 Code", "talia")
@@ -191,7 +197,7 @@ function madeUpUsage(home, state) {
 // shrink, and settings no server takes.
 function prepare(what, state) {
   if (what === "bad-settings") {
-    fs.writeFileSync(path.join(state, "settings.json"), '{"providerInstances":5}');
+    fs.writeFileSync(path.join(state, "settings.json"), '{"providers":5}');
     return;
   }
   const current = new DatabaseSync(path.join(state, "statev2.sqlite"));

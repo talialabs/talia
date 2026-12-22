@@ -202,7 +202,7 @@ fn prepare(home: &Home, what: &str) {
     let state = StateDir::new(home.state_dir());
     if what == "bad-settings" {
         let settings = home.state_dir().join("settings.json");
-        std::fs::write(settings, r#"{"providerInstances":5}"#).expect("settings");
+        std::fs::write(settings, r#"{"providers":5}"#).expect("settings");
         return;
     }
     Connection::open(state.database())
@@ -486,7 +486,7 @@ async fn doctor_repairs_the_database_and_deletes_the_old_one_only_when_asked() {
 }
 
 #[tokio::test]
-async fn doctor_does_not_repair_under_a_running_server() {
+async fn doctor_does_not_rewrite_under_a_running_server() {
     let home = Home::new();
     folders(&home);
     let (running, _) = server(&home).await;
@@ -498,17 +498,25 @@ async fn doctor_does_not_repair_under_a_running_server() {
              CREATE TABLE projection_threads (thread_id TEXT, deleted_at TEXT)",
         )
         .expect("the old tables");
-    let refused = talia_store::remove_legacy_database(&state);
-    assert!(
-        matches!(refused, Err(talia_store::DoctorError::InUse)),
-        "{refused:?}"
-    );
     let refused = talia_store::compact(&state);
     assert!(
         matches!(refused, Err(talia_store::DoctorError::InUse)),
         "{refused:?}"
     );
+    // Something else has the old database open, in the mode a server leaves it.
+    let held = Connection::open(state.legacy_database()).expect("a database");
+    held.execute_batch("PRAGMA journal_mode = WAL; SELECT COUNT(*) FROM projection_projects")
+        .expect("a read");
+    let refused = talia_store::remove_legacy_database(&state);
+    assert!(
+        matches!(refused, Err(talia_store::DoctorError::InUse)),
+        "{refused:?}"
+    );
     assert!(state.legacy_database().exists());
+    drop(held);
+    // As upstream, the current database may stay in use.
+    talia_store::remove_legacy_database(&state).expect("nobody has the old one open");
+    assert!(!state.legacy_database().exists());
     let looked = talia(&home, &["doctor", "--dry-run"]).await;
     assert_eq!(looked.code, 0, "{}", looked.stderr);
     running.stop().await;

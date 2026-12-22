@@ -1,7 +1,8 @@
 //! What `talia doctor` does to a database (upstream
 //! `persistence/DatabaseMaintenance.ts`): look at it, rewrite it, and delete the
-//! one from before 0.1.0. Both changes hold the owner lock, so no server runs
-//! meanwhile. Everything of the command that deletes is in this file.
+//! one from before 0.1.0. The rewrite holds the owner lock, so no server runs
+//! meanwhile; the removal, as upstream's, only needs the old database to itself.
+//! Everything of the command that deletes is in this file.
 
 use std::fs;
 use std::io::ErrorKind;
@@ -114,13 +115,6 @@ pub fn inspect(state: &StateDir) -> Result<Inspection, DoctorError> {
     })
 }
 
-fn owned(state: &StateDir) -> Result<OwnerLock, DoctorError> {
-    OwnerLock::acquire(state).map_err(|error| match error {
-        Error::ServerAlreadyRunning(_) => DoctorError::InUse,
-        other => DoctorError::Store(other),
-    })
-}
-
 /// Refused while any other connection has the file open, even an idle one.
 fn lock_alone(conn: &Connection) -> Result<(), DoctorError> {
     let locked = conn.busy_timeout(std::time::Duration::ZERO).and_then(|()| {
@@ -142,7 +136,10 @@ pub fn compact(state: &StateDir) -> Result<(), DoctorError> {
     if !database.exists() {
         return Err(DoctorError::Missing);
     }
-    let _owner = owned(state)?;
+    let _owner = OwnerLock::acquire(state).map_err(|error| match error {
+        Error::ServerAlreadyRunning(_) => DoctorError::InUse,
+        other => DoctorError::Store(other),
+    })?;
     connection::check_database_file(&database).map_err(DoctorError::Store)?;
     let conn = open(&database, OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(DoctorError::Store)?;
     lock_alone(&conn)?;
@@ -163,8 +160,8 @@ pub fn remove_legacy_database(state: &StateDir) -> Result<(), DoctorError> {
     if !database.exists() {
         return Err(DoctorError::Missing);
     }
-    let _owner = owned(state)?;
     connection::check_database_file(&database).map_err(DoctorError::Store)?;
+    connection::check_database_file(&legacy).map_err(DoctorError::Store)?;
     let failed = |error: Error| DoctorError::Delete(legacy.clone(), error);
     let conn = open(&legacy, OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(failed)?;
     lock_alone(&conn)?;

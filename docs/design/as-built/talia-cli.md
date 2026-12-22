@@ -18,8 +18,8 @@ Upstream's `apps/server/src/cli/`. `talia-server` gives it the clock, the data f
   upstream's functions (`tests/oracle/usage.mjs`).
 - `doctor`: a rejected `settings.json`, the database's free space and the one from before 0.1.0.
   Reads and repairs are `talia-store/src/doctor.rs`, which holds all that deletes. talia installs
-  no service, so doctor stops none, and it keeps no event log to prune, so the repair only
-  rewrites the file. In a terminal it asks about each repair; upstream shows one list to pick from.
+  no service, so doctor stops none. talia prunes no old events yet (`talia-log.md`), so the repair
+  only rewrites the file. In a terminal it asks about each repair; upstream shows one list to pick from.
 - `browser open`: `/api/preview/open` of the server, else this machine's `xdg-open` or `open`.
   The opener gets a process group of its own, not a session of its own (that takes `setsid`, and
   so `unsafe` or a helper): a browser it starts survives Ctrl+C and a closed terminal, but not
