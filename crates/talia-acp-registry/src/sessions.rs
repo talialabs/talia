@@ -42,6 +42,7 @@ use crate::flavor::DRIVER;
 use crate::launch;
 use crate::refusal::Refusal;
 use crate::settings::{Instance, Source};
+use crate::url_auth::UrlAuth;
 
 /// `MANAGEMENT_TIMEOUT`
 const TIMEOUT: Duration = Duration::from_secs(60);
@@ -245,8 +246,8 @@ fn failure(operation: Operation, error: &AcpError) -> Refusal {
     )
 }
 
-/// The listener of a process that only manages or is asked a question: it opens
-/// no session and grants nothing.
+/// The listener of a process that is only asked a question: it opens no session
+/// and grants nothing.
 pub struct Deaf;
 
 impl Listener for Deaf {
@@ -263,6 +264,31 @@ impl Listener for Deaf {
             )),
         };
         runtime.respond(id, answer);
+    }
+
+    fn closed(&self, _runtime: &Arc<Runtime>, _error: &AcpError) {}
+}
+
+/// [`Deaf`], except that a page an agent of the registry asks a person to open
+/// waits for them.
+struct Managing {
+    asks: Arc<UrlAuth>,
+    instance: String,
+    clock: Arc<dyn Clock>,
+}
+
+impl Listener for Managing {
+    fn update(&self, _runtime: &Arc<Runtime>, _params: Object) -> Option<Later> {
+        None
+    }
+
+    fn request(&self, runtime: &Arc<Runtime>, id: Value, method: &str, params: Object) {
+        if method == "elicitation/create" {
+            let (instance, clock) = (&self.instance, &*self.clock);
+            self.asks.answer(instance, clock, runtime, id, &params);
+        } else {
+            Deaf.request(runtime, id, method, params);
+        }
     }
 
     fn closed(&self, _runtime: &Arc<Runtime>, _error: &AcpError) {}
@@ -422,7 +448,12 @@ impl Sessions {
         };
         let uuids = Arc::clone(&self.env.get().uuids);
         let spawner: Arc<dyn Spawner> = Arc::new(self.agents.spawner(uuids));
-        Runtime::start(&*spawner, launch, self.clock(), Arc::new(Deaf))
+        let listener = Arc::new(Managing {
+            asks: Arc::clone(&self.agents.url_auth),
+            instance: target.id.as_str().to_owned(),
+            clock: self.clock(),
+        });
+        Runtime::start(&*spawner, launch, self.clock(), listener)
             .await
             .map_err(|error| failure(operation, &error))
     }

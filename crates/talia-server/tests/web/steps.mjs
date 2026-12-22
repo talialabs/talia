@@ -2354,8 +2354,15 @@ const REGISTRY_AGENTS = [
 const WALK_AGENT = `import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+let waiting;
+const answers = ({ id, params }, text) => {
+  const content = { type: "text", text };
+  const update = { sessionUpdate: "agent_message_chunk", content };
+  send({ method: "session/update", params: { sessionId: params.sessionId, update } });
+  send({ id, result: { stopReason: "end_turn" } });
+};
 for await (const line of createInterface({ input: process.stdin })) {
-  const { id, method, params } = JSON.parse(line);
+  const { id, method, params, result } = JSON.parse(line);
   if (method === "initialize") {
     const agentCapabilities = { loadSession: true, providers: {}, sessionCapabilities: { list: {}, delete: {} } };
     send({ id, result: { protocolVersion: 1, agentCapabilities, authMethods: [] } });
@@ -2382,10 +2389,14 @@ for await (const line of createInterface({ input: process.stdin })) {
     }
     send({ id, result: {} });
   } else if (method === "session/prompt") {
-    const content = { type: "text", text: "The registry agent answers." };
-    const update = { sessionUpdate: "agent_message_chunk", content };
-    send({ method: "session/update", params: { sessionId: params.sessionId, update } });
-    send({ id, result: { stopReason: "end_turn" } });
+    if (params.prompt.some(({ text }) => text?.includes("open your page"))) {
+      waiting = { id, params };
+      const page = { mode: "url", url: "https://sign-in.example.test/walk", elicitationId: "walk-page" };
+      const asked = { sessionId: params.sessionId, message: "Sign in to the walk router", ...page };
+      send({ id: "walk-asks", method: "elicitation/create", params: asked });
+    } else answers({ id, params }, "The registry agent answers.");
+  } else if (id === "walk-asks" && !method) {
+    answers(waiting, "The page was answered with " + result?.action + ".");
   } else if (id !== undefined) {
     send({ id, result: {} });
   }
@@ -2558,6 +2569,29 @@ async function registryAgents(walk) {
     await said(page, "The registry agent answers.").waitFor({ timeout: 30_000 });
     await settle();
     await shoot("registry-thread");
+
+    // A page the agent asks to have opened waits in the provider list.
+    await page.context().route("https://sign-in.example.test/**", (route) =>
+      route.fulfill({ contentType: "text/html", body: "Signed in." }));
+    const thread = page.url();
+    await send(page, "Now open your page.");
+    await page.goto(`${origin}/settings/providers`);
+    await LOOKS[walk.look].chooseProvider(page, "Walk Agent");
+    const go = page.getByText("Continue authentication", { exact: true });
+    await go.waitFor({ timeout: 30_000 });
+    await page.getByText("Sign in to the walk router", { exact: true }).waitFor();
+    await settle();
+    await shoot("registry-page-asked");
+    const accepting = walk.calls.list.length;
+    const [opened] = await Promise.all([page.waitForEvent("popup"), go.click()]);
+    await opened.close();
+    await go.waitFor({ state: "hidden", timeout: 30_000 });
+    const accepted = walk.calls.list
+      .slice(accepting)
+      .filter(({ method }) => method === "server.acceptAcpRegistryUrlAuth");
+    assert.deepEqual(accepted.map(({ status }) => status), ["ok"], "the person continues");
+    await page.goto(thread);
+    await said(page, "The page was answered with accept.").waitFor({ timeout: 30_000 });
 
     const listing = walk.calls.list.length;
     await page.goto(`${origin}/settings/providers`);

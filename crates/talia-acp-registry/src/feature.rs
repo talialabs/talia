@@ -38,7 +38,8 @@ impl Feature for AcpRegistryFeature {
     }
 
     fn register(&self, app: &mut App) {
-        let shared = Shared::new(app.needs::<Env>(), app.needs::<ServerOptions>());
+        let snapshots = app.wants::<dyn ProviderSnapshots>();
+        let shared = Shared::new(app.needs::<Env>(), app.needs::<ServerOptions>(), snapshots);
         rpc::register(app, &shared);
         let caches = Caches::default();
         sessions::register(app, &shared, &caches);
@@ -133,6 +134,7 @@ impl DriverFactory for Driver {
             cache: self.cache(instance, &own),
             instance: own,
             snapshots: self.snapshots.clone(),
+            clock: Arc::clone(&self.host().env.clock),
         };
         let host = self.host().clone();
         let adapter = AcpAdapter::new(instance.clone(), Arc::new(flavor), host);

@@ -66,6 +66,12 @@ own (`source: "local"`). The protocol and the sessions are
   takes only a program that is inside that folder once links are followed, and
   uninstalls by deleting those folders (never through a link). A package install
   is never deleted.
+- `url_auth.rs`: a page an agent asks a person to open (`elicitation/create` in
+  the mode `url`), from a test session, a thread or a management call. One stands
+  per instance, as `auth.action` of its entry, for ten minutes, until
+  `server.acceptAcpRegistryUrlAuth`; the agent is then told "accept". The entry
+  is published at once (`ProviderSnapshots::restate`), also while it is checked.
+  A sign-in asks for its own page in its own dialog.
 - `feature.rs`: the driver. A turn with another model is refused by a session that
   cannot switch, as upstream does, where `talia-acp` would start anew. A model the
   agent refuses fails the turn with upstream's words.
@@ -94,9 +100,7 @@ of one agent.
   `terminal/Manager.ts`), so their own sign-in commands are not found there.
 - The temporary folders of launches are not swept at the server's start, so a
   server that was killed leaves them.
-- Sign-in in a terminal; a web page a test session or a thread asks to open
-  (`acceptAcpRegistryUrlAuth` and `auth.action`; a sign-in's own page is asked
-  about).
+- Sign-in in a terminal.
 - The stdio bridge to the MCP server (`acp-mcp-bridge`): an agent that takes no
   MCP over HTTP gets no talia tools.
 - Reading the options of every model, not only of the current one.
