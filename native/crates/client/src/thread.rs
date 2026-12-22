@@ -7,8 +7,8 @@ use serde_json::Value;
 
 use crate::time::{Millis, optional};
 use crate::wire::{
-    Attempt, DeltaTarget, HistoryPage, Run, TextDelta, ThreadItem, ThreadSnapshot, TurnItem,
-    VisibleItem,
+    Attempt, ContextUsage, DeltaTarget, HistoryPage, ProviderThread, ProviderTurn, Run, TextDelta, ThreadItem,
+    ThreadSnapshot, TurnItem, VisibleItem,
 };
 
 /// A thread as it is now. Everything that did not change since the last one is the same `Arc`.
@@ -23,6 +23,8 @@ pub struct ThreadView {
     pub loaded: bool,
     /// Why there is nothing to show.
     pub problem: Option<String>,
+    /// How full the agent's context is, once it has said.
+    pub context: Option<ContextUsage>,
 }
 
 /// The turns before those that are loaded.
@@ -369,6 +371,8 @@ pub struct ThreadFold {
     entries: Vec<Entry>,
     runs: Vec<Run>,
     attempts: Vec<Attempt>,
+    agents: Vec<ProviderThread>,
+    turns: Vec<ProviderTurn>,
     cursor: Option<String>,
     older: Older,
     problem: Option<String>,
@@ -383,6 +387,8 @@ impl ThreadFold {
             entries: Vec::new(),
             runs: Vec::new(),
             attempts: Vec::new(),
+            agents: Vec::new(),
+            turns: Vec::new(),
             cursor: None,
             older: Older::None,
             problem: None,
@@ -453,6 +459,8 @@ impl ThreadFold {
         self.problem = None;
         self.runs = projection.runs;
         self.attempts = projection.attempts;
+        self.agents = projection.provider_threads;
+        self.turns = projection.provider_turns;
         self.entries = projection
             .visible_turn_items
             .into_iter()
@@ -521,6 +529,22 @@ impl ThreadFold {
                 match self.runs.iter().rposition(|old| old.id == run.id) {
                     Some(index) => self.runs[index] = run,
                     None => self.runs.push(run),
+                }
+                Ok(true)
+            }
+            "provider-thread.updated" => {
+                let agent = read::<ProviderThread>(payload)?;
+                match self.agents.iter().position(|old| old.id == agent.id) {
+                    Some(index) => self.agents[index] = agent,
+                    None => self.agents.push(agent),
+                }
+                Ok(true)
+            }
+            "provider-turn.updated" => {
+                let turn = read::<ProviderTurn>(payload)?;
+                match self.turns.iter().rposition(|old| old.id == turn.id) {
+                    Some(index) => self.turns[index] = turn,
+                    None => self.turns.push(turn),
                 }
                 Ok(true)
             }
@@ -665,7 +689,23 @@ impl ThreadFold {
             older: self.older,
             loaded: self.sequence.is_some() || !self.entries.is_empty(),
             problem: self.problem.clone(),
+            context: self.context(),
         }
+    }
+
+    /// What the newest turn says about the context (`latestProviderTurnTokenUsage`), else what the
+    /// newest agent says of itself. A thread can have had several agents.
+    fn context(&self) -> Option<ContextUsage> {
+        { self.turns.iter() }
+            .filter_map(|turn| turn.token_usage.as_ref())
+            .max_by(|a, b| a.updated_at.cmp(&b.updated_at))
+            .map(|usage| usage.context)
+            .or_else(|| {
+                { self.agents.iter() }
+                    .filter(|agent| agent.context_usage.is_some())
+                    .max_by(|a, b| a.updated_at.cmp(&b.updated_at))
+                    .and_then(|agent| agent.context_usage)
+            })
     }
 }
 

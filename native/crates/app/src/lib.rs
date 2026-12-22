@@ -17,6 +17,7 @@ pub mod composer;
 pub mod icons;
 pub mod look;
 pub mod pairing;
+pub mod panel;
 pub mod rows;
 pub mod scenes;
 pub mod sidebar;
@@ -94,10 +95,17 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Screen::Pairing(form) => return pairing::view(app, form, dark),
         Screen::Main(main) => main,
     };
+    let width = cx.window_size().0;
+    let offered = width >= panel::FITS && main.thread_row().is_some();
+    let details = offered && !main.details_hidden;
+    let thread = thread::view(app, main, dark);
     row()
         .w_full()
         .h_full()
         .fill(look.window)
         .child(sidebar::view(app, main, dark))
-        .child(thread::view(app, main, dark))
+        // The details' column is the right part of the thread's panel, and its margin.
+        .child(if details { thread.pr(0.0) } else { thread })
+        .children(details.then(|| panel::column(app, main, dark)))
+        .children(offered.then(|| panel::toggle(look, width, details)))
 }

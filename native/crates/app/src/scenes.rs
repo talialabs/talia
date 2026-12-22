@@ -5,11 +5,12 @@ use std::sync::Arc;
 
 use rune::TextEdit;
 use talia_native_client::connection::State as Connection;
-use talia_native_client::shell::{Access, ShellView, ThreadRow, ThreadState};
+use talia_native_client::shell::{ShellView, ThreadRow, ThreadState};
 use talia_native_client::thread::{
     Item, Kind, Older, RunStatus, RunTimes, Status, ThreadView, Tool, ToolKind,
 };
 use talia_native_client::time::Millis;
+use talia_native_client::wire::ContextUsage;
 use talia_native_client::{View, wire};
 
 use crate::app::{App, Main, Pairing, Screen, Server};
@@ -91,6 +92,7 @@ fn show(app: &mut App, dark: bool, thread: ThreadView) {
     app.now = NOW;
     let running = { thread.runs.last() }.is_some_and(|run| run.status == RunStatus::Running);
     let mut main = Main::new(Server::Scripted(Vec::new()));
+    main.environment = "This machine".into();
     main.open_thread(&thread.id);
     main.show_at_once(View {
         connection: Connection::Connected { failures: 0 },
@@ -110,18 +112,9 @@ fn open(app: &mut App, keys: &[&str]) {
 
 fn shell(running: bool) -> ShellView {
     let row = |id: &str, title: &str, project: &str, state, minutes: Millis| {
-        Arc::new(ThreadRow {
-            id: id.into(),
-            title: title.into(),
-            project: project.into(),
-            model: "Opus 5.5".into(),
-            provider: "claudeAgent".into(),
-            access: Access::Full,
-            branch: Some("feat/fog-signal".into()),
-            state,
-            settled: false,
-            at: NOW - minutes * MINUTE,
-        })
+        let mut row = ThreadRow::sample(id, title, project, state, NOW - minutes * MINUTE);
+        row.branch = Some("feat/fog-signal".into());
+        Arc::new(row)
     };
     let first = if running {
         ThreadState::Working
@@ -130,10 +123,7 @@ fn shell(running: bool) -> ShellView {
     };
     let settled = |id: &str, title: &str, project: &str, minutes| {
         let row = row(id, title, project, ThreadState::Idle, minutes);
-        Arc::new(ThreadRow {
-            settled: true,
-            ..(*row).clone()
-        })
+        Arc::new((*row).clone().settled())
     };
     let project = |id: &str, title: &str| {
         Arc::new(wire::Project {
@@ -187,6 +177,10 @@ fn shell(running: bool) -> ShellView {
 
 fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
     ThreadView {
+        context: Some(ContextUsage {
+            used_tokens: 61_000,
+            max_tokens: Some(200_000),
+        }),
         id: "t1".into(),
         items: items.into(),
         runs: runs

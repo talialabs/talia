@@ -92,7 +92,11 @@ pub struct Thread {
     pub last_error: Option<String>,
     pub pending_runtime_request: Option<PendingRequest>,
     pub latest_user_message_at: Option<String>,
+    pub latest_user_authored_message_at: Option<String>,
+    pub latest_run_requested_at: Option<String>,
+    pub latest_run_started_at: Option<String>,
     pub latest_run_completed_at: Option<String>,
+    pub unsettled_at: Option<String>,
     pub last_visited_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
@@ -156,6 +160,45 @@ pub struct Projection {
     pub attempts: Vec<Attempt>,
     pub turn_items: Vec<TurnItem>,
     pub visible_turn_items: Vec<VisibleItem>,
+    #[serde(default)]
+    pub provider_threads: Vec<ProviderThread>,
+    #[serde(default)]
+    pub provider_turns: Vec<ProviderTurn>,
+}
+
+/// One turn of that agent, of which only what it says about the context is read.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderTurn {
+    pub id: String,
+    #[serde(default)]
+    pub token_usage: Option<TokenUsage>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TokenUsage {
+    pub updated_at: String,
+    #[serde(flatten)]
+    pub context: ContextUsage,
+}
+
+/// The agent's own thread behind a thread, of which only its filled context is read.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProviderThread {
+    pub id: String,
+    pub updated_at: String,
+    #[serde(default)]
+    pub context_usage: Option<ContextUsage>,
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ContextUsage {
+    pub used_tokens: u64,
+    #[serde(default)]
+    pub max_tokens: Option<u64>,
 }
 
 #[derive(Debug, Deserialize)]

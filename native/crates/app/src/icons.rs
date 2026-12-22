@@ -33,6 +33,17 @@ icons! {
     NOTICE r#"<circle cx="8" cy="8" r="5.75"/><path d="M8 7.5V11M8 5.1V5"/>"#
     TODO r#"<path d="M7 4.25h6.5M7 8h6.5M7 11.75h6.5M2.5 4.25l.9.9 1.6-1.8M2.5 8l.9.9 1.6-1.8M2.5 11.75l.9.9 1.6-1.8"/>"#
     BRANCH r#"<circle cx="4.5" cy="12" r="1.5"/><circle cx="4.5" cy="4" r="1.5"/><circle cx="11.5" cy="4" r="1.5"/><path d="M4.5 5.5v5M11.5 5.5c0 3-7 1.75-7 5"/>"#
+    SIDEBAR r#"<rect x="2.25" y="2.75" width="11.5" height="10.5" rx="2"/><path d="M6 2.75v10.5M10.75 6l-2 2 2 2"/>"#
+    BACK r#"<path d="M13 8H3M7.25 3.75L3 8l4.25 4.25"/>"#
+    FORWARD r#"<path d="M3 8h10M8.75 3.75L13 8l-4.25 4.25"/>"#
+    RUNNING r#"<path d="M13.75 8a5.75 5.75 0 0 1-1.35 3.7M10.88 12.98A5.75 5.75 0 0 1 7 13.66M5.13 12.98A5.75 5.75 0 0 1 2.6 9.97M2.25 8A5.75 5.75 0 0 1 3.6 4.3M5.13 3.02A5.75 5.75 0 0 1 9 2.34M10.88 3.02A5.75 5.75 0 0 1 13.4 6.03"/>"#
+    APPROVAL r#"<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8 1l5.75 2.1v4.4c0 3.5-2.4 6.3-5.75 7.5-3.35-1.2-5.75-4-5.75-7.5V3.1zM7.1 4.25h1.8v4.5H7.1zM7.1 9.9h1.8v1.8H7.1z"/>"#
+    DONE r#"<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 1 1 8 1zM11.2 5.3L7.1 9.6 4.8 7.4 3.65 8.6l3.5 3.35 5.25-5.5z"/>"#
+    FAILED r#"<path fill="currentColor" stroke="none" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 1 1 8 1zM7.1 4h1.8v5H7.1zM7.1 10.2h1.8V12H7.1z"/>"#
+    CLAUDE r#"<path d="M8 1.75v12.5M1.75 8h12.5M3.6 3.6l8.8 8.8M12.4 3.6l-8.8 8.8" stroke-width="1.5"/>"#
+    FOLDER r#"<path d="M2.25 4.5a1.25 1.25 0 0 1 1.25-1.25h3l1.5 1.75h4.5a1.25 1.25 0 0 1 1.25 1.25v5.25a1.25 1.25 0 0 1-1.25 1.25h-9a1.25 1.25 0 0 1-1.25-1.25z"/>"#
+    GAUGE r#"<path d="M3 11.75a5.75 5.75 0 1 1 10 0M8 8.75l2.5-2.5"/>"#
+    FILTER r#"<path d="M2.25 4.5h11.5M4.5 8h7M6.75 11.5h2.5"/>"#
     CLOUD r#"<path d="M4.75 12.5a3 3 0 0 1-.35-5.98 4 4 0 0 1 7.7 1.03 2.5 2.5 0 0 1-.35 4.95z"/>"#
     OPEN_ACCESS r#"<rect x="3.5" y="7.25" width="9" height="6" rx="1.5"/><path d="M5.5 7.25V5a2.5 2.5 0 0 1 4.8-1"/>"#
     GUARDED r#"<path d="M8 2.25l4.75 1.75v3.75c0 2.9-2 5-4.75 6-2.75-1-4.75-3.1-4.75-6V4z"/>"#

@@ -32,6 +32,10 @@ pub struct Look {
     pub faint: Color,
     pub line: Color,
     pub hover: Color,
+    /// Headings of the sidebar's shelves.
+    pub section: Color,
+    /// Claude's own colour, of its sign.
+    pub claude: Color,
     pub working: Color,
     pub waiting: Color,
     pub done: Color,
@@ -51,6 +55,29 @@ pub const BADGE: TextStyle = TextStyle::new(8.0, 700.0);
 /// The conversation's width, and the space beside it in a narrow window.
 pub const COLUMN: f32 = 720.0;
 pub const COLUMN_PAD: f32 = 24.0;
+
+/// Gray, red, orange, amber, yellow, lime, green, emerald, teal, cyan, sky, blue, indigo, violet,
+/// purple, fuchsia, pink, rose.
+const PROJECT: [(&str, &str); 18] = [
+    ("#4a5565", "#99a1af"),
+    ("#e7000b", "#ff6467"),
+    ("#f54900", "#ff8904"),
+    ("#e17100", "#ffb900"),
+    ("#d08700", "#fdc700"),
+    ("#5ea500", "#9ae600"),
+    ("#00a63e", "#05df72"),
+    ("#009966", "#00d492"),
+    ("#009689", "#00d5be"),
+    ("#0092b8", "#00d3f2"),
+    ("#0084d1", "#00bcff"),
+    ("#155dfc", "#51a2ff"),
+    ("#4f39f6", "#7c86ff"),
+    ("#7f22fe", "#a684ff"),
+    ("#9810fa", "#c27aff"),
+    ("#c800de", "#ed6aff"),
+    ("#e60076", "#fb64b6"),
+    ("#ec003f", "#ff637e"),
+];
 
 fn color(text: &str) -> Color {
     // Only the literals below come here; a wrong one shows as black in every picture.
@@ -99,7 +126,9 @@ impl Look {
             faint: c("#7f7f7f", "#666666"),
             line,
             hover: text.alpha(0.06),
-            working: c("#0284c7", "#38bdf8"),
+            section: c("#71717a", "#a3a3a3"),
+            claude: color("#d97757"),
+            working: c("#002dcc", "#97b2ff"),
             waiting: c("#784b00", "#e6ac3d"),
             done: c("#006a0f", "#5ed56b"),
             failed: c("#ab0000", "#ff786c"),
@@ -107,18 +136,11 @@ impl Look {
         }
     }
 
-    /// The colours of a project's badge: always the same for the same name.
+    /// One of the web app's eighteen project colours: Tailwind's 600 in the light, its 400 in the
+    /// dark.
     #[must_use]
-    pub fn badge(&self, name: &str) -> (Color, Color) {
-        let hue = name.bytes().fold(7_u32, |hash, byte| {
-            hash.wrapping_mul(31).wrapping_add(u32::from(byte))
-        }) % 360;
-        #[expect(clippy::cast_precision_loss, reason = "below 360")]
-        let hue = hue as f32;
-        if self.kit.dark {
-            (rune::oklch(0.32, 0.09, hue), rune::oklch(0.82, 0.13, hue))
-        } else {
-            (rune::oklch(0.88, 0.07, hue), rune::oklch(0.5, 0.2, hue))
-        }
+    pub fn project(&self, index: usize) -> Color {
+        let (light, dark) = PROJECT[index % PROJECT.len()];
+        color(if self.kit.dark { dark } else { light })
     }
 }
