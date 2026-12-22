@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use talia_prims::ManualClock;
-use talia_tunnel::{Connector, FOLDER, Files, OVERRIDE, RelayClient, Setting, State};
+use talia_tunnel::{Connector, FOLDER, Files, OVERRIDE, RelayClient, Setting, State, Variables};
 use tempfile::TempDir;
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
@@ -35,11 +35,14 @@ pub fn token() -> String {
     base64::engine::general_purpose::STANDARD.encode(json)
 }
 
+/// Status and body by path.
+type Answers = HashMap<String, (u16, Vec<u8>)>;
+
 /// Answers `GET`s of `/config`, `/ready` and whatever else a test puts here.
 #[derive(Clone)]
 pub struct Site {
     pub address: String,
-    answers: Arc<Mutex<HashMap<String, (u16, Vec<u8>)>>>,
+    answers: Arc<Mutex<Answers>>,
 }
 
 impl Site {
@@ -118,8 +121,7 @@ impl Bench {
             ("TUNNEL_REGION", "us".to_owned()),
         ]
         .into();
-        let variables: Arc<dyn Fn(&str) -> Option<String> + Send + Sync> =
-            Arc::new(move |name| variables.get(name).cloned());
+        let variables: Variables = Arc::new(move |name| variables.get(name).cloned());
         let clock = ManualClock::at(0);
         let shared: Arc<dyn talia_prims::Clock> = Arc::new(clock.clone());
         let client = RelayClient::new(folder.path(), Arc::clone(&variables), Arc::clone(&shared));
