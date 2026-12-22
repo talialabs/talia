@@ -12,9 +12,9 @@ async fn server() -> Result<Server> {
                git branch third; git worktree add -q ../wt third; mkdir inside; \
                git init -q nested",
     )?;
-    server.project("project", "repo").await?;
-    server.project("inside", "repo/inside").await?;
-    server.project("nested", "repo/nested").await?;
+    server.project("project", "repo", &json!([])).await?;
+    server.project("inside", "repo/inside", &json!([])).await?;
+    server.project("nested", "repo/nested", &json!([])).await?;
     Ok(server)
 }
 
@@ -54,7 +54,7 @@ async fn others_do_not_matter() -> Result<()> {
     server.thread("Rests", "project", None, "completed").await?;
     server.thread("Waits", "project", None, "queued").await?;
     server
-        .thread("Elsewhere", "project", Some(worktree), "running")
+        .thread("Elsewhere", "project", Some(&worktree), "running")
         .await?;
     server
         .thread("Own repository", "nested", None, "running")

@@ -1,0 +1,57 @@
+{
+ "setup": [
+  "git init -q repo; cd repo; git commit -q --allow-empty -m one",
+  "mkdir plain; git init -q empty; git init -q full; cd full; git commit -q --allow-empty -m one"
+ ],
+ "steps": [
+  {
+   "project": "alone",
+   "folder": "repo"
+  },
+  {
+   "call": "workspace.listFolders",
+   "payload": {
+    "projectId": "alone"
+   }
+  },
+  {
+   "project": "many",
+   "folder": "plain",
+   "tracked": [
+    {
+     "path": "$ROOT/full",
+     "name": "full"
+    },
+    {
+     "path": "$ROOT/empty",
+     "name": "Fresh"
+    },
+    {
+     "path": "$ROOT/repo",
+     "name": "repo"
+    }
+   ]
+  },
+  {
+   "call": "workspace.listFolders",
+   "payload": {
+    "projectId": "many"
+   }
+  },
+  {
+   "sh": "mv full gone"
+  },
+  {
+   "call": "workspace.listFolders",
+   "payload": {
+    "projectId": "many"
+   }
+  },
+  {
+   "call": "workspace.listFolders",
+   "payload": {
+    "projectId": "nobody"
+   }
+  }
+ ]
+}

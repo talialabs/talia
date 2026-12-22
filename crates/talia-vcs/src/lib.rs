@@ -8,6 +8,7 @@ mod feature;
 mod guard;
 mod leases;
 mod locks;
+mod places;
 mod provider;
 mod records;
 mod rpc;
