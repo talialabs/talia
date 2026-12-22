@@ -5,6 +5,7 @@ use anyhow::Result;
 use serde_json::{Value, json};
 
 use crate::fixture::{Server, rules};
+use crate::folders::task_folder;
 
 fn weekly() -> Value {
     rules(json!({ "worktreeAfterDays": 7 }))
@@ -483,6 +484,24 @@ async fn a_dry_run_gives_the_reason_of_the_rule_about_commits() -> Result<()> {
         "kept: Has commits beyond the project branch"
     );
     assert!(server.is_there("same"));
+    Ok(())
+}
+
+#[tokio::test]
+async fn a_dry_run_names_each_checkout_of_a_task() -> Result<()> {
+    let server = Server::with(rules(json!({ "worktreeOnDelete": true })), true).await?;
+    server.thread("task", 1, json!({})).await?;
+    server.sh(
+        "git init -q repo/api; git -C repo/api commit -q --allow-empty -m one; \
+         git -C repo/api worktree add -q -b task $BASE/worktrees/repo/task/api",
+    )?;
+    task_folder(&server, &server.at("task").to_string_lossy(), false).await?;
+    server.delete("task").await?;
+    let outcomes = server.outcomes().await?;
+    for name in ["task", "task/api"] {
+        assert_eq!(outcomes[name], "kept: Would be removed: thread was deleted");
+    }
+    assert!(server.at("task/api/.git").exists());
     Ok(())
 }
 

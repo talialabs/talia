@@ -3428,5 +3428,1230 @@
    "never-filled-gone",
    "never-filled-link"
   ]
+ },
+ {
+  "name": "tasks, any local file keeps",
+  "rules": {
+   "worktreeKeepWhen": "any-local-files"
+  },
+  "setup": "git init -q repo/api; (cd repo/api; echo out > .gitignore; echo b > b; git add .; git commit -q -m one)",
+  "threads": [
+   {
+    "id": "clean",
+    "path": "$BASE/worktrees/repo/clean",
+    "days": 9,
+    "branch": "clean",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b clean $BASE/worktrees/repo/clean\ngit -C repo/api worktree add -q -b clean $BASE/worktrees/repo/clean/api\ncd $BASE/worktrees/repo/clean\n:"
+   },
+   {
+    "id": "gone-clean",
+    "path": "$BASE/worktrees/repo/gone-clean",
+    "days": 9,
+    "branch": "gone-clean",
+    "task": {
+     "plain": false
+    },
+    "deleted": true,
+    "setup": "git -C repo worktree add -q -b gone-clean $BASE/worktrees/repo/gone-clean\ngit -C repo/api worktree add -q -b gone-clean $BASE/worktrees/repo/gone-clean/api\ncd $BASE/worktrees/repo/gone-clean\n:"
+   },
+   {
+    "id": "plain",
+    "path": "$BASE/worktrees/repo/plain",
+    "days": 9,
+    "branch": "plain",
+    "task": {
+     "plain": true
+    },
+    "setup": "mkdir -p $BASE/worktrees/repo/plain; ln -s $ROOT/repo/a $BASE/worktrees/repo/plain/a\ngit -C repo/api worktree add -q -b plain $BASE/worktrees/repo/plain/api\ncd $BASE/worktrees/repo/plain\n:"
+   },
+   {
+    "id": "gone-plain",
+    "path": "$BASE/worktrees/repo/gone-plain",
+    "days": 9,
+    "branch": "gone-plain",
+    "task": {
+     "plain": true
+    },
+    "deleted": true,
+    "setup": "mkdir -p $BASE/worktrees/repo/gone-plain; ln -s $ROOT/repo/a $BASE/worktrees/repo/gone-plain/a\ngit -C repo/api worktree add -q -b gone-plain $BASE/worktrees/repo/gone-plain/api\ncd $BASE/worktrees/repo/gone-plain\n:"
+   },
+   {
+    "id": "new-in-api",
+    "path": "$BASE/worktrees/repo/new-in-api",
+    "days": 9,
+    "branch": "new-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b new-in-api $BASE/worktrees/repo/new-in-api\ngit -C repo/api worktree add -q -b new-in-api $BASE/worktrees/repo/new-in-api/api\ncd $BASE/worktrees/repo/new-in-api\necho 1 > api/new"
+   },
+   {
+    "id": "gone-new-in-api",
+    "path": "$BASE/worktrees/repo/gone-new-in-api",
+    "days": 9,
+    "branch": "gone-new-in-api",
+    "task": {
+     "plain": false
+    },
+    "deleted": true,
+    "setup": "git -C repo worktree add -q -b gone-new-in-api $BASE/worktrees/repo/gone-new-in-api\ngit -C repo/api worktree add -q -b gone-new-in-api $BASE/worktrees/repo/gone-new-in-api/api\ncd $BASE/worktrees/repo/gone-new-in-api\necho 1 > api/new"
+   },
+   {
+    "id": "new-in-project",
+    "path": "$BASE/worktrees/repo/new-in-project",
+    "days": 9,
+    "branch": "new-in-project",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b new-in-project $BASE/worktrees/repo/new-in-project\ngit -C repo/api worktree add -q -b new-in-project $BASE/worktrees/repo/new-in-project/api\ncd $BASE/worktrees/repo/new-in-project\necho 1 > new"
+   },
+   {
+    "id": "gone-new-in-project",
+    "path": "$BASE/worktrees/repo/gone-new-in-project",
+    "days": 9,
+    "branch": "gone-new-in-project",
+    "task": {
+     "plain": false
+    },
+    "deleted": true,
+    "setup": "git -C repo worktree add -q -b gone-new-in-project $BASE/worktrees/repo/gone-new-in-project\ngit -C repo/api worktree add -q -b gone-new-in-project $BASE/worktrees/repo/gone-new-in-project/api\ncd $BASE/worktrees/repo/gone-new-in-project\necho 1 > new"
+   },
+   {
+    "id": "changed-in-api",
+    "path": "$BASE/worktrees/repo/changed-in-api",
+    "days": 9,
+    "branch": "changed-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b changed-in-api $BASE/worktrees/repo/changed-in-api\ngit -C repo/api worktree add -q -b changed-in-api $BASE/worktrees/repo/changed-in-api/api\ncd $BASE/worktrees/repo/changed-in-api\necho 1 > api/b"
+   },
+   {
+    "id": "changed-in-project",
+    "path": "$BASE/worktrees/repo/changed-in-project",
+    "days": 9,
+    "branch": "changed-in-project",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b changed-in-project $BASE/worktrees/repo/changed-in-project\ngit -C repo/api worktree add -q -b changed-in-project $BASE/worktrees/repo/changed-in-project/api\ncd $BASE/worktrees/repo/changed-in-project\necho 1 > a"
+   },
+   {
+    "id": "staged-in-api",
+    "path": "$BASE/worktrees/repo/staged-in-api",
+    "days": 9,
+    "branch": "staged-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b staged-in-api $BASE/worktrees/repo/staged-in-api\ngit -C repo/api worktree add -q -b staged-in-api $BASE/worktrees/repo/staged-in-api/api\ncd $BASE/worktrees/repo/staged-in-api\necho 1 > api/b; git -C api add b"
+   },
+   {
+    "id": "ignored-in-api",
+    "path": "$BASE/worktrees/repo/ignored-in-api",
+    "days": 9,
+    "branch": "ignored-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b ignored-in-api $BASE/worktrees/repo/ignored-in-api\ngit -C repo/api worktree add -q -b ignored-in-api $BASE/worktrees/repo/ignored-in-api/api\ncd $BASE/worktrees/repo/ignored-in-api\necho 1 > api/out"
+   },
+   {
+    "id": "modules-in-api",
+    "path": "$BASE/worktrees/repo/modules-in-api",
+    "days": 9,
+    "branch": "modules-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b modules-in-api $BASE/worktrees/repo/modules-in-api\ngit -C repo/api worktree add -q -b modules-in-api $BASE/worktrees/repo/modules-in-api/api\ncd $BASE/worktrees/repo/modules-in-api\necho node_modules >> $ROOT/repo/api/.git/info/exclude; mkdir api/node_modules; echo 1 > api/node_modules/a"
+   },
+   {
+    "id": "commit-in-api",
+    "path": "$BASE/worktrees/repo/commit-in-api",
+    "days": 9,
+    "branch": "commit-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b commit-in-api $BASE/worktrees/repo/commit-in-api\ngit -C repo/api worktree add -q -b commit-in-api $BASE/worktrees/repo/commit-in-api/api\ncd $BASE/worktrees/repo/commit-in-api\ncd api; pwd > own; git add own; git commit -q -m own"
+   },
+   {
+    "id": "commit-in-project",
+    "path": "$BASE/worktrees/repo/commit-in-project",
+    "days": 9,
+    "branch": "commit-in-project",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b commit-in-project $BASE/worktrees/repo/commit-in-project\ngit -C repo/api worktree add -q -b commit-in-project $BASE/worktrees/repo/commit-in-project/api\ncd $BASE/worktrees/repo/commit-in-project\npwd > own; git add own; git commit -q -m own"
+   },
+   {
+    "id": "detached-api",
+    "path": "$BASE/worktrees/repo/detached-api",
+    "days": 9,
+    "branch": "detached-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b detached-api $BASE/worktrees/repo/detached-api\ngit -C repo/api worktree add -q -b detached-api $BASE/worktrees/repo/detached-api/api\ncd $BASE/worktrees/repo/detached-api\ngit -C api checkout -q --detach"
+   },
+   {
+    "id": "switched-api",
+    "path": "$BASE/worktrees/repo/switched-api",
+    "days": 9,
+    "branch": "switched-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b switched-api $BASE/worktrees/repo/switched-api\ngit -C repo/api worktree add -q -b switched-api $BASE/worktrees/repo/switched-api/api\ncd $BASE/worktrees/repo/switched-api\ngit -C api checkout -q -b switched-api-2"
+   },
+   {
+    "id": "switched-project",
+    "path": "$BASE/worktrees/repo/switched-project",
+    "days": 9,
+    "branch": "switched-project",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b switched-project $BASE/worktrees/repo/switched-project\ngit -C repo/api worktree add -q -b switched-project $BASE/worktrees/repo/switched-project/api\ncd $BASE/worktrees/repo/switched-project\ngit checkout -q -b switched-project-2"
+   },
+   {
+    "id": "locked-api",
+    "path": "$BASE/worktrees/repo/locked-api",
+    "days": 9,
+    "branch": "locked-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b locked-api $BASE/worktrees/repo/locked-api\ngit -C repo/api worktree add -q -b locked-api $BASE/worktrees/repo/locked-api/api\ncd $BASE/worktrees/repo/locked-api\ngit -C $ROOT/repo/api worktree lock $PWD/api"
+   },
+   {
+    "id": "cloned-in-api",
+    "path": "$BASE/worktrees/repo/cloned-in-api",
+    "days": 9,
+    "branch": "cloned-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b cloned-in-api $BASE/worktrees/repo/cloned-in-api\ngit -C repo/api worktree add -q -b cloned-in-api $BASE/worktrees/repo/cloned-in-api/api\ncd $BASE/worktrees/repo/cloned-in-api\ngit clone -q api api/clone"
+   },
+   {
+    "id": "half-done-api",
+    "path": "$BASE/worktrees/repo/half-done-api",
+    "days": 9,
+    "branch": "half-done-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b half-done-api $BASE/worktrees/repo/half-done-api\ngit -C repo/api worktree add -q -b half-done-api $BASE/worktrees/repo/half-done-api/api\ncd $BASE/worktrees/repo/half-done-api\ntouch $(git -C api rev-parse --git-dir)/MERGE_HEAD"
+   },
+   {
+    "id": "without-api",
+    "path": "$BASE/worktrees/repo/without-api",
+    "days": 9,
+    "branch": "without-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b without-api $BASE/worktrees/repo/without-api\ngit -C repo/api worktree add -q -b without-api $BASE/worktrees/repo/without-api/api\ncd $BASE/worktrees/repo/without-api\ngit -C $ROOT/repo/api worktree remove $PWD/api"
+   },
+   {
+    "id": "without-project",
+    "path": "$BASE/worktrees/repo/without-project",
+    "days": 9,
+    "branch": "without-project",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b without-project $BASE/worktrees/repo/without-project\ngit -C repo/api worktree add -q -b without-project $BASE/worktrees/repo/without-project/api\ncd $BASE/worktrees/repo/without-project\nmv api ../kept-api; rm -rf ./*  .git; mv ../kept-api api"
+   },
+   {
+    "id": "plain-file",
+    "path": "$BASE/worktrees/repo/plain-file",
+    "days": 9,
+    "branch": "plain-file",
+    "task": {
+     "plain": true
+    },
+    "setup": "mkdir -p $BASE/worktrees/repo/plain-file; ln -s $ROOT/repo/a $BASE/worktrees/repo/plain-file/a\ngit -C repo/api worktree add -q -b plain-file $BASE/worktrees/repo/plain-file/api\ncd $BASE/worktrees/repo/plain-file\necho 1 > notes"
+   },
+   {
+    "id": "plain-new-in-api",
+    "path": "$BASE/worktrees/repo/plain-new-in-api",
+    "days": 9,
+    "branch": "plain-new-in-api",
+    "task": {
+     "plain": true
+    },
+    "setup": "mkdir -p $BASE/worktrees/repo/plain-new-in-api; ln -s $ROOT/repo/a $BASE/worktrees/repo/plain-new-in-api/a\ngit -C repo/api worktree add -q -b plain-new-in-api $BASE/worktrees/repo/plain-new-in-api/api\ncd $BASE/worktrees/repo/plain-new-in-api\necho 1 > api/new"
+   },
+   {
+    "id": "gone-plain-file",
+    "path": "$BASE/worktrees/repo/gone-plain-file",
+    "days": 9,
+    "branch": "gone-plain-file",
+    "task": {
+     "plain": true
+    },
+    "deleted": true,
+    "setup": "mkdir -p $BASE/worktrees/repo/gone-plain-file; ln -s $ROOT/repo/a $BASE/worktrees/repo/gone-plain-file/a\ngit -C repo/api worktree add -q -b gone-plain-file $BASE/worktrees/repo/gone-plain-file/api\ncd $BASE/worktrees/repo/gone-plain-file\necho 1 > notes"
+   },
+   {
+    "id": "used-lately",
+    "path": "$BASE/worktrees/repo/used-lately",
+    "days": 1,
+    "branch": "used-lately",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b used-lately $BASE/worktrees/repo/used-lately\ngit -C repo/api worktree add -q -b used-lately $BASE/worktrees/repo/used-lately/api\ncd $BASE/worktrees/repo/used-lately\n:"
+   }
+  ],
+  "outcomes": {
+   "clean/api": "removed: Inactive for 9 days",
+   "clean": "removed: Inactive for 9 days",
+   "plain/api": "removed: Inactive for 9 days",
+   "plain": "removed: Inactive for 9 days",
+   "new-in-project/api": "removed: Inactive for 9 days",
+   "changed-in-project/api": "removed: Inactive for 9 days",
+   "modules-in-api/api": "removed: Inactive for 9 days",
+   "modules-in-api": "removed: Inactive for 9 days",
+   "commit-in-api/api": "removed: Inactive for 9 days",
+   "commit-in-api": "removed: Inactive for 9 days",
+   "commit-in-project/api": "removed: Inactive for 9 days",
+   "commit-in-project": "removed: Inactive for 9 days",
+   "detached-api/api": "removed: Inactive for 9 days",
+   "detached-api": "removed: Inactive for 9 days",
+   "switched-api/api": "removed: Inactive for 9 days",
+   "switched-api": "removed: Inactive for 9 days",
+   "switched-project/api": "removed: Inactive for 9 days",
+   "switched-project": "removed: Inactive for 9 days",
+   "without-api": "removed: Inactive for 9 days",
+   "without-project/api": "removed: Inactive for 9 days",
+   "plain-file/api": "removed: Inactive for 9 days",
+   "gone-clean/api": "removed: Thread was deleted",
+   "gone-clean": "removed: Thread was deleted",
+   "gone-plain/api": "removed: Thread was deleted",
+   "gone-plain": "removed: Thread was deleted",
+   "gone-new-in-project/api": "removed: Thread was deleted",
+   "gone-plain-file/api": "removed: Thread was deleted",
+   "new-in-api/api": "kept: Has uncommitted changes (1 file)",
+   "new-in-api": "kept: Holds a repository that was kept",
+   "new-in-project": "kept: Has uncommitted changes (1 file)",
+   "changed-in-api/api": "kept: Has uncommitted changes (1 file)",
+   "changed-in-api": "kept: Holds a repository that was kept",
+   "changed-in-project": "kept: Has uncommitted changes (1 file)",
+   "staged-in-api/api": "kept: Has uncommitted changes (1 file)",
+   "staged-in-api": "kept: Holds a repository that was kept",
+   "ignored-in-api/api": "kept: Has ignored files (out)",
+   "ignored-in-api": "kept: Holds a repository that was kept",
+   "locked-api/api": "kept: Fatal: cannot remove a locked working tree;\nuse 'remove -f -f' to override or unlock first",
+   "locked-api": "kept: Holds a repository that was kept",
+   "cloned-in-api/api": "kept: Has uncommitted changes (1 file)",
+   "cloned-in-api": "kept: Holds a repository that was kept",
+   "half-done-api/api": "kept: Repository or branch changed",
+   "half-done-api": "kept: Holds a repository that was kept",
+   "without-project": "kept: Not a linked worktree",
+   "plain-file": "kept: Has files that exist only in this folder",
+   "plain-new-in-api/api": "kept: Has uncommitted changes (1 file)",
+   "used-lately": "kept: Inactive for 1 of 7 days",
+   "gone-new-in-api/api": "kept: Has uncommitted changes (1 file)",
+   "gone-new-in-api": "kept: Holds a repository that was kept",
+   "gone-new-in-project": "kept: Has uncommitted changes (1 file)",
+   "gone-plain-file": "kept: Has files that exist only in this folder"
+  },
+  "left": [
+   "new-in-api",
+   "gone-new-in-api",
+   "new-in-project",
+   "gone-new-in-project",
+   "changed-in-api",
+   "changed-in-project",
+   "staged-in-api",
+   "ignored-in-api",
+   "locked-api",
+   "cloned-in-api",
+   "half-done-api",
+   "without-project",
+   "plain-file",
+   "plain-new-in-api",
+   "gone-plain-file",
+   "used-lately",
+   "new-in-api/api",
+   "gone-new-in-api/api",
+   "changed-in-api/api",
+   "staged-in-api/api",
+   "ignored-in-api/api",
+   "locked-api/api",
+   "cloned-in-api/api",
+   "half-done-api/api",
+   "plain-new-in-api/api",
+   "used-lately/api"
+  ]
+ },
+ {
+  "name": "tasks, uncommitted changes keep",
+  "rules": {
+   "worktreeKeepWhen": "uncommitted-changes"
+  },
+  "setup": "git init -q repo/api; (cd repo/api; echo out > .gitignore; echo b > b; git add .; git commit -q -m one)",
+  "threads": [
+   {
+    "id": "clean",
+    "path": "$BASE/worktrees/repo/clean",
+    "days": 9,
+    "branch": "clean",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b clean $BASE/worktrees/repo/clean\ngit -C repo/api worktree add -q -b clean $BASE/worktrees/repo/clean/api\ncd $BASE/worktrees/repo/clean\n:"
+   },
+   {
+    "id": "gone-clean",
+    "path": "$BASE/worktrees/repo/gone-clean",
+    "days": 9,
+    "branch": "gone-clean",
+    "task": {
+     "plain": false
+    },
+    "deleted": true,
+    "setup": "git -C repo worktree add -q -b gone-clean $BASE/worktrees/repo/gone-clean\ngit -C repo/api worktree add -q -b gone-clean $BASE/worktrees/repo/gone-clean/api\ncd $BASE/worktrees/repo/gone-clean\n:"
+   },
+   {
+    "id": "plain",
+    "path": "$BASE/worktrees/repo/plain",
+    "days": 9,
+    "branch": "plain",
+    "task": {
+     "plain": true
+    },
+    "setup": "mkdir -p $BASE/worktrees/repo/plain; ln -s $ROOT/repo/a $BASE/worktrees/repo/plain/a\ngit -C repo/api worktree add -q -b plain $BASE/worktrees/repo/plain/api\ncd $BASE/worktrees/repo/plain\n:"
+   },
+   {
+    "id": "gone-plain",
+    "path": "$BASE/worktrees/repo/gone-plain",
+    "days": 9,
+    "branch": "gone-plain",
+    "task": {
+     "plain": true
+    },
+    "deleted": true,
+    "setup": "mkdir -p $BASE/worktrees/repo/gone-plain; ln -s $ROOT/repo/a $BASE/worktrees/repo/gone-plain/a\ngit -C repo/api worktree add -q -b gone-plain $BASE/worktrees/repo/gone-plain/api\ncd $BASE/worktrees/repo/gone-plain\n:"
+   },
+   {
+    "id": "new-in-api",
+    "path": "$BASE/worktrees/repo/new-in-api",
+    "days": 9,
+    "branch": "new-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b new-in-api $BASE/worktrees/repo/new-in-api\ngit -C repo/api worktree add -q -b new-in-api $BASE/worktrees/repo/new-in-api/api\ncd $BASE/worktrees/repo/new-in-api\necho 1 > api/new"
+   },
+   {
+    "id": "gone-new-in-api",
+    "path": "$BASE/worktrees/repo/gone-new-in-api",
+    "days": 9,
+    "branch": "gone-new-in-api",
+    "task": {
+     "plain": false
+    },
+    "deleted": true,
+    "setup": "git -C repo worktree add -q -b gone-new-in-api $BASE/worktrees/repo/gone-new-in-api\ngit -C repo/api worktree add -q -b gone-new-in-api $BASE/worktrees/repo/gone-new-in-api/api\ncd $BASE/worktrees/repo/gone-new-in-api\necho 1 > api/new"
+   },
+   {
+    "id": "new-in-project",
+    "path": "$BASE/worktrees/repo/new-in-project",
+    "days": 9,
+    "branch": "new-in-project",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b new-in-project $BASE/worktrees/repo/new-in-project\ngit -C repo/api worktree add -q -b new-in-project $BASE/worktrees/repo/new-in-project/api\ncd $BASE/worktrees/repo/new-in-project\necho 1 > new"
+   },
+   {
+    "id": "gone-new-in-project",
+    "path": "$BASE/worktrees/repo/gone-new-in-project",
+    "days": 9,
+    "branch": "gone-new-in-project",
+    "task": {
+     "plain": false
+    },
+    "deleted": true,
+    "setup": "git -C repo worktree add -q -b gone-new-in-project $BASE/worktrees/repo/gone-new-in-project\ngit -C repo/api worktree add -q -b gone-new-in-project $BASE/worktrees/repo/gone-new-in-project/api\ncd $BASE/worktrees/repo/gone-new-in-project\necho 1 > new"
+   },
+   {
+    "id": "changed-in-api",
+    "path": "$BASE/worktrees/repo/changed-in-api",
+    "days": 9,
+    "branch": "changed-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b changed-in-api $BASE/worktrees/repo/changed-in-api\ngit -C repo/api worktree add -q -b changed-in-api $BASE/worktrees/repo/changed-in-api/api\ncd $BASE/worktrees/repo/changed-in-api\necho 1 > api/b"
+   },
+   {
+    "id": "changed-in-project",
+    "path": "$BASE/worktrees/repo/changed-in-project",
+    "days": 9,
+    "branch": "changed-in-project",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b changed-in-project $BASE/worktrees/repo/changed-in-project\ngit -C repo/api worktree add -q -b changed-in-project $BASE/worktrees/repo/changed-in-project/api\ncd $BASE/worktrees/repo/changed-in-project\necho 1 > a"
+   },
+   {
+    "id": "staged-in-api",
+    "path": "$BASE/worktrees/repo/staged-in-api",
+    "days": 9,
+    "branch": "staged-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b staged-in-api $BASE/worktrees/repo/staged-in-api\ngit -C repo/api worktree add -q -b staged-in-api $BASE/worktrees/repo/staged-in-api/api\ncd $BASE/worktrees/repo/staged-in-api\necho 1 > api/b; git -C api add b"
+   },
+   {
+    "id": "ignored-in-api",
+    "path": "$BASE/worktrees/repo/ignored-in-api",
+    "days": 9,
+    "branch": "ignored-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b ignored-in-api $BASE/worktrees/repo/ignored-in-api\ngit -C repo/api worktree add -q -b ignored-in-api $BASE/worktrees/repo/ignored-in-api/api\ncd $BASE/worktrees/repo/ignored-in-api\necho 1 > api/out"
+   },
+   {
+    "id": "modules-in-api",
+    "path": "$BASE/worktrees/repo/modules-in-api",
+    "days": 9,
+    "branch": "modules-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b modules-in-api $BASE/worktrees/repo/modules-in-api\ngit -C repo/api worktree add -q -b modules-in-api $BASE/worktrees/repo/modules-in-api/api\ncd $BASE/worktrees/repo/modules-in-api\necho node_modules >> $ROOT/repo/api/.git/info/exclude; mkdir api/node_modules; echo 1 > api/node_modules/a"
+   },
+   {
+    "id": "commit-in-api",
+    "path": "$BASE/worktrees/repo/commit-in-api",
+    "days": 9,
+    "branch": "commit-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b commit-in-api $BASE/worktrees/repo/commit-in-api\ngit -C repo/api worktree add -q -b commit-in-api $BASE/worktrees/repo/commit-in-api/api\ncd $BASE/worktrees/repo/commit-in-api\ncd api; pwd > own; git add own; git commit -q -m own"
+   },
+   {
+    "id": "commit-in-project",
+    "path": "$BASE/worktrees/repo/commit-in-project",
+    "days": 9,
+    "branch": "commit-in-project",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b commit-in-project $BASE/worktrees/repo/commit-in-project\ngit -C repo/api worktree add -q -b commit-in-project $BASE/worktrees/repo/commit-in-project/api\ncd $BASE/worktrees/repo/commit-in-project\npwd > own; git add own; git commit -q -m own"
+   },
+   {
+    "id": "detached-api",
+    "path": "$BASE/worktrees/repo/detached-api",
+    "days": 9,
+    "branch": "detached-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b detached-api $BASE/worktrees/repo/detached-api\ngit -C repo/api worktree add -q -b detached-api $BASE/worktrees/repo/detached-api/api\ncd $BASE/worktrees/repo/detached-api\ngit -C api checkout -q --detach"
+   },
+   {
+    "id": "switched-api",
+    "path": "$BASE/worktrees/repo/switched-api",
+    "days": 9,
+    "branch": "switched-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b switched-api $BASE/worktrees/repo/switched-api\ngit -C repo/api worktree add -q -b switched-api $BASE/worktrees/repo/switched-api/api\ncd $BASE/worktrees/repo/switched-api\ngit -C api checkout -q -b switched-api-2"
+   },
+   {
+    "id": "switched-project",
+    "path": "$BASE/worktrees/repo/switched-project",
+    "days": 9,
+    "branch": "switched-project",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b switched-project $BASE/worktrees/repo/switched-project\ngit -C repo/api worktree add -q -b switched-project $BASE/worktrees/repo/switched-project/api\ncd $BASE/worktrees/repo/switched-project\ngit checkout -q -b switched-project-2"
+   },
+   {
+    "id": "locked-api",
+    "path": "$BASE/worktrees/repo/locked-api",
+    "days": 9,
+    "branch": "locked-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b locked-api $BASE/worktrees/repo/locked-api\ngit -C repo/api worktree add -q -b locked-api $BASE/worktrees/repo/locked-api/api\ncd $BASE/worktrees/repo/locked-api\ngit -C $ROOT/repo/api worktree lock $PWD/api"
+   },
+   {
+    "id": "cloned-in-api",
+    "path": "$BASE/worktrees/repo/cloned-in-api",
+    "days": 9,
+    "branch": "cloned-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b cloned-in-api $BASE/worktrees/repo/cloned-in-api\ngit -C repo/api worktree add -q -b cloned-in-api $BASE/worktrees/repo/cloned-in-api/api\ncd $BASE/worktrees/repo/cloned-in-api\ngit clone -q api api/clone"
+   },
+   {
+    "id": "half-done-api",
+    "path": "$BASE/worktrees/repo/half-done-api",
+    "days": 9,
+    "branch": "half-done-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b half-done-api $BASE/worktrees/repo/half-done-api\ngit -C repo/api worktree add -q -b half-done-api $BASE/worktrees/repo/half-done-api/api\ncd $BASE/worktrees/repo/half-done-api\ntouch $(git -C api rev-parse --git-dir)/MERGE_HEAD"
+   },
+   {
+    "id": "without-api",
+    "path": "$BASE/worktrees/repo/without-api",
+    "days": 9,
+    "branch": "without-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b without-api $BASE/worktrees/repo/without-api\ngit -C repo/api worktree add -q -b without-api $BASE/worktrees/repo/without-api/api\ncd $BASE/worktrees/repo/without-api\ngit -C $ROOT/repo/api worktree remove $PWD/api"
+   },
+   {
+    "id": "without-project",
+    "path": "$BASE/worktrees/repo/without-project",
+    "days": 9,
+    "branch": "without-project",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b without-project $BASE/worktrees/repo/without-project\ngit -C repo/api worktree add -q -b without-project $BASE/worktrees/repo/without-project/api\ncd $BASE/worktrees/repo/without-project\nmv api ../kept-api; rm -rf ./*  .git; mv ../kept-api api"
+   },
+   {
+    "id": "plain-file",
+    "path": "$BASE/worktrees/repo/plain-file",
+    "days": 9,
+    "branch": "plain-file",
+    "task": {
+     "plain": true
+    },
+    "setup": "mkdir -p $BASE/worktrees/repo/plain-file; ln -s $ROOT/repo/a $BASE/worktrees/repo/plain-file/a\ngit -C repo/api worktree add -q -b plain-file $BASE/worktrees/repo/plain-file/api\ncd $BASE/worktrees/repo/plain-file\necho 1 > notes"
+   },
+   {
+    "id": "plain-new-in-api",
+    "path": "$BASE/worktrees/repo/plain-new-in-api",
+    "days": 9,
+    "branch": "plain-new-in-api",
+    "task": {
+     "plain": true
+    },
+    "setup": "mkdir -p $BASE/worktrees/repo/plain-new-in-api; ln -s $ROOT/repo/a $BASE/worktrees/repo/plain-new-in-api/a\ngit -C repo/api worktree add -q -b plain-new-in-api $BASE/worktrees/repo/plain-new-in-api/api\ncd $BASE/worktrees/repo/plain-new-in-api\necho 1 > api/new"
+   },
+   {
+    "id": "gone-plain-file",
+    "path": "$BASE/worktrees/repo/gone-plain-file",
+    "days": 9,
+    "branch": "gone-plain-file",
+    "task": {
+     "plain": true
+    },
+    "deleted": true,
+    "setup": "mkdir -p $BASE/worktrees/repo/gone-plain-file; ln -s $ROOT/repo/a $BASE/worktrees/repo/gone-plain-file/a\ngit -C repo/api worktree add -q -b gone-plain-file $BASE/worktrees/repo/gone-plain-file/api\ncd $BASE/worktrees/repo/gone-plain-file\necho 1 > notes"
+   },
+   {
+    "id": "used-lately",
+    "path": "$BASE/worktrees/repo/used-lately",
+    "days": 1,
+    "branch": "used-lately",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b used-lately $BASE/worktrees/repo/used-lately\ngit -C repo/api worktree add -q -b used-lately $BASE/worktrees/repo/used-lately/api\ncd $BASE/worktrees/repo/used-lately\n:"
+   }
+  ],
+  "outcomes": {
+   "clean/api": "removed: Inactive for 9 days",
+   "clean": "removed: Inactive for 9 days",
+   "plain/api": "removed: Inactive for 9 days",
+   "plain": "removed: Inactive for 9 days",
+   "new-in-project/api": "removed: Inactive for 9 days",
+   "changed-in-project/api": "removed: Inactive for 9 days",
+   "ignored-in-api/api": "removed: Inactive for 9 days",
+   "ignored-in-api": "removed: Inactive for 9 days",
+   "modules-in-api/api": "removed: Inactive for 9 days",
+   "modules-in-api": "removed: Inactive for 9 days",
+   "commit-in-api/api": "removed: Inactive for 9 days",
+   "commit-in-api": "removed: Inactive for 9 days",
+   "commit-in-project/api": "removed: Inactive for 9 days",
+   "commit-in-project": "removed: Inactive for 9 days",
+   "detached-api/api": "removed: Inactive for 9 days",
+   "detached-api": "removed: Inactive for 9 days",
+   "switched-api/api": "removed: Inactive for 9 days",
+   "switched-api": "removed: Inactive for 9 days",
+   "switched-project/api": "removed: Inactive for 9 days",
+   "switched-project": "removed: Inactive for 9 days",
+   "without-api": "removed: Inactive for 9 days",
+   "without-project/api": "removed: Inactive for 9 days",
+   "plain-file/api": "removed: Inactive for 9 days",
+   "gone-clean/api": "removed: Thread was deleted",
+   "gone-clean": "removed: Thread was deleted",
+   "gone-plain/api": "removed: Thread was deleted",
+   "gone-plain": "removed: Thread was deleted",
+   "gone-new-in-project/api": "removed: Thread was deleted",
+   "gone-plain-file/api": "removed: Thread was deleted",
+   "new-in-api/api": "kept: Has uncommitted changes (1 file)",
+   "new-in-api": "kept: Holds a repository that was kept",
+   "new-in-project": "kept: Has uncommitted changes (1 file)",
+   "changed-in-api/api": "kept: Has uncommitted changes (1 file)",
+   "changed-in-api": "kept: Holds a repository that was kept",
+   "changed-in-project": "kept: Has uncommitted changes (1 file)",
+   "staged-in-api/api": "kept: Has uncommitted changes (1 file)",
+   "staged-in-api": "kept: Holds a repository that was kept",
+   "locked-api/api": "kept: Fatal: cannot remove a locked working tree;\nuse 'remove -f -f' to override or unlock first",
+   "locked-api": "kept: Holds a repository that was kept",
+   "cloned-in-api/api": "kept: Has uncommitted changes (1 file)",
+   "cloned-in-api": "kept: Holds a repository that was kept",
+   "half-done-api/api": "kept: Repository or branch changed",
+   "half-done-api": "kept: Holds a repository that was kept",
+   "without-project": "kept: Not a linked worktree",
+   "plain-file": "kept: Has files that exist only in this folder",
+   "plain-new-in-api/api": "kept: Has uncommitted changes (1 file)",
+   "used-lately": "kept: Inactive for 1 of 7 days",
+   "gone-new-in-api/api": "kept: Has uncommitted changes (1 file)",
+   "gone-new-in-api": "kept: Holds a repository that was kept",
+   "gone-new-in-project": "kept: Has uncommitted changes (1 file)",
+   "gone-plain-file": "kept: Has files that exist only in this folder"
+  },
+  "left": [
+   "new-in-api",
+   "gone-new-in-api",
+   "new-in-project",
+   "gone-new-in-project",
+   "changed-in-api",
+   "changed-in-project",
+   "staged-in-api",
+   "locked-api",
+   "cloned-in-api",
+   "half-done-api",
+   "without-project",
+   "plain-file",
+   "plain-new-in-api",
+   "gone-plain-file",
+   "used-lately",
+   "new-in-api/api",
+   "gone-new-in-api/api",
+   "changed-in-api/api",
+   "staged-in-api/api",
+   "locked-api/api",
+   "cloned-in-api/api",
+   "half-done-api/api",
+   "plain-new-in-api/api",
+   "used-lately/api"
+  ]
+ },
+ {
+  "name": "tasks, tracked changes keep",
+  "rules": {
+   "worktreeKeepWhen": "tracked-changes"
+  },
+  "setup": "git init -q repo/api; (cd repo/api; echo out > .gitignore; echo b > b; git add .; git commit -q -m one)",
+  "threads": [
+   {
+    "id": "clean",
+    "path": "$BASE/worktrees/repo/clean",
+    "days": 9,
+    "branch": "clean",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b clean $BASE/worktrees/repo/clean\ngit -C repo/api worktree add -q -b clean $BASE/worktrees/repo/clean/api\ncd $BASE/worktrees/repo/clean\n:"
+   },
+   {
+    "id": "gone-clean",
+    "path": "$BASE/worktrees/repo/gone-clean",
+    "days": 9,
+    "branch": "gone-clean",
+    "task": {
+     "plain": false
+    },
+    "deleted": true,
+    "setup": "git -C repo worktree add -q -b gone-clean $BASE/worktrees/repo/gone-clean\ngit -C repo/api worktree add -q -b gone-clean $BASE/worktrees/repo/gone-clean/api\ncd $BASE/worktrees/repo/gone-clean\n:"
+   },
+   {
+    "id": "plain",
+    "path": "$BASE/worktrees/repo/plain",
+    "days": 9,
+    "branch": "plain",
+    "task": {
+     "plain": true
+    },
+    "setup": "mkdir -p $BASE/worktrees/repo/plain; ln -s $ROOT/repo/a $BASE/worktrees/repo/plain/a\ngit -C repo/api worktree add -q -b plain $BASE/worktrees/repo/plain/api\ncd $BASE/worktrees/repo/plain\n:"
+   },
+   {
+    "id": "gone-plain",
+    "path": "$BASE/worktrees/repo/gone-plain",
+    "days": 9,
+    "branch": "gone-plain",
+    "task": {
+     "plain": true
+    },
+    "deleted": true,
+    "setup": "mkdir -p $BASE/worktrees/repo/gone-plain; ln -s $ROOT/repo/a $BASE/worktrees/repo/gone-plain/a\ngit -C repo/api worktree add -q -b gone-plain $BASE/worktrees/repo/gone-plain/api\ncd $BASE/worktrees/repo/gone-plain\n:"
+   },
+   {
+    "id": "new-in-api",
+    "path": "$BASE/worktrees/repo/new-in-api",
+    "days": 9,
+    "branch": "new-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b new-in-api $BASE/worktrees/repo/new-in-api\ngit -C repo/api worktree add -q -b new-in-api $BASE/worktrees/repo/new-in-api/api\ncd $BASE/worktrees/repo/new-in-api\necho 1 > api/new"
+   },
+   {
+    "id": "gone-new-in-api",
+    "path": "$BASE/worktrees/repo/gone-new-in-api",
+    "days": 9,
+    "branch": "gone-new-in-api",
+    "task": {
+     "plain": false
+    },
+    "deleted": true,
+    "setup": "git -C repo worktree add -q -b gone-new-in-api $BASE/worktrees/repo/gone-new-in-api\ngit -C repo/api worktree add -q -b gone-new-in-api $BASE/worktrees/repo/gone-new-in-api/api\ncd $BASE/worktrees/repo/gone-new-in-api\necho 1 > api/new"
+   },
+   {
+    "id": "new-in-project",
+    "path": "$BASE/worktrees/repo/new-in-project",
+    "days": 9,
+    "branch": "new-in-project",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b new-in-project $BASE/worktrees/repo/new-in-project\ngit -C repo/api worktree add -q -b new-in-project $BASE/worktrees/repo/new-in-project/api\ncd $BASE/worktrees/repo/new-in-project\necho 1 > new"
+   },
+   {
+    "id": "gone-new-in-project",
+    "path": "$BASE/worktrees/repo/gone-new-in-project",
+    "days": 9,
+    "branch": "gone-new-in-project",
+    "task": {
+     "plain": false
+    },
+    "deleted": true,
+    "setup": "git -C repo worktree add -q -b gone-new-in-project $BASE/worktrees/repo/gone-new-in-project\ngit -C repo/api worktree add -q -b gone-new-in-project $BASE/worktrees/repo/gone-new-in-project/api\ncd $BASE/worktrees/repo/gone-new-in-project\necho 1 > new"
+   },
+   {
+    "id": "changed-in-api",
+    "path": "$BASE/worktrees/repo/changed-in-api",
+    "days": 9,
+    "branch": "changed-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b changed-in-api $BASE/worktrees/repo/changed-in-api\ngit -C repo/api worktree add -q -b changed-in-api $BASE/worktrees/repo/changed-in-api/api\ncd $BASE/worktrees/repo/changed-in-api\necho 1 > api/b"
+   },
+   {
+    "id": "changed-in-project",
+    "path": "$BASE/worktrees/repo/changed-in-project",
+    "days": 9,
+    "branch": "changed-in-project",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b changed-in-project $BASE/worktrees/repo/changed-in-project\ngit -C repo/api worktree add -q -b changed-in-project $BASE/worktrees/repo/changed-in-project/api\ncd $BASE/worktrees/repo/changed-in-project\necho 1 > a"
+   },
+   {
+    "id": "staged-in-api",
+    "path": "$BASE/worktrees/repo/staged-in-api",
+    "days": 9,
+    "branch": "staged-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b staged-in-api $BASE/worktrees/repo/staged-in-api\ngit -C repo/api worktree add -q -b staged-in-api $BASE/worktrees/repo/staged-in-api/api\ncd $BASE/worktrees/repo/staged-in-api\necho 1 > api/b; git -C api add b"
+   },
+   {
+    "id": "ignored-in-api",
+    "path": "$BASE/worktrees/repo/ignored-in-api",
+    "days": 9,
+    "branch": "ignored-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b ignored-in-api $BASE/worktrees/repo/ignored-in-api\ngit -C repo/api worktree add -q -b ignored-in-api $BASE/worktrees/repo/ignored-in-api/api\ncd $BASE/worktrees/repo/ignored-in-api\necho 1 > api/out"
+   },
+   {
+    "id": "modules-in-api",
+    "path": "$BASE/worktrees/repo/modules-in-api",
+    "days": 9,
+    "branch": "modules-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b modules-in-api $BASE/worktrees/repo/modules-in-api\ngit -C repo/api worktree add -q -b modules-in-api $BASE/worktrees/repo/modules-in-api/api\ncd $BASE/worktrees/repo/modules-in-api\necho node_modules >> $ROOT/repo/api/.git/info/exclude; mkdir api/node_modules; echo 1 > api/node_modules/a"
+   },
+   {
+    "id": "commit-in-api",
+    "path": "$BASE/worktrees/repo/commit-in-api",
+    "days": 9,
+    "branch": "commit-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b commit-in-api $BASE/worktrees/repo/commit-in-api\ngit -C repo/api worktree add -q -b commit-in-api $BASE/worktrees/repo/commit-in-api/api\ncd $BASE/worktrees/repo/commit-in-api\ncd api; pwd > own; git add own; git commit -q -m own"
+   },
+   {
+    "id": "commit-in-project",
+    "path": "$BASE/worktrees/repo/commit-in-project",
+    "days": 9,
+    "branch": "commit-in-project",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b commit-in-project $BASE/worktrees/repo/commit-in-project\ngit -C repo/api worktree add -q -b commit-in-project $BASE/worktrees/repo/commit-in-project/api\ncd $BASE/worktrees/repo/commit-in-project\npwd > own; git add own; git commit -q -m own"
+   },
+   {
+    "id": "detached-api",
+    "path": "$BASE/worktrees/repo/detached-api",
+    "days": 9,
+    "branch": "detached-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b detached-api $BASE/worktrees/repo/detached-api\ngit -C repo/api worktree add -q -b detached-api $BASE/worktrees/repo/detached-api/api\ncd $BASE/worktrees/repo/detached-api\ngit -C api checkout -q --detach"
+   },
+   {
+    "id": "switched-api",
+    "path": "$BASE/worktrees/repo/switched-api",
+    "days": 9,
+    "branch": "switched-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b switched-api $BASE/worktrees/repo/switched-api\ngit -C repo/api worktree add -q -b switched-api $BASE/worktrees/repo/switched-api/api\ncd $BASE/worktrees/repo/switched-api\ngit -C api checkout -q -b switched-api-2"
+   },
+   {
+    "id": "switched-project",
+    "path": "$BASE/worktrees/repo/switched-project",
+    "days": 9,
+    "branch": "switched-project",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b switched-project $BASE/worktrees/repo/switched-project\ngit -C repo/api worktree add -q -b switched-project $BASE/worktrees/repo/switched-project/api\ncd $BASE/worktrees/repo/switched-project\ngit checkout -q -b switched-project-2"
+   },
+   {
+    "id": "locked-api",
+    "path": "$BASE/worktrees/repo/locked-api",
+    "days": 9,
+    "branch": "locked-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b locked-api $BASE/worktrees/repo/locked-api\ngit -C repo/api worktree add -q -b locked-api $BASE/worktrees/repo/locked-api/api\ncd $BASE/worktrees/repo/locked-api\ngit -C $ROOT/repo/api worktree lock $PWD/api"
+   },
+   {
+    "id": "cloned-in-api",
+    "path": "$BASE/worktrees/repo/cloned-in-api",
+    "days": 9,
+    "branch": "cloned-in-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b cloned-in-api $BASE/worktrees/repo/cloned-in-api\ngit -C repo/api worktree add -q -b cloned-in-api $BASE/worktrees/repo/cloned-in-api/api\ncd $BASE/worktrees/repo/cloned-in-api\ngit clone -q api api/clone"
+   },
+   {
+    "id": "half-done-api",
+    "path": "$BASE/worktrees/repo/half-done-api",
+    "days": 9,
+    "branch": "half-done-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b half-done-api $BASE/worktrees/repo/half-done-api\ngit -C repo/api worktree add -q -b half-done-api $BASE/worktrees/repo/half-done-api/api\ncd $BASE/worktrees/repo/half-done-api\ntouch $(git -C api rev-parse --git-dir)/MERGE_HEAD"
+   },
+   {
+    "id": "without-api",
+    "path": "$BASE/worktrees/repo/without-api",
+    "days": 9,
+    "branch": "without-api",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b without-api $BASE/worktrees/repo/without-api\ngit -C repo/api worktree add -q -b without-api $BASE/worktrees/repo/without-api/api\ncd $BASE/worktrees/repo/without-api\ngit -C $ROOT/repo/api worktree remove $PWD/api"
+   },
+   {
+    "id": "without-project",
+    "path": "$BASE/worktrees/repo/without-project",
+    "days": 9,
+    "branch": "without-project",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b without-project $BASE/worktrees/repo/without-project\ngit -C repo/api worktree add -q -b without-project $BASE/worktrees/repo/without-project/api\ncd $BASE/worktrees/repo/without-project\nmv api ../kept-api; rm -rf ./*  .git; mv ../kept-api api"
+   },
+   {
+    "id": "plain-file",
+    "path": "$BASE/worktrees/repo/plain-file",
+    "days": 9,
+    "branch": "plain-file",
+    "task": {
+     "plain": true
+    },
+    "setup": "mkdir -p $BASE/worktrees/repo/plain-file; ln -s $ROOT/repo/a $BASE/worktrees/repo/plain-file/a\ngit -C repo/api worktree add -q -b plain-file $BASE/worktrees/repo/plain-file/api\ncd $BASE/worktrees/repo/plain-file\necho 1 > notes"
+   },
+   {
+    "id": "plain-new-in-api",
+    "path": "$BASE/worktrees/repo/plain-new-in-api",
+    "days": 9,
+    "branch": "plain-new-in-api",
+    "task": {
+     "plain": true
+    },
+    "setup": "mkdir -p $BASE/worktrees/repo/plain-new-in-api; ln -s $ROOT/repo/a $BASE/worktrees/repo/plain-new-in-api/a\ngit -C repo/api worktree add -q -b plain-new-in-api $BASE/worktrees/repo/plain-new-in-api/api\ncd $BASE/worktrees/repo/plain-new-in-api\necho 1 > api/new"
+   },
+   {
+    "id": "gone-plain-file",
+    "path": "$BASE/worktrees/repo/gone-plain-file",
+    "days": 9,
+    "branch": "gone-plain-file",
+    "task": {
+     "plain": true
+    },
+    "deleted": true,
+    "setup": "mkdir -p $BASE/worktrees/repo/gone-plain-file; ln -s $ROOT/repo/a $BASE/worktrees/repo/gone-plain-file/a\ngit -C repo/api worktree add -q -b gone-plain-file $BASE/worktrees/repo/gone-plain-file/api\ncd $BASE/worktrees/repo/gone-plain-file\necho 1 > notes"
+   },
+   {
+    "id": "used-lately",
+    "path": "$BASE/worktrees/repo/used-lately",
+    "days": 1,
+    "branch": "used-lately",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b used-lately $BASE/worktrees/repo/used-lately\ngit -C repo/api worktree add -q -b used-lately $BASE/worktrees/repo/used-lately/api\ncd $BASE/worktrees/repo/used-lately\n:"
+   }
+  ],
+  "outcomes": {
+   "clean/api": "removed: Inactive for 9 days",
+   "clean": "removed: Inactive for 9 days",
+   "plain/api": "removed: Inactive for 9 days",
+   "plain": "removed: Inactive for 9 days",
+   "new-in-api/api": "removed: Inactive for 9 days",
+   "new-in-api": "removed: Inactive for 9 days",
+   "new-in-project/api": "removed: Inactive for 9 days",
+   "new-in-project": "removed: Inactive for 9 days",
+   "changed-in-project/api": "removed: Inactive for 9 days",
+   "ignored-in-api/api": "removed: Inactive for 9 days",
+   "ignored-in-api": "removed: Inactive for 9 days",
+   "modules-in-api/api": "removed: Inactive for 9 days",
+   "modules-in-api": "removed: Inactive for 9 days",
+   "commit-in-api/api": "removed: Inactive for 9 days",
+   "commit-in-api": "removed: Inactive for 9 days",
+   "commit-in-project/api": "removed: Inactive for 9 days",
+   "commit-in-project": "removed: Inactive for 9 days",
+   "detached-api/api": "removed: Inactive for 9 days",
+   "detached-api": "removed: Inactive for 9 days",
+   "switched-api/api": "removed: Inactive for 9 days",
+   "switched-api": "removed: Inactive for 9 days",
+   "switched-project/api": "removed: Inactive for 9 days",
+   "switched-project": "removed: Inactive for 9 days",
+   "without-api": "removed: Inactive for 9 days",
+   "without-project/api": "removed: Inactive for 9 days",
+   "plain-file/api": "removed: Inactive for 9 days",
+   "plain-new-in-api/api": "removed: Inactive for 9 days",
+   "plain-new-in-api": "removed: Inactive for 9 days",
+   "gone-clean/api": "removed: Thread was deleted",
+   "gone-clean": "removed: Thread was deleted",
+   "gone-plain/api": "removed: Thread was deleted",
+   "gone-plain": "removed: Thread was deleted",
+   "gone-new-in-api/api": "removed: Thread was deleted",
+   "gone-new-in-api": "removed: Thread was deleted",
+   "gone-new-in-project/api": "removed: Thread was deleted",
+   "gone-new-in-project": "removed: Thread was deleted",
+   "gone-plain-file/api": "removed: Thread was deleted",
+   "changed-in-api/api": "kept: Has uncommitted changes (1 file)",
+   "changed-in-api": "kept: Holds a repository that was kept",
+   "changed-in-project": "kept: Has uncommitted changes (1 file)",
+   "staged-in-api/api": "kept: Has uncommitted changes (1 file)",
+   "staged-in-api": "kept: Holds a repository that was kept",
+   "locked-api/api": "kept: Fatal: cannot remove a locked working tree;\nuse 'remove -f -f' to override or unlock first",
+   "locked-api": "kept: Holds a repository that was kept",
+   "cloned-in-api/api": "kept: Contains a nested Git repository",
+   "cloned-in-api": "kept: Holds a repository that was kept",
+   "half-done-api/api": "kept: Repository or branch changed",
+   "half-done-api": "kept: Holds a repository that was kept",
+   "without-project": "kept: Not a linked worktree",
+   "plain-file": "kept: Has files that exist only in this folder",
+   "used-lately": "kept: Inactive for 1 of 7 days",
+   "gone-plain-file": "kept: Has files that exist only in this folder"
+  },
+  "left": [
+   "changed-in-api",
+   "changed-in-project",
+   "staged-in-api",
+   "locked-api",
+   "cloned-in-api",
+   "half-done-api",
+   "without-project",
+   "plain-file",
+   "gone-plain-file",
+   "used-lately",
+   "changed-in-api/api",
+   "staged-in-api/api",
+   "locked-api/api",
+   "cloned-in-api/api",
+   "half-done-api/api",
+   "used-lately/api"
+  ]
+ },
+ {
+  "name": "tasks, rules about commits",
+  "rules": {
+   "worktreeAfterDays": null,
+   "worktreeOnDelete": false,
+   "worktreeUnchanged": true,
+   "worktreeOnMerge": true
+  },
+  "setup": "git init -q repo/api; (cd repo/api; echo out > .gitignore; echo b > b; git add .; git commit -q -m one); git init -q --bare api.git; git -C repo/api remote add origin $ROOT/api.git",
+  "threads": [
+   {
+    "id": "nothing",
+    "path": "$BASE/worktrees/repo/nothing",
+    "days": 9,
+    "branch": "nothing",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b nothing $BASE/worktrees/repo/nothing\ngit -C repo/api worktree add -q -b nothing $BASE/worktrees/repo/nothing/api\ncd $BASE/worktrees/repo/nothing\n:",
+    "settled": 2
+   },
+   {
+    "id": "plain-nothing",
+    "path": "$BASE/worktrees/repo/plain-nothing",
+    "days": 9,
+    "branch": "plain-nothing",
+    "task": {
+     "plain": true
+    },
+    "setup": "mkdir -p $BASE/worktrees/repo/plain-nothing; ln -s $ROOT/repo/a $BASE/worktrees/repo/plain-nothing/a\ngit -C repo/api worktree add -q -b plain-nothing $BASE/worktrees/repo/plain-nothing/api\ncd $BASE/worktrees/repo/plain-nothing\n:",
+    "settled": 2
+   },
+   {
+    "id": "api-own",
+    "path": "$BASE/worktrees/repo/api-own",
+    "days": 9,
+    "branch": "api-own",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b api-own $BASE/worktrees/repo/api-own\ngit -C repo/api worktree add -q -b api-own $BASE/worktrees/repo/api-own/api\ncd $BASE/worktrees/repo/api-own\ncd api; pwd > own; git add own; git commit -q -m own",
+    "settled": 2
+   },
+   {
+    "id": "project-own",
+    "path": "$BASE/worktrees/repo/project-own",
+    "days": 9,
+    "branch": "project-own",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b project-own $BASE/worktrees/repo/project-own\ngit -C repo/api worktree add -q -b project-own $BASE/worktrees/repo/project-own/api\ncd $BASE/worktrees/repo/project-own\npwd > own; git add own; git commit -q -m own",
+    "settled": 2
+   },
+   {
+    "id": "api-merged",
+    "path": "$BASE/worktrees/repo/api-merged",
+    "days": 9,
+    "branch": "api-merged",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b api-merged $BASE/worktrees/repo/api-merged\ngit -C repo/api worktree add -q -b api-merged $BASE/worktrees/repo/api-merged/api\ncd $BASE/worktrees/repo/api-merged\ncd api; pwd > own; git add own; git commit -q -m own; git -C $ROOT/repo/api merge -q api-merged",
+    "settled": 2
+   },
+   {
+    "id": "project-merged",
+    "path": "$BASE/worktrees/repo/project-merged",
+    "days": 9,
+    "branch": "project-merged",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b project-merged $BASE/worktrees/repo/project-merged\ngit -C repo/api worktree add -q -b project-merged $BASE/worktrees/repo/project-merged/api\ncd $BASE/worktrees/repo/project-merged\npwd > own; git add own; git commit -q -m own; git -C $ROOT/repo merge -q project-merged",
+    "settled": 2
+   },
+   {
+    "id": "api-pushed",
+    "path": "$BASE/worktrees/repo/api-pushed",
+    "days": 9,
+    "branch": "api-pushed",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b api-pushed $BASE/worktrees/repo/api-pushed\ngit -C repo/api worktree add -q -b api-pushed $BASE/worktrees/repo/api-pushed/api\ncd $BASE/worktrees/repo/api-pushed\ncd api; pwd > own; git add own; git commit -q -m own; git push -q $ROOT/api.git api-pushed; git fetch -q origin",
+    "settled": 2
+   },
+   {
+    "id": "new-in-api-too",
+    "path": "$BASE/worktrees/repo/new-in-api-too",
+    "days": 9,
+    "branch": "new-in-api-too",
+    "task": {
+     "plain": false
+    },
+    "setup": "git -C repo worktree add -q -b new-in-api-too $BASE/worktrees/repo/new-in-api-too\ngit -C repo/api worktree add -q -b new-in-api-too $BASE/worktrees/repo/new-in-api-too/api\ncd $BASE/worktrees/repo/new-in-api-too\necho 1 > api/new",
+    "settled": 2
+   },
+   {
+    "id": "gone-nothing",
+    "path": "$BASE/worktrees/repo/gone-nothing",
+    "days": 9,
+    "branch": "gone-nothing",
+    "task": {
+     "plain": false
+    },
+    "deleted": true,
+    "setup": "git -C repo worktree add -q -b gone-nothing $BASE/worktrees/repo/gone-nothing\ngit -C repo/api worktree add -q -b gone-nothing $BASE/worktrees/repo/gone-nothing/api\ncd $BASE/worktrees/repo/gone-nothing\n:",
+    "settled": 2
+   }
+  ],
+  "outcomes": {
+   "nothing/api": "removed: No commits beyond the project branch",
+   "nothing": "removed: No commits beyond the project branch",
+   "api-merged/api": "removed: No commits beyond the project branch",
+   "api-merged": "removed: No commits beyond the project branch",
+   "project-merged/api": "removed: No commits beyond the project branch",
+   "project-merged": "removed: No commits beyond the project branch",
+   "api-pushed/api": "removed: No commits beyond the project branch",
+   "api-pushed": "removed: No commits beyond the project branch",
+   "plain-nothing": "kept: Not merged",
+   "api-own/api": "kept: Has commits that are not merged or pushed",
+   "api-own": "kept: Holds a repository that was kept",
+   "project-own": "kept: Has commits beyond the project branch",
+   "new-in-api-too/api": "kept: Has uncommitted changes (1 file)",
+   "new-in-api-too": "kept: Holds a repository that was kept",
+   "gone-nothing": "kept: No rules apply"
+  },
+  "left": [
+   "plain-nothing",
+   "api-own",
+   "project-own",
+   "new-in-api-too",
+   "gone-nothing",
+   "plain-nothing/api",
+   "api-own/api",
+   "project-own/api",
+   "new-in-api-too/api",
+   "gone-nothing/api"
+  ]
  }
 ]

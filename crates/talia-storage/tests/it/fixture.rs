@@ -580,16 +580,27 @@ impl Server {
         report.map_err(|error| anyhow::anyhow!("{error:?}"))
     }
 
-    /// The outcome and reason per thread or, without one, per path.
+    /// The outcome and reason per thread or, without one, per path. Of a task in
+    /// several repositories each checkout below the thread's folder has its own.
     pub async fn outcomes(&self) -> Result<HashMap<String, String>> {
         let report = self.run().await?;
         let entries = report["entries"].as_array().context("no entries")?;
         let said = |entry: &Value| {
             let named = ["threadId", "path", "kind"].map(|key| entry[key].as_str());
-            let name = named.into_iter().flatten().next().unwrap_or_default();
+            let mut name = named
+                .into_iter()
+                .flatten()
+                .next()
+                .unwrap_or_default()
+                .to_owned();
+            if let (Some(_), Some(path)) = (named[0], named[1])
+                && path.ends_with("/api")
+            {
+                name.push_str("/api");
+            }
             let [outcome, reason] =
                 ["outcome", "reason"].map(|key| entry[key].as_str().unwrap_or_default());
-            (name.to_owned(), format!("{outcome}: {reason}"))
+            (name, format!("{outcome}: {reason}"))
         };
         let names: HashSet<_> = entries.iter().map(|entry| said(entry).0).collect();
         ensure!(

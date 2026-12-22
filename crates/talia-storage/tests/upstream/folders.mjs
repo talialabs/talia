@@ -31,11 +31,15 @@ import * as ProviderSessionManager from "./src/orchestration-v2/ProviderSessionM
 import * as ThreadCommandExecutor from "./src/orchestration-v2/ThreadCommandExecutor.ts";
 import * as ThreadManagement from "./src/orchestration-v2/ThreadManagementService.ts";
 import * as Sqlite from "./src/persistence/Sqlite.ts";
+import * as ManagedPolicy from "./src/policy/ManagedPolicy.ts";
 import { ServerActivation } from "./src/serverActivation.ts";
 import * as Settings from "./src/serverSettings.ts";
 import * as StorageCleanup from "./src/storageCleanup.ts";
 import * as TerminalManager from "./src/terminal/Manager.ts";
 import * as GitVcsDriver from "./src/vcs/GitVcsDriver.ts";
+import * as VcsProcess from "./src/vcs/VcsProcess.ts";
+import * as LayoutCommandApprovals from "./src/workspace/LayoutCommandApprovals.ts";
+import * as TaskFolderStore from "./src/workspace/TaskFolderStore.ts";
 import * as TaskFolders from "./src/workspace/TaskFolders.ts";
 
 const out = process.argv[2];
@@ -222,6 +226,54 @@ const SUBMODULES = [
   branch("never-filled-link", { settled: undefined, from: "with-sub", more: "rmdir sub; ln -s $ROOT/library-source sub" }),
 ];
 
+/**
+ * The folder of a task in the project and in `repo/api` inside it, on one branch;
+ * `more` is done in it. With `plain` the project's part is a folder with a link.
+ */
+const task = (id, more = "", { plain = false, ...further } = {}) => {
+  const root = `$BASE/worktrees/repo/${id}`;
+  return {
+    id, path: root, days: 9, branch: id, task: { plain }, ...further,
+    setup: [
+      plain ? `mkdir -p ${root}; ln -s $ROOT/repo/a ${root}/a` : `git -C repo worktree add -q -b ${id} ${root}`,
+      `git -C repo/api worktree add -q -b ${id} ${root}/api`,
+      `cd ${root}`,
+      more || ":",
+    ].join("\n"),
+  };
+};
+const API = "git init -q repo/api; (cd repo/api; echo out > .gitignore; echo b > b; git add .; git commit -q -m one)";
+const OWN = "pwd > own; git add own; git commit -q -m own";
+const TASKS = [
+  task("clean"), task("gone-clean", "", { deleted: true }),
+  task("plain", "", { plain: true }), task("gone-plain", "", { plain: true, deleted: true }),
+  task("new-in-api", "echo 1 > api/new"), task("gone-new-in-api", "echo 1 > api/new", { deleted: true }),
+  task("new-in-project", "echo 1 > new"), task("gone-new-in-project", "echo 1 > new", { deleted: true }),
+  task("changed-in-api", "echo 1 > api/b"), task("changed-in-project", "echo 1 > a"),
+  task("staged-in-api", "echo 1 > api/b; git -C api add b"),
+  task("ignored-in-api", "echo 1 > api/out"),
+  task("modules-in-api", "echo node_modules >> $ROOT/repo/api/.git/info/exclude; mkdir api/node_modules; echo 1 > api/node_modules/a"),
+  task("commit-in-api", `cd api; ${OWN}`), task("commit-in-project", OWN),
+  task("detached-api", "git -C api checkout -q --detach"), task("switched-api", "git -C api checkout -q -b switched-api-2"),
+  task("switched-project", "git checkout -q -b switched-project-2"),
+  task("locked-api", "git -C $ROOT/repo/api worktree lock $PWD/api"),
+  task("cloned-in-api", "git clone -q api api/clone"),
+  task("half-done-api", "touch $(git -C api rev-parse --git-dir)/MERGE_HEAD"),
+  task("without-api", "git -C $ROOT/repo/api worktree remove $PWD/api"),
+  task("without-project", "mv api ../kept-api; rm -rf ./*  .git; mv ../kept-api api"),
+  task("plain-file", "echo 1 > notes", { plain: true }), task("plain-new-in-api", "echo 1 > api/new", { plain: true }),
+  task("gone-plain-file", "echo 1 > notes", { plain: true, deleted: true }),
+  task("used-lately", "", { days: 1 }),
+];
+const TASK_COMMITS = [
+  task("nothing"), task("plain-nothing", "", { plain: true }),
+  task("api-own", `cd api; ${OWN}`), task("project-own", OWN),
+  task("api-merged", `cd api; ${OWN}; git -C $ROOT/repo/api merge -q api-merged`),
+  task("project-merged", `${OWN}; git -C $ROOT/repo merge -q project-merged`),
+  task("api-pushed", `cd api; ${OWN}; git push -q $ROOT/api.git api-pushed; git fetch -q origin`),
+  task("new-in-api-too", "echo 1 > api/new"), task("gone-nothing", "", { deleted: true }),
+].map((it) => ({ ...it, settled: 2 }));
+
 const GROUPS = [
   { name: "folders without a project, any local file keeps", rules: { worktreeKeepWhen: "any-local-files" }, threads: FOLDERS },
   { name: "folders without a project, tracked changes keep", rules: { worktreeKeepWhen: "tracked-changes" }, threads: FOLDERS },
@@ -251,6 +303,13 @@ const GROUPS = [
   { name: "submodules, any local file keeps", rules: { worktreeKeepWhen: "any-local-files" }, setup: LIBRARIES, threads: SUBMODULES },
   { name: "submodules, uncommitted changes keep", rules: { worktreeKeepWhen: "uncommitted-changes" }, setup: LIBRARIES, threads: SUBMODULES },
   { name: "submodules, tracked changes keep", rules: { worktreeKeepWhen: "tracked-changes" }, setup: LIBRARIES, threads: SUBMODULES },
+  { name: "tasks, any local file keeps", rules: { worktreeKeepWhen: "any-local-files" }, setup: API, threads: TASKS },
+  { name: "tasks, uncommitted changes keep", rules: { worktreeKeepWhen: "uncommitted-changes" }, setup: API, threads: TASKS },
+  { name: "tasks, tracked changes keep", rules: { worktreeKeepWhen: "tracked-changes" }, setup: API, threads: TASKS },
+  {
+    name: "tasks, rules about commits", rules: { ...COMMIT_RULES, worktreeUnchanged: true, worktreeOnMerge: true },
+    setup: `${API}; git init -q --bare api.git; git -C repo/api remote add origin $ROOT/api.git`, threads: TASK_COMMITS,
+  },
 ];
 
 const run = (group) => {
@@ -350,6 +409,16 @@ const run = (group) => {
         updated_at: own.updatedAt, archived_at: own.archivedAt, deleted_at: own.deletedAt,
         payload_json: JSON.stringify(own),
       });
+      if (thread.task) {
+        yield* insert("task_folders", {
+          root: own.worktreePath, real_root: own.worktreePath, project_id: "repo", project_root: project.workspaceRoot,
+          anchor: project.workspaceRoot, project_path: own.worktreePath, project_is_worktree: Number(!thread.task.plain),
+          repositories_json: JSON.stringify([
+            { repositoryPath: join(root, "repo/api"), worktreePath: join(own.worktreePath, "api"), name: "api" },
+          ]),
+          created_at: at(99),
+        });
+      }
       if (thread.schedule !== undefined) {
         yield* insert("scheduled_tasks", {
           task_id: thread.id, thread_id: thread.id, project_id: "repo", enabled: Number(thread.schedule),
@@ -357,15 +426,27 @@ const run = (group) => {
       }
     }
     const threadCommands = yield* ThreadCommandExecutor.make;
+    const driver = yield* GitVcsDriver.GitVcsDriver;
+    const settingsService = {
+      getSettings: Effect.succeed(settings),
+      subscribeChanges: Effect.succeed(Stream.empty),
+    };
+    const projectStore = {
+      list: () => Effect.succeed([project]),
+      listShells: () => Effect.succeed([project]),
+    };
+    // Its own code, over the same database and git.
+    const taskFolders = yield* Layer.build(TaskFolders.layer.pipe(
+      Layer.provide(Layer.mergeAll(TaskFolderStore.layer, LayoutCommandApprovals.layer, VcsProcess.layer, ManagedPolicy.layerTest())),
+    )).pipe(
+      give(Settings.ServerSettingsService, settingsService),
+      give(ProjectStore.ProjectStoreV2, projectStore),
+      give(ProjectionStore.ProjectionStoreV2, {}),
+      give(GitWorkflowService.GitWorkflowService, driver),
+    );
     const context = yield* Layer.build(StorageCleanup.layer).pipe(
-      give(Settings.ServerSettingsService, {
-        getSettings: Effect.succeed(settings),
-        subscribeChanges: Effect.succeed(Stream.empty),
-      }),
-      give(ProjectStore.ProjectStoreV2, {
-        list: () => Effect.succeed([project]),
-        listShells: () => Effect.succeed([project]),
-      }),
+      give(Settings.ServerSettingsService, settingsService),
+      give(ProjectStore.ProjectStoreV2, projectStore),
       give(ProjectionStore.ProjectionStoreV2, {
         getShellSnapshot: () => Effect.succeed({
           threads: live.filter((it) => it.archivedAt === null),
@@ -395,16 +476,20 @@ const run = (group) => {
       give(ThreadCommandExecutor.ThreadCommandExecutor, threadCommands),
       // Never active, so that it sweeps only when asked.
       give(ServerActivation, Effect.never),
-      give(TaskFolders.TaskFolders, { find: () => Effect.succeed(null) }),
+      give(TaskFolders.TaskFolders, Context.get(taskFolders, TaskFolders.TaskFolders)),
     );
     const service = Context.get(context, StorageCleanup.StorageCleanup);
     const report = yield* service.runNow;
     const outcomes = {};
     for (const entry of report.entries) {
-      const name = entry.threadId ?? entry.path.replaceAll(root, "$ROOT").replaceAll(base, "$BASE");
+      const thread = group.threads.find((it) => it.id === entry.threadId);
+      // Of a task there is one for each checkout.
+      const within = thread?.task && entry.path ? entry.path.slice(real(thread.path).length) : "";
+      const name = thread ? thread.id + within : entry.path.replaceAll(root, "$ROOT").replaceAll(base, "$BASE");
       outcomes[name] = `${entry.outcome}: ${entry.reason}`;
     }
     const left = group.threads.filter((thread) => existsSync(real(thread.path))).map((thread) => thread.id);
+    for (const { id, path, task } of group.threads) if (task && existsSync(real(`${path}/api`))) left.push(`${id}/api`);
     if (existsSync(join(root, "repo/a")) !== true) throw new Error("the project is gone");
     return { ...group, outcomes, left };
   }).pipe(

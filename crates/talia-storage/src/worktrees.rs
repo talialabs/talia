@@ -15,7 +15,8 @@ use talia_contracts_rpc::{
     StorageCleanupReportEntryOutcome as Outcome,
 };
 use talia_kernel::{
-    Cause, UnneededWorktree, WorktreeCleanup, WorktreePlace, WorktreeRemoval, cause,
+    Cause, RemovedCheckout, UnneededWorktree, WorktreeCleanup, WorktreePlace, WorktreeRemoval,
+    cause,
 };
 use talia_model::{ProjectId, ProviderSessionId, ThreadId, ThreadShell};
 use talia_store::rusqlite::{OptionalExtension as _, params};
@@ -180,6 +181,7 @@ async fn candidates(ports: &Ports, cleanup: &dyn WorktreeCleanup) -> Result<Vec<
             WorktreePlace::Missing => continue,
             WorktreePlace::OffLimits(_) => PathBuf::from(&bound.path),
             WorktreePlace::Ours(real) | WorktreePlace::Scratch(real) => real.clone(),
+            WorktreePlace::Task { worktree, .. } => worktree.clone(),
         };
         // A deleted thread without a branch has at most a folder of its own.
         if deleted && bound.branch.is_none() && !matches!(place, WorktreePlace::Scratch(_)) {
@@ -195,8 +197,13 @@ async fn candidates(ports: &Ports, cleanup: &dyn WorktreeCleanup) -> Result<Vec<
         .collect();
     let mut found = Vec::new();
     for (folder, (place, mut threads)) in folders {
+        // In a task folder every thread shares the whole of it.
+        let whole = match &place {
+            WorktreePlace::Task { root, .. } => root,
+            _ => &folder,
+        };
         let around = |other: &Path| {
-            other != folder && (other.starts_with(&folder) || folder.starts_with(other))
+            other != folder && (other.starts_with(whole) || whole.starts_with(other))
         };
         let elsewhere = used.iter().filter(|(other, _)| around(other));
         let elsewhere = elsewhere.map(|(_, count)| count).sum();
@@ -337,6 +344,37 @@ async fn clean_one(
             entry.bytes = bytes.map(number);
             entry.reason = sentence(&why);
         }
+        WorktreeRemoval::Checkouts {
+            removed,
+            kept,
+            shipped,
+        } => {
+            let why = shipped.unwrap_or(reason);
+            let dry_run = ports.dry_run;
+            swept.waits |= first.deleted && !kept.is_empty();
+            for RemovedCheckout { path, bytes } in removed {
+                tracing::info!(path, reason = why, dry_run, "a task's checkout goes");
+                let (outcome, reason) = match dry_run {
+                    true => (Outcome::Kept, format!("Would be removed: {why}")),
+                    false => (Outcome::Removed, sentence(&why)),
+                };
+                swept.entries.push(Entry {
+                    path: Some(path),
+                    outcome,
+                    reason,
+                    bytes: bytes.map(number),
+                    ..entry.clone()
+                });
+            }
+            for (path, reason) in kept {
+                swept.entries.push(Entry {
+                    path: Some(path),
+                    reason: sentence(&reason),
+                    ..entry.clone()
+                });
+            }
+            return Ok(());
+        }
     }
     swept.entries.push(entry);
     Ok(())
@@ -362,6 +400,7 @@ async fn judge(ports: &Ports, candidate: &Candidate) -> Result<Verdict, Cause> {
     }
     let real = match &candidate.place {
         WorktreePlace::Ours(real) | WorktreePlace::Scratch(real) => real,
+        WorktreePlace::Task { root, .. } => root,
         WorktreePlace::OffLimits(reason) => return Ok(keep(reason.clone())),
         WorktreePlace::Missing => return Ok(keep("worktree is missing")),
     };

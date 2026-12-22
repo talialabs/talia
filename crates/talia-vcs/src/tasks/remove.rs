@@ -7,15 +7,17 @@
 //! the launch that is taken back, made ([`Services::discard_created`],
 //! [`Services::discard_checkout`]), and for one that differs from its commit
 //! only in the gitlinks of nested checkouts that this removal took out
-//! ([`nested_gitlinks_only`]).
+//! ([`nested_gitlinks_only`]). The storage cleanup decides in
+//! `cleanup/task.rs` which checkouts may go.
 
 use std::path::{Path, PathBuf};
 
 use talia_git::{GitDriver, Invoke, RemoveWorktree};
 
 use super::layout::{Asker, Cleared, Commands, LayoutRun};
-use super::{Folder, Operation, by_depth, store};
+use super::{Folder, Operation, TaskError, by_depth, store};
 use crate::at_risk::{program_to_wait_for, reason_to_keep_beside, what_would_be_lost_beside};
+use crate::cleanup::Unneeded;
 use crate::error::VcsError;
 use crate::feature::Services;
 use crate::places::threads_in;
@@ -160,8 +162,47 @@ fn only_links_beside(folder: &Path, checkouts: &[PathBuf]) -> bool {
     })
 }
 
+/// [`only_links_beside`] off the async threads; also true for one of the
+/// `checkouts` itself.
+pub(crate) async fn holds_only(folder: PathBuf, checkouts: Vec<PathBuf>) -> bool {
+    let holds = tokio::task::spawn_blocking(move || {
+        checkouts.iter().any(|it| it.starts_with(&folder)) && only_links_beside(&folder, &checkouts)
+    });
+    holds.await.unwrap_or(false)
+}
+
+/// Whose removal it is, which decides what keeps a checkout.
+#[derive(Clone, Copy)]
+pub(crate) enum Who<'a> {
+    /// Somebody asked for it.
+    Asked,
+    /// The storage cleanup.
+    Unneeded(Unneeded<'a>),
+}
+
+pub(crate) const ONLY_HERE: &str = "has files that exist only in this folder";
+
+/// Whether `folder`, where it is there, has nothing beside the `checkouts` but
+/// links and the folders they are in.
+pub(crate) async fn is_only_links(folder: &str, checkouts: &[String]) -> bool {
+    let folder = real_location(Path::new(folder)).await;
+    let mut real = Vec::new();
+    for checkout in checkouts {
+        real.push(real_location(Path::new(checkout)).await);
+    }
+    let looked = move || is_gone(&folder) || only_links_beside(&folder, &real);
+    tokio::task::spawn_blocking(looked).await.unwrap_or(false)
+}
+
+/// Paths of checkouts, with the bytes that went or why they stay.
+#[derive(Debug, Default)]
+pub(crate) struct Removal {
+    pub removed: Vec<(String, Option<u64>)>,
+    pub kept: Vec<(String, String)>,
+}
+
 /// Nothing is at the path. What cannot be looked at counts as there.
-fn is_gone(path: impl AsRef<Path>) -> bool {
+pub(crate) fn is_gone(path: impl AsRef<Path>) -> bool {
     let looked = std::fs::symlink_metadata(path);
     looked.is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound)
 }
@@ -234,7 +275,7 @@ async fn delete_branch(git: &GitDriver, repository: &str, branch: &str) {
 }
 
 /// The checkouts of a task folder, children before the folders that hold them.
-fn checkouts(folder: &Folder) -> Vec<(String, String)> {
+pub(crate) fn checkouts(folder: &Folder) -> Vec<(String, String)> {
     let mut all: Vec<(String, String)> = folder
         .repositories
         .iter()
@@ -404,27 +445,36 @@ impl Services {
         !self.stopping.is_cancelled() && alone().await
     }
 
-    /// Why this checkout stays, or `None` when it is gone now. git is forced
-    /// only for the gitlinks of nested checkouts, and the check comes last.
+    /// Why this checkout stays, or the bytes that went. git is forced only for
+    /// the gitlinks of nested checkouts, and the check comes last.
     async fn remove_checked(
         &self,
         folder: &Folder,
         repository: &str,
         worktree: &str,
-    ) -> Option<String> {
+        who: Who<'_>,
+    ) -> Result<Option<u64>, String> {
         if !lies_in(folder, worktree) {
-            return Some(ELSEWHERE.to_owned());
+            return Err(ELSEWHERE.to_owned());
         }
         let real = real_location(Path::new(worktree)).await;
         let git = &self.workflow.git;
         let nested = gone_inside(folder, worktree);
         let force = nested_gitlinks_only(git, &real, &nested).await;
         // A forced git does not look at the files again.
-        if let Some(reason) = reason_to_keep_beside(git, &real, true, &nested).await {
-            return Some(reason);
-        }
-        let removed = git_remove(git, folder, repository, worktree, force).await;
-        removed.err()
+        let bytes = match who {
+            Who::Asked => match reason_to_keep_beside(git, &real, true, &nested).await {
+                Some(reason) => return Err(reason),
+                None => None,
+            },
+            Who::Unneeded(unneeded) => {
+                let checkout = (repository, worktree);
+                let looked = self.look_at_checkout(folder, checkout, &nested, unneeded);
+                Some(looked.await?)
+            }
+        };
+        git_remove(git, folder, repository, worktree, force).await?;
+        Ok(bytes)
     }
 
     /// `vcs.removeWorktree` of a task folder: every checkout that holds
@@ -457,16 +507,38 @@ impl Services {
         // A thread may have come to use it while this waited.
         self.refuse_task_folder_in_use(cwd, &folder).await?;
 
+        let removal = self.remove_checkouts(&folder, true, Who::Asked).await;
+        let Removal { kept, .. } = removal.map_err(|error| refused(error.detail))?;
+        if kept.is_empty() {
+            return Ok(());
+        }
+        let kept: Vec<String> = kept
+            .iter()
+            .map(|(path, reason)| format!("{path} ({reason})"))
+            .collect();
+        Err(VcsError::Kept(format!("Kept {}.", kept.join(", "))))
+    }
+
+    /// Removes the checkouts that may go, then what links to the project. With
+    /// `forget` the record shrinks to what stays; without it the folder can be
+    /// made again. The caller holds the folder and knows that nobody uses it.
+    pub(crate) async fn remove_checkouts(
+        &self,
+        folder: &Folder,
+        forget: bool,
+        who: Who<'_>,
+    ) -> Result<Removal, TaskError> {
         let git = &self.workflow.git;
         let mut record = folder.clone();
+        let mut removed: Vec<(String, Option<u64>)> = Vec::new();
         let mut kept: Vec<(String, String)> = Vec::new();
         // A checkout held by another stays recorded until that one goes: the
         // holder's check reads its missing gitlink as the folder's own.
-        let holders: Vec<String> = checkouts(&folder)
+        let holders: Vec<String> = checkouts(folder)
             .into_iter()
             .map(|(_, worktree)| worktree)
             .collect();
-        let repositories = checkouts(&folder).into_iter().filter(|(_, worktree)| {
+        let repositories = checkouts(folder).into_iter().filter(|(_, worktree)| {
             !folder.project_is_worktree || *worktree != folder.project_path
         });
         for (repository, worktree) in repositories {
@@ -478,18 +550,24 @@ impl Services {
                 // Only this one: a prune would also drop the user's other
                 // worktrees that are out of reach for now.
                 unregister_gone(git, &repository, &worktree).await;
-            } else if let Some(reason) = self.remove_checked(&folder, &repository, &worktree).await
-            {
-                kept.push((worktree, reason));
-                continue;
+            } else {
+                let gone = self.remove_checked(folder, &repository, &worktree, who);
+                match gone.await {
+                    Ok(bytes) => removed.push((worktree.clone(), bytes)),
+                    Err(reason) => {
+                        kept.push((worktree, reason));
+                        continue;
+                    }
+                }
             }
             if holders.iter().any(|holder| holds(holder, &worktree)) {
                 continue;
             }
             forget_within(&mut record, &worktree);
             // After each one, so that a crash leaves a record like the disk.
-            let saved = store::put(&self.store, &record, self.env.now().to_string()).await;
-            saved.map_err(|error| refused(error.detail))?;
+            if forget {
+                store::put(&self.store, &record, self.env.now().to_string()).await?;
+            }
         }
 
         let project = folder.project_path.as_str();
@@ -502,43 +580,52 @@ impl Services {
                 ));
             }
         } else if folder.project_is_worktree {
-            if Path::new(project).exists()
-                && let Some(reason) = self
-                    .remove_checked(&folder, &folder.project_root, project)
-                    .await
-            {
-                kept.push((project.to_owned(), reason));
-            } else if !record.repositories.is_empty() {
-                forget_within(&mut record, project);
-                let saved = store::put(&self.store, &record, self.env.now().to_string()).await;
-                saved.map_err(|error| refused(error.detail))?;
+            let gone = match Path::new(project).exists() {
+                true => {
+                    let checked = self.remove_checked(folder, &folder.project_root, project, who);
+                    checked.await.map(Some)
+                }
+                false => Ok(None),
+            };
+            match gone {
+                Err(reason) => kept.push((project.to_owned(), reason)),
+                Ok(gone) => {
+                    removed.extend(gone.map(|bytes| (project.to_owned(), bytes)));
+                    if forget && !record.repositories.is_empty() {
+                        forget_within(&mut record, project);
+                        store::put(&self.store, &record, self.env.now().to_string()).await?;
+                    }
+                }
             }
-        } else if !links_gone(project).await {
-            kept.push((
-                project.to_owned(),
-                "has files that exist only in this folder".to_owned(),
-            ));
+        } else {
+            let was_there = !is_gone(project);
+            match links_gone(project).await {
+                true => removed.extend(was_there.then(|| (project.to_owned(), None))),
+                false => kept.push((project.to_owned(), ONLY_HERE.to_owned())),
+            }
         }
         if kept.is_empty() && !links_gone(&folder.root).await {
-            kept.push((
-                folder.root.clone(),
-                "has files that exist only in this folder".to_owned(),
-            ));
+            kept.push((folder.root.clone(), ONLY_HERE.to_owned()));
         }
-        if kept.is_empty() {
-            let forgotten = store::forget(&self.store, &folder.root).await;
-            return forgotten.map_err(|error| refused(error.detail));
+        if forget && kept.is_empty() {
+            store::forget(&self.store, &folder.root).await?;
         }
-        let kept: Vec<String> = kept
-            .iter()
-            .map(|(path, reason)| format!("{path} ({reason})"))
-            .collect();
-        Err(VcsError::Kept(format!("Kept {}.", kept.join(", "))))
+        Ok(Removal { removed, kept })
+    }
+
+    pub(crate) fn has_remove_command(&self, folder: &Folder) -> bool {
+        super::layout::text(&folder.project_root, Kind::Remove).is_some()
+    }
+
+    /// Whether the project has a command that makes or removes such folders.
+    pub(crate) fn is_laid_out(&self, folder: &Folder) -> bool {
+        super::layout::text(&folder.project_root, Kind::Create).is_some()
+            || self.has_remove_command(folder)
     }
 
     /// Runs the project's remove command, if it may run and nothing would be
     /// lost by it. True when it ran.
-    async fn run_remove_command(
+    pub(crate) async fn run_remove_command(
         &self,
         cwd: &str,
         folder: &Folder,

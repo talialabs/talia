@@ -42,6 +42,14 @@ struct Thread {
     /// To the parent, if not `subagent`.
     relation: Option<String>,
     pr: Option<PullRequest>,
+    /// The path is the folder of a task in the project and in `repo/api`.
+    task: Option<Task>,
+}
+
+#[derive(Deserialize)]
+struct Task {
+    /// The project's part of it is no worktree.
+    plain: bool,
 }
 
 /// The one of the thread's branch.
@@ -53,6 +61,8 @@ struct PullRequest {
     /// The commit at its head, if not the branch's.
     head: Option<String>,
 }
+
+const HOLDS_KEPT: &str = "kept: Holds a repository that was kept";
 
 /// Where talia keeps what upstream deletes, and why.
 fn stricter(group: &str, thread: &str) -> Option<&'static str> {
@@ -70,6 +80,26 @@ fn stricter(group: &str, thread: &str) -> Option<&'static str> {
         // a name as it gives.
         return match thread {
             "flat" | "deep" | "by-hand" => Some("kept: Outside the managed worktree folder"),
+            _ => None,
+        };
+    }
+    if group.starts_with("tasks, ") {
+        let is_tracked = group.contains("tracked");
+        return match thread.trim_start_matches("gone-") {
+            // Whatever is only in the checkout.
+            "new-in-api/api" | "new-in-project" | "plain-new-in-api/api" if is_tracked => {
+                Some("kept: Has uncommitted changes (1 file)")
+            }
+            "new-in-api" if is_tracked => Some(HOLDS_KEPT),
+            // The folder around it has no entry then.
+            "plain-new-in-api" if is_tracked => Some(""),
+            "cloned-in-api/api" if is_tracked => Some("kept: Has uncommitted changes (1 file)"),
+            // Upstream asks nobody whether its commit is on a branch.
+            "detached-api/api" => Some("kept: Repository or branch changed"),
+            "detached-api" => Some(HOLDS_KEPT),
+            // The thread would come back on its own branch.
+            "switched-api" => Some(HOLDS_KEPT),
+            "switched-api/api" | "switched-project" => Some("kept: Repository or branch changed"),
             _ => None,
         };
     }
@@ -110,6 +140,10 @@ fn other_words<'a>(thread: &str, upstream: &'a str, talia: &str) -> &'a str {
         ("kept: Contains a nested Git repository", "kept: Submodules could not be inspected") => {
             "kept: Submodules could not be inspected"
         }
+        (
+            "kept: Fatal: cannot remove a locked working tree;\nuse 'remove -f -f' to override or unlock first",
+            _,
+        ) => "kept: Worktree is locked",
         // The first says which of git's reasons it was, too.
         (
             upstream,
@@ -119,6 +153,20 @@ fn other_words<'a>(thread: &str, upstream: &'a str, talia: &str) -> &'a str {
         }
         _ => upstream,
     }
+}
+
+/// Records `made` as the folder of a task in the project and in `repo/api`.
+pub async fn task_folder(server: &Server, made: &str, plain: bool) -> Result<()> {
+    let project = server.root.join("repo").to_string_lossy().into_owned();
+    let api = json!([{
+        "repositoryPath": format!("{project}/api"), "worktreePath": format!("{made}/api"),
+        "name": "api",
+    }]);
+    let record = json!([made, project, !plain, api.to_string()]);
+    let sql = "INSERT INTO task_folders (root, real_root, project_id, project_root, anchor,
+           project_path, project_is_worktree, repositories_json, created_at)
+         SELECT ?1 ->> 0, ?1 ->> 0, 'repo', ?1 ->> 1, ?1 ->> 1, ?1 ->> 0, ?1 ->> 2, ?1 ->> 3, 'x'";
+    server.sql(sql, &record.to_string()).await
 }
 
 async fn compare(group: &Group) -> Result<()> {
@@ -174,22 +222,35 @@ async fn compare(group: &Group) -> Result<()> {
         if thread.deleted {
             server.delete(&thread.id).await?;
         }
+        if let Some(Task { plain }) = thread.task {
+            task_folder(&server, &real(&thread.path), plain).await?;
+        }
         if let Some(is_enabled) = thread.schedule {
             schedule(&server, &thread.id, is_enabled).await?;
         }
     }
     let outcomes = server.outcomes().await?;
+    let mut compared: Vec<(String, String)> = Vec::new();
     let mut differ = Vec::new();
     for thread in &group.threads {
-        let id = &thread.id;
+        compared.push((thread.id.clone(), real(&thread.path)));
+        if thread.task.is_some() {
+            compared.push((
+                format!("{}/api", thread.id),
+                format!("{}/api", real(&thread.path)),
+            ));
+        }
+    }
+    for (id, path) in &compared {
         let ours = outcomes.get(id).map(String::as_str);
         let theirs = group.outcomes.get(id).map(String::as_str);
         let expected = stricter(&group.name, id)
-            .or_else(|| Some(other_words(id, theirs?, ours.unwrap_or_default())));
+            .or_else(|| Some(other_words(id, theirs?, ours.unwrap_or_default())))
+            .filter(|it| !it.is_empty());
         if ours != expected {
             differ.push(format!("{id}: {ours:?}, not {expected:?}"));
         }
-        let is_left = std::fs::symlink_metadata(real(&thread.path)).is_ok();
+        let is_left = std::fs::symlink_metadata(path).is_ok();
         let stays = group.left.contains(id) || stricter(&group.name, id).is_some();
         if is_left != stays {
             differ.push(format!("{id}: is left {is_left}, not {stays}"));
@@ -246,4 +307,9 @@ async fn commits_without_a_remote_that_answers() -> Result<()> {
 #[tokio::test]
 async fn submodules_with_nothing_of_their_own() -> Result<()> {
     compare_all("submodules, ").await
+}
+
+#[tokio::test]
+async fn folders_of_tasks_in_several_repositories() -> Result<()> {
+    compare_all("tasks, ").await
 }

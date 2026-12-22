@@ -772,6 +772,13 @@ pub enum WorktreePlace {
     Ours(PathBuf),
     /// The same for the folder of a thread without a project, which no git knows.
     Scratch(PathBuf),
+    /// In the folder of a task in several repositories, which goes as a whole:
+    /// whoever uses any part of it keeps it.
+    Task {
+        root: PathBuf,
+        /// The thread's own place in it, which may be gone.
+        worktree: PathBuf,
+    },
 }
 
 /// Asked again right before the removal; an answer is why the worktree stays.
@@ -828,6 +835,19 @@ pub enum WorktreeRemoval {
     WouldRemove {
         shipped: Option<String>,
     },
+    /// Of a task in several repositories. In a dry run `removed` would go.
+    Checkouts {
+        removed: Vec<RemovedCheckout>,
+        /// The path and why it stays.
+        kept: Vec<(String, String)>,
+        shipped: Option<String>,
+    },
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RemovedCheckout {
+    pub path: String,
+    pub bytes: Option<u64>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

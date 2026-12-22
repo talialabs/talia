@@ -8,10 +8,11 @@
 //! upstream: in the latter only at `<repository>/<name>-<hash>`, as a server
 //! names those it makes, because the user may have others there, and not if T3
 //! Code on the same machine has that folder too. Nothing goes that the server uses which the data was
-//! imported from, that has submodules, or in which any program runs.
+//! imported from, whose submodules have something of their own, or in which any program runs.
 
 mod scratch;
 mod shipped;
+mod task;
 
 use std::path::{Path, PathBuf};
 
@@ -30,8 +31,11 @@ use crate::feature::{Services, Shared};
 use crate::measure::Keep;
 use crate::places::threads_in;
 use crate::records;
+use crate::restore::real_location;
+use crate::tasks::store;
 
 pub(crate) use shipped::Fetches;
+pub(crate) use task::Unneeded;
 
 const OUTSIDE: &str = "outside the managed worktree folder";
 const CHANGED: &str = "repository or branch changed";
@@ -134,7 +138,25 @@ impl Services {
             return off_limits(OUTSIDE);
         }
         let path = resolve_path(path, "");
-        match tokio::fs::symlink_metadata(&path).await {
+        // Anything in the folder of a task in several repositories is that
+        // folder's, also when the thread's own part of it is gone.
+        match store::find_containing(&self.store, &path.to_string_lossy()).await {
+            Err(_) => off_limits("worktree could not be fully inspected"),
+            Ok(None) => self.place_on_disk(&path).await,
+            Ok(Some(task)) => match self.place_on_disk(Path::new(&task.root)).await {
+                WorktreePlace::Ours(root) => WorktreePlace::Task {
+                    root,
+                    worktree: real_location(&path).await,
+                },
+                WorktreePlace::Scratch(_) => off_limits(OUTSIDE),
+                other => other,
+            },
+        }
+    }
+
+    async fn place_on_disk(&self, path: &Path) -> WorktreePlace {
+        let off_limits = |reason: &str| WorktreePlace::OffLimits(reason.to_owned());
+        match tokio::fs::symlink_metadata(path).await {
             Ok(found) if found.is_symlink() => return off_limits("worktree is a symbolic link"),
             Ok(found) if found.is_dir() => {}
             Ok(_) => return off_limits("not a linked worktree"),
@@ -146,7 +168,7 @@ impl Services {
                 };
             }
         }
-        let Ok(real) = tokio::fs::canonicalize(&path).await else {
+        let Ok(real) = tokio::fs::canonicalize(path).await else {
             return off_limits("worktree could not be fully inspected");
         };
         let scratch = self.scratch_root().await;
@@ -164,7 +186,7 @@ impl Services {
             if !roots.iter().any(is_made_there) {
                 return off_limits(OUTSIDE);
             }
-            let names = [path.as_path(), real.as_path()];
+            let names = [path, real.as_path()];
             if self.neighbours.worktree_of_theirs(&names).await.is_some() {
                 return off_limits("in a folder that T3 Code may use too");
             }
@@ -172,7 +194,7 @@ impl Services {
         let shared = self
             .imported
             .as_ref()
-            .is_some_and(|imported| imported.has_folder(&path) || imported.has_folder(&real));
+            .is_some_and(|imported| imported.has_folder(path) || imported.has_folder(&real));
         if shared {
             return off_limits("also used by the server that this data was imported from");
         }
@@ -184,12 +206,17 @@ impl Services {
     }
 
     /// Projects, threads and tasks that have the folder or one inside it.
-    async fn users_of(&self, real: &Path, request: &UnneededWorktree) -> Result<(), Stop> {
+    async fn users_of(
+        &self,
+        real: &Path,
+        named_so: &str,
+        request: &UnneededWorktree,
+    ) -> Result<(), Stop> {
         let projects = records::projects(&self.store).await.map_err(failed)?;
         for project in projects.values() {
             for folder in std::iter::once(&project.workspace_root).chain(&project.tracked_folders) {
                 let named = Path::new(folder);
-                if named.starts_with(&request.path)
+                if named.starts_with(named_so)
                     || named.starts_with(real)
                     || Path::new(&real_folder(folder).await).starts_with(real)
                 {
@@ -197,19 +224,10 @@ impl Services {
                 }
             }
         }
-        let threads = threads_in(&self.store, &request.path)
-            .await
-            .map_err(failed)?;
+        let threads = threads_in(&self.store, named_so).await.map_err(failed)?;
         let is_expected = |id: &String| request.threads.iter().any(|it| it.as_str() == id);
         if !threads.iter().all(is_expected) {
             return Err(kept("a thread uses it"));
-        }
-        for path in [Path::new(&request.path), real] {
-            let path = path.to_string_lossy();
-            let is_task = records::is_task_folder(&self.store, &path).await;
-            if is_task.map_err(failed)? {
-                return Err(kept("belongs to a task in several repositories"));
-            }
         }
         Ok(())
     }
@@ -218,7 +236,7 @@ impl Services {
     /// it.
     async fn clean_head(&self, real: &Path, request: &UnneededWorktree) -> Result<String, Stop> {
         let git = &self.workflow.git;
-        let state = git.inspect_worktree(real, &request.branch).await;
+        let state = git.inspect_worktree(real, Some(&request.branch)).await;
         let head = match state.map_err(git_failed)? {
             WorktreeState::Keep(reason) => return Err(Stop::Kept(reason)),
             WorktreeState::Clean { head } => head,
@@ -249,9 +267,13 @@ impl Services {
             WorktreePlace::Ours(_) if request.branch.is_empty() => {
                 return Err(kept("thread has no branch"));
             }
+            WorktreePlace::Task { .. } if request.branch.is_empty() => {
+                return Err(kept("thread has no branch"));
+            }
+            WorktreePlace::Task { root, .. } => return self.remove_task(&root, request).await,
             WorktreePlace::Ours(real) => real,
         };
-        self.users_of(&real, request).await?;
+        self.users_of(&real, &request.path, request).await?;
         let head = self.clean_head(&real, request).await?;
         let shipped = match request.only_if {
             Some(rule) => Some(self.shipped_by(&real, request, &head, rule).await?),
@@ -285,7 +307,7 @@ impl Services {
             return Err(kept("commit changed since check"));
         }
         let bytes = lost().await.map_err(at_risk)?;
-        self.users_of(&real, request).await?;
+        self.users_of(&real, &request.path, request).await?;
         if let Some(reason) = occupied(&real).await {
             return Err(Stop::Kept(reason));
         }

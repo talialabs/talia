@@ -24,9 +24,13 @@ pub enum WorktreeState {
 
 impl GitDriver {
     /// `worktree` is the real path of a folder that should be a linked worktree
-    /// on `branch`. Whether work in it would be lost is not asked here:
+    /// on `branch`, or on any. Whether work in it would be lost is not asked here:
     /// [`GitDriver::unsaved_work`]. An error means that it is not known.
-    pub async fn inspect_worktree(&self, worktree: &Path, branch: &str) -> Result<WorktreeState> {
+    pub async fn inspect_worktree(
+        &self,
+        worktree: &Path,
+        branch: Option<&str>,
+    ) -> Result<WorktreeState> {
         let keep = |reason: &str| Ok(WorktreeState::Keep(reason.to_owned()));
         let git_file = tokio::fs::symlink_metadata(worktree.join(".git")).await;
         if !git_file.is_ok_and(|found| found.is_file()) {
@@ -59,7 +63,7 @@ impl GitDriver {
             .allow_failure();
         let at = self.run_git(at).await?;
         let on = strip_newline(&at.stdout).strip_prefix("refs/heads/");
-        if at.exit_code != 0 || on != Some(branch) {
+        if at.exit_code != 0 || on.is_none() || (branch.is_some() && on != branch) {
             return keep("repository or branch changed");
         }
         let args = ["rev-parse", "--verify", "--quiet", "HEAD^{commit}"];
@@ -76,6 +80,11 @@ impl GitDriver {
 
     /// An ignored file or folder that is not itself a `node_modules` folder.
     pub async fn ignored_file(&self, worktree: &Path) -> Result<Option<String>> {
+        Ok(self.ignored_files(worktree).await?.into_iter().next())
+    }
+
+    /// All of those; a folder with nothing else in it counts once.
+    pub async fn ignored_files(&self, worktree: &Path) -> Result<Vec<String>> {
         let env = Env::from([
             ("GIT_DIR".into(), worktree.join(".git").into_os_string()),
             ("GIT_WORK_TREE".into(), worktree.into()),
@@ -96,9 +105,11 @@ impl GitDriver {
         let all = self.stdout(exec).await?;
         let is_dependencies =
             |entry: &str| entry == "node_modules/" || entry.ends_with("/node_modules/");
-        let mut ignored = all.split('\0').filter(|entry| !entry.is_empty());
-        let own = ignored.find(|entry| !is_dependencies(entry));
-        Ok(own.map(|entry| entry.trim_end_matches('/').to_owned()))
+        let ignored = all.split('\0').filter(|entry| !entry.is_empty());
+        let own = ignored.filter(|entry| !is_dependencies(entry));
+        Ok(own
+            .map(|entry| entry.trim_end_matches('/').to_owned())
+            .collect())
     }
 
     /// Whether `reference` has the commit. False without such a ref.
