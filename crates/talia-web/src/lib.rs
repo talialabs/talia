@@ -193,11 +193,26 @@ impl Web {
 /// around every route:
 /// `router.layer(axum::middleware::from_fn(talia_web::around_routes))`.
 ///
-/// A body whose size is not known goes out as it is.
+/// A body whose size is not known goes out as it is. The MCP endpoint is no
+/// place for a browser and gets no CORS headers.
 pub async fn around_routes(request: Request, next: Next) -> Response {
+    let path = request.uri().path();
+    if path == MCP_ROUTE || path.starts_with(MCP_UPSTREAMS) {
+        let mut response = compress(request, next).await;
+        reply::remove_cors(response.headers_mut());
+        return response;
+    }
     if request.method() == Method::OPTIONS {
         return reply::preflight();
     }
+    compress(request, next).await
+}
+
+/// `MCP_HTTP_PATH`, and the user's own servers behind it.
+const MCP_ROUTE: &str = "/mcp";
+const MCP_UPSTREAMS: &str = "/mcp/up/";
+
+async fn compress(request: Request, next: Next) -> Response {
     let method = request.method().clone();
     let headers = request.headers().clone();
     let mut response = next.run(request).await;
