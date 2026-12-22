@@ -1,6 +1,6 @@
 // From the two sides' records to what passed, and from that to the status of
 // the rows of the list.
-import { applyIgnored, createComparison, describeDifference, withoutKnown } from "./compare.mjs";
+import { applyIgnored, createComparison, describeDifference } from "./compare.mjs";
 import { createNormalizer } from "./normalize.mjs";
 
 const scopeOf = (record) =>
@@ -30,7 +30,7 @@ function isMissing(expected, actual) {
  * `{label, rows, status, detail}` with status `pass`, `fail`, `missing` or
  * `unreached`.
  */
-export function judge(reference, target, ignored, { rules: known = [], used = new Set() } = {}) {
+export function judge(reference, target, ignored) {
   const comparison = createComparison(normalizerOf(reference), normalizerOf(target));
   const byLabel = new Map(target.records.map((record) => [record.label, record]));
   const steps = [];
@@ -52,7 +52,6 @@ export function judge(reference, target, ignored, { rules: known = [], used = ne
     const scope = scopeOf(expected);
     let left = applyIgnored(ignored, scope, expected.value);
     let right = applyIgnored(ignored, scope, actual.value);
-    left = withoutKnown(known, scope, left, right, used);
     if (expected.unordered) right = comparison.alignRows(left, right);
     const difference = comparison.difference(left, right);
     if (!difference) steps.push({ ...step, status: "pass" });

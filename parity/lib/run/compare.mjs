@@ -45,29 +45,6 @@ export function applyIgnored(rules, scope, value) {
   return walk(value, []);
 }
 
-/**
- * `expected` without the fields `known.tsv` says the target has not: they are
- * compared again once it has them. `used` is told the rules that left one out.
- */
-export function withoutKnown(rules, scope, expected, actual, used) {
-  const applying = rules.filter((rule) => rule.scope.test(scope));
-  if (applying.length === 0) return expected;
-  const walk = (left, right, path) => {
-    if (Array.isArray(left)) return left.map((item, index) => walk(item, right?.[index], [...path, String(index)]));
-    if (left === null || typeof left !== "object" || right === null || typeof right !== "object") return left;
-    return Object.fromEntries(
-      Object.entries(left)
-        .filter(([key]) => {
-          const rule = !(key in right) && applying.find((each) => pathMatches(each.path, [...path, key]));
-          if (rule) used.add(rule);
-          return !rule;
-        })
-        .map(([key, item]) => [key, walk(item, right[key], [...path, key])]),
-    );
-  };
-  return walk(expected, actual, []);
-}
-
 const ABSENT = Symbol("absent");
 
 /**

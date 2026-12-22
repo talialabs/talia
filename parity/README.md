@@ -88,8 +88,9 @@ lies. What is not compared at all is in `ignored.tsv`, one reason per line.
 `--dump <directory>` writes both sides' records as JSON, `--verbose` prints
 every step, `--keep` leaves the sandboxes and the server logs.
 
-`known.tsv` names fields upstream says and talia does not yet. With `--known`
-(as on CI) they are left out, so that the run fails only on something new.
+`known.tsv` names the steps that fail because talia does not serve something
+yet. With `--known` (as on CI) they do not fail their scenario, so that the run
+fails only on something new; a listed step that passes again is named.
 
 ## Adding a scenario
 
@@ -142,7 +143,9 @@ compared too.
 Where two writers of the server store events at the same time, no wait helps.
 Such a scenario names the event types and the reason in `racing`; their place
 among the other events is then not compared (`lib/run/racing.mjs`), everything
-else about them is.
+else about them is. In every scenario a text delta that carries its turn item
+along is compared as the two it could have been: which it is depends on whether
+the server read both events at once.
 
 A scenario on another agent spreads `scenarios/shared/antigravity.mjs`: `agent` puts
 `fake-<agent>` on the `PATH`, `settings` are added to the server's first settings, and

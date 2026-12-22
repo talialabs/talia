@@ -1,6 +1,6 @@
 // parity/run: plays scenarios against upstream and against a target, compares
 // what each did, and writes the statuses into list.tsv. See README.md.
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";
 
@@ -24,7 +24,7 @@ const usage = `usage: parity/run <scenario>... | --priority N | --all
                        to write, except against "upstream"
   --serial             start the two servers one after the other
   --jobs N             play N scenarios at once; their lines come as they end
-  --known              leave out the fields of upstream that known.tsv says the target has not yet
+  --known              a failing step that is listed in known.tsv does not fail its scenario
   --verbose            every step, not only the first that failed
   --keep               keep the sandboxes (their paths are printed)
   --dump <directory>   write both sides' records there, as JSON
@@ -92,9 +92,20 @@ if (values.talia && !existsSync(values.talia)) {
   process.exit(2);
 }
 const command = talia || (values.against === "upstream" ? UPSTREAM_COMMAND : values.against);
-const write = values.write ?? (values["no-write"] ? false : command !== UPSTREAM_COMMAND);
+// A step that is let through says nothing about its rows, so such a run writes none.
+const write = !values.known && (values.write ?? (values["no-write"] ? false : command !== UPSTREAM_COMMAND));
 const ignored = readIgnored();
-const notYet = { rules: values.known ? readIgnored(join(PARITY, "known.tsv")) : [], used: new Set() };
+// The steps known to fail, and what this run found of each.
+const notYet = !values.known
+  ? []
+  : readFileSync(join(PARITY, "known.tsv"), "utf8")
+      .split("\n")
+      .filter((line) => line !== "" && !line.startsWith("#"))
+      .map((line) => {
+        const [scenario, step, reason] = line.split("\t");
+        if (!scenario || !step || !reason?.trim()) throw new Error(`known.tsv: needs scenario, step and reason: ${line}`);
+        return { scenario, step, reason };
+      });
 const list = readList();
 const route = httpRouter(list.rows);
 
@@ -130,7 +141,7 @@ async function play(scenario) {
     }
     // A scenario that does not work against upstream says nothing about the target.
     if (reference.error) return { error: `against upstream itself: ${reference.error.message}`, steps: [] };
-    return { steps: judge(withoutRaces(reference, scenario.racing), withoutRaces(target, scenario.racing), ignored, notYet), error: target.error?.message };
+    return { steps: judge(withoutRaces(reference, scenario.racing), withoutRaces(target, scenario.racing), ignored), error: target.error?.message };
   } finally {
     if (values.keep) console.error(`${scenario.name}: kept ${root}`);
     else {
@@ -154,7 +165,15 @@ async function report(scenario) {
   } catch (error) {
     outcome = { error: error.message, steps: [] };
   }
-  const bad = outcome.steps.filter((step) => step.status !== "pass");
+  const listed = notYet.filter((one) => one.scenario === scenario.name);
+  if (!outcome.error) {
+    for (const one of listed) one.found = outcome.steps.find((step) => step.label === one.step)?.status ?? "absent";
+  }
+  for (const step of outcome.steps) {
+    if (step.status !== "pass" && listed.some((one) => one.step === step.label)) step.status = "known";
+  }
+  const bad = outcome.steps.filter((step) => step.status !== "pass" && step.status !== "known");
+  const expected = outcome.steps.filter((step) => step.status === "known").length;
   const passed = bad.length === 0 && !outcome.error;
   const found = bad.find((step) => step.status !== "unreached") ?? bad[0];
   const result = passed ? "pass" : found?.status === "missing" ? "MISSING" : "FAIL";
@@ -162,13 +181,15 @@ async function report(scenario) {
     ? outcome.error.split("\n")[0]
     : found
       ? `${found.label} ${found.detail}`
-      : "";
+      : expected > 0
+        ? `(${expected} known to fail)`
+        : "";
   results.push(result);
   console.log(
     [
       scenario.name.padEnd(width),
       result.padEnd(7),
-      `${outcome.steps.length - bad.length}/${outcome.steps.length}`.padEnd(6),
+      `${outcome.steps.length - bad.length - expected}/${outcome.steps.length}`.padEnd(6),
       `${((Date.now() - started) / 1000).toFixed(1)}s`.padStart(5),
       first,
     ].join("  "),
@@ -194,7 +215,10 @@ const failed = results.filter((result) => result !== "pass").length;
 console.log(
   `\n${results.length - failed} of ${results.length} scenarios pass, ${((Date.now() - began) / 1000).toFixed(1)}s`,
 );
-for (const rule of notYet.used) console.log(`left out, talia does not say it yet: ${rule.path.join(".")} (${rule.reason})`);
+for (const { scenario, step, reason, found } of notYet) {
+  if (found === "known") console.log(`known to fail: ${scenario}, "${step}" (${reason})`);
+  else if (found) console.log(`take out of known.tsv: ${scenario}, "${step}" ${found === "pass" ? "passes" : "is no step"}`);
+}
 
 const known = new Set(list.rows.map(rowId));
 const unlisted = [...statuses.keys()].filter((row) => !known.has(row)).sort();
