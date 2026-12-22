@@ -38,6 +38,7 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 talia-pull-requests = { path = "../talia-pull-requests" }
 talia-reads = { path = "../talia-reads" }
+url.workspace = true
 tempfile.workspace = true
 
 [[test]]

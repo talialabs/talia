@@ -1,16 +1,20 @@
 //! The HTTP under the client: hyper with rustls (ring) and the system's
 //! certificates, following redirects as `fetch` does.
 
+use std::path::Path;
 use std::sync::{Arc, OnceLock};
 
 use http_body_util::{BodyExt, Full};
-use hyper::body::Bytes;
-use hyper::header::{AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, HeaderMap, LOCATION};
-use hyper::{Method, Request, StatusCode, Uri};
+use hyper::body::{Bytes, Incoming};
+use hyper::header::{
+    AUTHORIZATION, CONTENT_LENGTH, CONTENT_TYPE, HOST, HeaderMap, HeaderValue, LOCATION,
+};
+use hyper::{Method, Request, Response, StatusCode, Uri};
 use hyper_rustls::{HttpsConnector, HttpsConnectorBuilder};
 use hyper_util::client::legacy::Client;
 use hyper_util::client::legacy::connect::HttpConnector;
-use hyper_util::rt::TokioExecutor;
+use hyper_util::rt::{TokioExecutor, TokioIo};
+use url::Position;
 
 const MAX_REDIRECTS: usize = 10;
 
@@ -55,8 +59,8 @@ impl Transport {
         headers: HeaderMap,
         body: Option<Vec<u8>>,
         max_bytes: usize,
+        socket: Option<&Path>,
     ) -> Result<Answer, String> {
-        let pool = self.0.get_or_init(connect).as_ref().map_err(Clone::clone)?;
         let mut url = url::Url::parse(url).map_err(|error| error.to_string())?;
         let (mut method, mut headers) = (method, headers);
         let mut body = body.map(Bytes::from);
@@ -66,7 +70,13 @@ impl Transport {
             *request.method_mut() = method.clone();
             *request.uri_mut() = url.as_str().parse::<Uri>().map_err(|e| e.to_string())?;
             *request.headers_mut() = headers.clone();
-            let response = pool.request(request).await.map_err(chain)?;
+            let response = match socket {
+                Some(socket) => over_socket(socket, &url, request).await?,
+                None => {
+                    let pool = self.0.get_or_init(connect).as_ref().map_err(Clone::clone)?;
+                    pool.request(request).await.map_err(chain)?
+                }
+            };
             let status = response.status();
             let location = response
                 .headers()
@@ -126,6 +136,28 @@ impl Transport {
             });
         }
     }
+}
+
+/// As `gh` sends what goes over its socket: plain HTTP for the address's own
+/// host, on a connection of its own.
+async fn over_socket(
+    socket: &Path,
+    url: &url::Url,
+    mut request: Request<Full<Bytes>>,
+) -> Result<Response<Incoming>, String> {
+    let stream = tokio::net::UnixStream::connect(socket)
+        .await
+        .map_err(chain)?;
+    let (mut sender, connection) = hyper::client::conn::http1::handshake(TokioIo::new(stream))
+        .await
+        .map_err(chain)?;
+    tokio::spawn(connection);
+    let host = &url[Position::BeforeHost..Position::AfterPort];
+    let host = HeaderValue::from_str(host).map_err(chain)?;
+    request.headers_mut().insert(HOST, host);
+    let target = &url[Position::BeforePath..Position::AfterQuery];
+    *request.uri_mut() = target.parse::<Uri>().map_err(chain)?;
+    sender.send_request(request).await.map_err(chain)
 }
 
 /// An error with what caused it.

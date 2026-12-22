@@ -1011,6 +1011,23 @@ pub trait DelegatedTasks: Send + Sync {
         caller: &AgentCaller,
         arguments: serde_json::Map<String, serde_json::Value>,
     ) -> Result<serde_json::Value, AgentToolFailure>;
+
+    /// The selection a new top-level thread may start with when its caller
+    /// names one (`validateLaunchModelSelection`): the model is advertised,
+    /// the options are the model's, and no agent mode above the caller's is
+    /// picked.
+    async fn launch_selection(
+        &self,
+        caller: &Thread,
+        caller_runtime_mode: RuntimeMode,
+        requested: ModelSelection,
+    ) -> Result<ModelSelection, AgentToolFailure> {
+        let _ = (caller, caller_runtime_mode, requested);
+        Err(AgentToolFailure {
+            code: "orchestration_error",
+            message: "The operation could not be completed.".to_owned(),
+        })
+    }
 }
 
 /// Ends the hold when dropped.
@@ -1451,6 +1468,55 @@ pub trait ServerLaunches: Send + Sync {
     /// run's history keeps. Once called, the launch ends even if the future
     /// is dropped.
     async fn launch_for_server(&self, launch: ServerLaunch) -> Result<ThreadId, String>;
+
+    /// The launch of `t3_thread_launch` (`ThreadMessageIntake.launchThread`
+    /// with `createdBy: agent`). Answers the encoded
+    /// `OrchestrationV2ThreadLaunchResult`.
+    async fn launch_for_agent(
+        &self,
+        launch: AgentLaunch,
+    ) -> Result<serde_json::Value, AgentLaunchError> {
+        let _ = launch;
+        Err(AgentLaunchError::Unavailable)
+    }
+
+    /// The registered git worktree of the repository at `root` that `path`
+    /// is, as git names it.
+    async fn registered_worktree(&self, root: &str, path: &str) -> Option<String> {
+        let _ = (root, path);
+        None
+    }
+
+    /// Where a new worktree of the repository at `root` starts when the launch
+    /// names no base: the primary remote's default branch, else the branch
+    /// checked out, else `HEAD`. `None` when git cannot say.
+    async fn default_worktree_base(&self, root: &str) -> Option<String> {
+        let _ = root;
+        None
+    }
+}
+
+/// See [`ServerLaunches::launch_for_agent`].
+#[derive(Debug, Clone)]
+pub struct AgentLaunch {
+    pub input: talia_contracts::OrchestrationV2ThreadLaunchInput,
+    /// The thread whose agent asks.
+    pub sender_thread_id: ThreadId,
+    /// The caller's tool switches, which the new thread starts with.
+    pub tool_overrides: Option<serde_json::Value>,
+}
+
+/// Why an agent's launch made no thread.
+#[derive(Debug, Clone)]
+pub enum AgentLaunchError {
+    /// The uploads cannot be claimed (`AttachmentClaimError`).
+    Attachment(String),
+    /// The instance is off for the project, or the mode is above the
+    /// organisation's limit.
+    Refused(String),
+    /// The worktree cannot be made (`checkWorktreeBase`); nothing was stored.
+    Worktree(WorktreeRefusal),
+    Unavailable,
 }
 
 /// The scheduled tasks as the agent tools use them: `list`, `upsert`, `delete`

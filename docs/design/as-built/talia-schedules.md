@@ -23,7 +23,7 @@ Only in Rust: gate scripts with a real shell, the time limit, one run at a time,
 
 ## Missing
 
-- The agent tools themselves (`schedule_task`, `list_scheduled_tasks`, `delete_scheduled_task`, `run_scheduled_task_now`): `talia-mcp`'s, over the port. Upstream's checks of who may see and change a task are in `OrchestratorMcpService.ts`, not in the port.
+- The agent tools are `talia-mcp`'s (`tools/schedules.rs`), over the port; who may see and change a task is checked there.
 - Webhook triggers: saving or resuming one is refused; a stored one is listed, its URL is not served. `rotateWebhookToken` and the delivery methods are still placeholders.
 - `moveThreadTasks`: nothing in talia moves a thread to another project yet. A run does follow a thread that has moved.
 - `blockedByPolicy` on a listed task.

@@ -6,7 +6,9 @@ use std::sync::Arc;
 use serde_json::{Value, json};
 use talia_app::Want;
 use talia_cmd_fork::Handoffs;
+use talia_cmd_message::MessageDispatch;
 use talia_cmd_thread::{Services, ThreadCommands};
+use talia_fold::MemoryOverlay;
 use talia_kernel::testing::{CountingUuids, FakeReads, UpsertOverlay};
 use talia_kernel::{
     CommandHandler, CommandTable, Decide, DispatchError, Env, KeyedLocks, Overlay, Plan, Reads,
@@ -14,7 +16,7 @@ use talia_kernel::{
 use talia_model::{ClientCommand, Command, InternalCommand, ThreadRecords, Timestamp};
 use talia_prims::ManualClock;
 
-use crate::fakes::{Adapters, Folders, LiveSessions, Recorder, TestReads};
+use crate::fakes::{Adapters, Cwd, Folders, LiveSessions, Recorder, TestReads};
 
 /// Cases where upstream's plan also holds what another handler decided, and
 /// which end of upstream's events is this crate's.
@@ -118,6 +120,22 @@ fn cancelled_of(plan: &Plan) -> Value {
     })
 }
 
+/// A session that did not exist gets a random id from each side.
+fn new_sessions(value: &mut Value, before: &str) {
+    match value {
+        Value::Array(items) => items.iter_mut().for_each(|item| new_sessions(item, before)),
+        Value::Object(fields) => fields
+            .values_mut()
+            .for_each(|field| new_sessions(field, before)),
+        Value::String(text) if text.starts_with("provider-session:") => {
+            if !before.contains(text.as_str()) {
+                *text = "provider-session:new".to_owned();
+            }
+        }
+        _ => {}
+    }
+}
+
 /// The first place two values differ.
 fn difference(path: &str, ours: &Value, theirs: &Value) -> Option<String> {
     match (ours, theirs) {
@@ -186,10 +204,34 @@ async fn decide(name: &str, answer: &Value, busy: bool) -> Decided {
         table.insert(kind, recorder.clone());
     }
 
+    // A continuation is a message, decided by the handler that decides it for
+    // real, on records that see the move.
+    let continues = name.starts_with("continue-");
+    if continues {
+        let sessions = LiveSessions::from_threads(fake.threads.values());
+        let message = talia_cmd_message::Services {
+            adapters: Want::ready(adapters()),
+            policy: Want::ready(Arc::new(Cwd)),
+            sessions: Want::ready(Arc::new(sessions)),
+            queue: Want::absent(),
+            holds: Want::absent(),
+            settings: Want::absent(),
+            handoffs: Want::ready(Arc::new(Handoffs {
+                adapters: Want::ready(adapters()),
+            })),
+            delegation: Want::absent(),
+        };
+        table.insert("message.dispatch", Arc::new(MessageDispatch::new(message)));
+    }
+
     // The answers keep no outbox: this case is the one with a capture left in it.
     let saving = name == "move-saving";
     let reads: Arc<dyn Reads> = Arc::new(TestReads(fake, saving));
-    let overlay: Arc<dyn Overlay> = Arc::new(UpsertOverlay);
+    let overlay: Arc<dyn Overlay> = if continues {
+        Arc::new(MemoryOverlay)
+    } else {
+        Arc::new(UpsertOverlay)
+    };
     let lock = KeyedLocks::default()
         .thread(command.thread_id().clone())
         .await;
@@ -253,8 +295,11 @@ async fn check(name: &str, answer: &Value) -> Option<String> {
         ours.as_object_mut().expect("an object").remove("effects");
         theirs.as_object_mut().expect("an object").remove("effects");
     }
-    normal(&mut ours);
-    normal(&mut theirs);
+    let before = answer["before"].to_string();
+    for side in [&mut ours, &mut theirs] {
+        normal(side);
+        new_sessions(side, &before);
+    }
     difference("plan", &ours, &theirs)
 }
 

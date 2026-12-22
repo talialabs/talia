@@ -19,7 +19,7 @@ mod timing;
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use talia_app::{Feature, Phase, Registry};
+use talia_app::{EnvironmentCapabilities, Feature, Phase, Registry};
 use talia_kernel::{Cause, OrchestrationRegistry as _, ScheduledTaskTools, ThreadTasks};
 use talia_model::{ProjectId, ThreadId};
 use talia_prims::Zone;
@@ -61,6 +61,12 @@ impl Feature for SchedulesFeature {
     }
 
     fn register(&self, app: &mut Registry) {
+        app.slot::<EnvironmentCapabilities>().announce(&[
+            "oneTimeSchedules",
+            "scheduledTaskThreadModes",
+            "scheduledTaskSendMode",
+            "scheduledTaskGateScripts",
+        ]);
         let ports = Ports {
             store: app.needs(),
             env: app.needs(),
