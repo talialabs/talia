@@ -822,6 +822,119 @@ async fn a_message_sent_into_a_running_turn_is_answered() {
     assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
 }
 
+/// Everything the web app offers on a queued message: send it now, delete it,
+/// edit it, move it, and start one while the others are held.
+#[tokio::test]
+async fn what_a_person_does_with_queued_messages() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+    let is_working = |items: &[Value], times: usize| {
+        let commands = items.iter().filter(|item| {
+            let payload = &item["event"]["payload"];
+            payload["type"] == "command_execution" && payload["status"] == "running"
+        });
+        let mut ids: Vec<&str> = commands
+            .filter_map(|item| item["event"]["payload"]["id"].as_str())
+            .collect();
+        ids.sort_unstable();
+        ids.dedup();
+        ids.len() == times
+    };
+
+    let wait = path.send("wait", "Now wait").await;
+    let mut runs = Vec::new();
+    for name in ["edited", "deleted", "moved", "now"] {
+        runs.push(path.send_as(name, name, "queue_after_active").await);
+    }
+    let [edited, deleted, moved, now] = &runs[..] else {
+        unreachable!()
+    };
+    watch
+        .until(&mut path.client, "running tool", |items| {
+            is_working(items, 1)
+        })
+        .await;
+    let of_run = |kind: &str, run: &str, more: Value| {
+        let mut command = json!({
+            "type": kind, "commandId": format!("command-{kind}-{run}"),
+            "threadId": THREAD, "runId": run,
+        });
+        for (key, value) in more.as_object().into_iter().flatten() {
+            command[key] = value.clone();
+        }
+        command
+    };
+    path.dispatch(of_run("queued-run.edit", edited, json!({"text": "better"})))
+        .await;
+    path.dispatch(of_run("queued-run.cancel", deleted, json!({})))
+        .await;
+    let before = json!({"beforeRunId": edited});
+    path.dispatch(of_run("queued-run.reorder", moved, before))
+        .await;
+    path.dispatch(json!({
+        "type": "queued-message.promote-to-steer", "commandId": "command-now-joins",
+        "threadId": THREAD, "queuedRunId": now, "targetRunId": wait,
+    }))
+    .await;
+    // The message ends what the turn waited for.
+    for run in [&wait, moved, edited] {
+        let end = watch.ended(&mut path.client, run).await;
+        assert_eq!(end, "completed", "{}", path.trouble());
+    }
+
+    let wait = path.send("wait-again", "Now wait again").await;
+    let first = path.send_as("first", "first", "queue_after_active").await;
+    let chosen = path.send_as("chosen", "chosen", "queue_after_active").await;
+    watch
+        .until(&mut path.client, "second running tool", |items| {
+            is_working(items, 2)
+        })
+        .await;
+    path.dispatch(of_run("run.interrupt", &wait, json!({"holdQueue": true})))
+        .await;
+    let end = watch.ended(&mut path.client, &wait).await;
+    assert_eq!(end, "interrupted", "{}", path.trouble());
+    let stored = Stored::read(&home);
+    for run in [&first, &chosen] {
+        assert_eq!(stored.run(run), ["queued"], "{}", path.trouble());
+    }
+    path.dispatch(of_run("queued-run.start", &chosen, json!({})))
+        .await;
+    for run in [&chosen, &first] {
+        let end = watch.ended(&mut path.client, run).await;
+        assert_eq!(end, "completed", "{}", path.trouble());
+    }
+    let log = server.log.clone();
+    drop(path);
+    server.stop().await;
+
+    let stored = Stored::read(&home);
+    for run in [deleted, now] {
+        assert_eq!(stored.run(run), ["queued", "cancelled"]);
+    }
+    // What Claude was asked, in order.
+    let said: Vec<String> = { stored.events.iter() }
+        .filter(|(kind, item)| {
+            kind == "turn-item.updated"
+                && item["type"] == "assistant_message"
+                && item["status"] == "completed"
+        })
+        .filter_map(|(_, item)| item["text"].as_str()?.strip_prefix("You said: "))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(said, ["now", "moved", "better", "chosen", "first"]);
+    let problems = stored.problems(&log.text());
+    assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
+}
+
 /// Ends the server while a command runs and a message waits, and looks at the
 /// thread in the next one.
 async fn restart_in_the_middle_of_a_turn(killed: bool) {
