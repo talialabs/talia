@@ -19,7 +19,8 @@ use talia_acp::permission;
 use talia_acp::policy::{Disposition, Policy};
 use talia_acp::prompt::linking_instructions;
 use talia_acp::regex;
-use talia_acp::runtime::{Runtime, choices, offers};
+use talia_acp::runtime::{Runtime, Startup, choices, offers};
+use talia_claude_cli::Command;
 use talia_contracts::ChatAttachment;
 use talia_model::*;
 use talia_prims::{Random, uuid};
@@ -296,6 +297,15 @@ impl Flavor for Antigravity {
             own.insert("eagerMcpServers".to_owned(), json!([MCP_SERVER]));
         }
         (!own.is_empty()).then(|| json!({"antigravity": own}))
+    }
+
+    fn startup(&self, command: &Command) -> Option<Arc<dyn Startup>> {
+        let mut args = command.args.iter();
+        args.find(|arg| *arg == "--log-file")?;
+        Some(Arc::new(profile_mcp::ProfileServers {
+            profile: self.instance.profile.clone(),
+            log: PathBuf::from(args.next()?),
+        }))
     }
 
     fn opened(&self, runtime: &Runtime) {

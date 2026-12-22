@@ -22,7 +22,7 @@ use crate::error::AcpError;
 use crate::js::Object;
 use crate::model::ToolCall;
 use crate::policy::{Disposition, Policy};
-use crate::runtime::{Runtime, model_option, offers};
+use crate::runtime::{Runtime, Startup, model_option, offers};
 
 /// What a tool call says about a subagent the agent started
 /// (`AcpAdapterSubagentUpdate`).
@@ -409,6 +409,10 @@ pub trait Flavor: Send + Sync {
 
     /// A session is open, and says what the account offers.
     fn opened(&self, _runtime: &Runtime) {}
+    /// What the first prompt of the process started by `command` goes through.
+    fn startup(&self, _command: &Command) -> Option<Arc<dyn Startup>> {
+        None
+    }
     /// The agent changed what its session offers: a config option, its mode or
     /// its commands. `update` is the `update` of its notification.
     fn reconfigured(&self, _runtime: &Runtime, _update: &Value) {}

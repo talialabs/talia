@@ -14,6 +14,7 @@ mod session;
 mod session_files;
 mod skills;
 mod spawner;
+mod startup;
 mod steer;
 mod storage;
 mod text;

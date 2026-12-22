@@ -6,7 +6,7 @@ use talia_acp::flavor::{Boundary, BoundaryState, Queued, SteerBoundary};
 use talia_acp::js::Object;
 use talia_acp::testing::{Agent, Reply, Session, open_input, soon};
 use talia_antigravity::steer::ReplyBoundary;
-use talia_provider::{AdapterEvent, SteerStatus, SteerTurn};
+use talia_provider::{AdapterEvent, OpenSession, SteerStatus, SteerTurn};
 
 use crate::session::{agy, flavor, turn};
 
@@ -71,8 +71,15 @@ fn a_message_is_taken_as_read_when_upstream_takes_it() {
     }
 }
 
+/// A session in the thread's mode, on the default model.
+pub fn input(mode: &str) -> OpenSession {
+    let mut input = open_input(mode, None);
+    input.model_selection.model = "antigravity-default".parse().unwrap();
+    input
+}
+
 /// `agy` of a release that reads a message while it works.
-fn steering() -> impl Fn(&str, &Value) -> Reply + Send + Sync {
+pub fn steering() -> impl Fn(&str, &Value) -> Reply + Send + Sync {
     let agy = agy();
     move |method, params| match agy(method, params) {
         Reply::Result(mut result) if method == "initialize" => {
@@ -96,8 +103,7 @@ fn read_the_message(events: &[AdapterEvent]) -> bool {
 async fn an_approval_of_a_shown_call_is_no_new_reply() {
     let folder = tempfile::tempdir().unwrap();
     let agent = Agent::new(steering());
-    let mut input = open_input("approval-required", None);
-    input.model_selection.model = "antigravity-default".parse().unwrap();
+    let input = input("approval-required");
     let mut session = Session::open(&agent, flavor(folder.path()), input)
         .await
         .unwrap();
