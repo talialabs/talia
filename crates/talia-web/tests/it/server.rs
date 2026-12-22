@@ -234,10 +234,12 @@ async fn the_descriptor_names_this_server() {
                 r#"{{"environmentId":"{}","label":"test-host","#,
                 r#""platform":{{"os":"linux","arch":"x64","machine":"server"}},"#,
                 r#""serverVersion":"0.1.17","orchestrationProtocolVersion":2,"#,
+                r#""databaseMigration":{},"#,
                 r#""capabilities":{{"repositoryIdentity":false,"attachmentUploads":true,"#,
                 r#""fileAttachments":{{"maxUploadBytes":52428800}},"wsAckWindow":4}}}}"#
             ),
-            id.trim()
+            id.trim(),
+            talia_store::HEAD
         )
     );
     assert_eq!(descriptor["environmentId"], id.trim());
