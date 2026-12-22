@@ -6,3 +6,4 @@ Exec=talia-desktop
 Icon=talia-desktop
 Terminal=false
 Categories=Development;
+StartupWMClass=Rune
