@@ -12,8 +12,11 @@ use futures_util::FutureExt;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use talia_antigravity::catalog::Catalogs;
+use talia_antigravity::managed::{self, Runtimes};
+use talia_antigravity::spawner::Leasing;
 use talia_antigravity::spawner::Marked;
 use talia_app::{Need, RpcError, RpcRequest, RpcSink, Streaming, Want};
+use talia_claude_cli::Spawner;
 use talia_codex::settings::{NOT_YET, RUNS_MANAGED};
 use talia_contracts::OrchestrationV2ProviderSessionStatus as SessionStatus;
 use talia_kernel::{
@@ -51,6 +54,8 @@ pub struct Deps {
     pub snapshots: Option<Arc<dyn ProviderSnapshots>>,
     /// What Antigravity's accounts offer.
     pub catalogs: Arc<Catalogs>,
+    /// The folder of the server's own `agy`, and what of it is in use.
+    pub runtime: Option<(PathBuf, Arc<Runtimes>)>,
     pub chatgpt: ChatGpt,
 }
 
@@ -291,7 +296,18 @@ impl SignIns {
             &self.home(),
             state_dir,
         );
-        let own = Arc::new(own.ok()?);
+        let mut own = own.ok()?;
+        let mut spawner: Arc<dyn Spawner> = Arc::new(Marked(Arc::clone(&self.deps.env.uuids)));
+        // The server's own `agy` signs in too, and is not removed while it does.
+        if let Some((directory, runtimes)) = &self.deps.runtime {
+            let clock = Arc::clone(&self.deps.env.clock);
+            own = own.with_runtime(directory.clone(), Arc::clone(runtimes), clock);
+            spawner = Arc::new(Leasing {
+                inner: spawner,
+                runtimes: Arc::clone(runtimes),
+            });
+        }
+        let own = Arc::new(own);
         // The login is in the instance's own profile.
         let key = format!("antigravity:{}", own.profile.display());
         let credentials: Which = Arc::new(move || (Owner::Provider, key.clone()));
@@ -299,7 +315,7 @@ impl SignIns {
         let agy = Agy {
             catalog: Arc::clone(&catalog),
             instance: own,
-            spawner: Arc::new(Marked(Arc::clone(&self.deps.env.uuids))),
+            spawner,
             clock: Arc::clone(&self.deps.env.clock),
             on_changed: self.on_changed(&id, &credentials),
         };
@@ -861,6 +877,7 @@ pub struct Needs {
     pub settings: Want<dyn SettingsReader>,
     pub snapshots: Want<dyn ProviderSnapshots>,
     pub catalogs: Want<Catalogs>,
+    pub runtimes: Want<Runtimes>,
 }
 
 impl Needs {
@@ -891,6 +908,10 @@ impl Needs {
             sessions: Arc::clone(self.sessions.get()),
             snapshots: self.snapshots.get().cloned(),
             catalogs: self.catalogs.get().cloned().unwrap_or_default(),
+            runtime: self.runtimes.get().map(|runtimes| {
+                let directory = managed::directory(&self.options.get().base_dir);
+                (directory, Arc::clone(runtimes))
+            }),
         }
     }
 }
