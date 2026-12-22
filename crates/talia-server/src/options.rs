@@ -621,13 +621,6 @@ pub fn parse(
     // As upstream: an address of one's own choosing is not filtered.
     let private_network_only = switch("lan", "T3CODE_LAN", false)? && explicit.is_none();
     let host = explicit.or_else(|| private_network_only.then(|| "0.0.0.0".to_owned()));
-    let test_session = (around.env)(TEST_SESSION).filter(|secret| !secret.is_empty());
-    if test_session.is_some() && !is_loopback(host.as_deref()) {
-        return Err(UsageError(format!(
-            "{TEST_SESSION} is for tests and works only on a loopback host"
-        )));
-    }
-
     // As upstream, the port is read and checked whether or not Serve is on.
     let serve_port = match given("tailscale-serve-port", "T3CODE_TAILSCALE_SERVE_PORT") {
         Some((name, value)) => match value.parse() {
@@ -638,6 +631,15 @@ pub fn parse(
     };
     let tailscale_serve =
         switch("tailscale-serve", "T3CODE_TAILSCALE_SERVE", false)?.then_some(serve_port);
+
+    let test_session = (around.env)(TEST_SESSION).filter(|secret| !secret.is_empty());
+    // Tailscale Serve makes a loopback server reachable from the tailnet.
+    if test_session.is_some() && (!is_loopback(host.as_deref()) || tailscale_serve.is_some()) {
+        return Err(UsageError(format!(
+            "{TEST_SESSION} is for tests and works only on a loopback host, without \
+             --tailscale-serve"
+        )));
+    }
 
     Ok(Command::Run(Box::new(Options {
         server: ServerOptions {
@@ -971,6 +973,11 @@ mod tests {
         assert_eq!(served("", &env), Ok(Some(10000)));
         assert_eq!(served("--no-tailscale-serve", &env), Ok(None));
         assert_eq!(served("--tailscale-serve-port=8443", &env), Ok(Some(8443)));
+        // A session that anybody with its secret gets stays on this machine.
+        let test = [(TEST_SESSION, "secret")];
+        assert!(served("", &test).is_ok());
+        let refused = served("--tailscale-serve", &test).unwrap_err();
+        assert!(refused.contains("without --tailscale-serve"), "{refused}");
         // A port alone publishes nothing.
         assert_eq!(served("--tailscale-serve-port 8443", &[]), Ok(None));
         assert_eq!(
