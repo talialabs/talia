@@ -47,6 +47,12 @@ In this order. Line numbers are in `GitVcsDriverCore.ts` at the pin.
 4. Log (`readRangeContext`; confirm that is what the panel reads).
 5. Clone (`sourceControl`'s repository service, without the forges).
 
+Output that is not UTF-8 is read line by line as GB18030 or EUC-KR
+(`git_text.rs`, `decodeGitText`). A status scan has git-lfs storage of its own
+and, without a submodule, may use the repository's monitor and untracked cache
+(`status/scan.rs`). Background fetches are followed by a repack when due
+(`status/repack.rs`).
+
 ## Missing
 
 - Pull requests and forges (left out on purpose), so also `GitManager`'s status
@@ -56,16 +62,13 @@ In this order. Line numbers are in `GitVcsDriverCore.ts` at the pin.
   refresh status after them.
 - Status differs from upstream where it only costs speed or disk: the
   background fetch writes straight into the object store (upstream uses a
-  private temporary one and repacks), no private git-lfs storage, `core.fsmonitor`
-  and the untracked cache are never turned back on, and repository paths and the
-  base branch are not cached. A failed branch listing is retried at once, where
+  private temporary one, so a killed fetch leaves nothing), and repository paths
+  and the base branch are not cached. A failed branch listing is retried at once, where
   upstream repeats the error for 30 seconds.
 - Speed only: upstream's kept capture index and prepared checkpoints
-  (`copyCheckpointRefIfUnchanged` goes with them), its checkout cache, and the
-  background re-refresh of a new worktree's index (only the waiting form is
-  here).
-- Repository hook limits, git-annex's symlinked `.git`, and macOS and Windows
-  special cases (fsync retry, `xcrun` shim, long paths).
+  (`copyCheckpointRefIfUnchanged` goes with them) and its checkout cache.
+- Repository hook limits, and macOS and Windows special cases (fsync retry,
+  `xcrun` shim, long paths).
 - Setup scripts and `worktreeLayout` are not git's; they belong to the server,
   as does `CheckpointService`'s orchestration.
 - Not compared with upstream: diffs given a `range`, submodule progress lines,

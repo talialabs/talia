@@ -7,6 +7,8 @@ pub(crate) mod parse;
 mod poll;
 pub mod refresh;
 mod remote;
+mod repack;
+mod scan;
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -41,6 +43,8 @@ pub(crate) struct StatusState {
     has_remote: Ttl<PathBuf, bool>,
     default_branch: Ttl<PathBuf, Option<String>>,
     index: index::Refreshed,
+    gitlinks: scan::Gitlinks,
+    repacks: repack::Repacks,
     pub(crate) fetches: fetch::Fetches,
 }
 
@@ -163,6 +167,16 @@ impl StatusConfig {
         self.value("status.showuntrackedfiles")
             .filter(|value| !value.is_empty())
             .is_some_and(|value| !SHOWN.contains(&value.to_lowercase().as_str()))
+    }
+
+    /// Whether the config turns on the file system monitor and the untracked
+    /// cache.
+    fn caches(&self) -> (bool, bool) {
+        let on = |key: &str| {
+            let value = self.values.get(key).and_then(Option::as_deref);
+            value.is_some_and(|value| value.eq_ignore_ascii_case("true"))
+        };
+        (on("core.fsmonitor"), on("core.untrackedcache"))
     }
 
     /// With weaker stat checks only a full refresh keeps the index current.
@@ -386,9 +400,10 @@ impl GitDriver {
         cwd: &Path,
         reference: &str,
         env: &crate::process::Env,
+        config: &[OsString],
     ) -> Result<crate::core::Ran> {
-        let mut args = WORKSPACE_HARDENED_CONFIG.to_vec();
-        args.extend(["diff-index", "-M", "--numstat", "-z", reference, "--"]);
+        let mut args = config.to_vec();
+        args.extend(["diff-index", "-M", "--numstat", "-z", reference, "--"].map(OsString::from));
         let exec = Exec::new("GitVcsDriver.statusDetails.numstat", cwd, args)
             .stable()
             .env(env)
@@ -408,12 +423,18 @@ impl GitDriver {
 
     /// The changes of the work tree against `reference`, by plumbing: porcelain
     /// `diff` rewrites the index despite `GIT_OPTIONAL_LOCKS=0`.
-    async fn work_tree_stats(&self, cwd: &Path, reference: &str) -> Result<Vec<parse::Stat>> {
-        let env = crate::process::Env::new();
-        let mut ran = self.numstat(cwd, reference, &env).await?;
+    async fn work_tree_stats(
+        &self,
+        cwd: &Path,
+        reference: &str,
+        env: &crate::process::Env,
+        config: &[OsString],
+    ) -> Result<Vec<parse::Stat>> {
+        let mut ran = self.numstat(cwd, reference, env, config).await?;
         if ran.exit_code != 0 && is_unborn_head(&ran.stderr) {
             let empty = self.empty_tree(cwd).await?;
-            ran = self.numstat(cwd, &empty, &env).await?;
+            let hardened = WORKSPACE_HARDENED_CONFIG.map(OsString::from);
+            ran = self.numstat(cwd, &empty, env, &hardened).await?;
         }
         if ran.exit_code != 0 {
             return Err(command_error(
@@ -479,32 +500,45 @@ impl GitDriver {
         let common_dir = repository.as_ref().map(|(common, _)| common.as_path());
         let root = repository.as_ref().and_then(|(_, root)| root.as_deref());
 
+        // Each reader hashes every stat-stale file itself, through LFS filters.
+        let lfs = self.private_lfs(common_dir).await;
+        let env = lfs.env(&self.vcs.settings.env);
         let status = async {
             let refreshed = match &index {
                 Some(index) => {
-                    self.save_index_refresh(cwd, index, config.refresh_reusable())
+                    self.save_index_refresh(cwd, index, &env, config.refresh_reusable())
                         .await
                 }
                 None => index::Saved::Refreshed,
             };
             let skipped = refreshed == index::Saved::Skipped;
-            let mut args = WORKSPACE_HARDENED_CONFIG.to_vec();
-            args.extend(["status", "--porcelain=2", "--branch", "-z"]);
+            // Read after the refresh: the index can gain a gitlink meanwhile.
+            // Only the work tree's own status may use the caches.
+            let cached = !options.include_divergence && config.refresh_reusable();
+            let scan = match (&index, root) {
+                (Some(index), Some(root)) if cached => {
+                    self.scan_config(cwd, root, index, config.caches()).await
+                }
+                _ => WORKSPACE_HARDENED_CONFIG.map(OsString::from).to_vec(),
+            };
+            let mut args = scan.clone();
+            args.extend(["status", "--porcelain=2", "--branch", "-z"].map(OsString::from));
             if config.hides_untracked() {
-                args.push("--untracked-files=normal");
+                args.push("--untracked-files=normal".into());
             }
             if !options.include_divergence {
-                args.push("--no-ahead-behind");
+                args.push("--no-ahead-behind".into());
             }
             let started = self.clock.monotonic();
             let read = Exec::new("GitVcsDriver.statusDetails.status", cwd, &args)
                 .stable()
+                .env(&env)
                 .allow_failure()
                 .max_output(METADATA_MAX_OUTPUT_BYTES);
             let reference = pinned_head.as_deref().unwrap_or("HEAD");
             let stats = async {
                 if include_numstat {
-                    self.work_tree_stats(cwd, reference).await
+                    self.work_tree_stats(cwd, reference, &env, &scan).await
                 } else {
                     Ok(Vec::new())
                 }
@@ -554,10 +588,12 @@ impl GitDriver {
 
         // A checkout or commit since `rev-parse` invalidates the pinned diff.
         let stats = if pinned_head.is_some() && pinned_head != read.head {
-            self.work_tree_stats(cwd, "HEAD").await?
+            let hardened = WORKSPACE_HARDENED_CONFIG.map(OsString::from);
+            self.work_tree_stats(cwd, "HEAD", &env, &hardened).await?
         } else {
             stats?
         };
+        lfs.remove().await;
         let mut totals: Vec<(String, u64, u64)> = Vec::new();
         for stat in stats {
             // A skipped refresh can leave a touched file looking changed.
