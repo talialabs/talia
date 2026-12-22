@@ -11,12 +11,12 @@
 
 ## Proof
 
-`tests/upstream/record.sh` runs upstream's services on generated repositories; 10 cases. Four more (`launch-*`) record upstream's whole server: a new worktree, failures, cancels, and setup scripts. `talia-server/tests/it/launches.rs` plays them on talia's server and compares answers, setup snapshots, stored events and files.
+`tests/upstream/record.sh` runs upstream's services on generated repositories; 10 cases. Five more (`launch-*`) record upstream's whole server: a new worktree, failures, cancels, setup scripts and branch names. `talia-server/tests/it/launches.rs` plays them on talia's server and compares answers, setup snapshots, stored events and files.
 
 ## Missing
 
 - Setup scripts are compared with upstream in bash only; the wrapping for the other shells is written from its code and untested. After a script upstream also looks for new provider commands and skills in the worktree (`rescanWorkspace`); talia does not.
-- Task folders (projects of several repositories): a launch into one is refused. `threads.moveWorkspace`, `pr`, `branchChanges`, generated branch names.
+- Task folders (projects of several repositories): a launch into one is refused. `threads.moveWorkspace`, `pr`, `branchChanges`.
 
 ## Surprises
 

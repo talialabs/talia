@@ -285,11 +285,16 @@ fn main() {
         return;
     }
     // A run of its own with a set form of answer, which is how a title is asked
-    // for. What it was asked is not looked at.
+    // for, and the name of a branch. What it was asked is not looked at.
     if args.iter().any(|arg| arg == "-p") && args.iter().any(|arg| arg == "--json-schema") {
         let _ = std::io::stdin().lock().read_to_end(&mut Vec::new());
-        let title = json!({"title": "A title by the fake", "needsRefinement": false});
-        say(&json!({"type": "result", "structured_output": title}));
+        // A branch is named as the scripted `claude` of the recordings does.
+        let names = args.iter().any(|arg| arg.contains(r#""branch""#));
+        let answer = match names {
+            true => json!({"branch": "Parity branch"}),
+            false => json!({"title": "A title by the fake", "needsRefinement": false}),
+        };
+        say(&json!({"type": "result", "structured_output": answer}));
         return;
     }
     let session = args.iter().enumerate().find_map(|(at, arg)| {
