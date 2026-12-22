@@ -20,7 +20,9 @@ use crate::core::Core;
 use crate::front::{self, Stage, StageSender};
 use crate::methods::{self, MethodLog};
 use crate::options::{DEFAULT_PORT, Options, Port, create_folders};
+use crate::private_network::{self, Rule};
 use crate::runtime_state::Published;
+use crate::serving;
 use crate::test_session::TestSession;
 use crate::tracefile::Traces;
 use crate::ws::{self, Socket};
@@ -142,9 +144,13 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
     let mut server = options.server;
     server.port = listener.port;
     let origin = front::origin(server.host.as_deref(), server.port);
-    let service = front::service(stages, Arc::clone(&env.clock))
-        .into_make_service_with_connect_info::<SocketAddr>();
-    let http = tokio::spawn(async move { axum::serve(listener.socket, service).await });
+    let private = options.private_network_only;
+    let http = serving::start(
+        listener.socket,
+        private.then_some(private_network::accepts as Rule),
+        front::service(stages, Arc::clone(&env.clock)),
+        Arc::clone(&env.clock),
+    );
     tracing::info!("listening on {origin}");
     if server.static_dir.is_none() {
         tracing::info!(
@@ -168,6 +174,7 @@ pub async fn run(options: Options, shutdown: impl Future<Output = ()>) -> Result
         sockets: TaskTracker::new(),
         log: Arc::new(MethodLog::default()),
         headless: options.headless,
+        private_network_only: private,
     };
     let result = running
         .serve(options.test_session, &origin, shutdown.as_mut())
@@ -270,6 +277,7 @@ struct Running {
     sockets: TaskTracker,
     log: Arc<MethodLog>,
     headless: bool,
+    private_network_only: bool,
 }
 
 type Start = (Phase, &'static str, StartHook);
@@ -338,7 +346,8 @@ impl Running {
             self.start(early).await?;
             self.stage.send_replace(Stage::Ready(Box::new(routes)));
             let started_at = self.env.now().to_string();
-            match Published::write(&self.server, started_at, self.env.uuids.v4()) {
+            let owner = self.env.uuids.v4();
+            match Published::write(&self.server, self.private_network_only, started_at, owner) {
                 Ok(file) => published = Some(file),
                 Err(error) => tracing::warn!(%error, "could not publish the runtime state"),
             }
@@ -366,16 +375,11 @@ impl Running {
         pairing: &dyn StartupPairing,
         origin: &str,
     ) -> Result<(), Error> {
+        let reach = access::Reach::of(self.server.host.as_deref(), self.private_network_only);
         let shown = if self.headless {
-            access::print_details(pairing, self.server.host.as_deref(), self.server.port).await
+            access::print_details(pairing, reach, self.server.port).await
         } else {
-            access::open(
-                pairing,
-                self.server.host.as_deref(),
-                origin,
-                !self.server.no_browser,
-            )
-            .await
+            access::open(pairing, reach, origin, !self.server.no_browser).await
         };
         shown.map_err(|source| Error::Start {
             feature: "auth",

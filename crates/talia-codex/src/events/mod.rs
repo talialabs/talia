@@ -5,6 +5,7 @@
 //! events to send on, in order, and then things to do that need Codex or the
 //! server.
 
+mod again;
 mod agent;
 mod compaction;
 mod failure;
@@ -34,6 +35,7 @@ use talia_prims::UuidSource;
 use talia_prims::datetime::Zone;
 use talia_provider::{AdapterEvent, StartTurn};
 
+use self::again::Continuation;
 use self::agent::{Selection, Subagent};
 use self::finish::Waiting;
 use self::messages::ReasoningPart;
@@ -43,6 +45,7 @@ use self::usage::Usage;
 use crate::host::StoppedCommands;
 use crate::limits;
 
+pub(crate) use self::again::Permit;
 pub(crate) use self::finish::StopTarget;
 pub(crate) use self::requests::Approval;
 use self::startup::Startup;
@@ -72,6 +75,13 @@ pub(crate) enum Action {
     Limits(Vec<Value>),
     /// Codex goes on trying after its time was up.
     Interrupt { native_thread: String, turn: String },
+    /// Start a turn that takes the place of a failed one, then call
+    /// [`Events::again_refused`] if it did not start.
+    TryAgain {
+        native_thread: String,
+        input: Arc<StartTurn>,
+        permit: Permit,
+    },
     /// Ask what a subagent runs on, then call [`Events::model_read`].
     ReadModel { native_thread: String },
     /// An MCP server of a thread started, or did not.
@@ -192,8 +202,13 @@ pub(crate) struct Events {
     limited: IndexMap<ProviderThreadId, TurnItem>,
     /// Terminals that wait for the account's limits.
     waiting: Vec<Waiting>,
-    /// Ends of stopped turns, by turn, that wait for their subagents.
-    deferred: Vec<(String, AdapterEvent)>,
+    /// Ends of stopped runs, by their turns, that wait for their subagents.
+    deferred: Vec<(Vec<String>, AdapterEvent)>,
+    /// Second tries that Codex has not named yet, by native thread.
+    continuing: HashMap<String, Continuation>,
+    /// The turns of each run that had more than one, oldest first
+    /// (`continuedRuns`).
+    runs: Vec<Vec<(String, ProviderTurnId)>>,
     /// Commands the user stopped, which ask for no turn.
     pub stopped_commands: Arc<StoppedCommands>,
     orphans: HashMap<String, Orphan>,
@@ -229,6 +244,8 @@ impl Events {
             limited: IndexMap::new(),
             waiting: Vec::new(),
             deferred: Vec::new(),
+            continuing: HashMap::new(),
+            runs: Vec::new(),
             stopped_commands: Arc::default(),
             orphans: HashMap::new(),
             subagents: IndexMap::new(),
@@ -417,13 +434,16 @@ impl Events {
         let started = time_of(&native["startedAt"], now);
         let mut turn = Turn::new(pending.input, id, thread, started);
         turn.queued = queued;
-        turn.prompt_pending = pending.has_prompt;
+        turn.prompt = pending.has_prompt.then_some(true);
+        let continues = self.continues(thread, &mut turn);
         self.startup.turn_opened(thread, now, step);
         self.limited.shift_remove(&turn.provider_thread.id);
-        // A subagent of an earlier turn can still ask on its behalf.
-        let mut ended = std::mem::take(&mut self.ended);
-        ended.retain(|id, it| it.native_thread != thread || self.owns_subagents(id));
-        self.ended = ended;
+        if !continues {
+            // A subagent of an earlier turn can still ask on its behalf.
+            let mut ended = std::mem::take(&mut self.ended);
+            ended.retain(|id, it| it.native_thread != thread || self.owns_subagents(id));
+            self.ended = ended;
+        }
         self.usage.entry(thread.to_owned()).or_default().begin(id);
         step.turn(&turn.thread, records::provider_turn(&turn, "running", None));
         self.startup.knows(thread, &turn.provider_thread);
@@ -513,8 +533,10 @@ impl Events {
             .turns
             .values()
             .filter(|turn| turn.phase == Phase::Active && !turn.interrupting)
-            .filter_map(|turn| turn.retry.as_ref())
-            .map(finish::deadline);
+            .filter_map(|turn| match &turn.again {
+                Some(again) => Some(again.due),
+                None => turn.retry.as_ref().map(finish::deadline),
+            });
         texts
             .into_iter()
             .filter_map(Coalescer::due)
@@ -534,6 +556,7 @@ impl Events {
             self.show_plan(&update, now, &mut step);
         }
         self.end_stalled(now, &mut step);
+        self.start_again(now, &mut step);
         step
     }
 

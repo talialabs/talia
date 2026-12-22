@@ -5,6 +5,7 @@ use serde_json::{Value, json};
 use talia_contracts_rpc::{
     ScheduledTaskDeleteInput, ScheduledTaskSetEnabledInput, ScheduledTaskUpsertInput,
 };
+use talia_kernel::ThreadTasks;
 use talia_model::ThreadId;
 use talia_prims::DateTimeUtc;
 use talia_schedules::TaskError;
@@ -125,4 +126,76 @@ async fn a_worktree_is_saved_only_where_one_can_be_made() {
             "{project} {strategy}"
         );
     }
+}
+
+/// `nextScheduledRunMs`: only an enabled task that continues the session of
+/// this thread counts, and one with a run in progress is waited out
+/// (`findSettled`).
+#[tokio::test]
+async fn the_next_run_in_a_thread_is_of_the_task_that_continues_it() {
+    let start = "2026-05-01T08:00:00.000Z";
+    let bench = Bench::new("UTC", millis(&json!(start))).await;
+    bench.add_thread(thread(
+        &json!({"id": "thread-a", "projectId": "project-a"}),
+        start,
+    ));
+    let task = |id: &str, mode: &str, enabled: bool| {
+        let mut input = json!({
+            "commandId": id,
+            "title": "Report",
+            "prompt": "Summarise.",
+            "enabled": enabled,
+            "schedule": {"type": "interval", "everyMs": 3_600_000},
+            "projectId": "project-a",
+            "workspaceStrategy": {"type": "root"},
+            "modelSelection": {"instanceId": "codex", "model": "gpt-5"},
+            "runtimeMode": "full-access",
+            "interactionMode": "default",
+            "threadMode": mode,
+        });
+        if mode == "continue" {
+            input["threadId"] = json!("thread-a");
+        }
+        payload::<ScheduledTaskUpsertInput>("scheduledTasks.upsert", &input)
+    };
+    for (id, mode, enabled) in [
+        ("on", "continue", true),
+        ("off", "continue", false),
+        ("apart", "new_thread", true),
+    ] {
+        let saved = bench.schedules.upsert(task(id, mode, enabled)).await;
+        saved.expect("the task");
+    }
+    let here = ThreadId::new("thread-a").expect("an id");
+    let elsewhere = ThreadId::new("thread-b").expect("an id");
+    let next = async |id: &str, thread_id: &ThreadId| {
+        let id = format!("scheduled-task:{id}");
+        ThreadTasks::next_run_in(&bench.schedules, &id, thread_id)
+            .await
+            .expect("an answer")
+    };
+    let hour = millis(&json!("2026-05-01T09:00:00.000Z"));
+    assert_eq!(next("on", &here).await, Some(hour));
+    assert_eq!(next("on", &elsewhere).await, None);
+    assert_eq!(next("off", &here).await, None);
+    assert_eq!(next("apart", &here).await, None);
+    assert_eq!(next("gone", &here).await, None);
+
+    // While its run waits for its thread, there is no answer yet.
+    bench.stage.holding.send_replace(true);
+    *bench.stage.step.lock().expect("the step") = json!({"launch": {"thread": "thread-new"}});
+    let mut launched = bench.stage.launched.subscribe();
+    let tasks = bench.schedules.clone();
+    let run = tokio::spawn(async move { tasks.run_now("scheduled-task:apart").await });
+    launched.wait_for(|count| *count == 1).await.expect("a run");
+    let tasks = bench.schedules.clone();
+    let there = here.clone();
+    let asked = tokio::spawn(async move {
+        ThreadTasks::next_run_in(&tasks, "scheduled-task:apart", &there).await
+    });
+    bench.rows().await;
+    assert!(!asked.is_finished(), "it waits for the run");
+    bench.stage.holding.send_replace(false);
+    run.await.expect("the run").expect("it ran");
+    assert_eq!(asked.await.expect("asked").expect("an answer"), None);
 }

@@ -1,0 +1,98 @@
+//! The rows of the open thread: from the view, with what the user has opened.
+
+use super::*;
+
+impl Main {
+    pub(super) fn refold(&mut self) {
+        let asks = { self.thread_row() }.is_some_and(|row| row.state == ThreadState::NeedsInput);
+        let thread = self.thread();
+        let rows = thread.map_or_else(Vec::new, |thread| rows(thread, &self.open, asks));
+        self.revision += 1;
+        let revision = self.revision;
+        let mut before = std::mem::take(&mut self.rows);
+        // Rows are the same up to where something changed; after that, look by key.
+        let mut later: Option<HashMap<String, Entry>> = None;
+        let entries = rows.into_iter().enumerate().map(|(index, row)| {
+            let aside = self.aside(&row);
+            let same_entry = |old: &Entry| same(&old.row, &row) && old.aside == aside;
+            let old = match &mut later {
+                None if before.get(index).is_some_and(same_entry) => Some(before[index].version),
+                None => {
+                    let rest = before.split_off(index.min(before.len()));
+                    let rest = rest.into_iter().map(|old| (old.row.key().to_owned(), old));
+                    later = Some(rest.collect());
+                    None
+                }
+                Some(_) => None,
+            };
+            let old = old.or_else(|| {
+                let old = later.as_ref()?.get(row.key())?;
+                same_entry(old).then_some(old.version)
+            });
+            Entry {
+                version: old.unwrap_or(revision),
+                row,
+                aside,
+            }
+        });
+        self.rows = entries.collect();
+    }
+
+    pub(super) fn aside(&self, row: &Row) -> Aside {
+        let mut aside = Aside::default();
+        let (Row::Item(item) | Row::Member(item)) = row else {
+            return aside;
+        };
+        let detail = |item: &str| self.view.details.get(item).cloned();
+        match &item.kind {
+            Kind::Tool(_) if self.open.contains(&item.id) => {
+                aside.details = vec![detail(&item.id)];
+                aside.whole = { self.open.iter() }
+                    .any(|key| key.strip_prefix(WHOLE) == Some(item.id.as_str()));
+            }
+            Kind::Approval(approval) if approval.waiting.pending => {
+                aside.card = { self.cards.get(&approval.request) }
+                    .cloned()
+                    .unwrap_or_default();
+                if aside.card.diff {
+                    let files = approval.files.iter();
+                    aside.details = files.map(|file| detail(&file.item)).collect();
+                }
+            }
+            _ => {}
+        }
+        aside
+    }
+
+    /// Opens or closes a fold or a tool call.
+    pub fn toggle(&mut self, key: &str) {
+        let open = !self.open.remove(key);
+        if open {
+            self.open.insert(key.to_owned());
+        }
+        let is_tool = |entry: &Entry| {
+            entry.row.key() == key
+                && matches!(&entry.row, Row::Item(item) | Row::Member(item)
+                    if matches!(item.kind, Kind::Tool(_)))
+        };
+        if self.rows.iter().any(is_tool) {
+            let item = key.to_owned();
+            self.act(Action::Details { item, open });
+        }
+        self.refold();
+        // A tool's row is the same row, drawn in another way.
+        if let Some(entry) = { self.rows.iter_mut() }.find(|entry| entry.row.key() == key) {
+            entry.version = self.revision;
+        }
+    }
+
+    /// True when it asked for them.
+    pub fn load_older(&mut self) -> bool {
+        let older = self.thread().map(|thread| thread.older);
+        let asks = matches!(older, Some(Older::More | Older::Failed));
+        if asks {
+            self.act(Action::LoadOlder);
+        }
+        asks
+    }
+}
