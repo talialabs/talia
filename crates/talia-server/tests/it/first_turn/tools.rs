@@ -128,3 +128,44 @@ async fn a_secret_the_person_types_reaches_a_file_and_nothing_else() {
     let problems = stored.problems(&log.text());
     assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
 }
+
+#[tokio::test]
+async fn a_thread_the_agent_launches_runs_its_first_turn() {
+    let home = Home::new();
+    use_fake_claude(&home);
+    let server = Server::start(&home).await;
+    let mut path = Steps {
+        client: Client::connect(&server).await,
+        home: &home,
+        server: &server,
+    };
+    path.create_project_and_thread().await;
+    let mut watch = Watch::open(&home, &mut path.client).await;
+
+    let call =
+        r#"call t3_thread_launch {"title":"Side work","message":"hello","clientRequestId":"side"}"#;
+    let run = path.send("first", call).await;
+    let end = watch.ended(&mut path.client, &run).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+    let result = returned(&watch.items, "t3_thread_launch");
+    let launched = result["threadId"].as_str().expect("a thread");
+    let first = result["runId"].as_str().expect("a run");
+    assert_eq!(result["projectId"], PROJECT, "{result}");
+
+    let mut other = Watch::open_thread(&home, &mut path.client, launched).await;
+    let end = other.ended(&mut path.client, first).await;
+    assert_eq!(end, "completed", "{}", path.trouble());
+
+    let log = server.log.clone();
+    server.stop().await;
+    assert_eq!(processes_in(home.path()), Vec::<String>::new());
+    let stored = Stored::read(&home);
+    let made =
+        |(kind, payload): &&(String, Value)| kind == "thread.created" && payload["id"] == launched;
+    let (_, thread) = stored.events.iter().find(made).expect("the new thread");
+    assert_eq!(thread["title"], "Side work");
+    assert_eq!(thread["createdBy"], "agent");
+    assert_eq!(thread["creationSource"], "mcp");
+    let problems = stored.problems(&log.text());
+    assert_eq!(problems, Vec::<String>::new(), "{}", log.text());
+}

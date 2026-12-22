@@ -15,11 +15,12 @@ use crate::branch::{World, git, recorded, world};
 fn settlement(world: &World) -> Settlement {
     let github = world.fake.github_by_host();
     let clock = Arc::new(world.fake.clock.clone());
-    let summaries = Summaries::new(world.driver.clone(), github, Want::absent(), clock);
+    let summaries = Summaries::new(world.driver.clone(), github, Want::absent(), clock.clone());
     Settlement::new(
         Arc::new(summaries),
         Arc::clone(&world.lookup),
         world.driver.clone(),
+        clock,
     )
 }
 
