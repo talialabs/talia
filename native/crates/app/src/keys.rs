@@ -37,6 +37,10 @@ pub fn key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(main) = app.main_mut() else {
         return false;
     };
+    // An approval behind the settings page is not answered by a key pressed on the page.
+    if main.settings_page().is_some() {
+        return false;
+    }
     let Some((request, decision)) = main
         .approvals()
         .find(|approval| approval.waiting.reply != Reply::Lost)
