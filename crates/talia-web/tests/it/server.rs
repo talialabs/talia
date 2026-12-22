@@ -260,6 +260,35 @@ fn variables_say_what_the_machine_is() {
 }
 
 #[tokio::test]
+async fn a_large_file_is_taken_over_a_direct_route_only() {
+    let server = Server::start(None).await;
+    let size: usize = 50 * 1024 * 1024 + 1;
+    let input = json!({
+        "type": "file",
+        "name": "a.bin",
+        "mimeType": "application/x-a",
+        "sizeBytes": size,
+    });
+    let issued = call(&server, "attachments.createUploadUrl", input).await;
+    let url = issued["value"]["relativeUrl"].as_str().expect("a URL");
+    let body = vec![7; size];
+    // A tunnel has a body limit of its own.
+    let tunnel = [("cf-ray".to_owned(), "1".to_owned())];
+    let refused = server.send("POST", url, &tunnel, body.clone(), false).await;
+    assert_eq!(refused.status, 413);
+    assert_eq!(refused.body, b"This connection accepts files up to 50 MB.");
+    let taken = server.send("POST", url, &[], body, false).await;
+    assert_eq!(taken.status, 204);
+    let id = issued["value"]["attachmentId"].as_str().expect("an id");
+    let stored = std::fs::read_dir(server.state_dir.join("attachments"))
+        .expect("the folder")
+        .map(|entry| entry.expect("an entry"))
+        .find(|entry| entry.file_name().to_string_lossy().starts_with(id))
+        .expect("the file");
+    assert_eq!(stored.metadata().expect("its size").len(), size as u64);
+}
+
+#[tokio::test]
 async fn an_upload_url_expires() {
     let server = Server::start(None).await;
     let input = json!({ "name": "a.png", "mimeType": "image/png", "sizeBytes": 1 });

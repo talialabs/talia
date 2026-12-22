@@ -494,6 +494,19 @@ pub(crate) async fn serve(
                 app: None,
             }
         }
+        Some(Signed::ThemeBackground(theme_id)) => {
+            let folder = web.options.get().state_dir.join("themes");
+            let found = tokio::task::spawn_blocking(move || {
+                talia_themes::background_image(&folder, &theme_id)
+            });
+            let Ok(Some((path, file))) = found.await else {
+                return Reply::not_found();
+            };
+            Asset {
+                file: Some(file),
+                ..Asset::plain(path)
+            }
+        }
         Some(Signed::ToolImage(wanted)) => {
             return match assets::tool_image(web, &wanted).await {
                 Ok(Some((mime_type, bytes))) => bytes_response(bytes, &mime_type, request),

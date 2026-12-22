@@ -20,6 +20,7 @@ mod mime;
 mod pending;
 mod persist;
 mod reply;
+mod room;
 mod serve;
 mod signer;
 mod static_files;
@@ -29,19 +30,20 @@ mod upload;
 mod upstream_cases;
 
 use std::collections::HashSet;
+use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use async_trait::async_trait;
 use axum::body::{Body, HttpBody as _};
-use axum::extract::Request;
+use axum::extract::{ConnectInfo, Request};
 use axum::http::{Method, StatusCode, header};
 use axum::middleware::Next;
 use axum::response::Response;
 use serde_json::{Value, json};
 use talia_app::{
     Environment, EnvironmentCapabilities, Feature, Need, Phase, Registry, RpcRequest,
-    ServerOptions, Want,
+    ServerOptions, Want, route_of,
 };
 use talia_documents::DocumentText;
 use talia_kernel::{AttachmentTexts, Env, FileAssets, ProjectFavicons, Reads, SettingsReader};
@@ -124,6 +126,8 @@ struct Web {
     files: Want<dyn FileAssets>,
     reads: Want<dyn Reads>,
     documents: std::sync::OnceLock<DocumentText>,
+    /// What large uploads in progress hold of the disk.
+    room: room::Room,
 }
 
 impl Web {
@@ -216,7 +220,9 @@ impl Web {
         }
         if parts.method == Method::POST && raw.starts_with(upload::ROUTE) {
             let token = pathname.get(upload::ROUTE.len()..).unwrap_or_default();
-            return upload::receive(self, token, &parts.headers, body).await;
+            let peer = parts.extensions.get::<ConnectInfo<SocketAddr>>();
+            let route = route_of(&parts.headers, peer.map(|connected| connected.0.ip()));
+            return upload::receive(self, token, &parts.headers, route, body).await;
         }
         if !read {
             return Reply::empty(StatusCode::NOT_FOUND);
@@ -315,6 +321,7 @@ impl Feature for WebFeature {
             files: app.wants::<dyn FileAssets>(),
             reads: app.wants::<dyn Reads>(),
             documents: std::sync::OnceLock::new(),
+            room: room::Room::new(room::free_bytes),
         });
 
         let handler = web.clone();

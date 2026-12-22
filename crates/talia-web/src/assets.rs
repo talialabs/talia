@@ -42,6 +42,7 @@ const DRAFT_FILE: &str = "draft-workspace-file";
 const EXACT_MEDIA: &str = "media-file-exact";
 const EXACT_WORKSPACE: &str = "workspace-file-exact";
 const TOOL_IMAGE: &str = "tool-output-image";
+const THEME_BACKGROUND: &str = "environment-theme-background";
 /// The tag of `AssetSourceControlMediaUrlValidationError`.
 const NO_HOST_MEDIA: &str = "AssetGitHubMediaUrlValidationError";
 const MAX_PATH: usize = 4096;
@@ -219,6 +220,15 @@ async fn favicon(web: &Web, payload: &Value, resource: &Fields<'_>) -> Result<Va
     favicon_url(web, &found).await
 }
 
+/// The image beside a published theme; whether there is one is seen when the
+/// URL is fetched.
+async fn theme_background(web: &Web, resource: &Fields<'_>) -> Result<Value, RpcError> {
+    let theme_id = resource.name("themeId", 48)?;
+    let mut values = claims_of(THEME_BACKGROUND);
+    values.insert("themeId".into(), theme_id.into());
+    answer(web, values, &format!("{theme_id}-background")).await
+}
+
 /// `assets.createUrl`.
 pub(crate) async fn create_url(web: &Web, payload: &Value) -> Result<Value, RpcError> {
     let resource = Fields::of(payload)?.object("resource")?;
@@ -229,10 +239,8 @@ pub(crate) async fn create_url(web: &Web, payload: &Value) -> Result<Value, RpcE
         TOOL_IMAGE => return tool_image_url(web, &resource).await,
         // Nothing to look at: fetching it finds no icon or background here.
         "native-app-icon" => return unserved(web, payload, tag, "native-app-icon.png").await,
-        "environment-theme-background" => {
-            let name = format!("{}-background", resource.name("themeId", 256)?);
-            return unserved(web, payload, tag, &name).await;
-        }
+        // Published themes go to every client, so any may read their images.
+        THEME_BACKGROUND => return theme_background(web, &resource).await,
         // The app then loads the address as the pull request wrote it.
         "github-media" => return Err(RpcError::Fail(json!({ "_tag": NO_HOST_MEDIA }))),
         KIND => {}
@@ -600,6 +608,8 @@ pub(crate) enum Signed {
     Favicon(FaviconSource),
     File(AssetSource),
     ToolImage(ToolImage),
+    /// The id of the theme.
+    ThemeBackground(String),
 }
 
 pub(crate) async fn signed(web: &Web, token: &str) -> Option<Signed> {
@@ -639,6 +649,9 @@ pub(crate) async fn signed(web: &Web, token: &str) -> Option<Signed> {
             entry: text("entryFileName"),
         })),
         TOOL_IMAGE => serde_json::from_value(claims).ok().map(Signed::ToolImage),
+        THEME_BACKGROUND => Some(Signed::ThemeBackground(
+            claims["themeId"].as_str()?.to_owned(),
+        )),
         _ => None,
     }
 }

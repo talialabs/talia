@@ -107,6 +107,7 @@ impl Server {
         let router =
             Router::new().fallback_service(app.fallback.clone().expect("the web fallback"));
         let serving = tokio::spawn(async move {
+            let router = router.into_make_service_with_connect_info::<SocketAddr>();
             axum::serve(listener, router).await.expect("serving");
         });
         Self {

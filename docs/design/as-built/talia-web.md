@@ -20,6 +20,10 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   `T3CODE_ENVIRONMENT_LABEL` and `T3CODE_ENVIRONMENT_MACHINE_KIND` name the
   machine and its kind; the `environmentName` setting goes before the first.
 - Attachment uploads and asset URLs for attachments, with ranges and validators.
+  Over 50 MiB (to 2 GiB) only over a direct route (`talia_app::route_of`), with
+  room held on the disk while it arrives (`room.rs`). The server config says the
+  larger cap to a connection that has such a route.
+- The background image of a published theme.
 - Asset URLs for `media-file`, `workspace-file` and `draft-workspace-file`
   (what may be served is `talia-files`' `assets.rs`; signing and the answer are
   here), images in tool output, and upstream's headers, sandbox policies,
@@ -46,9 +50,8 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
 - Project favicons are not looked for: every project gets upstream's answer for
   one without, and the app draws initials.
 - Private pull request media is not fetched with the host's credential.
-- Native app icons and theme backgrounds are signed and then not found (there
-  are none on Linux, and talia publishes no themes).
-- Uploads over 50 MiB: refused, as talia cannot tell a direct connection.
+- Native app icons are signed and then not found: upstream has them on macOS
+  only, and talia does not yet.
 - Text extraction from documents.
   An answer therefore names no extracted text.
 - In the intake: the import of legacy transcripts before a command
