@@ -439,7 +439,7 @@ async function turn(prompt) {
   const result = /^Delegated task .*\[(\w+)\][^\n]*:\n([\s\S]*)/m.exec(said);
   const delegated = /PARITY (DELEGATE|BRANCH) ([\s\S]*)/.exec(said);
   const call = /PARITY CALL (\w+) ([\s\S]*)/.exec(said);
-  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON)\b/.exec(said)?.[1];
+  const word = /PARITY (ASK|HOLD|DEAF|TOOL|WRITE|PLAN|RECALL|LOG|COMPACT|SERVERS|WORKFLOW|AGENT|BACKGROUND|MONITOR|WAKEUP|CRON|ELICIT)\b/.exec(said)?.[1];
   if (prompt.trim() === "/compact") {
     await compact("manual");
     const message = { role: "user", content: "<local-command-stdout>Compacted </local-command-stdout>" };
@@ -476,6 +476,8 @@ async function turn(prompt) {
     await runWakeup();
   } else if (word === "CRON") {
     await runCron();
+  } else if (word === "ELICIT") {
+    await runElicit();
   } else if (word === "WORKFLOW") {
     await runWorkflow(/PARITY HOLD\b/.test(said));
   } else if (word === "RECALL") {
@@ -655,6 +657,25 @@ async function runCron() {
   await answered("It is scheduled.", { crons });
   await released();
   await wake("The build passes.", { crons });
+}
+
+/** A tool of a user's MCP server, which asks the person before it answers. */
+async function runElicit() {
+  const id = await calls("mcp__tickets__create", { title: "Parity" });
+  const answer = await request({
+    subtype: "elicitation",
+    mcp_server_name: "tickets",
+    message: 'Create the ticket "Parity"?',
+    mode: "form",
+    requested_schema: { type: "object", properties: {} },
+  });
+  await beat();
+  const { action } = answer.response ?? {};
+  log({ elicitation: action });
+  const reply = `The server was told ${action}.`;
+  toolResult(id, reply, action !== "accept");
+  await beat();
+  await answered(reply);
 }
 
 /** A subagent the CLI runs itself: its lines name the call that started it. */

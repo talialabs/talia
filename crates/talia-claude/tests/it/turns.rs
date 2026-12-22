@@ -697,6 +697,40 @@ async fn what_claude_scheduled_keeps_the_process() {
     assert_eq!(tasks, ["Scheduled wakeup", "Scheduled job (*/5 * * * *)"]);
 }
 
+/// A server's question that comes when no turn runs gets no card.
+#[tokio::test]
+async fn a_question_between_turns_is_dismissed() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let init = json!({"type": "system", "subtype": "init", "uuid": "u"});
+    let result = json!({"type": "result", "subtype": "success", "is_error": false,
+        "uuid": "r", "result": ""});
+    let ask = json!({"subtype": "elicitation", "mcp_server_name": "tickets",
+        "message": "Create the ticket?", "requested_schema": {"type": "object"}});
+    let script = Script::new().initialize().expect_user();
+    let script = script.send(init).send(result);
+    let script = script.step(Step::Wait("ended".to_owned()));
+    scripts.push(script.ask("ask", ask).expect_answer("ask"));
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    session.start(&json!({"text": "Hello"})).await;
+    session.terminal().await;
+    let played = session.scripts.played.clone();
+    played.gates.open("ended");
+    let answer = async {
+        loop {
+            let mut lines = played.lines().into_iter();
+            if let Some(line) = lines.find(|line| line.contains("control_response")) {
+                return serde_json::from_str::<Value>(&line).unwrap();
+            }
+            tokio::task::yield_now().await;
+        }
+    };
+    let answer = soon("the answer", answer).await;
+    assert_eq!(answer["response"]["response"], json!({ "action": "cancel" }));
+    let mut events = session.events.iter();
+    assert!(events.all(|event| event["type"] != "runtime_request.updated"));
+}
+
 /// The agent waits for a command it left running. What Claude says when that
 /// ends is dropped when nobody takes it.
 #[tokio::test]

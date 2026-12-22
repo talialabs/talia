@@ -1,0 +1,2232 @@
+[
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object"
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "requestedSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "url",
+   "url": "https://example.test/sign-in",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {}
+   }
+  },
+  "acceptance": null,
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form"
+  },
+  "acceptance": null,
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {}
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "properties": null
+   }
+  },
+  "acceptance": null,
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "properties": []
+   }
+  },
+  "acceptance": null,
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "properties": {},
+    "required": null
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "properties": {},
+    "required": [
+     1
+    ]
+   }
+  },
+  "acceptance": null,
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  },
+  "acceptance": null,
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "default": "Ann"
+     }
+    },
+    "required": [
+     "name"
+    ]
+   }
+  },
+  "acceptance": null,
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": "string",
+      "default": "Ann"
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "type": 3
+     }
+    }
+   }
+  },
+  "acceptance": null,
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "title": [
+       "x"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": null,
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "description": false
+     }
+    }
+   }
+  },
+  "acceptance": null,
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "enum": [
+       1,
+       2
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": null,
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "enum": [
+       "allow"
+      ],
+      "enumNames": "Allow"
+     }
+    }
+   }
+  },
+  "acceptance": null,
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "oneOf": [
+       {
+        "title": "No const"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": null,
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "oneOf": [
+       {
+        "const": "allow",
+        "title": 1
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": null,
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "oneOf": [],
+      "enum": [
+       "allow"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "name": {
+      "oneOf": null,
+      "enum": [
+       "allow"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "name": "allow"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "name": "string"
+    }
+   }
+  },
+  "acceptance": null,
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "ok": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "ok"
+    ]
+   }
+  },
+  "acceptance": null,
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "persist": {
+      "type": "boolean"
+     }
+    },
+    "required": [
+     "persist"
+    ]
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "persist": false
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "Persist": {
+      "type": "boolean"
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "Persist": false
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "alwaysAllow": {
+      "type": "boolean",
+      "default": true
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "alwaysAllow": false
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "remember": {
+      "type": "boolean",
+      "title": "Always allow"
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "remember": false
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "remember": {
+      "type": "boolean",
+      "description": "Keep this for the session"
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "remember": false
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "remember": {
+      "type": "boolean",
+      "title": "Keep it"
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "remember": {
+      "type": "string",
+      "title": "Always"
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "enum": [
+       "decline",
+       "allow",
+       "approve"
+      ]
+     }
+    },
+    "required": [
+     "answer"
+    ]
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "first": {
+      "enum": [
+       "allow"
+      ]
+     },
+     "second": {
+      "enum": [
+       "accept",
+       "session"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "first": "allow",
+    "second": "accept"
+   }
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "once",
+       "session",
+       "always"
+      ]
+     }
+    },
+    "required": [
+     "answer"
+    ]
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "once"
+   }
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "deny"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": []
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "once"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "once"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "accept"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "accept"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "approve"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "approve"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       " Allow "
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": " Allow "
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "APPROVE"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "APPROVE"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow once"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow once"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow_once"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow_once"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "accept-once-only"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "accept-once-only"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "approve this time"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "approve this time"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allowthistime"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allowthistime"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow once only"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow once only"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "yes"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow always"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow for session"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow twice"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "once once"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "once once"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "not allow"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow\tonce"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow\tonce"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "once",
+        "title": "once!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "once"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "accept",
+        "title": "accept!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "accept"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "approve",
+        "title": "approve!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "approve"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "allow",
+        "title": "allow!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": " Allow ",
+        "title": " Allow !"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": " Allow "
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "APPROVE",
+        "title": "APPROVE!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "APPROVE"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "allow once",
+        "title": "allow once!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow once"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "allow_once",
+        "title": "allow_once!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow_once"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "accept-once-only",
+        "title": "accept-once-only!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "accept-once-only"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "approve this time",
+        "title": "approve this time!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "approve this time"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "allowthistime",
+        "title": "allowthistime!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allowthistime"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "allow once only",
+        "title": "allow once only!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow once only"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "yes",
+        "title": "yes!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "allow always",
+        "title": "allow always!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "allow for session",
+        "title": "allow for session!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "allow twice",
+        "title": "allow twice!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "once once",
+        "title": "once once!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "once once"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "not allow",
+        "title": "not allow!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "allow\tonce",
+        "title": "allow\tonce!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow\tonce"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "session"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "acceptForSession"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "allow_for_session"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "for this session"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "this session only"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "during the whole current session"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "session: no"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "don't allow for session"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "Session unblock"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "blockSession"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "unblockSession"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "skip this session"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "sessionStorage"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "enable_session"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "session persist"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "sessions"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "allowSession"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "remember (session)"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "won’t ask this session"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "forever this session"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "Allow for session 2"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "denySession"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": false
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "ALLOW_SESSION"
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {
+    "answer": "allow"
+   }
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "session",
+        "title": "session!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "acceptForSession",
+        "title": "acceptForSession!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "allow_for_session",
+        "title": "allow_for_session!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "form",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "oneOf": [
+       {
+        "const": "for this session",
+        "title": "for this session!"
+       }
+      ]
+     }
+    }
+   }
+  },
+  "acceptance": {
+   "action": "accept",
+   "content": {}
+  },
+  "session": true
+ },
+ {
+  "request": {
+   "mode": "url",
+   "requestedSchema": {
+    "type": "object",
+    "properties": {
+     "answer": {
+      "type": "string",
+      "enum": [
+       "allow",
+       "session"
+      ]
+     }
+    }
+   },
+   "url": "https://example.test"
+  },
+  "acceptance": null,
+  "session": false
+ }
+]

@@ -385,6 +385,27 @@ async function permission(walk) {
   await shoot("permission-answered");
 }
 
+/** An MCP server of Claude's asks the person; one request is approved, one declined. */
+async function elicitation(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  const answer = (name) => page.getByRole("button", { name, exact: true }).first();
+  await send(page, "PARITY ELICIT please");
+  await answer("Approve").waitFor();
+  await page.getByText('Create the ticket "Parity"?').first().waitFor();
+  await page.getByText("tickets", { exact: true }).first().waitFor();
+  await settle(800);
+  await shoot("mcp-question");
+  await answer("Approve").click();
+  await said(page, "The server was told accept.").waitFor();
+  await answer("Approve").waitFor({ state: "hidden" });
+  await send(page, "PARITY ELICIT once more");
+  await answer("Decline").click();
+  await said(page, "The server was told decline.").waitFor();
+  await settle();
+  await shoot("mcp-question-answered");
+}
+
 /** One pixel, red. */
 const PICTURE = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR4nGP4z8DwHwAFAAH/iZk9HQAAAABJRU5ErkJggg==",
@@ -2731,6 +2752,7 @@ const STEPS = [
   { name: "a tool of the server itself", run: sendToUser, needs: ["the same after a restart"], real: "only" },
   { name: "a long thread", run: longThread, needs: ["a tool, a stop and an answer"] },
   { name: "a permission question", run: permission, needs: ["add a project"] },
+  { name: "a question of an MCP server", run: elicitation, needs: ["add a project"] },
   { name: "a picture with a message", run: image, needs: ["add a project"] },
   { name: "a file by name", run: mention, needs: ["add a project"] },
   { name: "changed files of a turn", run: changes, needs: ["add a project"] },
