@@ -467,6 +467,21 @@ impl SessionRuntime for Agent {
     fn idle_timeout_ms(&self) -> Option<u64> {
         locked(&self.behaviour).idle_timeout_ms
     }
+    /// Every agent here can copy a session and compact the copy.
+    async fn prepare_compaction(
+        &self,
+        _thread: &ProviderThread,
+        _selection: &ModelSelection,
+    ) -> Result<Option<PreparedCompaction>, AdapterError> {
+        Ok(Some(PreparedCompaction {
+            native_thread_id: "copy".to_owned(),
+            source_native_thread_id: "source".to_owned(),
+            cut_point: "cut".to_owned(),
+            after_token_count: None,
+            tokens_at_cut: None,
+        }))
+    }
+    async fn discard_prepared_compaction(&self, _prepared: &PreparedCompaction) {}
     async fn has_background_work(&self, thread: Option<&ProviderThread>) -> bool {
         let behaviour = locked(&self.behaviour);
         thread.map_or(behaviour.process_works, |_| behaviour.threads_work)

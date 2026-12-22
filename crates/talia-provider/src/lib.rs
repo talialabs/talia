@@ -6,6 +6,7 @@
 //! other crate reads an adapter's event stream.
 
 mod apps;
+mod compaction;
 mod continuation;
 mod error;
 mod event;
@@ -16,6 +17,10 @@ mod session;
 mod sign_in;
 
 pub use apps::{AppContextNotes, McpApps};
+pub use compaction::{
+    BackgroundCompactions, CompactionSource, CompactionStart, DroppedCompaction,
+    PreparedCompaction, ReadyCompaction,
+};
 pub use continuation::{ContinuationDelivery, ContinuationRequest, Continuations};
 pub use error::{AdapterError, KnownFailure, NativeSessionLoadFailed, OutcomeUnknown, find_cause};
 pub use event::{
