@@ -204,7 +204,6 @@ rtf-preview-decodes-gb18030	no generic ACP agent: the Replay (dev) agent and the
 rtf-preview-keeps-named-text-characters	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 sandbox-file-link-opens-preview	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 saved-file-shows-external-edit	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
-scheduled-worktree-keeps-many-tracked-repositories	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 scratch-folder-follows-language	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 scroll-to-end-stays-with-its-thread	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
 semicolon-csv-after-blank-line	no generic ACP agent: the Replay (dev) agent and the scenarios' own ACP agents
