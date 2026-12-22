@@ -18,7 +18,7 @@ use std::sync::Arc;
 
 use async_trait::async_trait;
 use talia_app::{Feature, Need, Registry};
-use talia_kernel::{ReadError, Reads, RecordFilter, StoredEffect, TurnStartContext};
+use talia_kernel::{FolderUser, ReadError, Reads, RecordFilter, StoredEffect, TurnStartContext};
 use talia_model::*;
 use talia_store::Store;
 use talia_store::rusqlite::Connection;
@@ -124,6 +124,10 @@ impl Reads for SqlReads {
         let thread_id = thread_id.clone();
         self.read(move |conn| control::live_nested_threads(conn, &thread_id))
             .await
+    }
+
+    async fn folder_users(&self) -> Result<Vec<FolderUser>, ReadError> {
+        self.read(control::folder_users).await
     }
 
     async fn threads_to_recover(&self) -> Result<Vec<ThreadId>, ReadError> {

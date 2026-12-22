@@ -198,6 +198,15 @@ pub trait ForgeEnvironment: Send + Sync {
     async fn for_checkout(&self, cwd: &str) -> BTreeMap<String, Secret>;
 }
 
+/// Threads as the thread list shows them (`readShellRows`). Always `wants`:
+/// whoever asks must take a thread it gets no answer for as one that may still
+/// work. `talia-shell`.
+#[async_trait]
+pub trait ThreadShells: Send + Sync {
+    /// In no particular order. Deleted threads are left out.
+    async fn thread_shells(&self, ids: &[ThreadId]) -> Result<Vec<ThreadShell>, Cause>;
+}
+
 /// The git status clients see of a folder
 /// (`VcsStatusBroadcaster.refreshLocalStatus`). Always `wants`: without it
 /// nothing is refreshed. `talia-vcs`.

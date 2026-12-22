@@ -120,6 +120,19 @@ const answer = Effect.fn("answer")(function* (store, outbox, call, strings) {
         each.threadId,
         each.parentThreadId,
       ]);
+    case "folderUsers": {
+      const { threads } = yield* store.getRestoreIsolationThreads(call.threadId, "/none");
+      const scopes = yield* store.getCheckpointScopeCwds();
+      const sessions = yield* store.getLiveSessionCwds();
+      return threads.map(({ id, projectId, worktreePath, lineage }) => ({
+        id,
+        projectId,
+        worktreePath,
+        parentThreadId: lineage.parentThreadId,
+        isSubagent: lineage.relationshipToParent === "subagent",
+        folders: [...(scopes.get(id) ?? []), ...(sessions.get(id) ?? [])].map(({ cwd }) => cwd),
+      }));
+    }
     case "threadsToRecover":
       return yield* store.getRecoveryThreadIds("runtime");
     case "effectCreatedAt": {

@@ -1419,6 +1419,33 @@ export function recoveryScenario() {
   child("family-archived", "family", "family", { archivedAt: at(1) });
   thread("stranger");
   child("stranger-sub", "stranger", "stranger");
+  // Threads that work in different folders; sessions that can serve several
+  // threads keep the folder of the first and do not count.
+  for (const several of [false, true]) {
+    const name = several ? "folders-shared" : "folders";
+    const each = thread(name, { worktreePath: `/worktrees/${name}` });
+    for (const status of ["ready", "error", "stopped"]) {
+      const { capabilities } = session("ps:any", {});
+      each.put(
+        "provider-session.attached",
+        session(each.id(`ps-${status}`), {
+          status,
+          cwd: `/sessions/${name}/${status}`,
+          capabilities: {
+            ...capabilities,
+            sessions: {
+              ...capabilities.sessions,
+              supportsMultipleProviderThreadsPerSession: several,
+            },
+          },
+        }),
+      );
+    }
+    each.put(
+      "checkpoint-scope.created",
+      scope(each.threadId, each.id("scope"), null, { cwd: `/scopes/${name}` }),
+    );
+  }
   for (const each of events.filter((event) => event.type === "thread.created")) {
     calls.push({ read: "recoveryRecords", threadId: each.threadId });
   }
