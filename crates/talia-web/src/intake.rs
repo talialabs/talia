@@ -113,7 +113,7 @@ impl CommandIntake for Intake {
             }
             ClientCommand::PreparedRunRetry(ref retry) => {
                 let (thread_id, run_id) = (retry.thread_id.clone(), retry.run_id.clone());
-                self.retry_preparation(command, &thread_id, &run_id).await
+                self.retry_preparation(command, thread_id, run_id).await
             }
             command => self.send(command).await,
         }
@@ -126,21 +126,53 @@ impl Intake {
     async fn retry_preparation(
         &self,
         command: ClientCommand,
-        thread_id: &ThreadId,
-        run_id: &RunId,
+        thread_id: ThreadId,
+        run_id: RunId,
     ) -> Result<Dispatched, DispatchError> {
         // A stopped preparation may still be removing its checkout.
-        if let Some(holds) = self.holds.get() {
-            holds.released(thread_id).await;
+        if let Some(holds) = self.holds.get()
+            && self.was_stopped(&thread_id, &run_id).await?
+        {
+            holds.released(&thread_id).await;
         }
+        self.check_provider(&command).await?;
         let command_id = Command::from(command.clone()).command_id().clone();
-        let sent = self.send(command).await?;
-        if let Some(preparations) = self.preparations.get() {
-            preparations
-                .prepare_run(&command_id, thread_id, run_id)
-                .await;
+        let engine = Arc::clone(self.engine.get());
+        let preparations = self.preparations.get().map(Arc::clone);
+        // Only this call starts what the run then waits for, so it goes on when
+        // the caller goes away.
+        let retry = tokio::spawn(async move {
+            let options = DispatchOptions::default();
+            let sent = engine.dispatch(command.into(), options).await?;
+            if let Some(preparations) = preparations {
+                preparations
+                    .prepare_run(&command_id, &thread_id, &run_id)
+                    .await;
+            }
+            Ok(sent)
+        });
+        match retry.await {
+            Ok(done) => done,
+            Err(error) => std::panic::resume_unwind(error.into_panic()),
         }
-        Ok(sent)
+    }
+
+    async fn was_stopped(
+        &self,
+        thread_id: &ThreadId,
+        run_id: &RunId,
+    ) -> Result<bool, DispatchError> {
+        let filter = talia_kernel::RecordFilter {
+            run_ids: Some(vec![run_id.clone()]),
+            ..Default::default()
+        };
+        let records = self.records(thread_id, &[RecordField::Runs], filter).await;
+        let records = records.map_err(|error| DispatchError::Projection {
+            thread_id: thread_id.clone(),
+            cause: Some(cause(error)),
+        })?;
+        let mut runs = records.runs.iter();
+        Ok(runs.any(|run| run.id == *run_id && run.status == RunStatus::Interrupted))
     }
 
     fn directory(&self) -> PathBuf {
