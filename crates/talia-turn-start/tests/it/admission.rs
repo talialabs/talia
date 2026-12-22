@@ -8,7 +8,7 @@ use serde_json::json;
 use talia_app::Want;
 use talia_kernel::testing::id;
 use talia_kernel::*;
-use talia_model::RunAttemptId;
+use talia_model::{ProjectId, RunAttemptId};
 use talia_turn_start::{StartTurnEffect, Starter};
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
@@ -91,6 +91,10 @@ struct Case {
 
 /// The second run of a thread, asked for by `by`.
 fn case(delegated: bool, by: &str, valid: &[bool], not_ours: bool) -> Case {
+    case_in(delegated, by, valid, not_ours, false)
+}
+
+fn case_in(delegated: bool, by: &str, valid: &[bool], not_ours: bool, leased: bool) -> Case {
     let text = include_str!("../upstream/recorded/context-second-turn.json");
     let mut scenario = Scenario::read(text);
     if delegated {
@@ -110,6 +114,9 @@ fn case(delegated: bool, by: &str, valid: &[bool], not_ours: bool) -> Case {
     });
     let mut services = world.services();
     services.launches = Want::ready(Arc::new(Handle(slots)));
+    if leased {
+        services.leases = Want::ready(Arc::new(Folder(Arc::clone(&world))));
+    }
     Case {
         handler: StartTurnEffect::new(Arc::new(Starter::new(services))),
         world,
@@ -217,4 +224,50 @@ async fn what_a_person_asks_for_never_waits() {
         case.run(CancellationToken::new()).await.unwrap();
         assert_eq!(case.world.called(), STARTS, "{delegated} {by}");
     }
+}
+
+/// The folder of a thread, held while a turn starts in it.
+struct Folder(Arc<World>);
+
+struct Held(Arc<World>);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.0.call("leave folder", json!({}));
+    }
+}
+
+#[async_trait]
+impl FolderLeases for Folder {
+    async fn undo(&self, _: &str) -> FolderLease {
+        unreachable!("a start undoes nothing")
+    }
+    async fn start_turn(&self, _: &ProjectId, _: Option<&str>) -> FolderLease {
+        self.0.call("take folder", json!({}));
+        FolderLease::new(Held(Arc::clone(&self.0)))
+    }
+}
+
+/// Others work in the folder while a task waits for its slot.
+#[tokio::test]
+async fn a_waiting_task_holds_no_folder() {
+    let case = case_in(true, "agent", &[false], false, true);
+    case.open.add_permits(2);
+    case.run(CancellationToken::new()).await.unwrap();
+    let expected = [
+        "acquire",
+        "take folder",
+        "valid",
+        "leave folder",
+        "retry",
+        "take folder",
+        "valid",
+        "forkBaseline",
+        "open",
+        "resumeThread",
+        "leave folder",
+        "startTurn",
+        "leave",
+    ];
+    assert_eq!(case.world.called(), expected);
 }
