@@ -3655,6 +3655,8 @@ async function preview(walk) {
     await newThread(walk);
     await send(page, "A thread with a page beside it");
     await said(page, HELLO).waitFor();
+    const conversationTab = await LOOKS[walk.look].conversationTab(page);
+    const toConversation = () => LOOKS[walk.look].showConversation(page, conversationTab);
     await LOOKS[walk.look].openBrowser(page);
     const address = page.getByRole("textbox", { name: "Search or enter URL" });
     await address.fill(`127.0.0.1:${site.address().port}`);
@@ -3673,6 +3675,16 @@ async function preview(walk) {
     await waitUntil(() => heard.includes("/key?k"), "the page hears the key");
     await delay(500);
     await shoot("preview");
+    // The agent's tools drive the same browser, and its tab comes to the panel.
+    const port = site.address().port;
+    await toConversation();
+    await send(page, `PARITY CALL preview_open {"url":"127.0.0.1:${port}/agent"}`);
+    await waitUntil(() => heard.includes("/agent"), "the server's browser asks for the agent's page", 30_000);
+    await toConversation();
+    await said(page, '"available":true').waitFor();
+    await send(page, `PARITY CALL preview_evaluate {"expression":"location.pathname + ' ' + 6 * 7"}`);
+    await said(page, '"value":"/agent 42"').waitFor();
+    await shoot("preview-of-the-agent");
     await LOOKS[walk.look].closePanel(page);
   } finally {
     site.closeAllConnections();
