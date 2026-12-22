@@ -45,7 +45,7 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 89 | actively retrying turn lives, fails when silent | same (retries_go_silent) |
 | 90 | `blocking_limit` by rate-limit evidence | same (blocking_limit_allowed, blocking_limit_rejected) |
 | 94 | resume after a stop | same ("resume turn", "resume turn in the same session"); buffered wake read |
-| 95 | resumes the session `/clear` selected | read; adoption: other_session |
+| 95 | resumes the session `/clear` selected | same (`the_session_a_clear_selected_is_the_one_resumed`); adoption: other_session |
 | 96 | roster fallback, sleep timers | same (timers_and_monitors) |
 | 97 | holds only awaited tasks | same (waiting_for_tasks) |
 | 98 | waits and interrupts after an adopted session id | read |

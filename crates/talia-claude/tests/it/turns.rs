@@ -1332,3 +1332,48 @@ async fn a_task_update_shows_the_stored_list() {
         ]
     );
 }
+
+/// After `/clear` Claude goes on under another session id, also for the next
+/// CLI (upstream's "resumes the session a /clear selected").
+#[tokio::test]
+async fn the_session_a_clear_selected_is_the_one_resumed() {
+    let temp = tempfile::tempdir().unwrap();
+    let scripts = Scripts::default();
+    let lines = |id: &str| {
+        let init = json!({"type": "system", "subtype": "init", "uuid": "i", "session_id": id});
+        let result = json!({"type": "result", "subtype": "success", "is_error": false,
+            "uuid": "r", "result": "Cleared.", "num_turns": 1, "session_id": id});
+        [init, result]
+    };
+    let mut first = Script::new().initialize().expect_user();
+    for line in lines("cleared-once") {
+        first = first.send(line);
+    }
+    first = first.expect_user();
+    for line in lines("cleared-twice") {
+        first = first.send(line);
+    }
+    scripts.push(first);
+    let again = Script::new().initialize().expect_user();
+    let [init, result] = lines("cleared-twice");
+    scripts.push(again.send(init).send(result));
+
+    let mut session = Session::open(temp.path(), Setup::default(), scripts).await;
+    for _ in 0..2 {
+        session.start(&json!({"text": "/clear"})).await;
+        session.terminal().await;
+    }
+    let native = session.thread.native_thread_ref.clone().unwrap();
+    assert_eq!(
+        native.native_id.as_ref().map(|id| id.as_str()),
+        Some("cleared-twice")
+    );
+    session.interrupt(true).await.unwrap();
+    let turn = json!({"text": "Go on", "nativeThreadHasTurns": false});
+    session.start(&turn).await;
+    session.terminal().await;
+    let started = session.scripts.played.commands();
+    assert_eq!(started.len(), 2);
+    let resume = "--resume=cleared-twice".to_owned();
+    assert!(started[1].args.contains(&resume), "{:?}", started[1].args);
+}

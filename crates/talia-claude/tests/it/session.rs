@@ -72,6 +72,8 @@ impl Spawner for Scripts {
         for step in &mut script.steps {
             if let Step::Send(line) = step
                 && !line["type"].as_str().unwrap().starts_with("control_")
+                // A line may name another session, as after `/clear`.
+                && line.get("session_id").is_none()
             {
                 line["session_id"] = json!(session);
             }
