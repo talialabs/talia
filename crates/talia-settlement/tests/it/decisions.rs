@@ -129,6 +129,7 @@ async fn decide_by(
             adapters: Want::absent(),
             handoffs: Want::absent(),
             sessions: Want::absent(),
+            shells: Want::absent(),
         })),
     );
     let reads: Arc<dyn Reads> = Arc::new(reads);

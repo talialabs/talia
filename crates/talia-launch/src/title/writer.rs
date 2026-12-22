@@ -1,5 +1,6 @@
 //! Which model writes a text (`resolveProjectSettings`, then the fallback of
-//! `TextGeneration.ts`). Only Claude can be run here.
+//! `TextGeneration.ts`). Only drivers
+//! that somebody here can write with count.
 
 use serde_json::{Value, json};
 use talia_contracts::ServerSettings;
@@ -7,8 +8,13 @@ use talia_model::ModelSelection;
 
 use super::TitleError;
 
-const DEFAULT_MODEL: &str = "claude-haiku-5-5";
-const NO_GENERATOR: &str = "No text generation provider is available. Enable a provider that can generate text in Settings → Providers.";
+/// `DEFAULT_TEXT_GENERATION_MODEL_BY_PROVIDER`, in the order they are tried.
+const DEFAULT_MODELS: [(&str, &str); 3] = [
+    ("codex", "gpt-6-luna"),
+    ("claudeAgent", "claude-haiku-5-5"),
+    ("antigravity", "antigravity-default"),
+];
+pub(super) const NO_GENERATOR: &str = "No text generation provider is available. Enable a provider that can generate text in Settings → Providers.";
 
 pub struct Writer {
     pub instance: Value,
@@ -22,16 +28,18 @@ pub(crate) fn choose(
     settings: &Value,
     project: &str,
     own: Option<&str>,
+    writes: &dyn Fn(&str) -> bool,
 ) -> Result<Writer, TitleError> {
     let overrides = &settings["projectSettingsOverrides"][project];
     let enabled =
         |id: &str| talia_rules::resolve_project_provider_instance_enabled(typed, Some(project), id);
     let instances = &settings["providerInstances"];
-    let is_claude = |id: &str| match instances.get(id) {
-        Some(instance) => instance["driver"] == "claudeAgent",
-        None => id == "claudeAgent",
+    // A built-in instance has its driver's name.
+    let driver_of = |id: &str| match instances.get(id) {
+        Some(instance) => instance["driver"].as_str().unwrap_or_default().to_owned(),
+        None => id.to_owned(),
     };
-    let usable = |id: &str| is_claude(id) && enabled(id);
+    let usable = |id: &str| writes(&driver_of(id)) && enabled(id);
     let is = |selection: &Value, test: &dyn Fn(&str) -> bool| {
         selection["instanceId"].as_str().is_some_and(test)
     };
@@ -52,7 +60,9 @@ pub(crate) fn choose(
         chosen.clone()
     } else {
         let configured = instances.as_object().into_iter().flat_map(|i| i.keys());
-        let id = std::iter::once("claudeAgent")
+        let id = DEFAULT_MODELS
+            .iter()
+            .map(|(driver, _)| *driver)
             .chain(configured.map(String::as_str))
             .find(|id| usable(id))
             .ok_or_else(|| TitleError(NO_GENERATOR.to_owned()))?;
@@ -61,9 +71,11 @@ pub(crate) fn choose(
             .get("defaultModelSelection")
             .or_else(|| settings.get("defaultModelSelection"))
             .filter(|s| s["instanceId"] == id && has_own_model(&instances[id], &s["model"]));
-        preferred
-            .cloned()
-            .unwrap_or_else(|| json!({ "instanceId": id, "model": DEFAULT_MODEL }))
+        preferred.cloned().unwrap_or_else(|| {
+            let driver = driver_of(id);
+            let model = DEFAULT_MODELS.iter().find(|(of, _)| *of == driver);
+            json!({ "instanceId": id, "model": model.map_or("default", |(_, model)| *model) })
+        })
     };
     let instance = selection["instanceId"]
         .as_str()

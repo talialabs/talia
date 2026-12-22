@@ -85,7 +85,10 @@ impl Feature for ProvidersFeature {
             .announce(&["providerWorkspaceSnapshotsOnDemand", "modelCatalogRefresh"]);
         // The slot exists even when no adapter crate fills it.
         app.slot::<DriverList>();
-        let drivers = app.needs::<DriverList>();
+        let drivers: Drivers = {
+            let drivers = app.needs::<DriverList>();
+            Arc::new(move || DriverList::clone(drivers.get()))
+        };
         let env = app.needs::<Env>();
         let options = app.needs::<ServerOptions>();
         let reader = app.wants::<dyn SettingsReader>();
@@ -98,7 +101,7 @@ impl Feature for ProvidersFeature {
         };
         app.provides::<dyn AdapterCatalog>(Arc::new(Adapters::new(
             Arc::clone(&settings),
-            Arc::new(move || DriverList::clone(drivers.get())),
+            Arc::clone(&drivers),
         )));
         // The server's clock and folders are only there once every feature has
         // registered.
@@ -107,7 +110,8 @@ impl Feature for ProvidersFeature {
             Arc::clone(built.get_or_init(|| {
                 let host = Host::current(options.get().state_dir.clone());
                 let env = env.clone();
-                Providers::new(host, Arc::clone(&settings), move || {
+                let (settings, drivers) = (Arc::clone(&settings), Arc::clone(&drivers));
+                Providers::new(host, settings, drivers, move || {
                     Arc::clone(&env.get().clock)
                 })
             }))

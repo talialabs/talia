@@ -127,6 +127,15 @@ impl Play {
             };
             self.server.project(project, folder, &tracked).await?;
         } else if let Some(method) = text("call") {
+            let folder = step["payload"]["path"].as_str().unwrap_or_default();
+            let made = self.worktrees.iter().any(|(_, path)| path == folder);
+            if made && step["payload"]["force"] == true {
+                // Upstream throws away what is not committed; talia keeps it.
+                let refused = self.server.call(method, step["payload"].clone()).await;
+                ensure!(refused["_tag"] == "Failure", "removed with its changes");
+                self.server
+                    .sh(&format!("cd '{folder}'; git checkout -q ."))?;
+            }
             let exit = self.server.call(method, step["payload"].clone()).await;
             let made = exit["value"]["worktree"]["path"].as_str();
             if let (Some(name), Some(path)) = (text("worktree"), made) {

@@ -1,6 +1,7 @@
 //! talia's access to the SQLite database that upstream's server also uses.
 //! Either server can open what the other wrote.
 
+mod backup;
 mod checkpoint;
 mod connection;
 mod error;

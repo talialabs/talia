@@ -146,11 +146,15 @@ impl Services {
         &self,
         input: VcsRemoveWorktreeInput,
     ) -> Result<Value, RpcError> {
-        self.refuse_used_worktree(&input.cwd, &input.path).await?;
+        let force = input.force.flatten() == Some(true);
+        self.refuse_used_worktree(&input.cwd, &input.path, force)
+            .await?;
+        // The app always asks for `force`, after a question that does not say
+        // what is lost. So git checks once more, right before it removes.
         let request = RemoveWorktree {
             cwd: input.cwd.as_str().into(),
             path: input.path.as_str().into(),
-            force: input.force.flatten() == Some(true),
+            force: false,
             allow_untracked: false,
         };
         let removed = self.workflow.git.remove_worktree(&request).await;
