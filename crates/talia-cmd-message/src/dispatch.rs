@@ -21,7 +21,7 @@ use talia_contracts::{
     OrchestrationV2DelegatedCompletionCohortDisposition as Disposition,
     OrchestrationV2IdleCompaction as IdleCompaction, OrchestrationV2Notification as Notification,
     OrchestrationV2NotificationSource as NotificationSource,
-    OrchestrationV2NotificationSourceMonitorPullRequestSectionOutcome as Outcome,
+    OrchestrationV2ProviderGoalStatus as GoalStatus,
     OrchestrationV2ProviderTurnStatus as TurnStatus,
     OrchestrationV2SubagentCompletionWake as CompletionWake,
     OrchestrationV2ThreadLaunchWorkspaceStrategy as WorkspaceStrategy, TrimmedNonEmptyString,
@@ -126,12 +126,6 @@ pub(crate) async fn run(
     }
 }
 
-/// The notice that wakes a thread its own agent moved
-/// (`metadataUpdateContinuation`): there is no result to deliver with it.
-fn resumes_a_move(notice: &Notification) -> bool {
-    matches!(notice.source, NotificationSource::System(_)) && notice.outcome == Outcome::Updated
-}
-
 /// `isLaunchCompletion`, of the command: the server says that a thread this one
 /// launched has ended.
 fn tells_of_a_launch(message: &MessageCommand) -> bool {
@@ -146,17 +140,15 @@ fn tells_of_a_launch(message: &MessageCommand) -> bool {
         )
 }
 
-/// The server says how the link its agent asked the user for came out
-/// (`dispatchLinkRequestRecord`). It only queues: no turn is steered with it.
-fn tells_of_a_link(message: &MessageCommand) -> bool {
+/// The server says that work a goal can go on with is done: a command the agent
+/// left behind, or news of a watched pull request (`goalNotice`).
+fn tells_a_goal(message: &MessageCommand) -> bool {
     message.creation_source == CreationSource::Server
-        && matches!(
-            value(&message.notification),
-            Some(notice) if matches!(
-                notice.source,
-                NotificationSource::BackgroundTask(_) | NotificationSource::BackgroundTask2(_)
-            )
-        )
+        && value(&message.notification).is_some_and(|notice| match &notice.source {
+            NotificationSource::BackgroundCommand(_) => true,
+            NotificationSource::Monitor(source) => value(&source.pull_request).is_some(),
+            _ => false,
+        })
 }
 
 /// Messages of other features. Each needs more than this crate does.
@@ -167,14 +159,6 @@ fn refuse_what_is_not_built(
 ) -> Result<(), DispatchError> {
     let what = if value(&message.guest_message_id).is_some() {
         "Sending a guest's message"
-    } else if value(&message.notification).is_some_and(|notice| !resumes_a_move(notice))
-        && message.creation_source != CreationSource::Provider
-        && value(&message.restart_continuation_of_run_id).is_none()
-        && rules::question_wake_tasks(value(&message.notification)).is_none()
-        && !tells_of_a_launch(message)
-        && !tells_of_a_link(message)
-    {
-        "Waking a thread with a result"
     } else if value(&message.source_plan_ref).is_some() {
         "Implementing a plan"
     } else if value(&message.idle_compaction) == Some(&IdleCompaction::BeforeCacheExpires) {
@@ -402,7 +386,6 @@ impl Send<'_, '_> {
         let selection = selection.clone();
         let mut ahead = Ahead::default();
         let mut mode = self.resolve_mode(&selection, &mut ahead).await?;
-        // Of the server's own notices only a task's question is built.
         let continues = value(&self.message.restart_continuation_of_run_id).is_some();
         if self.notification().is_some()
             && !(self.message.created_by == Actor::Agent
@@ -495,12 +478,17 @@ impl Send<'_, '_> {
     }
 
     /// The running turn that hears of tasks which were to wake their parent at
-    /// any time, or of a task's question, when its agent takes messages in between.
+    /// any time, of a task's notice or a launched thread's, or of work its goal
+    /// goes on with, when its agent takes messages in between.
     async fn wake_joins(&self) -> Result<Option<RunId>, DispatchError> {
         let (records, message) = (&self.records, self.message);
-        let asks = rules::question_wake_tasks(self.notification()).is_some();
+        let of_a_task = matches!(
+            self.notification().map(|notice| &notice.source),
+            Some(NotificationSource::DelegatedTask(_))
+        );
         let launch = tells_of_a_launch(message);
-        if self.wake.is_none() && !asks && !launch {
+        let for_a_goal = tells_a_goal(message);
+        if self.wake.is_none() && !of_a_task && !launch && !for_a_goal {
             return Ok(None);
         }
         let wakes_always = |id: &NodeId| {
@@ -508,8 +496,10 @@ impl Send<'_, '_> {
             task.is_some_and(|task| value(&task.completion_wake) == Some(&CompletionWake::Always))
         };
         // Its turn turned a message down that comes again: joining it loses it.
+        // Steering refuses a command, so what reads like one stays queued.
         if self.is_fresh()
             || value(&message.steer_follow_up_of_run_id).is_some()
+            || rules::is_slash_command(&message.text, &message.attachments)
             || (self.wake.iter()).any(|wake| !wake.task_ids.iter().all(wakes_always))
         {
             return Ok(None);
@@ -518,16 +508,19 @@ impl Send<'_, '_> {
         let Some(active) = runs.find(|run| run.status == RunStatus::Running) else {
             return Ok(None);
         };
-        let session = { records.provider_threads.iter() }
-            .find(|thread| Some(&thread.id) == active.provider_thread_id.as_ref())
-            .and_then(|thread| thread.provider_session_id.as_ref());
+        let conversation = { records.provider_threads.iter() }
+            .find(|thread| Some(&thread.id) == active.provider_thread_id.as_ref());
+        let pursues = conversation
+            .and_then(|thread| thread.goal.as_ref())
+            .is_some_and(|goal| goal.status == GoalStatus::Active);
+        let session = conversation.and_then(|thread| thread.provider_session_id.as_ref());
         let has_turn = records.provider_turns.iter().any(|turn| {
             turn.run_attempt_id == active.active_attempt_id && turn.status == TurnStatus::Running
         });
         let (Some(session), Some(sessions)) = (session, self.services.sessions.get()) else {
             return Ok(None);
         };
-        if !has_turn || self.is_maintenance(active) {
+        if !has_turn || self.is_maintenance(active) || (for_a_goal && !pursues) {
             return Ok(None);
         }
         let Some(session) = sessions.get(session).await else {
@@ -1251,9 +1244,15 @@ impl Send<'_, '_> {
             behind.is_some() && behind.as_ref().map(|run| &run.id) == source.map(|run| &run.id);
         let setup_failed = missing_worktree.is_some();
 
-        // It goes on with the model it has.
+        // What a task or a watch brings goes on with the thread's model, and what
+        // a session holds with the one it has.
         let from_provider = self.message.creation_source == CreationSource::Provider;
-        let wakes = self.wake.is_some() || (from_provider && self.notification().is_some());
+        let of_a_monitor = matches!(
+            self.notification().map(|notice| &notice.source),
+            Some(NotificationSource::Monitor(_))
+        );
+        let wakes =
+            self.wake.is_some() || of_a_monitor || (from_provider && self.notification().is_some());
         let names_no_model = value(&self.message.model_selection).is_none();
         let scheduled = value(&self.message.scheduled_task_id).is_some();
         if behind.is_some()

@@ -32,6 +32,8 @@ pub(crate) struct Pending {
     /// OpenCode's session of the thread whose turn shows it.
     pub owner: String,
     pub turn: ProviderTurnId,
+    /// The node of the subagent that asked, when one did.
+    below: Option<NodeId>,
     node: NodeId,
     item: TurnItemId,
     kind: &'static str,
@@ -157,7 +159,7 @@ fn show(
         "id": pending.node,
         "threadId": turn.thread,
         "runId": turn.run,
-        "parentNodeId": turn.root_node,
+        "parentNodeId": pending.below.as_ref().unwrap_or(&turn.root_node),
         "rootNodeId": turn.root_node,
         "kind": if question { "user_input_request" } else { "approval_request" },
         "status": node_status,
@@ -244,6 +246,9 @@ impl State {
                 request_kind(request["permission"].as_str().unwrap_or_default(), tool)
             }
         };
+        // What a subagent asks is asked in the thread it works for.
+        let (owner, below) = self.top_of(owner);
+        let owner = owner.as_str();
         let Some(thread) = self.threads.get_mut(owner) else {
             return false;
         };
@@ -280,6 +285,7 @@ impl State {
             session,
             owner: owner.to_owned(),
             turn: turn.id.clone(),
+            below,
             node: derive::approval_node(&request.id),
             item: derive::approval_turn_item(&request.id),
             kind,
@@ -319,6 +325,9 @@ impl State {
             _ => RuntimeRequestStatus::Cancelled,
         };
         resolved.resolved_at = Some(now);
+        // The turn being ended is out of its thread; another one's row is in
+        // that of its thread.
+        let held = held.filter(|turn| turn.id == pending.turn);
         let thread = self.threads.get_mut(&pending.owner);
         let turn = match (held, thread) {
             (Some(turn), thread) => {

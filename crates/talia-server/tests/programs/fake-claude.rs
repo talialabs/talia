@@ -22,6 +22,8 @@
 //! - One of `until FILE` answers once there is that file, one of `wonder X` asks the
 //!   user X first, `need a permission` asks before it runs a command, `break down`
 //!   fails, and `run out` fails because the account has nothing left.
+//! - Told to end while there is a file `linger` in its config folder, it writes
+//!   `lingers` beside it and ends once `linger` is gone.
 //! - What comes before the user's own message, such as history from another
 //!   agent, is stored and changes nothing.
 //! - Any other prompt `X` is answered with `You said: X`.
@@ -563,6 +565,13 @@ fn main() {
             Some("control_response") => cli.decided(&message),
             Some("user") => cli.prompt(message),
             _ => {}
+        }
+    }
+    let linger = config.join("linger");
+    if linger.exists() {
+        let _ = std::fs::write(config.join("lingers"), "");
+        while linger.exists() {
+            std::thread::sleep(std::time::Duration::from_millis(5));
         }
     }
 }

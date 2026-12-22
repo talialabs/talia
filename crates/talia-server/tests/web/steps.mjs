@@ -1,12 +1,13 @@
 // What a person does in the web app, step by step.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer as createHttpServer } from "node:http";
 import { connect, createServer } from "node:net";
 import { basename, dirname, join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
+import { fileURLToPath } from "node:url";
 
 import { addAgent, addCodex } from "../../../../parity/lib/run/sandbox.mjs";
 import { antigravityReleases, replaceClaudeWithItsInstaller } from "./releases.mjs";
@@ -495,8 +496,11 @@ async function newThread(walk) {
     await page.getByRole("option", { name: /^New thread in\.\.\./ }).click();
   }
   await page.getByRole("option").filter({ has: page.getByText(sandbox.project, { exact: true }) }).click();
+  // The palette gives the focus back as it goes, which closes a menu opened meanwhile.
+  await page.getByRole("dialog").filter({ has: page.getByRole("option") }).waitFor({ state: "detached" });
   // The draft of that project, and no longer what was open.
-  await LOOKS[walk.look].draftOf(page, basename(sandbox.project)).waitFor();
+  // A project is named after its folder, unless its home gave it another title.
+  await LOOKS[walk.look].draftOf(page, sandbox.title ?? basename(sandbox.project)).waitFor();
   await composer(page).waitFor();
   // A draft keeps the agent of the thread before it.
   await pickAccount(walk, "Claude");
@@ -660,8 +664,12 @@ async function changes(walk) {
   await LOOKS[walk.look].closePanel(page);
 }
 
-async function openSettings({ page }, name) {
-  await page.getByRole("button", { name: "Settings", exact: true }).click();
+async function openSettings(walk, name) {
+  const { page } = walk;
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  // The step before may have left a page that has no sidebar, or one not drawn yet.
+  if (!(await settings.isVisible())) await home(walk);
+  await settings.click();
   await page.getByRole("button", { name, exact: true }).click();
 }
 
@@ -725,6 +733,14 @@ async function twoThreads(walk) {
   await settle();
   await shoot("first-thread");
   assert.equal(await said(page, "Hello from the second thread").count(), 0, "nothing of the second thread");
+}
+
+/** The app's own page, whatever the step before left: not all of its pages have the sidebar. */
+async function home({ page, origin, settle }) {
+  await page.goto(origin);
+  await composer(page).waitFor();
+  // The list is drawn anew while the app loads, and a click into that is lost.
+  await settle();
 }
 
 /** What a message does that is sent while the agent works. */
@@ -938,7 +954,8 @@ async function deleteWithWorktree(walk) {
   await shoot("delete-the-worktree-too");
   await answerWorktreeToo(walk, /^(Confirm|Delete)/);
   await shoot("worktree-deleted");
-  assert.ok(!existsSync(folder), "the worktree is gone");
+  // The server removes it after the dialog has closed.
+  await waitUntil(() => !existsSync(folder), "the worktree is gone", A_LATER_LOOK);
   assert.ok(!git(sandbox.project, "worktree", "list").includes(folder), "for git too");
   assert.equal(git(sandbox.project, "rev-parse", `refs/heads/${branch}`), commit, "the branch and its commit stay");
 
@@ -1105,9 +1122,15 @@ function lastTurns(rows) {
 /** The threads of the steps before are the same after another restart, and go on. */
 async function restartAgain(walk) {
   const { page, settle, shoot, kept } = walk;
-  // A part of the walk (`--shard`) may have none of the steps that leave a thread.
-  if (kept.length === 0 && walk.sharded) return walk.detail("no step of this part left a thread");
-  assert.ok(kept.length > 0, "a step before left a thread");
+  // Named alone, or in a part of the walk, no step before may have left one.
+  if (kept.length === 0) {
+    await newThread(walk);
+    await send(page, "Are you there?");
+    await said(page, HELLO).waitFor();
+    await page.getByRole("button", { name: "Stop generation" }).waitFor({ state: "hidden" });
+    await settle();
+    await remember(walk, "its-own");
+  }
   await walk.restart();
   for (const { name, address, rows } of kept) {
     await page.goto(address);
@@ -1446,6 +1469,24 @@ async function openCode(walk) {
     .filter((list) => list?.some((rule) => rule.permission === "t3code/child-rules"));
   const bash = (list) => list.findLast((rule) => rule.permission === "bash" || rule.permission === "*").action;
   assert.deepEqual(rules.map(bash), ["allow"], "what the helper may run");
+
+  // The subagent has a thread of its own beside the conversation.
+  await LOOKS[walk.look].openLineage(page);
+  await page.getByRole("button", { name: /Look/ }).first().click();
+  const pane = page.getByTestId("side-thread-pane");
+  await pane.getByText("The helper looked.").waitFor();
+  await settle();
+  await shoot("opencode-subagent-thread");
+  await page.goto(address);
+
+  // What OpenCode does by itself once a background task ends is a turn too.
+  await send(page, "PARITY BACKGROUND task");
+  await said(page, "The helper works in the background.").waitFor({ timeout: 30_000 });
+  await settle();
+  writeFileSync(join(sandbox.dir, "opencode.wake"), "");
+  await said(page, "The background task returned CHILD_OK.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("opencode-background");
 }
 
 /** A second Claude account beside the default one: the same program, another config folder. */
@@ -1471,8 +1512,12 @@ async function addAccount(walk) {
 /** Moves the open thread or draft to the account of that name, with that model. */
 async function pickAccount({ page }, account, model = /^Claude Opus 5\.5/) {
   const picker = await modelMenu(page);
-  await picker.getByRole("button", { name: account, exact: true }).click();
-  await picker.getByRole("option", { name: model }).first().click();
+  const accounts = picker.getByRole("button", { name: account, exact: true });
+  const models = picker.getByRole("option", { name: model }).first();
+  await models.or(accounts).first().waitFor();
+  // With one account the menu has no list of them.
+  if (await accounts.isVisible()) await accounts.click();
+  await models.click();
   // The menu stays open for the options of the model.
   await page.keyboard.press("Escape");
   await picker.waitFor({ state: "hidden" });
@@ -2140,6 +2185,8 @@ async function diagnostics(walk) {
     await LOOKS[walk.look].showTerminal(page);
     await prompt(page);
   }
+  // A terminal left in front would be in front of every later step.
+  await LOOKS[walk.look].showConversation(page, tab);
   const calls = walk.calls.lines().filter((line) => /signalProcess|stopLocalServer|ResourceTelemetry|DiscoveredLocal/.test(line));
   assert.deepEqual(calls.filter((line) => /^(FAILS|missing)/.test(line)), [], "every one of the calls is answered");
   assert.ok(calls.some((line) => line.includes("server.signalProcess")), "the page signaled through the server");
@@ -2599,6 +2646,8 @@ async function registryAgents(walk) {
       route.fulfill({ contentType: "text/html", body: "Signed in." }));
     const thread = page.url();
     await send(page, "Now open your page.");
+    // Leaving before the server has taken the message would lose it.
+    await page.getByRole("button", { name: "Stop generation" }).waitFor();
     await page.goto(`${origin}/settings/providers`);
     await LOOKS[walk.look].chooseProvider(page, "Walk Agent");
     const go = page.getByText("Continue authentication", { exact: true });
@@ -2760,6 +2809,60 @@ async function kiro(walk) {
   await said(page, "Kiro answers, supervised.").waitFor({ timeout: 30_000 });
   await settle();
   await shoot("kiro-thread");
+}
+
+/**
+ * fx is turned on with a binary of its own, which is the parity runs' scripted
+ * one: the check finds the sign-in and the models, a supervised thread asks
+ * before a command, and a thread goes on after its turn is stopped.
+ */
+async function fx(walk) {
+  const { page, sandbox, origin, settle, shoot } = walk;
+  const agent = fileURLToPath(new URL("../../../../parity/fake-fx/fx.mjs", import.meta.url));
+  const program = join(sandbox.bin, "walk-fx");
+  writeFileSync(program, `#!/bin/sh\nexec '${process.execPath}' '${agent}' "$@"\n`, { mode: 0o755 });
+  const file = join(sandbox.base, "userdata", "settings.json");
+  const settings = JSON.parse(readFileSync(file, "utf8"));
+  settings.providerInstances = {
+    ...settings.providerInstances,
+    fx: { driver: "fx", enabled: true, config: { binaryPath: program } },
+  };
+  writeFileSync(file, JSON.stringify(settings));
+  await walk.restart();
+  await page.goto(`${origin}/settings/providers`);
+  await LOOKS[walk.look].chooseProvider(page, "fx");
+  await page.getByText(/Authenticated|Claude Opus 5\.5/).first().waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("fx-settings");
+
+  await page.goto(origin);
+  await newThread(walk);
+  await choose(walk, "Supervised");
+  await page.getByRole("button", { name: /^(Claude|GPT|Gemini|Default)/ }).last().click();
+  const picker = page.getByRole("dialog", { name: "Choose model" });
+  await picker.getByRole("button", { name: "fx", exact: true }).click();
+  // The other models are under their backend's name; "Default" stands on its own.
+  await picker.getByRole("option", { name: /^Default \(Claude Opus 5\.5\)/ }).click();
+  await page.keyboard.press("Escape");
+  await picker.waitFor({ state: "hidden" });
+  await send(page, "PARITY TOOL please");
+  const approve = page.getByRole("button", { name: /^(Approve|Allow)/ }).first();
+  await approve.waitFor({ timeout: 30_000 });
+  await settle(800);
+  await shoot("fx-permission");
+  await approve.click();
+  await said(page, "fx ran it.").waitFor({ timeout: 30_000 });
+
+  await send(page, "PARITY HOLD please");
+  await said(page, "fx is holding.").waitFor({ timeout: 30_000 });
+  await page.getByRole("button", { name: "Stop generation" }).click();
+  await said(page, "Run interrupted").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("fx-stopped");
+  await send(page, "PARITY hello again");
+  await said(page, "Hello from fx.").waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("fx-thread");
 }
 
 /**
@@ -3373,6 +3476,66 @@ async function issueTrackers(walk) {
   } finally {
     delete sandbox.env.T3CODE_LINEAR_API_URL;
     fake.close();
+  }
+}
+
+/** A pull request linked to a thread is watched, and its merge wakes the agent. */
+async function watchedPullRequest(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const github = join(sandbox.dir, "github-watch");
+  mkdirSync(github);
+  const socket = join(github, "api.sock");
+  writeGh(sandbox.bin, github, socket);
+  writeNoSsh(sandbox.bin);
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", "git@github.com:Acme/App.git");
+  const pull = node({ number: 7, repo: "Acme/App", title: PAGE.title, head: "feature/one", base: "main" });
+  const core = replies("detail", "an open one with checks, reviewers and labels").get("PullRequestCore");
+  // Merged from the moment the watch is asked for, which its first read finds.
+  let merged = false;
+  const fake = await servePage(socket, (name) => {
+    if (name === "PullRequestByNumber") return { data: { rateLimit: { cost: 1 }, repository: { pullRequest: pull } } };
+    if (name !== "PullRequestCore" || !merged) return undefined;
+    const found = structuredClone(core);
+    const at = "2026-01-03T00:00:00Z";
+    Object.assign(found.data.repository.pullRequest, { state: "MERGED", mergedAt: at, closedAt: at });
+    return found;
+  });
+  try {
+    // Upstream asks `gh` for its socket once, as it starts.
+    await walk.restart();
+    await page.reload();
+    await composer(page).waitFor();
+    await newThread(walk);
+    await send(page, "A pull request to watch");
+    await said(page, HELLO).waitFor();
+    await settle();
+    // With nothing linked, the panel beside the conversation is not offered.
+    const command = async (name) => {
+      await page.keyboard.press("ControlOrMeta+k");
+      await LOOKS[walk.look].commandSearch(page).fill(name);
+      await page.getByRole("option", { name }).click();
+    };
+    await command("Link pull request to thread");
+    await page.getByPlaceholder("Pull request URL or #42").fill("https://github.com/Acme/App/pull/7");
+    await page.getByRole("button", { name: "Link", exact: true }).click();
+    await page.getByPlaceholder("Pull request URL or #42").waitFor({ state: "hidden" });
+    await command("Show linked items");
+    // The row shows its menu when pointed at.
+    await page.locator('a[href="https://github.com/Acme/App/pull/7"]').filter({ hasText: PAGE.title }).hover();
+    await page.getByRole("button", { name: "Actions for #7" }).click();
+    await shoot("pull-request-watch-offered");
+    merged = true;
+    await page.getByRole("menuitem", { name: "Watch for changes" }).click();
+    // The notice of the wake, and the turn it starts.
+    await said(page, /merged/i).waitFor();
+    await said(page, HELLO).waitFor();
+    await settle();
+    await shoot("pull-request-watch-woke");
+  } finally {
+    fake.close();
+    git("remote", "remove", "origin");
   }
 }
 
@@ -4666,6 +4829,80 @@ async function triage({ page, origin, look, sandbox, settle, shoot }) {
 }
 
 /**
+ * A Codex that npm installed, and an `npm` that knows a newer one. The settings
+ * ask about releases, which the sandbox otherwise does not.
+ */
+function installCodexWithNpm({ sandbox }) {
+  const prefix = join(sandbox.dir, "npm-global");
+  const script = join(prefix, "lib/node_modules/@openai/codex/bin/codex.js");
+  const installed = join(sandbox.dir, "codex-version");
+  const fake = new URL("../../../../parity/fake-codex/codex.mjs", import.meta.url).pathname;
+  mkdirSync(dirname(script), { recursive: true });
+  writeFileSync(installed, "0.177.0\n");
+  writeFileSync(
+    script,
+    `#!/bin/sh\nFAKE_CODEX_VERSION="$(cat '${installed}')" exec '${process.execPath}' '${fake}' "$@"\n`,
+    { mode: 0o755 },
+  );
+  const npm = join(sandbox.bin, "npm");
+  const codex = join(sandbox.bin, "codex");
+  const kept = [npm, codex].filter((path) => existsSync(path));
+  for (const path of kept) renameSync(path, `${path}.kept`);
+  writeFileSync(
+    npm,
+    `#!/bin/sh
+case "$1" in
+  view) echo '"0.178.0"' ;;
+  outdated) echo '{"@openai/codex":{"latest":"0.178.0"}}'; exit 1 ;;
+  ls) echo '{}' ;;
+  install)
+    echo 'fetching @openai/codex'
+    echo 0.178.0 > '${installed}'
+    echo 'changed 1 package' ;;
+esac
+`,
+    { mode: 0o755 },
+  );
+  symlinkSync(script, codex);
+  const settings = join(sandbox.base, "userdata", "settings.json");
+  const before = readFileSync(settings, "utf8");
+  writeFileSync(settings, JSON.stringify({ ...JSON.parse(before), enableProviderUpdateChecks: true }));
+  return () => {
+    rmSync(npm);
+    rmSync(codex);
+    for (const path of kept) renameSync(`${path}.kept`, path);
+    // What the step's own visit saved stays; only the switch goes back.
+    const after = JSON.parse(readFileSync(settings, "utf8"));
+    writeFileSync(settings, JSON.stringify({ ...after, enableProviderUpdateChecks: false }));
+  };
+}
+
+/** A provider with a newer release says so, and is updated with one click. */
+async function providerUpdate(walk) {
+  const { page, origin, settle, shoot } = walk;
+  const remove = installCodexWithNpm(walk);
+  try {
+    await walk.restart();
+    await page.goto(`${origin}/settings/providers`);
+    const offered = page.getByRole("button", { name: "Update now" }).first();
+    await offered.waitFor();
+    await shoot("update-offered");
+    const before = walk.calls.list.length;
+    await offered.click();
+    await page.getByText("0.178.0").first().waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("updated");
+    const asked = walk.calls.list.slice(before).filter(({ method }) => method === "server.updateProvider");
+    assert.deepEqual(asked.map(({ status }) => status), ["ok"], "the update is answered");
+    assert.equal(await page.getByRole("button", { name: "Update now" }).count(), 0, "nothing is left to update");
+    await page.goto(origin);
+  } finally {
+    remove();
+  }
+  await walk.restart();
+}
+
+/**
  * A model API set up in settings, here a server of the walk, writes the title of
  * a new thread.
  */
@@ -4777,6 +5014,7 @@ const STEPS = [
   { name: "a merge request from the git menu", run: mergeRequest, needs: ["add a project"] },
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
+  { name: "a watched pull request", run: watchedPullRequest, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
   { name: "a thread moved to another machine", run: moveThread, needs: ["add a project"] },
   { name: "a workflow file", run: workflows, needs: ["add a project"] },
@@ -4811,10 +5049,12 @@ const STEPS = [
   // Late: a new thread after it would be one of the registry's agent.
   { name: "agents of the ACP Registry", run: registryAgents, needs: ["add a project"], ours: true },
   { name: "a thread on Kiro", run: kiro, needs: ["add a project"], ours: true },
+  { name: "a thread on fx", run: fx, needs: ["add a project"], ours: true },
   { name: "signing in to an ACP agent", run: acpSignIn, needs: ["add a project"], ours: true },
   { name: "a triage session", run: triage, needs: ["add a project"], ours: true },
   { name: "a text generator of one's own", run: textGenerator, needs: ["add a project"] },
   { name: "the voice settings", run: voiceSettings, needs: ["add a project"] },
+  { name: "a provider's update", run: providerUpdate, needs: ["add a project"], ours: true },
   // Last: it adds accounts and MCP servers that the other steps do not expect.
   { name: "every settings page", run: everySettingsPage, needs: ["add a project"], ours: true },
   { name: "an account that cannot run yet", run: accountThatCannotRun, needs: ["add a project"], ours: true },

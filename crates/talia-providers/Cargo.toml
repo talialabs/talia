@@ -27,6 +27,8 @@ talia-claude-cli = { path = "../talia-claude-cli" }
 talia-contracts = { path = "../talia-contracts" }
 talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
+talia-acp-registry = { path = "../talia-acp-registry" }
+talia-maintenance = { path = "../talia-maintenance" }
 talia-provider = { path = "../talia-provider" }
 talia-prims = { path = "../talia-prims" }
 

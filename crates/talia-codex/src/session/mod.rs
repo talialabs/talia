@@ -345,6 +345,14 @@ impl Shared {
             .is_some()
     }
 
+    /// Waits until the state is as wanted or the session is over.
+    async fn while_open(&self, wanted: impl Fn(&State) -> bool) {
+        tokio::select! {
+            () = self.ended.cancelled() => {}
+            () = self.becomes(wanted) => {}
+        }
+    }
+
     async fn becomes(&self, wanted: impl Fn(&State) -> bool) {
         let mut revision = self.revision.subscribe();
         while !wanted(&self.lock()) {
