@@ -1,0 +1,340 @@
+[
+ null,
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": false,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": false,
+    "refName": null,
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": false,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": false,
+    "refName": null,
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  }
+ },
+ null,
+ {
+  "first": {
+   "refName": null,
+   "isRepo": false
+  },
+  "state": {
+   "refName": null,
+   "isRepo": false
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": false,
+   "hasPrimaryRemote": false,
+   "isDefaultRef": false,
+   "refName": null,
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": false,
+   "hasPrimaryRemote": false,
+   "isDefaultRef": false,
+   "refName": null,
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": null
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "refs": [],
+   "isRepo": false,
+   "hasPrimaryRemote": false,
+   "nextCursor": null,
+   "totalCount": 0
+  }
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitWorkflowService.pullCurrentBranch",
+     "command": "vcs-route",
+     "cwd": "$ROOT/none",
+     "detail": "Failed to resolve the VCS driver for this Git command.",
+     "cause": {
+      "name": "VcsUnsupportedOperationError",
+      "message": "VCS operation is unsupported for unknown in VcsDriverRegistry.resolve: No supported VCS repository was detected at $ROOT/none."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitWorkflowService.switchRef",
+     "command": "vcs-route",
+     "cwd": "$ROOT/none",
+     "detail": "Failed to resolve the VCS driver for this Git command.",
+     "cause": {
+      "name": "VcsUnsupportedOperationError",
+      "message": "VCS operation is unsupported for unknown in VcsDriverRegistry.resolve: No supported VCS repository was detected at $ROOT/none."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitWorkflowService.createRef",
+     "command": "vcs-route",
+     "cwd": "$ROOT/none",
+     "detail": "Failed to resolve the VCS driver for this Git command.",
+     "cause": {
+      "name": "VcsUnsupportedOperationError",
+      "message": "VCS operation is unsupported for unknown in VcsDriverRegistry.resolve: No supported VCS repository was detected at $ROOT/none."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitWorkflowService.createRef",
+     "command": "vcs-route",
+     "cwd": "$ROOT/none",
+     "detail": "Failed to resolve the VCS driver for this Git command.",
+     "cause": {
+      "name": "VcsUnsupportedOperationError",
+      "message": "VCS operation is unsupported for unknown in VcsDriverRegistry.resolve: No supported VCS repository was detected at $ROOT/none."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitWorkflowService.createWorktree",
+     "command": "vcs-route",
+     "cwd": "$ROOT/none",
+     "detail": "Failed to resolve the VCS driver for this Git command.",
+     "cause": {
+      "name": "VcsUnsupportedOperationError",
+      "message": "VCS operation is unsupported for unknown in VcsDriverRegistry.resolve: No supported VCS repository was detected at $ROOT/none."
+     }
+    }
+   }
+  ]
+ },
+ {
+  "_tag": "Failure",
+  "cause": [
+   {
+    "_tag": "Fail",
+    "error": {
+     "_tag": "GitCommandError",
+     "operation": "GitVcsDriver.removeWorktree",
+     "command": "git",
+     "cwd": "$ROOT/none",
+     "argumentCount": 6,
+     "exitCode": 128,
+     "stdoutLength": 0,
+     "stderrLength": 69,
+     "detail": "git worktree remove failed"
+    }
+   }
+  ]
+ },
+ null,
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": false,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": false,
+    "refName": null,
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": true,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": true,
+    "refName": "main",
+    "headSha": "75a4e260a40a621e4ab3dc28e4d1a707e82e2330",
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "rootPath": "$ROOT/none",
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    },
+    "branchChanges": {
+     "baseRef": null,
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": {
+    "hasUpstream": false,
+    "aheadCount": 0,
+    "behindCount": 0,
+    "aheadOfDefaultCount": 0,
+    "pr": null
+   }
+  }
+ },
+ {
+  "first": {
+   "refName": null,
+   "isRepo": false
+  },
+  "state": {
+   "refName": "main",
+   "isRepo": true
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "isRepo": false,
+   "hasPrimaryRemote": false,
+   "isDefaultRef": false,
+   "refName": null,
+   "hasWorkingTreeChanges": false,
+   "workingTree": {
+    "files": [],
+    "insertions": 0,
+    "deletions": 0
+   },
+   "hasUpstream": false,
+   "aheadCount": 0,
+   "behindCount": 0,
+   "aheadOfDefaultCount": 0,
+   "pr": null
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": null
+ },
+ null,
+ {
+  "first": {
+   "_tag": "snapshot",
+   "local": {
+    "isRepo": false,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": false,
+    "refName": null,
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  },
+  "state": {
+   "local": {
+    "isRepo": false,
+    "hasPrimaryRemote": false,
+    "isDefaultRef": false,
+    "refName": null,
+    "hasWorkingTreeChanges": false,
+    "workingTree": {
+     "files": [],
+     "insertions": 0,
+     "deletions": 0
+    }
+   },
+   "remote": null
+  }
+ },
+ {
+  "_tag": "Success",
+  "value": {
+   "refs": [],
+   "isRepo": false,
+   "hasPrimaryRemote": false,
+   "nextCursor": null,
+   "totalCount": 0
+  }
+ }
+]
