@@ -1,6 +1,6 @@
 // Agent steps of a workflow: a thread of the step's own, one continued, a
-// result that is asked for and never submitted, and a turn that a cancel stops
-// after a restart.
+// result that is asked for and never submitted, and a turn that a restart
+// stops, one that a resume starts and a cancel stops.
 import { createProject } from "./shared/flows.mjs";
 
 const agents = (project, model) => `const { workflow, agent, webhook } = T3;
@@ -86,8 +86,11 @@ export default {
         held,
       ).map((turn) => turn.status);
     await until(() => turns()[0] === "running", "the held turn");
+    // A restart stops the turn, which pauses the run; resumed, the step asks again.
     await t.restart();
     await t.connect();
+    await reaches(held, "paused");
+    await t.call("resume the held", "workflows.resume", { runId: held });
     await reaches(held, "waiting", "agent held");
     await until(() => turns().at(-1) === "running", "the turn gone on with");
     await t.call("cancel the held", "workflows.cancel", { runId: held });
