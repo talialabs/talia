@@ -11,7 +11,7 @@ use crate::client::Client;
 use crate::server::{Home, Server};
 
 /// Has the agent call a tool in a turn of its own, and returns what it read.
-async fn call(
+pub(super) async fn call(
     path: &mut Steps<'_>,
     watch: &mut Watch<'_>,
     name: &str,
