@@ -301,7 +301,7 @@ impl RollbackEffect {
         // and the last file.
         let reserving = self.reserve(thread_id, restores);
         let reserved = cancelled.run_until_cancelled(reserving).await;
-        let _reserved = reserved.ok_or(RollbackError::Cancelled)??;
+        let reserved = Arc::new(reserved.ok_or(RollbackError::Cancelled)??);
         let rewind = Rewind::read(reads.as_ref(), thread_id, target).await?;
         if rewind.thread.deleted_at.is_some() {
             return Ok(());
@@ -332,7 +332,17 @@ impl RollbackEffect {
         if restores {
             // Cancelled, it still puts back what it changed.
             let checkpoints = checkpoints.with_cancel(cancelled.clone());
-            checkpoints.restore(scope, checkpoint).await?;
+            let (scope, checkpoint) = (scope.clone(), checkpoint.clone());
+            // The engine drops an effect that is slow to end after its thread was
+            // deleted. The folder must not stay half put back then, nor be free.
+            let reserved = Arc::clone(&reserved);
+            let restoring = self.checkpoints.restores.spawn(async move {
+                let restored = checkpoints.restore(&scope, &checkpoint).await;
+                drop(reserved);
+                restored
+            });
+            let restored = restoring.await;
+            restored.map_err(|error| RollbackError::Other(cause(error)))??;
         }
         let commit = self.commit(thread_id, target, before, after, checkpoint, cancelled);
         let Some(stale) = commit.await? else {

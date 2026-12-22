@@ -18,6 +18,7 @@ use tokio_util::sync::CancellationToken;
 use super::execute::Accepted;
 use super::world::parse;
 use crate::imported::All;
+use crate::restore::git_that;
 
 const FAILED: &str = "The provider could not roll back this conversation. Try again; if it keeps failing, check the provider and server logs.";
 
@@ -224,9 +225,7 @@ async fn an_undo_that_is_cancelled_while_it_waits_for_a_turn_changes_nothing() {
     let repo = case.place.repo();
     let turn = folders.turn_in(&repo).await;
     let (undone, ()) = tokio::join!(case.run(false), async {
-        while folders.0.waiting() == 0 {
-            tokio::task::yield_now().await;
-        }
+        until(|| folders.0.waiting() > 0).await;
         case.cancel.cancel();
     });
     undone.unwrap_err();
@@ -235,6 +234,47 @@ async fn an_undo_that_is_cancelled_while_it_waits_for_a_turn_changes_nothing() {
     drop(turn);
     // It left nothing behind.
     drop(folders.0.undo(repo.to_str().unwrap(), true).await);
+}
+
+async fn until(is_so: impl Fn() -> bool) {
+    while !is_so() {
+        tokio::task::yield_now().await;
+    }
+}
+
+/// The engine does that when its thread was deleted and git is slow.
+#[tokio::test]
+async fn an_undo_that_is_dropped_keeps_the_folder_until_it_is_whole() {
+    let folders = Arc::new(Folders::default());
+    let mut case = Accepted::new("restores-files");
+    case.rollback.leases = Want::ready(folders.clone() as _);
+    let (reached, go) = (case.place.root.join("reached"), case.place.root.join("go"));
+    // The tracked files are back when git cleans.
+    let script = format!(
+        "case \" $* \" in *\" clean \"*) if [ -p {go} ]; then echo > {reached}; read -r _ < {go}; rm {go}; fi;; esac",
+        reached = reached.display(),
+        go = go.display()
+    );
+    case.place.sh(".", "mkfifo go");
+    let git = git_that(&case.place, &script);
+    let checkpoints = case.place.checkpoints(&case.env, Some(git));
+    case.checkpoints = Arc::new(checkpoints.into());
+    tokio::select! {
+        biased;
+        _ = case.run(false) => panic!("it is not halfway"),
+        () = until(|| reached.exists()) => {}
+    }
+    let repo = case.place.repo();
+    assert!(case.has_late_txt());
+    tokio::select! {
+        biased;
+        _ = folders.turn_in(&repo) => panic!("the folder is free"),
+        () = until(|| folders.0.waiting() > 0) => {}
+    }
+    tokio::fs::write(&go, "\n").await.unwrap();
+    drop(folders.turn_in(&repo).await);
+    assert_ne!(case.a_txt(), "hand\n");
+    assert!(!case.has_late_txt());
 }
 
 /// The other server's threads are not among the users of the folder.

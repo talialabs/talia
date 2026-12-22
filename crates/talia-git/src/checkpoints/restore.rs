@@ -3,8 +3,9 @@
 use super::*;
 
 impl GitDriver {
-    /// Puts the files and index of `cwd` back to a checkpoint. `false` when
-    /// there is none to restore.
+    /// Puts the files and index of `cwd` back to a checkpoint, and those of its
+    /// submodules. `None` when there is none to restore, else why submodules
+    /// failed: they can be partly restored.
     pub fn restore_checkpoint<'a>(&'a self, restore: &'a Restore) -> Restored<'a> {
         Box::pin(async move {
             let cwd = restore.cwd.as_path();
@@ -15,7 +16,7 @@ impl GitDriver {
                 commit = self.resolve_head_commit(cwd).await?;
             }
             let Some(commit) = commit else {
-                return Ok(false);
+                return Ok(None);
             };
             // Folders with checkpoints of their own are left alone.
             let mut scope = vec![".".to_owned()];
@@ -32,14 +33,20 @@ impl GitDriver {
                 let _ = cleanup.reset_index(cwd, &scope).await;
             }
             result?;
+            let mut failed = Vec::new();
             if !self.has_gitlinks(cwd).await? {
-                return Ok(true);
+                return Ok(Some(failed));
             }
             // The root is restored, so a failing submodule must not hide that.
             let submodules = match self.list_submodules(cwd).await {
                 Ok(submodules) => submodules,
+                Err(error) if error.is_cancelled() => return Err(error),
                 Err(error) => {
-                    ignore_unless_cancelled::<()>(error)?;
+                    // With a snapshot nothing is lost: they are not touched. Else
+                    // this may be the way back from a restore that did.
+                    if restore.snapshot_ref.is_none() {
+                        failed.push(error);
+                    }
                     Vec::new()
                 }
             };
@@ -47,14 +54,37 @@ impl GitDriver {
                 let own = Restore {
                     cwd: submodule,
                     checkpoint_ref: restore.checkpoint_ref.clone(),
+                    snapshot_ref: restore.snapshot_ref.clone(),
                     ..Restore::default()
                 };
-                if let Err(error) = self.restore_checkpoint(&own).await {
-                    ignore_unless_cancelled::<()>(error)?;
+                match self.restore_submodule(&own).await {
+                    Ok(inner) => failed.extend(inner.unwrap_or_default()),
+                    Err(error) if error.is_cancelled() => return Err(error),
+                    Err(error) => {
+                        tracing::warn!(
+                            cwd = %own.cwd.display(),
+                            error = &error as &dyn std::error::Error,
+                            "a submodule was not put back to its checkpoint"
+                        );
+                        failed.push(error);
+                    }
                 }
             }
-            Ok(true)
+            Ok(Some(failed))
         })
+    }
+
+    async fn restore_submodule(&self, own: &Restore) -> Result<Option<Vec<Error>>> {
+        if let Some(snapshot) = &own.snapshot_ref
+            && self
+                .has_checkpoint_ref(&own.cwd, &own.checkpoint_ref)
+                .await?
+            && !self.has_checkpoint_ref(&own.cwd, snapshot).await?
+        {
+            let detail = "The submodule's present files could not be saved first.";
+            return Err(Error::exit(RESTORE, "git restore", &own.cwd, 1, detail));
+        }
+        self.restore_checkpoint(own).await
     }
 
     async fn reset_index(&self, cwd: &Path, scope: &[String]) -> Result<()> {

@@ -141,6 +141,9 @@ pub struct CheckpointRange {
 pub struct Restore {
     pub cwd: PathBuf,
     pub checkpoint_ref: String,
+    /// The checkpoint that has the files as they are now. A submodule without it
+    /// is not touched and counts as failed: what is in it would be lost.
+    pub snapshot_ref: Option<String>,
     pub fallback_to_head: bool,
     pub exclude_paths: Vec<String>,
 }
@@ -449,7 +452,7 @@ fn lfs_objects(root: &Path) -> io::Result<Vec<PathBuf>> {
 
 type CaptureFuture<'a> = Pin<Box<dyn Future<Output = Result<Option<CheckpointRange>>> + Send + 'a>>;
 type Unit<'a> = Pin<Box<dyn Future<Output = Result<()>> + Send + 'a>>;
-type Restored<'a> = Pin<Box<dyn Future<Output = Result<bool>> + Send + 'a>>;
+type Restored<'a> = Pin<Box<dyn Future<Output = Result<Option<Vec<Error>>>> + Send + 'a>>;
 
 /// What a capture's commands share.
 struct Staging<'a> {

@@ -29,8 +29,9 @@ pub enum RestoreFailure {
 
 impl Checkpoints {
     /// Puts files and index back to a checkpoint. A restore that fails or is
-    /// cancelled puts back the contents from before it. What was staged is not
-    /// staged any more in either case: a checkpoint does not know it.
+    /// cancelled puts back the contents from before it, in submodules too. What
+    /// was staged is not staged any more in either case: a checkpoint does not
+    /// know it. Do not drop the future, which puts nothing back: cancel it.
     pub async fn restore(
         &self,
         scope: &CheckpointScope,
@@ -60,22 +61,30 @@ impl Checkpoints {
             return Err(RestoreFailure::RefGone);
         }
         let _writer = self.writer(scope).await;
-        let before = pre_rewind_ref(&self.ref_of(scope, 0));
-        // One that an earlier failed rewind left is still the only copy of how
-        // the folder was.
-        if !git.has_checkpoint_ref(cwd, &before).await? {
-            let capture = Capture {
-                cwd: cwd.to_owned(),
-                checkpoint_ref: before.clone(),
-                ..Capture::default()
-            };
-            git.capture_checkpoint(&capture).await?;
+        // One that an earlier rewind left is the only copy of how the folder was
+        // then, and not how it is now. Upstream puts that one back when this one
+        // fails too, and what was done since is lost.
+        let first = pre_rewind_ref(&self.ref_of(scope, 0));
+        let mut before = first.clone();
+        let mut left = Vec::new();
+        while git.has_checkpoint_ref(cwd, &before).await? {
+            left.push(before);
+            before = format!("{first}-{}", left.len() + 1);
         }
-        let done = put(git, scope, &checkpoint.r#ref).await;
+        if !left.is_empty() {
+            tracing::info!(cwd = %scope.cwd, ?left, "an earlier rewind left how the folder was then");
+        }
+        let capture = Capture {
+            cwd: cwd.to_owned(),
+            checkpoint_ref: before.clone(),
+            ..Capture::default()
+        };
+        git.capture_checkpoint(&capture).await?;
+        let done = put(git, scope, &checkpoint.r#ref, Some(&before)).await;
         // From here on also when the restore was cancelled.
         let git = git.with_cancel(CancellationToken::new());
         if done.is_err()
-            && let Err(error) = put(&git, scope, &before).await
+            && let Err(error) = put(&git, scope, &before, None).await
         {
             // The snapshot stays: it is the only copy.
             tracing::warn!(
@@ -86,8 +95,11 @@ impl Checkpoints {
             );
             return done;
         }
+        // The earlier ones go once a rewind has succeeded.
+        let mut over = if done.is_ok() { left } else { Vec::new() };
+        over.push(before);
         // Upstream too says nothing when this fails.
-        let _ = git.delete_checkpoint_refs(cwd, &[before]).await;
+        let _ = git.delete_checkpoint_refs(cwd, &over).await;
         done
     }
 
@@ -119,15 +131,16 @@ async fn put(
     git: &GitDriver,
     scope: &CheckpointScope,
     checkpoint_ref: &str,
+    snapshot_ref: Option<&str>,
 ) -> Result<(), RestoreFailure> {
     let restore = Restore {
         cwd: folder(scope).to_owned(),
         checkpoint_ref: checkpoint_ref.to_owned(),
+        snapshot_ref: snapshot_ref.map(str::to_owned),
         ..Restore::default()
     };
-    if git.restore_checkpoint(&restore).await? {
-        Ok(())
-    } else {
-        Err(RestoreFailure::RefGone)
-    }
+    let failed = git.restore_checkpoint(&restore).await?;
+    let mut failed = failed.ok_or(RestoreFailure::RefGone)?.into_iter();
+    // Upstream says nothing of a submodule that failed, and drops the snapshot.
+    failed.next().map_or(Ok(()), |error| Err(error.into()))
 }
