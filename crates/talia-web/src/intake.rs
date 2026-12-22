@@ -16,11 +16,11 @@ use talia_contracts::{GuestMessageId, ThreadGuestMessageStatus};
 use talia_documents::DocumentText;
 use talia_kernel::{
     Cause, CommandIntake, DispatchError, DispatchOptions, Dispatched, Dispatcher, Env, EventSink,
-    OrchestrationRegistry as _, Reads, SettingsReader, cause,
+    OrchestrationRegistry as _, Reads, RunPreparations, SettingsReader, WorkspaceHolds, cause,
 };
 use talia_model::{
-    ClientCommand, Command, CommandId, EventBody, ProviderInstanceId, RecordField, RunStatus,
-    ThreadId, ThreadRecords, TurnItem,
+    ClientCommand, Command, CommandId, EventBody, ProviderInstanceId, RecordField, RunId,
+    RunStatus, ThreadId, ThreadRecords, TurnItem,
 };
 
 use crate::claims;
@@ -42,6 +42,8 @@ impl Feature for IntakeFeature {
             options: app.needs::<ServerOptions>(),
             env: app.needs::<Env>(),
             settings: app.wants::<dyn SettingsReader>(),
+            preparations: app.wants::<dyn RunPreparations>(),
+            holds: app.wants::<dyn WorkspaceHolds>(),
             documents: std::sync::OnceLock::new(),
         };
         app.provides::<dyn CommandIntake>(Arc::new(intake));
@@ -61,6 +63,8 @@ struct Intake {
     options: Need<ServerOptions>,
     env: Need<Env>,
     settings: Want<dyn SettingsReader>,
+    preparations: Want<dyn RunPreparations>,
+    holds: Want<dyn WorkspaceHolds>,
     documents: std::sync::OnceLock<DocumentText>,
 }
 
@@ -107,12 +111,38 @@ impl CommandIntake for Intake {
                 };
                 self.send_with(command, options).await
             }
+            ClientCommand::PreparedRunRetry(ref retry) => {
+                let (thread_id, run_id) = (retry.thread_id.clone(), retry.run_id.clone());
+                self.retry_preparation(command, &thread_id, &run_id).await
+            }
             command => self.send(command).await,
         }
     }
 }
 
 impl Intake {
+    /// `ThreadLaunchService.retryPreparation`: the run waits for its folder
+    /// again, and the folder is prepared as the first time.
+    async fn retry_preparation(
+        &self,
+        command: ClientCommand,
+        thread_id: &ThreadId,
+        run_id: &RunId,
+    ) -> Result<Dispatched, DispatchError> {
+        // A stopped preparation may still be removing its checkout.
+        if let Some(holds) = self.holds.get() {
+            holds.released(thread_id).await;
+        }
+        let command_id = Command::from(command.clone()).command_id().clone();
+        let sent = self.send(command).await?;
+        if let Some(preparations) = self.preparations.get() {
+            preparations
+                .prepare_run(&command_id, thread_id, run_id)
+                .await;
+        }
+        Ok(sent)
+    }
+
     fn directory(&self) -> PathBuf {
         self.options.get().state_dir.join("attachments")
     }
