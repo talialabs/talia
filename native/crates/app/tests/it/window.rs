@@ -124,3 +124,10 @@ fn a_fold_opens_and_leaves_the_other_rows_as_they_are() {
         |entry: &talia_native::app::Entry| matches!(entry.row, Row::Fold { open, .. } if open);
     assert!(main_of(&runtime).rows.iter().any(is_open));
 }
+
+#[test]
+fn the_answer_of_a_finished_turn_has_a_button_to_copy_it() {
+    let runtime = scene("tools");
+    assert!(runtime.find("copy-answer").is_some());
+    assert!(scene("streaming").find("copy-answer").is_none());
+}
