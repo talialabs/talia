@@ -759,6 +759,29 @@ async function changes(walk) {
   await LOOKS[walk.look].closePanel(page);
 }
 
+/**
+ * The app asks about the folder while a message is typed, and the server makes the turn's first
+ * checkpoint ready then. What changes after that and before the message is sent is not the turn's.
+ */
+async function changedWhileTyping(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  const [written, byHand] = ["parity.txt", "by-hand.txt"].map((name) => join(sandbox.project, name));
+  rmSync(written, { force: true });
+  await newThread(walk);
+  await composer(page).click();
+  await composer(page).pressSequentially("PARITY ");
+  await delay(1_000);
+  writeFileSync(byHand, "by hand\n");
+  await composer(page).pressSequentially("WRITE a file");
+  await page.getByRole("button", { name: "Submit message" }).click();
+  await said(page, "Wrote parity.txt.").waitFor();
+  await settle();
+  await page.getByRole("button", { name: /^Worked for/ }).last().click();
+  await page.getByRole("button", { name: "Changed 1 file" }).click();
+  await shoot("its-own-change");
+  rmSync(byHand);
+}
+
 async function openSettings(walk, name) {
   const { page } = walk;
   const settings = page.getByRole("button", { name: "Settings", exact: true });
@@ -6212,6 +6235,7 @@ const STEPS = [
   { name: "the background of a published theme", run: themeBackground, needs: ["add a project"] },
   { name: "a file by name", run: mention, needs: ["add a project"] },
   { name: "changed files of a turn", run: changes, needs: ["add a project"] },
+  { name: "a file changed while a message is typed", run: changedWhileTyping, needs: ["add a project"] },
   { name: "two threads at once", run: twoThreads, needs: ["add a project"] },
   { name: "a message into a running turn", run: steer, needs: ["add a project"] },
   { name: "a queued message", run: queue, needs: ["add a project"] },

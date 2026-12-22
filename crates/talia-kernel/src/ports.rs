@@ -273,6 +273,11 @@ pub trait ImportedWork: Send + Sync {
 pub trait ProjectFolders: Send + Sync {
     /// `None` for a project that does not exist or was deleted.
     async fn workspace_root(&self, project_id: &ProjectId) -> Result<Option<String>, Cause>;
+    /// Whether a project that was not deleted has `root` as its folder
+    /// (`findActiveByWorkspaceRoot`), written as it is stored.
+    async fn is_active_root(&self, _root: &str) -> Result<bool, Cause> {
+        Ok(false)
+    }
     /// Whether the project is put away (`archivedAt`): no thread moves into it.
     async fn is_archived(&self, _project_id: &ProjectId) -> Result<bool, Cause> {
         Ok(false)
@@ -1205,6 +1210,10 @@ pub trait CheckpointScopes: Send + Sync {
     -> Result<CheckpointScope, Cause>;
     /// Snapshots the folder before a run changes it.
     async fn capture_baseline(&self, input: BaselineInput) -> Result<(), Cause>;
+    /// Makes the next snapshot of a project's folder faster, for a person who
+    /// is typing into it (`prepareProjectCheckpoint`). Nothing to wait for:
+    /// a snapshot never waits for this, and it fails quietly.
+    async fn prepare_project_checkpoint(&self, _cwd: &str) {}
 }
 
 #[derive(Clone, Debug)]
