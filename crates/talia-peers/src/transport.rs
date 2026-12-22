@@ -48,6 +48,8 @@ pub(crate) enum Body {
     None,
     Json(Value),
     Form(Vec<(&'static str, String)>),
+    /// A file, with what it says it is.
+    Bytes(HeaderValue, Vec<u8>),
 }
 
 /// The header a link's token goes in, kept out of any `Debug`.
@@ -92,18 +94,20 @@ impl Transport {
         let (content_type, bytes) = match body {
             Body::None => (None, Vec::new()),
             Body::Json(value) => (
-                Some("application/json"),
+                Some(HeaderValue::from_static("application/json")),
                 talia_json::stringify(&value).into_bytes(),
             ),
             Body::Form(fields) => {
                 let mut form = url::form_urlencoded::Serializer::new(String::new());
                 form.extend_pairs(fields);
                 let form = form.finish().into_bytes();
-                (Some("application/x-www-form-urlencoded"), form)
+                let kind = HeaderValue::from_static("application/x-www-form-urlencoded");
+                (Some(kind), form)
             }
+            Body::Bytes(content_type, bytes) => (Some(content_type), bytes),
         };
         if let Some(content_type) = content_type {
-            headers.insert(CONTENT_TYPE, HeaderValue::from_static(content_type));
+            headers.insert(CONTENT_TYPE, content_type);
         }
         headers.insert(USER_AGENT, HeaderValue::from_static("talia"));
         headers

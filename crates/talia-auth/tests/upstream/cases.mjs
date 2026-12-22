@@ -574,6 +574,56 @@ export const cases = {
     },
   },
 
+  "mcp-clients": {
+    run: async (t) => {
+      const cookie = await pairAdmin(t);
+      const tokens = await t.rows("MCP clients, linked and not", async (up) => {
+        const client = (label, access, peerLink = false) =>
+          up.auth((service) =>
+            service.issueMcpClientSession({ label, access, peerLink, client: { deviceType: "bot" } }),
+          );
+        const issue = (input) => up.sessions((service) => service.issue(input));
+        return {
+          cli: await client("t3 thread cli", "full-access"),
+          asks: await client("Asks first", "approval-required"),
+          edits: await client("Edits", "auto-accept-edits"),
+          auto: await client("Auto", "auto"),
+          reader: await client("Reader", "read-only"),
+          link: await client("T3 Code · other", "auto", true),
+          unnamed: await issue({
+            method: "bearer-access-token",
+            subject: "mcp-client",
+            scopes: ["orchestration:read", "orchestration:operate"],
+          }),
+          bound: await issue({
+            method: "dpop-access-token",
+            subject: "mcp-client",
+            proofKeyThumbprint: "phone-key",
+            scopes: ["orchestration:read"],
+          }),
+          user: await up.auth((service) => service.issueSession({ label: "CLI" })),
+        };
+      });
+      const asks = (name, note) => t.get("/probe/mcp", bearer(tokens[name].token), note ?? name);
+      for (const name of Object.keys(tokens)) await asks(name);
+      await t.get("/probe/mcp", {}, "no token");
+      await t.get("/probe/mcp", { cookie: `${t.cookieName}=${tokens.cli.token}` }, "a cookie does not count");
+      await t.get("/probe/rpc", bearer(tokens.cli.token), "only for /mcp");
+      await t.get("/api/auth/session", bearer(tokens.cli.token));
+      t.advance(2 * DAY);
+      await asks("cli", "used again, it ends when it was made to");
+      await asks("link", "a link is kept longer");
+      await t.post("/api/auth/clients/revoke", { sessionId: tokens.cli.sessionId }, { cookie });
+      await asks("cli", "revoked");
+      t.advance(18 * DAY);
+      await asks("link", "kept again");
+      await asks("asks", "not yet expired");
+      t.advance(15 * DAY);
+      await asks("asks", "expired");
+      await asks("link", "kept by its use");
+    },
+  },
+
   "rows-of-upstream": {
     run: async (t) => {
       const cookie = await pairAdmin(t);

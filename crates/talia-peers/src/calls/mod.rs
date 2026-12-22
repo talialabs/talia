@@ -3,5 +3,6 @@
 
 pub(crate) mod client;
 mod forward;
+mod upload;
 
 pub(crate) use forward::Forward;
