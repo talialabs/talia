@@ -7,8 +7,8 @@
 //! alone lets it finish: it ends as soon as it is idle, and no new turn is
 //! given to it while it is.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use futures_util::StreamExt;
 use futures_util::future::join_all;
@@ -23,7 +23,8 @@ use crate::manager::{Inner, Live, Release, SessionManager};
 
 /// What a process was started with.
 pub(crate) struct Launch {
-    settings: Option<Value>,
+    /// Follows changes that the process does not see.
+    settings: Mutex<Option<Value>>,
     /// It is to end when it is next idle.
     superseded: AtomicBool,
     /// It is being ended for its settings, with whatever runs in it.
@@ -33,7 +34,7 @@ pub(crate) struct Launch {
 impl Launch {
     pub fn new(settings: Option<Value>) -> Self {
         Self {
-            settings,
+            settings: Mutex::new(settings),
             superseded: AtomicBool::new(false),
             retired: AtomicBool::new(false),
         }
@@ -45,6 +46,20 @@ impl Launch {
 
     pub fn retired(&self) -> bool {
         self.retired.load(Ordering::Acquire)
+    }
+
+    /// How `now` differs from what the process runs with. A change it does not
+    /// see is taken over (`ProviderInstanceRegistry.ts` 610-627), so that the
+    /// next one is told from it: access to usage granted now and custom models
+    /// added later end no turn.
+    fn differs(&self, now: Option<Value>) -> Change {
+        let mut settings = self.settings.lock().unwrap_or_else(PoisonError::into_inner);
+        let change = change(settings.as_ref(), now.as_ref());
+        // One that waits to end keeps what it was started with.
+        if change == Change::None && !self.superseded() {
+            *settings = now;
+        }
+        change
     }
 }
 
@@ -111,7 +126,7 @@ impl Inner {
 
     async fn changed_since(&self, live: &Live) -> Change {
         let now = self.instance_settings(live.runtime.instance_id()).await;
-        change(live.launch.settings.as_ref(), now.as_ref())
+        live.launch.differs(now)
     }
 
     async fn release_logged(self: &Arc<Self>, id: &ProviderSessionId, release: Release) {
@@ -202,7 +217,7 @@ impl SessionManager {
 mod tests {
     use serde_json::json;
 
-    use super::{Change, change};
+    use super::{Change, Launch, change};
 
     #[test]
     fn what_is_only_shown_changes_nothing() {
@@ -223,6 +238,16 @@ mod tests {
         let granted = json!({"driver": "codex", "usageAccess": "allowed",
             "config": {"customModels": ["m"]}});
         assert_eq!(change(Some(&bare), Some(&granted)), Change::Process);
+    }
+
+    #[test]
+    fn a_grant_of_usage_access_is_taken_over_before_the_next_change() {
+        let launch = Launch::new(Some(json!({"driver": "codex"})));
+        let granted = json!({"driver": "codex", "usageAccess": "allowed"});
+        assert_eq!(launch.differs(Some(granted)), Change::None);
+        let models = json!({"driver": "codex", "usageAccess": "allowed",
+            "config": {"customModels": ["m"]}});
+        assert_eq!(launch.differs(Some(models)), Change::Models);
     }
 
     #[test]
