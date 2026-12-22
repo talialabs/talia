@@ -716,7 +716,33 @@ mod tests {
 
     use serde_json::{Value, json};
 
-    use super::{fallback, redacted, resolved, without_credentials};
+    use super::{fallback, lfs_progress, progress_line, redacted, resolved, without_credentials};
+
+    fn told(progress: Option<talia_kernel::CloneProgress>) -> Value {
+        match progress {
+            Some(it) => {
+                json!({ "stage": it.stage, "percent": it.percent, "detail": it.detail })
+            }
+            None => Value::Null,
+        }
+    }
+
+    #[test]
+    fn progress_is_read_as_upstream_reads_it() {
+        let recorded: Value =
+            serde_json::from_str(include_str!("../tests/upstream/expected/progress.json")).unwrap();
+        for case in recorded["lines"].as_array().unwrap() {
+            let line = case[0].as_str().unwrap();
+            assert_eq!(told(progress_line(line)), case[1], "{line:?}");
+        }
+        for case in recorded["lfs"].as_array().unwrap() {
+            let bytes = case[0].as_u64().unwrap();
+            let percent = case[1]["percent"]
+                .as_u64()
+                .map(|p| u8::try_from(p).unwrap());
+            assert_eq!(told(Some(lfs_progress(bytes, percent))), case[1], "{bytes}");
+        }
+    }
 
     #[test]
     fn a_clone_is_retried_the_other_way_only_when_none_was_asked_for() {

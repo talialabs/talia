@@ -1,0 +1,242 @@
+{
+ "lines": [
+  [
+   "remote: Enumerating objects: 1234, done.",
+   {
+    "stage": "counting",
+    "percent": null,
+    "detail": null
+   }
+  ],
+  [
+   "remote: Counting objects:  45% (556/1234)",
+   {
+    "stage": "counting",
+    "percent": 45,
+    "detail": null
+   }
+  ],
+  [
+   "remote: Counting objects: 100% (1234/1234), done.",
+   {
+    "stage": "counting",
+    "percent": 100,
+    "detail": null
+   }
+  ],
+  [
+   "remote: Compressing objects: 100% (30/30), done.",
+   {
+    "stage": "counting",
+    "percent": 100,
+    "detail": null
+   }
+  ],
+  [
+   "remote: Total 1234 (delta 5), reused 1000 (delta 2), pack-reused 0",
+   null
+  ],
+  [
+   "Receiving objects:   0% (1/1234)",
+   {
+    "stage": "receiving",
+    "percent": 0,
+    "detail": null
+   }
+  ],
+  [
+   "Receiving objects:  45% (556/1234), 1.20 MiB | 1.10 MiB/s",
+   {
+    "stage": "receiving",
+    "percent": 45,
+    "detail": "1.20 MiB | 1.10 MiB/s"
+   }
+  ],
+  [
+   "Receiving objects: 100% (1234/1234), 2.00 MiB | 1.10 MiB/s, done.",
+   {
+    "stage": "receiving",
+    "percent": 100,
+    "detail": "2.00 MiB | 1.10 MiB/s"
+   }
+  ],
+  [
+   "Receiving objects: 100% (3/3), done.",
+   {
+    "stage": "receiving",
+    "percent": 100,
+    "detail": null
+   }
+  ],
+  [
+   "Resolving deltas:  99% (10/11)",
+   {
+    "stage": "resolving",
+    "percent": 99,
+    "detail": null
+   }
+  ],
+  [
+   "Resolving deltas: 100% (11/11), done.",
+   {
+    "stage": "resolving",
+    "percent": 100,
+    "detail": null
+   }
+  ],
+  [
+   "Updating files:  12% (12/100)",
+   {
+    "stage": "checkout",
+    "percent": 12,
+    "detail": null
+   }
+  ],
+  [
+   "Checking out files: 100% (7/7), done.",
+   {
+    "stage": "checkout",
+    "percent": 100,
+    "detail": null
+   }
+  ],
+  [
+   "Filtering content:  50% (1/2), 10.00 MiB | 5.00 MiB/s",
+   {
+    "stage": "checkout",
+    "percent": 50,
+    "detail": "10.00 MiB | 5.00 MiB/s"
+   }
+  ],
+  [
+   "  Receiving objects:  10% (1/10)  ",
+   {
+    "stage": "receiving",
+    "percent": 10,
+    "detail": null
+   }
+  ],
+  [
+   "Receiving objects:  10% (1/10) and more",
+   {
+    "stage": "receiving",
+    "percent": null,
+    "detail": null
+   }
+  ],
+  [
+   "Receiving objects: 250% (25/10)",
+   {
+    "stage": "receiving",
+    "percent": 100,
+    "detail": null
+   }
+  ],
+  [
+   "Receiving objects: 99999999999999999999999% (1/1)",
+   {
+    "stage": "receiving",
+    "percent": 100,
+    "detail": null
+   }
+  ],
+  [
+   "Receiving objects: 10% (1/10), done.   ",
+   {
+    "stage": "receiving",
+    "percent": 10,
+    "detail": null
+   }
+  ],
+  [
+   "Receiving objects: done.",
+   {
+    "stage": "receiving",
+    "percent": null,
+    "detail": null
+   }
+  ],
+  [
+   "Receiving objects:",
+   {
+    "stage": "receiving",
+    "percent": null,
+    "detail": null
+   }
+  ],
+  [
+   "Cloning into 'app'...",
+   null
+  ],
+  [
+   "fatal: repository 'x' does not exist",
+   null
+  ],
+  [
+   "remote: Repository not found.",
+   null
+  ],
+  [
+   "warning: You appear to have cloned an empty repository.",
+   null
+  ],
+  [
+   "Unpacking objects: 100% (3/3), done.",
+   null
+  ],
+  [
+   "",
+   null
+  ]
+ ],
+ "lfs": [
+  [
+   1,
+   {
+    "stage": "checkout",
+    "percent": null,
+    "detail": "Downloading Git LFS objects: 0.0 MiB in progress"
+   }
+  ],
+  [
+   1048576,
+   {
+    "stage": "checkout",
+    "percent": 40,
+    "detail": "Downloading Git LFS objects: 1.0 MiB in progress"
+   }
+  ],
+  [
+   104857600,
+   {
+    "stage": "checkout",
+    "percent": 40,
+    "detail": "Downloading Git LFS objects: 100.0 MiB in progress"
+   }
+  ],
+  [
+   1073741823,
+   {
+    "stage": "checkout",
+    "percent": null,
+    "detail": "Downloading Git LFS objects: 1024.0 MiB in progress"
+   }
+  ],
+  [
+   1073741824,
+   {
+    "stage": "checkout",
+    "percent": 40,
+    "detail": "Downloading Git LFS objects: 1.00 GiB in progress"
+   }
+  ],
+  [
+   5368709120,
+   {
+    "stage": "checkout",
+    "percent": 40,
+    "detail": "Downloading Git LFS objects: 5.00 GiB in progress"
+   }
+  ]
+ ]
+}
