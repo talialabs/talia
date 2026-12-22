@@ -450,17 +450,30 @@ impl Events {
             }
         }
         let roots: Vec<String> = targets.iter().map(|it| it.turn.clone()).collect();
-        targets.extend(self.stopping_children(&roots));
+        // Also those an earlier Stop marked, which may not have come to them.
+        targets.extend(self.stop_where(|events, turn| events.descends(turn, &roots)));
         targets
     }
 
-    /// Marks the turns of the subagents of these turns as being stopped,
-    /// those that are not yet.
-    pub fn stopping_children(&mut self, roots: &[String]) -> Vec<StopTarget> {
-        self.stop_where(|events, turn| events.descends(turn, roots))
+    /// The turns that run among these and below them, without those `told`.
+    pub fn stopping_late(&mut self, roots: &[String], told: &HashSet<String>) -> Vec<StopTarget> {
+        self.stop_where(|events, turn| {
+            !told.contains(&turn.native) && events.is_at_work(turn, roots)
+        })
     }
 
-    /// The same for all subagents of a thread, whichever turn started them.
+    fn is_at_work(&self, turn: &Turn, roots: &[String]) -> bool {
+        turn.phase == Phase::Active && (roots.contains(&turn.native) || self.descends(turn, roots))
+    }
+
+    /// All that run among these turns and below them.
+    pub fn at_work(&self, roots: &[String]) -> Vec<String> {
+        let turns = self.turns.values();
+        let left = turns.filter(|turn| self.is_at_work(turn, roots));
+        left.map(|turn| turn.native.clone()).collect()
+    }
+
+    /// Those of all subagents of a thread, whichever turn started them.
     pub fn stopping_children_of(&mut self, thread: &ProviderThreadId) -> Vec<StopTarget> {
         self.stop_where(|events, turn| {
             turn.phase == Phase::Active && events.descends_from(turn, thread)
@@ -469,7 +482,7 @@ impl Events {
 
     fn stop_where(&mut self, is_one: impl Fn(&Self, &Turn) -> bool) -> Vec<StopTarget> {
         let found: Vec<String> = { self.turns.iter() }
-            .filter(|(_, turn)| turn.phase != Phase::Over && !turn.interrupting)
+            .filter(|(_, turn)| turn.phase != Phase::Over)
             .filter(|(_, turn)| is_one(self, turn))
             .map(|(id, _)| id.clone())
             .collect();
@@ -496,6 +509,15 @@ impl Events {
 
     fn of<'a>(&'a self, turns: &'a [String]) -> impl Iterator<Item = &'a Turn> {
         turns.iter().filter_map(|turn| self.turns.get(turn))
+    }
+
+    /// Ends turns here, whether or not Codex did.
+    pub fn closed(&mut self, turns: &[String], now: Timestamp) -> Step {
+        let mut step = Step::default();
+        for id in turns {
+            self.finish(id, Ending::interrupted(), now, now, &mut step);
+        }
+        step
     }
 
     /// The Stop is done: ends what Codex did not, and what a finished turn left.
@@ -584,17 +606,20 @@ pub(crate) struct StopTarget {
     pub queued: bool,
     /// It is a subagent's.
     pub child: bool,
+    /// Another Stop has not ended it yet.
+    pub joined: bool,
 }
 
 impl StopTarget {
     fn of(turn: &mut Turn) -> Self {
-        turn.interrupting = true;
+        let joined = std::mem::replace(&mut turn.interrupting, true);
         Self {
             turn: turn.native.clone(),
             native_thread: turn.native_thread.clone(),
             active: turn.phase == Phase::Active,
             queued: turn.queued,
             child: false,
+            joined,
         }
     }
 }

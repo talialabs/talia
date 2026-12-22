@@ -12,10 +12,65 @@
   "home/codex/sessions/2026/12/11/moved.jsonl": "{\"timestamp\":\"2026-12-11T08:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"c-moved\"}}\n{\"timestamp\":\"2026-12-11T08:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-test\",\"turn_id\":\"t1\"}}\n{\"timestamp\":\"2026-12-11T08:00:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44},\"total_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44}}}}\n{\"timestamp\":\"2026-12-11T08:00:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44}}}}\n",
   "home/codex/archived_sessions/moved.jsonl": "{\"timestamp\":\"2026-12-11T08:00:00.000Z\",\"type\":\"session_meta\",\"payload\":{\"id\":\"c-moved\"}}\n{\"timestamp\":\"2026-12-11T08:00:01.000Z\",\"type\":\"turn_context\",\"payload\":{\"model\":\"gpt-test\",\"turn_id\":\"t1\"}}\n{\"timestamp\":\"2026-12-11T08:00:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44},\"total_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44}}}}\n{\"timestamp\":\"2026-12-11T08:00:02.000Z\",\"type\":\"event_msg\",\"payload\":{\"type\":\"token_count\",\"info\":{\"last_token_usage\":{\"input_tokens\":40,\"cached_input_tokens\":0,\"output_tokens\":4,\"reasoning_output_tokens\":0,\"total_tokens\":44}}}}\n",
   "home/.pi/agent/sessions/x/a.jsonl": "{\"type\":\"session\",\"version\":3,\"id\":\"p-a\",\"timestamp\":\"2026-12-11T12:00:00.000Z\"}\n{\"type\":\"message\",\"id\":\"m1\",\"timestamp\":\"2026-12-11T12:00:01.000Z\",\"message\":{\"role\":\"assistant\",\"provider\":\"anthropic\",\"model\":\"claude-opus-4-8\",\"usage\":{\"input\":100,\"output\":10,\"cacheRead\":20,\"cacheWrite\":30,\"cacheWrite1h\":40,\"reasoning\":99,\"cost\":{\"total\":0.02}}}}\n{\"type\":\"message\",\"id\":\"m2\",\"timestamp\":\"2026-12-11T12:00:02.000Z\",\"message\":{\"role\":\"assistant\",\"provider\":\"anthropic\",\"model\":\"asked\",\"responseModel\":\"claude-opus-4-8\",\"usage\":{\"input\":1000.7,\"output\":-1,\"cost\":{\"total\":0}}}}\n{\"type\":\"message\",\"id\":\"m3\",\"timestamp\":\"2026-12-11T12:00:03.000Z\",\"message\":{\"role\":\"toolResult\",\"usage\":{\"input\":5,\"output\":5}}}\n{\"type\":\"usage\",\"id\":\"m4\",\"timestamp\":\"2026-12-11T12:00:04.000Z\",\"provider\":\"nobody\",\"model\":\"unknown\",\"usage\":{\"output\":3}}\n{\"type\":\"compaction\",\"id\":\"m5\",\"timestamp\":\"2026-12-11T12:00:05.000Z\",\"usage\":{\"input\":7,\"cost\":{\"total\":0.5}}}\n{\"type\":\"message\",\"id\":\"m6\",\"timestamp\":\"2026-12-11T12:00:06.000Z\",\"message\":{\"role\":\"assistant\",\"provider\":\"anthropic\",\"model\":\"claude-opus-4-8\",\"usage\":{}}}\n{\"type\":\"message\",\"id\":\"m7\",\"timestamp\":\"2026-12-11T12:00:07.000Z\",\"message\":{\"role\":\"user\",\"usage\":{\"input\":1}}}\n",
-  "home/pi launched/b.jsonl": "{\"type\":\"session\",\"version\":3,\"id\":\"p-b\",\"timestamp\":\"2026-12-11T12:00:00.000Z\"}\n{\"type\":\"message\",\"id\":\"m1\",\"timestamp\":\"2026-12-11T12:00:01.000Z\",\"message\":{\"role\":\"assistant\",\"provider\":\"anthropic\",\"model\":\"claude-opus-4-8\",\"usage\":{\"input\":100,\"output\":10,\"cacheRead\":20,\"cacheWrite\":30,\"cacheWrite1h\":40,\"cost\":{\"total\":0.02}}}}\n{\"type\":\"message\",\"id\":\"m8\",\"timestamp\":\"2026-12-11T13:00:00.000Z\",\"message\":{\"role\":\"assistant\",\"provider\":\"anthropic\",\"model\":\"claude-opus-4-8\",\"usage\":{\"input\":2,\"output\":2}}}\n"
+  "home/pi launched/b.jsonl": "{\"type\":\"session\",\"version\":3,\"id\":\"p-b\",\"timestamp\":\"2026-12-11T12:00:00.000Z\"}\n{\"type\":\"message\",\"id\":\"m1\",\"timestamp\":\"2026-12-11T12:00:01.000Z\",\"message\":{\"role\":\"assistant\",\"provider\":\"anthropic\",\"model\":\"claude-opus-4-8\",\"usage\":{\"input\":100,\"output\":10,\"cacheRead\":20,\"cacheWrite\":30,\"cacheWrite1h\":40,\"cost\":{\"total\":0.02}}}}\n{\"type\":\"message\",\"id\":\"m8\",\"timestamp\":\"2026-12-11T13:00:00.000Z\",\"message\":{\"role\":\"assistant\",\"provider\":\"anthropic\",\"model\":\"claude-opus-4-8\",\"usage\":{\"input\":2,\"output\":2}}}\n",
+  "home/.grok/sessions/p/g-1/updates.jsonl": "{\"timestamp\":1796997600,\"params\":{\"sessionId\":\"g-1\",\"update\":{\"sessionUpdate\":\"agent_message_chunk\",\"usage\":{\"inputTokens\":1,\"outputTokens\":1}}}}\n{\"timestamp\":1796997601,\"params\":{\"sessionId\":\"g-1\",\"update\":{\"sessionUpdate\":\"turn_completed\",\"prompt_id\":\"p1\",\"usage\":{\"inputTokens\":1000,\"outputTokens\":100,\"cachedReadTokens\":400}}}}\n{\"timestamp\":1796997660,\"params\":{\"sessionId\":\"g-1\",\"update\":{\"sessionUpdate\":\"turn_completed\",\"prompt_id\":\"p2\",\"usage\":{\"inputTokens\":3000,\"outputTokens\":300,\"costUsdTicks\":5000000000,\"modelCalls\":3,\"modelUsage\":{\"grok-4\":{\"inputTokens\":2000,\"outputTokens\":200,\"cachedReadTokens\":100,\"cacheCreationTokens\":50,\"reasoningTokens\":999,\"costUsdTicks\":2000000000},\"grok-mini\":{\"inputTokens\":1000,\"outputTokens\":100},\"\":{\"inputTokens\":5,\"outputTokens\":5},\"grok-idle\":{\"inputTokens\":0,\"outputTokens\":0}}}}}}\n{\"timestamp\":1796997720,\"params\":{\"sessionId\":\"g-1\",\"update\":{\"sessionUpdate\":\"turn_completed\",\"prompt_id\":\"p3\",\"usage\":{\"inputTokens\":300000,\"outputTokens\":1000,\"modelCalls\":4}}}}\n{\"params\":{\"sessionId\":\"g-1\",\"_meta\":{\"agentTimestampMs\":1796997751000},\"update\":{\"sessionUpdate\":\"turn_completed\",\"prompt_id\":\"p4\",\"usage\":{\"inputTokens\":300000,\"outputTokens\":1000,\"modelCalls\":1}}}}\n{\"timestamp\":1796997780,\"params\":{\"sessionId\":\"g-1\",\"update\":{\"sessionUpdate\":\"turn_completed\",\"prompt_id\":\"p5\",\"usage\":{\"inputTokens\":300000,\"outputTokens\":1000,\"modelUsage\":{\"grok-tiered\":{\"inputTokens\":300000,\"outputTokens\":1000,\"modelCalls\":2}}}}}}\n{\"timestamp\":1796997840,\"params\":{\"sessionId\":\"g-1\",\"update\":{\"sessionUpdate\":\"turn_completed\",\"usage\":{\"inputTokens\":10,\"outputTokens\":10}}}}\n{\"timestamp\":1796997840,\"params\":{\"sessionId\":\"g-1\",\"update\":{\"sessionUpdate\":\"turn_completed\",\"usage\":{\"inputTokens\":10,\"outputTokens\":10}}}}\n{\"timestamp\":1796997900,\"params\":{\"sessionId\":\"g-1\",\"update\":{\"sessionUpdate\":\"turn_completed\",\"prompt_id\":\"p6\",\"usage\":{\"inputTokens\":0,\"outputTokens\":0}}}}\n{\"params\":{\"update\":{\"sessionUpdate\":\"turn_completed\"\n",
+  "home/.grok/sessions/p/g-2/updates.jsonl": "{\"timestamp\":1796997601,\"params\":{\"sessionId\":\"g-1\",\"update\":{\"sessionUpdate\":\"turn_completed\",\"prompt_id\":\"p1\",\"usage\":{\"inputTokens\":2000,\"outputTokens\":90,\"cachedReadTokens\":400}}}}\n{\"timestamp\":1797001200,\"params\":{\"sessionId\":\"g-2\",\"update\":{\"sessionUpdate\":\"turn_completed\",\"prompt_id\":\"p1\",\"usage\":{\"inputTokens\":500,\"outputTokens\":50,\"costUsdTicks\":1000000000}}}}\n",
+  "home/.grok/sessions/p/g-2/other.jsonl": "{\"timestamp\":1797001200,\"params\":{\"sessionId\":\"g-1\",\"update\":{\"sessionUpdate\":\"turn_completed\",\"prompt_id\":\"x\",\"usage\":{\"inputTokens\":9000,\"outputTokens\":9000}}}}\n",
+  "home/grokwork/sessions/w/updates.jsonl": "{\"timestamp\":1797004800,\"params\":{\"sessionId\":\"w-1\",\"update\":{\"sessionUpdate\":\"turn_completed\",\"prompt_id\":\"w\",\"usage\":{\"inputTokens\":70,\"outputTokens\":7}}}}\n",
+  "home/grokoff/sessions/w/updates.jsonl": "{\"timestamp\":1797004800,\"params\":{\"sessionId\":\"o-1\",\"update\":{\"sessionUpdate\":\"turn_completed\",\"prompt_id\":\"o\",\"usage\":{\"inputTokens\":7000,\"outputTokens\":7000}}}}\n",
+  "home/.local/share/opencode/storage/message/s/old-only.json": "{\"role\":\"assistant\",\"sessionID\":\"old\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"time\":{\"created\":1797008400000},\"tokens\":{\"input\":100,\"output\":10}}",
+  "home/.local/share/opencode/storage/message/s/m-a.json": "{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"time\":{\"created\":1797008400000},\"tokens\":{\"input\":999999,\"output\":10}}",
+  "home/.local/share/opencode/storage/message/s/user.json": "{\"role\":\"user\",\"time\":{\"created\":1797008400000},\"modelID\":\"gpt-test\",\"tokens\":{\"input\":5}}",
+  "home/.local/share/opencode/storage/message/s/broken.json": "{",
+  "home/opencode-bad/opencode.db": "this is not a database"
  },
  "compressed": {
   "home/.claude/projects/b/packed.jsonl.zst": "{\"type\":\"assistant\",\"timestamp\":\"2026-12-12T02:00:00.000Z\",\"sessionId\":\"s4\",\"requestId\":\"req_msg_27\",\"message\":{\"id\":\"msg_27\",\"model\":\"claude-haiku-4-5-20251001\",\"role\":\"assistant\",\"content\":[],\"usage\":{\"input_tokens\":9,\"output_tokens\":9,\"cache_read_input_tokens\":0,\"cache_creation_input_tokens\":0}}}\n"
+ },
+ "databases": {
+  "home/.local/share/opencode/opencode.db": [
+   "CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, time_created INTEGER, time_updated INTEGER, data TEXT)",
+   "CREATE TABLE session_message (id TEXT PRIMARY KEY, session_id TEXT, type TEXT, seq INTEGER, time_created INTEGER, data TEXT)",
+   "CREATE TABLE session_v2 (id TEXT PRIMARY KEY, fork_session_id TEXT, fork_boundary TEXT, time_created INTEGER)",
+   "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('m-a', 's-a', 1796972400000, 1796972400000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":1000,\"output\":100,\"reasoning\":30,\"cache\":{\"read\":500,\"write\":20}},\"time\":{\"created\":1796972401000}}')",
+   "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('m-user', 's-a', 1796972402000, 1796972402000, '{\"role\":\"user\",\"modelID\":\"gpt-test\",\"tokens\":{\"input\":5000}}')",
+   "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('m-bad', 's-a', 1796972403000, 1796972403000, '{not json')",
+   "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('m-nomodel', 's-a', 1796972404000, 1796972404000, '{\"role\":\"assistant\",\"tokens\":{\"input\":1}}')",
+   "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('m-empty', 's-a', 1796972405000, 1796972405000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":0,\"output\":0}}')",
+   "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('m-paid', 's-a', 1796972406000, 1796972406000, '{\"role\":\"assistant\",\"modelID\":\"nobody-knows\",\"providerID\":\"openai\",\"tokens\":{\"input\":0,\"output\":0},\"cost\":0.125}')",
+   "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('m-free', 's-a', 1796972407000, 1796972407000, '{\"role\":\"assistant\",\"modelID\":\"deepseek-free\",\"providerID\":\"opencode\",\"tokens\":{\"input\":50,\"output\":5},\"cost\":0}')",
+   "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('m-pickle', 's-a', 1796972408000, 1796972408000, '{\"role\":\"assistant\",\"modelID\":\"big-pickle\",\"providerID\":\"opencode\",\"tokens\":{\"input\":50,\"output\":5},\"cost\":0}')",
+   "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('m-zero', 's-a', 1796972409000, 1796972409000, '{\"role\":\"assistant\",\"modelID\":\"claude-opus-4-8\",\"providerID\":\"anthropic\",\"tokens\":{\"input\":100,\"output\":10},\"cost\":0}')",
+   "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('m-cost', 's-a', 1796972410000, 1796972410000, '{\"role\":\"assistant\",\"modelID\":\"claude-opus-4-8\",\"providerID\":\"anthropic\",\"tokens\":{\"input\":100,\"output\":10},\"cost\":0.5}')",
+   "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('m-go', 's-a', 1796972411000, 1796972411000, '{\"model\":{\"id\":\"mimo\",\"providerID\":\"opencode-go\"},\"tokens\":{\"input\":1000,\"output\":100}}')",
+   "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('m-nvidia', 's-a', 1796972412000, 1796972412000, '{\"model\":{\"modelID\":\"z-ai/glm\",\"providerID\":\"nvidia\"},\"tokens\":{\"input\":1000,\"output\":100}}')",
+   "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('m-old', 's-a', 1796972413000, 1796972413000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":7,\"output\":7},\"time\":{\"created\":1793491200000}}')",
+   "INSERT INTO message (id, session_id, time_created, time_updated, data) VALUES ('m-badtime', 's-a', 1796972414000, 1796972414000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":7,\"output\":7},\"time\":{\"created\":\"soon\"}}')",
+   "INSERT INTO session_message (id, session_id, type, seq, time_created, data) VALUES ('n-1', 'root', 'assistant', 1, 1796976000000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":10,\"output\":1}}')",
+   "INSERT INTO session_message (id, session_id, type, seq, time_created, data) VALUES ('n-2', 'root', 'assistant', 2, 1796976001000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":20,\"output\":2}}')",
+   "INSERT INTO session_message (id, session_id, type, seq, time_created, data) VALUES ('n-3', 'root', 'assistant', 3, 1796976002000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":40,\"output\":4}}')",
+   "INSERT INTO session_message (id, session_id, type, seq, time_created, data) VALUES ('n-compact', 'root', 'compaction', 4, 1796976003000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":80,\"output\":8}}')",
+   "INSERT INTO session_message (id, session_id, type, seq, time_created, data) VALUES ('n-other', 'root', 'user', 5, 1796976004000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":160,\"output\":16}}')",
+   "INSERT INTO session_v2 (id, fork_session_id, fork_boundary, time_created) VALUES ('fork', 'root', '{\"type\":\"through\",\"messageID\":\"n-2\"}', 1796979600000)",
+   "INSERT INTO session_message (id, session_id, type, seq, time_created, data) VALUES ('f-1', 'fork', 'assistant', 1, 1796976000000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":10,\"output\":1}}')",
+   "INSERT INTO session_message (id, session_id, type, seq, time_created, data) VALUES ('f-2', 'fork', 'assistant', 2, 1796976001000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":20,\"output\":2}}')",
+   "INSERT INTO session_message (id, session_id, type, seq, time_created, data) VALUES ('f-3', 'fork', 'assistant', 3, 1796979601000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":320,\"output\":32}}')",
+   "INSERT INTO session_v2 (id, fork_session_id, fork_boundary, time_created) VALUES ('before', 'root', '{\"type\":\"before\",\"messageID\":\"n-2\"}', 1796981400000)",
+   "INSERT INTO session_message (id, session_id, type, seq, time_created, data) VALUES ('b-1', 'before', 'assistant', 1, 1796976000000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":10,\"output\":1}}')",
+   "INSERT INTO session_message (id, session_id, type, seq, time_created, data) VALUES ('b-2', 'before', 'assistant', 2, 1796981460000, '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":640,\"output\":64}}')"
+  ],
+  "home/.local/share/opencode/opencode-work.db": [
+   "CREATE TABLE message (id TEXT PRIMARY KEY, session_id TEXT, data TEXT)",
+   "INSERT INTO message (id, session_id, data) VALUES ('m-a', 's-a', '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":77,\"output\":7},\"time\":{\"created\":1796983200000}}')",
+   "INSERT INTO message (id, session_id, data) VALUES ('w-1', 's-w', '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":77,\"output\":7},\"time\":{\"created\":1796983200000}}')",
+   "INSERT INTO message (id, session_id, data) VALUES ('w-2', 's-w', '{\"role\":\"assistant\",\"modelID\":\"gpt-test\",\"providerID\":\"openai\",\"tokens\":{\"input\":77,\"output\":7}}')"
+  ],
+  "home/.local/share/opencode/not-opencode.db": [
+   "CREATE TABLE message (id TEXT, data TEXT)"
+  ],
+  "home/opencode-empty/opencode.db": [
+   "CREATE TABLE unrelated (id TEXT)"
+  ]
  },
  "prices": {
   "sample_spec": {
@@ -90,6 +145,37 @@
   "no-output": {
    "input_cost_per_token": 1
   },
+  "grok-4": {
+   "input_cost_per_token": 0.000003,
+   "output_cost_per_token": 0.000015,
+   "cache_read_input_token_cost": 7.5e-7
+  },
+  "xai/grok-mini": {
+   "input_cost_per_token": 0.000001,
+   "output_cost_per_token": 0.000002
+  },
+  "grok-tiered": {
+   "input_cost_per_token": 0.000001,
+   "output_cost_per_token": 0.000002,
+   "input_cost_per_token_above_200k_tokens": 0.00001,
+   "output_cost_per_token_above_200k_tokens": 0.00002
+  },
+  "grok": {
+   "input_cost_per_token": 0.000002,
+   "output_cost_per_token": 0.00001
+  },
+  "opencode_go/mimo": {
+   "input_cost_per_token": 5e-7,
+   "output_cost_per_token": 0.0000015
+  },
+  "mimo": {
+   "input_cost_per_token": 0.00005,
+   "output_cost_per_token": 0.00005
+  },
+  "zai/glm": {
+   "input_cost_per_token": 0.000001,
+   "output_cost_per_token": 0.000003
+  },
   "gpt-test": {
    "input_cost_per_token": 0.000002,
    "output_cost_per_token": 0.000008,
@@ -162,6 +248,64 @@
    "config": {
     "homePath": "~/codex-new"
    }
+  },
+  "opencode": {
+   "driver": "opencode",
+   "enabled": true,
+   "usageAccess": "allowed"
+  },
+  "opencode-bad": {
+   "driver": "opencode",
+   "enabled": true,
+   "usageAccess": "allowed",
+   "environment": [
+    {
+     "name": "OPENCODE_DATA_DIR",
+     "value": "~/opencode-bad, ~/opencode-empty,~/opencode-none",
+     "sensitive": false
+    }
+   ]
+  },
+  "opencode-unasked": {
+   "driver": "opencode",
+   "enabled": true,
+   "environment": [
+    {
+     "name": "XDG_DATA_HOME",
+     "value": "/nowhere",
+     "sensitive": false
+    }
+   ]
+  },
+  "grok": {
+   "driver": "grok",
+   "enabled": true,
+   "usageAccess": "allowed"
+  },
+  "grokwork": {
+   "driver": "grok",
+   "usageAccess": "allowed",
+   "config": {
+    "enabled": true
+   },
+   "environment": [
+    {
+     "name": "GROK_HOME",
+     "value": "~/grokwork",
+     "sensitive": false
+    }
+   ]
+  },
+  "grokoff": {
+   "driver": "grok",
+   "usageAccess": "allowed",
+   "environment": [
+    {
+     "name": "GROK_HOME",
+     "value": "~/grokoff",
+     "sensitive": false
+    }
+   ]
   },
   "pi": {
    "driver": "pi",
@@ -629,6 +773,303 @@
       },
       {
        "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 601120,
+        "cachedInputTokens": 400,
+        "cacheCreationTokens": 0,
+        "outputTokens": 2160,
+        "reasoningTokens": 0
+       },
+       "costUsd": 1.32314,
+       "cacheSavingsUsd": 0,
+       "pricedCachedInputTokens": 0,
+       "categoryCostUsd": {
+        "input": 1.267907,
+        "cacheRead": 0.0008,
+        "cacheWrite": 0,
+        "output": 0.054433
+       },
+       "costSource": "modelPriced",
+       "records": 6,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 2
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok",
+       "sourcePath": "{root}/home/grokwork/sessions",
+       "totals": {
+        "uncachedInputTokens": 70,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 7,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00021,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00014,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00007
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok-4",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 1850,
+        "cachedInputTokens": 100,
+        "cacheCreationTokens": 50,
+        "outputTokens": 200,
+        "reasoningTokens": 200
+       },
+       "costUsd": 0.2,
+       "cacheSavingsUsd": 0.000225,
+       "pricedCachedInputTokens": 100,
+       "categoryCostUsd": {
+        "input": 0.126496,
+        "cacheRead": 0.001709,
+        "cacheWrite": 0.003419,
+        "output": 0.068376
+       },
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok-mini",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 100,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.3,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.25,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.05
+       },
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok-tiered",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 300000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 1000,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.302,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.3,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.002
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "big-pickle",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 50,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "claude-opus-4-8",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 200,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 20,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.50075,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.333833,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.166917
+       },
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "deepseek-free",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 50,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 2287,
+        "cachedInputTokens": 500,
+        "cacheCreationTokens": 20,
+        "outputTokens": 258,
+        "reasoningTokens": 30
+       },
+       "costUsd": 0.0067779999999999984,
+       "cacheSavingsUsd": 0.0009,
+       "pricedCachedInputTokens": 500,
+       "categoryCostUsd": {
+        "input": 0.004574,
+        "cacheRead": 0.0001,
+        "cacheWrite": 0.00004,
+        "output": 0.002064
+       },
+       "costSource": "modelPriced",
+       "records": 9,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 6
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "mimo",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 100,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00065,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0005,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00015
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "nobody-knows",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 0,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.125,
+       "cacheSavingsUsd": 0,
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "z-ai/glm",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 100,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0013,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0003
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
        "provider": "pi",
        "model": "anthropic/claude-opus-4-8",
        "sourcePath": "{root}/home/pi launched",
@@ -791,13 +1232,19 @@
         "{root}/home/codex-new/archived_sessions",
         "{root}/base/userdata/usage/codex-samples/636f6465782d756e61736b6564"
        ]
+      },
+      {
+       "instanceId": "opencode-unasked",
+       "driver": "opencode",
+       "provider": "opencode",
+       "paths": []
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 17
+      "knownModels": 26
      },
      "sources": [
       {
@@ -883,6 +1330,90 @@
        "malformedRecords": 0,
        "distinctSessions": 1,
        "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "grok",
+        "resolvedHomePath": "{root}/home/.grok/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 2,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "grok",
+        "resolvedHomePath": "{root}/home/grokwork/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/.local/share/opencode",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 3,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 6,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-bad",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some OpenCode history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-empty",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some OpenCode history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-none",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
       }
      ]
     }
@@ -1246,6 +1777,303 @@
       },
       {
        "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 601120,
+        "cachedInputTokens": 400,
+        "cacheCreationTokens": 0,
+        "outputTokens": 2160,
+        "reasoningTokens": 0
+       },
+       "costUsd": 1.32314,
+       "cacheSavingsUsd": 0,
+       "pricedCachedInputTokens": 0,
+       "categoryCostUsd": {
+        "input": 1.267907,
+        "cacheRead": 0.0008,
+        "cacheWrite": 0,
+        "output": 0.054433
+       },
+       "costSource": "modelPriced",
+       "records": 6,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 2
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok",
+       "sourcePath": "{root}/home/grokwork/sessions",
+       "totals": {
+        "uncachedInputTokens": 70,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 7,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00021,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00014,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00007
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok-4",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 1850,
+        "cachedInputTokens": 100,
+        "cacheCreationTokens": 50,
+        "outputTokens": 200,
+        "reasoningTokens": 200
+       },
+       "costUsd": 0.2,
+       "cacheSavingsUsd": 0.000225,
+       "pricedCachedInputTokens": 100,
+       "categoryCostUsd": {
+        "input": 0.126496,
+        "cacheRead": 0.001709,
+        "cacheWrite": 0.003419,
+        "output": 0.068376
+       },
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok-mini",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 100,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.3,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.25,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.05
+       },
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok-tiered",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 300000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 1000,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.302,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.3,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.002
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "big-pickle",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 50,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "claude-opus-4-8",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 200,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 20,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.50075,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.333833,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.166917
+       },
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "deepseek-free",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 50,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 2287,
+        "cachedInputTokens": 500,
+        "cacheCreationTokens": 20,
+        "outputTokens": 258,
+        "reasoningTokens": 30
+       },
+       "costUsd": 0.0067779999999999984,
+       "cacheSavingsUsd": 0.0009,
+       "pricedCachedInputTokens": 500,
+       "categoryCostUsd": {
+        "input": 0.004574,
+        "cacheRead": 0.0001,
+        "cacheWrite": 0.00004,
+        "output": 0.002064
+       },
+       "costSource": "modelPriced",
+       "records": 9,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 6
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "mimo",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 100,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00065,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0005,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00015
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "nobody-knows",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 0,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.125,
+       "cacheSavingsUsd": 0,
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "z-ai/glm",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 100,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0013,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0003
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
        "provider": "pi",
        "model": "anthropic/claude-opus-4-8",
        "sourcePath": "{root}/home/pi launched",
@@ -1356,13 +2184,19 @@
         "{root}/home/codex-new/archived_sessions",
         "{root}/base/userdata/usage/codex-samples/636f6465782d756e61736b6564"
        ]
+      },
+      {
+       "instanceId": "opencode-unasked",
+       "driver": "opencode",
+       "provider": "opencode",
+       "paths": []
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 17
+      "knownModels": 26
      },
      "sources": [
       {
@@ -1448,6 +2282,90 @@
        "malformedRecords": 0,
        "distinctSessions": 1,
        "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "grok",
+        "resolvedHomePath": "{root}/home/.grok/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 2,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "grok",
+        "resolvedHomePath": "{root}/home/grokwork/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/.local/share/opencode",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 3,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 6,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-bad",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some OpenCode history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-empty",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some OpenCode history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-none",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
       }
      ]
     }
@@ -1894,6 +2812,303 @@
       },
       {
        "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 601120,
+        "cachedInputTokens": 400,
+        "cacheCreationTokens": 0,
+        "outputTokens": 2160,
+        "reasoningTokens": 0
+       },
+       "costUsd": 1.32314,
+       "cacheSavingsUsd": 0,
+       "pricedCachedInputTokens": 0,
+       "categoryCostUsd": {
+        "input": 1.267907,
+        "cacheRead": 0.0008,
+        "cacheWrite": 0,
+        "output": 0.054433
+       },
+       "costSource": "modelPriced",
+       "records": 6,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 2
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok",
+       "sourcePath": "{root}/home/grokwork/sessions",
+       "totals": {
+        "uncachedInputTokens": 70,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 7,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00021,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00014,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00007
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok-4",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 1850,
+        "cachedInputTokens": 100,
+        "cacheCreationTokens": 50,
+        "outputTokens": 200,
+        "reasoningTokens": 200
+       },
+       "costUsd": 0.2,
+       "cacheSavingsUsd": 0.000225,
+       "pricedCachedInputTokens": 100,
+       "categoryCostUsd": {
+        "input": 0.126496,
+        "cacheRead": 0.001709,
+        "cacheWrite": 0.003419,
+        "output": 0.068376
+       },
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok-mini",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 100,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.3,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.25,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.05
+       },
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok-tiered",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 300000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 1000,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.302,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.3,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.002
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "big-pickle",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 50,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "claude-opus-4-8",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 200,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 20,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.50075,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.333833,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.166917
+       },
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "deepseek-free",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 50,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 2287,
+        "cachedInputTokens": 500,
+        "cacheCreationTokens": 20,
+        "outputTokens": 258,
+        "reasoningTokens": 30
+       },
+       "costUsd": 0.0067779999999999984,
+       "cacheSavingsUsd": 0.0009,
+       "pricedCachedInputTokens": 500,
+       "categoryCostUsd": {
+        "input": 0.004574,
+        "cacheRead": 0.0001,
+        "cacheWrite": 0.00004,
+        "output": 0.002064
+       },
+       "costSource": "modelPriced",
+       "records": 9,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 6
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "mimo",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 100,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00065,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0005,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00015
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "nobody-knows",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 0,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.125,
+       "cacheSavingsUsd": 0,
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "z-ai/glm",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 100,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0013,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0003
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
        "provider": "pi",
        "model": "anthropic/claude-opus-4-8",
        "sourcePath": "{root}/home/pi launched",
@@ -2056,13 +3271,19 @@
         "{root}/home/codex-new/archived_sessions",
         "{root}/base/userdata/usage/codex-samples/636f6465782d756e61736b6564"
        ]
+      },
+      {
+       "instanceId": "opencode-unasked",
+       "driver": "opencode",
+       "provider": "opencode",
+       "paths": []
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 17
+      "knownModels": 26
      },
      "sources": [
       {
@@ -2148,6 +3369,90 @@
        "malformedRecords": 0,
        "distinctSessions": 1,
        "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "grok",
+        "resolvedHomePath": "{root}/home/.grok/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 2,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "grok",
+        "resolvedHomePath": "{root}/home/grokwork/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/.local/share/opencode",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 3,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 6,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-bad",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some OpenCode history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-empty",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some OpenCode history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-none",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
       }
      ]
     }
@@ -2257,6 +3562,178 @@
       },
       {
        "day": "2026-12-11",
+       "hourStart": "2026-12-11T06:30:00.000Z",
+       "provider": "opencode",
+       "model": "big-pickle",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 50,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "hourStart": "2026-12-11T06:30:00.000Z",
+       "provider": "opencode",
+       "model": "claude-opus-4-8",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 200,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 20,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.50075,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.333833,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.166917
+       },
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "hourStart": "2026-12-11T06:30:00.000Z",
+       "provider": "opencode",
+       "model": "deepseek-free",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 50,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "hourStart": "2026-12-11T06:30:00.000Z",
+       "provider": "opencode",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 500,
+        "cacheCreationTokens": 20,
+        "outputTokens": 130,
+        "reasoningTokens": 30
+       },
+       "costUsd": 0.0031799999999999997,
+       "cacheSavingsUsd": 0.0009,
+       "pricedCachedInputTokens": 500,
+       "categoryCostUsd": {
+        "input": 0.002,
+        "cacheRead": 0.0001,
+        "cacheWrite": 0.00004,
+        "output": 0.00104
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "hourStart": "2026-12-11T06:30:00.000Z",
+       "provider": "opencode",
+       "model": "mimo",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 100,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00065,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0005,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00015
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "hourStart": "2026-12-11T06:30:00.000Z",
+       "provider": "opencode",
+       "model": "nobody-knows",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 0,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.125,
+       "cacheSavingsUsd": 0,
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "hourStart": "2026-12-11T06:30:00.000Z",
+       "provider": "opencode",
+       "model": "z-ai/glm",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 100,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0013,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0003
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
        "hourStart": "2026-12-11T07:30:00.000Z",
        "provider": "codex",
        "model": "gpt-test",
@@ -2278,6 +3755,33 @@
        },
        "costSource": "modelPriced",
        "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "hourStart": "2026-12-11T07:30:00.000Z",
+       "provider": "opencode",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 150,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 15,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0004199999999999999,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0003,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00012
+       },
+       "costSource": "modelPriced",
+       "records": 4,
        "unpricedRecords": 0,
        "unpricedTokens": 0,
        "sessions": 1
@@ -2311,6 +3815,33 @@
        "unpricedRecords": 0,
        "unpricedTokens": 0,
        "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "hourStart": "2026-12-11T08:30:00.000Z",
+       "provider": "opencode",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 320,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 32,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0008959999999999999,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00064,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.000256
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
       }
      ],
      "accessRequests": [
@@ -2331,13 +3862,19 @@
         "{root}/home/codex-new/archived_sessions",
         "{root}/base/userdata/usage/codex-samples/636f6465782d756e61736b6564"
        ]
+      },
+      {
+       "instanceId": "opencode-unasked",
+       "driver": "opencode",
+       "provider": "opencode",
+       "paths": []
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 17
+      "knownModels": 26
      },
      "sources": [
       {
@@ -2423,6 +3960,90 @@
        "malformedRecords": 0,
        "distinctSessions": 0,
        "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "grok",
+        "resolvedHomePath": "{root}/home/.grok/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "grok",
+        "resolvedHomePath": "{root}/home/grokwork/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/.local/share/opencode",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 3,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 3,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-bad",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some OpenCode history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-empty",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some OpenCode history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-none",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
       }
      ]
     }
@@ -2589,13 +4210,19 @@
         "{root}/home/codex-new/archived_sessions",
         "{root}/base/userdata/usage/codex-samples/636f6465782d756e61736b6564"
        ]
+      },
+      {
+       "instanceId": "opencode-unasked",
+       "driver": "opencode",
+       "provider": "opencode",
+       "paths": []
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 17
+      "knownModels": 26
      },
      "sources": [
       {
@@ -2681,6 +4308,90 @@
        "malformedRecords": 0,
        "distinctSessions": 0,
        "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "grok",
+        "resolvedHomePath": "{root}/home/.grok/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "grok",
+        "resolvedHomePath": "{root}/home/grokwork/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/.local/share/opencode",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 3,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-bad",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some OpenCode history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-empty",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some OpenCode history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-none",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
       }
      ]
     }
@@ -3086,6 +4797,303 @@
       },
       {
        "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 601120,
+        "cachedInputTokens": 400,
+        "cacheCreationTokens": 0,
+        "outputTokens": 2160,
+        "reasoningTokens": 0
+       },
+       "costUsd": 1.32314,
+       "cacheSavingsUsd": 0,
+       "pricedCachedInputTokens": 0,
+       "categoryCostUsd": {
+        "input": 1.267907,
+        "cacheRead": 0.0008,
+        "cacheWrite": 0,
+        "output": 0.054433
+       },
+       "costSource": "modelPriced",
+       "records": 6,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 2
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok",
+       "sourcePath": "{root}/home/grokwork/sessions",
+       "totals": {
+        "uncachedInputTokens": 70,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 7,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00021,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00014,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00007
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok-4",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 1850,
+        "cachedInputTokens": 100,
+        "cacheCreationTokens": 50,
+        "outputTokens": 200,
+        "reasoningTokens": 200
+       },
+       "costUsd": 0.2,
+       "cacheSavingsUsd": 0.000225,
+       "pricedCachedInputTokens": 100,
+       "categoryCostUsd": {
+        "input": 0.126496,
+        "cacheRead": 0.001709,
+        "cacheWrite": 0.003419,
+        "output": 0.068376
+       },
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok-mini",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 100,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.3,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.25,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.05
+       },
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok-tiered",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 300000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 1000,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.302,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.3,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.002
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "big-pickle",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 50,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "claude-opus-4-8",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 200,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 20,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.50075,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.333833,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.166917
+       },
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "deepseek-free",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 50,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 2287,
+        "cachedInputTokens": 500,
+        "cacheCreationTokens": 20,
+        "outputTokens": 258,
+        "reasoningTokens": 30
+       },
+       "costUsd": 0.0067779999999999984,
+       "cacheSavingsUsd": 0.0009,
+       "pricedCachedInputTokens": 500,
+       "categoryCostUsd": {
+        "input": 0.004574,
+        "cacheRead": 0.0001,
+        "cacheWrite": 0.00004,
+        "output": 0.002064
+       },
+       "costSource": "modelPriced",
+       "records": 9,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 6
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "mimo",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 100,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00065,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0005,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00015
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "nobody-knows",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 0,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.125,
+       "cacheSavingsUsd": 0,
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "z-ai/glm",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 100,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0013,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0003
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
        "provider": "pi",
        "model": "anthropic/claude-opus-4-8",
        "sourcePath": "{root}/home/pi launched",
@@ -3208,13 +5216,19 @@
         "{root}/home/codex-new/archived_sessions",
         "{root}/base/userdata/usage/codex-samples/636f6465782d756e61736b6564"
        ]
+      },
+      {
+       "instanceId": "opencode-unasked",
+       "driver": "opencode",
+       "provider": "opencode",
+       "paths": []
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 17
+      "knownModels": 26
      },
      "sources": [
       {
@@ -3300,6 +5314,90 @@
        "malformedRecords": 0,
        "distinctSessions": 1,
        "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "grok",
+        "resolvedHomePath": "{root}/home/.grok/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 2,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "grok",
+        "resolvedHomePath": "{root}/home/grokwork/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/.local/share/opencode",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 3,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 6,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-bad",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some OpenCode history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-empty",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some OpenCode history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-none",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
       }
      ]
     }
@@ -3725,6 +5823,303 @@
       },
       {
        "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 601120,
+        "cachedInputTokens": 400,
+        "cacheCreationTokens": 0,
+        "outputTokens": 2160,
+        "reasoningTokens": 0
+       },
+       "costUsd": 1.32314,
+       "cacheSavingsUsd": 0,
+       "pricedCachedInputTokens": 0,
+       "categoryCostUsd": {
+        "input": 1.267907,
+        "cacheRead": 0.0008,
+        "cacheWrite": 0,
+        "output": 0.054433
+       },
+       "costSource": "modelPriced",
+       "records": 6,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 2
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok",
+       "sourcePath": "{root}/home/grokwork/sessions",
+       "totals": {
+        "uncachedInputTokens": 70,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 7,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00021,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.00014,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00007
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok-4",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 1850,
+        "cachedInputTokens": 100,
+        "cacheCreationTokens": 50,
+        "outputTokens": 200,
+        "reasoningTokens": 200
+       },
+       "costUsd": 0.2,
+       "cacheSavingsUsd": 0.000225,
+       "pricedCachedInputTokens": 100,
+       "categoryCostUsd": {
+        "input": 0.126496,
+        "cacheRead": 0.001709,
+        "cacheWrite": 0.003419,
+        "output": 0.068376
+       },
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok-mini",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 100,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.3,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.25,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.05
+       },
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "grok",
+       "model": "grok-tiered",
+       "sourcePath": "{root}/home/.grok/sessions",
+       "totals": {
+        "uncachedInputTokens": 300000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 1000,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.302,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.3,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.002
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "big-pickle",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 50,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "claude-opus-4-8",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 200,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 20,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.50075,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.333833,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.166917
+       },
+       "costSource": "modelPriced",
+       "records": 2,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "deepseek-free",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 50,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 5,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0,
+       "cacheSavingsUsd": 0,
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "gpt-test",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 2287,
+        "cachedInputTokens": 500,
+        "cacheCreationTokens": 20,
+        "outputTokens": 258,
+        "reasoningTokens": 30
+       },
+       "costUsd": 0.0067779999999999984,
+       "cacheSavingsUsd": 0.0009,
+       "pricedCachedInputTokens": 500,
+       "categoryCostUsd": {
+        "input": 0.004574,
+        "cacheRead": 0.0001,
+        "cacheWrite": 0.00004,
+        "output": 0.002064
+       },
+       "costSource": "modelPriced",
+       "records": 9,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 6
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "mimo",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 100,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.00065,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.0005,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.00015
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "nobody-knows",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 0,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 0,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.125,
+       "cacheSavingsUsd": 0,
+       "costSource": "providerReported",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
+       "provider": "opencode",
+       "model": "z-ai/glm",
+       "sourcePath": "{root}/home/.local/share/opencode",
+       "totals": {
+        "uncachedInputTokens": 1000,
+        "cachedInputTokens": 0,
+        "cacheCreationTokens": 0,
+        "outputTokens": 100,
+        "reasoningTokens": 0
+       },
+       "costUsd": 0.0013,
+       "cacheSavingsUsd": 0,
+       "categoryCostUsd": {
+        "input": 0.001,
+        "cacheRead": 0,
+        "cacheWrite": 0,
+        "output": 0.0003
+       },
+       "costSource": "modelPriced",
+       "records": 1,
+       "unpricedRecords": 0,
+       "unpricedTokens": 0,
+       "sessions": 1
+      },
+      {
+       "day": "2026-12-11",
        "provider": "pi",
        "model": "anthropic/claude-opus-4-8",
        "sourcePath": "{root}/home/pi launched",
@@ -3895,13 +6290,19 @@
         "{root}/home/codex-new/archived_sessions",
         "{root}/base/userdata/usage/codex-samples/636f6465782d756e61736b6564"
        ]
+      },
+      {
+       "instanceId": "opencode-unasked",
+       "driver": "opencode",
+       "provider": "opencode",
+       "paths": []
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 17
+      "knownModels": 26
      },
      "sources": [
       {
@@ -3987,6 +6388,90 @@
        "malformedRecords": 0,
        "distinctSessions": 1,
        "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "grok",
+        "resolvedHomePath": "{root}/home/.grok/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 2,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "grok",
+        "resolvedHomePath": "{root}/home/grokwork/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 1,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/.local/share/opencode",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 3,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 6,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-bad",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some OpenCode history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-empty",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some OpenCode history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-none",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
       }
      ]
     }
@@ -4024,13 +6509,19 @@
         "{root}/home/codex-new/archived_sessions",
         "{root}/base/userdata/usage/codex-samples/636f6465782d756e61736b6564"
        ]
+      },
+      {
+       "instanceId": "opencode-unasked",
+       "driver": "opencode",
+       "provider": "opencode",
+       "paths": []
       }
      ],
      "pricing": {
       "status": "cached",
       "source": "https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json",
       "fetchedAt": "now",
-      "knownModels": 17
+      "knownModels": 26
      },
      "sources": [
       {
@@ -4116,6 +6607,90 @@
        "malformedRecords": 0,
        "distinctSessions": 0,
        "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "grok",
+        "resolvedHomePath": "{root}/home/.grok/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "grok",
+        "resolvedHomePath": "{root}/home/grokwork/sessions",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 1,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/.local/share/opencode",
+        "volumeId": ""
+       },
+       "status": "ok",
+       "scannedFiles": 2,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": null
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-bad",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some OpenCode history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-empty",
+        "volumeId": ""
+       },
+       "status": "partial",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "Some OpenCode history could not be read."
+      },
+      {
+       "fingerprint": {
+        "hostId": "this-machine",
+        "provider": "opencode",
+        "resolvedHomePath": "{root}/home/opencode-none",
+        "volumeId": ""
+       },
+       "status": "missing",
+       "scannedFiles": 0,
+       "skippedFiles": 0,
+       "malformedRecords": 0,
+       "distinctSessions": 0,
+       "message": "No transcript directory on this environment."
       }
      ]
     }
