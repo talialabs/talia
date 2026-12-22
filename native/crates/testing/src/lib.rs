@@ -42,18 +42,46 @@ impl Home {
         for name in ["home", "project", "base/userdata"] {
             std::fs::create_dir_all(home.path().join(name)).expect("a folder");
         }
-        let settings = json!({"providerInstances": {"claudeAgent": {
-            "driver": "claudeAgent", "enabled": true,
-            "config": {"binaryPath": program("fake-claude").display().to_string()},
-        }}});
-        let path = home.path().join("base/userdata/settings.json");
-        std::fs::write(path, talia_json::stringify(&settings)).expect("the settings");
+        home.agent(&program("fake-claude"));
         home
     }
 
     #[must_use]
     pub fn path(&self) -> &Path {
         self.0.path()
+    }
+
+    /// Has the agent write the answer to a prompt `stream A | B | C` in pieces (`claude.py`), one
+    /// for each call of [`Home::release`].
+    #[must_use]
+    pub fn streaming(self) -> Self {
+        let gate = self.path().join("gate");
+        std::fs::create_dir_all(&gate).expect("a folder");
+        let script = include_str!("claude.py")
+            .replace("@FAKE@", &program("fake-claude").display().to_string())
+            .replace("@GATE@", &gate.display().to_string());
+        let path = self.path().join("claude.py");
+        std::fs::write(&path, script).expect("the script");
+        let run = std::os::unix::fs::PermissionsExt::from_mode(0o755);
+        std::fs::set_permissions(&path, run).expect("a program");
+        self.agent(&path);
+        self
+    }
+
+    /// Lets the streamed answer go on: the pieces are numbered from 1, and one past the last ends
+    /// the turn.
+    pub fn release(&self, number: usize) {
+        let path = self.path().join("gate").join(number.to_string());
+        std::fs::write(path, "").expect("a file");
+    }
+
+    fn agent(&self, binary: &Path) {
+        let settings = json!({"providerInstances": {"claudeAgent": {
+            "driver": "claudeAgent", "enabled": true,
+            "config": {"binaryPath": binary.display().to_string()},
+        }}});
+        let path = self.path().join("base/userdata/settings.json");
+        std::fs::write(path, talia_json::stringify(&settings)).expect("the settings");
     }
 }
 
