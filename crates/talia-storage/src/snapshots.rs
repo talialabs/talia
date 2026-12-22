@@ -16,7 +16,8 @@
 //! - stricter: the thread was imported. The server it came from has the same
 //!   refs in the same repository; only what this server named itself goes;
 //! - its name is not one a capture gives (2832-2840). Stricter: then the rows
-//!   stay too, as the only record of where it is;
+//!   stay too, as the only record of where it is. What an undo kept
+//!   ([`pre_rewind_ref`]) goes too: upstream leaves it for good;
 //! - the thread was brought back or deleted anew since the look (2701-2709, 2826-2829).
 //!
 //! Rows go only after all refs they name (2711-2714): the listing was complete
@@ -30,7 +31,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use base64::Engine as _;
-use talia_git::{CHECKPOINT_REFS_PREFIX, GitDriver, Invoke, checkpoint_ref, resolve_path};
+use talia_git::{
+    CHECKPOINT_REFS_PREFIX, GitDriver, Invoke, checkpoint_ref, pre_rewind_ref, resolve_path,
+};
 use talia_kernel::{Cause, Dispatcher, ImportedWork, cause};
 use talia_model::ThreadId;
 use talia_store::Store;
@@ -144,6 +147,8 @@ struct Prefix {
     /// Between `base` and the number.
     middle: &'static str,
     scope: Option<String>,
+    /// What an undo keeps ([`pre_rewind_ref`]).
+    of_undo: Option<String>,
 }
 
 enum Named {
@@ -158,6 +163,18 @@ fn is_number(text: &str) -> bool {
     digits && (text == "0" || !text.starts_with('0'))
 }
 
+/// After [`pre_rewind_ref`]: nothing, `-2` and up, or what `rewound_ref` adds.
+fn is_of_undo(rest: &str) -> bool {
+    let is_later = |number: &str| is_number(number) && number != "0" && number != "1";
+    let is_done = |request: &str| {
+        let is_hex = |byte: u8| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte);
+        request.len() == 16 && request.bytes().all(is_hex)
+    };
+    rest.is_empty()
+        || rest.strip_prefix("-done-").is_some_and(is_done)
+        || rest.strip_prefix('-').is_some_and(is_later)
+}
+
 impl Prefix {
     fn old(thread: &str) -> Self {
         let id = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(thread);
@@ -165,6 +182,7 @@ impl Prefix {
             base: format!("{OLD_REFS}/{id}/"),
             middle: "turn/",
             scope: None,
+            of_undo: None,
         }
     }
 
@@ -175,6 +193,7 @@ impl Prefix {
             base: base.to_owned(),
             middle: "ordinal/",
             scope: Some(scope.to_owned()),
+            of_undo: Some(pre_rewind_ref(&first)),
         }
     }
 
@@ -187,7 +206,9 @@ impl Prefix {
             && number
                 .strip_suffix("-start")
                 .is_some_and(|number| is_number(number) && number != "0");
-        if is_number(number) || is_start {
+        let of_undo = self.of_undo.as_ref();
+        let of_undo = of_undo.and_then(|first| name.strip_prefix(first.as_str()));
+        if is_number(number) || is_start || of_undo.is_some_and(is_of_undo) {
             Named::Snapshot
         } else {
             Named::Strange

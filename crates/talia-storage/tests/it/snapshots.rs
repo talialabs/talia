@@ -12,7 +12,7 @@ use anyhow::{Context as _, Result, ensure};
 use async_trait::async_trait;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use talia_git::{GitDriver, GitSettings, checkpoint_ref};
+use talia_git::{GitDriver, GitSettings, checkpoint_ref, pre_rewind_ref, rewound_ref};
 use talia_kernel::testing::CountingUuids;
 use talia_kernel::{
     DispatchError, DispatchOptions, Dispatched, Dispatcher, ImportedWork, KeyedLocks, ThreadGuard,
@@ -226,7 +226,7 @@ fn refs_of(thread: &str) -> Vec<String> {
 /// Threads whose snapshots or rows stay here and go upstream.
 const ONLY_KEPT_HERE: [&str; 2] = ["merge-back-source", "task-of-a-live-parent"];
 /// Their rows alone, as the only record of refs that are left.
-const ROWS_KEPT_HERE: [&str; 2] = ["strange", "unfinished-undo"];
+const ROWS_KEPT_HERE: [&str; 1] = ["strange"];
 
 #[tokio::test(flavor = "multi_thread")]
 async fn what_goes_and_stays_is_upstreams_or_more_stays() -> Result<()> {
@@ -264,6 +264,9 @@ async fn what_goes_and_stays_is_upstreams_or_more_stays() -> Result<()> {
             expected.checkpoints.insert(format!("scope:{thread}"));
             expected.checkpoint_scopes.insert(format!("scope:{thread}"));
         }
+        // Upstream leaves what an undo that failed kept, also of a deleted thread.
+        let of_undo = pre_rewind_ref(&checkpoint_ref("scope:unfinished-undo", 0));
+        assert!(expected.repo.remove(&of_undo), "{}", step.name);
         assert_eq!(world.left().await?, expected, "{}", step.name);
     }
     Ok(())
@@ -546,5 +549,59 @@ async fn rows_stay_while_git_fails_in_one_of_two_repositories() -> Result<()> {
             .checkpoint_scopes
             .contains("scope:deleted")
     );
+    Ok(())
+}
+
+/// What an undo keeps can be the only copy of somebody's work: it goes with the
+/// other snapshots of a deleted thread, never of another.
+#[tokio::test(flavor = "multi_thread")]
+async fn what_an_undo_kept_goes_only_with_its_deleted_thread() -> Result<()> {
+    let world = World::new().await?;
+    let of_undo = |thread: &str| {
+        let any = checkpoint_ref(&format!("scope:{thread}"), 3);
+        let first = pre_rewind_ref(&any);
+        [
+            format!("{first}-2"),
+            format!("{first}-13"),
+            rewound_ref(&any, "request"),
+            first,
+        ]
+    };
+    let strange = pre_rewind_ref(&checkpoint_ref("scope:in-the-project", 0));
+    let strange = [
+        "-1",
+        "-02",
+        "-x",
+        "-done-",
+        "-done-0123456789abcdeg",
+        "-done-0",
+        "s",
+    ]
+    .map(|rest| format!("{strange}{rest}"));
+    let stay = ["active", "effect-pending", "merge-back-source"];
+    let mut kept: BTreeSet<String> = stay.iter().flat_map(|it| of_undo(it)).collect();
+    // No record names it, and it is of a thread that is there.
+    kept.insert(checkpoint_ref("scope:active", 77));
+    kept.extend(strange.iter().cloned());
+    let gone = of_undo("deleted");
+    for name in kept.iter().chain(&gone) {
+        world.sh(&format!("git -C repo update-ref {name} HEAD"))?;
+    }
+    let plan = world.plan().await?;
+    let planned = world.doomed_refs(&plan, "deleted");
+    assert!(
+        gone.iter().all(|name| planned.contains(name)),
+        "{planned:?}"
+    );
+    world.clean(&plan).await;
+    let left = world.left().await?;
+    assert!(gone.iter().all(|name| !left.repo.contains(name)));
+    let missing: Vec<_> = kept
+        .iter()
+        .filter(|name| !left.repo.contains(*name))
+        .collect();
+    assert_eq!(missing, [""; 0]);
+    assert!(!left.checkpoint_scopes.contains("scope:deleted"));
+    assert!(left.checkpoint_scopes.contains("scope:in-the-project"));
     Ok(())
 }
