@@ -24,12 +24,14 @@ impl Alive {
                 let provider_thread = parse(&thread["providerThreads"][0]);
                 let agent = session["providerInstanceId"].as_str().unwrap();
                 let reports = &answer["providers"][agent]["reportsSteerAcceptance"];
+                let busy = &answer["providers"][agent]["backgroundWork"];
                 let (session, _events, _receive) =
                     FakeSession::new(parse(session), provider_thread);
-                sessions.push(Arc::new(session.with_features(SessionFeatures {
+                let session = session.with_features(SessionFeatures {
                     reports_steer_acceptance: *reports == true,
                     ..Default::default()
-                })));
+                });
+                sessions.push(Arc::new(session.with_background_work(busy == true)));
             }
         }
         Self(sessions)

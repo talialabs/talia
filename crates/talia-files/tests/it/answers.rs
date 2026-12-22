@@ -169,6 +169,54 @@ fn sorted(listing: &Value) -> Vec<String> {
     entries
 }
 
+/// Asks for each recorded folder's content index until it is built.
+async fn build_content_indexes(sandbox: &Sandbox, files: &Files, expected: &str) {
+    let recorded: Vec<Recorded> = serde_json::from_str(expected).expect("recorded answers");
+    let deadline = Instant::now() + Duration::from_secs(20);
+    for case in recorded {
+        let payload = replace(&case.payload, "<root>", sandbox.root_text());
+        let cwd = payload["cwd"].as_str().expect("a folder");
+        while !files.content_index_ready(cwd).await {
+            assert!(Instant::now() < deadline, "no content index for {cwd}");
+            tokio::task::yield_now().await;
+        }
+    }
+}
+
+#[test]
+fn searches_contents_as_upstream_does() {
+    in_empty_home("answers::searches_contents_as_upstream_does", async {
+        let sandbox = Sandbox::new(include_str!("../upstream/trees/grep.json"));
+        let files = sandbox.files();
+        let expected = include_str!("../upstream/expected/contents.json");
+        build_content_indexes(&sandbox, &files, expected).await;
+        let wrong = differences(&sandbox, &files, expected, &|files, payload| async move {
+            files.search_contents(&payload).await
+        })
+        .await;
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    });
+}
+
+#[test]
+fn searches_contents_before_the_index_as_upstream_does() {
+    in_empty_home(
+        "answers::searches_contents_before_the_index_as_upstream_does",
+        async {
+            let sandbox = Sandbox::new(include_str!("../upstream/trees/grep.json"));
+            let files = sandbox.files();
+            let expected = include_str!("../upstream/expected/gitgrep.json");
+            // A folder git cannot search waits for the index.
+            build_content_indexes(&sandbox, &files, expected).await;
+            let wrong = differences(&sandbox, &files, expected, &|files, payload| async move {
+                files.search_contents_before_index(&payload).await
+            })
+            .await;
+            assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+        },
+    );
+}
+
 #[test]
 fn lists_as_upstream_does() {
     in_empty_home("answers::lists_as_upstream_does", async {

@@ -25,6 +25,8 @@ use crate::policy::{PolicyKey, QueryPolicy, permission_mode, query_policy};
 use crate::prompt::{Budget, Draft, PromptError, compose, resume_message, with_effort};
 use crate::query_options;
 use crate::settings::{Availability, ClaudeSettings, Instance, sdk_settings, set, var};
+use crate::skills::{self, Skills};
+use crate::tail;
 
 #[derive(Clone, Debug, thiserror::Error)]
 #[error(
@@ -152,12 +154,30 @@ impl Shared {
         let prompt_uuid = (!continuation).then(|| self.adapter.host.env.uuids.v4());
         let selection = self.adapter.catalog.compile(&input.model_selection);
         let policy = self.policy_of(&input.runtime_policy).await?;
-        let prompt = match &prompt_uuid {
-            Some(_) if !input.resume => Some(self.compose(input, &native, &selection).await?),
-            _ => None,
+        let sends_text = prompt_uuid.is_some() && !input.resume;
+        let mut skills = None;
+        if sends_text
+            && (!input.message.attachments.is_empty() || skills::has_mention(&input.message.text))
+        {
+            skills = Some(self.skills_in(cwd.clone()).await?);
+        }
+        let prompt = if sends_text {
+            let named = skills.clone();
+            Some(self.compose(input, &native, &selection, named).await?)
+        } else {
+            None
         };
 
-        let ready = self.process_for(input, &native, policy, selection).await?;
+        // A plain prompt does not wait for the skills.
+        let missing = prompt_uuid.is_some() && skills.is_none();
+        let (ready, read) =
+            tokio::join!(self.process_for(input, &native, policy, selection), async {
+                match missing {
+                    true => self.skills_in(cwd.clone()).await.map(Some),
+                    false => Ok(None),
+                }
+            });
+        let (ready, skills) = (ready?, read?.or(skills));
         // The turn has a selection of its own.
         self.with_live(ready.process, |live| live.pending_selection = None);
         let title = input.app_thread.title.as_str();
@@ -206,6 +226,10 @@ impl Shared {
             };
             live.thread = input.thread_id.clone();
             let step = state.events.start_turn(turn, now).map_err(turn_error)?;
+            if let (Some(skills), Some((turn, _))) = (skills, state.events.active_turn()) {
+                let thread = input.provider_thread.id.clone();
+                self.adapter.turn_has_skills(thread, turn.clone(), skills);
+            }
             Ok((step, ()))
         })
         .map_err(cause)?;
@@ -271,11 +295,18 @@ impl Shared {
         Ok(query_policy(runtime, &availability))
     }
 
+    /// The skills a message can name in this folder.
+    pub(super) async fn skills_in(&self, cwd: Option<String>) -> Result<Arc<Skills>, Cause> {
+        let instance = Arc::clone(&self.adapter.instance);
+        blocking(move || Arc::new(skills::invocable(instance.skills(cwd.as_deref())))).await
+    }
+
     async fn compose(
         &self,
         input: &StartTurn,
         native: &str,
         selection: &Selection,
+        skills: Option<Arc<Skills>>,
     ) -> Result<crate::prompt::Prompt, Cause> {
         let metadata = input.provider_thread.native_metadata.as_ref();
         let (budget, seen) = {
@@ -296,6 +327,12 @@ impl Shared {
         let text = with_effort(&input.message.text, selection.prompt_effort.as_deref());
         let attachments = input.message.attachments.clone();
         let notes = input.app_context.clone();
+        // The history of a handoff, before the message, names skills of its own.
+        let from = input.inline_context_length.map_or(0, |history| {
+            let history = i64::try_from(history).unwrap_or(i64::MAX);
+            let own = js::slice(&input.message.text, history, None);
+            text.len().saturating_sub(js::trim_end(&own).len())
+        });
         let directory = self.adapter.host.attachments_dir.clone();
         blocking(move || {
             compose(Draft {
@@ -308,6 +345,7 @@ impl Shared {
                     bytes: budget.0,
                     pages: budget.1,
                 },
+                skills: skills.as_deref().map(|skills| (skills, from)),
             })
         })
         .await?
@@ -424,6 +462,11 @@ impl Shared {
                 selection,
                 pending_selection: None,
                 launch_settings: reads.launch_settings,
+                output_root: tail::root(
+                    &self.adapter.instance.env,
+                    cwd.as_deref(),
+                    cfg!(target_os = "macos"),
+                ),
                 cwd,
                 prompt_suggestions: suggestions,
                 mode: mode.as_str().to_owned(),

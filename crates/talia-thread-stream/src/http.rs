@@ -34,6 +34,7 @@ use talia_timeline::{
     SnapshotOptions, WireOptions, bounded_snapshot, full_snapshot, policy, snapshot,
     snapshot_window, transcript,
 };
+use tokio::sync::Semaphore;
 
 use crate::StreamError;
 use crate::command_output::CommandOutputHub;
@@ -73,11 +74,15 @@ struct Services {
     auth: Need<dyn SessionCheck>,
     /// What running commands have printed.
     output: Arc<CommandOutputHub>,
+    /// Two exports at a time: more could hold every SQLite reader and stall
+    /// the opening of threads.
+    exports: Arc<Semaphore>,
 }
 
 pub(crate) fn register(app: &mut Registry, output: Arc<CommandOutputHub>) {
     let services = Services {
         output,
+        exports: Arc::new(Semaphore::new(2)),
         store: app.needs::<Store>(),
         env: app.needs::<Env>(),
         auth: app.needs::<dyn SessionCheck>(),
@@ -255,6 +260,8 @@ async fn export(services: Services, id: String, parts: Parts) -> Response {
         Ok(admitted) => admitted,
         Err(refusal) => return refusal,
     };
+    // The semaphore is never closed, so this waits and does not fail.
+    let _permit = services.exports.acquire().await;
     let output = Arc::clone(&services.output);
     let read = move |conn: &Connection| {
         let Some(mut found) = transcript::transcript(conn, &id)? else {

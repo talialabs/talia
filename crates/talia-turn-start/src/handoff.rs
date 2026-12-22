@@ -9,7 +9,6 @@ use std::collections::{HashMap, HashSet};
 use talia_contracts::{
     OrchestrationV2Actor, OrchestrationV2ContextHandoffCoveredRunOrdinals as Covered,
     OrchestrationV2ContextHandoffDeliveryStatus as DeliveryStatus,
-    OrchestrationV2ContextHandoffHistory as History, OrchestrationV2ContextHandoffStatus,
     OrchestrationV2ContextHandoffStrategy as Strategy, OrchestrationV2ContextSourcePoint,
     OrchestrationV2ContextTransferResolution as Resolution,
     OrchestrationV2ContextTransferResolutionVariant1 as Portable,
@@ -20,9 +19,10 @@ use talia_contracts::{
 use talia_kernel::{ReadError, RecordFilter};
 use talia_model::*;
 use talia_prims::ids;
+use talia_rules::handoff;
+use talia_rules::history::{self, Room};
 
 use crate::delivery::Prompt;
-use crate::history::{self, Omitted, Room};
 use crate::records;
 use crate::starter::Start;
 
@@ -152,65 +152,28 @@ impl Start {
         self.read(&fields, RecordFilter::default()).await.map(Some)
     }
 
-    /// `prepareProviderHandoff`
+    /// `prepareProviderHandoff` for this provider thread's own history.
     fn handoff(&self, order: Order<'_>, rows: &[&Row], runs: &[Run]) -> ContextHandoff {
         let run = self.run();
         let thread = &self.thread().id;
-        let runs: HashMap<&RunId, &Run> = runs.iter().map(|run| (&run.id, run)).collect();
-        let coverage = history::coverage(
-            thread,
-            order.covered.from,
-            order.covered.to,
-            rows.first().map(|row| &row.id),
-            rows.last().map(|row| &row.id),
-        );
-        let messages = rows.iter().filter_map(|row| {
-            let item = history::with_context_sources(&row.item);
-            let mut message = history::historical_message(&item, false)?;
-            if let Some(run) = row.run_id.as_ref().and_then(|id| runs.get(id)) {
-                message.run_status = Some(Some(run.status.as_str().to_owned()));
-                let resumes = matches!(run.usage_limit_continuation_of_run_id, Some(Some(_)));
-                if let TurnItem::UserMessage(item) = &row.item
-                    && resumes
-                    && item.message_id == run.user_message_id
-                {
-                    message.usage_limit_resume = Some(Some(true));
-                }
-            }
-            Some(message)
-        });
-        let none = Omitted::default();
-        let picked = history::select(messages.collect(), &coverage, &none, history::BYTE_CAP);
         let id = ids::context_handoff(
             thread.as_str(),
             order.from_instance.as_str(),
             run.provider_instance_id.as_str(),
             &self.env().uuids.v4(),
         );
-        ContextHandoff {
+        let route = handoff::Route {
             id: ContextHandoffId::new(id).expect("the id has a prefix"),
-            transfer_id: Some(order.transfer),
+            transfer_id: order.transfer,
             thread_id: thread.clone(),
             target_run_id: run.id.clone(),
-            from_provider_thread_ids: vec![self.provider_thread.id.clone()],
-            to_provider_thread_id: self.provider_thread.id.clone(),
-            covered_run_ordinals: order.covered,
-            strategy: order.strategy,
-            status: OrchestrationV2ContextHandoffStatus::Ready,
-            summary_message_id: None,
-            summary_text: history::render(&picked.messages, &picked.context),
-            history: Some(Some(History {
-                messages: picked.messages,
-                coverage,
-                omitted_items: picked.omitted,
-                omitted_item_ids: Some(Some(picked.omitted_ids)),
-            })),
-            delivery: None,
-            detail_in_turn_item: None,
-            created_by_provider_instance_id: None,
-            created_at: order.now,
-            updated_at: order.now,
-        }
+            from: vec![self.provider_thread.id.clone()],
+            to: self.provider_thread.id.clone(),
+            covered: order.covered,
+            now: order.now,
+        };
+        let items: Vec<&TurnItem> = rows.iter().map(|row| &row.item).collect();
+        handoff::provider_handoff(route, thread, order.strategy, &items, runs)
     }
 
     /// What `loaded` must be told besides `handoffs`: the messages that never
@@ -259,8 +222,10 @@ impl Start {
         let untold = of_missed.iter().filter(|row| !covered.contains(&row.id));
         let untold: Vec<&Row> = untold.copied().collect();
         let mut retry = None;
+        // History from before a rewind ends at the switch, so it lacks them.
+        let in_summary = summarised && self.rewound.handoff.is_none();
         if let (Some(first), Some(last), false, false) =
-            (missed.first(), missed.last(), untold.is_empty(), summarised)
+            (missed.first(), missed.last(), untold.is_empty(), in_summary)
         {
             let order = Order {
                 from_instance: &run.provider_instance_id,
@@ -282,8 +247,15 @@ impl Start {
         } else {
             self.budget(loaded, &told, &covered, prompt).await?
         };
+        let mut attachments = self.missed_attachments(&missed_ids, &of_missed);
+        for attachment in self.unanswered_attachments().await? {
+            let id = attachment_id(&attachment);
+            if !attachments.iter().any(|known| attachment_id(known) == id) {
+                attachments.push(attachment);
+            }
+        }
         Ok(Earlier {
-            attachments: self.missed_attachments(&missed_ids, &of_missed),
+            attachments,
             handoffs,
             retry,
             budget,
@@ -328,6 +300,56 @@ impl Start {
             }
         }
         attachments
+    }
+
+    /// Files of requests that another provider thread took and never answered.
+    /// A provider switch hands history over as text, so they go with the prompt.
+    async fn unanswered_attachments(&self) -> Result<Vec<ChatAttachment>, ReadError> {
+        let (run, own) = (self.run(), &self.provider_thread.id);
+        let moved = self.carried.iter().filter(|handoff| {
+            handoff.thread_id == self.thread().id
+                && handoff.to_provider_thread_id == *own
+                && handoff.from_provider_thread_ids.iter().any(|id| id != own)
+        });
+        let moved: Vec<&ContextHandoff> = moved.collect();
+        if moved.is_empty() {
+            return Ok(Vec::new());
+        }
+        let all = self.all_turns().await?;
+        let runs = &all.as_ref().unwrap_or(self.records()).runs;
+        let mut unanswered: Vec<RunId> = Vec::new();
+        for handoff in moved {
+            let Covered { from, to } = handoff.covered_run_ordinals;
+            // Merged history numbers another thread's runs; only the provider
+            // threads tell them apart.
+            let covered = || {
+                runs.iter().filter(move |source| {
+                    let thread = source.provider_thread_id.as_ref();
+                    (from..=to).contains(&source.ordinal)
+                        && source.ordinal < run.ordinal
+                        && thread.is_some_and(|id| {
+                            id == own || handoff.from_provider_thread_ids.contains(id)
+                        })
+                })
+            };
+            let answered = covered().filter(|source| {
+                source.status == RunStatus::Completed
+                    && !self.commands.contains(&source.user_message_id)
+            });
+            let answered = answered.map(|source| source.ordinal).max().unwrap_or(0);
+            let owed = covered().filter(|source| {
+                source.provider_thread_id.as_ref() != Some(own)
+                    && matches!(source.status, RunStatus::Failed | RunStatus::Interrupted)
+                    && source.ordinal > answered
+            });
+            unanswered.extend(owed.map(|source| source.id.clone()));
+        }
+        if unanswered.is_empty() {
+            return Ok(Vec::new());
+        }
+        let rows = self.history_items(Some(&unanswered)).await?;
+        let files = rows.iter().flat_map(|row| row.attachments());
+        Ok(files.cloned().collect())
     }
 
     async fn budget(
@@ -440,8 +462,12 @@ impl Start {
     }
 
     /// The whole conversation for a new session, once per start: `None` when
-    /// nothing is kept (`prepareRecoveryHandoff` and `recoveryRecords`).
+    /// nothing is kept, or the run carries it already
+    /// (`prepareRecoveryHandoff` and `recoveryRecords`).
     pub async fn recovery(&self) -> Result<Option<&Recovery>, ReadError> {
+        if self.rewound.handoff.is_some() {
+            return Ok(None);
+        }
         let recovery = self.recovery.get_or_try_init(|| self.make_recovery());
         Ok(recovery.await?.as_ref())
     }

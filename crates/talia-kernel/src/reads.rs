@@ -25,6 +25,13 @@ pub trait Reads: Send + Sync {
         filter: RecordFilter,
     ) -> Result<ThreadRecords, ReadError>;
 
+    /// The runs of the source thread whose history a fork shows, as recorded
+    /// when it was made (`getForkSourceRunIds`). Empty for a thread that is no
+    /// fork.
+    async fn fork_source_run_ids(&self, _thread_id: &ThreadId) -> Result<Vec<RunId>, ReadError> {
+        Err(ReadError::NotBuilt("fork_source_run_ids"))
+    }
+
     async fn turn_item(
         &self,
         thread_id: &ThreadId,

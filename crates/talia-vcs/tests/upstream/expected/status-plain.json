@@ -474,7 +474,7 @@
    "aheadOfDefaultCount": 1,
    "pr": null,
    "refsRevision": 1,
-   "refsDigest": "43fad3d859fab4e62efd95546aed9fea"
+   "refsDigest": "8210bfc9f3a7498e75ba15e302a45332"
   }
  },
  {
@@ -580,19 +580,15 @@
    "aheadOfDefaultCount": 1,
    "pr": null,
    "refsRevision": 1,
-   "refsDigest": "43fad3d859fab4e62efd95546aed9fea"
+   "refsDigest": "8210bfc9f3a7498e75ba15e302a45332"
   }
  },
  {
   "_tag": "Success",
   "value": {
    "omitted": true,
-   "refsDigest": "43fad3d859fab4e62efd95546aed9fea"
+   "refsDigest": "8210bfc9f3a7498e75ba15e302a45332"
   }
- },
- {
-  "_tag": "Success",
-  "value": null
  },
  null,
  {
@@ -669,6 +665,10 @@
    "refName": null,
    "isRepo": true
   }
+ },
+ {
+  "_tag": "Success",
+  "value": null
  },
  null,
  null,

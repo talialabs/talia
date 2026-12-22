@@ -92,6 +92,22 @@ const tool = [
   result(20, "It said hi."),
 ];
 
+/** The CLI says that the command of the call runs, which has printed this. */
+const prints = (output, flags) => [
+  { output, task: "bk1" },
+  {
+    type: "system",
+    subtype: "task_started",
+    uuid: "00000000-0000-4000-8000-000000000501",
+    task_id: "bk1",
+    tool_use_id: "toolu_1",
+    description: "Say hi",
+    task_type: "local_bash",
+    ...flags,
+  },
+];
+const printing = (flags) => [...tool.slice(0, 2), ...prints("hi\nho\n", flags), ...tool.slice(2)];
+
 const sonnet = { model: "claude-sonnet-4-6" };
 const fullAccess = { runtimeMode: "full-access", interactionMode: "default" };
 const base = {
@@ -311,6 +327,14 @@ const from = (sessionId, messageUuid) => ({ forkedFrom: { sessionId, messageUuid
 const lines = (entries) => entries.map((it) => `${JSON.stringify(it)}\n`).join("");
 const silent = [init, result(12, "")];
 const thrice = [[answer(10, "Hi."), silent, answer(11, "Hi again.")]];
+const skillFiles = {
+  "home/.claude/skills/review/SKILL.md": "---\ndescription: Reads a diff\n---\nRead it.\n",
+  "work/.claude/skills/ship/SKILL.md": "---\ndisable-model-invocation: true\n---\nShip it.\n",
+  "attachments/a-1.png": "not really a png",
+};
+const skilled = (name, turn) => ({ ...base, name, files: skillFiles, steps: [{ turn }] });
+/** The turn ends without a steer. */
+const unread = [[[init, say(10, "Working."), { sleep: 700 }, result(10, "Working.")]]];
 /** Claude Code that names the prompts it reads. */
 const capable = { ...init, capabilities: ["msg_lifecycle_v1"], user_message_uuids: ["{{prompt}}"] };
 /** A turn that says "Working.", then gets the steer and answers it. */
@@ -411,6 +435,26 @@ export const scenarios = [
     name: "slash command",
     steps: [{ turn: { text: "/review the diff" } }],
   },
+  skilled("skill", { text: "$review the diff" }),
+  skilled("skill in the middle", { text: "Please $review the diff" }),
+  skilled("skills of a person", { text: "$ship, then $review it" }),
+  skilled("skill that is not there", { text: "$nothing to do" }),
+  skilled("skill in a goal", { text: "/goal ship it with $review" }),
+  skilled("skill with notes", { text: "$review", appContext: [{ key: "time", text: "It is noon." }] }),
+  skilled("skill with a file", {
+    text: "Look, $review it",
+    attachments: [
+      { type: "image", id: "a-1", name: "one.png", mimeType: "image/png", sizeBytes: 16 },
+    ],
+  }),
+  skilled("skill in the history", {
+    text: "User: 数 $review\n\nNow $ship it ",
+    inlineContextLength: 17,
+  }),
+  skilled("skill only in the history", {
+    text: "User: 数 $review\n\nNow ship it",
+    inlineContextLength: 17,
+  }),
   {
     ...base,
     name: "other model",
@@ -662,6 +706,8 @@ export const scenarios = [
     },
     { files: { "attachments/a-1.png": "not a picture" }, pathsInBudget: 1 },
   ),
+  steered("steer with a skill", { text: "Then $review it" }, { files: skillFiles, play: unread }),
+  steered("steer with a skill that is not there", { text: "Then $nothing" }, { files: skillFiles }),
   steered("steer with an unreadable file", {
     text: "Look",
     attachments: [{ type: "image", id: "a-9", name: "one.png", mimeType: "image/png", sizeBytes: 16 }],
@@ -1126,5 +1172,17 @@ export const scenarios = [
     name: "back during a turn",
     steps: [{ turn: { text: "Hello", during: [{ after: working, rollback: { to: 0 } }] } }],
     play: [[[init, say(10, "Wait."), { sleep: 700 }, result(10, "Wait.")]]],
+  },
+  {
+    ...base,
+    name: "a running command shows what it prints",
+    environment: { TMPDIR: "../tmp" },
+    play: [[printing({ is_backgrounded: false })]],
+  },
+  {
+    ...base,
+    name: "the turn ends before the command that prints",
+    environment: { TMPDIR: "../tmp" },
+    play: [[[...tool.slice(0, 2), ...prints("hi\n", { is_backgrounded: false }), result(20, "Done.")]]],
   },
 ];

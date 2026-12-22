@@ -396,6 +396,7 @@ impl Feature for Rest {
             app.provides(settings.clone());
         }
         let message = MessageDispatch::new(MessageServices {
+            handoffs: Want::absent(),
             adapters: app.wants(),
             policy: app.wants(),
             sessions: Want::absent(),

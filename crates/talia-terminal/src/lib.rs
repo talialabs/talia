@@ -3,10 +3,13 @@
 
 mod error;
 mod feature;
+pub mod files;
 pub mod history;
 mod label;
+mod lifecycle;
 mod manager;
 pub mod output;
+mod port;
 pub mod process;
 mod provider;
 pub mod pty;

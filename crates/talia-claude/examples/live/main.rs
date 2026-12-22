@@ -7,6 +7,8 @@
 //! cargo run -p talia-claude --example live -- <empty folder> --steer
 //! cargo run -p talia-claude --example live -- <empty folder> --ask
 //! cargo run -p talia-claude --example live -- <empty folder> --back
+//! cargo run -p talia-claude --example live -- <empty folder> --skill
+//! cargo run -p talia-claude --example live -- <empty folder> --output
 //! ```
 //!
 //! The first form runs one turn. `--stop` interrupts a turn during a command,
@@ -15,6 +17,8 @@
 //! and a new title into a turn whose command runs. `--ask` lets Claude
 //! ask before two commands, allows the first and denies the second. `--back` takes
 //! the second of two turns back and asks what was said, then takes all back.
+//! `--skill` names a skill of the folder in a message. `--output` runs a command
+//! that prints slowly, and wants to see it before the command is over.
 //!
 //! `CLAUDE_CONFIG_DIR` has to name the Claude configuration with the login. Of
 //! that configuration only the login is used: see `guard.rs`, which also checks
@@ -58,6 +62,8 @@ struct Open {
     /// What the last turn is now.
     turn: Option<ProviderTurn>,
     said: String,
+    /// What commands printed while they ran.
+    printed: Vec<String>,
 }
 
 /// When to stop reading the events of a turn.
@@ -156,6 +162,7 @@ impl Live {
             asked: None,
             turn: None,
             said: String::new(),
+            printed: Vec::new(),
         })
     }
 
@@ -238,6 +245,10 @@ impl Open {
                     println!("message: {:?}", message.text);
                     self.said = message.text.as_str().to_owned();
                 }
+                AdapterEvent::CommandOutput { chunk, .. } => {
+                    println!("printed: {chunk:?}");
+                    self.printed.push(chunk);
+                }
                 AdapterEvent::ThreadUpdated { thread, .. } => self.thread = *thread,
                 AdapterEvent::TurnItemUpdated { item, .. } => {
                     let item = serde_json::to_value(item)?;
@@ -302,6 +313,8 @@ async fn run(bare: &Bare, model: &str, what: &str) -> Result<(), Failure> {
         "--stop" => stop(&mut live).await,
         "--steer" => steer(&mut live).await,
         "--back" => back(&mut live).await,
+        "--output" => output(&mut live).await,
+        "--skill" => skill(&mut live, bare).await,
         "--ask" => {
             live.policy.runtime_mode = read(json!("approval-required"))?;
             ask(&mut live, bare).await
@@ -370,6 +383,38 @@ async fn ask(live: &mut Live, bare: &Bare) -> Result<(), Failure> {
         }
     }
     open.runtime.close().await;
+    Ok(())
+}
+
+async fn output(live: &mut Live) -> Result<(), Failure> {
+    let mut open = live.open(None).await?;
+    let slow = "Run `for i in 0 1 2 3 4 5 6 7 8 9; do echo line $i; sleep 1; done` in the foreground with \
+        your shell tool, then say done.";
+    live.start(&open, slow, false).await?;
+    open.follow(Until::End).await?;
+    open.runtime.close().await;
+    let whole: String = (0..10).map(|line| format!("line {line}\n")).collect();
+    // The CLI only says that a command runs when that takes some seconds.
+    if open.printed.len() < 3 || open.printed.concat() != whole {
+        return Err(format!("printed {:?}", open.printed).into());
+    }
+    Ok(())
+}
+
+async fn skill(live: &mut Live, bare: &Bare) -> Result<(), Failure> {
+    let folder = bare.work.join(".claude/skills/fruit");
+    std::fs::create_dir_all(&folder)?;
+    let text = "---\ndescription: Names a fruit\ndisable-model-invocation: true\n---\n\
+        Use no tools. Answer with the word quince and then this word: $ARGUMENTS\n";
+    std::fs::write(folder.join("SKILL.md"), text)?;
+    let mut open = live.open(None).await?;
+    live.start(&open, "Please use $fruit pie", false).await?;
+    open.follow(Until::End).await?;
+    open.runtime.close().await;
+    let said = open.said.to_lowercase();
+    if !said.contains("quince") || !said.contains("pie") {
+        return Err(format!("Claude said {said:?}").into());
+    }
     Ok(())
 }
 

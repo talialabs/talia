@@ -831,3 +831,83 @@ pub trait DriverFactory: Send + Sync {
 
 #[derive(Clone, Default)]
 pub struct DriverList(pub Vec<Arc<dyn DriverFactory>>);
+
+/// Terminals a project's script is typed into: what upstream's
+/// `ProjectSetupScriptRunner.ts` uses of its terminal manager.
+/// `talia-terminal`.
+#[async_trait]
+pub trait ScriptTerminals: Send + Sync {
+    /// Starts a shell, or takes the one the terminal of that id already runs.
+    /// `None` when it has no shell. It finishes even if the caller is dropped;
+    /// a caller that gives up closes the terminal.
+    async fn open(&self, terminal: ScriptTerminal) -> Result<Option<ScriptShell>, Cause>;
+
+    /// What the terminal does from now on. Taken before [`Self::open`], it
+    /// misses nothing of the new shell. What is not read is held, so a reader
+    /// that is done drops the stream.
+    fn watch(&self, thread_id: &str, terminal_id: &str) -> BoxStream<'static, ShellEvent>;
+
+    /// Types `data` into the shell of process `pid`, and nothing into another
+    /// one. `may_write` is asked at the moment of writing; false when it said
+    /// no.
+    async fn write(
+        &self,
+        thread_id: &str,
+        terminal_id: &str,
+        data: String,
+        pid: Option<i32>,
+        may_write: Option<MayWrite>,
+    ) -> Result<bool, Cause>;
+
+    /// Closes the terminal; with `pid`, only if that process runs in it.
+    async fn close(
+        &self,
+        thread_id: &str,
+        terminal_id: &str,
+        pid: Option<i32>,
+    ) -> Result<(), Cause>;
+
+    /// The same, but only if the shell runs no command and prints nothing
+    /// while it is looked at.
+    async fn close_idle(&self, thread_id: &str, terminal_id: &str, pid: Option<i32>);
+}
+
+pub type MayWrite = Arc<dyn Fn() -> BoxFuture<'static, bool> + Send + Sync>;
+
+#[derive(Clone, Debug, Default)]
+pub struct ScriptTerminal {
+    pub thread_id: String,
+    pub terminal_id: String,
+    pub cwd: String,
+    pub worktree_path: Option<String>,
+    /// Added to the environment of the shell.
+    pub env: BTreeMap<String, String>,
+    /// The terminal closes when its thread is settled.
+    pub stop_on_settle: bool,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ScriptShell {
+    pub pid: i32,
+    /// The program, for example `/bin/zsh`.
+    pub shell: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ShellEvent {
+    /// A new shell, which runs nothing yet.
+    Started,
+    /// Output as the program wrote it.
+    Output(String),
+    /// Whether the shell runs a command.
+    Activity {
+        running: bool,
+    },
+    Exited {
+        code: Option<i64>,
+        signal: Option<i64>,
+    },
+    Closed,
+    /// The shell could not be started.
+    Failed(String),
+}

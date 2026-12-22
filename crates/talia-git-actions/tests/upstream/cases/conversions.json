@@ -1,0 +1,263 @@
+{
+ "setup": [
+  "git init -q lines && cd lines && git config core.autocrlf true && printf 'a\\r\\nb\\r\\n' > crlf.txt && printf 'a\\nb\\n' > lf.txt && git add -A 2>/dev/null && git commit -qm 'Start' && printf 'a\\r\\nchanged\\r\\n' > crlf.txt && printf 'a\\r\\nchanged\\r\\n' > lf.txt && printf 'n\\r\\n' > new.txt",
+  "git init -q attrs && cd attrs && printf '*.txt text=auto\\n*.bat eol=crlf\\n*.id ident\\n*.flt filter=upper\\n*.dat binary\\n' > .gitattributes && git config filter.upper.clean 'tr a-z A-Z' && printf 'a\\r\\n' > kept.txt && git -c core.autocrlf=false add -A && printf 'echo a\\n' > s.bat && printf 'v $Id$\\n' > k.id && printf 'abc\\n' > f.flt && printf 'raw\\n' > d.dat && git add -A 2>/dev/null && git commit -qm 'Start' && printf 'a\\r\\nb\\r\\n' > kept.txt && printf 'echo b\\n' >> s.bat && rm k.id && git checkout -q k.id && printf 'more\\n' >> k.id && printf 'def\\n' >> f.flt && printf 'raw2\\n' >> d.dat",
+  "git init -q links && cd links && printf 'x\\n' > x && printf 'y\\n' > y && ln -s x l && git add -A && git commit -qm 'Start' && ln -sfn y l && ln -s missing dangling",
+  "git init -q sub && cd sub && git commit -q --allow-empty -m 'Sub' && cd .. && git init -q super && cd super && git -c protocol.file.allow=always submodule add -q ../sub mod && git commit -qm 'Add module' && cd mod && git commit -q --allow-empty -m 'Move' && echo dirt > dirt && cd .. && git init -q nested && git -C nested commit -q --allow-empty -m 'Nested' && git init -q empty-nested && echo u > u.txt",
+  "git init -q sparse && cd sparse && mkdir in out && echo a > in/a && echo b > out/b && git add -A && git commit -qm 'Start' && git sparse-checkout set in && mkdir -p out && echo c > out/c && echo d >> in/a",
+  "git init -q split && cd split && git config core.splitIndex true && echo a > a && git add -A && git commit -qm 'Start' && echo b >> a && echo n > n"
+ ],
+ "steps": [
+  {
+   "project": "lines",
+   "folder": "lines"
+  },
+  {
+   "project": "attrs",
+   "folder": "attrs"
+  },
+  {
+   "project": "links",
+   "folder": "links"
+  },
+  {
+   "project": "super",
+   "folder": "super"
+  },
+  {
+   "project": "sparse",
+   "folder": "sparse"
+  },
+  {
+   "project": "split",
+   "folder": "split"
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/lines",
+    "sourceKind": "working-tree",
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/attrs",
+    "sourceKind": "working-tree",
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/links",
+    "sourceKind": "working-tree",
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/super",
+    "sourceKind": "working-tree",
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/sparse",
+    "sourceKind": "working-tree",
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/split",
+    "sourceKind": "working-tree",
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/lines",
+    "file": {
+     "path": "crlf.txt",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "change"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/lines",
+    "file": {
+     "path": "lf.txt",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "change"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/lines",
+    "file": {
+     "path": "new.txt",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "new"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/attrs",
+    "file": {
+     "path": "kept.txt",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "change"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/attrs",
+    "file": {
+     "path": "s.bat",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "change"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/attrs",
+    "file": {
+     "path": "k.id",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "change"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/attrs",
+    "file": {
+     "path": "f.flt",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "change"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/attrs",
+    "file": {
+     "path": "d.dat",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "change"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/links",
+    "file": {
+     "path": "l",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "change"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/links",
+    "file": {
+     "path": "dangling",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "new"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffPreview",
+   "payload": {
+    "cwd": "$ROOT/super",
+    "file": {
+     "path": "mod",
+     "previousPath": null,
+     "sourceKind": "working-tree",
+     "changeType": "change"
+    },
+    "includeFileFingerprints": true
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/attrs",
+    "sourceKind": "working-tree",
+    "changeType": "change",
+    "baseRef": "HEAD",
+    "headRef": null,
+    "oldPath": "k.id",
+    "newPath": "k.id"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/links",
+    "sourceKind": "working-tree",
+    "changeType": "change",
+    "baseRef": "HEAD",
+    "headRef": null,
+    "oldPath": "l",
+    "newPath": "l"
+   }
+  },
+  {
+   "call": "review.getDiffFileContents",
+   "payload": {
+    "cwd": "$ROOT/super",
+    "sourceKind": "working-tree",
+    "changeType": "change",
+    "baseRef": "HEAD",
+    "headRef": null,
+    "oldPath": "mod",
+    "newPath": "mod"
+   }
+  }
+ ]
+}

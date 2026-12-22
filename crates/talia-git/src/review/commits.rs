@@ -115,7 +115,7 @@ impl GitDriver {
             ],
         )
         .max_output(8_192)
-        .truncate();
+        .cut();
         let ran = self.run_git(exec).await?;
         let line = ran.stdout.split('\n').next().unwrap_or_default();
         Ok(truncate_subject(line))
@@ -168,7 +168,7 @@ impl GitDriver {
             ],
         )
         .max_output(BRANCH_COMMIT_MAX_OUTPUT_BYTES)
-        .truncate();
+        .cut();
         let ran = self.run_git(exec).await?;
         let unreadable =
             || Error::from(commit_error(cwd, "Could not read branch commit metadata."));

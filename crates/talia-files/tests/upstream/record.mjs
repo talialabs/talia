@@ -7,6 +7,7 @@ import { withUpstream } from "../../../talia-web/tests/upstream/upstream.mjs";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { browseCases } from "./cases/browse.mjs";
+import { contentsCases } from "./cases/contents.mjs";
 import { ignoredCases } from "./cases/ignored.mjs";
 import { listCases } from "./cases/list.mjs";
 import { metadataCases } from "./cases/metadata.mjs";
@@ -31,6 +32,23 @@ const SECTIONS = [
     cases: recentCases,
     settle: 3000,
   },
+  // Content search, once from the engine's index and once as while it is still
+  // being built, which needs the upstream of never-ready.sh.
+  {
+    name: "contents",
+    tree: "grep",
+    method: "projects.searchContents",
+    cases: contentsCases,
+    warm: true,
+    settle: 3000,
+  },
+  {
+    name: "gitgrep",
+    tree: "grep",
+    method: "projects.searchContents",
+    cases: contentsCases,
+    patched: true,
+  },
 ];
 
 /** Long file contents and listings are kept as their length and hash. */
@@ -52,17 +70,24 @@ const short = (value) => {
 };
 
 const wanted = process.argv.slice(2);
+const patched = process.env.TALIA_NEVER_READY === "1";
 for (const section of SECTIONS) {
   if (wanted.length && !wanted.includes(section.name)) continue;
+  if (Boolean(section.patched) !== patched) continue;
   await withUpstream(async ({ connect, sandbox, scrub }) => {
     const tree = readTree(section.tree);
     makeTree(sandbox.root, tree);
     const client = await connect();
     const answers = [];
     if (section.settle) {
-      const [, first] = section.cases[0];
-      const text = JSON.stringify(first).replaceAll("<root>", sandbox.root);
-      await client.call(section.method, JSON.parse(text));
+      // One request per folder where each has its own index to build.
+      const first = section.warm
+        ? [...new Map(section.cases.map(([, payload]) => [payload.cwd, payload])).values()]
+        : [section.cases[0][1]];
+      for (const payload of first) {
+        const text = JSON.stringify(payload).replaceAll("<root>", sandbox.root);
+        await client.call(section.method, JSON.parse(text));
+      }
       await delay(section.settle);
     }
     for (const [name, payload] of section.cases) {
@@ -70,10 +95,11 @@ for (const section of SECTIONS) {
       const exit = await client.call(section.method, JSON.parse(text));
       answers.push({ name, payload, exit: scrub(short(exit)) });
     }
-    writeFileSync(
-      new URL(`expected/${section.name}.json`, import.meta.url),
-      `${JSON.stringify(answers, null, 1)}\n`,
-    );
+    // The content searches are large: one answer a line.
+    const text = section.method.endsWith("searchContents")
+      ? `[\n${answers.map((answer) => JSON.stringify(answer)).join(",\n")}\n]`
+      : JSON.stringify(answers, null, 1);
+    writeFileSync(new URL(`expected/${section.name}.json`, import.meta.url), `${text}\n`);
     console.log(`${section.name}: ${answers.length} answers`);
     unlockTree(sandbox.root, tree);
   });

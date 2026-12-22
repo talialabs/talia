@@ -10,7 +10,9 @@ mod lifecycle;
 mod metadata;
 mod poll;
 mod session;
+mod settle;
 mod store;
+mod watch;
 mod write;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -19,8 +21,9 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use talia_contracts_rpc::{TerminalAttachStreamEvent, TerminalSessionStatus};
-use talia_kernel::{Env, KeyedLocks};
+use talia_kernel::{Env, KeyedLocks, ScriptShell};
 use talia_prims::DateTimeUtc;
+use tokio::runtime::Handle;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -108,6 +111,8 @@ struct State {
     listeners: BTreeMap<u64, Listener>,
     /// Readers of the metadata feed.
     watchers: BTreeMap<u64, metadata::Watcher>,
+    /// The tasks writing histories.
+    writers: BTreeMap<Key, store::Writer>,
     /// A task is looking at what the shells run.
     polling: bool,
     /// Input held back or being written in parts, by session.
@@ -153,6 +158,8 @@ struct Inner {
     id: String,
     state: Mutex<State>,
     locks: KeyedLocks<String>,
+    /// Where background work runs; output arrives on threads of its own.
+    runtime: Handle,
     /// Processes being ended and other work that must finish on shutdown.
     tasks: TaskTracker,
     /// Ends the waiting of tasks that would otherwise run on.
@@ -201,15 +208,34 @@ fn is_running(session: &Session) -> bool {
 }
 
 impl Terminals {
+    /// The process and program of a terminal's running shell.
+    #[must_use]
+    pub(crate) fn shell(&self, thread_id: &str, terminal_id: &str) -> Option<ScriptShell> {
+        let state = self.0.state();
+        let key = (thread_id.to_owned(), terminal_id.to_owned());
+        let session = state.sessions.get(&key).filter(|s| is_running(s))?;
+        Some(ScriptShell {
+            pid: session.pid()?,
+            shell: session.shell.clone()?,
+        })
+    }
+
+    /// # Panics
+    ///
+    /// Outside a tokio runtime.
     #[must_use]
     pub fn new(env: Env, config: Config) -> Self {
         let id = env.uuids.v4().to_string();
+        if let Err(error) = std::fs::create_dir_all(&config.logs_dir) {
+            tracing::warn!(%error, "could not create the folder of terminal histories");
+        }
         Self(Arc::new(Inner {
             env,
             config,
             id,
             state: Mutex::default(),
             locks: KeyedLocks::default(),
+            runtime: Handle::current(),
             tasks: TaskTracker::new(),
             stop: CancellationToken::new(),
         }))

@@ -8,4 +8,6 @@ mod encode;
 mod launch;
 mod selections;
 mod session;
+mod skills;
+mod tail;
 mod turns;

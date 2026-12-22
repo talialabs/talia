@@ -13,7 +13,7 @@ use talia_store::rusqlite::Connection;
 use talia_timeline::{Projection, SnapshotOptions, policy, snapshot_window, thread_records, wire};
 
 use crate::StreamError;
-use crate::subscribe::failure;
+use crate::subscribe::{failure, missing_cause, read_cause};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -120,11 +120,16 @@ fn load(conn: &Connection, input: &Input) -> Result<Value, StreamError> {
         !fields.contains(&RecordField::TurnItems) && !fields.contains(&RecordField::Messages)
     });
     let projection = if let Some(fields) = narrow {
-        let mut records = slice(
-            thread_records(conn, &input.thread_id, fields)?,
-            fields,
-            subagent,
-        );
+        let records = match thread_records(conn, &input.thread_id, fields) {
+            // The store had the thread, so it is the handler that says it is gone.
+            Err(talia_timeline::Error::NotFound(id))
+                if talia_timeline::thread_record(conn, &id).is_ok() =>
+            {
+                return Err(StreamError::Deleted(id));
+            }
+            records => records?,
+        };
+        let mut records = slice(records, fields, subagent);
         if omit {
             wire::omit_checkpoint_files(&mut records);
         }
@@ -186,9 +191,14 @@ impl Unary for GetThreadProjection {
             .await
             .map_err(|error| {
                 tracing::debug!(%error, %thread_id, "a thread projection could not be read");
+                let cause = match error {
+                    StreamError::Deleted(_) => missing_cause(&thread_id),
+                    error => read_cause(&thread_id, &error),
+                };
                 failure(
                     &thread_id,
                     format!("Failed to load orchestration V2 thread {thread_id}"),
+                    cause,
                 )
             })
     }

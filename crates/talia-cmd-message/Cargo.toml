@@ -23,10 +23,11 @@ thiserror.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
-futures-util.workspace = true
+futures-util = { workspace = true, features = ["async-await"] }
 serde.workspace = true
 serde_json.workspace = true
 talia-cmd-control = { path = "../talia-cmd-control" }
+talia-cmd-fork = { path = "../talia-cmd-fork" }
 talia-fold = { path = "../talia-fold" }
 talia-kernel = { path = "../talia-kernel", features = ["testing"] }
 tokio.workspace = true
