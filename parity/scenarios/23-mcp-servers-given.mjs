@@ -138,10 +138,9 @@ export default {
     });
     await turnEnds(claude.thread, "completed", 3);
     await t.settle();
-    // A server that stops ends its sessions in no order of its own, so all but one
-    // end before that, one after the other. Codex is the one left: upstream also
-    // unsubscribes from an archived thread, which talia's Codex does not yet.
-    for (const agent of agents.filter((agent) => agent.name !== "codex")) {
+    // A server that stops ends its sessions in no order of its own, so they end
+    // before that, one after the other.
+    for (const agent of agents) {
       await t.dispatch(`archive ${agent.name}`, {
         type: "thread.archive",
         commandId: t.id(`archive-${agent.name}`),
