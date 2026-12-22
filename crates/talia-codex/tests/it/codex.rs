@@ -12,7 +12,9 @@ use talia_kernel::testing::CountingUuids;
 use talia_kernel::{DriverFactory, Env, ImportedWork};
 use talia_model::{ModelSelection, ProviderInteractionMode, ProviderThread, RuntimeMode};
 use talia_prims::ManualClock;
-use talia_provider::{EnsureThread, OpenSession, ResumeThread, RuntimePolicy, SessionRuntime};
+use talia_provider::{
+    EnsureThread, OpenAdapterSession, OpenSession, ResumeThread, RuntimePolicy, SessionRuntime,
+};
 use tokio::io::{
     AsyncBufReadExt, AsyncWriteExt, BufReader, DuplexStream, Lines, ReadHalf, WriteHalf, duplex,
     split,
@@ -85,7 +87,12 @@ impl Codex {
             let result = match is_it {
                 true => result.clone(),
                 false => {
-                    assert_eq!(message["method"], "config/read", "instead of {method}");
+                    // Beside the point, whenever they come.
+                    let other = message["method"].as_str().unwrap();
+                    assert!(
+                        ["config/read", "thread/name/set"].contains(&other),
+                        "{other} instead of {method}"
+                    );
                     json!({ "config": {} })
                 }
             };
@@ -95,6 +102,16 @@ impl Codex {
                 return message["params"].clone();
             }
         }
+    }
+
+    /// Refuses a request and gives what was asked for.
+    pub async fn refuses(&mut self, method: &str) -> Value {
+        let message = self.request().await;
+        assert_eq!(message["method"], method);
+        let error = json!({ "code": -32600, "message": "no active turn to interrupt" });
+        self.say(json!({ "id": message["id"], "error": error }))
+            .await;
+        message["params"].clone()
     }
 
     pub async fn closed(&mut self) {
@@ -135,6 +152,15 @@ pub fn factory_beside(
     starts: usize,
     imported: Option<Arc<dyn ImportedWork>>,
 ) -> (CodexFactory, Vec<Codex>) {
+    factory_of(home, starts, |host| host.imported = imported)
+}
+
+/// The same with a host of the test's own.
+pub fn factory_of(
+    home: &Path,
+    starts: usize,
+    change: impl FnOnce(&mut Host),
+) -> (CodexFactory, Vec<Codex>) {
     let mut waiting = Vec::new();
     let mut codexes = Vec::new();
     for _ in 0..starts {
@@ -151,7 +177,7 @@ pub fn factory_beside(
         });
     }
     let waiting = Mutex::new(waiting.into_iter());
-    let factory = CodexFactory::new(Host {
+    let mut host = Host {
         env: Env {
             clock: Arc::new(ManualClock::at(0)),
             uuids: Arc::new(CountingUuids::default()),
@@ -165,10 +191,11 @@ pub fn factory_beside(
         settings: None,
         reads: None,
         settings_writer: None,
-        imported,
+        imported: None,
         spawn: Arc::new(move |_| Ok(waiting.lock().unwrap().next().expect("one start less"))),
-    });
-    (factory, codexes)
+    };
+    change(&mut host);
+    (CodexFactory::new(host), codexes)
 }
 
 pub async fn session(
@@ -177,6 +204,15 @@ pub async fn session(
     config: &Value,
     codex: &mut Codex,
 ) -> Arc<dyn SessionRuntime> {
+    opened(factory, instance, config, codex).await.runtime
+}
+
+pub async fn opened(
+    factory: &CodexFactory,
+    instance: &str,
+    config: &Value,
+    codex: &mut Codex,
+) -> OpenAdapterSession {
     let adapter = factory.adapter(&from(json!(instance)), config).unwrap();
     let input = OpenSession {
         thread_id: from(json!("thread")),
@@ -193,7 +229,7 @@ pub async fn session(
         adapter.open_session(input),
         codex.answers("initialize", json!({ "userAgent": "Codex/0.177.0 (x)" })),
     );
-    opened.unwrap().runtime
+    opened.unwrap()
 }
 
 pub fn native() -> Value {

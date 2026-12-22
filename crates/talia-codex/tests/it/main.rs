@@ -6,7 +6,9 @@
 
 mod codex;
 mod history;
+mod play;
 mod status;
+mod stops;
 mod unload;
 
 #[test]
