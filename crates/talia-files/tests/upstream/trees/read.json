@@ -1,0 +1,118 @@
+[
+ {
+  "path": "project/t3.json",
+  "text": "{\"scripts\": []}\n"
+ },
+ {
+  "path": "project/dir/inner.txt",
+  "text": "inner\n"
+ },
+ {
+  "path": "project/empty.txt",
+  "text": ""
+ },
+ {
+  "path": "project/nul.bin",
+  "base64": "YWJjAGRlZg=="
+ },
+ {
+  "path": "project/latin1.txt",
+  "base64": "Y2Fm6Qo="
+ },
+ {
+  "path": "project/bom.txt",
+  "base64": "77u/d2l0aCBhIG1hcmsK"
+ },
+ {
+  "path": "project/two-boms.txt",
+  "base64": "77u/77u/eA=="
+ },
+ {
+  "path": "project/cut.txt",
+  "base64": "b2sg4oI="
+ },
+ {
+  "path": "project/big.txt",
+  "text": "a",
+  "repeat": "\u00e9",
+  "times": 600000
+ },
+ {
+  "path": "project/exact.txt",
+  "repeat": "x",
+  "times": 1048576
+ },
+ {
+  "path": "project/big-bad.txt",
+  "text": "\u0000",
+  "repeat": "x",
+  "times": 1100000
+ },
+ {
+  "path": "project/late-nul.txt",
+  "repeat": "x",
+  "times": 1048576,
+  "suffix": "\u0000"
+ },
+ {
+  "path": "project/name with  spaces .md ",
+  "text": "spaces\n"
+ },
+ {
+  "path": "project/link-inside",
+  "link": "t3.json"
+ },
+ {
+  "path": "project/link-outside",
+  "link": "../outside/secret.txt"
+ },
+ {
+  "path": "project/link-dir-outside",
+  "link": "../outside"
+ },
+ {
+  "path": "project/dangling",
+  "link": "nowhere"
+ },
+ {
+  "path": "project/dangling-outside",
+  "link": "../outside/nowhere"
+ },
+ {
+  "path": "project/loop-a",
+  "link": "loop-b"
+ },
+ {
+  "path": "project/loop-b",
+  "link": "loop-a"
+ },
+ {
+  "path": "project/locked.txt",
+  "text": "no\n",
+  "mode": 0
+ },
+ {
+  "path": "project/pipe",
+  "fifo": true
+ },
+ {
+  "path": "outside/secret.txt",
+  "text": "outside\n"
+ },
+ {
+  "path": "home/note.txt",
+  "text": "home note\n"
+ },
+ {
+  "path": "base/userdata/secrets/made-up-key",
+  "text": "not a key\n"
+ },
+ {
+  "path": "base/userdata/notes.sqlite-wal",
+  "text": "not a database\n"
+ },
+ {
+  "path": "project/link-to-secret",
+  "link": "../base/userdata/secrets/made-up-key"
+ }
+]

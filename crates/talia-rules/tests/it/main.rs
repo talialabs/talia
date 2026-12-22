@@ -3,6 +3,7 @@
 
 mod background;
 mod commands;
+mod composer;
 mod context;
 mod mailbox;
 mod messages;
