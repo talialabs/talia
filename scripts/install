@@ -322,9 +322,11 @@ def install(package, home, home_given):
             print(f"    {shlex.join(back)}")
             for name in sorted(os.listdir(previous)):
                 if os.path.isdir(os.path.join(previous, name)) and not os.path.isdir(os.path.join(target, name)):
-                    print(f"Note: the new package has no {name}/, which the one before has. "
-                          f"To have it, copy {os.path.join(previous, name)} into {source} and "
-                          "install again.")
+                    note = f"Note: what is installed now has no {name}/, which the one before has."
+                    if os.path.dirname(source) != apps:
+                        note += (f" To have it, copy {os.path.join(previous, name)} into {source} "
+                                 "and install again.")
+                    print(note)
 
         running = processes()
         for name in sorted(os.listdir(apps)):

@@ -116,6 +116,23 @@ async fn the_log_file_keeps_the_run_and_not_the_way_in() {
 }
 
 #[tokio::test]
+async fn the_terminal_can_show_more_than_the_file_keeps() {
+    let home = Home::new();
+    let mut command = command(&home);
+    command.arg("--log-level").arg("debug");
+    let server = Server::spawn(command).await;
+    let mut log = server.log.clone();
+    server.stop().await;
+    let more = log.wait(|line| line.contains(" DEBUG ").then_some(()));
+    assert_eq!(more.await, Some(()), "{}", log.text());
+    let file = std::fs::read_to_string(home.state_dir().join("logs/talia.log")).unwrap();
+    assert!(
+        file.contains("ready on") && !file.contains(" DEBUG "),
+        "{file}"
+    );
+}
+
+#[tokio::test]
 async fn the_database_is_copied_before_the_server_migrates_it() {
     let home = Home::new();
     let mut options = Options::new(StateDir::new(home.state_dir()));
