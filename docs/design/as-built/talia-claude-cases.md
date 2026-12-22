@@ -17,12 +17,12 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 46 | a steer is pending until Claude starts it | same (fixture steers) |
 | 47 | model id Claude Code reported; alias custom models | read |
 | 48 | a running turn keeps its catalog for a steer | read |
-| 49 | live model, effort, fast beside a background shell | read; the refusal: "a change that would end a command in the background" |
+| 49 | live model, effort, fast beside a background shell | same ("another model and effort beside a command in the background", "thinking off beside a command in the background") |
 | 50 | project's repositories change beside background work | read (`differs_only_in_workspace`) |
-| 51 | model change on a steer and before a wake turn | read (`apply_before_wake`) |
-| 52 | restart after a CLI update only when the model changes | read (`started_from`) |
-| 53 | renegotiates auto after a fallback to default | read |
-| 54 | follows a refusal fallback model | same (fixture notices); the process side read |
+| 51 | model change on a steer and before a wake turn | same for the wake turn ("the thread has another model when it wakes"); on a steer read |
+| 52 | restart after a CLI update only when the model changes | same ("another model after claude was updated", "the same model after claude was updated") |
+| 53 | renegotiates auto after a fallback to default | same ("auto mode that claude opened otherwise, and another effort and model") |
+| 54 | follows a refusal fallback model | same (fixture notices, "the first model again after claude switched") |
 | 55 | follows the model the organization allows | read |
 | 68 | thinking blocks | same (reasoning_streaming) |
 | 69 | text deltas before the snapshot | same (text_streaming) |
@@ -84,7 +84,7 @@ upstream). **read**: looks the same in the code, no test shows it.
 | 131 | subagent model, not the parent's | same (subagent_effort, tape_claude_nested_subagent_model) |
 | 132 | forked skill in its subagent thread | same (forked_skill) |
 | 133 | forked skill's result from the Skill call | same (forked_skill) |
-| 134 | thinking change that would kill a subagent | read ("…end a command in the background" shows the refusal) |
+| 134 | thinking change that would kill a subagent | same ("thinking off beside a subagent, and after a stop") |
 | 135 | stop a live workflow | same (workflow_stopped, workflow_stop_reported); the request itself read |
 | 136 | workflow members as subagent threads | same (workflow) |
 | 137 | live workflow stopped after the root result | same (workflow_after_root_api_error, …_aborted_streaming; the stop sent to Claude too) |
