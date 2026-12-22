@@ -107,11 +107,11 @@ pub(crate) async fn prune_skipped(
 ) -> Result<Option<String>> {
     let workflows: Vec<One> = store
         .read(|conn| -> Result<_> {
-            Ok(conn.all(
+            conn.all(
                 "SELECT DISTINCT workflow FROM workflow_runs INDEXED BY workflow_runs_skipped \
                  WHERE status = 'skipped' AND parent_run_id IS NULL",
                 [],
-            )?)
+            )
         })
         .await?;
     let mut left = limit;
