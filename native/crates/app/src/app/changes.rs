@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use rune_kit::diff::{DiffMode, DiffState, FileDiff, FileStatus};
 use talia_native_client::Call;
 use talia_native_client::changes::{self, Against, Changed, Preview, Turn};
+use talia_native_client::time::Millis;
 
 use super::Main;
 use super::right::Surface;
@@ -45,7 +46,28 @@ struct Of {
 enum What {
     Checkout(Against),
     /// None while the thread has no finished turn.
-    Turn(Option<u32>),
+    Turn(Option<Snapshot>),
+}
+
+impl What {
+    /// Whether it is the same changes, whatever has happened to them since.
+    fn same_changes(self, other: Self) -> bool {
+        match (self, other) {
+            (Self::Turn(one), Self::Turn(two)) => {
+                one.map(|one| one.ordinal) == two.map(|two| two.ordinal)
+            }
+            (one, two) => one == two,
+        }
+    }
+}
+
+/// The checkpoint of a turn as a diff of it is asked. A turn's checkpoint can be `missing` at
+/// first and be taken later, or be taken again: what was answered before is then old.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct Snapshot {
+    ordinal: u32,
+    ready: bool,
+    taken: Option<Millis>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -119,12 +141,15 @@ impl Main {
         scope.copied().unwrap_or_default()
     }
 
-    /// The turns that changes can be shown of, the latest first.
+    /// The turns that changes can be shown of, the latest first. Of a turn with several
+    /// checkpoints the last one counts.
     #[must_use]
     pub fn diff_turns(&self) -> Vec<Turn> {
         let turns = self.thread().map(|thread| thread.turns.to_vec());
         let mut turns = turns.unwrap_or_default();
+        turns.reverse();
         turns.sort_by_key(|turn| std::cmp::Reverse(turn.ordinal));
+        turns.dedup_by_key(|turn| turn.ordinal);
         turns
     }
 
@@ -232,7 +257,11 @@ impl Main {
                 self.thread()?;
                 let turns = self.diff_turns();
                 let turn = turns.iter().find(|turn| Some(turn.ordinal) == chosen);
-                What::Turn(turn.or_else(|| turns.first()).map(|turn| turn.ordinal))
+                What::Turn(turn.or_else(|| turns.first()).map(|turn| Snapshot {
+                    ordinal: turn.ordinal,
+                    ready: turn.ready,
+                    taken: turn.completed,
+                }))
             }
             Scope::Branch => What::Checkout(Against::Base),
             Scope::Uncommitted => What::Checkout(Against::Head),
@@ -272,8 +301,8 @@ impl Main {
         // Of the same changes read again, what is there stays until the answer.
         let before = self.changes.shown.take().filter(|shown| {
             let shown = &shown.of;
-            (&shown.thread, &shown.cwd, shown.what, shown.spaces)
-                == (&of.thread, &of.cwd, of.what, of.spaces)
+            (&shown.thread, &shown.cwd, shown.spaces) == (&of.thread, &of.cwd, of.spaces)
+                && shown.what.same_changes(of.what)
         });
         let (mut phase, preview, mut files) = match before {
             Some(shown) => (shown.phase, shown.preview, shown.files),
@@ -293,9 +322,9 @@ impl Main {
                 phase = Phase::Ready;
                 None
             }
-            What::Turn(Some(ordinal)) => Some(Call::read(
+            What::Turn(Some(turn)) => Some(Call::read(
                 "orchestration.getTurnDiff",
-                changes::turn(&of.thread, ordinal, ignore),
+                changes::turn(&of.thread, turn.ordinal, ignore),
             )),
             What::Checkout(against) => Some(Call::read(
                 "review.getDiffPreview",
