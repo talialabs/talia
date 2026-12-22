@@ -66,6 +66,10 @@ impl ProviderSnapshots for Snapshots {
         (self.0)().account_changed(instance.as_str()).await;
     }
 
+    fn restate(&self, instance: &ProviderInstanceId) {
+        (self.0)().restate(instance.as_str());
+    }
+
     async fn refresh_folder(
         &self,
         instance: &ProviderInstanceId,

@@ -1,5 +1,5 @@
-//! Everybody who can write a short text: Claude, and the drivers whose crates
-//! bring a generator of their own.
+//! Everybody who can write a short text: Claude, the drivers whose crates
+//! bring a generator of their own, and the model APIs set up in settings.
 
 use std::sync::Arc;
 
@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use serde_json::Value;
 use talia_app::{Registry, ServerOptions, Want};
 use talia_kernel::{
-    DriverList, Env, ProviderSnapshots, SettingsReader, TextGenerator, TextQuestion,
+    DriverList, Env, ModelApis, ProviderSnapshots, SettingsReader, TextGenerator, TextQuestion,
 };
 
 use super::writer::stand_in;
@@ -24,6 +24,7 @@ pub(crate) struct Writers {
 pub(crate) struct Health {
     pub settings: Want<dyn SettingsReader>,
     pub providers: Want<dyn ProviderSnapshots>,
+    pub apis: Want<dyn ModelApis>,
 }
 
 impl Health {
@@ -31,6 +32,7 @@ impl Health {
         Self {
             settings: app.wants(),
             providers: app.wants(),
+            apis: app.wants(),
         }
     }
 }
@@ -97,6 +99,12 @@ impl TextGenerator for Writers {
     }
 
     async fn ask(&self, question: &TextQuestion) -> Result<Value, String> {
+        // A model API wins over an instance of the same name.
+        if let Some(apis) = self.health.apis.get()
+            && let Some(answer) = apis.ask(question).await
+        {
+            return answer;
+        }
         let redirected = self.redirected(question);
         let question = redirected.as_ref().unwrap_or(question);
         match self.of(driver(question)) {
