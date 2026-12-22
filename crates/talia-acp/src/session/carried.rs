@@ -20,9 +20,8 @@ impl State {
         emit: &mut Emit<'_>,
         turn: &mut Turn,
         ending: Ending,
-        outlive: bool,
     ) {
-        if ending == Ending::Completed && outlive {
+        if ending == Ending::Completed && turn.subagents_outlive {
             self.carried.extend(turn.working_subagents(emit));
             return;
         }

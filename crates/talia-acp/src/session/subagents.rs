@@ -102,7 +102,8 @@ impl Subagent {
         self.report.status = status;
         self.report.result = result
             .filter(|text| !text.is_empty())
-            .or(self.report.result.take());
+            .or(self.report.result.take())
+            .or_else(|| self.own.last_words());
         let now = emit.now;
         let records = &mut self.record;
         for record in [
@@ -233,10 +234,18 @@ impl Turn {
     }
 
     fn keep_subagent(&mut self, emit: &mut Emit<'_>, mut subagent: Subagent) {
-        if is_over(subagent.report.status) {
+        let status = subagent.report.status;
+        if is_over(status) {
             let (own, place) = subagent.words();
             own.flush(emit, &place);
-            own.end_calls(emit, &place);
+            // One that works beside the turns may still report on its calls
+            // when it has completed.
+            if !(self.subagents_outlive && status == SubagentStatus::Completed) {
+                own.end_calls(emit, &place);
+            }
+        }
+        if subagent.report.result.is_none() {
+            subagent.report.result = subagent.own.last_words();
         }
         subagent.record = self.subagent_records(emit, &subagent);
         self.subagents
@@ -252,7 +261,7 @@ impl Turn {
         subagent.report.result = None;
         // A new execution replaces its result.
         subagent.answered = false;
-        subagent.own.spoke = false;
+        subagent.own.restart();
         // A settled thread is unsettled only by work that began after it settled.
         subagent.started = emit.now;
         self.keep_subagent(emit, subagent);

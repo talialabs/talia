@@ -133,8 +133,7 @@ impl State {
             now,
             out,
         };
-        let outlive = shared.adapter.flavor.subagents_outlive_turns();
-        self.finish_subagents(&mut emit, &mut turn, ending, outlive);
+        self.finish_subagents(&mut emit, &mut turn, ending);
         if shared.adapter.flavor.works_after_prompt() {
             self.keep_idle(&turn, now.epoch_millis());
         }
@@ -610,6 +609,7 @@ impl Shared {
             let id = names.turn(&native_turn(&native, input.provider_turn_ordinal));
             let boundary = self.adapter.flavor.steer_boundary();
             let mut turn = Turn::new(input.clone(), id.clone(), native.clone(), now, boundary);
+            turn.subagents_outlive = self.adapter.flavor.subagents_outlive_turns();
             turn.cancel_check = self.adapter.flavor.cancel_check();
             turn.outgoing = prompt
                 .as_ref()

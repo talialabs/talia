@@ -76,6 +76,8 @@ pub(crate) struct Turn {
     echoed: Option<String>,
     pub tools: IndexMap<String, ToolCall>,
     pub subagents: IndexMap<String, Subagent>,
+    /// Its subagents work on after it (`Flavor::subagents_outlive_turns`).
+    pub subagents_outlive: bool,
     /// The calls that are shown as the subagent they are about.
     subagent_calls: HashSet<String>,
     /// How the agent says that a call was cancelled.
@@ -143,6 +145,7 @@ impl Turn {
             echoed: None,
             tools: IndexMap::new(),
             subagents: IndexMap::new(),
+            subagents_outlive: false,
             subagent_calls: HashSet::new(),
             cancel_check: None,
             stopped_calls: HashSet::new(),
