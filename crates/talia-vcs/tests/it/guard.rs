@@ -127,13 +127,13 @@ async fn work_that_is_only_in_a_worktree_keeps_it() -> Result<()> {
         ("echo b > b", "changes that are not committed"),
         ("echo b > b; git add b", "changes that are not committed"),
         (
-            "git commit -q --allow-empty -m two",
-            "1 commit that was not pushed",
+            "git checkout -q --detach; git commit -q --allow-empty -m 2",
+            "1 commit that is on no branch",
         ),
         (
             "git checkout -q --detach; git commit -q --allow-empty -m 2; \
              git commit -q --allow-empty -m 3",
-            "2 commits that were not pushed",
+            "2 commits that are on no branch",
         ),
     ];
     for (work, reason) in reasons {
@@ -151,7 +151,9 @@ async fn work_that_is_elsewhere_too_does_not() -> Result<()> {
     let kept_elsewhere = [
         "true",
         "git commit -q --allow-empty -m two; git push -q origin feature",
-        "git commit -q --allow-empty -m two; git branch copy",
+        "git commit -q --allow-empty -m two",
+        "git checkout -q --detach; git commit -q --allow-empty -m two; git tag kept",
+        "git checkout -q --detach; git commit -q --allow-empty -m two; git push -q origin HEAD:refs/heads/x",
         "echo out > .git-ignored; echo .git-ignored >> \"$(git rev-parse --git-common-dir)/info/exclude\"",
     ];
     for work in kept_elsewhere {
@@ -162,6 +164,25 @@ async fn work_that_is_elsewhere_too_does_not() -> Result<()> {
         // What was committed stays in the repository.
         server.sh("cd repo; git rev-parse -q --verify feature > /dev/null")?;
     }
+    Ok(())
+}
+
+/// The usual end of a pull request: its commits are on no remote any more, and
+/// `main` has them as another one. The branch still has them.
+#[tokio::test]
+async fn a_worktree_goes_after_its_branch_was_squashed_and_pruned() -> Result<()> {
+    let server = with_worktree().await?;
+    server.sh(
+        "cd wt; echo b > b; git add b; git commit -q -m two; echo c > b; git commit -q -a -m three; \
+         git push -q -u origin feature; cd ../repo; git merge -q --squash feature > /dev/null; \
+         git commit -q -m squashed; git push -q origin main; \
+         git push -q origin --delete feature; git fetch -q --prune; \
+         test -z \"$(git branch -r --list origin/feature)\"; \
+         test \"$(git rev-list --count feature --not --remotes main)\" = 2",
+    )?;
+    assert_eq!(removed(&server, "wt").await, None);
+    assert!(!there(&server, "wt"));
+    server.sh("cd repo; test \"$(git show feature:b)\" = c")?;
     Ok(())
 }
 

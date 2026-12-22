@@ -22,7 +22,7 @@
 
 - that the import lists or that is below the other server's home (`ImportedWork::has_folder`), by whatever link it was named;
 - with changed or new files, or a submodule that is checked out. Ignored files do not count and go with it, as upstream;
-- with commits that are on no remote and on no other local branch. The branch would stay, but nobody would look for it;
+- on a detached `HEAD` with commits that no branch, remote branch or tag has. Commits of a branch are no reason, pushed or not: the branch stays;
 - in which a program runs, whoever started it: agents of the other server, the user's shells, dev servers. It is found by its current folder in `/proc` (Linux only) and has ten seconds to end, since the deleted thread's own agent is just being stopped.
 
 The thread is deleted all the same, and the worktree stays for the user to look at.
