@@ -782,8 +782,15 @@ impl ServerBrowser {
                 .iter()
                 .find(|(_, held)| Arc::ptr_eq(&held.browser, browser))
                 .map(|(home, _)| home.clone());
-            if let Some(held) = home.and_then(|home| browsers.remove(&home)) {
+            if let Some(home) = home
+                && let Some(held) = browsers.remove(&home)
+            {
                 held.browser.close().await;
+                // Its last tab, which would remove it, no longer finds it.
+                if home == Home::Scratch {
+                    let directory = profiles::scratch_directory(&self.config.state_dir);
+                    let _ = tokio::fs::remove_dir_all(directory).await;
+                }
             }
         }
         let gone: Vec<(Key, Arc<Slot>)> = self
