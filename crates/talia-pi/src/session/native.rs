@@ -391,15 +391,7 @@ impl Shared {
             Ok(_) => Ok(false),
             Err(error) => {
                 // The failed request can leave Pi's session disposed of.
-                let over = {
-                    let state = self.state.lock().await;
-                    state.closed || state.stop_requested || state.unsolicited
-                };
-                if over {
-                    self.connection().terminate().await;
-                } else if let Err(replaced) = self.replace_connection().await {
-                    tracing::warn!(error = %replaced, "could not start Pi again");
-                }
+                self.connection().terminate().await;
                 Err(self.rpc_failed(error))
             }
         }
@@ -508,15 +500,30 @@ impl Shared {
                     ..Choices::default()
                 };
             }
-            let cancelled = if let Some(resume) = &resume {
+            let switched = if let Some(resume) = &resume {
                 self.state.lock().await.set_startup_phase(Some("resume"));
                 let command = json!({ "type": "switch_session", "sessionPath": resume });
                 let switched = self.lifecycle_request(command).await;
                 self.state.lock().await.set_startup_phase(None);
-                switched?
+                switched
             } else {
                 self.lifecycle_request(json!({ "type": "new_session" }))
-                    .await?
+                    .await
+            };
+            let cancelled = match switched {
+                Ok(cancelled) => cancelled,
+                Err(error) => {
+                    // A thread can still start on a new session, which takes a
+                    // Pi that runs.
+                    let over = {
+                        let state = self.state.lock().await;
+                        state.closed || state.stop_requested || state.unsolicited
+                    };
+                    if !over && let Err(replaced) = self.replace_connection().await {
+                        tracing::warn!(error = %replaced, "could not start Pi again");
+                    }
+                    return Err(error);
+                }
             };
             if cancelled {
                 return Err(self.protocol("A Pi extension cancelled the session switch"));

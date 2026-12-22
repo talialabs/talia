@@ -26,7 +26,9 @@ and fork), and the walk step "a thread of Pi".
 - Rollback and fork (`session/fork.rs`), by forking Pi's session tree before the
   first prompt that goes, checked against the tree first; records made before a
   turn named its session file are looked for in the sibling files. The tree
-  rules (`history.rs`) are compared with upstream's own functions.
+  rules (`history.rs`) are compared with upstream's own functions. A veto, no
+  answer and a sibling file are tried against a scripted `pi`
+  (`tests/it/rollback.rs`).
 
 ## Processes and access
 
@@ -47,9 +49,6 @@ and fork), and the walk step "a thread of Pi".
 
 ## What is missing
 
-- The session paths of rollback that need old or handed-over records (the
-  sibling search, a cancelled or hung switch) have no test of their own: only the
-  tree rules under them do.
 - `pi-subagents`: async runs and subagent task rows. The `ask_user_question`
   route for an answer of the user's own words.
 - Background and prepared compaction, prompt suggestions.
@@ -60,6 +59,8 @@ and fork), and the walk step "a thread of Pi".
 
 ## Surprises
 
+- Each `pi` is marked with a random id. A test with counted ids kills the `pi`
+  of the tests beside it.
 - A response to a command is read off the lock: a dialog raised while a command
   is waited for must still be handled.
 - Pi answers a `prompt` it handles itself (an extension's command) without
