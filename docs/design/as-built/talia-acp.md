@@ -51,8 +51,8 @@ Another ACP agent is a `Flavor`, a `ProviderStatus` and a `DriverFactory`.
   only then reopens the thread's. talia does the same.
 - The step `launch` of a session that waits for a new process is written by another
   writer than the end of the turn. In `parity/run 20-antigravity-stop` it comes a
-  moment earlier than upstream's, so the live stream sends the last piece of text as
-  two changes instead of one (107 of 108 steps equal).
+  moment earlier than upstream's in most runs. The live stream then sends the last
+  piece of text as two changes instead of one (107 of 108 steps equal, sometimes 108).
 
 ## Checked by
 

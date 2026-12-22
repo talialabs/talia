@@ -850,7 +850,7 @@ async function codex(walk) {
   await page.reload();
   await settle();
   await newThread(walk);
-  await page.getByRole("button", { name: /^(Claude|GPT)/ }).last().click();
+  await page.getByRole("button", { name: /^(Claude|GPT|Gemini)/ }).last().click();
   const picker = page.getByRole("dialog", { name: "Choose model" });
   await picker.getByRole("button", { name: "Codex", exact: true }).click();
   await shoot("codex-models");
