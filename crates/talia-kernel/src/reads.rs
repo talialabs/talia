@@ -388,6 +388,9 @@ pub struct RemoteResult {
     pub environment_id: String,
     pub thread_id: ThreadId,
     pub run_id: RunId,
+    /// The tasks that were given this answer after the one that tells of it.
+    /// `false`: that one, unless its answer was disposed of.
+    pub shared: bool,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]

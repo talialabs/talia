@@ -372,6 +372,15 @@ impl Instance {
     }
 }
 
+/// A list that failed or still loads has to recover by itself; a ready one is
+/// not worth starting a server for.
+fn checks_on_interval(shown: &Value) -> bool {
+    shown["enabled"] == true
+        && shown["installed"] == true
+        && shown["status"] != "ready"
+        && shown["auth"]["status"] == "unknown"
+}
+
 /// `usageLimits` where no key of OpenCode Go is read.
 fn usage_limits(now: i64, allowed: bool, unprobed: bool) -> Value {
     let checked_at = iso(now);
@@ -494,6 +503,14 @@ impl ProviderStatus for Status {
         Some(self.usage(now, false).await)
     }
 
+    fn checks_on_interval(&self, shown: &Value) -> bool {
+        checks_on_interval(shown)
+    }
+
+    fn rereads_limits(&self) -> bool {
+        true
+    }
+
     async fn folder(&self, cwd: &str, machine: &Value) -> Option<FolderCatalog> {
         let instance = &self.0;
         if !instance.settings.enabled {
@@ -556,5 +573,15 @@ mod tests {
         let (_, signed_out, message) = failure("http://h:4010/x broke", true, "version", "u");
         assert!(!signed_out);
         assert_eq!(message, "http://h:4010/x broke");
+    }
+
+    #[test]
+    fn the_periodic_check_is_wanted_where_upstream_wants_it() {
+        let recorded: Value =
+            serde_json::from_str(include_str!("../tests/fixtures/interval.json")).unwrap();
+        for case in recorded.as_array().unwrap() {
+            let entry = &case["entry"];
+            assert_eq!(checks_on_interval(entry), case["checks"] == true, "{entry}");
+        }
     }
 }

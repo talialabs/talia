@@ -62,6 +62,11 @@ impl Field {
         (model.as_ref().map(catalog::selection), access)
     }
 
+    /// Drops what was chosen for a thread that has it by now.
+    pub(crate) fn forget(&mut self, thread: &str) {
+        self.chosen.remove(thread);
+    }
+
     pub(crate) fn take(&mut self, thread: &str) -> Vec<Picture> {
         self.pictures.remove(thread).unwrap_or_default()
     }
@@ -196,7 +201,7 @@ impl Main {
         Some(chosen.unwrap_or(mode(row.access)))
     }
 
-    fn change_model(&mut self, change: impl FnOnce(&mut ModelSelection)) {
+    pub(crate) fn change_model(&mut self, change: impl FnOnce(&mut ModelSelection)) {
         let Some(mut model) = self.selection().cloned() else {
             return;
         };

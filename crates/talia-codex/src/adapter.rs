@@ -11,7 +11,7 @@ use talia_provider::{
     AdapterError, OpenAdapterSession, OpenSession, ProviderAdapter, SelectionTransition,
 };
 
-use crate::host::Host;
+use crate::host::{Host, StoppedCommands};
 use crate::session;
 use crate::settings::{Instance, NOT_YET, parse_instance};
 use crate::status::{Catalog, Models, Status};
@@ -46,6 +46,7 @@ pub struct CodexFactory {
     host: Host,
     /// By instance. What a check finds, the adapter reads.
     models: Mutex<HashMap<ProviderInstanceId, Models>>,
+    stopped_commands: Arc<StoppedCommands>,
 }
 
 impl CodexFactory {
@@ -87,7 +88,16 @@ impl CodexFactory {
         Self {
             host,
             models: Mutex::default(),
+            stopped_commands: Arc::default(),
         }
+    }
+
+    /// Told of commands stopped from outside; `stopped` is shared with whoever
+    /// stops them.
+    #[must_use]
+    pub fn with_stopped_commands(mut self, stopped: Arc<StoppedCommands>) -> Self {
+        self.stopped_commands = stopped;
+        self
     }
 }
 
@@ -113,6 +123,7 @@ impl DriverFactory for CodexFactory {
             instance: settings,
             models: self.models(instance),
             host: self.host.clone(),
+            stopped_commands: Arc::clone(&self.stopped_commands),
         }))))
     }
 
@@ -138,6 +149,7 @@ pub(crate) struct Adapter {
     /// The models of the provider list, for the defaults of their options.
     models: Models,
     pub host: Host,
+    pub stopped_commands: Arc<StoppedCommands>,
 }
 
 impl Adapter {

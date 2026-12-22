@@ -29,6 +29,7 @@ mod delegated;
 mod force_stop;
 mod forks;
 mod installed;
+mod launch_slots;
 mod limits;
 mod restarts;
 mod resumes;

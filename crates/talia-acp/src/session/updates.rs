@@ -2,6 +2,7 @@
 
 use serde_json::{Value, json};
 use talia_contracts::OrchestrationV2ProviderThreadStatus as ProviderThreadStatus;
+use talia_contracts::OrchestrationV2TurnItemStatus as ItemStatus;
 use talia_model::*;
 use talia_prims::{Random, uuid};
 use talia_provider::{AdapterEvent, SteerStatus};
@@ -33,6 +34,26 @@ pub(super) fn amended(
             thread.clone()
         }
     }
+}
+
+/// Whether an update is output of the model, which shows that a request it was
+/// making again went through (`acpRootSessionUpdateIngestsOutput`). A change
+/// to a call or a plan may be of work from before.
+fn brings_output(params: &Object, updates: &[Update]) -> bool {
+    let kind = params
+        .get("update")
+        .and_then(|it| it["sessionUpdate"].as_str());
+    !matches!(
+        kind,
+        Some("tool_call_update" | "plan" | "plan_update" | "plan_removed")
+    ) && updates.iter().any(|update| match update {
+        Update::ToolCall(_) => true,
+        Update::Text { text, .. } | Update::Thought { text, .. } => !text.is_empty(),
+        Update::Message { speaker, text, .. } => {
+            !matches!(speaker, Speaker::User(_)) && !text.is_empty()
+        }
+        _ => false,
+    })
 }
 
 impl State {
@@ -85,12 +106,20 @@ impl State {
             self.session_state(session, updates, out, now);
             return None;
         }
-        // The sessions of subagents report here too.
+        // The sessions of subagents report here too, and what they say and call
+        // is read in their threads.
         if !active {
-            if let Some(turn) = self.turn.as_mut()
-                && turn.has_subagent_session(session)
+            if self
+                .turn
+                .as_ref()
+                .is_some_and(|turn| turn.has_subagent_session(session))
             {
-                turn.held.heard = at;
+                self.with_turn(out, now, |_, turn, emit| {
+                    turn.held.heard = at;
+                    for update in updates {
+                        turn.subagent_update(emit, session, update);
+                    }
+                });
             }
             return None;
         }
@@ -119,6 +148,10 @@ impl State {
             self.heard(flavor, &updates, at);
         }
         let cancelled = flavor.cancel_check().is_some_and(|check| check(params));
+        if brings_output(params, &updates) {
+            let done = ItemStatus::Completed;
+            self.with_turn(out, now, |_, turn, emit| turn.show_retry(emit, done));
+        }
         let mut look = false;
         for update in updates {
             if cancelled

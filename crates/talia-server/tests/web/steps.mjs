@@ -28,6 +28,7 @@ import { node, serveGitHub, writeGh, writeNoSsh } from "../../../talia-git-actio
 import { ISSUES, issues } from "../../../talia-issues/tests/upstream/page-github.mjs";
 import { LINEAR, serveLinear } from "../../../talia-issues/tests/upstream/page-linear.mjs";
 import { GITLAB, glabRuns, writeGlab } from "../../../talia-issues/tests/upstream/page-gitlab.mjs";
+import { FORGEJO, gtRuns, writeGt } from "../../../talia-issues/tests/upstream/page-forgejo.mjs";
 import { PAGE, replies, servePage } from "../../../talia-pull-requests/tests/upstream/page-github.mjs";
 import { PUBLISH, publishing, writeSignedInGh } from "../../../talia-pull-requests/tests/upstream/page-publish.mjs";
 import { MERGE, mergeRuns, writeMergeGlab } from "../../../talia-pull-requests/tests/upstream/page-merge.mjs";
@@ -509,12 +510,24 @@ async function longThread(walk) {
 }
 
 /**
+ * Brings the list of threads to the front and answers its button for a new one. A
+ * reload can keep the sidebar put away: it is still there, off to the side of the window.
+ */
+async function showThreads({ page, look }) {
+  const button = page.getByRole("navigation", { name: "Threads" }).getByRole("button", { name: "New thread" });
+  await button.waitFor();
+  if ((await button.boundingBox()).x < 0) await LOOKS[look].openThreads(page);
+  await waitUntil(async () => (await button.boundingBox())?.x >= 0, "the sidebar");
+  return button;
+}
+
+/**
  * Opens a new thread of Claude in the walk's own project, whatever is open now and
  * whatever projects and agents the steps before left behind.
  */
-async function newThread(walk) {
+async function newThread(walk, { account = "Claude" } = {}) {
   const { page, sandbox } = walk;
-  await page.getByRole("navigation", { name: "Threads" }).getByRole("button", { name: "New thread" }).click();
+  await (await showThreads(walk)).click();
   // With more projects than one the button asks for one, or takes one by itself.
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
   if (!(await page.getByRole("option", { name: /^No project/ }).isVisible())) {
@@ -529,7 +542,7 @@ async function newThread(walk) {
   await LOOKS[walk.look].draftOf(page, sandbox.title ?? basename(sandbox.project)).waitFor();
   await composer(page).waitFor();
   // A draft keeps the agent of the thread before it.
-  await pickAccount(walk, "Claude");
+  if (account) await pickAccount(walk, account);
 }
 
 async function choose({ page }, access) {
@@ -863,6 +876,30 @@ async function inNewWorktree(walk, text, answer) {
   return made[0];
 }
 
+/** A worktree that could not be made is tried again, and the message goes out then. */
+async function retriedWorktree(walk) {
+  const { page, sandbox, settle, shoot } = walk;
+  // git fails a new worktree with what this hook answers.
+  const hook = join(sandbox.project, ".git/hooks/post-checkout");
+  mkdirSync(dirname(hook), { recursive: true });
+  writeFileSync(hook, "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  try {
+    await newThread(walk);
+    await LOOKS[walk.look].chooseNewWorktree(page);
+    await send(page, "PARITY AGENT");
+    const retry = page.getByRole("button", { name: "Retry", exact: true }).first();
+    await retry.waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("worktree-failed");
+    rmSync(hook);
+    await retry.click();
+    await said(page, "The agent found one file.").waitFor({ timeout: 30_000 });
+    await settle();
+  } finally {
+    rmSync(hook, { force: true });
+  }
+}
+
 /**
  * A message is taken back, once with what the agent did to a file and once
  * without it, and the thread goes on from there. The app offers the first only
@@ -970,6 +1007,26 @@ async function worktreeLocation(walk) {
   await location.press("Tab");
   await settle(800);
   await closeSettings(walk);
+}
+
+/**
+ * While an agent works the machine is kept awake, here by the sandbox's own
+ * `systemd-inhibit`, which notes what it is asked.
+ */
+async function staysAwake(walk) {
+  const { page, sandbox } = walk;
+  await newThread(walk);
+  await send(page, "PARITY HOLD and stay awake");
+  const stop = page.getByRole("button", { name: "Stop generation" });
+  await stop.waitFor();
+  const log = join(sandbox.dir, "inhibit.log");
+  const until = Date.now() + 30_000;
+  while (!(existsSync(log) && readFileSync(log, "utf8").includes("--what=sleep"))) {
+    assert.ok(Date.now() < until, "the machine is kept awake");
+    await page.waitForTimeout(100);
+  }
+  await stop.click();
+  await stop.waitFor({ state: "hidden" });
 }
 
 /**
@@ -2082,6 +2139,19 @@ async function antigravityLogin(walk) {
   await enter("https://antigravity.google/oauth-callback?state=parity-state&code=4/good");
   await look.signedIn(page);
   await setup.getByText("Signed in.", { exact: true }).waitFor({ timeout: 30_000 });
+
+  // What the account has left, once its usage may be read: `agy usage`.
+  await page.getByRole("switch", { name: "Usage access for Antigravity" }).click();
+  await page.goto(`${origin}/usage`);
+  await page.getByText("Limits", { exact: true }).first().click();
+  // The page first asks about the agents that nobody has answered for.
+  const weekly = page.getByText("Weekly", { exact: true }).first();
+  const deny = page.getByRole("button", { name: "Don't allow", exact: true });
+  await weekly.or(deny).first().waitFor({ timeout: 30_000 });
+  if (await deny.isVisible()) await deny.click();
+  await weekly.waitFor({ timeout: 30_000 });
+  await settle();
+  await shoot("antigravity-limits");
   await page.goto(origin);
   await settle();
 }
@@ -2479,6 +2549,72 @@ async function diagnostics(walk) {
   assert.ok(calls.some((line) => line.includes("server.signalProcess")), "the page signaled through the server");
 }
 
+/**
+ * A machine short of memory: the sidebar warns, names the agent that uses the
+ * most and marks its thread. The server reads the machine's load from made-up
+ * files; the agent's processes are its real ones.
+ */
+async function memoryWarning(walk) {
+  const { page, settle, shoot, sandbox } = walk;
+  const machine = join(sandbox.dir, "short-of-memory");
+  mkdirSync(join(machine, "proc/pressure"), { recursive: true });
+  const stalls = (full) => `some avg10=${full} avg60=${full}\nfull avg10=${full} avg60=${full}\n`;
+  writeFileSync(join(machine, "proc/meminfo"), "MemTotal: 16777216 kB\nMemAvailable: 524288 kB\n");
+  writeFileSync(join(machine, "proc/pressure/memory"), stalls("50.00"));
+  writeFileSync(join(machine, "proc/pressure/cpu"), stalls("0.00"));
+  writeFileSync(join(machine, "proc/pressure/io"), stalls("0.00"));
+  // Whatever agent the draft has: run alone, the menu may hold only one.
+  await newThread(walk, { account: null });
+  sandbox.env.TALIA_PRESSURE_ROOT = machine;
+  try {
+    await walk.restart();
+    await page.reload();
+    await settle();
+    await send(page, "A thread on a machine short of memory");
+    await said(page, HELLO).waitFor();
+    // The thread's row: its agent uses the most.
+    const mark = page.getByRole("img", { name: /^Using .+ while this machine is low on memory/ });
+    await mark.first().waitFor({ timeout: 30_000 });
+    // The redesigned look keeps a second sidebar footer out of sight.
+    const warning = page.getByRole("button", { name: / is low on memory$/ });
+    await warning.filter({ visible: true }).first().click();
+    await page.getByText("Agents keep waiting while the system frees up memory").waitFor();
+    await page.getByRole("listitem").filter({ hasText: /\d (KB|MB|GB)/ }).first().waitFor();
+    await settle(500, 1_000);
+    await shoot("memory-warning");
+    await page.getByRole("button", { name: "For 1 hour" }).click();
+    await waitUntil(async () => (await warning.count()) === 0, "the warning is dismissed");
+  } finally {
+    delete sandbox.env.TALIA_PRESSURE_ROOT;
+    await walk.restart();
+  }
+}
+
+/**
+ * What the server warns of is listed on the diagnostics page: here a key
+ * binding that cannot be read, in a file that changes while the server runs.
+ */
+async function loggedWarning(walk) {
+  const { page, origin, settle, shoot, sandbox } = walk;
+  const file = join(sandbox.base, "userdata", "keybindings.json");
+  const before = existsSync(file) ? readFileSync(file, "utf8") : "[]";
+  writeFileSync(file, JSON.stringify([{ key: "mod+nothing+at+all", command: "no.such.command" }]));
+  const warning = page.getByText(/ignoring invalid keybinding entry/).first();
+  try {
+    // The server notices the change a moment later, and the page asks once.
+    await waitUntil(async () => {
+      await page.goto(`${origin}/settings/diagnostics`);
+      return warning.waitFor({ timeout: 12_000 }).then(() => true, () => false);
+    }, "the warning is listed", 60_000);
+    await warning.scrollIntoViewIfNeeded();
+    await settle(500, 1_000);
+    await shoot("logged-warning");
+  } finally {
+    writeFileSync(file, before);
+    await page.goto(origin);
+  }
+}
+
 /** What a phone shows one after the other: a changed file, the threads, the settings. */
 async function smallWindow(walk) {
   const { page, settle, shoot } = walk;
@@ -2711,7 +2847,8 @@ const REGISTRY_AGENTS = [
 ];
 
 /** The agent the registry's `npm` installs: it answers every prompt the same. */
-const WALK_AGENT = `import { existsSync, readFileSync, writeFileSync } from "node:fs";
+const WALK_AGENT = `import { execFileSync, spawn } from "node:child_process";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
 const send = (message) => process.stdout.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
 let waiting;
@@ -2721,12 +2858,38 @@ const answers = ({ id, params }, text) => {
   send({ method: "session/update", params: { sessionId: params.sessionId, update } });
   send({ id, result: { stopReason: "end_turn" } });
 };
+let servers = [];
+// It takes no MCP over HTTP: the server's tools are reached through the command
+// it was given, and through the one its environment names.
+const reaches = async (asked) => {
+  const own = servers.find(({ name }) => name === "t3-code");
+  const env = { ...process.env, ...Object.fromEntries(own.env.map(({ name, value }) => [name, value])) };
+  const bridge = spawn(own.command, own.args, { env, stdio: ["pipe", "pipe", "inherit"] });
+  const lines = createInterface({ input: bridge.stdout })[Symbol.asyncIterator]();
+  const ask = async (message) => {
+    bridge.stdin.write(JSON.stringify({ jsonrpc: "2.0", ...message }) + "\\n");
+    while (message.id !== undefined) {
+      const answer = JSON.parse((await lines.next()).value);
+      if (answer.id === message.id) return answer;
+    }
+  };
+  const clientInfo = { name: "walk", version: "1" };
+  await ask({ id: 1, method: "initialize", params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo } });
+  await ask({ method: "notifications/initialized" });
+  const called = await ask({ id: 2, method: "tools/call", params: { name: "orchestrator_capabilities", arguments: {} } });
+  bridge.stdin.end();
+  const args = ["acp-mcp-call", "orchestrator_capabilities", "{}"];
+  const typed = JSON.parse(execFileSync(process.env.T3_ACP_MCP_NODE, args, { encoding: "utf8" }));
+  const bridged = called.result !== undefined && called.result.isError !== true;
+  answers(asked, "Through the bridge: " + bridged + ". From the shell: " + (typed.isError !== true) + ".");
+};
 for await (const line of createInterface({ input: process.stdin })) {
   const { id, method, params, result } = JSON.parse(line);
   if (method === "initialize") {
     const agentCapabilities = { loadSession: true, providers: {}, sessionCapabilities: { list: {}, delete: {} } };
     send({ id, result: { protocolVersion: 1, agentCapabilities, authMethods: [] } });
   } else if (method === "session/new") {
+    servers = params.mcpServers;
     send({ id, result: { sessionId: "walk-session" } });
   } else if (method === "session/list") {
     const kept = { sessionId: "kept-session", cwd: params.cwd, title: "A talk the agent kept" };
@@ -2754,6 +2917,8 @@ for await (const line of createInterface({ input: process.stdin })) {
       const page = { mode: "url", url: "https://sign-in.example.test/walk", elicitationId: "walk-page" };
       const asked = { sessionId: params.sessionId, message: "Sign in to the walk router", ...page };
       send({ id: "walk-asks", method: "elicitation/create", params: asked });
+    } else if (params.prompt.some(({ text }) => text?.includes("reach for the server"))) {
+      await reaches({ id, params });
     } else answers({ id, params }, "The registry agent answers.");
   } else if (id === "walk-asks" && !method) {
     answers(waiting, "The page was answered with " + result?.action + ".");
@@ -2927,6 +3092,10 @@ async function registryAgents(walk) {
     await said(page, "The registry agent answers.").waitFor({ timeout: 30_000 });
     await settle();
     await shoot("registry-thread");
+    await send(page, "Now reach for the server.");
+    await said(page, "Through the bridge: true. From the shell: true.").waitFor({ timeout: 30_000 });
+    await settle();
+    await shoot("registry-tools");
 
     // A page the agent asks to have opened waits in the provider list.
     await page.context().route("https://sign-in.example.test/**", (route) =>
@@ -3146,7 +3315,10 @@ async function fx(walk) {
 
   await send(page, "PARITY SUB please");
   await said(page, "The subagent read two files.").waitFor({ timeout: 30_000 });
-  await page.getByRole("button", { name: /^Worked for/ }).last().click();
+  // A turn is folded once it ends; until then the last fold is the turn before.
+  const folds = page.getByRole("button", { name: /^Worked for/ });
+  await waitUntil(async () => (await folds.count()) === 2, "the turn with the subagent is over");
+  await folds.last().click();
   await said(page, "Two files read.").waitFor();
   await settle();
   await shoot("fx-subagent");
@@ -3597,6 +3769,94 @@ async function pullRequestsPage(walk) {
 }
 
 /**
+ * A review guide: asked for on the pull request's page, written by the agent
+ * from a checkout of the pull request's head, and shown stop by stop.
+ */
+async function reviewGuide(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (cwd, ...args) => execFileSync("git", args, { cwd, env: sandbox.env, encoding: "utf8" }).trim();
+  const project = (...args) => git(sandbox.project, ...args);
+  const github = join(sandbox.dir, "github-guide");
+  mkdirSync(github);
+  const socket = join(github, "api.sock");
+  writeGh(sandbox.bin, github, socket);
+  // GitHub's repository is a folder here, which `ssh` serves.
+  const bare = join(github, "app.git");
+  git(github, "init", "-q", "--bare", "-b", "main", bare);
+  project("push", "-q", bare, "HEAD:refs/heads/main");
+  // Somebody's pull request 7, kept as GitHub keeps one.
+  const author = join(github, "author");
+  git(github, "clone", "-q", bare, author);
+  mkdirSync(join(author, "greeting"));
+  writeFileSync(join(author, "greeting", "hello.txt"), "Good morning\nGood evening\nGood night\n");
+  writeFileSync(join(author, "greeting", "readme.md"), "Who is greeted, and when.\n");
+  git(author, "add", "greeting");
+  git(author, "-c", "user.name=Walk", "-c", "user.email=walk@localhost", "commit", "-q", "-m", "Greet");
+  git(author, "push", "-q", "origin", "HEAD:refs/pull/7/head", "HEAD:refs/heads/feature/one");
+  const head = git(author, "rev-parse", "HEAD");
+  const diff = `${git(author, "diff", "origin/main...HEAD")}\n`;
+  writeFileSync(join(sandbox.bin, "ssh"), `#!/bin/sh\nfor last; do :; done\nexec \${last%% *} '${bare}'\n`, { mode: 0o755 });
+  if (project("remote").includes("origin")) project("remote", "remove", "origin");
+  project("remote", "add", "origin", "git@github.com:Acme/App.git");
+  const core = replies("detail", "an open one with checks, reviewers and labels").get("PullRequestCore");
+  const ofHead = JSON.parse(JSON.stringify(core).replaceAll("1".repeat(40), head));
+  const fake = await servePage(socket, (name, body, { accept }) => {
+    if (name === "PullRequestCore") return ofHead;
+    if (name === "GET /repos/Acme/App/pulls/7" && accept.includes("diff")) return diff;
+  });
+  const switched = page.getByRole("switch", { name: "Review guides" });
+  const enable = async (on) => {
+    await page.goto(`${origin}/settings/source-control`);
+    await switched.click();
+    await switched.and(page.locator(`[aria-checked="${on}"]`)).waitFor();
+    await settle();
+  };
+  const openGuide = async () => {
+    await page.goto(`${origin}/pull-requests`);
+    await page.getByText(PAGE.row, { exact: true }).first().click();
+    await page.getByText(PAGE.title, { exact: true }).first().waitFor();
+    await page.getByRole("tab", { name: "Guide" }).or(page.getByRole("button", { name: "Guide", exact: true })).first().click();
+  };
+  // A narrow panel holds the list of stops hidden, with the same words.
+  const seen = (text) => page.getByText(text).filter({ visible: true }).first().waitFor();
+  const shown = async () => {
+    await seen("Parity: where to start");
+    await seen("Parity: the call to make");
+    // The excerpt, cut from the diff the page reads of GitHub.
+    await seen("Good evening");
+    await seen("Parity: why this way?");
+    await settle();
+  };
+  try {
+    // Upstream asks `gh` for its socket once, as it starts.
+    await walk.restart();
+    await enable(true);
+    const worktrees = project("worktree", "list");
+    await openGuide();
+    await page.getByText("No review guide yet", { exact: true }).waitFor();
+    await shoot("review-guide-none");
+    await page.getByRole("button", { name: "Write guide", exact: true }).first().click();
+    await shown();
+    await shoot("review-guide");
+    assert.equal(project("worktree", "list"), worktrees, "the checkout made for the agent is gone");
+    assert.equal(project("for-each-ref", "refs/t3/review-guide"), "", "and so is the ref");
+    // It is kept: a server started again still shows it.
+    await walk.restart();
+    await openGuide();
+    await shown();
+    const calls = walk.calls.list
+      .filter(({ method, status }) => /eviewGuide$/.test(method) && (status === "FAILS" || status === "missing"))
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(calls, [], "every call about the guide is answered");
+    await enable(false);
+  } finally {
+    fake.close();
+    writeNoSsh(sandbox.bin);
+    project("remote", "remove", "origin");
+  }
+}
+
+/**
  * The issues of a project on GitHub: the list, one issue, a comment on it, and
  * a thread linked to it from there.
  */
@@ -3720,6 +3980,54 @@ async function gitlabIssues(walk) {
 }
 
 /**
+ * The issues of a project on Forgejo, over `gt`: the list, one issue and a
+ * comment on it.
+ */
+async function forgejoIssues(walk) {
+  const { page, origin, sandbox, settle, shoot } = walk;
+  const git = (...args) => execFileSync("git", args, { cwd: sandbox.project, env: sandbox.env, encoding: "utf8" });
+  const log = join(sandbox.dir, "gt.log");
+  writeGt(sandbox.bin, log);
+  writeNoSsh(sandbox.bin);
+  if (git("remote").includes("origin")) git("remote", "remove", "origin");
+  git("remote", "add", "origin", FORGEJO.remote);
+  try {
+    // The server reads where the repository is from as it starts.
+    await walk.restart();
+    const before = walk.calls.list.length;
+    await page.goto(`${origin}/issues`);
+    await page.getByText(FORGEJO.row, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("forgejo-issues");
+    await page.getByText(FORGEJO.row, { exact: true }).first().click();
+    await page.getByText(FORGEJO.body, { exact: true }).first().waitFor();
+    await page.getByText(FORGEJO.remark, { exact: true }).first().waitFor();
+    await settle();
+    await shoot("forgejo-issue");
+    await LOOKS[walk.look].openIssueComment(page);
+    await page.getByPlaceholder("Leave a comment").fill(FORGEJO.said);
+    await page.getByRole("button", { name: "Comment", exact: true }).last().click();
+    const posted = "POST repos/acme/app/issues/7/comments";
+    await waitUntil(() => gtRuns(log).includes(posted), "the comment reaches Forgejo");
+    await settle();
+    // The page may read again the issue of another host that a step before
+    // left open, which this repository no longer has.
+    const failed = walk.calls.list
+      .slice(before)
+      .filter(({ method, payload }) => method !== "issues.detail" || !["github", "gitlab"].includes(payload.tracker))
+      .filter(({ method, status }) => method.startsWith("issues.") && (status === "FAILS" || status === "missing"))
+      .map(({ method, status, detail }) => `${status} ${method} ${detail}`);
+    assert.deepEqual(failed, [], "every call of the page is answered");
+    // As after GitLab: an open issue is left closed, and the page with it.
+    await LOOKS[walk.look].closePanel(page);
+    await page.goto(origin);
+  } finally {
+    git("remote", "remove", "origin");
+    rmSync(join(sandbox.bin, "gt"));
+  }
+}
+
+/**
  * Linear: a key is entered in the settings, the project is bound to a team, its
  * issues list on the issues page, and the key is taken away again.
  */
@@ -3799,6 +4107,22 @@ async function issueTrackers(walk) {
   }
 }
 
+/** The subagent Claude starts works until its Stop is clicked, and the turn goes on. */
+async function stoppedSubagent(walk) {
+  const { page, settle, shoot } = walk;
+  await newThread(walk);
+  await send(page, "PARITY AGENT, PARITY HOLD");
+  const stop = page.getByRole("button", { name: /^Stop subagent/ }).first();
+  await stop.waitFor({ state: "attached", timeout: 30_000 });
+  await settle();
+  await shoot("subagent-at-work");
+  // Shown while the row is under the pointer.
+  await stop.focus();
+  await stop.click();
+  await said(page, "The agent was stopped.").waitFor({ timeout: 30_000 });
+  await settle();
+}
+
 /** A pull request linked to a thread is watched, and its merge wakes the agent. */
 async function watchedPullRequest(walk) {
   const { page, sandbox, settle, shoot } = walk;
@@ -3826,7 +4150,8 @@ async function watchedPullRequest(walk) {
     // Upstream asks `gh` for its socket once, as it starts.
     await walk.restart();
     await page.reload();
-    await composer(page).waitFor();
+    // The step before may have left a page without a composer; a new thread has one.
+    await settle(1_000);
     await newThread(walk);
     await send(page, "A pull request to watch");
     await said(page, HELLO).waitFor();
@@ -3853,6 +4178,8 @@ async function watchedPullRequest(walk) {
     await said(page, HELLO).waitFor();
     await settle();
     await shoot("pull-request-watch-woke");
+    // In the redesign the panel stays beside whatever thread or page comes after.
+    await LOOKS[walk.look].closePanel(page);
   } finally {
     fake.close();
     git("remote", "remove", "origin");
@@ -4203,17 +4530,18 @@ async function openWorkflows({ page, look }) {
 }
 
 /** Back to a thread, with the sidebar the page of workflows puts away. */
-async function leaveWorkflows({ page, origin, look, settle }) {
-  // A reload on that page keeps the sidebar put away.
+async function leaveWorkflows(walk) {
+  const { page, origin, look, settle } = walk;
   await page.goto(origin);
+  await settle(1_000);
+  // A page that a step before left in front stays there; a new thread goes before it.
+  const close = page.getByRole("button", { name: "Close Workflows" });
+  if (!(await composer(page).isVisible()) && !(await close.isVisible())) await newThread(walk);
   await LOOKS[look].closeWorkflows(page);
   await composer(page).waitFor();
   await settle(1_000);
-  // A sidebar put away is still there, off to the side of the window.
-  const settings = page.getByRole("button", { name: "Settings", exact: true });
-  const box = await settings.boundingBox().catch(() => null);
-  if (box === null || box.x < 0) await LOOKS[look].openThreads(page);
-  await waitUntil(async () => (await settings.boundingBox())?.x >= 0, "the sidebar");
+  // The steps after go on with the sidebar, which a reload on that page keeps put away.
+  await showThreads(walk);
 }
 
 /** The Workflows page: turned on in Labs, a file written there, kept and deleted. */
@@ -4401,6 +4729,8 @@ const IMPORTED = [
   { name: "undo in a worktree that T3 Code uses too", run: undoInOldWorktree, needs: ["an old long thread"] },
   { name: "a new thread in a worktree of the imported home", run: worktree, needs: ["an old long thread"] },
   { name: "undo with files in a worktree of its own", run: undo, needs: ["an old long thread"] },
+  { name: "a warning of the server on the diagnostics page", run: loggedWarning, needs: ["add a project"], ours: true },
+  { name: "the warning that memory runs short", run: memoryWarning, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["an old long thread"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["an old long thread"] },
 ];
@@ -5339,7 +5669,23 @@ async function textGenerator(walk) {
     assert.ok(asked.filter((url) => url === "/v1/chat/completions").length >= 2, `asked ${asked}`);
 
     await page.goto(`${origin}/settings/providers`);
+    // Off and on again, then another name: each is a change of the one there is.
+    const enabled = (checked) => page.getByRole("switch", { name: "Enable Walk API", checked });
+    await enabled(true).click();
+    await enabled(false).click();
+    await enabled(true).waitFor();
     await page.getByRole("button", { name: "More actions for Walk API" }).click();
+    await page.getByRole("menuitem", { name: "Edit" }).click();
+    const edit = page.getByRole("dialog", { name: /^Edit / });
+    await edit.getByLabel("Name (optional)").fill("Walk API two");
+    await edit.getByRole("button", { name: "Save and continue" }).click();
+    await edit.getByText("Walk API two is connected", { exact: false }).waitFor();
+    await edit.getByRole("button", { name: "Done" }).click();
+    await page.getByRole("switch", { name: "Enable Walk API two" }).waitFor();
+    await settle();
+    await shoot("text-generator-edited");
+
+    await page.getByRole("button", { name: "More actions for Walk API two" }).click();
     await page.getByRole("menuitem", { name: "Remove" }).click();
     await page.getByRole("alertdialog").getByRole("button", { name: "Remove", exact: true }).click();
     await page.getByText("No text generators yet").waitFor();
@@ -5372,8 +5718,10 @@ const STEPS = [
   { name: "a setting kept", run: settings, needs: ["add a project"] },
   { name: "undo, with and without files", run: undo, needs: ["add a project"] },
   { name: "a new worktree", run: worktree, needs: ["add a project"] },
+  { name: "a worktree retried", run: retriedWorktree, needs: ["add a project"] },
   { name: "a first start in a folder", run: firstStart },
   { name: "a worktree location of one's own", run: worktreeLocation, needs: ["add a project"] },
+  { name: "the machine stays awake while an agent works", run: staysAwake, needs: ["add a project"] },
   { name: "a drive path in a message", run: drivePath, needs: ["add a project"] },
   { name: "an agent's own server turned on again", run: agentServerBack, needs: ["add a project"] },
   { name: "a branch made in a worktree", run: renamedBranch, needs: ["add a project"] },
@@ -5398,6 +5746,8 @@ const STEPS = [
   { name: "a wakeup Claude scheduled", run: claudeWakeup, needs: ["add a project"] },
   { name: "a message found by its words", run: find, needs: ["add a project"] },
   { name: "a server in a terminal, and the diagnostics page", run: diagnostics, needs: ["add a project"], ours: true },
+  { name: "a warning of the server on the diagnostics page", run: loggedWarning, needs: ["add a project"], ours: true },
+  { name: "the warning that memory runs short", run: memoryWarning, needs: ["add a project"], ours: true },
   { name: "a page that loses its connection in a turn", run: lidClosed, needs: ["add a project"] },
   { name: "these threads after a restart", run: restartAgain, needs: ["add a project"] },
   { name: "publishing a project", run: publishProject, needs: ["add a project"] },
@@ -5406,6 +5756,7 @@ const STEPS = [
   { name: "the pull requests page", run: pullRequestsPage, needs: ["add a project"] },
   { name: "a pull request as a thread", run: pullRequestThreads, needs: ["add a project"] },
   { name: "a watched pull request", run: watchedPullRequest, needs: ["add a project"] },
+  { name: "a subagent stopped", run: stoppedSubagent, needs: ["add a project"] },
   { name: "another machine linked", run: linkMachine, needs: ["add a project"] },
   { name: "a thread moved to another machine", run: moveThread, needs: ["add a project"] },
   { name: "a workflow file", run: workflows, needs: ["add a project"] },
@@ -5414,8 +5765,10 @@ const STEPS = [
   { name: "a task started by a webhook", run: webhookTask, needs: ["add a project"] },
   { name: "the issues page", run: issuesPage, needs: ["a tool, a stop and an answer"] },
   { name: "the issues of GitLab", run: gitlabIssues, needs: ["add a project"] },
+  { name: "the issues of Forgejo", run: forgejoIssues, needs: ["add a project"] },
   { name: "the issue trackers", run: issueTrackers, needs: ["add a project"] },
   { name: "the parts of a pull request page", run: pullRequestParts, needs: ["add a project"] },
+  { name: "a review guide of a pull request", run: reviewGuide, needs: ["add a project"] },
   { name: "a tool of an added MCP server", run: mcpServer, needs: ["add a project"] },
   { name: "an MCP app in a thread", run: mcpApp, needs: ["add a project"] },
   { name: "an MCP server signed in to", run: mcpSignIn, needs: ["add a project"] },

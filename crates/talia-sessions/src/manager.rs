@@ -38,6 +38,7 @@ use crate::holds::Holds;
 use crate::idle::{IdleThread, Timer};
 use crate::pump;
 use crate::released::Released;
+use crate::retired::Launch;
 use crate::subscribers::{Ending, Subscribers};
 use crate::suggestions::{Subscribe, Suggestions};
 
@@ -85,6 +86,8 @@ pub(crate) struct Live {
     pub requests: tokio::sync::Mutex<()>,
     /// `close` returned.
     pub closed: CancellationToken,
+    /// What it was started with.
+    pub launch: Launch,
 }
 
 pub(crate) struct Entry {
@@ -247,6 +250,16 @@ fn failed(action: &'static str, id: &ProviderSessionId, why: Cause) -> SessionEr
 }
 
 impl Inner {
+    /// Every process there is.
+    pub(crate) fn all(&self) -> Vec<Arc<Live>> {
+        let state = self.state();
+        state
+            .sessions
+            .values()
+            .map(|entry| Arc::clone(&entry.live))
+            .collect()
+    }
+
     fn state(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(PoisonError::into_inner)
     }
@@ -255,7 +268,7 @@ impl Inner {
         self.deps.env.get()
     }
 
-    fn find(&self, id: &ProviderSessionId) -> Option<(Arc<Live>, Arc<Exposed>)> {
+    pub(crate) fn find(&self, id: &ProviderSessionId) -> Option<(Arc<Live>, Arc<Exposed>)> {
         let state = self.state();
         let entry = state.sessions.get(id)?;
         Some((Arc::clone(&entry.live), Arc::clone(&entry.exposed)))
@@ -473,6 +486,17 @@ impl Inner {
                 "This thread's workspace folder no longer exists or is not a directory: {cwd}"
             )));
         }
+        // Not one that was started with other settings.
+        self.retire_before_use(&id).await;
+        // The instance can be another agent's by now, which must not get this
+        // conversation (`checkDriver`). Upstream asks the provider thread; the
+        // record of its session says the same.
+        let earlier = input.resume_from.as_ref();
+        let earlier = earlier.map(|session| session.driver.clone());
+        let belongs = |driver: &ProviderDriverKind| match &earlier {
+            Some(earlier) if earlier != driver => Err(fail(OTHER_DRIVER.into())),
+            _ => Ok(()),
+        };
         let existing = self.state().sessions.get(&id).map(|entry| {
             let attached = entry.attached.contains(&input.thread_id);
             (
@@ -482,6 +506,7 @@ impl Inner {
             )
         });
         if let Some((live, exposed, attached)) = existing {
+            belongs(live.runtime.driver())?;
             if !attached && !live.shared {
                 let driver = live.runtime.driver();
                 return Err(fail(format!(
@@ -498,11 +523,15 @@ impl Inner {
         }
 
         let instance = input.model_selection.instance_id.clone();
+        // Read before the adapter: a change in between only ends the new
+        // process once more than needed.
+        let launched = self.instance_settings(&instance).await;
         let Some(adapter) = self.deps.catalog.get().get(&instance).await else {
             return Err(fail(format!(
                 "No orchestration provider adapter is registered for {instance}."
             )));
         };
+        belongs(adapter.driver())?;
         let refused = |cause| AdapterError::OpenSession {
             driver: adapter.driver().clone(),
             session: id.clone(),
@@ -551,6 +580,7 @@ impl Inner {
             subscribers: Subscribers::new(Arc::clone(&self.env().clock)),
             requests: tokio::sync::Mutex::default(),
             closed: CancellationToken::new(),
+            launch: Launch::new(launched),
             runtime,
         });
         let exposed = Arc::new(Exposed::new(Arc::clone(&self), Arc::clone(&live)));
@@ -600,6 +630,7 @@ impl Inner {
         let Err(error) = stored else {
             pump::start(Arc::clone(&self), Arc::clone(&live), events);
             self.touch(&live);
+            self.retire_opened(&live).await;
             return Ok(exposed);
         };
         // Nothing else would end this process.
@@ -852,6 +883,8 @@ impl Inner {
 
 const INTERRUPTED: &str = "The provider session start was interrupted.";
 const STOPPING: &str = "The server is shutting down.";
+const OTHER_DRIVER: &str =
+    "This thread belongs to a different provider integration. Choose another provider to continue.";
 const SIGNING_IN: &str = "Provider sign-in is changing. Try again after it finishes.";
 
 /// Runs when dropped, unless it was taken out.

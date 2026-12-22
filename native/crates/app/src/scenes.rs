@@ -4,7 +4,6 @@
 use std::sync::Arc;
 
 use rune::TextEdit;
-use talia_native_client::RunView;
 use talia_native_client::catalog::{Branch, Catalog};
 use talia_native_client::connection::State as Connection;
 use talia_native_client::output::{Color as Ink, Detail, Fetch, Style, Styled};
@@ -18,9 +17,11 @@ use talia_native_client::thread::{
 use talia_native_client::time::Millis;
 use talia_native_client::vcs::Changes;
 use talia_native_client::wire::ContextUsage;
-use talia_native_client::{View, wire};
+use talia_native_client::{Action, Event, RunView, View, wire};
 
+use crate::app::right::Surface;
 use crate::app::{App, Main, Pairing, Screen, Server};
+use crate::settings_scenes;
 
 /// 2026-12-21 12:00 UTC.
 pub const NOW: Millis = 1_797_854_400_000;
@@ -32,6 +33,13 @@ pub type Scene = fn(&mut App);
 pub const ALL: &[(&str, Scene)] = &[
     ("light", |app| tools(app, false)),
     ("dark", |app| tools(app, true)),
+    ("limits", |app| settings_scenes::limits(app, false, 46)),
+    ("limits-low", |app| settings_scenes::limits(app, false, 86)),
+    ("limits-low-dark", |app| {
+        settings_scenes::limits(app, true, 86)
+    }),
+    ("panel", |app| panel(app, false)),
+    ("panel-dark", |app| panel(app, true)),
     ("tools", |app| {
         let mut items = work("r1");
         items.push(answer(
@@ -44,14 +52,25 @@ pub const ALL: &[(&str, Scene)] = &[
             false,
             thread_of(items, &[("r1", RunStatus::Completed)]),
         );
-        open(app, &["fold:first-words", "run-tests", "edit"]);
+        open(
+            app,
+            &["fold:first-words", "group:thought", "run-tests", "edit"],
+        );
     }),
+    ("new-thread", |app| new_thread(app, false)),
+    ("new-thread-dark", |app| new_thread(app, true)),
     ("field", |app| field(app, false)),
     ("field-dark", |app| field(app, true)),
+    ("files", |app| mentions(app, false, "Look at @sig")),
+    ("files-dark", |app| mentions(app, true, "Look at @sig")),
+    ("commands", |app| mentions(app, false, "/")),
+    ("skills", |app| mentions(app, false, "$")),
     ("actions", |app| actions(app, false)),
     ("streaming", |app| streaming(app, false)),
     ("streaming-dark", |app| streaming(app, true)),
     ("stopped", stopped),
+    ("run-failed", |app| run_failed(app, false)),
+    ("run-failed-dark", |app| run_failed(app, true)),
     ("output", |app| output(app, false)),
     ("output-dark", |app| output(app, true)),
     ("approval", |app| approval(app, false)),
@@ -232,6 +251,7 @@ fn thread_of(items: Vec<Arc<Item>>, runs: &[(&str, RunStatus)]) -> ThreadView {
         loaded: true,
         problem: None,
         queued: Arc::default(),
+        turns: Arc::default(),
     }
 }
 
@@ -249,7 +269,9 @@ fn item(id: &str, run: &str, status: Status, kind: Kind) -> Arc<Item> {
 fn user(id: &str, run: &str, text: &str) -> Arc<Item> {
     let kind = Kind::User {
         text: text.into(),
-        attachments: 0,
+        attachments: Vec::new(),
+        context: serde_json::Value::Null,
+        retried: false,
     };
     item(id, run, Status::Done, kind)
 }
@@ -358,10 +380,81 @@ fn work(run: &str) -> Vec<Arc<Item>> {
     ]
 }
 
-fn tools(app: &mut App, dark: bool) {
+pub(crate) fn tools(app: &mut App, dark: bool) {
     let mut items = work("r1");
     items.push(answer("answer", "r1", FIXED));
     show(app, dark, thread_of(items, &[("r1", RunStatus::Completed)]));
+}
+
+/// The panel beside the thread, at the changes.
+fn panel(app: &mut App, dark: bool) {
+    tools(app, dark);
+    if let Some(main) = app.main_mut() {
+        main.open_surface(Surface::Diff);
+    }
+}
+
+/// A new thread of the newest project, to start in a worktree.
+fn new_thread(app: &mut App, dark: bool) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else { return };
+    let mut shell = (*main.view.shell).clone();
+    for project in &mut shell.projects {
+        let project = Arc::make_mut(project);
+        let folder = project.title.to_lowercase().replace(' ', "-");
+        project.workspace_root = format!("/home/keeper/code/{folder}");
+    }
+    main.view.shell = Arc::new(shell);
+    main.new_thread();
+    let config = serde_json::json!({"settings": {"defaultThreadEnvMode": "worktree"}});
+    answer_call(main, "server.getConfig", config);
+    let refs = serde_json::json!({"isRepo": true, "refs": [
+        {"name": "feat/fog-signal", "current": true},
+        {"name": "main", "isDefault": true},
+    ]});
+    answer_call(main, "vcs.listRefs", refs);
+}
+
+/// Answers the last request of this kind, as the server would.
+fn answer_call(main: &mut Main, method: &str, value: serde_json::Value) {
+    let Server::Scripted(actions) = &main.server else {
+        return;
+    };
+    let number = actions.iter().rev().find_map(|action| match action {
+        Action::Call { number, call } if call.method == method => Some(*number),
+        _ => None,
+    });
+    if let Some(number) = number {
+        main.heard(Event::Answered {
+            number,
+            answer: Ok(value),
+        });
+    }
+}
+
+/// The list over the message field, open on what `written` ends with.
+fn mentions(app: &mut App, dark: bool, written: &str) {
+    tools(app, dark);
+    let Some(main) = app.main_mut() else {
+        return;
+    };
+    main.draft = TextEdit::new(written);
+    main.draft.focused = true;
+    main.typed(NOW);
+    if let Server::Scripted(actions) = &main.server
+        && let Some(Action::Call { number, call }) = actions.last()
+        && call.method == "projects.searchEntries"
+    {
+        let number = *number;
+        let entry = |path: &str, kind: &str| serde_json::json!({"path": path, "kind": kind});
+        let answer = Ok(serde_json::json!({"entries": [
+            entry("src/signal.rs", "file"),
+            entry("src/signal", "directory"),
+            entry("src/signal/timing.rs", "file"),
+            entry("tests/signal_starts_on_time.rs", "file"),
+        ]}));
+        main.heard(Event::Answered { number, answer });
+    }
 }
 
 /// The card with the project's actions, one of them run.
@@ -501,7 +594,24 @@ fn output(app: &mut App, dark: bool) {
             ("call", found),
         ],
     );
-    open(app, &["failed", "long", "call"]);
+    open(app, &["group:failed", "failed", "long", "call"]);
+}
+
+/// A run that could not go on, with what says so over the message field.
+fn run_failed(app: &mut App, dark: bool) {
+    let error = "API Error: 529 Overloaded. The service is busy; try again in a moment.";
+    let items = vec![
+        user("ask", "r1", "Import last year's tide log."),
+        answer("first-words", "r1", "I'll read the log first."),
+        item("error", "r1", Status::Failed, Kind::Error(error.into())),
+    ];
+    show(app, dark, thread_of(items, &[("r1", RunStatus::Failed)]));
+    if let Some(main) = app.main_mut() {
+        let shell = Arc::make_mut(&mut main.view.shell);
+        if let Some(row) = shell.threads.iter_mut().find(|row| row.id == "t1") {
+            Arc::make_mut(row).error = Some(error.into());
+        }
+    }
 }
 
 fn waiting(reply: Reply) -> Waiting {
@@ -734,9 +844,20 @@ fn catalog() -> Catalog {
         model("claude-opus-5-5", "Claude Opus 5.5"),
         model("claude-sonnet-5-5", "Claude Sonnet 5.5"),
     ];
+    let skill = |name: &str, scope: &str, description: &str| {
+        serde_json::json!({"name": name, "scope": scope, "shortDescription": description,
+            "path": format!("/work/skills/{name}/SKILL.md"), "enabled": true})
+    };
     Catalog::read(&serde_json::json!({"providers": [
         {"instanceId": "claudeAgent", "driver": "claudeAgent", "displayName": "Claude",
-         "enabled": true, "models": models}
+         "enabled": true, "models": models,
+         "slashCommands": [
+            {"name": "compact", "description": "Summarise the conversation so far"},
+            {"name": "review", "description": "Look over the changes",
+             "input": {"hint": "[pull request]"}}],
+         "skills": [
+            skill("release-notes", "project", "Write what changed since the last version"),
+            skill("tide-tables", "user", "Read the harbour's tide tables")]}
     ]}))
 }
 

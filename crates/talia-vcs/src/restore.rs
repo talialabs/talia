@@ -11,15 +11,13 @@ use sha2::{Digest, Sha256};
 use talia_git::{
     GitDriver, NewWorktree, WorktreeEvent, WorktreeProgress, resolve_path, worktrees_directory,
 };
-use talia_kernel::{Cause, WorktreeRestore, cause};
+use talia_kernel::{Cause, FolderLease, WorktreeRestore, cause};
 use talia_model::Thread;
-use tokio::sync::OwnedMutexGuard;
 use tokio_util::sync::CancellationToken;
 
 use crate::broadcaster::real_folder;
 use crate::feature::{Services, Shared};
 use crate::launches::SetupOf;
-use crate::locks::Locks;
 use crate::records;
 use crate::scripts;
 
@@ -64,7 +62,6 @@ fn blocked(folder: &str) -> String {
 /// cut off by a restart runs again with the next turn.
 pub(crate) struct Restores {
     marks: PathBuf,
-    restoring: Locks,
     state: Mutex<State>,
 }
 
@@ -88,16 +85,8 @@ impl Restores {
     pub fn new(marks: PathBuf) -> Self {
         Self {
             marks,
-            restoring: Locks::default(),
             state: Mutex::default(),
         }
-    }
-
-    /// Nobody makes or removes the worktree while this is held, whichever name
-    /// the folder is called by.
-    pub(crate) async fn hold(&self, worktree: &Path) -> OwnedMutexGuard<()> {
-        let worktree = real_location(worktree).await;
-        self.restoring.lock(&worktree.to_string_lossy()).await
     }
 
     fn state(&self) -> MutexGuard<'_, State> {
@@ -133,6 +122,10 @@ impl Restores {
         }
         self.state().unwritten.remove(worktree);
         Ok(())
+    }
+
+    fn is_running(&self, worktree: &Path) -> bool {
+        self.state().running.contains(worktree)
     }
 
     /// `None` while another thread sets the same checkout up.
@@ -440,6 +433,50 @@ impl Services {
     }
 }
 
+impl Shared {
+    /// `lease` when the caller has the folder already; it is kept until git is
+    /// done, also when the caller goes away.
+    async fn restore_with(
+        &self,
+        thread: &Thread,
+        lease: Option<Arc<FolderLease>>,
+    ) -> Result<(), Cause> {
+        let Some(path) = &thread.worktree_path else {
+            return Ok(());
+        };
+        let key = resolve_path(Path::new(path.as_str()), "");
+        let (services, thread) = (self.clone(), thread.clone());
+        let path = path.to_string();
+        // A stop drops this call. It ends git, and the hooks git runs, while the
+        // task goes on to note what git did not finish.
+        let stop = CancellationToken::new();
+        let _stopping = stop.clone().drop_guard();
+        let restored = tokio::spawn(async move {
+            let services = services.get();
+            let restores = &services.restores;
+            let _lease = match lease {
+                Some(lease) => lease,
+                None => {
+                    // A task folder is added to, renamed and removed as a whole,
+                    // under its project folder. It is read again once that is held.
+                    let folder = services.task_over(&path).await;
+                    let held = folder.map_or_else(|| key.clone(), |it| it.project_path.into());
+                    Arc::new(services.leases.folder(&held).await)
+                }
+            };
+            if stop.is_cancelled() {
+                return Ok(());
+            }
+            let git = services.workflow.git.with_cancel(stop);
+            if services.restore_missing(&thread, &git).await? {
+                restores.mark_pending(&key).await;
+            }
+            Ok::<_, RestoreError>(())
+        });
+        restored.await.map_err(cause)?.map_err(cause)
+    }
+}
+
 #[async_trait]
 impl WorktreeRestore for Shared {
     async fn removed(&self, thread: &Thread) -> Option<String> {
@@ -455,34 +492,23 @@ impl WorktreeRestore for Shared {
     }
 
     async fn restore(&self, thread: &Thread) -> Result<(), Cause> {
+        self.restore_with(thread, None).await
+    }
+
+    async fn restore_held(&self, thread: &Thread, lease: Arc<FolderLease>) -> Result<(), Cause> {
+        self.restore_with(thread, Some(lease)).await
+    }
+
+    async fn needs_set_up(&self, thread: &Thread) -> bool {
+        let services = self.get();
         let Some(path) = &thread.worktree_path else {
-            return Ok(());
+            return false;
         };
         let key = resolve_path(Path::new(path.as_str()), "");
-        let (services, thread) = (self.clone(), thread.clone());
-        let path = path.to_string();
-        // A stop drops this call. It ends git, and the hooks git runs, while the
-        // task goes on to note what git did not finish.
-        let stop = CancellationToken::new();
-        let _stopping = stop.clone().drop_guard();
-        let restored = tokio::spawn(async move {
-            let services = services.get();
-            let restores = &services.restores;
-            // A task folder is added to, renamed and removed as a whole, under
-            // its project folder. It is read again once that is held.
-            let folder = services.task_over(&path).await;
-            let held = folder.map_or_else(|| key.clone(), |it| it.project_path.into());
-            let _one = restores.hold(&held).await;
-            if stop.is_cancelled() {
-                return Ok(());
-            }
-            let git = services.workflow.git.with_cancel(stop);
-            if services.restore_missing(&thread, &git).await? {
-                restores.mark_pending(&key).await;
-            }
-            Ok::<_, RestoreError>(())
-        });
-        restored.await.map_err(cause)?.map_err(cause)
+        !services.restores.is_running(&key)
+            && services.restores.is_pending(&key).await
+            // Without the project the mark stays for the next turn.
+            && services.project(&thread.project_id).await.is_some()
     }
 
     async fn set_up(&self, thread: &Thread) -> Result<bool, Cause> {

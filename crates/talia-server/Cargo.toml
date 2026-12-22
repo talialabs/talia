@@ -29,12 +29,15 @@ doc = false
 anyhow.workspace = true
 async-trait.workspace = true
 axum.workspace = true
-hyper.workspace = true
+hyper = { workspace = true, features = ["server"] }
+hyper-util = { workspace = true, features = ["service"] }
 regex.workspace = true
 rustix = { workspace = true, features = ["system"] }
 serde.workspace = true
 serde_json.workspace = true
 subtle.workspace = true
+sysinfo = { workspace = true, features = ["network"] }
+talia-acp-bridge = { path = "../talia-acp-bridge" }
 talia-acp-registry = { path = "../talia-acp-registry" }
 talia-antigravity = { path = "../talia-antigravity" }
 talia-app = { path = "../talia-app" }
@@ -42,6 +45,7 @@ talia-auth = { path = "../talia-auth" }
 talia-checkpoints = { path = "../talia-checkpoints" }
 talia-claude = { path = "../talia-claude" }
 talia-claude-cli = { path = "../talia-claude-cli" }
+talia-cli = { path = "../talia-cli" }
 talia-codex = { path = "../talia-codex" }
 talia-opencode = { path = "../talia-opencode" }
 talia-pi = { path = "../talia-pi" }
@@ -69,6 +73,7 @@ talia-json = { path = "../talia-json" }
 talia-kernel = { path = "../talia-kernel" }
 talia-kiro = { path = "../talia-kiro" }
 talia-launch = { path = "../talia-launch" }
+talia-launch-slots = { path = "../talia-launch-slots" }
 talia-log = { path = "../talia-log" }
 talia-mcp = { path = "../talia-mcp" }
 talia-memory = { path = "../talia-memory" }
@@ -122,4 +127,5 @@ futures-util.workspace = true
 rustix = { workspace = true, features = ["process"] }
 talia-contracts-rpc = { path = "../talia-contracts-rpc" }
 talia-schema = { path = "../talia-schema" }
+tokio = { workspace = true, features = ["test-util"] }
 tokio-tungstenite.workspace = true

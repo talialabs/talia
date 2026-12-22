@@ -121,7 +121,8 @@ is enough to report a problem**; the times in the log are UTC.
 ## Opening it from elsewhere
 
 - The browser stays signed in for thirty days, over restarts too. To sign in another one,
-  start talia again: each start prints a new link.
+  run `talia pair` while talia runs: it prints a new link and a QR code. For a phone or a
+  second computer start talia with `--lan`; `talia serve --lan` prints the QR code too.
 - Without `--port` it is 4773, or a free one when that is taken; the link has the real one, and
   `ssh -L` needs it too. A browser is signed in per port.
 - Only the machine itself can reach talia. `tailscale serve --https=8443 4773` in front of it
@@ -129,7 +130,11 @@ is enough to report a problem**; the times in the log are UTC.
   with that in place of `http://127.0.0.1:4773`. (Tried with a proxy that sends the same
   headers, not with Tailscale: page, sign-in and socket work, and a page of another origin is
   refused. 8443, because T3 Code may have the usual port.)
-- `--host <address>` listens on an address of a network you trust. That is plain HTTP.
+- `--lan` listens on every address and closes every connection that is not from this
+  machine, a local network or the tailnet; `--host <address>` listens on one address and
+  filters nothing. Both are plain HTTP: use them on a network you trust. The filter sees
+  who connects, not where they came from: behind a router, proxy or tunnel that hands the
+  connection on, sign-in is what keeps others out.
 
 ## After an import
 
@@ -157,9 +162,14 @@ in what both work with:
   that are on no branch, another repository inside it, or a program that still runs there. The branch
   stays. It also removes none in T3 Code's folders for worktrees, with or without an import.
 - Settings → Worktrees has rules that remove worktrees by themselves. All are off until you turn one on,
-  also after an import. They only ever touch worktrees below `~/.talia/worktrees`, never one that came
-  with the import or that has something to lose. Settings → Maintenance → "Last run" says of each
-  worktree why it stayed or went.
+  also after an import. They only ever touch worktrees below `~/.talia/worktrees` or in the folder for
+  worktrees that you chose, never one that came with the import, that T3 Code may use or that has
+  something to lose. In the folder that you chose they touch only worktrees that talia made, which
+  end in `-` and 16 letters and digits; T3 Code also removes those you made there by hand. Settings → Maintenance → "Last run" says of each worktree why it stayed or went.
+- The same rules remove the folder of a thread without a project (below `~/.talia/scratch`), but only if
+  it is empty or has nothing but `node_modules`. With any file in it the folder is never deleted, also
+  when "Keep worktrees with local changes" is set to "Edited tracked files", where T3 Code deletes it
+  with its files.
 - "Create PR" in the git menu asks nothing: it pushes the branch and creates the pull request.
 - Claude's sessions and Codex's conversations: the first message in an imported thread goes on
   in a copy, so both apps can continue the same thread, each its own way.
@@ -185,6 +195,10 @@ in what both work with:
 - `talia methods` lists which of the web app's calls are built, answered by a placeholder or
   missing (`--missing`, `--placeholder`).
 - `talia --help` lists the other options.
+- From a terminal or a script: `talia thread list|start|send|show|configure`, while talia runs
+  (`talia thread start . "fix the test" --wait`), and `talia project add|remove|rename`, also
+  while it does not. `talia browser open <url>` in a thread's terminal opens the page in the
+  thread's browser, else in the machine's. `talia trace summary` says where the server's time goes.
 
 ## What agents get
 

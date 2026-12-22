@@ -21,7 +21,10 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
   machine and its kind; the `environmentName` setting goes before the first.
 - Attachment uploads and asset URLs for attachments, with ranges and validators.
 - `POST /api/observability/v1/traces`, the app's browser traces (`traces.rs`):
-  taken and dropped, but only from a session that may operate, as upstream asks.
+  only from a session that may operate, plain, gzip or deflate, answered as
+  upstream's route answers. The batch reaches `arrived`, which drops it: a trace
+  file and a collector are missing. What is sent is bounded to 4 MiB, which
+  upstream does not do.
 - Asset URLs for `media-file`, `workspace-file` and `draft-workspace-file`
   (what may be served is `talia-files`' `assets.rs`; signing and the answer are
   here), images in tool output, and upstream's headers, sandbox policies,
@@ -54,8 +57,10 @@ command goes through (`ThreadMessageIntake.dispatchCommand`). It needs
 - Text extraction from documents.
   An answer therefore names no extracted text.
 - In the intake: the import of legacy transcripts before a command
-  (`ensureCommandTranscripts`), and `prepared-run.retry` goes to the engine, not
-  to the launch service's `retryPreparation`.
+  (`ensureCommandTranscripts`). `prepared-run.retry` is dispatched and starts
+  the preparation (`RunPreparations`), after waiting for the folder of a stopped
+  run to be free. A client's Stop calls off a retry that still waits; a Stop
+  that another part of the server sends does not.
 - Compression of files over 16 MiB.
 - The advertised capabilities are `attachmentUploads`, `fileAttachments` and
   `wsAckWindow`; each feature adds its own through `EnvironmentCapabilities`.

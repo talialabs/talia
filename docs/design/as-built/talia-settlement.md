@@ -3,7 +3,7 @@
 What the server does by itself for the user: settling threads that went quiet
 (`orchestration-v2/ThreadSettlementService.ts`), going on once a usage limit resets
 (`usageLimitRecovery.ts`, `UsageLimitRecoveryWorker.ts`) and compacting an idle thread before its cache
-expires (`IdleCompactionService.ts`; not connected yet, it waits for the read `latestProviderTurnUsageOnly`).
+expires (`IdleCompactionService.ts`).
 
 | File | |
 |---|---|

@@ -36,6 +36,12 @@ session (interrupt, steer, respond, detach) and `PolicyResolver` are in `talia-s
   the thread leaves the session. The thread of a finished delegated task is archived instead, once the
   parent has the result. A server that the agent started and that listens on a port (`AgentServers`,
   talia-telemetry) keeps the process and its thread without a limit, because closing would kill it.
+- `retired.rs`: a change of a provider instance's settings (`AdapterCatalog::instance_settings`, secrets
+  filled in). A change of the program, variables, home, switch or the like ends the instance's processes
+  at once, also with a turn that runs: its run fails with "Provider instance … was reconfigured.", and
+  its turn stays `running` until the next one stops it. New custom models alone let the turn finish; the
+  process ends when idle and takes no new turn. A name or a colour changes nothing. Proof:
+  `parity/scenarios/60-instance-changes.mjs`.
 - `suggestions.rs`: `orchestration.subscribePromptSuggestion`. The last suggested message of each
   thread is kept in memory, past the session that said it, for the 256 threads updated last; it is
   sent to a new subscriber and again when it changes. An empty one from the adapter takes it back.
@@ -67,7 +73,6 @@ failing store.
 - Agent scopes. MCP credentials are prepared by `talia-session-effects`; here they are kept valid while a
   turn runs, and end with the session.
 - Live command output: these events are dropped.
-- Closing the sessions of an instance that was changed, retired or updated.
 - `failure_message` knows the general error categories, not the texts single adapters mark as safe to
   show. `talia-provider` is getting that list; then this function should go.
 
@@ -82,6 +87,9 @@ failing store.
 
 - A turn that is held and running counts twice, so the end of the hold does not make the process idle.
   Upstream has one entry for both.
+- A thread whose instance id now belongs to another agent is refused with upstream's words. Upstream
+  compares the driver of the provider thread, talia the one in the record of its session
+  (`OpenSession::resume_from`), so a conversation that never had a session is not caught.
 
 ## What surprised me
 

@@ -1,0 +1,90 @@
+//! The message being written: sent, taken back, stopped.
+
+use super::*;
+
+impl Main {
+    /// What the button beside the field does: the next question, or the message.
+    /// Puts a message that did not arrive back into its thread's field.
+    pub(super) fn put_back(&mut self, thread: &str, text: String) {
+        if self.thread_id() != Some(thread) {
+            self.drafts.insert(thread.to_owned(), text);
+        } else if self.draft.text.is_empty() {
+            self.draft.replace_text(text);
+        } else {
+            // What was typed since stays.
+            let both = format!("{text}\n\n{}", self.draft.text);
+            self.draft.replace_text(both);
+        }
+    }
+
+    pub fn send(&mut self, tx: &mut Tx) {
+        self.send_as(tx, false);
+    }
+
+    /// `queue` has the message wait for the running turn to end.
+    pub fn send_as(&mut self, tx: &mut Tx, queue: bool) {
+        if self.asking.is_some() {
+            self.advance();
+            return;
+        }
+        let text = self.draft.text.trim().to_owned();
+        let Some(thread) = self.thread_id().map(str::to_owned) else {
+            return;
+        };
+        if text.is_empty() && self.pictures().is_empty() {
+            return;
+        }
+        if self.new_draft().is_some() {
+            self.launch(tx);
+            return;
+        }
+        // Another `TextEdit` would lose the keyboard's focus.
+        self.draft.replace_text("");
+        self.notice = None;
+        tx.scroll_to_bottom(SCROLL);
+        // A message while approvals wait declines them, as in the web app.
+        let waiting: Vec<(String, Reply)> = self
+            .approvals()
+            .filter(|approval| approval.waiting.reply != Reply::Lost)
+            .map(|approval| (approval.request.clone(), approval.waiting.reply))
+            .collect();
+        if let Some((request, Reply::LiveFeedback)) = waiting.first()
+            && self.pictures().is_empty()
+        {
+            let request = request.clone();
+            self.decide_with(&request, Decision::Decline, Some(text));
+            return;
+        }
+        for (request, _) in waiting {
+            self.decide(&request, Decision::Decline);
+        }
+        let row = self.view.shell.thread(&thread).cloned();
+        let (model, access) = self.field.changes(row.as_deref());
+        let message = Outgoing {
+            text,
+            queue,
+            pictures: self.field.take(&thread),
+            model,
+            access,
+        };
+        self.act(Action::Send { thread, message });
+    }
+
+    pub(super) fn append_to_draft(&mut self, typed: &str) {
+        if typed.trim().is_empty() {
+            return;
+        }
+        let draft = self.draft.text.trim_end().to_owned();
+        self.draft.replace_text(if draft.is_empty() {
+            typed.to_owned()
+        } else {
+            format!("{draft}\n\n{typed}")
+        });
+    }
+
+    pub fn stop(&mut self) {
+        if let Some(thread) = self.thread_id().map(str::to_owned) {
+            self.act(Action::Stop { thread });
+        }
+    }
+}

@@ -17,6 +17,7 @@ use crate::flavor::{DRIVER, needs_sign_in};
 use crate::launch::Instance;
 use crate::managed::{self, Runtimes};
 use crate::probe::{self, Look};
+use crate::usage::{Account, Program, Shown};
 use crate::version;
 use talia_claude::ClaudeModels;
 use talia_claude::provider_catalog::{self, ProviderCatalog};
@@ -35,9 +36,17 @@ pub struct Status {
     pub spawner: Arc<dyn Spawner>,
     pub clock: Arc<dyn Clock>,
     pub runtimes: Arc<Runtimes>,
+    pub(crate) account: Arc<Account>,
     pub found: Mutex<Found>,
     /// Upstream's model manifest, which says which models are old.
     pub manifest: Arc<ClaudeModels>,
+}
+
+impl Drop for Status {
+    /// The instance is gone or its settings changed: its reading ends.
+    fn drop(&mut self) {
+        self.account.stop();
+    }
 }
 
 /// What earlier checks found out.
@@ -59,6 +68,8 @@ struct Checked {
     installed: bool,
     version: Option<String>,
     error: Option<String>,
+    /// The `agy` that answered, unless the check failed.
+    program: Option<Program>,
 }
 
 /// `classifyModels`: the manifest's ids can be those of runtime 1.3, which
@@ -120,6 +131,14 @@ impl Status {
         Some(text.to_owned())
     }
 
+    /// The `agy` that sessions run, if there is one.
+    async fn program(&self) -> Option<Program> {
+        self.instance.probe_path(true).await;
+        let program = self.instance.executable().ok()?;
+        let version = self.version(&program).await;
+        Some((program, version))
+    }
+
     /// `renewed`: what is known may be out of date, so it is learnt again.
     async fn look(&self, renewed: bool) -> Result<(), AcpError> {
         let folder = self.instance.profile.join("talia-probe");
@@ -160,6 +179,7 @@ impl Status {
             installed,
             version,
             error: Some(error),
+            program: None,
         };
         if let Some(issue) = self.instance.issue() {
             return failed(true, None, issue.to_owned());
@@ -239,6 +259,7 @@ impl Status {
         Checked {
             on_path,
             installed: true,
+            program: Some((program, found.clone())),
             version: found,
             error: None,
         }
@@ -250,6 +271,7 @@ impl Status {
         known: Known,
         message: Option<String>,
         status: &str,
+        account: Shown,
     ) -> Value {
         let mut modes = vec!["approval-required", "auto-accept-edits"];
         if known.has_auto {
@@ -257,12 +279,17 @@ impl Status {
         }
         modes.push("full-access");
         let (kind, label) = (&self.instance.auth_method, self.instance.auth_label());
-        let auth = match known.signed_in {
+        let mut auth = match known.signed_in {
             Some(true) => json!({"status": "authenticated", "type": kind, "label": label}),
             Some(false) if self.instance.uses_browser() => json!({"status": "unauthenticated"}),
             Some(false) => json!({"status": "unauthenticated", "type": kind, "label": label}),
             None => json!({"status": "unknown", "type": kind}),
         };
+        if let Some(email) = account.email
+            && known.signed_in != Some(false)
+        {
+            auth["email"] = json!(email);
+        }
         let offered = |list: Vec<Value>| if checked.installed { list } else { Vec::new() };
         let mut models = offered(known.models);
         classify(&mut models, self.manifest.provider_catalog(DRIVER).as_ref());
@@ -293,6 +320,11 @@ impl Status {
         if let Some(message) = message {
             shown["message"] = json!(message);
         }
+        if let Some(limits) = account.limits
+            && checked.installed
+        {
+            shown["usageLimits"] = limits;
+        }
         shown
     }
 }
@@ -311,13 +343,15 @@ impl ProviderStatus for Status {
             installed: false,
             version: None,
             error: None,
+            program: None,
         };
         let (message, status) = if self.instance.enabled {
             ("Checking Antigravity availability.", "warning")
         } else {
             ("Antigravity is disabled in T3 Code settings.", "disabled")
         };
-        self.snapshot(&checked, known, Some(message.to_owned()), status)
+        let message = Some(message.to_owned());
+        self.snapshot(&checked, known, message, status, Shown::default())
     }
 
     async fn check(&self, now: i64) -> Value {
@@ -351,6 +385,39 @@ impl ProviderStatus for Status {
             (None, true) => "ready",
             (None, false) => "warning",
         };
-        self.snapshot(&checked, known, message, status)
+        let account = self.account.check(checked.program.clone());
+        self.snapshot(&checked, known, message, status, account)
+    }
+
+    async fn limits(&self, _now: i64) -> Option<Value> {
+        // A key or an Agent Platform has no quota to ask about again.
+        if !self.instance.enabled || !self.instance.uses_browser() {
+            return None;
+        }
+        if !self.instance.may_read_usage() {
+            return Some(self.account.refresh(None).await);
+        }
+        let program = self.program().await;
+        Some(self.account.refresh(program).await)
+    }
+
+    /// Nobody waits for this one: it starts a reading if one is due, and the
+    /// list is told when that ends.
+    async fn recent_limits(&self, now: i64) -> Option<Value> {
+        if !self.instance.enabled || !self.instance.uses_browser() {
+            return None;
+        }
+        if !self.instance.may_read_usage() {
+            return self.limits(now).await;
+        }
+        let program = self.program().await;
+        self.account.check(program);
+        None
+    }
+
+    fn restate(&self, shown: &mut Value) {
+        if self.instance.enabled {
+            self.account.restate(shown);
+        }
     }
 }
