@@ -129,9 +129,11 @@ pub enum Placeholder {
     AnswerWith(Answer),
 }
 
+type AnswerFn = dyn Fn(&Value) -> Result<Value, RpcError> + Send + Sync;
+
 /// The answer of a unary method, made when it is asked.
 #[derive(Clone)]
-pub struct Answer(Arc<dyn Fn(&Value) -> Result<Value, RpcError> + Send + Sync>);
+pub struct Answer(Arc<AnswerFn>);
 
 impl Answer {
     pub fn new(answer: impl Fn(&Value) -> Result<Value, RpcError> + Send + Sync + 'static) -> Self {
@@ -151,9 +153,11 @@ impl PartialEq for Answer {
     }
 }
 
+type ItemsFn = dyn Fn(&Value) -> Vec<Value> + Send + Sync;
+
 /// The first items of a stream, made from its payload.
 #[derive(Clone)]
-pub struct Items(Arc<dyn Fn(&Value) -> Vec<Value> + Send + Sync>);
+pub struct Items(Arc<ItemsFn>);
 
 impl Items {
     pub fn new(items: impl Fn(&Value) -> Vec<Value> + Send + Sync + 'static) -> Self {
